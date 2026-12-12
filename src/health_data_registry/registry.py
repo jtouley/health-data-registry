@@ -710,6 +710,11 @@ class CatalogEntry(_Strict):
     private_store: bool = False
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
+    # Where a private-store source's models run. Unset, they run in memory over its rows on each read
+    # (models_in_memory). `private_tier`: they run only in a dbt build that turns the private tier on
+    # (transform_gen.PRIVATE_VAR), over its own private store, and never on a read: for a store whose rows the tools
+    # read themselves (the conference abstract indexes).
+    models: Literal["private_tier"] | None = None
     # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
     discontinued: Discontinued | None = None
 
@@ -725,7 +730,24 @@ class CatalogEntry(_Strict):
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
         rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
-        return self.tier == "live" or (self.tier == "private" and self.dbt_models is None)
+        return self.tier == "live" or (
+            self.tier == "private" and self.dbt_models is None and self.models is None
+        )
+
+    @property
+    def private_tier_models(self) -> bool:
+        """Its models are built only in a private-tier dbt build, over its own private store (`models:
+        private_tier`), and never run on a read."""
+        return self.models == "private_tier"
+
+    @model_validator(mode="after")
+    def _private_tier_models_need_a_private_store(self) -> CatalogEntry:
+        if self.models is not None and (not self.private_store or self.dbt_models is not None):
+            raise ValueError(
+                "models: private_tier is for a private-store source (private_store: true) that has all three dbt "
+                "models (no dbt_models)"
+            )
+        return self
 
     @model_validator(mode="after")
     def _declared_request_is_refreshed(self) -> CatalogEntry:

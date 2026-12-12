@@ -111,14 +111,16 @@ def expected_from(registry: Any) -> Expected:
         generate,
         live_model_names,
         model_contracts,
+        private_model_names,
         stored,
     )
 
     # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
-    # lake build never has them; the fixture build in CI does.
+    # lake build never has them; the fixture build in CI does. Private-tier models are built only when a build
+    # turns the private tier on, with --vars, which the gate always holds: a released build never has them.
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
-    models -= live_model_names(registry)
+    models -= live_model_names(registry) | private_model_names(registry)
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
     # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
     for ds in stored(registry):
@@ -394,20 +396,25 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
     if cli_vars not in (None, {}, "", "{}"):
         out.append(
             "the run was given dbt vars on its command line, which the build manifest does not pin; set them in "
-            f"transform/dbt_project.yml (never {LIVE_VAR}: a lake build leaves the live-only sources' models off)"
+            f"transform/dbt_project.yml (never {LIVE_VAR} or {PRIVATE_VAR}: a lake build leaves the live-only and "
+            "private-tier sources' models off)"
         )
     pinned_vars = pinned.get("vars")
-    if isinstance(pinned_vars, Mapping) and pinned_vars.get(LIVE_VAR) not in (
-        None,
-        False,
-        "false",
-        "False",
-        0,
+    for var, what in (
+        (LIVE_VAR, "sources whose terms forbid storing them (ADR 0009)"),
+        (PRIVATE_VAR, "the private-tier sources, whose rows never go in a release (hard rule 10)"),
     ):
-        out.append(
-            f"the build pins the dbt var {LIVE_VAR} on, which builds the models of sources whose terms forbid "
-            "storing them (ADR 0009); remove it from transform/dbt_project.yml"
-        )
+        if isinstance(pinned_vars, Mapping) and pinned_vars.get(var) not in (
+            None,
+            False,
+            "false",
+            "False",
+            0,
+        ):
+            out.append(
+                f"the build pins the dbt var {var} on, which builds the models of {what}; remove it from "
+                "transform/dbt_project.yml"
+            )
     if args.get("which") != "build":
         out.append(f"the run was `dbt {args.get('which') or '(unknown)'}`, not `dbt build`")
     narrowed = sorted(k for k in _NARROWING if args.get(k) not in (None, False, "", [], {}))
@@ -424,24 +431,41 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
 # gate judges a run without importing the generator; a test checks the two agree.
 LIVE_TAG = "live_only"
 LIVE_VAR = "live_only_models"
+# The same for a private-tier source's models (transform_gen.PRIVATE_TAG and PRIVATE_VAR).
+PRIVATE_TAG = "private"
+PRIVATE_VAR = "private_tier"
 
 
 def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
-    """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), so a
-    run whose manifest declares any, whatever turned them on, is held."""
+    """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), nor a
+    private-tier source's (hard rule 10: its rows never go in a release), so a run whose manifest declares any,
+    whatever turned them on, is held."""
     found = sorted(
         str(node.get("name") or uid)
         for uid, node in nodes.items()
         if isinstance(node, Mapping)
         and LIVE_TAG in [*(node.get("tags") or []), *((node.get("config") or {}).get("tags") or [])]
     )
-    if not found:
-        return []
-    shown = ", ".join(found[:5]) + (", ..." if len(found) > 5 else "")
-    return [
-        f"the run declares {len(found)} model(s) or test(s) of sources read live and never stored ({shown}), "
-        "which a lake build never has (ADR 0009)"
-    ]
+    out = []
+    if found:
+        shown = ", ".join(found[:5]) + (", ..." if len(found) > 5 else "")
+        out.append(
+            f"the run declares {len(found)} model(s) or test(s) of sources read live and never stored ({shown}), "
+            "which a lake build never has (ADR 0009)"
+        )
+    private = sorted(
+        str(node.get("name") or uid)
+        for uid, node in nodes.items()
+        if isinstance(node, Mapping)
+        and PRIVATE_TAG in [*(node.get("tags") or []), *((node.get("config") or {}).get("tags") or [])]
+    )
+    if private:
+        shown = ", ".join(private[:5]) + (", ..." if len(private) > 5 else "")
+        out.append(
+            f"the run declares {len(private)} model(s) or test(s) of the private tier ({shown}), whose rows never go "
+            "in a release (hard rule 10)"
+        )
+    return out
 
 
 def _check_expected(

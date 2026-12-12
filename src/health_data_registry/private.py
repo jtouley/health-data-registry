@@ -378,6 +378,59 @@ def read_manifest(folder: Path, partition: str) -> dict[str, Any] | None:
     return found if isinstance(found, dict) else None
 
 
+class PrivateStoreChanged(PrivateRefused):
+    """A partition's bytes no longer match the sha256 its own manifest records."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__("store_changed", message)
+
+
+@dataclass(frozen=True)
+class Partitions:
+    """What a dbt build may read of one source's local private store: each partition read in full, with the sha256
+    of its bytes and its row count, and the partitions left out (a sample, or no manifest)."""
+
+    read: list[dict[str, Any]]  # {"file": "<partition>.jsonl", "sha256": ..., "rows": ...}, in file order
+    left_out: list[str]
+
+    @property
+    def version(self) -> str:
+        """The store's version as a build reads it: 'private-' and a digest of the sha256 of every partition read,
+        in partition order. When every partition is complete it is the snapshot id the read path cites for the same
+        store (query.py: 'private-' and PrivateRows.version); a partition left out gives another digest."""
+        joined = "".join(str(p["sha256"]) for p in self.read)
+        return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
+
+
+def complete_partitions(lake: Path, source_id: str) -> Partitions:
+    """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
+    they were read in full, each with the sha256 of its bytes. Raises PrivateStoreChanged when a complete
+    partition's bytes don't match the sha256 its manifest records. Reads the local area only, never the hub."""
+    folder = area(lake, source_id)
+    read: list[dict[str, Any]] = []
+    left_out: list[str] = []
+    for path in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
+        partition = path.name.removesuffix(".jsonl")
+        manifest = read_manifest(folder, partition)
+        if manifest is None or manifest.get("complete") is not True:
+            left_out.append(partition)
+            continue
+        sha = sha256_file(path)
+        if not isinstance(manifest.get("sha256"), str):
+            raise PrivateStoreChanged(
+                f"{source_id}: the manifest of {path.name} in its private store records no sha256, so nothing of the "
+                "source is read; write the partition again (its harvest writes the manifest with it)"
+            )
+        if manifest.get("sha256") != sha:
+            raise PrivateStoreChanged(
+                f"{source_id}: {path.name} in its private store no longer matches the sha256 its manifest records, "
+                "so nothing of the source is read; restore it from the source's private hub dataset or harvest it "
+                "again"
+            )
+        read.append({"file": path.name, "sha256": sha, "rows": manifest.get("rows")})
+    return Partitions(read, left_out)
+
+
 # Why a partition of a store of records is left out of a read (_records_kept), in plain words for the answer's notes.
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"

@@ -179,8 +179,10 @@ src/health_data_registry/
                   only its own stale files in staging/ and refuses on anything hand-written there
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
-                  read from a private copy hashed as it was made, with snapshot id and raw sha256 on every row;
-                  empty, with a warning, when there is none
+                  read from a scratch copy hashed as it was made, with snapshot id and raw sha256 on every row;
+                  empty, with a warning, when there is none. Each private_raw source is a private-tier source's
+                  private store (complete partitions, pinned by `pin-build --private-tier`). Only models built
+                  with the private_tier var read it, and the gate holds every build that sets that var
   build_manifest.py ADR 0017's build manifest: `pin-build` pins every input before dbt runs (snapshot ids, raw
                   and records sha256s, the owner-decision export, contracts, semantic models, transform/ files,
                   commit, uv.lock, engines, dbt vars); on a pass the gate writes builds/<build_id>/build.json once,
