@@ -714,7 +714,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_eee.odcs.yaml
       load: snapshot
       load_key: []
@@ -786,7 +786,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_jcv.odcs.yaml
       load: snapshot
       load_key: []
@@ -857,7 +857,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_lac.odcs.yaml
       load: snapshot
       load_key: []
@@ -928,7 +928,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_pow.odcs.yaml
       load: snapshot
       load_key: []
@@ -999,7 +999,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_sle.odcs.yaml
       load: snapshot
       load_key: []
@@ -1070,7 +1070,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_wnv.odcs.yaml
       load: snapshot
       load_key: []

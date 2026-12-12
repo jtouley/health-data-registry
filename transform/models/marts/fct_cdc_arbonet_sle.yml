@@ -14,14 +14,13 @@ models:
   meta:
     contract: contracts/models/fct_cdc_arbonet_sle.odcs.yaml
     contract_id: fct_cdc_arbonet_sle
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
         column: place
         keyedBy: name
-        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -40,13 +39,6 @@ models:
         - type_of_case
         - year
         - place
-      config:
-        severity: warn
-  - one_level_per_place:
-      name: fct_cdc_arbonet_sle_one_level_per_place
-      arguments:
-        place: place
-        level: place_level
       config:
         severity: warn
   columns:
@@ -110,41 +102,6 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: place_level
-    data_type: varchar
-    description: 'What kind of place the row is: ''territory'' for Puerto Rico (PR; none in this file on 2026-12-11,
-      but the same ArboNET system reports PR in cdc_arbonet_wnv), ''state'' for the 50 states and DC, and ''not
-      stated'' for any other code (none on 2026-12-11; another territory, a national row or a blank would show here,
-      never as a state). Read from CDC''s postal code; it qualifies the row and removes nothing.'
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: null
-      unit: null
-      codes: []
-      missing_codes: []
-      derived_by:
-        cases:
-        - when:
-            column: state
-            equals: PR
-          then: territory
-        - when:
-            column: state
-            matches: AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY
-          then: state
-        otherwise: not stated
-    constraints:
-    - type: not_null
-    data_tests:
-    - accepted_values:
-        name: fct_cdc_arbonet_sle_place_level_declared
-        arguments:
-          values:
-          - '''territory'''
-          - '''state'''
-          - '''not stated'''
-          quote: false
   - name: reported_cases
     data_type: bigint
     description: 'Human St. Louis encephalitis virus disease cases of the row''s type reported to ArboNET for residents
