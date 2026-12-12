@@ -20,7 +20,7 @@ and answers "not yet live"; the server on your own computer reads them, marked a
 and one not yet live both have a condition, such as legionellosis or C. auris, the answer comes from the live one and
 names the other as left out (#713).
 
-This section is a summary. Every change in 0.1.0, 214 entries, is listed in
+This section is a summary. Every change in 0.1.0, 249 entries, is listed in
 [CHANGELOG.md](https://github.com/jtouley/health-data-registry/blob/v0.1.0/CHANGELOG.md#every-change-in-010) under
 "Every change in 0.1.0".
 
@@ -63,6 +63,8 @@ This section is a summary. Every change in 0.1.0, 214 entries, is listed in
 
 - `get_rate` for the United States answers on the hosted connector (2023 legionellosis: 2.034 per 100,000), and
   answers from a live source when a source that isn't live yet also has the condition (#713).
+- `list_sources` answers on the hosted connector, one short row per source, instead of being refused as too long
+  (#789).
 - NHSN antimicrobial resistance and Detroit's annual dashboard load again.
 - `suggest_datasets` judges a source by its own declared places and years, names the years it lacks, and routes a
   long question about ten times faster.
@@ -905,6 +907,89 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   spelling of the same group listed in the question words: "Black" is never read as "Black, NH", and "Hispanic"
   never as NCHS's narrower "All races, Hispanic, Mexican". NHANES (its race and Hispanic origin estimates) is the
   first source with this breakdown.
+- `cdc_atlasplus_hiv_historic`: get_series reads CDC's national HIV figures by race/ethnicity from CDC's own rows,
+  under CDC's own labels, with CDC's note that each race group is non-Hispanic beside every row. Each CDC label is
+  read as the non-Hispanic group it is: "non-Hispanic White", "non-Hispanic Black" or CDC's own
+  "Black/African American" read CDC's rows, while "White", "Asian", "AI/AN" or "Black" of any origin read none and
+  the answer lists CDC's groups. "Hispanic" reads CDC's Hispanic/Latino (any race).
+- Semantic models: a breakdown may declare `label_groups`, the group each publisher label is (from the publisher's
+  codebook), so a label that would read as a wider group is matched only by its own group's words.
+  `_question_words.yaml` 0.6.0 adds White, Asian and Multiracial of any origin and non-Hispanic Multiracial.
+- New source, draft (contract not yet reviewed): `cdc_atlasplus_hiv_historic`, CDC's AtlasPlus Historical Data
+  Extract: national HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age
+  group, race/ethnicity and transmission category, the records CDC removed from AtlasPlus after January 20, 2025.
+  CDC no longer updates the file, so the catalog marks it discontinued and pins its sha256. CDC's column 'Sex'
+  holds gender identity in this file (Man, Woman, Transgender woman, Transgender man, Additional gender identity),
+  and every answer by sex says so. Counts and CDC's own rates, percentages and scores are read as published;
+  'Data not available' is kept beside every empty figure; overlapping age groups and all-groups rows are never
+  added. Mart `fct_cdc_atlasplus_hiv_historic`, generated from its model contract, says per row whether CDC's
+  figure is a rate per 100,000, a percentage or a median score.
+- `get_series(sex="transgender women")` (and "transgender men") reads a publisher's own transgender woman or
+  transgender man category.
+- NIS-Child vaccination coverage (`cdc_nis_child_coverage`, CDC data.cdc.gov fhky-rtsk): estimated percent of
+  young children vaccinated by a given age (e.g. by 24 months), by vaccine and dose, place (US, HHS region, state,
+  selected local areas) and birth year or birth cohort, read as published and never added up. Draft contract.
+  `get_series` reads single birth years only (the two- and four-year cohorts overlap them and stay in `query_sql`),
+  and each series' age and dose are draft choices pending a maintainer's review.
+  CDC's 95% interval is kept as the text CDC publishes ('92.2 to 96.1') and returned by `query_sql`; `get_series`
+  shows it once a staging extension splits it into two numbers (#172).
+- New source, draft (contract not yet reviewed): `cdc_sti_state_rates`, rates of reported chlamydia, gonorrhea,
+  primary and secondary syphilis and congenital syphilis for each state, DC and US territory, 2014-2023, from the
+  data files of CDC's final STI Surveillance 2023 report. Congenital syphilis is per 100,000 live births and the
+  others per 100,000 population; where CDC published no rate (`NA`) the row is kept with what the code means, never
+  as a zero. Mart `fct_cdc_sti_state_rates`, generated from its model contract.
+- The `https_file` adapter can read several files of one zip archive that share one header as one table
+  (`zip_members`), each file's sha256 kept in the snapshot's manifest.
+- End-to-end tests for #763's condition caveats in `get_rate`, `compare_rates` (two places and two years),
+  `get_trend`, `age_adjust` and `check_signal`, from counts and from a publisher's own rates (#805). Each answer
+  carries its condition's caveats and never another condition's.
+- Every tool that takes a condition reads the names physicians use, declared per source with the publisher's own
+  page and words (`condition_synonyms` in the semantic models): rubeola is measles (never rubella), German measles
+  is rubella, whooping cough is pertussis, valley fever is coccidioidomycosis, Legionnaires' disease reads as
+  Legionellosis with a note that CDC's label also counts Pontiac fever, and MRSA, VRE, CRE, CRAB, CDI, C. diff,
+  HSV-1 and HSV-2 reach their sources' labels. The older catalogs' `conditions.aliases` (TB, C. auris, COVID-19
+  and RSV in wastewater, STEC and the others) move to `condition_synonyms` with the same pages; the aliases the
+  newer catalogs declare stay in the catalog and still read as their labels (dim_condition name kind
+  `catalog_alias`) until they move too. A misspelt word is never read: the labels its near spellings name come
+  back as `did_you_mean`, every one when there are several. Labels CDC used in different years for related
+  conditions (CP-CRE and CPO; acute hepatitis B before and after its 2024 case definition; coccidioidomycosis
+  before and after 2023) are shown apart with CDC's evidence, never joined (NNDSS contract 0.3.0, a schema change:
+  hosted NNDSS answers wait for a release built with it). The words used for matching are config
+  (`config/condition_matching.yaml`), and the names, synonyms and label links are dbt models (`dim_condition`,
+  `dim_condition_link`) with their own contracts.
+- ABCs Neisseria meningitidis declares its serogroup rates (B, C, Y, Other) as named series, each read from its own
+  published cell and never added (semantic model 0.4.0), so a question about meningococcal rates by serogroup
+  names ABCs's serogroup figures; NNDSS, now named by the same organism, counts cases by serogroup beside it.
+- Adapter type `dashboard_export`, flavour `atlasplus` (ADR 0023): reads CDC NCHHSTP AtlasPlus's own data service, a
+  declared POST whose body is one text of integer ids (`id_text`, built from integers when the catalog loads; at
+  most 256 ids and 2,048 characters per value, 1 to 32 bodies). Each refresh reads AtlasPlus's codebook before and
+  after the data and makes no new copy if CDC changed it in between. Rows are kept as sent, by position, suppression
+  codes included, beside the codebook's own entries in the same snapshot. A refresh in which no request returned a
+  row makes no new copy. No catalog entry uses it yet.
+- `source.read_timeout_s`: a source with a declared request may wait longer for an answer than the default, from
+  30 seconds up to (not including) the 180 seconds any one attempt may take; a `dashboard_export` source must
+  set it. A gateway timeout on a declared
+  request is not re-sent, and says in plain words that the source keeps its last copy.
+- The hosted server's hourly counters also count, for each catalog dataset a tool call read, roughly how many rows
+  it read and roughly how long the answer was. Nothing a clinician asked or was answered is counted, though a
+  dataset's name can say which condition or place it covers (`space/PRIVACY.md`). The counts stay on the server.
+  `health-data-registry caps-report` lists, from a saved copy of the server's log, how often each tool and dataset
+  read 5,000 rows or more or gave a very large answer, so a dataset that needs grouping into fewer rows shows up.
+- `https_file` reads a csv or xlsx file whose rows are grouped under headings, such as CDC's HIV tables by sex,
+  age and transmission category (`section_rows`, up to three levels, each a catalogued pattern). A heading row is
+  not loaded as a record; each row below it keeps the heading's text, as printed, as metadata. A heading no level
+  describes refuses the file. A column printed with no label, such as a table's row labels, is kept under a name
+  the catalog gives it (`label_column`).
+- The `wide_to_long` staging step reads columns named year first (`2021 | No.`, `2021 | Rate`, a year printed
+  above each pair of columns) with `key_first`.
+- The hosted server now checks, once at start-up, whether its read token can see each private store's hub dataset
+  it serves (#812). One line in the start-up log names each source and its state: `visible`, `not_visible` (not
+  created yet, or not visible to this token), `not_private`, `disabled`, `token_refused`, `not_reached` or
+  `not_configured` (the owner or the token not set, or the owner not a valid name). A store that is `token_refused`
+  or `not_private` refuses every question; any other store that isn't visible is read live from the publisher for
+  a question that names places, and refuses the rest. The server serves either way: the check only reports, and
+  each hub call is cut off at the tool-call deadline. `docs/dev/hosting.md` gives the fix for each state. The line
+  names sources and states only, never a token or a question.
 
 ### Changed
 
@@ -1008,6 +1093,36 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   loaded for the place and year (the hub's own reason and next step included); or the age groups don't match the
   2000 US standard population's 11 or 19 groups. The refusals `age_groups_mismatch` and `no_population_by_age`
   are no longer given by `age_adjust`; a suppressed age group and a year with no counts by age are still refused.
+- `get_rate`, `compare_rates`, `get_trend`, `age_adjust` and `check_signal` now carry the caveats about the
+  condition they answer for, beside its figures, as `get_series` does (#763). A C. auris clinical rate from NNDSS
+  weekly now says what CDC does and doesn't say about the 2022 restatement. The general caveats these tools carry
+  are unchanged: none for answers from counts, and the first three for answers from a publisher's own rates.
+- `list_sources` is one short row per source: its id, title, agency, years, places, how often it updates, when it
+  was last fetched, review, live, its address, where its data is served from, its first raw file's sha256 and its
+  version. Each licence is named once in the notes, with the address of any terms that forbid a copy.
+  `get_provenance` still gives every file and how to cite the source.
+- Full lists of a source's caveats now name the condition each condition caveat is about, as "For '<condition>': "
+  (#764). This covers `list_caveats`, `describe_dataset`, `query_sql`'s notes, the hub dataset card and the
+  Projects kit's card. A caveat filed under two conditions names both and is said once. An answer about one
+  condition still carries that condition's caveats as written, without the label.
+- COVID-19 variant proportions: a period where CDC's newest release no longer lists a variant on its own (it now
+  counts it under its parent or Other) now comes back as a row with no figure that says so, instead of being left
+  out of the series (#606). get_rate, compare_rates and get_trend give that row the same reason.
+- No row limit stops an answer any more: `get_series`, `query_sql` and the analysis tools return every row the
+  question matches, in pages when the answer is long, instead of cutting it at 5,000 rows or refusing it. A `LIMIT`
+  written in `query_sql` is kept as written.
+- The hosted server's rate limits (per conversation, without a conversation id, overall, and the number of
+  rate-limit buckets kept) now come from `control_plane/limits.yaml`, reviewed by the maintainer, instead of from
+  code. Each `HDR_RATE_*` variable still overrides one on a single server.
+- The hosted server gives calls without a conversation (session) id a rate limit of their own
+  (`HDR_RATE_SESSIONLESS`, 30 a minute, which must stay below the overall limit), so those calls alone can't use
+  up what conversations share, and tells them so in words that never say "this conversation". The number of
+  rate-limit buckets kept is now a setting (`HDR_RATE_KEYS`, 10,000, at least 1,000), and the shared buckets are
+  never the ones dropped.
+- `list_caveats` with a condition now gives the source's general caveats and those about the condition asked for,
+  not those about the source's other conditions (#811). It also matches the condition's weekly and age-group
+  series, so no serving source is left out. A legionellosis question no longer lists the C. auris caveats from
+  NNDSS weekly. Instead, one row names the other conditions that have caveats and says how to see them all.
 
 ### Fixed
 
@@ -1285,6 +1400,58 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   step, instead of leaving its rows out without a word. The labels are those of the series asked about only.
 - Asking for two subgroups of a source whose two breakdowns read one column (NHANES sex and age) no longer returns
   the second group's row labelled as both.
+- In the five ABCs marts (pneumococcal, group A and B strep, H. influenzae, meningococcal), a count of cases,
+  deaths or survivals no longer names the ABCs surveillance areas as its place. Its `place` now reads "ABCs
+  surveillance areas or the United States (CDC does not say which)", and its `place_level` "pooled surveillance
+  sites or the nation (CDC does not say which)", as its `coverage_note` and the semantic models already say (#703).
+  Meningococcal's NNDSS Total cases row reads "not stated (a count CDC labels NNDSS)" in both columns. Rates,
+  shares and numbers of isolates still name the ABCs surveillance areas. A row of a kind the coverage note does not
+  yet describe reads "not stated", pointing to `coverage_note`, and a warning test counts such rows.
+- The conference abstract tags no longer read everyday words as acronyms: "state of the art", "bowel prep" or "a
+  pep talk" no longer tag an abstract as HIV or HIV prevention, "40 TB of data" no longer tags it as tuberculosis,
+  and a title set all in capitals no longer tags one from these words. ART, PrEP, PEP, TB and STI written in
+  capitals in ordinary text still do. An abstract that writes "art" or "prep" in lower case for the drugs ("same-day
+  prep initiation") now loses that tag unless it also says HIV, antiretroviral or pre-exposure prophylaxis.
+  Stored abstracts take the corrected tags at their next harvest, so until then a search still finds them by
+  their old tags; a search's own words ("art") still match those words wherever they appear.
+- `age_adjust` names what a series counts (#759). Its refusals say "counts of deaths" or "counts of hospitalized
+  patients" for those series, never "case counts", and its answer gains a `measure` column (cases, deaths or
+  hospitalized) saying what the `cases` column holds, as `get_rate`'s answer does. Its Method note says each age
+  group's row is "its count over its population", and the notes and refusals that `age_adjust` and the other
+  rate tools give beside the publisher's own figures say "counts", not "case counts".
+- `describe_dataset` and `get_provenance` say what the loaded copy holds: its total rows, the rows under each flag
+  value with the meaning the contract gives it, and each date or number time dimension's first and last value
+  with how many distinct values there are and how many years are missing between them. Such a dimension in
+  `dimension_values` is given as first, last and count, never as a list cut at 300; a text one (a season such as
+  '2024-25') is still listed value by value. The old "Total rows" line, which names the publisher's summary rows,
+  is unchanged. Read from the loaded copy only, never downloaded, and counted once per copy.
+- When `query_sql` refuses a column the tables don't have, the refusal now lists the real columns of each source
+  the query reads (`available_columns`) and asks again with one of them.
+- Provenance columns give the snapshot id and the contract version apart (`audit_snapshot_id`,
+  `audit_contract_version`), and no answer calls a snapshot id the data's "version".
+- The hosted server no longer refuses an answer for its length: an answer over `HDR_MAX_RESULT_CHARS` is served
+  whole. `list_sources` and `list_caveats` with no filter are no longer refused on the hosted server.
+- When the open data release the hosted server reads can't serve a source (the source isn't in it, it hasn't
+  passed the go-live checks for the way it is read now, or it was built for another way of reading it),
+  suggest_datasets now says so in plain words, giving the same reason get_series gives when asked for the numbers.
+  The reason no longer names a release tag.
+- get_aligned_with_gbd, like get_series, now declines in plain words with each source's reason when no source
+  could be read, instead of returning an empty table. The GBD hand-off is still shown beside it.
+- A private store whose hub read token is wrong, expired or not permitted is now refused in plain words, under its
+  own refusal code (`private_store_token_refused`, so the hosted counters show it apart from other store problems),
+  instead of being treated as a store not reached. Before, a bad token quietly sent every MDHHS STI question to
+  michigan.gov live, and no one heard of it (#769). The refusal is kept for an hour, so each question doesn't send
+  the same bad token again. A dataset not created yet or not visible to the token, which the hub can't tell apart,
+  or a hub that can't be reached, is still treated as not reached, now with a warning in the server's log.
+- A rate computed from a count of some ages only is divided by the population of those ages (#817). CDC's HIV
+  diagnoses (the AHEAD sources, and AtlasPlus once it lands) count people aged 13 and over, but `get_rate`,
+  `compare_rates` and `get_trend` divided them by the whole population, so their rates were too low. A semantic
+  model now declares the ages a count covers (`ages`), and the Census population by age gains the population aged
+  13 and over, by state and for the nation. Where no population of those ages is loaded for the place and year
+  (counties, Puerto Rico, or years before 2020), the rate is still given, divided by the whole population, and the
+  answer says so, and that the rate is lower than the rate among those ages. A comparison says when its two rates
+  had different denominators and gives the same comparison with both on the whole population beside it, and a
+  trend never mixes the two.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
