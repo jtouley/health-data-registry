@@ -45,7 +45,8 @@ def test_contract_fields_are_served(live: Live) -> None:
     header, records, _sha = live
     _cat, con, _sem = _live.load(DS)
     added = {"document_url", "document_sha256", "document_retrieved_at"}
-    stub = [{**r, **dict.fromkeys(added, "x")} for r in records[:5000]]
+    # Every record, so the MMP and care rows (far down the file) are checked too.
+    stub = [{**r, **dict.fromkeys(added, "x")} for r in records]
     _live.check_structure(con, stub, set(header) | added)
 
 

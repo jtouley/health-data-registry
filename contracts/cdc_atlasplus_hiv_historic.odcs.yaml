@@ -200,7 +200,7 @@ schema:
           - property: measureMeaning
             value:
               is: "CDC's national count from the National HIV Surveillance System for one indicator, year, age group, race/ethnicity group, gender identity category and transmission category, as posted in AtlasPlus before January 20, 2025."
-              isNot: "Not infections (undiagnosed HIV is not counted), not by sex assigned at birth (the gender column is gender identity), and never added across groups, indicators or years. Preliminary for 2023 and 2024."
+              isNot: "Not infections (undiagnosed HIV is not counted), not by sex assigned at birth (the gender column is gender identity), and never added across groups, indicators or years. Persons aged 13 and older only, so not to be divided by the all-ages population: CDC's own rate is beside it. Deaths are from any cause. Preliminary for 2023 and 2024."
             description: "From CDC's footnotes in the file and the ReadMe. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
           - id: cases_not_negative
@@ -331,12 +331,10 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: document_retrieved_at}
-slaProperties:
-  - {property: frequency, value: 1, unit: y, driver: analytics}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: citation, value: "Centers for Disease Control and Prevention. NCHHSTP AtlasPlus, Historical Data Extract (based on data in AtlasPlus as of January 20, 2025). https://www.cdc.gov/nchhstp/about/atlasplus.html"}
-  - {property: refresh, value: annual}
+  - {property: refresh, value: irregular}
   - property: rawLoad
     value: {mode: snapshot}
     description: "CDC no longer updates the file ('no longer being updated', the AtlasPlus page, read 2026-12-12), so one complete load is enough; the catalog pins its sha256, so a refresh of a changed file is refused rather than stored as the same data."

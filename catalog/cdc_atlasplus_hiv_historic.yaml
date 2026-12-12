@@ -12,7 +12,7 @@ years: {start: 2014, end: 2024}
 geography: [nation]
 shape: rate_table
 grain: "One row is one indicator (HIV diagnoses, HIV deaths, HIV prevalence, AIDS classifications, AIDS deaths, AIDS prevalence, linkage to HIV care, receipt of HIV medical care, HIV viral suppression, and the Medical Monitoring Project's HIV stigma and unstable housing or homelessness), one year, the United States, one age group, one race/ethnicity group, one of CDC's gender identity categories (in the column CDC names 'Sex') and one transmission category, with the count, CDC's rate per 100,000 (or percentage, or median score), its 95% interval where CDC gives one, and the denominator, each as CDC wrote it, 'Data not available' included."
-refresh: annual
+refresh: irregular
 # CDC removed these records from AtlasPlus after January 20, 2025 and posted them as this file for historical
 # reference; the page and the file both say they are no longer updated (read 2026-12-12).
 discontinued:
@@ -53,6 +53,7 @@ caveats:
   - "CDC's ReadMe: in the National HIV Surveillance System 'a person's gender status ... is determined based on two variables - sex assigned at birth and current gender identity'; 'Transgender woman: a person assigned \"male\" sex who identifies as a woman'; 'Transgender man: a person assigned \"female\" sex who identifies as a man'; AGI 'includes \"nonbinary,\" \"gender queer,\" and \"two-spirit.\"' Medical Monitoring Project gender is 'current identity at time of interview', and its transgender estimates are not split into transgender men and women."
   - "CDC removed these records from AtlasPlus after January 20, 2025 and posts them for historical reference only: 'no longer being updated'. Current AtlasPlus no longer answers by gender identity."
   - "CDC: 'Data for 2023 and 2024 are considered preliminary (subject to a 12-month reporting delay). Inclusion of preliminary data in trend assessments is discouraged.' The ReadMe also marks 2022 deaths and prevalence preliminary."
+  - "Every NHSS count is for persons aged 13 and older (the file holds no younger ages). CDC's own rates per 100,000 are read as published, on the population CDC names in the 'Population' column. A rate worked out here from a count would divide by the Census population of all ages and understate it: read CDC's rate instead."
   - "CDC: 'Numbers less than 12, and rates and percentages based on these numbers, should be interpreted with caution.'"
   - "'Data not available' is CDC's text in place of a count or rate. The ReadMe gives the reasons: at the national level gender category stratifications are suppressed for 2-way linkage, receipt of care and viral suppression rows, for 3- and 4-way rows of every indicator and by any transmission category, and rates are not available for 2023 and 2024. The row does not say which reason applies."
   - "CDC: 'Data by transmission category presented based on sex assigned at birth and are adjusted for missing transmission category.'"

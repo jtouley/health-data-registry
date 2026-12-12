@@ -178,3 +178,17 @@ def test_each_rule_fires_on_the_case_it_names() -> None:
         _status([{**ok, "rate": 101.0, "rate_uci": 102.0}], "care_and_mmp_percents_between_0_and_100")
         == "warn"
     )
+
+
+def test_deaths_aids_and_prevalence_suggest_no_gbd_measure() -> None:
+    """All-cause deaths among persons with HIV, AIDS classifications and prevalence are not what GBD's HIV/AIDS
+    deaths or incidence count, so get_aligned_with_gbd names the cause but suggests no call for them."""
+    by_metric = {s.metric: s for s in load_registry(ROOT).get(DS).semantic.series}
+    for m in ("hiv_deaths", "aids_deaths", "aids_classifications", "hiv_prevalence", "aids_prevalence"):
+        assert by_metric[m].no_gbd_measure, m
+    assert by_metric["hiv_diagnoses"].no_gbd_measure is None
+
+
+def test_the_caveats_say_a_computed_rate_would_understate() -> None:
+    caveats = " ".join(load_registry(ROOT).get(DS).entry.caveats)
+    assert "aged 13 and older" in caveats and "understate" in caveats

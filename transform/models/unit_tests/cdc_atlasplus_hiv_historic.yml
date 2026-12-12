@@ -4,7 +4,8 @@
 # in the flag column and the number is empty, never zero; CDC's text NULL in the interval and denominator columns
 # reads as empty; a published 0 stays 0; the gender identity labels and both age-group dashes pass through as
 # written. Fact: every row is kept, the figure is CDC's own and passes through unchanged, and figure_kind says
-# whether it is a rate per 100,000, a percentage or a median score from the indicator alone.
+# whether it is a rate per 100,000, a percentage or a median score from the indicator alone, and says 'not stated'
+# for an indicator CDC's footnotes don't describe (the row is kept).
 version: 2
 unit_tests:
 - name: stg_cdc_atlasplus_hiv_historic_keeps_cdc_text_and_never_makes_a_zero
@@ -35,9 +36,11 @@ unit_tests:
     - {indicator: HIV diagnoses, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: Woman, transmission_category: All transmission categories, cases: 200, cases_flag: null, rate: null, rate_flag: Data not available, rate_lci: null, rate_uci: null, population: null, _snapshot_id: s1, _raw_sha256: h1}
     - {indicator: Linkage to HIV care, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: All gender identities, transmission_category: All transmission categories, cases: 800, cases_flag: null, rate: 80.0, rate_flag: null, rate_lci: null, rate_uci: null, population: 1000, _snapshot_id: s1, _raw_sha256: h1}
     - {indicator: HIV Stigma, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: Transgender, transmission_category: All transmission categories, cases: null, cases_flag: Data not available, rate: 30.5, rate_flag: null, rate_lci: 25.0, rate_uci: 36.0, population: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: A new CDC indicator, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: All gender identities, transmission_category: All transmission categories, cases: 5, cases_flag: null, rate: 1.0, rate_flag: null, rate_lci: null, rate_uci: null, population: null, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
     - {condition: HIV, indicator: HIV diagnoses, place: US, sex: All gender identities, cases: 1000, cases_flag: null, figure: 10.1, figure_kind: "rate per 100,000 population", figure_flag: null, figure_lower_95: null, figure_upper_95: null, denominator: 9900000}
     - {condition: HIV, indicator: HIV diagnoses, place: US, sex: Woman, cases: 200, cases_flag: null, figure: null, figure_kind: "rate per 100,000 population", figure_flag: Data not available, figure_lower_95: null, figure_upper_95: null, denominator: null}
     - {condition: HIV, indicator: Linkage to HIV care, place: US, sex: All gender identities, cases: 800, cases_flag: null, figure: 80.0, figure_kind: percentage, figure_flag: null, figure_lower_95: null, figure_upper_95: null, denominator: 1000}
     - {condition: HIV, indicator: HIV Stigma, place: US, sex: Transgender, cases: null, cases_flag: Data not available, figure: 30.5, figure_kind: median score, figure_flag: null, figure_lower_95: 25.0, figure_upper_95: 36.0, denominator: null}
+    - {condition: HIV, indicator: A new CDC indicator, place: US, sex: All gender identities, cases: 5, cases_flag: null, figure: 1.0, figure_kind: "not stated: an indicator CDC's footnotes don't describe", figure_flag: null, figure_lower_95: null, figure_upper_95: null, denominator: null}
