@@ -1,0 +1,67 @@
+id: cdc_abcs_group_b_strep
+title: Active Bacterial Core surveillance (ABCs) Group B Streptococcus
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Active Bacterial Core surveillance (ABCs)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hais_amr]
+years: {start: 1997, end: null}
+# ABCs surveillance areas: CDC's Emerging Infections Program sites for ABCs pooled into one figure, a catchment of
+# selected counties in some states, not a whole place: not the United States, not a state and not a GBD location.
+geography: [surveillance_sites]
+shape: rate_table
+grain: "One row is one year and one published figure for invasive group B Streptococcus disease from ABCs: a case or death rate per 100,000 (overall, by age group, by race, or for infants with early-onset or late-onset disease), a count of cases, deaths, survivals or infant early-onset and late-onset cases, a figure CDC labels Percent for a syndrome, a serotype, an alpha-like protein group (topic ALPH) or an antibiotic (or the number of isolates tested)."
+refresh: annual
+licence:
+  # No licence field in the dataset's Socrata metadata (checked 2026-12-11). A CDC dataset on data.cdc.gov is a
+  # US federal work (17 USC 105); a maintainer confirms the wording on review (see the contract's open questions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Group B Streptococcus. https://data.cdc.gov/d/95m5-agj4 (accessed <retrieved_at>)."
+# The landing page is CDC's dashboard; the data set itself is the data.cdc.gov page the citation above names.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+  url: https://data.cdc.gov/d/95m5-agj4
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 95m5-agj4
+  landing_url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+  api_url: https://data.cdc.gov/resource/95m5-agj4.json
+codebook_url: https://www.cdc.gov/abcs/methodology/index.html
+caveats:
+  - "Rates are for the ABCs surveillance areas, a catchment of selected counties in some states. They are not figures for any one state and are not keyed to any GBD location."
+  - "The counts of cases, deaths and survivals are far larger than the surveillance areas' own rates would give (about 28,000 cases in 2024 beside a rate of 8.3 per 100,000). CDC's description says ABCs reports calculate estimated numbers for the United States; whether these counts are those national estimates is not yet confirmed (see the contract's open questions)."
+  - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
+  - "Every figure CDC labels Percent in this table lies between 0 and 1 (for example 0.245 for bacteremia without focus in 2024), so it reads as a share of 1 rather than out of 100. It is shown as sent, never rescaled, and whether 0.245 means 24.5% is not yet confirmed."
+  - "The infant early-onset and late-onset case rates (about 0.1 to 0.3) are labelled Per 100,000 population, yet the same table gives infants under 1 year a rate near 38 per 100,000. Which unit these infant rates are in is not yet confirmed; they are never compared with the other rates."
+  - "Each topic is its own measure and is never added to another. Rates are never added; the age, race and onset groups sit beside Overall and are never added; serotype, alpha-like protein and antibiotic figures are each their own share."
+  - "CDC revised the 2020 group B Streptococcus figures: the first release (23 Nov 2022 to 20 Sep 2023) was replaced by revised final case counts and rates on 20 Sep 2023 (dataset footnote)."
+  - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
+  - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
+  - "CDC writes some labels two ways across years (topic Death Rates to 2018 and Death rates from 2019; group B Streptococcus and Group B Streptococcus; Number of survivals and Number of Survivals; Adults, ≥ 65 years old and Adults, ≥65 years old). Each is kept as sent, and whether each pair means one thing is not yet confirmed."
+gbd:
+  # No GBD cause yet (hard rules 1 and 3). Invasive group B Streptococcus disease spans GBD causes (neonatal
+  # sepsis, meningitis, lower respiratory infections) and bacteremia in adults, so no one cause covers a figure
+  # here, and get_aligned_with_gbd reads only one cause per condition. get_aligned_with_gbd says the mapping is
+  # missing until a maintainer reviews it (see the contract's open questions). No GBD location: location_column is
+  # null and every series names the ABCs surveillance areas.
+  location_column: null
+  causes: []
+conditions:
+  dimension: bacterium
+  # Provenance: every distinct value of the bacteria column at https://data.cdc.gov/resource/95m5-agj4.json, read
+  # 2026-12-11 (one bacterium written two ways: "group B Streptococcus" on 3,061 rows, "Group B Streptococcus" on
+  # 539 rows, mostly 2019 to 2022). Both are labels of the one condition, so no year is dropped.
+  source: "CDC's name for the bacterium this ABCs table covers, as published on data.cdc.gov (checked 11 Dec 2026): invasive disease caused by group B Streptococcus, written two ways in different years."
+  labels:
+    - "group B Streptococcus"
+    - "Group B Streptococcus"
+  aliases: []
+contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
+semantic_model: semantic/cdc_abcs_group_b_strep.yaml
+status: draft
+hosting: public

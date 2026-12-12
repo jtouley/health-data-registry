@@ -32,6 +32,8 @@ What staging applies, and the contract property each comes from:
                           the load (hard rules 1 and 4)
     digit grouping        customProperties.thousandsSeparator: "1,234" reads as 1234, and only a value written as
                           whole groups of three digits loses its separators
+    date layout           customProperties.dateFormat on a DATE or TIMESTAMP column: the publisher's own layout
+                          (CMS writes 12/31/2025) as a strptime format; without it, ISO dates only
 
 The column descriptions and code lists travel with the table as DuckDB comments and as Parquet key-value
 metadata (SILVER_METADATA_KEY), so the hub copy carries them too.
@@ -200,6 +202,9 @@ def _typed(contract: Contract, c: Column) -> str:
         return f"CASE lower(trim({src})) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END"
     if c.physical_type == "VARCHAR":
         return src
+    if c.physical_type in ("DATE", "TIMESTAMP") and c.date_format:
+        # The publisher's own date layout (customProperties.dateFormat), e.g. CMS's 12/31/2025.
+        return f"CAST(strptime(NULLIF(trim({src}), ''), {_lit(c.date_format)}) AS {c.physical_type})"
     if c.physical_type in ("DATE", "TIMESTAMP"):
         # Socrata floating timestamps look like 2024-01-06T00:00:00.000
         return f"CAST(CAST(NULLIF(trim({src}), '') AS TIMESTAMP) AS {c.physical_type})"

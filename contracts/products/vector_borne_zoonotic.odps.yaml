@@ -1,0 +1,65 @@
+# ODPS data product: vector-borne and zoonotic diseases, one of the topic products in the maintainer's source
+# map. Each output port is one data product view (ADR 0020, proposed): a model in transform/models/marts/
+# generated from the ODCS contract in contracts/models/ whose id is the port's contractId. Each input port is a
+# mart a view reads. Counts from different sources are separate ports, never added or ranked (hard rule 2, ADR
+# 0004). `health-data-registry validate` and tests/test_product_views.py check every port against the model contracts (product.product_problems).
+# Follows the Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: vector_borne_zoonotic
+name: Vector-borne and zoonotic diseases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Asked "West Nile, Lyme, ehrlichiosis by place and season?", it answers the Lyme part for now: CDC''s Lyme
+    disease cases by county for 2022 onward, with each row''s statuses, source and snapshot. West Nile and ehrlichiosis are
+    loaded but are not ports of this product yet (laterSources).'
+  usage: 'Read one port at a time, and show ports side by side: CDC''s county Lyme counts and NNDSS weekly counts are different
+    counts, never added together or ranked. Never join case-definition eras into one trend.'
+  limitations: 'Lyme disease 2022 onward only for now, and yearly, so the season can''t be read yet. Already loaded but not
+    yet ports: CDC ArboNET West Nile cases by state and year (cdc_arbonet_wnv), the NNDSS annual tables, which carry ehrlichiosis
+    and anaplasmosis (cdc_nndss_annual_tables), NNDSS weekly counts (cdc_nndss_weekly) and CDC''s 1992 to 2007 and 2008
+    to 2021 Lyme tables (cdc_lyme_county_1992_2007, cdc_lyme_county_2008_2021). Every contract is a draft until the maintainer
+    reviews it.'
+tags:
+- infectious-disease
+- vector-borne
+- zoonotic
+- lyme
+- surveillance
+inputPorts:
+- name: fct_cdc_lyme_county
+  version: 0.2.0
+  contractId: fct_cdc_lyme_county
+outputPorts:
+- name: lyme_county_cases
+  description: Lyme disease cases by year, state, county of residence, case status, sex and age group, 2022 onward (CDC),
+    suppressed and unknown counties included with their statuses in words.
+  type: tables
+  version: 0.1.0
+  contractId: lyme_county_cases
+  customProperties:
+  - property: firstPort
+    value: true
+customProperties:
+- property: question
+  value: West Nile, Lyme, ehrlichiosis by place and season?
+- property: laterSources
+  description: Sources this product will read once its view is built. Each is already on main, with its own mart; none is
+    a port yet.
+  value:
+  - source: cdc_arbonet_wnv
+    why: West Nile cases by state and year (fct_cdc_arbonet_wnv); its view is still to be built
+  - source: cdc_nndss_annual_tables
+    why: ehrlichiosis and anaplasmosis, and other arboviral and tickborne rows, by state and year (fct_cdc_nndss_annual_tables);
+      its view is still to be built
+  - source: cdc_nndss_weekly
+    why: weekly arboviral and tickborne rows, the only weekly counts for a season (fct_cdc_nndss_weekly); its view is still
+      to be built
+  - source: cdc_lyme_county_1992_2007
+    why: Lyme disease 1992 to 2007 (fct_cdc_lyme_county_1992_2007), never one trend with 2022 onward; whether it is a separate
+      port is the maintainer's choice
+  - source: cdc_lyme_county_2008_2021
+    why: Lyme disease 2008 to 2021 (fct_cdc_lyme_county_2008_2021), never one trend with 2022 onward; whether it is a separate
+      port is the maintainer's choice

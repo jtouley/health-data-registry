@@ -17,6 +17,14 @@ repos:
       - id: check-added-large-files # data belongs in the Hugging Face dataset, not git
         args: [--maxkb=500]
       - id: detect-private-key
+      - id: check-json
+      # Two paths that differ only in case collide on macOS and Windows checkouts.
+      - id: check-case-conflict
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-symlinks
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
 
   # Same version as uv.lock, so the hook, `make lint` and CI agree.
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -90,6 +98,50 @@ repos:
         stages: [pre-commit]
         always_run: true
         pass_filenames: false
+      # Changelog fragments (scripts/changelog.py): every file in changelog.d/ parses, and CHANGELOG.md's
+      # [Unreleased] holds only its pointer there, so no two pull requests edit the same changelog lines.
+      - id: changelog
+        name: changelog fragments parse; CHANGELOG.md [Unreleased] holds no entry (scripts/changelog.py check)
+        entry: uv run --frozen python scripts/changelog.py check
+        language: system
+        stages: [pre-commit]
+        files: ^(CHANGELOG\.md|changelog\.d/|scripts/changelog\.py)
+        pass_filenames: false
+      # Every change lands through a pull request (CLAUDE.md): a commit on main is refused. Not pre-commit-hooks'
+      # no-commit-to-branch: CI runs every hook on a checkout of main (a push to main, the nightly run), where that
+      # hook would fail with nothing being committed, and skipping a hook in CI is a bypass the Trusted gate refuses.
+      # This one stands aside in GitHub Actions only.
+      - id: not-on-main
+        name: commit is on a branch, not main (every change lands through a pull request)
+        entry: uv run --frozen python scripts/commit_checks.py not-on-main
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        pass_filenames: false
+      # tests/test_mutate_changed.py's shard headroom: `--list --all` must stay SHARD_HEADROOM shards under the
+      # 256-job matrix limit, or CI fails half an hour in. Asked only when the staged change adds, deletes or edits a
+      # Python file under src/, scripts/ or eval/ (an edit can add functions, and so a shard); otherwise it returns at
+      # once.
+      # always_run, because pre-commit leaves deleted files out of the file list; the script reads git itself.
+      - id: mutation-shards
+        name: mutation shards leave headroom under the matrix limit (mutate_changed --list --all)
+        entry: uv run --frozen python scripts/commit_checks.py mutation-shards
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        pass_filenames: false
+      # tests/test_model_completeness.py, in about four seconds: every catalogued source has staging, intermediate
+      # and a mart keyed to the conformed dimensions, or a catalog dbt_models entry saying why not, and a pending
+      # entry fails once its models exist. A new source, or models landing for one, failed it in CI three times
+      # between 27 Nov and 11 Dec 2026. Run only when the files it reads are staged (the registry loads through the
+      # whole package); it refuses while an untracked file sits where the test reads.
+      - id: model-completeness
+        name: every catalogued source has its dbt models (tests/test_model_completeness.py)
+        entry: uv run --frozen python scripts/commit_checks.py model-completeness
+        language: system
+        stages: [pre-commit]
+        files: ^(catalog/|contracts/|semantic/|control_plane/|transform/models/|src/health_data_registry/|tests/test_model_completeness\.py$)
+        pass_filenames: false
       # "Generated files are current" (make contracts and make docs would change nothing), and validate (CI
       # reaches it through the tests), side by side in one process tree: each loads the whole registry, so a
       # commit of Python source waits for the slowest, not the sum. It is given the staged files and runs only
@@ -99,5 +151,5 @@ repos:
         entry: uv run --frozen python scripts/commit_checks.py generated
         language: system
         stages: [pre-commit]
-        files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
+        files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions|setup)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
         require_serial: true

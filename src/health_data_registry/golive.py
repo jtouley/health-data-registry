@@ -4,7 +4,7 @@
 MCP agent run with 3 separate newly created question sets must run and pass 80% and give answers." And, the same
 day: "If it's not in CI for new datasets then it's never going to get done, this is why we have eval, why would I
 review these". So the passing runs are the review: a contract is reviewed when its exact text passes this gate,
-and `decide review` is available but not required.
+and `decide review` is available but not required. The runs happen in CI (.github/workflows/golive-eval.yml).
 
 Live means in a published hub release and served by the hosted server. The local stdio server still shows a
 dataset that is not live, marked "not yet live" with what it is missing. Readiness is per dataset and per exact
@@ -41,7 +41,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -147,6 +147,28 @@ class Scoring(BaseModel):
         return self
 
 
+class Ci(BaseModel):
+    """The CI pipeline (.github/workflows/golive-eval.yml): its models, and its cost and concurrency caps, are
+    config, not code. The writer, answerer and judge named here are the only ones whose runs count (Run.passes),
+    so the gate's reviewer changes only in a reviewed config pull request, never in a repository setting."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    writer_model: str = Field(min_length=1, pattern=r"^\S+$")
+    answerer_model: str = Field(min_length=1, pattern=r"^\S+$")
+    judge_model: str = Field(min_length=1, pattern=r"^\S+$")
+    max_datasets_per_run: int = Field(ge=1)
+    max_parallel: int = Field(ge=1)
+    max_issues_per_run: int = Field(ge=0)
+    writer_max_tokens: int = Field(ge=1000)
+    judge_max_tokens: int = Field(ge=1000)
+    query_timeout_s: float = Field(gt=0, le=120)
+    query_rows: int = Field(ge=1, le=1000)
+    query_memory_mb: int = Field(ge=64)
+    query_threads: int = Field(ge=1)
+    focuses: list[str] = Field(min_length=1)
+
+
 class Config(BaseModel):
     """control_plane/golive.yaml: strict, so a mistyped key never leaves a threshold at a default."""
 
@@ -157,6 +179,7 @@ class Config(BaseModel):
     models: dict[str, str] = Field(min_length=1)
     scoring: Scoring
     grandfathered: GrandfatheredSet | None = None
+    ci: Ci | None = None
 
     @field_validator("models")
     @classmethod
@@ -174,14 +197,26 @@ class Config(BaseModel):
                 )
         return v
 
+    @model_validator(mode="after")
+    def _a_focus_per_set(self) -> Config:
+        # The pipeline writes one set per focus: fewer focuses than required sets could never make a dataset live.
+        if self.ci is not None and len(self.ci.focuses) < self.question_sets.required_passing_sets:
+            raise ValueError(
+                f"ci.focuses has {len(self.ci.focuses)} focuses; it needs at least question_sets."
+                f"required_passing_sets ({self.question_sets.required_passing_sets}), one per set"
+            )
+        return self
+
     def model_paths(self, dataset_id: str) -> dict[str, Path]:
         return {layer: Path(p.replace("{id}", dataset_id)) for layer, p in self.models.items()}
 
 
 def load_config(root: Path) -> Config:
+    from health_data_registry.registry import load_yaml  # registry imports this module
+
     path = root / CONFIG_PATH
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
         return Config.model_validate(doc)
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise GoLiveError(
@@ -237,6 +272,15 @@ class Run:
             and self.correct >= q.min_correct_rate * scored
             and self.answered >= q.min_answered_rate * scored
             and self.checks == ",".join(REQUIRED_CHECKS)
+            and self.models_are_configured(cfg)
+        )
+
+    def models_are_configured(self, cfg: Config) -> bool:
+        """With a ci block, a run counts only when its writer, answerer and judge are the ones it names."""
+        c = cfg.ci
+        return c is None or (
+            (self.writer_model, self.answerer_model, self.evaluator_model)
+            == (c.writer_model, c.answerer_model, c.judge_model)
         )
 
 
@@ -454,7 +498,7 @@ class GoLive:
             return "live"
         why = "; ".join(self.missing)
         if self.grandfathered is not None:
-            return f"live, not yet passed the gate (kept from {self.grandfathered_from}): {why}"
+            return f"live, not yet passed the go-live checks (kept from {copy_words(self.grandfathered_from)}): {why}"
         return "not yet live: " + why
 
 
@@ -497,9 +541,9 @@ def assess(ds: Dataset, state: State) -> GoLive:
         sets = state.runs.passing_sets(ds.id, ds.contract_sha256, state.config)
         if len(sets) < q.required_passing_sets:
             missing.append(
-                f"{len(sets)} of {q.required_passing_sets} go-live runs have passed for this contract text (each a "
-                f"new sealed question set, at least {q.min_correct_rate:.0%} correct and "
-                f"{q.min_answered_rate:.0%} answered)"
+                f"{len(sets)} of {q.required_passing_sets} runs of new physicians' questions have passed for how this "
+                f"source's figures are read now (each run a new set of questions, at least {q.min_correct_rate:.0%} "
+                f"correct and {q.min_answered_rate:.0%} answered)"
             )
     # A grandfathered entry stays attached after the dataset passes, until a pull request of its own removes it:
     # a release made before it passed still carries the kept copy (grandfathered_match), and a release that can't
@@ -580,7 +624,7 @@ def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None
     if not isinstance(st, Mapping) or st.get("ready") is not True:
         return "the release it is in was published before it passed the go-live checks"
     if st.get("contract_sha256") != ds.contract_sha256:
-        return "the release passed the go-live checks for another text of its contract"
+        return "the release passed the go-live checks for an earlier way of reading this source, not the current one"
     if not ds.golive.ready:
         return "; ".join(ds.golive.missing)
     return None
@@ -689,7 +733,9 @@ def now_utc() -> str:
 
 def contract_version(root: Path) -> str:
     """The export contract's version, written into each export manifest."""
-    doc = yaml.safe_load((root / EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}
+    from health_data_registry.registry import load_yaml  # registry imports this module
+
+    doc = load_yaml((root / EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}
     return str(doc.get("version", ""))
 
 
@@ -745,20 +791,27 @@ def sets_problems(root: Path) -> list[str]:
     return out
 
 
+def copy_words(ref: str | None) -> str:
+    """A kept release named for a physician by its date ("the copy published on 25 Nov 2026"), never by its tag or
+    URL (hard rule 17); a ref with no valid date is "an earlier published copy"."""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", (ref or "").rpartition("@")[2])
+    try:
+        day = date(int(m[1]), int(m[2]), int(m[3])) if m else None
+    except ValueError:
+        day = None
+    return f"the copy published on {day.day} {day:%b %Y}" if day else "an earlier published copy"
+
+
 def kept_note(ds: Dataset) -> str:
-    """The note every answer from a grandfathered source carries."""
-    gf = ds.golive.grandfathered
-    version = gf.contract_version if gf else "an earlier version"
+    """The note every answer from a grandfathered source carries, in a physician's words: the copy's date, never a
+    release tag or a contract version (hard rule 17; both stay in the provenance line, which is never quoted)."""
+    copy = copy_words(ds.golive.grandfathered_from)
     if ds.golive.ready:
         return (
-            f"Passed the go-live checks; these numbers are still served exactly as release "
-            f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
-            f"of this dataset's contract (this server reads version {ds.contract.version}), until the next release "
-            "publishes it under the current contract."
+            f"This source has passed the go-live checks; these numbers are still served from {copy}, read the way "
+            "they were read then, so a figure quoted from them may change at the next update."
         )
     return (
-        f"Live, not yet passed the go-live checks: these numbers are served exactly as release "
-        f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
-        f"of this dataset's contract (this server reads version {ds.contract.version}), until the dataset passes "
-        "its review and question-set runs."
+        f"These numbers are served from {copy}, read the way they were read then, and this source hasn't passed "
+        "the go-live checks yet. Compare them with the publisher's page before relying on them."
     )

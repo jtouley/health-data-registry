@@ -127,11 +127,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_measles_county_total_cases_flag_filled
-        config:
-          severity: warn
   - name: outbreak_cases_flag
     data_type: varchar
     description: A suppression marker on the county's outbreak-associated cases, exactly as shown; none was shown
@@ -143,11 +138,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_measles_county_outbreak_cases_flag_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'

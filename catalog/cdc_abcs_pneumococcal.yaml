@@ -7,9 +7,9 @@ country: US
 research_areas: [infectious_disease]
 id_areas: [respiratory, vaccine_preventable, hais_amr]
 years: {start: 1997, end: null}
-# ABCs surveillance areas: a catchment of selected counties in some states, not the United States and not a GBD
-# location.
-geography: [surveillance_areas]
+# ABCs surveillance areas: CDC's Emerging Infections Program sites for ABCs pooled into one figure, a catchment of
+# selected counties in some states, not a whole place: not the United States, not a state and not a GBD location.
+geography: [surveillance_sites]
 shape: rate_table
 grain: "One row is one year and one published figure for invasive Streptococcus pneumoniae disease in the ABCs surveillance areas: a case or death rate per 100,000 (overall, by age group or by race), a rate for a group of vaccine serotypes in an age group, a count of cases, deaths or survivals, the percent of cases with a syndrome, or the percent of isolates not susceptible to an antibiotic as CDC reports it (or the number of isolates tested)."
 refresh: annual
@@ -33,7 +33,9 @@ source:
   api_url: https://data.cdc.gov/resource/en3s-hzsr.json
 codebook_url: https://www.cdc.gov/abcs/methodology/index.html
 caveats:
-  - "Figures are for the ABCs surveillance areas, a catchment of selected counties in some states. They are not figures for the United States and are not keyed to any GBD location."
+  - "The rates and shares are for the ABCs surveillance areas, a catchment of selected counties in some states, not the United States, and are not keyed to any GBD location."
+  - "The numbers of cases, deaths and survivals are rounded to tens (34,350 cases in 2024), and CDC's dataset description says ABCs reports describe estimated numbers in the United States. Whether these numbers are the surveillance areas' counts or CDC's US estimates is not stated, so they are called neither (#683)."
+  - "The figures CDC labels Percent are published between 0 and 1. They are shown as sent and never rescaled; whether 0.25 means 25% is not yet confirmed."
   - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
   - "Each topic is its own measure: case rates, death rates and serotype rates per 100,000, counts of cases and deaths, percents of cases by syndrome, and percents of isolates not susceptible to an antibiotic. They are never added to each other."
   - "Rates are never added. Age groups sit beside Overall, and the serotype groups share serotypes (All Serotypes covers them all), so they are never added either."
@@ -61,9 +63,3 @@ contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
 semantic_model: semantic/cdc_abcs_pneumococcal.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
-# (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Staging and intermediate models are in place; its mart is not built yet, and it moves to a generated mart keyed to the conformed place, condition and time dimensions (conformedDimensions) once its contract declares them."

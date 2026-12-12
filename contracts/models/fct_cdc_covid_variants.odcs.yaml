@@ -1,0 +1,269 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_covid_variants
+name: Fact - SARS-CoV-2 variant proportions
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of CDC's SARS-CoV-2 variant proportions (cdc_covid_variants) as one fact per release, place, period, variant and kind of estimate: the variant's share of sequenced specimens with CDC's 95% interval and reliability flag, the period's MMWR year and week, whether the row is a Nowcast projection, and a status that says whether the share was published and whether CDC flags it."
+  usage: "Read one variant's share for one place, period, kind of estimate and release, or follow one variant over the periods of one kind within one release. Never add or average shares across releases, kinds of estimate, period lengths, periods or places, and never read a Nowcast row as an observed share. Built by transform/models/marts/fct_cdc_covid_variants.sql from int_cdc_covid_variants."
+  limitations: "The same limits as the source contract: a share of sequenced specimens, not of cases; recent regional estimates rest on few sequences; CDC changed its method in 2025; every release restates earlier periods; the states in each HHS region are not in the data."
+  authoritativeDefinitions:
+    - type: businessDefinition
+      url: contracts/cdc_covid_variants.odcs.yaml
+      description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+  - name: fct_cdc_covid_variants
+    physicalName: fct_cdc_covid_variants
+    physicalType: table
+    logicalType: object
+    description: "One row per CDC release, place (the United States or an HHS region), period, variant and kind of estimate: every row of int_cdc_covid_variants, none removed, each with value_status. CDC publishes no total row; the USA rows are its own national estimates beside the regions."
+    customProperties:
+      - property: layer
+        value: marts
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. Place is keyed by CDC's label (USA, or an HHS region's number), with place_level saying which; dim_place (#223) and dim_condition join on these columns once they land. CDC's raw label is kept here on purpose until #223 settles the place key: the intermediate's region_label (Region 5) and other marts' spellings (fct_cdc_heptracker's HHS Region 5) are mapped to that key there, in one place."
+        value:
+          place:
+            column: region
+            keyedBy: label
+            level: place_level
+          condition:
+            column: variant
+            keyedBy: label
+          time:
+            column: week_end
+            grain: week
+      - property: calendar
+        value:
+          model: mmwr_calendar
+          joinOn:
+            week_end: week_ending
+        description: "The MMWR calendar gives each row's MMWR year and week, matched on the Saturday that ends the period: for a 2- or 4-week period, the period's last MMWR week."
+      - property: source
+        value: cdc_covid_variants
+      - property: totalRows
+        value: none
+      - property: tableShape
+        value: estimate_table
+    properties:
+      - name: release_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The date CDC published this set of estimates. Each release publishes the earlier periods again, often revised, so a period has one row per release that covers it; read one release at a time."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The place as CDC writes it: USA for the United States, or an HHS region's number, 1 to 10 (other CDC tables call it Region 1 to Region 10). The states in each region are not in the data."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the row is for: 'nation' for the USA row, 'hhs_region' for an HHS region (1 to 10), or 'not stated' for any other label CDC writes (none on 2026-12-11; the source contract's places_known rule warns on one)."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            value:
+              cases:
+                - when: {column: region, equals: "USA"}
+                  then: nation
+                - when: {column: region, equals: "1"}
+                  then: hhs_region
+                - when: {column: region, equals: "2"}
+                  then: hhs_region
+                - when: {column: region, equals: "3"}
+                  then: hhs_region
+                - when: {column: region, equals: "4"}
+                  then: hhs_region
+                - when: {column: region, equals: "5"}
+                  then: hhs_region
+                - when: {column: region, equals: "6"}
+                  then: hhs_region
+                - when: {column: region, equals: "7"}
+                  then: hhs_region
+                - when: {column: region, equals: "8"}
+                  then: hhs_region
+                - when: {column: region, equals: "9"}
+                  then: hhs_region
+                - when: {column: region, equals: "10"}
+                  then: hhs_region
+              otherwise: not stated
+      - name: week_end
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The Saturday that ends the period the estimate is for, as published (CDC's week_ending)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: week_ending}
+      - name: mmwr_year
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The MMWR year of the period's last week (the MMWR calendar, matched on week_end); empty only where the week is outside the calendar's years."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: calendar.mmwr_year}
+      - name: mmwr_week
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The MMWR week number (1 to 52, or 53) of the period's last week, from the MMWR calendar. A 2- or 4-week period also covers the 1 or 3 weeks before it."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: calendar.mmwr_week}
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How long the period is, in words: '4 weeks', '2 weeks' or '1 week' (CDC's time_interval 4_week, biweekly or weekly), each ending on week_end; 'as CDC labels it' for a label CDC adds later, kept in time_interval."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            value:
+              cases:
+                - when: {column: time_interval, equals: "4_week"}
+                  then: 4 weeks
+                - when: {column: time_interval, equals: "biweekly"}
+                  then: 2 weeks
+                - when: {column: time_interval, equals: "weekly"}
+                  then: 1 week
+              otherwise: as CDC labels it
+      - name: time_interval
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "CDC's own label for the period's length: 4_week, biweekly or weekly."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: period_end
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The Saturday that ends the period, as published. The period's start is not published; CDC defines each period by its end and its length."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: week_ending}
+      - name: variant
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The SARS-CoV-2 variant (Pango lineage) as CDC names it, or Other. Some names cover their subvariants, and a lineage is listed on its own once it crosses 1%, so a parent's share falls when a child is split out."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: model_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "CDC's kind of estimate: empiric (the unweighted share of sequenced specimens, CDC's current method), weighted (CDC's method to June 2025), or smoothed (CDC's Nowcast, a model-based projection)."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: is_nowcast
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on a Nowcast row (model_type smoothed): CDC's model-based projection of the share, made before the empiric estimate for the period is available. It is a forecast, never an observed share; false on empiric and weighted rows."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - when: {column: model_type, equals: "smoothed"}
+                  then: true
+              otherwise: false
+      - name: share
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The variant's share of sequenced SARS-CoV-2 specimens in the place and period, 0 to 1, as CDC published it (0.25: a quarter of the sequenced virus was this variant). A share of sequenced virus, not a count of cases and not an incidence; never added across releases, kinds of estimate, periods or places."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: unit, value: "proportion of sequenced specimens"}
+      - name: share_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% interval for the share (a prediction interval for a Nowcast); empty where CDC published none."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: unit, value: "proportion of sequenced specimens"}
+      - name: share_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% interval for the share (a prediction interval for a Nowcast); empty where CDC published none."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: unit, value: "proportion of sequenced specimens"}
+      - name: reliability_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's reliability flag as written (its count_lt10): 1 or 1.0 where CDC flags the estimate (fewer than 10 sequences, or unreliable by an NCHS standard), 0 or 0.0 where it doesn't, the text NULL where it gives none. The flag never removes the estimate."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: value_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether the share was published and whether CDC flags it: 'not published: the publisher''s cell is empty'; 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' (flag 1 or 1.0); 'published' (flag 0 or 0.0); or 'published; CDC gives no reliability flag' (flag NULL, empty or any other value). The codes are read with edge spaces trimmed, as int_cdc_covid_variants reads them for reliability_flag_meaning, so the two columns never disagree. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - when: {column: share, filled: false}
+                  then: "not published: the publisher's cell is empty"
+                - when: {column: reliability_flag, equals: "1"}
+                  then: "published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards"
+                - when: {column: reliability_flag, equals: "1.0"}
+                  then: "published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards"
+                - when: {column: reliability_flag, equals: "0"}
+                  then: published
+                - when: {column: reliability_flag, equals: "0.0"}
+                  then: published
+              otherwise: "published; CDC gives no reliability flag"
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval time and dataset version (hard rule 8)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _snapshot_id}
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent (hard rule 8)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _raw_sha256}
+customProperties:
+  - property: unreliableRule
+    value:
+      kind: none
+      description: "CDC applies its own rule and flags the result (reliability_flag; source contract unreliableRule). Nothing is computed or removed here; value_status says on each row whether CDC flags it."
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_covid_variants.odcs.yaml applies here, among them how CDC codes its reliability flag (1 and 1.0 read as true) and why flagged estimates mostly carry no interval: this fact only renames and qualifies the published rows."
+      - "The start of a 2- or 4-week period is not published: mmwr_week is the period's last week, and period_grain says how long the period is."
