@@ -65,6 +65,9 @@ class Read:
     pace_for: Callable[[str], float] | None = (
         None  # the access policy's pace for a host, when the getter has one
     )
+    # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
+    # None reads every declared page. A type that declares no page parameters refuses any scope.
+    scope: Mapping[str, frozenset[str]] | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,10 @@ class AdapterType:
     own_paths: Callable[[CatalogEntry], list[str]] = lambda _entry: []
     # Metadata the type adds to every row it reads (hard rule 15): its contract declares a column reading each.
     adds_fields: tuple[str, ...] = ()
+    # A read can be scoped to some of the pages its config declares (Read.scope); a type without it refuses a scope.
+    scoped_pages: bool = False
+    # Its config may declare a POST request (ADR 0021): the core sends it, and the type picks a body by position.
+    takes_request: bool = False
 
 
 TYPES: dict[str, AdapterType] = {}
@@ -160,7 +167,37 @@ def parse_page(content: bytes) -> Any:
         raise LayoutError(str(e)) from e
 
 
-def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
+class NoDeclaredRequest(LayoutError):
+    """A source's declared request can't be sent: the getter isn't bound to the source, or it declares none."""
+
+
+@dataclass(frozen=True)
+class Scoped:
+    """A getter checked against one source's scope (``scoped``), and the one way to send its declared request.
+
+    ``declared()`` sends every body the source declares to its own ``api_url`` (the normalised address the scope
+    check passed), in declared order, and yields one fetch per body as it is read (ADR 0021): the adapter never
+    holds, picks or builds a body, URL, header or method.
+    """
+
+    entry: CatalogEntry
+    check: Callable[[str], str]
+    inner: Fetcher
+    declarer: Callable[[str], Iterator[RawFetch]] | None
+
+    def __call__(self, url: str) -> RawFetch:
+        return self.inner(self.check(url))
+
+    def declared(self) -> Iterator[RawFetch]:
+        if self.declarer is None:
+            raise NoDeclaredRequest(
+                f"{self.entry.id}: its declared request is sent only by the access-policy getter bound to it, so "
+                "nothing was sent"
+            )
+        return self.declarer(self.check(self.entry.source.api_url))
+
+
+def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
     """``get``, refusing before any request a URL outside this source's own hosts and declared paths.
 
     The URL fetched is the normalised one that was checked (access.normalise), never the string as given: a path
@@ -173,8 +210,11 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
     own = adapter_type(entry).own_paths(entry)
     bind = getattr(get, "for_source", None)
     inner: Fetcher = bind(entry.source) if callable(bind) else get
+    # Only a getter bound to this very source may send its declared request (never one found by URL prefix).
+    declared_for = getattr(get, "declared_for", None)
+    declarer = declared_for(entry.source) if callable(declared_for) and callable(bind) else None
 
-    def checked(url: str) -> RawFetch:
+    def checked(url: str) -> str:
         try:
             norm = normalise(url)
         except ScopeRefused:
@@ -186,9 +226,86 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
                 f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
                 "declared paths), so it was not fetched"
             )
-        return inner(norm)
+        return norm
 
-    return checked
+    return Scoped(entry=entry, check=checked, inner=inner, declarer=declarer)
+
+
+# Redirects followed for a resolving source's metadata or file, each a request checked on its own (resolve_file).
+MAX_RESOLVE_HOPS = 3
+
+
+def resolve_file(entry: CatalogEntry, get: Fetcher) -> tuple[RawFetch, RawFetch] | None:
+    """The metadata at ``api_url`` and the file the source's ``resolve`` extension (the catalog allows one) names in
+    it, as (metadata, file); None when the source names no resolve extension.
+
+    The whole resolve step happens here, so a type that takes the ``resolve`` hook never holds the link and has no
+    way to fetch it with a wider check (ADR 0016 section 4). The metadata is held to the entry's whole scope, the
+    link to its own hosts and ``scope_paths`` alone (access.in_declared_scope); every hop of each is checked before
+    it is asked for, and the address each answer came from is checked again after
+    (tests/adapters/test_metastore_url.py holds every type that takes ``resolve`` to this).
+    """
+    from health_data_registry.access import in_declared_scope, in_scope
+    from health_data_registry.adapters.extensions import resolved
+
+    found = resolved(entry.source.extensions, "resolve")
+    if not found:
+        return None
+    ext, args = found[0]
+    own = adapter_type(entry).own_paths(entry)
+    index = _hops(
+        entry,
+        get,
+        entry.source.api_url,
+        lambda u: in_scope(entry.source, u, own_paths=own),
+        "its own hosts, catalogued URLs and declared paths",
+    )
+    link = ext.run(args, index.content, index.url)
+    if not isinstance(link, str):
+        raise LayoutError(f"{entry.id}: extension {ext.name} gave no link to read")
+    file = _hops(
+        entry,
+        get,
+        link,
+        lambda u: in_declared_scope(entry.source, u),
+        "its own hosts and the paths it declares for a link the publisher's metadata names",
+    )
+    return index, file
+
+
+def _hops(
+    entry: CatalogEntry, get: Fetcher, url: str, allowed: Callable[[str], bool], scope: str
+) -> RawFetch:
+    """``url`` through a getter that follows no redirect (crawl binds it so for a resolving source): each hop is
+    checked by ``allowed`` before it is asked for, the URL asked for is the normalised one that was checked, and
+    the address the answer came from is checked too, so a getter that followed a redirect itself can't land
+    outside."""
+    from health_data_registry.access import ScopeRefused, normalise, redact_url
+    from health_data_registry.fetch import FetchRefused
+
+    def refuse(u: str) -> ScopeRefused:
+        return ScopeRefused(
+            f"{redact_url(u)} is outside what the catalog entry {entry.id} may read ({scope}), so it was not fetched"
+        )
+
+    for _hop in range(MAX_RESOLVE_HOPS + 1):
+        try:
+            norm = normalise(url)
+        except ScopeRefused:
+            raise refuse(url) from None
+        if not allowed(norm):
+            raise refuse(url)
+        try:
+            raw = get(norm)
+        except FetchRefused as e:
+            if e.code != "too_many_redirects" or e.location is None:
+                raise
+            url = e.location
+            continue
+        if not allowed(raw.url):
+            raise refuse(raw.url)
+        return raw
+    raise LayoutError(f"{entry.id}: the publisher redirected more than {MAX_RESOLVE_HOPS} times")
 
 
 def pages(
@@ -199,6 +316,7 @@ def pages(
     fields: list[str] | None = None,
     live: bool = False,
     lake: Path | None = None,
+    scope: Mapping[str, frozenset[str]] | None = None,
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -210,6 +328,12 @@ def pages(
     t = adapter_type(entry)
     if t.pages is None:
         raise ValueError(f"{entry.id} is not read through a portal adapter; it is built by its own command")
+    if scope is not None and not t.scoped_pages:
+        from health_data_registry.adapters.errors import PageScopeRefused
+
+        raise PageScopeRefused(
+            "This source is read whole: its pages can't be chosen by place, condition or year."
+        )
     read = Read(
         entry=entry,
         config=entry.source.config(),
@@ -219,6 +343,7 @@ def pages(
         live=live,
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
+        scope=scope,
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):

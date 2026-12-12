@@ -24,6 +24,16 @@ models:
     - through_month
     - dimension_type
     - dimension
+    conformed_dimensions:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: vaccine
+        keyedBy: label
+      time:
+        column: season
+        grain: 'see period_grain: a flu season, or a survey year on county rows'
   data_tests:
   - one_row_per_key:
       name: fct_cdc_fluvaxview_coverage_one_row_per_vaccine_place_kind_fips_season_through_month_dimension_type_dimension

@@ -1,0 +1,732 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_fluview_ilinet
+name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CDC's U.S. Outpatient Influenza-like Illness Surveillance Network (ILINet), as FluView Interactive downloads it: for each MMWR week and place (the United States, the 10 HHS regions, and 55 states and jurisdictions), the percent of outpatient visits that were for influenza-like illness (fever of 100°F [37.8°C] or greater and a cough and/or a sore throat), weighted by state population and unweighted, the number of visits for influenza-like illness in all and by age group, the number of providers reporting and the total number of patient visits (FluView surveillance methods, https://www.cdc.gov/fluview/overview/index.html)."
+  usage: "Read one place and week as published, or follow one place over the weeks of a season. Never add percents across weeks, places or seasons, never add age groups that overlap, and never read X or an empty cell as zero. CDC says the magnitude of the percent is not appropriate to compare between regions and seasons; say so beside any such comparison."
+  limitations: "A share of outpatient visits to volunteer sentinel providers, not a count or rate of influenza and not laboratory-confirmed; the case definition changed in 2021-22; state rows have no weighted percent and no age breakdown; X and empty cells are undefined in the download; preliminary and revised later; weeks have no date in the download."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html", description: "FluView Interactive, the publisher's page whose Download Data button sends the request this source declares"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/fluview/overview/index.html", description: "CDC's FluView surveillance methods, section Outpatient Illness Surveillance (ILINet): case definition and its 2021-22 change, age groups, weighting of the national percent, baselines; read 2026-12-11"}
+    - {type: businessDefinition, url: "https://gis.cdc.gov/grasp/fluview/FluViewPhase2QuickReferenceGuide.pdf", description: "FluView Interactive quick reference guide (March 2025): data preliminary and subject to change; 'Data Not Available' where a jurisdiction does not share data; read 2026-12-11"}
+    - {type: businessDefinition, url: "https://gis.cdc.gov/flu2/GetPhase02InitApp?appVersion=Public", description: "FluView Interactive's own set-up data: the disclaimer on comparing percents between regions and seasons, season, region and state ids, and the week table for the current season; read 2026-12-11"}
+servers:
+  - id: gis_cdc_gov
+    server: gis.cdc.gov
+    type: https
+    location: https://gis.cdc.gov/flu2/PostPhase02DataDownload
+    description: "FluView Interactive's download endpoint: it answers only a POST with a JSON body (ADR 0021; the bodies are declared in the catalog entry), with a zip holding one member, ILINet.csv: one title line, then the header row."
+schema:
+  - name: cdc_fluview_ilinet
+    physicalName: cdc_fluview_ilinet
+    physicalType: table
+    logicalType: object
+    description: "Long table: one row per place type, place, MMWR year and MMWR week, with the week's percents and counts as published, and CDC's X kept beside each number it replaces."
+    dataGranularityDescription: "region_type x region x mmwr_year x mmwr_week (the primary key: unique in each of the three downloads on 2026-12-11, 1,522 national, 15,220 HHS region and 45,688 state rows)"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://www.cdc.gov/fluview/overview/index.html"}
+    customProperties:
+      - property: totalRows
+        value: "region_type IN ('National', 'HHS Regions')"
+        description: "The national row and the HHS region rows are CDC's own figures for a whole area that holds other rows here (the United States holds the regions and states, each region its states), as cdc_nssp_ed_trajectories declares its national and state rows. They are summary rows, not exact sums: the national counts equalled the sum of the HHS region rows in 1,503 of 1,522 weeks and the sum of the published state rows in 477 of 843 (checked 2026-12-11), and the national percent is weighted by state population. Every metric reads one published figure (aggregation none, exclude_total_rows false), so no answer changes; the declaration keeps a sum over the table (query_sql, the mart's is_total_row) from counting the same visits two or three times."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: mmwr_week
+          provisionalFlag: null
+        description: "One syndrome throughout (influenza-like illness), so no condition column. The case definition is CDC's (fever of 100°F [37.8°C] or greater and a cough and/or a sore throat; without 'without a known cause other than influenza' since 2021-22), stated in the methods, not per row. Period is the MMWR week within its MMWR year. No provisional flag per row: CDC calls the data preliminary as a whole."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the weekly cadence in slaProperties frequency. It times our copy, not the publisher's last update (see openQuestions); a warning, never a hold."
+      - id: one_row_per_place_week
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per place type, place, MMWR year and MMWR week (an exact structural fact of each download on 2026-12-11). A repeat would mean two figures for one place and week."
+        query: "SELECT COUNT(*) FROM (SELECT region_type, region, mmwr_year, mmwr_week FROM {object} GROUP BY region_type, region, mmwr_year, mmwr_week HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: national_percents_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for the figure CDC headlines: at least one national row has a weighted percent (every national row did on 2026-12-11). If the column's format changed, every value would move to its flag and only warnings would fire, so this is an error."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type = 'National' AND weighted_ili_percent IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: newest_week_within_three_weeks_of_load
+        dimension: timeliness
+        severity: warn
+        type: sql
+        description: "The newest week in the load ends no more than 21 days before the load was fetched. The download fetched on 2026-12-11 ended with week 47 of 2026, which ended on 28 November, 13 days before; the catalog refreshes it weekly. The declared request names FluView's seasons up to 2026-27 (open question 'Seasons'): from October 2027, or if CDC stops updating, each refresh still succeeds with no new weeks and load_within_refresh still passes, because it times our load, not the data. This rule times the data, so every answer from the load carries the warning. The 21 days is this contract's declaration, for the maintainer's review."
+        query: "SELECT COUNT(*) FROM (SELECT max(week_end) AS newest_week, max(document_retrieved_at) AS loaded FROM {object}) WHERE newest_week IS NULL OR date_diff('day', newest_week, CAST(loaded AS DATE)) > 21"
+        mustBe: 0
+      - id: hhs_region_rows_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for one of the three declared requests: the HHS region body (RegionTypeId 1) answers with HHS region rows (15,220 of them on 2026-12-11). If CDC renumbered its region ids or answered that body with an empty file, the load would hold no region rows and nothing else would fail."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type = 'HHS Regions'"
+        mustBeGreaterThan: 0
+      - id: state_rows_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for one of the three declared requests: the state body (RegionTypeId 5) answers with state and jurisdiction rows (45,688 of them on 2026-12-11). If CDC renumbered its state ids or answered that body with an empty file, the load would hold no state rows, every question about a state would find no data, and nothing else would fail."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type = 'States'"
+        mustBeGreaterThan: 0
+      - id: place_percents_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for the figure the series read by place: at least one HHS region or state row has an unweighted percent (most did on 2026-12-11). If the column's format changed (e.g. '1.2%'), every value would move to its flag and only warnings would fire, so this is an error, as national_percents_present is for the national figure."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type <> 'National' AND unweighted_ili_percent IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: ili_visits_within_all_visits
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Visits for influenza-like illness are among all visits the providers report (FluView surveillance methods: providers report the number of patient visits for ILI and the total number of visits for any reason), so ILITOTAL is never above TOTAL PATIENTS. A row breaking it is reported for review and still shown."
+        query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_total > total_patient_visits"
+        mustBe: 0
+    properties:
+      - name: region_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The kind of place (column 'REGION TYPE'): National for the United States, HHS Regions for one of the 10 Department of Health and Human Services regions, States for a state or jurisdiction."
+        examples: ["National", "HHS Regions", "States"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "REGION TYPE"}
+        quality:
+          - id: region_types_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["National", "HHS Regions", "States"]}
+            mustBe: 0
+            description: "The three place types the three declared requests return (checked 2026-12-11). A new label is reported here rather than stopping the build."
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The place (column 'REGION'): an HHS region ('Region 1' to 'Region 10'), or a state or jurisdiction by name (the 50 states, District of Columbia, New York City, Puerto Rico, Virgin Islands, Commonwealth of the Northern Mariana Islands). On national rows CDC writes X here; the row is the United States (region_type National). New York City is its own row; whether the New York row includes it is not stated (open question 'New York')."
+        examples: ["X", "Region 5", "Michigan", "New York City"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "REGION"}
+      - name: mmwr_year
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The MMWR (epidemiological) year of the week (column 'YEAR'). A flu season spans two: the 2025-26 season runs from week 40 of 2025 to week 39 of 2026. FluView Interactive's own week table gives each year and week number with the Saturday that ends it, and those match CDC's MMWR week rule (2026-27 weeks 40 to 47, checked 2026-12-11)."
+        examples: [2025, 2026]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "YEAR"}
+      - name: mmwr_week
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The MMWR week within the year, 1 to 52, or 53 in a 53-week year (column 'WEEK'). Each MMWR week runs Sunday to Saturday; the download gives no date, so week_end is worked out beside it."
+        examples: [40, 47]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "WEEK"}
+        quality:
+          - id: weeks_are_mmwr_weeks
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "An MMWR week number lies from 1 to 53 (CDC's MMWR week rule; every value from 1 to 53 was published on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE mmwr_week < 1 OR mmwr_week > 53"
+            mustBe: 0
+      - name: week_end
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "The Saturday that ends the row's MMWR week, worked out in staging from the published MMWR year and week by CDC's MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds 4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside it. A whole-number year and week that name no real MMWR week (a week 53 in a 52-week year) leave it empty; the row is still shown with its published year and week, and the rule week_end_present reports it. A year or week that isn't a whole number never gets this far: mmwr_year and mmwr_week are required integers, so staging's typing stops the build on it."
+        examples: ["2026-11-21"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: week_end}
+        quality:
+          - id: week_end_is_a_saturday
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "CDC's MMWR week rule: every MMWR week ends on a Saturday. Any other weekday is a fault in the staging step."
+            query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NOT NULL AND dayofweek(week_end) <> 6"
+            mustBe: 0
+          - id: week_end_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Every published YEAR and WEEK names a real MMWR week, so every row has its date. A row whose whole-number year and week name no real MMWR week (a week 53 in a 52-week year) has no date; it is reported for review and still shown, with the year and week as CDC sent them. A year or week that isn't a whole number stops the build at typing instead (mmwr_year and mmwr_week are required integers), so it never reaches this rule."
+            query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NULL"
+            mustBe: 0
+      - name: weighted_ili_percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The percent of patient visits to ILINet's outpatient providers in the week that were for influenza-like illness, weighted by state population (column '% WEIGHTED ILI'; CDC: the national percentage 'is calculated by combining state-specific data weighted by state population'). How CDC weights an HHS region's percent is not stated. State rows carry X here in almost every week. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "% WEIGHTED ILI"}
+          - {property: unit, value: "% of outpatient visits"}
+          - property: measureMeaning
+            value:
+              is: "The percent of all patient visits to the outpatient providers reporting to ILINet that week that were for influenza-like illness (fever of 100°F [37.8°C] or greater and a cough and/or a sore throat), weighted by state population, as CDC published it."
+              isNot: "Not a count or rate of influenza cases and not laboratory-confirmed influenza: any respiratory virus causing these symptoms is counted, and it is never added across weeks, places or seasons."
+            description: "From CDC's FluView surveillance methods (https://www.cdc.gov/fluview/overview/index.html, read 2026-12-11) and the column's name in the download. Shown with every answer that reads it."
+        quality:
+          - id: weighted_ili_percent_between_0_and_100
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A percent of patient visits (FluView surveillance methods: the percentage of patient visits for ILI), so it lies from 0 to 100."
+            query: "SELECT COUNT(*) FROM {object} WHERE weighted_ili_percent < 0 OR weighted_ili_percent > 100"
+            mustBe: 0
+      - name: weighted_ili_percent_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column '% WEIGHTED ILI', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "% WEIGHTED ILI"}
+          - {property: flagFor, value: weighted_ili_percent}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: weighted_ili_percent_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: unweighted_ili_percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The percent of all patient visits reported to ILINet in the week that were for influenza-like illness, not weighted (column '%UNWEIGHTED ILI'). The percent CDC publishes for a state. Empty where CDC wrote X, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "%UNWEIGHTED ILI"}
+          - {property: unit, value: "% of outpatient visits"}
+          - property: measureMeaning
+            value:
+              is: "The percent of all patient visits to the outpatient providers reporting to ILINet that week that were for influenza-like illness (fever of 100°F [37.8°C] or greater and a cough and/or a sore throat), not weighted, as CDC published it."
+              isNot: "Not a count or rate of influenza cases and not laboratory-confirmed influenza: any respiratory virus causing these symptoms is counted, and it is never added across weeks, places or seasons."
+            description: "From CDC's FluView surveillance methods (https://www.cdc.gov/fluview/overview/index.html, read 2026-12-11) and the column's name in the download. Shown with every answer that reads it."
+        quality:
+          - id: unweighted_ili_percent_between_0_and_100
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A percent of patient visits (FluView surveillance methods: the percentage of patient visits for ILI), so it lies from 0 to 100."
+            query: "SELECT COUNT(*) FROM {object} WHERE unweighted_ili_percent < 0 OR unweighted_ili_percent > 100"
+            mustBe: 0
+      - name: unweighted_ili_percent_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column '%UNWEIGHTED ILI', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "%UNWEIGHTED ILI"}
+          - {property: flagFor, value: unweighted_ili_percent}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: unweighted_ili_percent_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_age_0_4
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Visits for influenza-like illness by patients aged 0-4 years in the week (column 'AGE 0-4'), as reported by ILINet's providers. A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGE 0-4"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: ili_visits_age_0_4_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_age_0_4 < 0"
+            mustBe: 0
+      - name: ili_visits_age_0_4_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'AGE 0-4', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGE 0-4"}
+          - {property: flagFor, value: ili_visits_age_0_4}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_age_0_4_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_age_5_24
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Visits for influenza-like illness by patients aged 5-24 years in the week (column 'AGE 5-24'). A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGE 5-24"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: ili_visits_age_5_24_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_age_5_24 < 0"
+            mustBe: 0
+      - name: ili_visits_age_5_24_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'AGE 5-24', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGE 5-24"}
+          - {property: flagFor, value: ili_visits_age_5_24}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_age_5_24_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_age_25_49
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Visits for influenza-like illness by patients aged 25-49 years in the week (column 'AGE 25-49'), one of CDC's current reporting age groups. Older seasons report 25-64 instead (ili_visits_age_25_64). A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGE 25-49"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: ili_visits_age_25_49_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_age_25_49 < 0"
+            mustBe: 0
+      - name: ili_visits_age_25_49_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'AGE 25-49', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGE 25-49"}
+          - {property: flagFor, value: ili_visits_age_25_49}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_age_25_49_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_age_25_64
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Visits for influenza-like illness by patients aged 25-64 years in the week (column 'AGE 25-64'): the group older seasons report in place of 25-49 and 50-64. Where both are published (some weeks of 1998-2002) the groups overlap and are never added. A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGE 25-64"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: ili_visits_age_25_64_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_age_25_64 < 0"
+            mustBe: 0
+      - name: ili_visits_age_25_64_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'AGE 25-64', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGE 25-64"}
+          - {property: flagFor, value: ili_visits_age_25_64}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_age_25_64_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_age_50_64
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Visits for influenza-like illness by patients aged 50-64 years in the week (column 'AGE 50-64'), one of CDC's current reporting age groups. A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGE 50-64"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: ili_visits_age_50_64_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_age_50_64 < 0"
+            mustBe: 0
+      - name: ili_visits_age_50_64_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'AGE 50-64', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGE 50-64"}
+          - {property: flagFor, value: ili_visits_age_50_64}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_age_50_64_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_age_65_plus
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Visits for influenza-like illness by patients aged 65 years and older in the week (column 'AGE 65'; CDC's methods name the group ≥65 years). A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGE 65"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: ili_visits_age_65_plus_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_age_65_plus < 0"
+            mustBe: 0
+      - name: ili_visits_age_65_plus_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'AGE 65', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGE 65"}
+          - {property: flagFor, value: ili_visits_age_65_plus}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_age_65_plus_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: ili_visits_total
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "All visits for influenza-like illness reported to ILINet in the week, all ages (column 'ILITOTAL'). A count of visits to the providers that reported, so it rises and falls with the number of providers reporting; not a count of influenza cases. Empty where CDC wrote X, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "ILITOTAL"}
+          - {property: unit, value: "visits"}
+          - property: measureMeaning
+            value:
+              is: "The number of visits for influenza-like illness reported that week by the outpatient providers reporting to ILINet, as CDC published it."
+              isNot: "Not a count of influenza cases or of people, and not comparable across weeks or places without the number of providers and total visits beside it: it depends on how many providers reported."
+            description: "From CDC's FluView surveillance methods (https://www.cdc.gov/fluview/overview/index.html, read 2026-12-11) and the column's name in the download. Shown with every answer that reads it."
+        quality:
+          - id: ili_visits_total_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_total < 0"
+            mustBe: 0
+      - name: ili_visits_total_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'ILITOTAL', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "ILITOTAL"}
+          - {property: flagFor, value: ili_visits_total}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: ili_visits_total_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: providers_reporting
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of ILINet outpatient providers whose reports the week's figures come from (column 'NUM. OF PROVIDERS'). Empty where CDC wrote X, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "NUM. OF PROVIDERS"}
+          - {property: unit, value: "providers"}
+        quality:
+          - id: providers_reporting_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE providers_reporting < 0"
+            mustBe: 0
+      - name: providers_reporting_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'NUM. OF PROVIDERS', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "NUM. OF PROVIDERS"}
+          - {property: flagFor, value: providers_reporting}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: providers_reporting_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: total_patient_visits
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "All patient visits, for any reason, reported by those providers in the week (column 'TOTAL PATIENTS'; CDC's methods: providers report 'the total number of visits for any reason'): the denominator of the unweighted percent. Empty where CDC wrote X, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "TOTAL PATIENTS"}
+          - {property: unit, value: "visits"}
+        quality:
+          - id: total_patient_visits_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A count of visits or providers, so never negative (an exact structural fact of what the column counts)."
+            query: "SELECT COUNT(*) FROM {object} WHERE total_patient_visits < 0"
+            mustBe: 0
+      - name: total_patient_visits_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC wrote in place of the number in column 'TOTAL PATIENTS', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "TOTAL PATIENTS"}
+          - {property: flagFor, value: total_patient_visits}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC published a number, so a load in which every cell has a number has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "X": "CDC writes X in place of a number here; FluView's download has no data dictionary saying what X means (open question 'X')"
+        quality:
+          - id: total_patient_visits_flag_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["X"]}
+            mustBe: 0
+            description: "X is the only text published in place of a number on 2026-12-11. Another code is kept as published and reported here, never read."
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address the download was fetched from. All three declared requests go to the same address, so the request is told apart by document_sha256 and the snapshot's provenance (the body's index and sha256)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the downloaded zip's raw bytes, as kept in the lake's raw store; one per declared request."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the download was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: w, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "Neither the download nor FluView Interactive states a licence (read 2026-12-11); public-domain-us-federal is assumed from its being a CDC work (17 USC 105), https://www.usa.gov/government-works."}
+  - {property: citation, value: "Centers for Disease Control and Prevention. (n.d.). National, regional, and state level outpatient illness and viral surveillance: ILINet [Data set]. FluView Interactive, U.S. Department of Health and Human Services. https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html"}
+  - {property: refresh, value: weekly}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "CDC calls the data preliminary and subject to change, so each refresh stores the three complete downloads as a dated, append-only load; a revised week shows as a difference between loads."
+  - {property: geographyBasis, value: "provider location: ILINet counts visits reported by outpatient providers in each jurisdiction (FluView surveillance methods); whether a visit is placed by the provider's or the patient's location is not stated (open question 'Place basis')"}
+  - {property: rateDenominator, value: "not a rate: a percent of outpatient visits to the reporting providers (TOTAL PATIENTS is the denominator of the unweighted percent)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated in the download or the methods: no percent is marked unreliable for a small number of visits or providers. Where CDC publishes no number it writes X, kept beside the empty number."}}
+  - property: openQuestions
+    value:
+      - "X: CDC writes X in place of a number (national rows: REGION and some age columns; state rows: the weighted percent and every age column in almost every week, and every column for jurisdictions in some seasons). The download has no data dictionary. Does X mean not available, not applicable, or that the jurisdiction did not share its data ('Data Not Available' in CDC's FluView guide)? Until CDC says, X is kept beside an empty number with no meaning claimed."
+      - "Empty cells: HHS region rows leave AGE 25-64 empty from the 2009-10 season and AGE 25-49 and AGE 50-64 empty before it, where the national row writes X or a number (checked 2026-12-11). Why empty rather than X is not stated; the cell is kept empty, never a zero."
+      - "Withheld jurisdictions: in the 2025-26 season Alaska, Connecticut, Hawaii, New York City, Oklahoma, Oregon and South Dakota have X in every column, and the Northern Mariana Islands since 2019-20 (checked 2026-12-11). FluView Interactive's set-up data marks state data approval per season (state_data_approval, weeklyilidata); whether its codes match the X rows is for CDC to confirm."
+      - "State weighted percent: state rows carry X in % WEIGHTED ILI except 76 rows (checked 2026-12-11) where it reads 0 beside an unweighted percent of 0. What a state's weighted percent is, and why it is published only there, is not stated."
+      - "Regional weighting: CDC states that the national percent is weighted by state population; how an HHS region's weighted percent is weighted is not stated."
+      - "Age groups: CDC's current reporting groups are 0-4, 5-24, 25-49, 50-64 and 65 and older; the download also has AGE 25-64, published in older seasons and alongside 25-49 and 50-64 in some weeks of 1998-2002. When CDC changed the groups, and whether every provider in a week reported the same groups, is not stated."
+      - "New York: New York City is its own row. Does the New York row include New York City? Not stated. The New York row is matched to New York like any state row; if CDC says it leaves New York City out, declare it in partialPlaces on region so answers say so."
+      - "Place basis: are visits placed by where the provider is or where the patient lives? Not stated in the methods."
+      - "Revisions: how far back CDC revises earlier weeks is not stated ('preliminary and subject to change'); each load is kept so an answer can name the load it came from."
+      - "Week dates: the download gives MMWR year and week number only. week_end is worked out in staging by CDC's MMWR week rule (the mmwr_week_ending extension) and matched with FluView's own week table for 2026-27 weeks 40 to 47; a maintainer confirms that YEAR and WEEK are always MMWR year and week in earlier seasons too."
+      - "Seasons: the declared request asks for FluView's season ids 37 (1997-98) to 66 (2026-27). A new season needs a reviewed catalog change (ADR 0021, open question 1), due before week 40 of 2027; until it lands, the rule newest_week_within_three_weeks_of_load warns on every answer once the weeks stop."
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence, not the publisher's update; newest_week_within_three_weeks_of_load times the data instead, against the load's own fetch time."
+      - "Licence: no licence is stated on FluView Interactive or in the download; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm before the first public release."
+      - "GBD: GBD 2023 has no influenza-like illness cause (the IHME GBD connector's lookup_term, 11 Dec 2026), so no GBD key is proposed."

@@ -1,0 +1,373 @@
+"""cdc_covid_variants (CDC SARS-CoV-2 variant proportions, data.cdc.gov jr58-6ysp) through the real catalog.
+
+Synthetic records only (hard rule 5): the values below are made up; the field names and codes are the publisher's.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+
+from health_data_registry import published, quality, tools
+from health_data_registry.query import Engine, QueryRefused, compile_metric
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import raw_fetch
+
+ROOT = Path(__file__).resolve().parents[1]
+DS = "cdc_covid_variants"
+
+
+def _rec(
+    region: str,
+    week: str,
+    variant: str,
+    share: str,
+    interval: tuple[str, str] | None,
+    flag: str,
+    model: str,
+    period: str,
+    release: str,
+) -> dict[str, str]:
+    """One row as Socrata sends it: text dates with a midnight time, and no interval fields when CDC gives none."""
+    r = {
+        "usa_or_hhsregion": region,
+        "week_ending": f"{week} 00:00:00",
+        "variant": variant,
+        "share": share,
+        "count_lt10": flag,
+        "modeltype": model,
+        "time_interval": period,
+        "creation_date": f"{release} 00:00:00",
+    }
+    if interval is not None:
+        r["share_lo"], r["share_hi"] = interval
+    return r
+
+
+RECORDS = [
+    # The same period in two releases: the newer one restates it.
+    _rec("5", "2026-09-26", "XFG", "0.30", ("0.20", "0.41"), "1.0", "empiric", "4_week", "2026-10-23"),
+    _rec("5", "2026-09-26", "XFG", "0.32", ("0.22", "0.43"), "1.0", "empiric", "4_week", "2026-11-20"),
+    _rec("5", "2026-10-24", "XFG", "0.25", ("0.15", "0.38"), "1", "empiric", "4_week", "2026-11-20"),
+    _rec("5", "2026-10-24", "PJ.2.1", "0.40", ("0.29", "0.52"), "1", "empiric", "4_week", "2026-11-20"),
+    _rec("USA", "2026-10-24", "XFG", "0.21", ("0.18", "0.24"), "0", "empiric", "4_week", "2026-11-20"),
+    # A Nowcast for the same place: a separate series, never mixed with the empiric one.
+    _rec("5", "2026-04-11", "XFG", "0.55", ("0.40", "0.70"), "NULL", "smoothed", "4_week", "2026-04-10"),
+    # A weighted 2-week estimate CDC flags and gives no interval for.
+    _rec("5", "2025-05-24", "XFG", "0.01", None, "1.0", "weighted", "biweekly", "2025-06-20"),
+    # PJ.2.1 listed for 2026-08-29 in the older release only: the newer one folds it into its parent or Other and
+    # lists XFG for that period, so the newest release for the period is 2026-11-20, which has no PJ.2.1 row.
+    _rec("5", "2026-08-29", "PJ.2.1", "0.05", ("0.01", "0.15"), "1", "empiric", "4_week", "2026-10-23"),
+    _rec("5", "2026-08-29", "XFG", "0.60", ("0.45", "0.74"), "1", "empiric", "4_week", "2026-11-20"),
+    # A weighted 1-week estimate (releases to May 2023): its own series.
+    _rec("5", "2023-04-15", "XFG", "0.02", ("0.01", "0.04"), "0", "weighted", "weekly", "2023-05-05"),
+    # An empiric estimate for the Nowcast's period, from a later release: the two kinds stay apart.
+    _rec("5", "2026-04-11", "XFG", "0.50", ("0.38", "0.62"), "1", "empiric", "4_week", "2026-11-20"),
+]
+
+
+@pytest.fixture
+def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, RECORDS)
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/jr58-6ysp.json", RECORDS)], [f]
+    )
+    return reg, Engine(registry=reg, lake=lake), lake
+
+
+def _rows(out: Any) -> list[dict[str, str]]:
+    text = out if isinstance(out, str) else out.render("csv")
+    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+
+
+def _series(out: Any) -> list[dict[str, Any]]:
+    assert isinstance(out, dict) and "rows" in out, out
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    return [{**r, "year": str(r["year"])} for r in rows]
+
+
+def test_a_variant_question_routes_here() -> None:
+    reg = load_registry(ROOT)
+    rows = _rows(tools.suggest_datasets(reg, "Which COVID variant is dominant in HHS region 5 now?"))
+    assert rows[0]["source_id"] == DS, rows[:3]
+
+
+@pytest.mark.parametrize(
+    ("question", "owner"),
+    [
+        ("COVID-19 test positivity nationally", "cdc_nrevss_positivity"),
+        ("COVID-19 emergency department visits in Michigan", "cdc_nssp_ed_trajectories"),
+        ("COVID-19 hospitalization rate", "cdc_respnet"),
+        ("SARS-CoV-2 wastewater viral activity level", "cdc_nwss_wval"),
+    ],
+)
+def test_a_covid_question_that_names_no_variant_is_not_taken(question: str, owner: str) -> None:
+    """A share of sequenced virus counts no cases: a question about tests, visits, admissions or wastewater keeps
+    going to the source that measures it, never to this one ahead of it."""
+    reg = load_registry(ROOT)
+    order = [r["source_id"] for r in _rows(tools.suggest_datasets(reg, question))]
+    assert owner in order, order
+    assert DS not in order or order.index(owner) < order.index(DS), order
+
+
+def test_get_series_reads_each_period_from_the_newest_release(real: tuple[Registry, Engine, Path]) -> None:
+    reg, eng, _ = real
+    rows = _series(
+        tools.get_series(reg, eng, condition="XFG variant", locations=["Region 5"], source_id=DS, fmt="json")
+    )
+    empiric = {r["year"]: r for r in rows if "empiric" in r["condition"]}
+    # 2026-09-26 is in both releases: the newer one's figure, and the row says which release it is.
+    assert empiric["2026-09-26"]["value"] == 0.32
+    assert (empiric["2026-09-26"]["lower"], empiric["2026-09-26"]["upper"]) == (0.22, 0.43)
+    assert "newest release that has this period (2026-11-20)" in empiric["2026-09-26"]["period_status"]
+    assert empiric["2026-10-24"]["value"] == 0.25
+    assert {r["location"] for r in rows} == {"Region 5"}
+
+
+def test_nowcast_and_weighted_rows_are_their_own_series(real: tuple[Registry, Engine, Path]) -> None:
+    reg, eng, _ = real
+    rows = _series(
+        tools.get_series(reg, eng, condition="XFG variant", locations=["5"], source_id=DS, fmt="json")
+    )
+    by_kind: dict[str, set[str]] = {}
+    for r in rows:
+        label = r["condition"]
+        kind = "nowcast" if "Nowcast" in label else "empiric" if "unweighted empiric" in label else "weighted"
+        kind += " weekly" if "1-week" in label else ""
+        by_kind.setdefault(kind, set()).add(r["year"])
+    assert by_kind == {
+        "empiric": {"2026-04-11", "2026-08-29", "2026-09-26", "2026-10-24"},
+        "nowcast": {"2026-04-11"},
+        "weighted": {"2025-05-24"},
+        "weighted weekly": {"2023-04-15"},
+    }
+    weighted = next(r for r in rows if r["year"] == "2025-05-24")
+    # CDC's flag comes through, and the missing interval is said, never invented.
+    assert weighted["flag"] == "1.0" and weighted["lower"] is None
+    assert "the publisher gives no uncertainty interval for this row" in weighted["period_status"]
+
+
+def test_the_nation_is_read_from_its_own_row(real: tuple[Registry, Engine, Path]) -> None:
+    reg, eng, _ = real
+    rows = _series(
+        tools.get_series(
+            reg, eng, condition="XFG variant", locations=["United States"], source_id=DS, fmt="json"
+        )
+    )
+    assert [(r["location"], r["year"], r["value"]) for r in rows] == [("United States", "2026-10-24", 0.21)]
+
+
+def test_a_state_is_not_read_as_its_region(real: tuple[Registry, Engine, Path]) -> None:
+    reg, eng, _ = real
+    out = tools.get_series(
+        reg, eng, condition="XFG variant", locations=["Michigan"], source_id=DS, fmt="json"
+    )
+    assert isinstance(out, dict) and out.get("refused"), out
+
+
+def test_a_question_without_variant_words_gets_no_series(real: tuple[Registry, Engine, Path]) -> None:
+    """The series answer only a question about variants or sequencing (asked_with): a bare 'COVID-19' never reads
+    a share of sequenced virus as if it measured the disease."""
+    reg, eng, _ = real
+    out = tools.get_series(reg, eng, condition="COVID-19", locations=["Region 5"], source_id=DS, fmt="json")
+    assert isinstance(out, dict) and not out.get("rows"), out
+
+
+def test_one_release_asked_for_is_read_as_it_is(real: tuple[Registry, Engine, Path]) -> None:
+    """Filtering to one release, or grouping by it, picks nothing: the older release's figure is shown as is."""
+    reg, eng, _ = real
+    ds = reg.get(DS)
+    pinned = {"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"}
+    old = eng.query_metric(
+        DS, "variant_share", filters={**pinned, "release": "2026-10-23"}, group_by=["week_ending"]
+    )
+    assert [r[1] for r in old["rows"]] == [0.30]
+    each = eng.query_metric(DS, "variant_share", filters=pinned, group_by=["week_ending", "release"])
+    assert sorted(r[2] for r in each["rows"]) == [0.25, 0.30, 0.32, 0.50, 0.60]
+    newest = compile_metric(ds, "variant_share", filters=pinned, group_by=["week_ending"])
+    assert "QUALIFY" in newest.sql and "release" in newest.columns
+    assert "newest release that has its cell" in newest.method
+
+
+def test_without_a_place_the_newest_release_is_still_per_period(real: tuple[Registry, Engine, Path]) -> None:
+    reg, eng, _ = real
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
+        group_by=["week_ending"],
+    )
+    got = sorted((str(r[0]), r[1], str(r[-1])) for r in out["rows"])
+    assert got == [
+        ("2026-04-11", 0.50, "2026-11-20"),
+        ("2026-08-29", 0.60, "2026-11-20"),
+        ("2026-09-26", 0.32, "2026-11-20"),
+        ("2026-10-24", 0.25, "2026-11-20"),
+    ]
+
+
+def test_a_variant_the_newest_release_no_longer_lists_is_not_read_from_an_older_one(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """The newest release is chosen per place and period over every variant, before the variant filter: PJ.2.1's
+    2026-08-29 share from the older release is never shown, since the newer release counts it under another name."""
+    reg, eng, _ = real
+    rows = _series(
+        tools.get_series(
+            reg, eng, condition="PJ.2.1 variant", locations=["Region 5"], source_id=DS, fmt="json"
+        )
+    )
+    assert [(r["year"], r["value"]) for r in rows] == [("2026-10-24", 0.40)]
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={"model_type": "empiric", "period_length": "4_week", "variant": "PJ.2.1", "region": "5"},
+        group_by=["week_ending"],
+    )
+    assert [str(r[0]) for r in out["rows"]] == ["2026-10-24"]
+    assert "never read from an older release" in out["method"]
+
+
+def test_an_unpinned_kind_of_estimate_is_refused_not_picked(real: tuple[Registry, Engine, Path]) -> None:
+    """A dimension the question neither pins nor groups by stays part of the cell: the Nowcast and the empiric
+    estimate for 2026-04-11 are both kept, and the duplicate-figure refusal fires rather than the newer one being
+    picked without a word."""
+    reg, eng, _ = real
+    with pytest.raises(QueryRefused) as e:
+        eng.query_metric(
+            DS,
+            "variant_share",
+            filters={"period_length": "4_week", "variant": "XFG", "region": "5"},
+            group_by=["week_ending"],
+        )
+    assert e.value.code == "would_combine_rates"
+
+
+def test_without_any_grouping_older_periods_are_not_dropped(real: tuple[Registry, Engine, Path]) -> None:
+    """With nothing grouped, the newest release is still chosen per period, so several periods are several figures
+    and are refused as one, never cut down to the overall newest release's period."""
+    reg, eng, _ = real
+    with pytest.raises(QueryRefused) as e:
+        eng.query_metric(
+            DS,
+            "variant_share",
+            filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
+        )
+    assert e.value.code == "would_combine_rates"
+
+
+def test_worked_out_answers_say_periods_may_come_from_different_releases(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    reg, eng, _ = real
+    notes = published._source_notes(eng, [reg.get(DS)])
+    assert any("periods can come from different releases" in n for n in notes), notes
+
+
+def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engine, Path]) -> None:
+    """A list of releases doesn't hold the release to one value, so each period is read from the newest release in
+    the list. With no grouping at all, several published figures still can't be given as one, and are refused."""
+    reg, eng, _ = real
+    pinned = {"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"}
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={**pinned, "release": ["2026-10-23", "2026-11-20"]},
+        group_by=["week_ending"],
+    )
+    assert sorted(r[1] for r in out["rows"]) == [0.25, 0.32, 0.50, 0.60]
+    with pytest.raises(QueryRefused):
+        eng.query_metric(DS, "variant_share", filters={"model_type": "empiric", "region": "5"})
+
+
+def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
+    """Hard rule 15: the raw records dbt reads hold every value exactly as the publisher sent it (text)."""
+    _, _, lake = real
+    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
+    assert len(files) == 1
+    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
+    for sent, row in zip(RECORDS, kept, strict=True):
+        assert {k: row[k] for k in sent} == sent
+
+
+COLS = (
+    "region VARCHAR, week_ending DATE, variant VARCHAR, model_type VARCHAR, time_interval VARCHAR, "
+    "release_date DATE, share DOUBLE, share_lower DOUBLE, share_upper DOUBLE, reliability_flag VARCHAR"
+)
+GOOD = [
+    ("5", "2026-10-24", "XFG", "empiric", "4_week", "2026-11-20", 0.25, 0.15, 0.38, "1.0"),
+    ("USA", "2026-10-24", "XFG", "empiric", "4_week", "2026-11-20", 0.21, 0.18, 0.24, "0"),
+    ("5", "2026-04-11", "XFG", "smoothed", "4_week", "2026-04-10", 0.55, 0.40, 0.70, "NULL"),
+    ("5", "2025-05-24", "XFG", "weighted", "biweekly", "2025-06-20", 0.01, None, None, "1"),
+]
+
+
+@pytest.mark.parametrize(
+    ("bad", "rule", "status"),
+    [
+        (("5", "2026-10-24", "XFG", "empiric", "4_week", "2026-11-20", 0.3, 0.2, 0.4, "1"), "one_row_per_cell", "fail"),
+        (("5", "2026-10-23", "JN.1", "empiric", "4_week", "2026-11-20", 0.1, 0.0, 0.2, "1"), "period_ends_on_a_saturday", "warn"),
+        (("11", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.1, 0.0, 0.2, "1"), "places_known", "warn"),
+        (("5", "2026-10-24", "JN.1", "unweighted", "4_week", "2026-11-20", 0.1, 0.0, 0.2, "1"), "model_types_known", "warn"),
+        (("5", "2026-10-24", "JN.1", "empiric", "8_week", "2026-11-20", 0.1, 0.0, 0.2, "1"), "period_lengths_known", "warn"),
+        (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 25.0, 20.0, 30.0, "1"), "shares_between_0_and_1", "warn"),
+        (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", -0.01, None, None, "1"), "shares_between_0_and_1", "warn"),
+        (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.5, 0.1, 0.2, "1"), "interval_holds_the_share", "warn"),
+        (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.1, 0.05, None, "1"), "intervals_come_in_pairs", "warn"),
+    ],
+)  # fmt: skip
+def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule: str, status: str) -> None:
+    """Each rule is shown failing on its own bad case, and passing on good rows, not only ever passing."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({COLS})")
+    rules = quality.rules_for(load_registry(ROOT).get(DS).contract)
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", GOOD)
+    good = quality.run_rules(con, "t", rules)
+    assert not good.rule_errors and {r["status"] for r in good.results} == {"pass"}, good.results
+    con.execute("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", list(bad))
+    report = quality.run_rules(con, "t", rules)
+    assert not report.rule_errors
+    assert {r["test"]: r["status"] for r in report.results}[rule] == status
+
+
+def test_known_publisher_quirks_pass_and_one_more_warns() -> None:
+    """CDC's float noise around 0 (-2.22e-16) and its three 0-to-0 intervals around a share pass, so a warning
+    means something changed; a fourth 0-to-0 interval warns."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({COLS})")
+    rules = quality.rules_for(load_registry(ROOT).get(DS).contract)
+    quirks = [
+        ("5", "2025-05-24", "JN.1", "weighted", "biweekly", "2025-06-20", -2.22e-16, None, None, "1"),
+        *[(str(r), "2021-07-03", "Other", "smoothed", "biweekly", "2021-07-13", 0.1, 0.0, 0.0, "NULL") for r in (7, 8, 9)],
+    ]  # fmt: skip
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [*GOOD, *quirks])
+    report = quality.run_rules(con, "t", rules)
+    assert {r["status"] for r in report.results} == {"pass"}, report.results
+    con.execute(
+        "INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ["10", "2021-07-03", "Other", "smoothed", "biweekly", "2021-07-13", 0.1, 0.0, 0.0, "NULL"],
+    )
+    report = quality.run_rules(con, "t", rules)
+    assert {r["test"]: r["status"] for r in report.results}["zero_intervals_around_a_share"] == "warn"
+
+
+def test_no_share_at_all_fails_the_load() -> None:
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({COLS})")
+    con.executemany(
+        "INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(*g[:6], None, None, None, g[9]) for g in GOOD],
+    )
+    report = quality.run_rules(con, "t", quality.rules_for(load_registry(ROOT).get(DS).contract))
+    assert {r["test"]: r["status"] for r in report.results}["shares_present"] == "fail"

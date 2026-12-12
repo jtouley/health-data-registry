@@ -22,9 +22,10 @@ the rest wait for the next run. A run that GitHub rate-limits stops deleting and
 
 Archiving a branch: create the annotated tag archive/<branch>/<YYYY-MM-DD> at its head (or reuse that tag; a
 tag is never moved; if it already holds another commit, the tag is archive/<branch>/<YYYY-MM-DD>-<12-hex sha>),
-read the tag back and check that it resolves to the head, re-read the branch, its protection and its open pull
-requests, check it has not moved, and only then delete it. A branch whose tag can't be verified, or that moved,
-became protected or gained an open pull request, is reported and never deleted. Every step is idempotent.
+read the tag back (and again, after short waits, if GitHub doesn't show a tag it just made yet) and check that it
+resolves to the head, re-read the branch, its protection and its open pull requests, check it has not moved, and
+only then delete it. A branch whose tag can't be verified, or that moved, became protected or gained an open pull
+request, is reported and never deleted. Every step is idempotent.
 
 `pr-closed` runs when a pull request closes: when it merged, it tags the head (the repository auto-deletes the
 branch); either way it archives the pull request's pre-pr/<branch> twin, if the twin's head is the pull
@@ -73,6 +74,12 @@ GONE = "gone"  # check_deletable: the branch no longer exists
 # stays well under GITHUB_TOKEN's 1,000 requests an hour and the limit on content-creating requests.
 MAX_DELETES = 25
 PAUSE = 2.0  # seconds between deletes in a live run (content-creating requests are limited per minute)
+# GitHub's API can answer 404 for a ref it created a moment ago (a read served before the write reaches it): every
+# merged pull request's run from 9 to 11 Dec 2026 created its tag and then failed to read it back. So a tag this
+# run created (or found created meanwhile) is read back again after each of these waits (seconds, 15 in all, each
+# above 0; a test checks) before it counts as missing.
+READ_BACK_WAITS = (1.0, 2.0, 4.0, 8.0)
+BODY_PEEK = 2048  # bytes of a refusal's body read to tell a secondary rate limit from a permission error
 # A probe pattern with a glob must not match any of these ordinary names.
 ORDINARY = ("main", "a", "x/y", "feat/x", "fix/x", "wip/x", "claude/x", "pre-pr/x", "pre-pr/feat/x", "ci/x")
 GLOB = re.compile(r"[*?\[]")
@@ -86,13 +93,24 @@ class ApiError(Exception):
         self.status = status
 
 
-def rate_limited(status: int, headers: Any) -> bool:
-    """True when a refusal is GitHub's rate limit (primary or secondary), not a permission error."""
+def rate_limited(status: int, headers: Any, body: str = "") -> bool:
+    """True when a refusal is GitHub's rate limit (primary or secondary), not a permission error. A secondary
+    limit can come back as a 403 with neither header, saying so only in its body ("secondary rate limit")."""
     if status == 429:
         return True
     return status == 403 and (
-        headers.get("x-ratelimit-remaining") == "0" or headers.get("retry-after") is not None
+        headers.get("x-ratelimit-remaining") == "0"
+        or headers.get("retry-after") is not None
+        or "rate limit" in body.lower()
     )
+
+
+def error_body(e: urllib.error.HTTPError) -> str:
+    """The start of a refusal's body, for rate_limited; empty when it can't be read."""
+    try:
+        return e.read(BODY_PEEK).decode("utf-8", "replace")
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 class Api(Protocol):
@@ -130,9 +148,12 @@ class GitHubApi:
             with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - HTTPS only, see above
                 raw = resp.read()
         except urllib.error.HTTPError as e:
-            if rate_limited(e.code, e.headers):
+            limited = rate_limited(e.code, e.headers, error_body(e))
+            if limited:
                 self.rate_limited = True
-            raise ApiError(e.code, f"{method} {path}: HTTP {e.code}") from None
+            # Say so when it is the rate limit: a bare 403 reads like a missing permission.
+            why = " (GitHub rate limit)" if limited else ""
+            raise ApiError(e.code, f"{method} {path}: HTTP {e.code}{why}") from None
         except urllib.error.URLError as e:
             raise ApiError(0, f"{method} {path}: {e.reason}") from None
         except OSError as e:  # a read timeout or a dropped connection while reading the body
@@ -478,11 +499,35 @@ def free_tag(api: Api, repo: str, branch: str, day: str, sha: str) -> str:
     return tag if got in (None, sha) else f"{tag}-{sha[:12]}"
 
 
-def ensure_tag(api: Api, repo: str, tag: str, sha: str, message: str) -> str | None:
-    """Create the annotated tag at `sha` unless it exists, then verify it resolves to `sha`.
+def read_back(api: Api, repo: str, tag: str, wait: Callable[[float], None]) -> str | None:
+    """The commit a tag this run just created resolves to. A 404 (for the ref, or for the tag object it names)
+    is read again after each of READ_BACK_WAITS, since GitHub can serve a read before its own write. None only
+    when the ref is still missing after the last wait; a tag object still missing then is raised, as is any
+    other error."""
+    got = None
+    delays = (0.0, *READ_BACK_WAITS)
+    for i, delay in enumerate(delays):
+        if delay:
+            wait(delay)
+        try:
+            got = peel(api, repo, tag)
+        except ApiError as e:
+            if e.status != 404 or i == len(delays) - 1:
+                raise
+        if got is not None:
+            break
+    return got
+
+
+def ensure_tag(
+    api: Api, repo: str, tag: str, sha: str, message: str, wait: Callable[[float], None] | None = None
+) -> str | None:
+    """Create the annotated tag at `sha` unless it exists, then verify it resolves to `sha` (read_back allows for
+    GitHub's lag in showing a ref it just created).
 
     Returns None when the tag is in place and verified, else why not (in plain words). Never moves a tag.
     """
+    refused: ApiError | None = None
     try:
         if peel(api, repo, tag) is None:
             obj = api.request(
@@ -493,9 +538,22 @@ def ensure_tag(api: Api, repo: str, tag: str, sha: str, message: str) -> str | N
             try:
                 api.request("POST", f"/repos/{repo}/git/refs", {"ref": f"refs/tags/{tag}", "sha": obj["sha"]})
             except ApiError as e:
-                if e.status != 422:  # 422: the ref appeared meanwhile; the check below decides
+                if e.status != 422:  # 422: the ref appeared meanwhile, or was refused; read_back decides
                     raise
-        got = peel(api, repo, tag)
+                refused = e
+            got = read_back(api, repo, tag, wait or time.sleep)
+            if got is None:
+                waited = f"{sum(READ_BACK_WAITS):g} seconds"
+                if refused is not None:
+                    return (
+                        f"GitHub refused the tag {tag} ({refused}) and it was still not found after {waited}"
+                    )
+                return (
+                    f"tag {tag} was created but still not found after waiting {waited}; the branch is kept. "
+                    "Check the tag with git ls-remote, then run the job again"
+                )
+        else:
+            got = peel(api, repo, tag)
     except ApiError as e:
         return f"could not create or read the tag {tag} ({e})"
     if got != sha:

@@ -296,3 +296,38 @@ def test_with_tool_table_edge_cases() -> None:
     assert distribution.with_tool_table(f"{e}x{s}", "T") == f"{e}x{s}"
     assert distribution.with_tool_table(f"{s}", "T") == f"{s}"
     assert distribution.with_tool_table(f"a{s}1{e}b{s}2{e}c", "T") == f"a{s}\n\nT\n\n{e}b{s}2{e}c"
+
+
+def test_install_links_carry_the_hosted_url_percent_encoded() -> None:
+    """The one-click links open Claude's Add custom connector dialog with HDR_PUBLIC_URL, encoded, as the address."""
+    import urllib.parse
+
+    url = distribution.settings(ROOT).public_url
+    assert url.startswith("https://")
+    for owner, page in ((False, "https://claude.ai/customize/connectors"),
+                        (True, "https://claude.ai/admin-settings/connectors")):  # fmt: skip
+        link = distribution.install_link(url, owner=owner)
+        base, _, query = link.partition("?")
+        assert base == page
+        assert f"connectorUrl={urllib.parse.quote(url, safe='')}" in query and "/" not in query
+        assert urllib.parse.parse_qs(query, strict_parsing=True) == {
+            "modal": ["add-custom-connector"], "connectorName": [distribution.NAME], "connectorUrl": [url],
+        }  # fmt: skip
+
+
+def test_install_steps_are_current_in_the_readme_and_setup_guide() -> None:
+    """README.md and docs/setup.md start with the generated one-click steps (make docs writes them)."""
+    s = distribution.settings(ROOT)
+    steps = distribution.install_steps(s)
+    assert distribution.install_link(s.public_url) in steps
+    assert distribution.install_link(s.public_url, owner=True) in steps
+    assert f"   {s.public_url}\n" in steps  # the paste-the-address fallback
+    for rel in distribution.INSTALL_FILES:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert distribution.INSTALL_START in text, rel
+        assert (
+            distribution.with_block(text, distribution.INSTALL_START, distribution.INSTALL_END, steps) == text
+        ), f"{rel} is stale: run make docs"
+    assert distribution.with_block(
+        "no markers", distribution.INSTALL_START, distribution.INSTALL_END, steps
+    ) == ("no markers")

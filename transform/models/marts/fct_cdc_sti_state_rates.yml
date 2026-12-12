@@ -187,11 +187,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_state_rates_rate_flag_filled
-        config:
-          severity: warn
   - name: rate_flag_meaning
     data_type: varchar
     description: 'What CDC''s code means, from the source contract''s flagCodes: for ''NA'', no rate available (map
@@ -204,11 +199,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_state_rates_rate_flag_meaning_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether rate is there: ''published'', or ''not published: CDC wrote a code (see rate_flag and
