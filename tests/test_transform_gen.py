@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import json
 import re
 from datetime import date, timedelta
@@ -14,6 +16,7 @@ import yaml
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import load_live
+from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import DUCKDB_TYPES, RegistryError, load_registry
 from health_data_registry.staging import (
     SILVER_METADATA_KEY,
@@ -1407,18 +1410,74 @@ def test_newest_over_marks_each_rows_newest_within_its_columns_and_refuses_what_
         '"release_date" = max("release_date") over (partition by "region", "week_ending")'
     )
     for bad, message in (
-        ({"column": "release_date"}, "names its column and the columns within"),
+        ({"column": "release_date"}, "takes exactly two keys, column and within"),
         ({"column": "release_date", "within": []}, "lists one or more other columns"),
         ({"column": "release_date", "within": ["region", "region"]}, "lists one or more other columns"),
         ({"column": "release_date", "within": ["release_date"]}, "lists one or more other columns"),
-        ({"column": "release_date", "within": ["share"]}, "declares required: 'share'"),
-        ({"column": "nope", "within": ["region"]}, "declares required: 'nope'"),
+        ({"column": "release_date", "within": ["share"]}, "'share' is optional in cdc_covid_variants"),
+        (
+            {"column": "nope", "within": ["region"]},
+            "names 'nope', which the source contract cdc_covid_variants",
+        ),
+        # A text column sorts by its characters, so its largest value need not be the newest.
+        ({"column": "region", "within": ["week_ending"]}, "must be a date, timestamp or number; .* string"),
     ):
         with pytest.raises(ValueError, match=message):
             tg._derived_sql({"newestOver": bad}, ds)
+    # A live read fetches only a question's rows, so the window would see only some releases.
+    live = tg.live_only(load_registry(REPO))[0]
+    with pytest.raises(ValueError, match=f"{live.id} is read live"):
+        tg._derived_sql({"newestOver": {"column": "a", "within": ["b"]}}, live)
     # A hand-written model has no one source to read the window over.
     with pytest.raises(ValueError, match="literal values only"):
         tg.hand_written_derived_sql(spec)
+
+
+def test_newest_over_is_refused_on_a_mart_that_reads_a_period_model() -> None:
+    # The window's columns are checked against the source contract, which describes int_<source>, not a period
+    # model that renames or drops its columns.
+    reg = load_registry(REPO)
+    path, contract = next((p, c) for p, c in tg.model_contracts(REPO) if c.id == "fct_cdc_nndss_annual")
+    raw = copy.deepcopy(contract.raw)
+    raw["schema"][0]["properties"].append(
+        {
+            "name": "is_newest",
+            "physicalType": "BOOLEAN",
+            "logicalType": "boolean",
+            "customProperties": [
+                {"property": "derivedBy", "value": {"newestOver": {"column": "year", "within": ["state"]}}}
+            ],
+        }
+    )
+    with pytest.raises(
+        ValueError, match="reads int_cdc_nndss_weekly, and this mart reads int_cdc_nndss_weekly_by"
+    ):
+        tg.mart_sql(dataclasses.replace(contract, raw=raw), str(path), reg)
+
+
+def test_a_newest_over_on_the_release_matches_the_read_layers_newest_release_cell() -> None:
+    # The mart's flag says it marks the release the series tools read, so its within columns must be the cell
+    # query.newest_release_sql partitions by: a dimension added to the semantic model, or a change to
+    # newest_release_across, fails here until the contract follows.
+    reg = load_registry(REPO)
+    checked = 0
+    for _path, contract in tg.model_contracts(REPO):
+        for prop in tg._mart_properties(contract):
+            spec = tg._custom_props(prop).get(tg.DERIVED_BY)
+            if not isinstance(spec, dict) or tg.NEWEST_OVER not in spec:
+                continue
+            sem = reg.get(str(tg.mart_source(contract))).semantic
+            by = {d.name: d for d in sem.dimensions}
+            for metric in (m for m in sem.metrics if m.newest_release):
+                if by[str(metric.newest_release)].column != spec[tg.NEWEST_OVER]["column"]:
+                    continue
+                window = newest_release_sql(metric, sem.dimensions, [])
+                cell = re.search(r"PARTITION BY (.*)\)", window)
+                assert cell is not None, window
+                read_layer = {c.strip().strip('"') for c in cell.group(1).split(",")}
+                assert set(spec[tg.NEWEST_OVER]["within"]) == read_layer, (contract.id, metric.name)
+                checked += 1
+    assert checked, "no newestOver on a semantic model's newest_release column was found"
 
 
 def test_the_variants_mart_marks_each_periods_newest_release() -> None:

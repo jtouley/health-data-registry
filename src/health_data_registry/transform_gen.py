@@ -580,11 +580,14 @@ def model_layer(contract: Contract) -> str:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
-#   {newestOver: {column: c, within: [c1, ...]}}           true on a row whose c is the newest (largest) of the rows
+#   {newestOver: {column: c, within: [c1, ...]}}          true on a row whose c is the newest (largest) of the rows
 #                                                         sharing its within columns, false on the others: a window
 #                                                         over the source's rows that marks a row and removes none
-#                                                         (a table that publishes each period again in every
-#                                                         release: is this row from that period's newest release?)
+#                                                         (for a table that republishes every period in each
+#                                                         release, it says whether a row is from its period's newest
+#                                                         release). c is a date, timestamp or number; the within
+#                                                         columns are compared as the source sent them. Only on a
+#                                                         stored source's mart that reads int_<source>
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
 # one of a list of text values), below (c < value), matches (c,
@@ -789,11 +792,18 @@ def _filled_when_false(cond: Mapping[str, Any]) -> set[str]:
 NEWEST_OVER = "newestOver"
 
 
+# The logical types whose largest value is the newest: a date, a timestamp or a number, never text (a date written
+# as text, such as 11/20/2026, sorts by its characters).
+NEWEST_OVER_TYPES = frozenset({"date", "timestamp", "integer", "number"})
+
+
 def _newest_over_sql(spec: Any, ds: Dataset) -> str:
     """A newestOver window: is this row's column the largest among the rows that share its `within` columns? Each
-    column must be a required column of the source contract, so no row's answer is left empty by a null."""
+    column must be a required column of the source contract, so no row's answer is left empty by a null, and the
+    column must sort as its values do (a date, timestamp or number). A live-only source is refused: a live read
+    fetches only the rows a question needs, so the window would see only some of the source's releases."""
     if not isinstance(spec, Mapping) or set(spec) != {"column", "within"}:
-        raise ValueError(f"a derivedBy {NEWEST_OVER} names its column and the columns within: {spec!r}")
+        raise ValueError(f"a derivedBy {NEWEST_OVER} takes exactly two keys, column and within: {spec!r}")
     column, within = str(spec["column"]), spec["within"]
     if (
         not isinstance(within, list)
@@ -805,12 +815,28 @@ def _newest_over_sql(spec: Any, ds: Dataset) -> str:
         raise ValueError(
             f"a derivedBy {NEWEST_OVER}'s within lists one or more other columns, each once: {dict(spec)!r}"
         )
+    if is_live_only(ds):
+        raise ValueError(
+            f"a derivedBy {NEWEST_OVER} needs every row of the source, and {ds.id} is read live, a question's rows "
+            "at a time; use it only on a stored source"
+        )
     for c in [column, *within]:
-        if c not in ds.contract.column_names or not ds.contract.column(c).required:
+        if c not in ds.contract.column_names:
             raise ValueError(
-                f"a derivedBy {NEWEST_OVER} reads only columns the source contract {ds.contract.id} declares "
-                f"required: {c!r}"
+                f"a derivedBy {NEWEST_OVER} names {c!r}, which the source contract {ds.contract.id} doesn't "
+                "declare; check the column name"
             )
+        if not ds.contract.column(c).required:
+            raise ValueError(
+                f"a derivedBy {NEWEST_OVER} reads only columns the source contract declares required; {c!r} is "
+                f"optional in {ds.contract.id}"
+            )
+    kind = ds.contract.column(column).logical_type
+    if kind not in NEWEST_OVER_TYPES:
+        raise ValueError(
+            f"a derivedBy {NEWEST_OVER} picks the largest {column!r}, so it must be a date, timestamp or number; "
+            f"{ds.contract.id} declares it {kind}"
+        )
     over = ", ".join(_q(w) for w in within)
     return f"{_q(column)} = max({_q(column)}) over (partition by {over})"
 
@@ -845,8 +871,14 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
     )
 
 
+def _uses_newest_over(value: Any) -> bool:
+    """Whether a derivedBy is a newestOver, which no other form can hold."""
+    return isinstance(value, Mapping) and NEWEST_OVER in value
+
+
 def _reads_a_source(value: Any) -> bool:
-    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, or a concat."""
+    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, a concat or a
+    newestOver."""
     if isinstance(value, Mapping):
         return bool({"sourceContract", "catalog", "concat", NEWEST_OVER} & set(value)) or any(
             _reads_a_source(v) for v in value.values()
@@ -949,6 +981,12 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     for prop in _mart_properties(contract):
         custom = _custom_props(prop)
         if DERIVED_BY in custom:
+            if model != f"int_{source_id}" and _uses_newest_over(custom[DERIVED_BY]):
+                # The window's columns are checked against the source contract, which describes int_<source>, not
+                # a period model.
+                raise ValueError(
+                    f"{contract.id}: a derivedBy {NEWEST_OVER} reads int_{source_id}, and this mart reads {model}"
+                )
             expr = _derived_sql(custom[DERIVED_BY], ds)
         else:
             field = str(custom.get("sourceField") or prop["name"])

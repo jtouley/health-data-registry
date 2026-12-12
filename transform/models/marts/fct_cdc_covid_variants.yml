@@ -306,9 +306,11 @@ models:
     data_type: boolean
     description: 'True on a row from the newest release that covers its place, period end, kind of estimate and
       period length, whichever variants that release lists; false on a row an earlier release published for the
-      same period. It marks the reading the series tools give and removes no row: every release''s figure stays
-      in the table. A variant with no row in the newest release (CDC folds a lineage below its threshold into its
-      parent or Other) has only false rows for that period.'
+      same period. It marks the release get_series and the other series tools read, and removes no row: every release''s
+      figure stays in the table. A variant with no row in the newest release (a lineage under CDC''s 1% listing
+      threshold is counted in its parent or in Other) has only false rows for that period. Whether CDC means a past
+      period to be read from its newest release or from the first release that published it is an open question
+      in the source contract (cdc_covid_variants); the earlier releases'' rows give each period as first published.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

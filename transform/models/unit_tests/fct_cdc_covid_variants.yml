@@ -30,8 +30,8 @@ unit_tests:
 - name: fct_cdc_covid_variants_marks_each_periods_newest_release_across_variants
   # is_newest_release_for_period is chosen per place, period end, kind of estimate and period length over every
   # variant: PJ.2.1's row from the earlier release is false although it is PJ.2.1's only row for that period (the
-  # newer release lists XFG, not PJ.2.1), a Nowcast is its own series, another place is its own, and no row is
-  # removed.
+  # newer release lists XFG, not PJ.2.1), a Nowcast is its own series, another place, another period end and
+  # another period length are each their own, and no row is removed.
   model: fct_cdc_covid_variants
   given:
   - input: ref('int_cdc_covid_variants')
@@ -41,13 +41,18 @@ unit_tests:
     - {release_date: 2026-11-20, region: '5', week_ending: 2026-08-29, variant: XFG, model_type: empiric, time_interval: 4_week, share: 0.6, share_lower: 0.45, share_upper: 0.74, reliability_flag: '1', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
     - {release_date: 2026-10-23, region: '5', week_ending: 2026-08-29, variant: XFG, model_type: smoothed, time_interval: 4_week, share: 0.5, share_lower: 0.3, share_upper: 0.7, reliability_flag: 'NULL', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
     - {release_date: 2026-10-23, region: USA, week_ending: 2026-08-29, variant: PJ.2.1, model_type: empiric, time_interval: 4_week, share: 0.04, share_lower: 0.02, share_upper: 0.06, reliability_flag: '0', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {release_date: 2026-10-23, region: '5', week_ending: 2026-08-29, variant: XFG, model_type: empiric, time_interval: biweekly, share: 0.5, share_lower: 0.35, share_upper: 0.65, reliability_flag: '1', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {release_date: 2026-10-23, region: '5', week_ending: 2026-08-01, variant: XFG, model_type: empiric, time_interval: 4_week, share: 0.3, share_lower: 0.2, share_upper: 0.4, reliability_flag: '1', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   - input: ref('mmwr_calendar')
     rows:
+    - {mmwr_year: 2026, mmwr_week: 31, week_start: '2026-07-26', week_end: '2026-08-01'}
     - {mmwr_year: 2026, mmwr_week: 35, week_start: '2026-08-23', week_end: '2026-08-29'}
   expect:
     rows:
-    - {release_date: 2026-10-23, region: '5', variant: PJ.2.1, model_type: empiric, is_newest_release_for_period: false}
-    - {release_date: 2026-10-23, region: '5', variant: XFG, model_type: empiric, is_newest_release_for_period: false}
-    - {release_date: 2026-11-20, region: '5', variant: XFG, model_type: empiric, is_newest_release_for_period: true}
-    - {release_date: 2026-10-23, region: '5', variant: XFG, model_type: smoothed, is_newest_release_for_period: true}
-    - {release_date: 2026-10-23, region: USA, variant: PJ.2.1, model_type: empiric, is_newest_release_for_period: true}
+    - {release_date: 2026-10-23, region: '5', week_end: 2026-08-29, period_grain: 4 weeks, variant: PJ.2.1, model_type: empiric, is_newest_release_for_period: false}
+    - {release_date: 2026-10-23, region: '5', week_end: 2026-08-29, period_grain: 4 weeks, variant: XFG, model_type: empiric, is_newest_release_for_period: false}
+    - {release_date: 2026-11-20, region: '5', week_end: 2026-08-29, period_grain: 4 weeks, variant: XFG, model_type: empiric, is_newest_release_for_period: true}
+    - {release_date: 2026-10-23, region: '5', week_end: 2026-08-29, period_grain: 4 weeks, variant: XFG, model_type: smoothed, is_newest_release_for_period: true}
+    - {release_date: 2026-10-23, region: USA, week_end: 2026-08-29, period_grain: 4 weeks, variant: PJ.2.1, model_type: empiric, is_newest_release_for_period: true}
+    - {release_date: 2026-10-23, region: '5', week_end: 2026-08-29, period_grain: 2 weeks, variant: XFG, model_type: empiric, is_newest_release_for_period: true}
+    - {release_date: 2026-10-23, region: '5', week_end: 2026-08-01, period_grain: 4 weeks, variant: XFG, model_type: empiric, is_newest_release_for_period: true}
