@@ -1,0 +1,197 @@
+"""find_prior_work over the abstract index (issue #106): matching, counts, coverage and refusals. Synthetic rows."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from health_data_registry import private, research_tags, tools
+from health_data_registry.query import Engine
+from health_data_registry.registry import Registry, RegistryError, load_registry
+from tests.test_private_store import a_row
+
+A, B, C, D = (
+    "10.1093/ofid/ofad500.001", "10.1093/ofid/ofae631.002", "10.1093/ofid/ofaf695.003", "10.1093/ofid/ofaf695.004"
+)  # fmt: skip
+
+
+@pytest.fixture
+def reg() -> Registry:
+    return load_registry()
+
+
+@pytest.fixture
+def eng(reg: Registry, tmp_path: Path) -> Engine:
+    ds = reg.get("idweek_abstracts")
+    rows = [
+        a_row(A, year=2023, title="GBD estimates of sepsis in the USA", condition_tags="sepsis",
+              geography_tags="united_states", abstract_tier="public", abstract_text="Open text."),
+        a_row(B, year=2024, title="C. auris screening in Michigan", condition_tags="candida_auris",
+              data_source_tags="surveillance"),
+        a_row(C, year=2025, title="HIV care cascades", condition_tags="hiv", abstract_tier="private",
+              abstract_text="Data from the Institute for Health Metrics. Private words."),
+        a_row(D, year=2025, title="Hand hygiene audits", data_source_tags="surveillance"),
+    ]  # fmt: skip
+    for r in rows:
+        private.write_rows(tmp_path, ds, f"year={r['year']}", [r], complete=True)
+    return Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+
+
+def _json(out: Any) -> dict[str, Any]:
+    assert isinstance(out, dict), out
+    return out
+
+
+def _dois(out: Any) -> set[str]:
+    o = _json(out)
+    return {r[o["columns"].index("doi")] for r in o["rows"]}
+
+
+def test_rules_for_names_tags_by_their_rules_or_their_name() -> None:
+    assert [t for _, t, _, _ in research_tags.rules_for("GBD")] == ["gbd"]
+    assert [t for _, t, _, _ in research_tags.rules_for("candida_auris")] == ["candida_auris"]
+    assert [(c, t) for c, t, _, _ in research_tags.rules_for("C. auris")] == [
+        ("condition_tags", "candida_auris")
+    ]
+    assert research_tags.rules_for("usable data") == []  # USA is matched only in capitals, as a word
+    assert research_tags.rules_for("Michigan") == []
+    # A rule that matches only part of the term never counts, and a named data set drops the broad kind it is in.
+    assert research_tags.rules_for("Candida auris bloodstream infection") == []
+    assert [t for _, t, _, _ in research_tags.rules_for("NHSN")] == ["nhsn"]
+    assert [t for _, t, _, _ in research_tags.rules_for("surveillance")] == ["surveillance"]
+
+
+def test_dataset_matches_title_held_text_and_the_rule(reg: Registry, eng: Engine) -> None:
+    # A by "GBD" in its title; C by the IHME rule over text we hold (never shown); B names no GBD.
+    assert _dois(tools.find_prior_work(reg, eng, dataset="GBD", fmt="json")) == {A, C}
+    assert _dois(tools.find_prior_work(reg, eng, dataset="GBD", years="2024-2025", fmt="json")) == {C}
+
+
+def test_filters_are_combined(reg: Registry, eng: Engine) -> None:
+    assert _dois(tools.find_prior_work(reg, eng, condition="C. auris", geography="Michigan", fmt="json")) == {
+        B
+    }
+    assert (
+        _dois(tools.find_prior_work(reg, eng, condition="sepsis", geography="Michigan", fmt="json")) == set()
+    )
+    assert _dois(tools.find_prior_work(reg, eng, condition="candida_auris", fmt="json")) == {B}
+    assert _dois(tools.find_prior_work(reg, eng, geography="United States", fmt="json")) == {A}
+
+
+def test_text_only_for_public_abstracts_and_only_when_asked(reg: Registry, eng: Engine) -> None:
+    plain = _json(tools.find_prior_work(reg, eng, conference="IDWeek", fmt="json"))
+    assert "abstract_text" not in plain["columns"] and "Open text." not in str(plain)
+    o = _json(tools.find_prior_work(reg, eng, conference="IDWeek", with_text=True, fmt="json"))
+    text = {r[o["columns"].index("doi")]: r[o["columns"].index("abstract_text")] for r in o["rows"]}
+    assert text == {A: "Open text.", B: None, C: None, D: None}
+    assert "Private words" not in str(o)
+    for col in ("authors", "journal", "abstract_licence", "metadata_from"):
+        assert col in o["columns"]
+
+
+def test_every_row_carries_its_provenance(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, conference="idweek", fmt="json"))
+    for r in o["rows"]:
+        row = dict(zip(o["columns"], r, strict=True))
+        assert row["link"] == f"https://doi.org/{row['doi']}" and row["retrieved_at"] and row["metadata_url"]
+        assert row["metadata_sha256"] == "0" * 64
+    assert any(n.startswith("Provenance for idweek_abstracts") for n in o["notes"])
+
+
+def test_counts_agree_with_the_semantic_metric(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, count_by=["conference", "year"], fmt="json"))
+    assert o["columns"] == ["conference", "year", "abstracts"]
+    assert o["rows"] == [["IDWeek", 2023, 1], ["IDWeek", 2024, 1], ["IDWeek", 2025, 2]]
+    metric = eng.query_metric("idweek_abstracts", "abstract_count", group_by=["year"])
+    assert [r[:2] for r in metric["rows"]] == [[y, n] for _, y, n in o["rows"]]
+    whole = eng.query_metric("idweek_abstracts", "abstract_count")
+    assert whole["rows"][0][0] == 4 and "Count of abstracts" in whole["method"]
+
+
+def test_counts_by_tag_count_each_abstract_once_per_tag(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, count_by=["tag"], fmt="json"))
+    assert o["columns"] == ["tag_kind", "tag", "abstracts"]
+    assert ["condition", "hiv", 1] in o["rows"] and ["data_source", "surveillance", 2] in o["rows"]
+    # Every abstract counts once per kind: under its tags, or under (none) when it has none of that kind.
+    for kind in ("condition", "design", "data_source", "geography"):
+        assert sum(r[2] for r in o["rows"] if r[0] == kind) >= 4
+    assert ["design", "(none)", 4] in o["rows"] and ["condition", "(none)", 1] in o["rows"]
+    assert any("never added up" in n for n in o["notes"])
+
+
+def test_years_the_index_lacks_are_said_not_counted_as_zero(reg: Registry, eng: Engine) -> None:
+    o = _json(
+        tools.find_prior_work(reg, eng, conference="IDWeek", years="2025-2026", count_by=["year"], fmt="json")
+    )
+    assert o["rows"] == [[2025, 2]]
+    assert any("no abstracts for 2026" in n and "not the same as no matching" in n for n in o["notes"])
+    r = _json(tools.find_prior_work(reg, eng, conference="IDWeek", years="2030", fmt="json"))
+    assert r["refused"] == "years_not_indexed" and "IDWeek: holds 2023-2025" in r["available"]
+
+
+def test_plain_refusals_with_a_next_step(reg: Registry, eng: Engine) -> None:
+    croi = _json(tools.find_prior_work(reg, eng, conference="CROI", fmt="json"))
+    assert (
+        croi["refused"] == "conference_not_indexed"
+        and "IDWeek: catalogued for 2014-2025" in croi["available"]
+    )
+    assert croi["next_step"].count("PubMed") == 1
+    part = _json(tools.find_prior_work(reg, eng, conference="ID", fmt="json"))  # never part of a name
+    assert part["refused"] == "conference_not_indexed"
+    assert _dois(tools.find_prior_work(reg, eng, conference="IDWeek", condition="hiv", fmt="json")) == {C}
+    bad = _json(tools.find_prior_work(reg, eng, years="last year", fmt="json"))
+    assert bad["refused"] == "bad_years" and bad["next_step"]
+    by = _json(tools.find_prior_work(reg, eng, count_by=["author"], fmt="json"))
+    assert by["refused"] == "bad_count_by" and by["available"] == ["conference", "year", "tag"]
+    shea = _json(tools.find_prior_work(reg, eng, conference="SHEA", fmt="json"))
+    assert shea["refused"] == "private_store_unavailable"
+    assert shea["served_elsewhere"][0].startswith("SHEA Spring Conference: https://")
+
+
+def test_a_store_that_cannot_be_read_is_named_and_the_rest_answer(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, dataset="GBD", fmt="json"))
+    assert any(n.startswith("SHEA Spring Conference was not searched:") for n in o["notes"])
+
+
+def test_no_abstract_source_is_index_not_built(tmp_path: Path) -> None:
+    reg = load_registry()
+    only = Registry(root=reg.root, datasets={k: v for k, v in reg.datasets.items() if "abstracts" not in k})
+    eng = Engine(registry=only, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    o = _json(tools.find_prior_work(only, eng, condition="C. auris", geography="Michigan", fmt="json"))
+    assert o["refused"] == "index_not_built" and "PubMed" in o["next_step"]
+
+
+def test_record_count_must_count_the_primary_key(reg: Registry) -> None:
+    from health_data_registry.registry import SemanticModel, _cross_check
+
+    ds = reg.get("idweek_abstracts")
+    raw = ds.semantic.model_dump()
+    raw["measures"][0]["column"] = "title"
+    with pytest.raises(RegistryError, match="primary key"):
+        _cross_check(ds.entry, ds.contract, SemanticModel.model_validate(raw))
+
+
+def test_a_held_year_with_no_match_counts_zero(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, dataset="GBD", count_by=["year"], fmt="json"))
+    assert o["rows"] == [[2023, 1], [2024, 0], [2025, 1]]
+
+
+def test_nothing_matched_points_forward_in_both_modes(reg: Registry, eng: Engine) -> None:
+    for by in (None, ["year"]):
+        o = _json(tools.find_prior_work(reg, eng, condition="measles", count_by=by, fmt="json"))
+        assert o["notes"][0].startswith("No abstract in the index matched") and "PubMed" in o["notes"][0]
+
+
+def test_named_data_set_does_not_widen_to_its_kind(reg: Registry, eng: Engine) -> None:
+    assert _dois(tools.find_prior_work(reg, eng, dataset="NHSN", fmt="json")) == set()
+
+
+def test_an_empty_store_with_no_years_asked_never_says_none(reg: Registry, tmp_path: Path) -> None:
+    ds = reg.get("idweek_abstracts")
+    private.write_rows(tmp_path, ds, "year=2025", [], complete=True)
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    o = _json(tools.find_prior_work(reg, eng, conference="IDWeek", fmt="json"))
+    assert o["refused"] == "years_not_indexed" and "None" not in o["message"]
+    assert o["served_elsewhere"] == ["IDWeek: https://academic.oup.com/ofid"]

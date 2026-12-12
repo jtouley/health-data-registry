@@ -6,13 +6,17 @@ words with a next step. Results are CSV by default (fmt="json" for structured ou
 
 from __future__ import annotations
 
+import difflib
 import inspect
+import json
+import re
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from mcp import types
 from mcp.server.mcpserver import MCPServer
-from pydantic import Field
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from pydantic import Field, ValidationError
 
 from health_data_registry import __version__, analysis, format_choice, helpers, publication, tools
 from health_data_registry.query import Engine
@@ -20,6 +24,36 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
 
 READ_ONLY = types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+
+# The short name Claude shows for each tool, in plain words (the Connectors Directory requires a title on every
+# tool: https://claude.com/docs/connectors/building/review-criteria.md#provide-tool-annotations). A tool without one
+# fails at registration, and a test checks every registered tool carries its title and readOnlyHint.
+TITLES: dict[str, str] = {
+    "list_sources": "List the loaded sources",
+    "search_datasets": "Search datasets by topic",
+    "describe_dataset": "Describe a dataset",
+    "suggest_datasets": "Suggest datasets for a question",
+    "get_series": "Get yearly figures",
+    "get_aligned_with_gbd": "Get figures keyed to GBD names",
+    "get_rate": "Get a rate per 100,000",
+    "compare_rates": "Compare two rates",
+    "get_trend": "Get the trend over time",
+    "age_adjust": "Age-adjust a rate",
+    "check_signal": "Check for an unusual week",
+    "get_provenance": "Show where the numbers came from",
+    "list_caveats": "List what the data can't tell you",
+    "find_prior_work": "Find prior work",
+    "get_publication_outlook": "Get a conference's publication outlook",
+    "choose_output_format": "Choose an output format",
+    "query_sql": "Run a read-only SQL query",
+}
+
+
+def _annotations(name: str) -> types.ToolAnnotations:
+    """READ_ONLY with the tool's title; a KeyError here means a new tool has no title in TITLES yet."""
+    return READ_ONLY.model_copy(update={"title": TITLES[name]})
+
+
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
 
@@ -47,7 +81,7 @@ other_location=... | other_year=... | group_by=..., group=..., other_group=...; 
 locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
-  published papers and abstracts: find_prior_work(condition=...)
+  conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
@@ -116,6 +150,132 @@ def _safe(fn: Callable[[], Out], fmt: Fmt) -> Out:
         return tools.refusal(e, fmt)
 
 
+MAX_NAMES_SAID = 3  # unknown argument names repeated back, at most
+_SAFE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}")
+# What a JSON-schema type takes, in a physician's words.
+_TAKES = {"integer": "a whole number, such as 2023", "number": "a number", "string": "text",
+          "array": "a list, such as [\"Michigan\", \"Ohio\"]", "boolean": "true or false"}  # fmt: skip
+STEP_NAMES = "Ask again with the argument names the tool takes, as listed above."
+STEP_VALUE = "Ask again with that argument's value in the form named above."
+STEP_TOOL = "Ask again with one of the tools listed above."
+
+
+def _said(name: str) -> str:
+    """A name the caller sent, repeated only when it is a plain identifier of at most 40 characters: no line breaks
+    that could forge a refused: line, no size the result cap never sees."""
+    return f"'{name}'" if _SAFE_NAME.fullmatch(name) else "an argument whose name isn't repeated here"
+
+
+def _takes(tool: str, props: dict[str, Any], required: list[str]) -> str:
+    return (
+        f"{tool} takes: {', '.join(props)}"
+        + (f" ({' and '.join(required)} required)" if required else "")
+        + "."
+    )
+
+
+def argument_problem(
+    tool: str, schema: dict[str, Any], arguments: dict[str, Any]
+) -> tuple[str, list[str]] | None:
+    """A tool call's argument names checked against the tool's own parameters, in plain words (hard rule 12): a name
+    the tool doesn't take, with the nearest ones it does (also returned, for did_you_mean), or a required one left
+    out. None when the names are right. An unknown name is never ignored: "location" for "locations" would
+    otherwise answer for every place."""
+    props: dict[str, Any] = schema.get("properties") or {}
+    required = [r for r in schema.get("required") or [] if r in props]
+    unknown = [a for a in arguments if a not in props]
+    if unknown:
+        near = [
+            n for a in unknown[:MAX_NAMES_SAID] if _SAFE_NAME.fullmatch(a)
+            for n in difflib.get_close_matches(a, list(props), n=1, cutoff=0.6)
+        ]  # fmt: skip
+        more = len(unknown) - MAX_NAMES_SAID
+        said = ", ".join(_said(a) for a in unknown[:MAX_NAMES_SAID]) + (
+            f" and {more} more" if more > 0 else ""
+        )
+        close = f" The nearest name {tool} takes: {', '.join(repr(n) for n in near)}." if near else ""
+        return (
+            f"{tool} has no argument {said}, so no numbers are shown.{close} {_takes(tool, props, required)}",
+            near,
+        )
+    if missing := [r for r in required if r not in arguments]:
+        need = " and ".join(repr(m) for m in missing)
+        return f"{tool} needs {need}, so no numbers are shown. {_takes(tool, props, required)}", []
+    return None
+
+
+def _value_problem(tool: str, schema: dict[str, Any], e: ValidationError) -> str:
+    """Which argument's value couldn't be read and what it takes (from the tool's own schema), named as the caller
+    typed it (the top-level name, never a nested path or pydantic's words), never the value itself (the caller's)."""
+    props: dict[str, Any] = schema.get("properties") or {}
+    names = dict.fromkeys(
+        str(err["loc"][0]) for err in e.errors() if err["loc"] and str(err["loc"][0]) in props
+    )
+
+    def kind(name: str) -> str:
+        p = props[name]
+        types_ = [p.get("type")] + [a.get("type") for a in p.get("anyOf") or [] if a.get("type") != "null"]
+        said = [_TAKES[t] for t in types_ if t in _TAKES]
+        if p.get("enum"):
+            return "one of " + ", ".join(repr(v) for v in p["enum"])
+        return said[0] if said else "a value of another form"
+
+    if not names:
+        return f"{tool} couldn't read the value given for an argument, so no numbers are shown."
+    parts = "; ".join(f"'{n}' takes {kind(n)}" for n in names)
+    return f"{tool} couldn't read the value given, so no numbers are shown: {parts}."
+
+
+class _Server(MCPServer):
+    """MCPServer whose tool calls never answer a misnamed, missing or unreadable argument, or an unknown tool, with
+    a raw error or by silently dropping an argument: each becomes a plain-words decline (hard rule 12), run through
+    the same guard as every tool body (`safe`, required), so the hosted server counts it and caps its size."""
+
+    def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.safe = safe
+
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        tool = self._tool_manager.get_tool(name)
+        if tool is None:
+            listed = ", ".join(t.name for t in self._tool_manager.list_tools())
+            said = f"'{name}'" if _SAFE_NAME.fullmatch(name) else "the tool asked for"
+            return self._decline(
+                "unknown_tool", f"This server has no tool {said}. Its tools: {listed}.", arguments, STEP_TOOL,
+                refused="unknown_tool",
+            )  # fmt: skip
+        if problem := argument_problem(name, tool.parameters, arguments):
+            text, near = problem
+            return self._decline(name, text, arguments, STEP_NAMES, did_you_mean=near)
+        try:
+            return await super().call_tool(name, arguments, context)
+        except UnexpectedToolError:
+            raise  # a fault inside the tool, never the caller's argument
+        except ToolError as e:
+            if isinstance(e.__cause__, ValidationError):
+                return self._decline(
+                    name, _value_problem(name, tool.parameters, e.__cause__), arguments, STEP_VALUE
+                )
+            raise
+
+    def _decline(
+        self, name: str, text: str, arguments: dict[str, Any], step: str, *, refused: str = "bad_argument",
+        did_you_mean: list[str] | None = None,
+    ) -> types.CallToolResult:  # fmt: skip
+        fmt: Fmt = "json" if arguments.get("fmt") == "json" else "csv"
+
+        def answer() -> Out:
+            return tools.message(text, fmt, refused=refused, next_step=step, did_you_mean=did_you_mean or [])
+
+        out = self.safe(name, answer, fmt)
+        body = out if isinstance(out, str) else json.dumps(out)
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=body)],
+            structured_content={"result": out},
+            is_error=True,
+        )
+
+
 # Runs one tool's body and returns its answer, or a plain-words refusal; it never raises. The hosted server's guard
 # (hosted.CallGuard) adds one deadline per call, one engine user at a time, the result-size cap and counters.
 Guard = Callable[[str, Callable[[], Out], Fmt], Out]
@@ -126,17 +286,28 @@ def build_server(
 ) -> MCPServer:
     reg = registry or load_registry()
     eng = engine or Engine(registry=reg, lake=lake_root())
-    mcp = MCPServer("health-data-registry", version=__version__, instructions=INSTRUCTIONS)
 
     def safe(tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         return guard(tool, fn, fmt) if guard is not None else _safe(fn, fmt)
 
+    mcp = _Server("health-data-registry", version=__version__, instructions=INSTRUCTIONS, safe=safe)
+
     def paged_tool(fn: Callable[..., Out]) -> Callable[..., Out]:
         """A tool that returns rows: its description says how long answers come in pages."""
         doc = inspect.cleandoc(fn.__doc__ or "")
-        return mcp.tool(annotations=READ_ONLY, description=f"{doc}\n\n{PAGE_ARGS} {helpers.TOOL_PAGING}")(fn)
+        name = fn.__name__
+        return mcp.tool(
+            title=TITLES[name],
+            annotations=_annotations(name),
+            description=f"{doc}\n\n{PAGE_ARGS} {helpers.TOOL_PAGING}",
+        )(fn)
 
-    @mcp.tool(annotations=READ_ONLY)
+    def tool(fn: Callable[..., Out]) -> Callable[..., Out]:
+        """A read-only tool with its plain-words title."""
+        name = fn.__name__
+        return mcp.tool(title=TITLES[name], annotations=_annotations(name))(fn)
+
+    @tool
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
@@ -152,7 +323,7 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def search_datasets(
         topic: str = "",
         id_area: str | None = None,
@@ -174,13 +345,13 @@ def build_server(
             fmt,
         )  # fmt: skip
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def describe_dataset(source_id: str, fmt: Fmt = "csv") -> Out:
         """A source explained in clinical words: what one row is, the conditions and case definitions, what each
         column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it."""
         return safe("describe_dataset", lambda: tools.describe_dataset(reg, source_id, eng, fmt=fmt), fmt)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def suggest_datasets(question: str, fmt: Fmt = "csv") -> Out:
         """For a research question in plain words: which sources can answer it, which can't and why."""
         return safe(
@@ -203,8 +374,8 @@ def build_server(
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
-        measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's
-        own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
+        measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the
+        publisher's own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -249,12 +420,12 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an
-        exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own
-        rate, percent or estimate, that figure as published, with its own interval where it has one. Suppressed
-        counts stay empty, never zero; the source's own unreliable-rate rule is applied when its contract records
-        one; the measure column says whether a row counts cases or deaths. year_end: the last year, one row per
-        year from year. source_id: limit the answer to one source (from search_datasets) when several report the
+        """How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census
+        population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that
+        publishes its own rate, percent or estimate, that figure as published, with its own interval where it has
+        one. Suppressed counts stay empty, never zero; the source's own unreliable-rate rule is applied when its
+        contract records one; the measure column says whether a row counts cases, deaths or hospitalized patients.
+        year_end: the last year, one row per year from year. source_id: limit the answer to one source (from search_datasets) when several report the
         condition."""
         return safe(
             "get_rate",
@@ -291,8 +462,8 @@ def build_server(
     ) -> Out:
         """Is it higher here than there, now than then, or in one group than another? Rate ratio and rate
         difference with 95% intervals, between two places in one year (other_location), one place in two years
-        (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and
-        estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
+        (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
+        publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
         week to compare (default: the latest week both sides have). Two groups of a published rate: group_by (a
         dimension describe_dataset lists, e.g. sex), group and other_group.
 
@@ -322,9 +493,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson
-        regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly
-        rates and estimates (percent change) and percents (percentage-point change), the method named in the
-        answer. For counts: split where the case definition changed; a year still in progress is never fitted (its
+        regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a
+        publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point
+        change), the method named in the answer. For counts: split where the case definition changed; a year still in progress is never fitted (its
         count so far is its own row); needs at least 3 usable years; fit_on "rates" (default) needs Census
         population for every year and refuses otherwise, "counts" is a trend in the counts that ignores population
         change. weeks: for a weekly series, how many of the latest weeks to fit (default 8). include_provisional:
@@ -353,7 +524,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Does age explain the difference? Rate directly standardised to the 2000 US standard population, with
-        the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups.
+        the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and
+        populations exist for the same age groups.
         Where the publisher publishes its own age-adjusted rate, that figure beside its crude one, each named for
         what it is. Never comparable with GBD's age-standardised rates.
 
@@ -427,7 +599,7 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
         """What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts
         and facts not yet confirmed with the publisher."""
@@ -437,24 +609,36 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @paged_tool
     def find_prior_work(
-        condition: str,
+        condition: str | None = None,
+        dataset: str | None = None,
         geography: str | None = None,
         years: str | None = None,
-        dataset: str | None = None,
+        conference: str | None = None,
+        count_by: list[str] | None = None,
+        with_text: bool = False,
+        page: int | None = None,
+        pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts, case reports and health department reports on a condition, with the datasets
-        each used. (The index is not built yet; the tool says so rather than guessing.)"""
+        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set
+        used, place or years, or counted, each with its DOI link and where its record came from.
+
+        Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
+        used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
+        SHEA, APIC or ICID. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. The
+        answer says which years each conference covers and never presents a partial list as complete."""
         return safe(
             "find_prior_work",
-            lambda: tools.find_prior_work(reg, condition=condition, geography=geography, years=years,
-                                          dataset=dataset, fmt=fmt),
+            lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,
+                                          years=years, conference=conference, count_by=count_by,
+                                          with_text=with_text, page=page, pin=pin, fmt=fmt),
             fmt,
         )  # fmt: skip
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def get_publication_outlook(
         conference: str | None = None,
         design: str | None = None,
@@ -477,7 +661,7 @@ def build_server(
             fmt,
         )  # fmt: skip
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def choose_output_format(
         contribution: Contribution,
         data_maturity: DataMaturity,
@@ -515,7 +699,8 @@ def build_server(
     @paged_tool
     def query_sql(sql: str, page: int | None = None, pin: str | None = None, fmt: Fmt = "csv") -> Out:
         """Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources
-        (tables are named by source_id). Writes, file reads and undeclared joins are refused; results are capped."""
+        (tables are named by source_id). Writes, file reads and undeclared joins are refused; results are capped.
+        The SQL is DuckDB's dialect: https://duckdb.org/docs/stable/sql/introduction"""
         return safe("query_sql", lambda: tools.query_sql(eng, sql, page=page, pin=pin, fmt=fmt), fmt)
 
     for h in helpers.PROMPTS:

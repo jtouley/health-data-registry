@@ -48,6 +48,59 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     tb = products["tuberculosis"]
     assert tb.question == "TB cases and rates, US to Detroit, and abroad?"
     assert [p.contract_id for p in tb.outputs] == ["tb_nndss_weekly", "tb_us_reporting_areas"]
+    hep = products["viral_hepatitis"]
+    assert hep.question == "Acute and chronic hepatitis A, B and C, and how many carry it?"
+    # The first port by its declared firstPort property, not by its place in the list.
+    doc = yaml.safe_load((REPO / "contracts/products/viral_hepatitis.odps.yaml").read_text(encoding="utf-8"))
+    first = [
+        p["contractId"]
+        for p in doc["outputPorts"]
+        if {"property": "firstPort", "value": True} in (p.get("customProperties") or [])
+    ]
+    assert first == ["us_hepatitis_cases"]
+    # Deaths are not cases: the first port keeps HepTracker's case rows only.
+    assert (tg.mart_view(MODELS["us_hepatitis_cases"]) or {})["where"] == {
+        "column": "case_or_death",
+        "in": ["Case"],
+    }
+    nndss = products["us_notifiable_diseases"]
+    assert nndss.question == "Cases of a reportable disease this week and year, by state?"
+    assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]
+    hai = products["hai_amr"]
+    assert hai.question == "How common are C. diff, resistant organisms and C. auris?"
+    assert hai.outputs[0].contract_id == "nhsn_percent_resistant"
+
+
+def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
+    # NNDSS clinical and screening cases are two labels in one port, each its own series; AR Lab Network isolates
+    # are another port from another mart. No view sums, so none of the four counts is ever added to another.
+    nndss = tg.mart_view(MODELS["cauris_nndss_weekly"]) or {}
+    assert nndss["where"]["in"] == ["Candida auris, clinical", "Candida auris, screening"]
+    assert (tg.mart_view(MODELS["cauris_arln_resistance"]) or {})["model"] == "fct_cdc_arln_cauris"
+    for view in ("cauris_nndss_weekly", "cauris_arln_resistance"):
+        mart, ds = tg.view_mart(MODELS[view], MODELS, REGISTRY)
+        sql = tg.view_sql(MODELS[view], "x", mart, ds).lower()
+        assert "sum(" not in sql and "group by" not in sql and "union" not in sql
+
+
+def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_mart_row() -> None:
+    vbz = load_products(REPO)["vector_borne_zoonotic"]
+    assert vbz.question == "West Nile, Lyme, ehrlichiosis by place and season?"
+    assert [p.contract_id for p in vbz.outputs] == ["lyme_county_cases"]
+    assert [p.contract_id for p in vbz.inputs] == ["fct_cdc_lyme_county"]
+    view = MODELS["lyme_county_cases"]
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    assert (mart.id, ds.id) == ("fct_cdc_lyme_county", "cdc_lyme_county")
+    sql = tg.view_sql(view, "x", mart, ds)
+    assert "from {{ ref('fct_cdc_lyme_county') }}" in sql
+    assert "where" not in sql.split("from")[-1]
+    assert "'cdc_lyme_county' as \"source_id\"" in sql
+    # Every mart column is selected under its own name, the snapshot and raw sha256 included.
+    for column in mart.columns:
+        assert f'"{column.name}" as "{column.name}"' in sql
+    tests, columns = tg.view_tests(view, mart)
+    args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
+    assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
@@ -88,7 +141,7 @@ def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> N
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
-    assert "-- A data product view: every row of fct_cdc_sti_annual, none changed" in sql
+    assert "-- A data product view: every row of fct_cdc_sti_annual, none changed, added or summed" in sql
     tests, columns = tg.view_tests(view, mart)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
@@ -224,13 +277,17 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
             lambda d: _custom(d, "conformedDimensions")["value"].update(
                 condition={"column": "condition", "keyedBy": "key"}
             ),
-            r"conformedDimensions.condition must be fct_cdc_nndss_weekly's",
+            "declares fct_cdc_nndss_weekly's conformedDimensions",
         ),
         (
-            lambda d: _custom(d, "conformedDimensions")["value"].update(
-                time={"column": "mmwr_year", "grain": "year"}
+            lambda d: d["description"].update(limitations="Provisional counts."),
+            "limitations carry fct_cdc_nndss_weekly's word for word",
+        ),
+        (
+            lambda d: d["schema"][0]["customProperties"].append(
+                {"property": "candidateKey", "value": ["nope"]}
             ),
-            r"conformedDimensions.time must be fct_cdc_nndss_weekly's",
+            "candidateKey lists distinct columns of the view",
         ),
         (
             lambda d: _prop(d, "source_id").update(physicalType="BIGINT", logicalType="integer"),
@@ -242,6 +299,30 @@ def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: st
     doc = _doc("sti_nndss_weekly")
     change(doc)
     _refused(doc, message)
+
+
+def test_a_view_keyed_otherwise_than_its_mart_is_refused() -> None:
+    doc = _doc("sti_nndss_weekly")
+    _custom(doc, "conformedDimensions")["value"]["condition"] = {
+        "column": "reporting_area",
+        "keyedBy": "label",
+    }
+    _refused(doc, "declares fct_cdc_nndss_weekly's conformedDimensions, with its own column names")
+
+
+def test_validate_checks_each_view_against_its_mart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from health_data_registry import cli
+
+    def refuse(contract: Contract, *_a: Any) -> Any:
+        raise ValueError(f"{contract.id}: refused for the test")
+
+    monkeypatch.setattr(tg, "view_mart", refuse)
+    assert cli.validate(REGISTRY, tmp_path / "lake") == 1
+    err = capsys.readouterr().err
+    assert "FAIL data products: sti_nndss_weekly: refused for the test" in err
+    assert "FAIL data products: nndss_annual_cases: refused for the test" in err
 
 
 def test_only_the_where_column_may_describe_itself() -> None:
@@ -317,6 +398,16 @@ def _product(**kw: Any) -> Product:
             "p: input port n is read by none of its views",
         ),
         (
+            {"p": _product()},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m"), "w": ("0.1.0", "m")},
+            "w: a data product view that no product lists as an output port",
+        ),
+        (
+            {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("w", "w", "0.1.0")))},
+            {"m": ("1.0.0", None), "w": ("0.1.0", "m"), "v": ("0.1.0", "m")},
+            "p: input port w is a view, not a mart",
+        ),
+        (
             {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("m", "m", "1.0.0")))},
             {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
             "p: lists input port m more than once",
@@ -335,6 +426,11 @@ def _product(**kw: Any) -> Product:
             {"p": _product(outputs=(TopicPort("v", "", "0.1.0"),))},
             {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
             "p: output port 1 (v) names no contractId",
+        ),
+        (
+            {"p": _product(outputs=())},
+            {"m": ("1.0.0", None)},
+            "p: has no output port, so it serves nothing",
         ),
     ],
 )
@@ -376,18 +472,43 @@ def test_a_product_file_that_is_not_a_yaml_mapping_is_a_plain_refusal(
         load_ports(tmp_path)
 
 
-def test_validate_checks_each_view_against_its_mart(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    from health_data_registry import cli
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- kind: DataProduct\n",
+        "kind: DataProduct\nid: sti\noutputPorts: [sti_nndss_weekly]\n",
+        "kind: DataProduct\nid: sti\ninputPorts: fct_cdc_nndss_weekly\n",
+        "- a\n",
+        "kind: DataProduct\nid: sti\ninputPorts: [fct_cdc_sti_annual]\n",
+        "kind: DataProduct\nid: sti\noutputPorts: {name: x}\n",
+    ],
+)
+def test_load_products_refuses_a_document_or_port_that_is_not_a_mapping(tmp_path: Path, text: str) -> None:
+    folder = tmp_path / "contracts" / "products"
+    folder.mkdir(parents=True)
+    (folder / "sti.odps.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="sti.odps.yaml"):
+        load_products(tmp_path)
 
-    real = tg.view_mart
 
-    def refuse(contract: Contract, models: Any, registry: Any) -> Any:
-        if contract.id == "tb_nndss_weekly":
-            raise ValueError("tb_nndss_weekly: refused for this test")
-        return real(contract, models, registry)
+def test_a_view_candidate_key_is_its_marts_or_its_own_when_the_mart_has_none() -> None:
+    # The mart declares a key: the view's must be the same one, or the warn test would watch a key it doesn't state.
+    doc = _doc("sti_us_annual")
+    doc["schema"][0]["customProperties"].append({"property": "candidateKey", "value": ["year"]})
+    _refused(doc, r"candidateKey is fct_cdc_sti_annual's, with its own column names: \['sti', 'year'\]")
+    # The mart declares none: the view's own key is watched.
+    view = MODELS["cauris_nndss_weekly"]
+    mart, _ds = tg.view_mart(view, MODELS, REGISTRY)
+    tests, _columns = tg.view_tests(view, mart)
+    key = next(t["one_row_per_key"] for t in tests if "one_row_per_key" in t)
+    assert key["arguments"]["columns"] == ["reporting_area", "mmwr_year", "mmwr_week", "condition"]
+    assert key["config"] == {"severity": "warn"}
 
-    monkeypatch.setattr(tg, "view_mart", refuse)
-    assert cli.validate(REGISTRY, tmp_path) == 1
-    assert "FAIL data products: tb_nndss_weekly: refused for this test" in capsys.readouterr().err
+
+def test_a_view_header_says_which_rows_it_keeps() -> None:
+    for name, words in (
+        ("sti_us_annual", "every row of fct_cdc_sti_annual,"),
+        ("sti_nndss_weekly", "its where keeps"),
+    ):
+        mart, ds = tg.view_mart(MODELS[name], MODELS, REGISTRY)
+        assert words in tg.view_sql(MODELS[name], "x", mart, ds)

@@ -92,6 +92,131 @@ def test_incidence_is_read_as_published_for_the_sites_only(real: tuple[Registry,
     assert "what it is not" in notes and "not comparable" in notes
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Campylobacter hospitalizations",
+        "FoodNet Campylobacter hospitalized",
+        "Campylobacter hospitalisations",
+        "Campylobacter inpatients",
+    ],
+)
+def test_a_hospitalization_question_reaches_the_hospitalized_series(question: str) -> None:
+    """#604: patients hospitalized among the infections, CDC's published count, gated by a hospitalization word."""
+    found = {(ds.id, s.metric) for ds, s in tools.series_for(load_registry(ROOT), question, "hospitalized")}
+    assert found == {(DS, "hospitalized_all_sites")}, question
+
+
+@pytest.mark.parametrize("question", ["Salmonella admissions", "Campylobacter admitted to hospital"])
+def test_an_admission_question_does_not_reach_the_hospitalized_series(question: str) -> None:
+    """#752 review: a count of admissions is not a count of hospitalized patients, so the admission words open
+    neither the measure nor these series."""
+    reg = load_registry(ROOT)
+    assert not [
+        m for m, words in reg.words.measures.items() if {"admission", "admissions", "admitted"} & set(words)
+    ]
+    assert not [s for ds, s in tools.series_for(reg, question, None) if ds.id == DS], question
+
+
+def test_a_foodnet_cases_question_gets_the_infections_only() -> None:
+    found = {
+        (ds.id, s.metric) for ds, s in tools.series_for(load_registry(ROOT), "FoodNet Campylobacter", "cases")
+    }
+    assert found == {(DS, "infections_all_sites")}
+
+
+@pytest.mark.parametrize("question", ["FoodNet Campylobacter", "Campylobacter incidence"])
+def test_a_foodnet_question_with_no_measure_opens_every_series_of_the_pathogen(question: str) -> None:
+    """Show everything (hard rule 2): a FoodNet or incidence question opens the hospitalized series beside the
+    infections, incidence and deaths, each named by its measure, through the same gate as the deaths (#699)."""
+    found = {
+        (s.metric, s.measure)
+        for ds, s in tools.series_for(load_registry(ROOT), question, None)
+        if ds.id == DS
+    }
+    assert found == {
+        ("incidence_all_sites", "rate"),
+        ("infections_all_sites", "cases"),
+        ("deaths_all_sites", "deaths"),
+        ("hospitalized_all_sites", "hospitalized"),
+    }, question
+
+
+def test_every_pathogen_with_deaths_has_its_hospitalizations_beside_them() -> None:
+    """#699: a hospitalized count is its own series measure, under the pathogen's condition as the deaths are, and
+    no GBD measure is declared for it (hard rule 1)."""
+    reg = load_registry(ROOT)
+    ds = reg.get(DS)
+    deaths = {s.condition: s for s in ds.semantic.series if s.metric == "deaths_all_sites"}
+    hosp = {s.condition: s for s in ds.semantic.series if s.metric == "hospitalized_all_sites"}
+    assert set(hosp) == set(deaths)
+    for cond, s in hosp.items():
+        assert s.measure == "hospitalized" and s.filters == deaths[cond].filters, cond
+        assert s.place_coverage == deaths[cond].place_coverage and "not a state" in s.place_coverage, cond
+        assert "hospitalized patients among laboratory-diagnosed infections" in s.label, s.label
+        assert s.no_gbd_measure is None and s.gbd_measure(reg.words.gbd_measure_for_series_measure) is None, (
+            cond
+        )
+        why = s.why_no_gbd_measure(reg.words.no_gbd_measure_for_series_measure)
+        assert why and "GBD has no measure for that" in why, cond
+    for s in deaths.values():
+        assert s.gbd_measure(reg.words.gbd_measure_for_series_measure) == "deaths", s.condition
+
+
+def test_a_hospitalization_answer_names_the_gbd_cause_but_suggests_no_incidence_call(
+    real: tuple[Registry, Engine],
+) -> None:
+    reg, eng = real
+    out = tools.get_aligned_with_gbd(reg, eng, condition="Campylobacter hospitalizations", fmt="json")
+    rows = _table(out)
+    assert rows and all(r["gbd_cause"] == "Diarrheal diseases" for r in rows)
+    assert "suggested_gbd_call" not in out and not any(r["suggested_gbd_call"] for r in rows)
+    notes = " ".join(out.get("notes", []))
+    # The reason is the declared one (GBD has no hospitalization measure), never "isn't declared" (#752 review).
+    assert "No suggested_gbd_call: no GBD measure counts what these figures count" in notes
+    assert "GBD has no measure for that" in notes and "not stays in hospital" in notes
+    assert "isn't declared" not in notes
+    assert "measure='incidence'" not in str(out)
+
+
+def test_the_infections_still_get_their_gbd_incidence_call(real: tuple[Registry, Engine]) -> None:
+    """In an answer that mixes them, the call is said to match the infection and death rows only, and the
+    hospitalized rows keep their own reason (#752 review)."""
+    reg, eng = real
+    out = tools.get_aligned_with_gbd(reg, eng, condition="FoodNet Campylobacter", fmt="json")
+    assert "incidence" in " ".join(out.get("suggested_gbd_call", [])), out
+    notes = " ".join(out.get("notes", []))
+    assert "matches only the rows whose measure is cases or deaths" in notes
+    assert "the rows whose measure is hospitalized have no GBD counterpart" in notes
+    assert "GBD has no measure for that" in notes
+
+
+def test_a_campylobacter_hospitalization_trend_is_split_at_cdcs_2024_change() -> None:
+    """The 2024 culture-only change counts different patients; the hospitalized series is of the same condition as
+    the infections, so the one dated footnote splits it too."""
+    from health_data_registry.analysis import case_definition_years
+
+    ds = load_registry(ROOT).get(DS)
+    [hosp] = [
+        s
+        for s in ds.semantic.series
+        if s.metric == "hospitalized_all_sites" and s.condition.startswith("Campy")
+    ]
+    assert [y for y, _ in case_definition_years(ds, hosp.condition)] == [2024]
+
+
+def test_hospitalizations_are_read_as_published_for_the_sites_only(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = tools.get_series(
+        reg, eng, condition="Campylobacter hospitalizations", measure="hospitalized", fmt="json"
+    )
+    rows = _table(out)
+    # The synthetic total rows publish 1 hospitalized patient each year (2 deaths, never read here).
+    assert {(r["year"], r["value"]) for r in rows} == {(y, 1) for y in range(2019, 2025)}
+    assert all("FoodNet surveillance sites" in r["location"] and "not a state" in r["location"] for r in rows)
+    assert all("hospitalized patients" in r["condition"] and r["measure"] == "hospitalized" for r in rows)
+
+
 def test_age_groups_are_cdcs_own_rows(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     rows = _table(

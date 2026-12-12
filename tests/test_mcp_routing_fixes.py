@@ -363,10 +363,11 @@ def test_list_caveats_for_one_source_has_no_other_sources_caveats(reg: Registry)
 
 
 def test_prior_work_and_query_sql_agree_about_the_abstracts(reg: Registry, tmp_path: Path) -> None:
-    pw = tools.find_prior_work(reg, condition="HSV-2", fmt="json")
-    assert isinstance(pw, dict) and any("idweek_abstracts" in x for x in pw["served_elsewhere"])
-    assert "private store" in pw["message"]
     eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
+    pw = tools.find_prior_work(reg, eng, condition="HSV-2", fmt="json")
+    assert isinstance(pw, dict) and pw["refused"] == "private_store_unavailable"
+    assert any(x.startswith("IDWeek: https://academic.oup.com/ofid") for x in pw["served_elsewhere"])
+    assert "private store" in pw["message"]
     sql = tools.query_sql(eng, "SELECT doi FROM idweek_abstracts", fmt="json")
     assert isinstance(sql, dict) and sql["refused"] == "private_store_unavailable"
     assert "get_series" not in sql["message"] and "get_series" not in sql["next_step"]

@@ -39,7 +39,7 @@ from health_data_registry.source_config import (
     SocrataConfig,
     Strict,
     TypeName,
-    safe_pattern,
+    scope_pattern,
 )
 
 _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
@@ -61,6 +61,14 @@ LOGICAL_TYPES = {
     "TIMESTAMP": frozenset({"date", "timestamp"}),
     "BOOLEAN": frozenset({"boolean"}),
 }
+
+
+# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
+# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
+DRAFT_NOTE = (
+    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
+    "publisher's files; the figures themselves are the publisher's own."
+)
 
 
 class RegistryError(ValueError):
@@ -405,7 +413,7 @@ class Source(_Strict):
     @field_validator("scope_paths")
     @classmethod
     def _scope(cls, v: list[str]) -> list[str]:
-        return [safe_pattern(p) for p in v]
+        return [scope_pattern(p) for p in v]
 
     @field_validator("conference")
     @classmethod
@@ -1365,9 +1373,12 @@ def _text(value: Any) -> str | None:
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
 # running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
-# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count. record_count: how many
+# records there are, one per distinct value of its column (the record's key, e.g. an abstract's DOI), never a
+# number the publisher sent; summed by counting those values.
 MeasureKind = Literal[
     "count",
+    "record_count",
     "running_count",
     "maximum",
     "rate",
@@ -1503,6 +1514,17 @@ class Metric(_Strict):
     # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
     # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
+    # The dimension naming the publisher's release (CDC's variant table: creation_date), for a table that publishes
+    # every period again in each release, each time as a new estimate. A reading of one period is the figure from
+    # the newest release that has it; the earlier releases' figures stay in the table, never combined with it.
+    # Only for a figure read as published (aggregation none). The release dimension orders by time (a DATE,
+    # TIMESTAMP or integer column every row fills: _cross_check), so max() picks the newest and no row is lost.
+    newest_release: str | None = None
+    # The dimensions the newest release is chosen across, not per value: for CDC's variants, the newest release
+    # that has the place and period, whatever variants it lists, since a lineage is folded into its parent or Other
+    # once it falls below CDC's threshold. A variant that release doesn't list has no row; an older release's
+    # figure, made under a different grouping, is never read in its place.
+    newest_release_across: list[str] = Field(default_factory=list)
 
 
 def _check_asked_with(words: list[str]) -> list[str]:
@@ -1516,7 +1538,7 @@ def _check_asked_with(words: list[str]) -> list[str]:
     return words
 
 
-SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "population"]
+SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "estimate", "population"]
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
@@ -1564,6 +1586,11 @@ class Series(_Strict):
     # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
     # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
     group_metric: str | None = None
+    # Why no GBD measure counts what this series counts, in plain words, where its series measure alone would
+    # suggest one (a count series whose figure is not what GBD's measure for it counts).
+    # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
+    # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
+    no_gbd_measure: str | None = None
     # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
     # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
@@ -1574,6 +1601,24 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @field_validator("no_gbd_measure")
+    @classmethod
+    def _no_gbd_measure_says_why(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("no_gbd_measure must say why no GBD measure matches, or be left out")
+        return v
+
+    def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
+        """The GBD measure that counts what this series counts: the one declared for its series measure, unless
+        the series says why none does (no_gbd_measure)."""
+        return None if self.no_gbd_measure else declared.get(self.measure)
+
+    def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
+        """Why no GBD measure counts what this series counts, in plain words: the series' own reason
+        (no_gbd_measure), else the one declared for its series measure (_question_words.yaml
+        no_gbd_measure_for_series_measure). None when neither says so."""
+        return self.no_gbd_measure or declared_none.get(self.measure)
 
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value
@@ -1705,7 +1750,7 @@ class SemanticModel(_Strict):
                 raise ValueError(f"metric {metric.name} names unknown measure {metric.measure}")
             # The spec's core rule: sum a frequency count, never sum a rate, an estimate or a maximum; a running
             # total only at one value of its order (single_value_of).
-            if metric.aggregation == "sum" and m.kind not in ("count", "running_count"):
+            if metric.aggregation == "sum" and m.kind not in ("count", "running_count", "record_count"):
                 raise ValueError(f"metric {metric.name} would sum a {m.kind}; only counts may be summed")
             if metric.aggregation == "sum" and m.kind == "running_count" and not metric.single_value_of:
                 raise ValueError(
@@ -1741,6 +1786,33 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"metric {metric.name}: order_by and restated_by only apply to cumulative_latest"
                 )
+            if metric.newest_release is not None:
+                if metric.aggregation != "none":
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release only applies to a figure read as published "
+                        "(aggregation none)"
+                    )
+                by_name = {d.name: d for d in self.dimensions}
+                if metric.newest_release not in by_name:
+                    raise ValueError(f"metric {metric.name}: newest_release names unknown dimension")
+                places = {s.location_dimension for s in self.series} | {
+                    g.location_dimension for g in self.generic_series
+                }
+                if by_name[metric.newest_release].type != "categorical" or metric.newest_release in places:
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release names a time or place dimension; it names the "
+                        "dimension holding the publisher's release"
+                    )
+                across = [
+                    d for d in metric.newest_release_across if d not in by_name or d == metric.newest_release
+                ]
+                if across:
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release_across names {across[0]}, which is not another "
+                        "dimension"
+                    )
+            elif metric.newest_release_across:
+                raise ValueError(f"metric {metric.name}: newest_release_across needs newest_release")
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
         for b in self.breakdowns:
@@ -1831,7 +1903,10 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
-            if ser.measure in ("cases", "deaths", "population") and kind not in ("count", "running_count"):
+            if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
+                "count",
+                "running_count",
+            ):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
@@ -2077,6 +2152,7 @@ class QuestionWords(_Strict):
     geography_words: dict[str, list[str]] = Field(default_factory=dict)
     subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
+    no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
@@ -2092,6 +2168,21 @@ class QuestionWords(_Strict):
         if unknown:
             raise ValueError(
                 f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        unknown = [m for m in self.no_gbd_measure_for_series_measure if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        both = [m for m in self.no_gbd_measure_for_series_measure if m in self.gbd_measure_for_series_measure]
+        if both:
+            raise ValueError(
+                f"_question_words.yaml: {both[0]} is both mapped to a GBD measure and declared to have none"
+            )
+        blank = [m for m, why in self.no_gbd_measure_for_series_measure.items() if not why.strip()]
+        if blank:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
             )
         kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
         if kinds:
@@ -2284,6 +2375,10 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
         )
 
 
+# The column types a newest_release dimension may have: ones max() orders by time.
+RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -2305,10 +2400,30 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for d in semantic.dimensions:
         if d.column not in cols:
             raise RegistryError(f"{entry.id}: dimension {d.name} uses unknown column {d.column}")
+    for metric in semantic.metrics:
+        if metric.newest_release is None:
+            continue
+        rel = contract.column(semantic.dimension(metric.newest_release).column)
+        # max() must order releases by time (text would put '9/1/2025' after '10/1/2025'), and a row with no
+        # release would never equal the newest, so it would be dropped without a word.
+        if rel.physical_type.upper() not in RELEASE_TYPES or not rel.required:
+            raise RegistryError(
+                f"{entry.id}: metric {metric.name}'s newest_release column {rel.name} must be required and one of "
+                f"{', '.join(sorted(RELEASE_TYPES))}, so the newest release is found by time and no row is lost"
+            )
     for m in semantic.measures:
         if m.column not in cols:
             raise RegistryError(f"{entry.id}: measure {m.name} uses unknown column {m.column}")
-        if contract.column(m.column).role != "measure":
+        if m.kind == "record_count":
+            # A record count counts distinct keys, so its column is the contract's one-column primary key.
+            keys = [str(p.get("name")) for o in contract.raw.get("schema") or [] for p in o.get("properties") or []
+                    if p.get("primaryKey") is True]  # fmt: skip
+            if keys != [m.column]:
+                raise RegistryError(
+                    f"{entry.id}: record_count measure {m.name} must count the contract's one-column primary key, "
+                    f"not {m.column}"
+                )
+        elif contract.column(m.column).role != "measure":
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )

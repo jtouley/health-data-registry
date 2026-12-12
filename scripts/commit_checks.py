@@ -80,7 +80,7 @@ GENERATED: dict[str, tuple[re.Pattern[str], list[str]]] = {
     ),
     "make docs would change nothing": (
         re.compile(
-            rf"^({PACKAGE}|catalog/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions)\.md$"
+            rf"^({PACKAGE}|catalog/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions|setup)\.md$"
             r"|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)"
         ),
         ["scripts/write_template.py", "--check"],

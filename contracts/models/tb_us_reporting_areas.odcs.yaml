@@ -16,9 +16,9 @@ description:
     to the areas beside it, never add rates, never read New York State as the whole state (partial_place_note), and never
     add these verified counts to NNDSS's provisional weekly ones (tb_nndss_weekly). Built by transform/models/marts/tb_us_reporting_areas.sql,
     generated from this contract's view of fct_cdc_tb_reporting_areas.
-  limitations: 'The limits of fct_cdc_tb_reporting_areas and its source contract: two years only (2023 and 2024) from the
-    2024 edition, no confidence intervals, rates to one decimal, and no breakdown by origin of birth; no counties or cities,
-    so Detroit is not here.'
+  limitations: 'The same limits as the source contract: two years only (2023 and 2024) from the 2024 edition, no
+    confidence intervals, rates to one decimal, and no breakdown by origin of birth. No counties or cities, so Detroit
+    is not here.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_tb_reporting_areas.odcs.yaml
