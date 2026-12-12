@@ -5,7 +5,10 @@ dataset: cdc_abcs_pneumococcal
 # 0.3.0: the shares CDC labels Percent are published from 0 to 1, so their measure is an estimate, not a percent (#692);
 # the case and death series, their metrics and the count measure no longer place their rounded counts in the surveillance
 # areas (#683), and the share metrics are described as shares, not percents.
-version: 0.3.0
+# 0.4.0: the case and death series declare the United States as a place their figure may be for but CDC
+# doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
+# that it is not for the nation (#747).
+version: 0.4.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Streptococcus pneumoniae."}
@@ -129,6 +132,7 @@ series:
     metric: ipd_cases
     measure: cases
     place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
+    place_unconfirmed: ["United States"]
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Streptococcus pneumoniae"
@@ -136,6 +140,7 @@ series:
     metric: ipd_deaths
     measure: deaths
     place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
+    place_unconfirmed: ["United States"]
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.
