@@ -149,6 +149,24 @@ def test_a_refusal_never_outlives_its_question(reg: Registry, monkeypatch: pytes
     assert DETROIT in pub.read
 
 
+def test_a_refusal_beside_the_calls_own_deadline_is_not_kept(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """sharp-edges 1's mixed case: DETROIT is refused on its own share while, on WHO's host, the second source starts
+    with less than a share left and runs into the call's own deadline. The call stops, nothing read or refused for it
+    is kept, and a later read of DETROIT reaches the publisher."""
+    pub = Publishers(seconds=0.25, slow=frozenset({WHO[1], DETROIT}))
+    eng = engine(reg, monkeypatch, pub, live_read_s=0.3)
+    with deadline.call_deadline(0.5), pytest.raises(deadline.DeadlineExceeded):
+        prefetch(eng, sources(reg, *WHO, DETROIT))
+    assert WHO[0] in pub.read  # read, yet not kept: the call stopped
+    assert eng._prefetch_refused == {} and eng._live == {}
+    pub.slow = frozenset()
+    with deadline.call_deadline(30):
+        eng._obtain(reg.get(DETROIT))  # under a fresh deadline: read, not a replayed refusal
+    assert DETROIT in pub.read
+
+
 def test_one_sources_unexpected_error_is_its_own(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     """code-review 2: an error that isn't a refusal stays that source's; the others still answer."""
     pub = Publishers(seconds=0.01)
