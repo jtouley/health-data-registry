@@ -90,6 +90,8 @@ MAX_BODY_BYTES = (
 MAX_WAITING = 8  # tool calls that may queue for the engine at once; more get BUSY at once, holding no thread
 ANONYMOUS = "anonymous"  # the one rate-limit bucket for calls without a session id this server signed
 SHARED_BUCKETS = frozenset({"*", ANONYMOUS})  # the overall bucket and the sessionless one, never trimmed
+MIN_RATE_KEYS = 1_000  # the fewest buckets HDR_RATE_KEYS may keep
+RateLimit = Literal["session", "sessionless", "overall"]  # which bucket refused a call
 PUBLIC_BINDS = frozenset({"0.0.0.0", "::"})  # noqa: S104 - the explicitly public addresses (the Space)
 
 log = logging.getLogger(METRICS_LOGGER)
@@ -127,13 +129,23 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def check_limits(cfg: HostedConfig) -> None:
-    """Refuse to start when a page could never fit under the result cap (every long answer would be dropped)."""
+    """Refuse to start when a page could never fit under the result cap (every long answer would be dropped), or
+    when one caller's rate would reach the overall one (sessionless calls, or one conversation, could then use it
+    all and every other conversation would be refused)."""
     budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
     if budget > cfg.max_result_chars:
         raise ValueError(
             f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so long "
             "answers would be refused instead of paged. Set HDR_PAGE_CHARS below the cap, or unset both."
         )
+    rates = (("HDR_RATE_SESSIONLESS", cfg.rate_sessionless), ("HDR_RATE_PER_SESSION", cfg.rate_per_session))
+    for name, rate in rates:
+        if rate >= cfg.rate_global:
+            raise ValueError(
+                f"{name} ({rate:g} a minute) is not below HDR_RATE_GLOBAL ({cfg.rate_global:g} a minute), so those "
+                f"calls alone could use up the limit every conversation shares. Set {name} below HDR_RATE_GLOBAL, "
+                "or unset both."
+            )
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -226,14 +238,14 @@ class HostedConfig:
         default_factory=lambda: _env_int("HDR_MAX_RESULT_CHARS", 140_000, minimum=MIN_PAGE_CHARS)
     )
     rate_per_session: float = field(default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", 30))
-    # Every call without a session id this server signed shares this one bucket. Below the overall rate, so a
-    # sessionless flood can't use up what the conversations share.
-    rate_sessionless: float = field(default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", 60))
+    # Every call without a session id this server signed shares this one bucket. check_limits keeps it below the
+    # overall rate, so sessionless calls alone can't use up what the conversations share; at the per-session rate,
+    # so leaving the header out never gets a client more than a conversation gets.
+    rate_sessionless: float = field(default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", 30))
     rate_global: float = field(default_factory=lambda: _env_float("HDR_RATE_GLOBAL", 300))
-    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded.
-    rate_keys: int = field(
-        default_factory=lambda: _env_int("HDR_RATE_KEYS", 10_000, minimum=len(SHARED_BUCKETS) + 1)
-    )
+    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded. At least
+    # MIN_RATE_KEYS: with far fewer, a client switching between a few ids would push out the bucket it just spent.
+    rate_keys: int = field(default_factory=lambda: _env_int("HDR_RATE_KEYS", 10_000, minimum=MIN_RATE_KEYS))
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
 
@@ -607,6 +619,9 @@ class RateLimiter:
             raise ValueError(
                 f"max_keys must be at least {len(SHARED_BUCKETS) + 1}: the shared buckets and one more"
             )
+        rates = (per_session, overall, per_session if sessionless is None else sessionless)
+        if not all(math.isfinite(r) and r > 0 for r in rates):
+            raise ValueError(f"every rate must be a positive number of calls a minute; got {rates}")
         self.per_session = per_session
         self.sessionless = per_session if sessionless is None else sessionless
         self.overall = overall
@@ -619,11 +634,12 @@ class RateLimiter:
         tokens, then = self._buckets.get(key, (per_min, now))
         return min(per_min, tokens + (now - then) * per_min / 60)
 
-    def check(self, session: str | None) -> tuple[str, float] | None:
+    def check(self, session: str | None) -> tuple[RateLimit, float] | None:
         """None if the call may go ahead; else (which limit: session, sessionless or overall; seconds to wait)."""
         with self._lock:
             try:
                 now = self._clock()
+                which: RateLimit
                 key, which, rate = (
                     ("s:" + session, "session", self.per_session)
                     if session is not None
@@ -653,16 +669,21 @@ class RateLimiter:
                 del self._buckets[oldest]
 
 
-def rate_limited_message(which: str, wait: float) -> str:
+def rate_limited_message(which: RateLimit, wait: float) -> str:
     """The 429 message, naming whose limit was reached. Calls without a session are not told apart, so for them it
-    is every such caller's, never "this conversation"."""
-    who = {
-        "session": "this conversation",
-        "sessionless": "connections that don't keep a conversation open",
-    }.get(which, "everyone using the hosted server right now")
+    is every such caller's, never "this conversation"; a real conversation can land there too (after a restart
+    with a new signing key), so its next step is one a clinician can take."""
+    seconds = max(1, round(wait))
+    if which == "sessionless":
+        return (
+            "Too many questions reached the hosted server in the last minute without a conversation id, so this one "
+            f"wasn't run. Wait about {seconds} seconds and ask again; nothing was lost. If it keeps happening, "
+            "start a new chat."
+        )
+    who = "this conversation" if which == "session" else "everyone using the hosted server right now"
     return (
         f"Too many questions from {who} in the last minute, so this one wasn't run. Wait about "
-        f"{max(1, round(wait))} seconds and ask again; nothing was lost."
+        f"{seconds} seconds and ask again; nothing was lost."
     )
 
 
@@ -797,7 +818,7 @@ def _request_too_large() -> Response:
     return JSONResponse(body, status_code=413)
 
 
-def _too_many(request_id: Any, which: str, wait: float) -> Response:
+def _too_many(request_id: Any, which: RateLimit, wait: float) -> Response:
     body = {
         "jsonrpc": "2.0",
         "id": request_id if isinstance(request_id, str | int) else None,

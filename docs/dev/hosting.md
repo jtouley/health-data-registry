@@ -41,9 +41,9 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
 | One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
-| Tool calls without a session id | `HDR_RATE_SESSIONLESS` (60 a minute) | every such call shares one bucket, since nothing tells those callers apart; kept below the overall rate so they can't use it all |
+| Tool calls without a session id | `HDR_RATE_SESSIONLESS` (30 a minute) | every such call shares one bucket, since nothing tells those callers apart; must be below the overall rate, so they alone can't use it all |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
-| Rate-limit buckets kept | `HDR_RATE_KEYS` (10,000, at least 3) | memory stays bounded however many session ids arrive |
+| Rate-limit buckets kept | `HDR_RATE_KEYS` (10,000, at least 1,000) | memory stays bounded however many session ids arrive |
 | Request body | 4 MiB (the SDK's default) | |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
 | Reply of one query | `HDR_QUERY_RESULT_MB` (64 MiB) | a child can't fill the server's memory with its reply |
@@ -123,8 +123,10 @@ answer would then be dropped instead of paged.
   to; clients must send it back): a random nonce and its HMAC signature (`HDR_SIGNING_KEY`, else a per-process
   key), and keys the per-session limit on it. Requests without a session id the server signed (the sessionless
   2026-07-28 protocol, or a made-up id) share one bucket of their own (`HDR_RATE_SESSIONLESS`), so a client
-  can't skip the limit by leaving the header out or changing it, and a flood of them can't use up the overall
-  limit the conversations share. Both buckets a call meets are checked before either is spent, a refused call
+  can't skip the limit by leaving the header out or changing it, and those calls alone can't use up the overall
+  limit the conversations share (the server refuses to start when `HDR_RATE_SESSIONLESS` or
+  `HDR_RATE_PER_SESSION` is not below `HDR_RATE_GLOBAL`). `initialize` itself is not rate limited, so a client
+  that keeps asking for new session ids still meets only the overall limit. Both buckets a call meets are checked before either is spent, a refused call
   stores nothing, and the bucket map never holds more than `HDR_RATE_KEYS` keys: the least recently used
   session buckets go first, and the overall and sessionless buckets are never dropped (dropping one would hand
   every caller a fresh burst). These limit how often calls come, never how much an answer holds. Over a limit: HTTP 429,

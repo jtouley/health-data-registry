@@ -10,6 +10,7 @@ import asyncio
 import io
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
@@ -263,15 +264,46 @@ def test_the_shared_buckets_are_never_trimmed() -> None:
 def test_the_new_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HDR_RATE_SESSIONLESS", raising=False)
     monkeypatch.delenv("HDR_RATE_KEYS", raising=False)
-    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (60, 10_000)
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (30, 10_000)
     monkeypatch.setenv("HDR_RATE_SESSIONLESS", "12.5")
-    monkeypatch.setenv("HDR_RATE_KEYS", "500")
-    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, 500)
-    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", "2"), ("HDR_RATE_KEYS", "many")):
+    monkeypatch.setenv("HDR_RATE_KEYS", "5000")
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, 5000)
+    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", "999"), ("HDR_RATE_KEYS", "many")):
         monkeypatch.setenv(name, raw)
         with pytest.raises(ValueError, match=f"^{name} must be"):
             HostedConfig()
         monkeypatch.delenv(name)
+
+
+@pytest.mark.parametrize(
+    ("env", "names"),
+    [
+        ({"HDR_RATE_SESSIONLESS": "300"}, "HDR_RATE_SESSIONLESS"),
+        ({"HDR_RATE_SESSIONLESS": "10", "HDR_RATE_GLOBAL": "5"}, "HDR_RATE_SESSIONLESS"),
+        ({"HDR_RATE_PER_SESSION": "300"}, "HDR_RATE_PER_SESSION"),
+    ],
+)
+def test_one_callers_rate_must_stay_below_the_overall_one(
+    env: dict[str, str], names: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """sharp-edges: sessionless calls (or one conversation) at the overall rate could use it all up."""
+    monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
+    for k in ("HDR_RATE_SESSIONLESS", "HDR_RATE_PER_SESSION", "HDR_RATE_GLOBAL"):
+        monkeypatch.delenv(k, raising=False)
+    hosted.check_limits(HostedConfig(cache=tmp_path))  # the defaults pass
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    with pytest.raises(ValueError, match=f"^{names} .* is not below HDR_RATE_GLOBAL"):
+        hosted.check_limits(HostedConfig(cache=tmp_path))
+
+
+@pytest.mark.parametrize(
+    "rates", [(0, 10, None), (5, 0, None), (5, 10, 0), (5, 10, math.inf), (5, math.nan, 1)]
+)
+def test_a_rate_that_is_not_positive_is_refused(rates: tuple[float, float, float | None]) -> None:
+    per_session, overall, sessionless = rates
+    with pytest.raises(ValueError, match="positive number"):
+        RateLimiter(per_session, overall, sessionless=sessionless)
 
 
 @pytest.mark.parametrize("keys", [0, 1, 2])
@@ -287,7 +319,7 @@ def test_limit_words() -> None:
     )
     assert "from everyone using the hosted server right now" in hosted.rate_limited_message("overall", 12.6)
     sessionless = hosted.rate_limited_message("sessionless", 3)
-    assert "this conversation" not in sessionless and "don't keep a conversation open" in sessionless
+    assert "this conversation" not in sessionless and "without a conversation id" in sessionless
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
     assert hosted.too_large_message(150_000, 140_000) == (
         "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
@@ -716,7 +748,7 @@ def test_sessionless_calls_are_limited_at_their_own_rate_and_told_so() -> None:
     sent = call(mw, scope(session="made-up"), tool_call())
     assert sent[0]["status"] == 429
     message = json.loads(sent[1]["body"])["error"]["message"]
-    assert "don't keep a conversation open" in message and "this conversation" not in message
+    assert "without a conversation id" in message and "this conversation" not in message
     assert call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
 
 
