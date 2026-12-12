@@ -5055,6 +5055,95 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nis_teen_coverage
+    description: 'Raw records of Vaccination Coverage among Adolescents (13-17 Years) as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nis_teen_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - _95_ci
+      - coverage_estimate
+      - dimension
+      - dimension_type
+      - dose
+      - geography
+      - geography_type
+      - population_sample_size
+      - vaccine
+      - year_season
+      live_only: false
+    columns:
+    - name: _95_ci
+      data_type: varchar
+      description: 'Publisher field _95_ci, as text; read into ci_95 (CDC''s 95% confidence interval for the coverage
+        estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, ''lower to upper''
+        (column ''95% CI (%)'', for example ''60.3 to 68.3''). Not yet split into separate lower and upper numbers;
+        read the two ends from the text. Empty when CDC gives no interval.)'
+    - name: coverage_estimate
+      data_type: varchar
+      description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Estimated percent of
+        teens in the group who had the vaccine and dose (a weighted survey estimate, column ''Estimate (%)''). CDC''s
+        column description: NA means the estimate is not applicable; it is stored as no value, never as zero.);
+        estimate_as_published (The estimate exactly as CDC published it, a number or NA (''not applicable'', CDC''s
+        column description; column ''Estimate (%)''). Kept so NA is never lost when coverage_estimate is empty.
+        Required because no row left the estimate out on 2026-12-11 (SoQL count of rows where coverage_estimate
+        is null: 0 of 30,466; the only non-numeric value published was NA, 828 rows), so a vanished or renamed estimate
+        field fails the load rather than passing the percent range check over an empty column.)'
+    - name: dimension
+      data_type: varchar
+      description: Publisher field dimension, as text; read into dimension (The population group within dimension_type,
+        e.g. '13-17 Years' (the survey's whole age range), '13-15 Years', 'Any Medicaid', 'Hispanic', 'Below Poverty
+        Level'. Groups overlap, so estimates are never added or averaged across them.)
+    - name: dimension_type
+      data_type: varchar
+      description: 'Publisher field dimension_type, as text; read into dimension_type (What the population group
+        is defined by. CDC''s column description: in a single survey year the only kind is age; the five-survey-year
+        estimates are given overall and by insurance coverage, urbanicity, race and ethnicity, and poverty.)'
+    - name: dose
+      data_type: varchar
+      description: Publisher field dose, as text; read into dose (The dose or definition the coverage counts, for
+        vaccines whose name doesn't carry it, for example '≥1 Dose Tdap', 'Up-to-Date, Males and Females' for HPV,
+        '≥2 Doses or history of disease' for varicella. Empty when the dose is in the vaccine name. What up to date
+        means for each vaccine and year is an open question (up_to_date_definition).)
+    - name: geography
+      data_type: varchar
+      description: 'Publisher field geography, as text; read into geography (The place the estimate is for: United
+        States, an HHS region (''Region 1'' to ''Region 10''), a state, DC, a territory, or a local area named with
+        its state''s postal code (''IL-City of Chicago'', ''TX-Bexar County''); ''Rest of state'' areas are the
+        state without its listed local areas.)'
+    - name: geography_type
+      data_type: varchar
+      description: 'Publisher field geography_type, as text; read into geography_type (The kind of place: ''HHS
+        Regions/National'' (the United States and the ten HHS regions) or ''States/Local Areas'' (states, DC, territories
+        and selected local areas).)'
+    - name: population_sample_size
+      data_type: varchar
+      description: Publisher field population_sample_size, as text; read into population_sample_size (Number of
+        teens in the survey sample behind the estimate (column 'Sample Size'); not the number vaccinated and not
+        a population count.)
+    - name: vaccine
+      data_type: varchar
+      description: Publisher field vaccine, as text; read into vaccine (The vaccine the coverage is for, as CDC
+        names it; for some vaccines the dose is part of the name (for example '≥1 Dose MenACWY', '≥2 Doses MMR'),
+        for others it is in dose (HPV, Tetanus, Varicella).)
+    - name: year_season
+      data_type: varchar
+      description: Publisher field year_season, as text; read into year_season (The survey year, or the range of
+        survey years pooled into one estimate ('2018-2022'), as CDC writes it (column 'Survey Year').)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nndss_annual_tables
     description: 'Raw records of NNDSS Annual Tables of Infectious Disease Data (Table 2, finalized) as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
@@ -6132,6 +6221,91 @@ sources:
       description: 'Added by the adapter: the address of the document this row was read from, with any access key
         removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
         read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_sti_state_rates
+    description: 'Raw records of STI Surveillance 2023 - Rates by State and Territory as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_sti_state_rates.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Rate
+      - Rate Category
+      - STI
+      - State FIPS
+      - State Name
+      - State USPS
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Rate
+      data_type: varchar
+      description: 'Publisher field Rate, as text; read into rate (Rate of reported cases as CDC published it in
+        the file (column ''Rate''), its digit grouping removed (1,038 reads as 1038): per 100,000 live births for
+        congenital syphilis, per 100,000 population for the other three (report pages 310 and 314, and the report''s
+        tables). Whole numbers for chlamydia, gonorrhea and congenital syphilis, one decimal for primary and secondary
+        syphilis. Empty where CDC wrote a code instead (see rate_flag), and never a zero; a published 0 is kept
+        as 0.); rate_flag (CDC''s code where it published no rate, as written (surrounding spaces trimmed); empty
+        beside a published rate. Any text in the Rate field that isn''t a number is kept here, so a new code is
+        reported, never lost.)'
+    - name: Rate Category
+      data_type: varchar
+      description: 'Publisher field Rate Category, as text; read into rate_category (The category CDC put the row
+        in for the report''s map (column ''Rate Category''): a range of rates such as ''572–1,322'' (the map''s
+        legend, different for each condition), ''No cases reported'' beside a published rate of 0, or ''Unavailable''
+        beside CDC''s code NA. A display grouping, never a rate.)'
+    - name: STI
+      data_type: varchar
+      description: 'Publisher field STI, as text; read into condition (The infection as CDC names it (column ''STI''):
+        Chlamydia, Gonorrhea, Primary and secondary syphilis, or Congenital syphilis.)'
+    - name: State FIPS
+      data_type: varchar
+      description: Publisher field State FIPS, as text; read into state_fips (The place's two-digit FIPS code as
+        CDC published it (column 'State FIPS'), kept as text with its leading zero, such as '01' for Alabama or
+        '72' for Puerto Rico.)
+    - name: State Name
+      data_type: varchar
+      description: Publisher field State Name, as text; read into state_name (The state, DC or US territory as CDC
+        names it (column 'State Name'), such as 'Michigan', 'District of Columbia', 'Puerto Rico' or 'Northern Mariana
+        Islands'. Each is one place's own row; there is no national row.)
+    - name: State USPS
+      data_type: varchar
+      description: Publisher field State USPS, as text; read into state_usps (The place's two-letter postal code
+        as CDC published it (column 'State USPS'), such as 'MI'.)
+    - name: Year
+      data_type: varchar
+      description: Publisher field Year, as text; read into year (The year (column 'Year'). For congenital syphilis
+        it is the infant's year of birth (report page 310); for the other three, which date sets the year is not
+        stated in the pages read (open question 'Year').)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the data package was fetched, in UTC (added by the adapter).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 of the data package''s bytes as CDC sent them (added by
+        the adapter). Each file''s own sha256 is in the snapshot''s manifest.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the data package the row was read from (added by the adapter,
+        never a publisher value; hard rule 8).)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
