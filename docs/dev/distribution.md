@@ -66,8 +66,8 @@ The registry holds metadata, not code. It checks ownership of each package it li
 
 - npm: `mcpName` in `npm/package.json` must equal the `name` in `server.json` (`io.github.jtouley/health-data-registry`).
 - PyPI: the package README (the PyPI description) must contain `mcp-name: io.github.jtouley/health-data-registry`,
-  which may sit in an HTML comment. **The root README.md does not have it yet**; add
-  `<!-- mcp-name: io.github.jtouley/health-data-registry -->` before the first PyPI release that is listed.
+  which may sit in an HTML comment. The root README.md has it, below the title, from 0.1.0 on:
+  `<!-- mcp-name: io.github.jtouley/health-data-registry -->`.
 - The `io.github.jtouley/` namespace is proved by logging in with GitHub as `jtouley`.
 
 `description` is at most 100 characters (schema `2025-12-11`).
@@ -105,9 +105,8 @@ published for classic chat Projects, so it is applied to both until one is.
 
 Do these in order. Nothing here is automated yet.
 
-1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), add the
-   `mcp-name` comment to README.md, then tag `vX.Y.Z`. The npm job waits up to 40 minutes for that version on
-   PyPI and fails rather than ship a launcher that cannot start.
+1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), then tag `vX.Y.Z`. The
+   npm job waits up to 40 minutes for that version on PyPI and fails rather than ship a launcher that cannot start.
 2. **npm account.** Create an npm account for the GitHub owner (or an npm org) with two-factor authentication on.
    The unscoped name `health-data-registry` and the scope `@jtouley/health-data-registry` were both free on
    24 Nov 2026 (`https://registry.npmjs.org/<name>` returned 404); we use the unscoped name so the command is
