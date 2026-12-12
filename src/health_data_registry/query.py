@@ -903,7 +903,8 @@ class Engine:
     require_live: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
-    # Distinct place values by (dataset, column, snapshot, release), kept while the connection is (distinct_values).
+    # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
+    # pairs), kept while the connection is (distinct_values).
     _distinct: dict[tuple[str, str, str, str | None, tuple[tuple[str, str], ...]], tuple[Any, ...]] = field(
         default_factory=dict
     )

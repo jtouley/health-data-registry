@@ -1843,6 +1843,19 @@ class SemanticModel(_Strict):
     breakdowns: list[Breakdown] = Field(default_factory=list)
 
     @model_validator(mode="after")
+    def _breakdowns_apart(self) -> SemanticModel:
+        """Two breakdowns on one column must differ in their grouping filters, so the labels read for one (a
+        question's match, or the labels a note lists) are never the other's."""
+        for i, a in enumerate(self.breakdowns):
+            for b in self.breakdowns[i + 1 :]:
+                if a.dimension == b.dimension and a.filters == b.filters:
+                    raise ValueError(
+                        f"breakdowns {a.by} and {b.by} both read {a.dimension} with the same filters; give each the "
+                        "filter that picks its own grouping rows (e.g. the view column)"
+                    )
+        return self
+
+    @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
         measures = {m.name: m for m in self.measures}
         for metric in self.metrics:
@@ -2255,6 +2268,8 @@ class QuestionWords(_Strict):
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
+    # Words that ask for no subgroup of one kind ("all races"): get_series returns the rows for everyone.
+    no_subgroup_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
 
@@ -2285,7 +2300,11 @@ class QuestionWords(_Strict):
             raise ValueError(
                 f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
             )
-        kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
+        kinds = [
+            k
+            for k in [*self.subgroup_words, *self.subgroup_question_words, *self.no_subgroup_words]
+            if k not in BREAKDOWN_KINDS
+        ]
         if kinds:
             raise ValueError(
                 f"_question_words.yaml: {kinds[0]} is not a breakdown kind the models can declare"

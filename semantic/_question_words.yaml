@@ -41,7 +41,10 @@ subgroup_words:
   # the other doesn't), "White" is not "White, NH", and "Black only, non-Hispanic" (one race alone) is not
   # "Non-Hispanic Black" unless the publisher says so; such a question is answered with the labels the source has.
   race_ethnicity:
-    hispanic: [hispanic, "hispanic or latino", "hispanic/latino", "latino or hispanic", latino]
+    # NCHS writes Hispanic people of any race as "All races, Hispanic" (NHANES): the same group, said in full.
+    # Its "All races, Hispanic, Mexican" is a narrower group, so it is not here.
+    hispanic: [hispanic, "hispanic or latino", "hispanic or latina", "hispanic/latino", "latino or hispanic", latino,
+               latina, latinx, latine, "all races, hispanic"]
     black: [black, "black or african american", "african american"]
     "american indian or alaska native": ["american indian or alaska native", "american indian/alaska native",
                                          "ai/an"]
@@ -119,6 +122,12 @@ subgroup_question_words:
   # "black" and "white" are not here: they name other things in a question (white blood cells, black fly).
   race_ethnicity: [race, races, racial, ethnicity, ethnicities, ethnic, "race and ethnicity", "hispanic origin",
                    hispanic, latino, latina]
+
+# Words that ask for no subgroup of one kind, beside the ones every kind shares (tools.NO_SUBGROUP: "all", "total"):
+# get_series returns the rows for everyone, as without the argument.
+no_subgroup_words:
+  race_ethnicity: ["all races", "all ethnicities", "all races and ethnicities", "all race and ethnicity groups",
+                   "all races and hispanic origins"]
 
 # Phrases that ask GBD to rank causes, which only its model does: handed to the IHME GBD connector's get_top_causes
 # (in the measure the question names, deaths when it names none).
