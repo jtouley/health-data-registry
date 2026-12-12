@@ -33,6 +33,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     message,
+    not_listed_words,
     provenance_note,
     series_for,
     split_unconfirmed,
@@ -47,6 +48,13 @@ HISTORY_YEARS = 5
 # A weekly trend is fitted over the latest weeks: by default the current and preceding 4-week periods of the
 # historical-limits method, so "is it rising" and "is this week unusual" look at the same recent weeks.
 TREND_WEEKS = 2 * WINDOW
+
+# What the interval-overlap row is, in plain words, with its source (stats.py lists it too).
+OVERLAP_NOT_A_TEST = (
+    "not a significance test: two 95% intervals can overlap while the difference between the figures is still "
+    "statistically significant (Schenker N, Gentleman JF. Am Stat 2001;55:182-186); read the difference's own "
+    "interval for that"
+)
 
 # The count analyses' declines that mean "no case-count series matches these words" (analysis.py).
 _NO_COUNT_SERIES = frozenset(
@@ -131,6 +139,7 @@ class Point:
     status: str
     flag: Any = None
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
+    not_listed: str = ""  # the newest release (a date) that doesn't list this value on its own for the period
 
 
 def matches(
@@ -265,6 +274,7 @@ def read(
                 str(get(r, "period_status") or get(r, "period_mark") or ""),
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
+                str(get(r, "release"))[:10] if get(r, "not_listed") else "",
             )
         )
     points.sort(key=lambda p: (p.place, p.group, p.when.day or date.min, p.when.year or 0.0, p.when.label))
@@ -275,6 +285,8 @@ def read(
 
 
 def _no_value(p: Point, ds: Dataset) -> str:
+    if p.not_listed:
+        return f"no number: {not_listed_words(ds.entry.agency, p.not_listed)} (not zero)"
     code = "" if p.flag is None else str(p.flag)
     meaning = dict(pair for col in ds.contract.columns for pair in col.flag_codes).get(code) if code else None
     if meaning:
@@ -654,6 +666,11 @@ def _compare_one(
                 _sig(100.0 * (float(ratio_row[5]) - 1.0)),
             ]
     rows += [ratio_row, diff_row, pct_row]
+    if has_ci:
+        # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
+        overlap = a_ci[0] <= b_ci[1] and b_ci[0] <= a_ci[1]
+        rows.append([f"95% intervals overlap ({name_a}, {name_b})", s.label, what, "yes" if overlap else "no",
+                     None, None, "", OVERLAP_NOT_A_TEST, ds.id])  # fmt: skip
     notes.append(
         f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
         + (

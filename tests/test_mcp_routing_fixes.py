@@ -574,7 +574,10 @@ def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(r
         "cdc_nndss_weekly",
         "cdc_nndss_annual_tables",
     }
-    assert {ds.id for ds, _ in tools.series_for(reg, "varicella vaccination coverage")} == {VAX}
+    # A vaccination question gets every catalogued varicella coverage series (kindergarten, young children), and
+    # only gated coverage series: never the disease's case counts.
+    asked = tools.series_for(reg, "varicella vaccination coverage")
+    assert VAX in {ds.id for ds, _ in asked} and all(s.asked_with for _, s in asked)
 
 
 # ------------------------------------------------------------- DEV routing regression after #424: subgroups, ranking
