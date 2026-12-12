@@ -44,7 +44,7 @@ caveats:
 # list_caveats and describe_dataset list them all. The first is the maintainer's reviewed declaration of 25 Nov 2026.
 condition_caveats:
   "Candida auris, clinical":
-  - "Candida auris clinical cases and screening (colonisation) cases are separate series and are not added together (the maintainer's reviewed declaration of 25 Nov 2026; supporting evidence: CDC's 2023 case definition, CSTE 22-ID-05, which defines screening cases apart from clinical cases)."
+  - &cauris_separate_series "Candida auris clinical cases and screening (colonisation) cases are separate series and are not added together (the maintainer's reviewed declaration of 25 Nov 2026; supporting evidence: CDC's 2023 case definition, CSTE 22-ID-05, which defines screening cases apart from clinical cases)."
     # The 2022 figures are CDC's own (m3 at 2022 week 52 and m4 in the 2023 table, data.cdc.gov as fetched
     # 2026-11-25). Whether m3 and m4 count the same cases, and the year CSTE 22-ID-05 took effect for NNDSS counts, are
     # the contract's open questions, so both are said as unknown, never as facts, and no cause is ruled out (hard
@@ -52,10 +52,11 @@ condition_caveats:
   - "C. auris, clinical: CDC's figure for a year in the next year's table can differ widely from that year's own year-end figure, in either direction (United States 2022: 1,319 at 2022's last week, then 1,001 in the 2023 table; Illinois 2022: 165, then 403; data.cdc.gov, fetched 25 Nov 2026). CDC doesn't say whether the two figures count the same cases, or why they differ: late reports, a change in how cases are counted, or something else. CDC's case-definition site lists a C. auris case definition for 2023 (CSTE 22-ID-05); which year it took effect for NNDSS counts, and whether it bears on these gaps, isn't confirmed here. Compare years using the same kind of figure in any year, and say these limits beside the figures."
     # The NNDSS half of this caveat is the contract's (the week a case was reported, from the dataset notes). How other
     # CDC pages count is not checked here, so it is said as a question to check, never as a fact (hard rule 1).
-  - "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases; how they count is not checked here. Say which source a number is from, and check how each counts before comparing them."
+  - &cauris_sources_differ "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases; how they count is not checked here. Say which source a number is from, and check how each counts before comparing them."
   "Candida auris, screening":
-  - "Candida auris clinical cases and screening (colonisation) cases are separate series and are not added together (the maintainer's reviewed declaration of 25 Nov 2026; supporting evidence: CDC's 2023 case definition, CSTE 22-ID-05, which defines screening cases apart from clinical cases)."
-  - "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases; how they count is not checked here. Say which source a number is from, and check how each counts before comparing them."
+  # The same two texts as the clinical ones, by YAML alias, so an edit to one is an edit to both.
+  - *cauris_separate_series
+  - *cauris_sources_differ
 gbd:
   location_column: states
   causes:

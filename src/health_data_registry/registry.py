@@ -692,8 +692,9 @@ class CatalogEntry(_Strict):
     source: Source
     codebook_url: str
     caveats: list[str] = Field(default_factory=list)
-    # Caveats about one condition only, keyed by its label in conditions.labels: an answer about that condition
-    # carries them beside its figures; one about another condition of the source doesn't (caveats_for).
+    # Caveats about one condition only, keyed by the condition its series answers (a declared series' condition, or a
+    # catalogued label a generic series binds; _cross_check): an answer about that condition carries them beside its
+    # figures, one about another condition of the source doesn't (caveats_for).
     condition_caveats: dict[str, list[str]] = Field(default_factory=dict)
     gbd: Gbd = Field(default_factory=Gbd)
     conditions: Conditions = Field(default_factory=Conditions)
@@ -779,15 +780,6 @@ class CatalogEntry(_Strict):
         if self.hosting == "public" and not self.licence.redistribution:
             raise ValueError(
                 f"hosting: public needs a licence that allows redistribution; {self.licence.id} does not"
-            )
-        return self
-
-    @model_validator(mode="after")
-    def _condition_caveats_name_labels(self) -> CatalogEntry:
-        if unknown := sorted(set(self.condition_caveats) - set(self.conditions.labels)):
-            raise ValueError(
-                f"condition_caveats names {', '.join(map(repr, unknown))}, which conditions.labels doesn't list; key "
-                "each condition's caveats by its label exactly as the catalog lists it"
             )
         return self
 
@@ -2404,6 +2396,17 @@ RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGIN
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
+    # A condition caveat is looked up by the condition an answer's series carries (tools._dataset_notes), so its key
+    # must be one: else it would pass here and never reach an answer.
+    answered = {s.condition for s in semantic.series} | (
+        set(entry.conditions.labels) if semantic.generic_series else set()
+    )
+    if unknown := sorted(set(entry.condition_caveats) - answered):
+        raise RegistryError(
+            f"{entry.id}: condition_caveats names {', '.join(map(repr, unknown))}, which no series answers; key each "
+            "condition's caveats by a series' condition in the semantic model (or, with generic series, a label in "
+            "conditions.labels)"
+        )
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")

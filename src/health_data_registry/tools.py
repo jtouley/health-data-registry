@@ -1034,7 +1034,7 @@ def describe_dataset(
         "unreliable_values": c.unreliable_rule,
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
-        "caveats": e.caveats_for(),
+        "caveats": (caveats := e.caveats_for()),
         "open_questions": list(c.open_questions),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
@@ -1122,8 +1122,8 @@ def describe_dataset(
     lines.append(f"Values marked unreliable or suppressed: {info['unreliable_values']}")
     lines += [f"Places are by: {c.geography_basis}"] if c.geography_basis else []
     lines += [f"Rate denominator: {c.rate_denominator}"] if c.rate_denominator else []
-    if e.caveats_for():
-        lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in e.caveats_for()]
+    if caveats:
+        lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in caveats]
     if c.open_questions:
         lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
     lines += [

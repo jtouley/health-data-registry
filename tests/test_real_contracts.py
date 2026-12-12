@@ -291,18 +291,45 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
         assert "likely late reports" not in text and "takes in reports that arrived later" not in text
 
 
-def test_condition_caveats_must_name_a_catalogued_label() -> None:
-    """#727: a condition caveat is kept to the condition it is about, so its key must be one the catalog lists."""
-    from pydantic import ValidationError
+def test_condition_caveats_reach_their_own_answers_and_only_those(tmp_path: Path) -> None:
+    """#727 and its reviews: a C. auris clinical answer carries its three caveats, a screening one the two filed under
+    it (the restatement caveat is about the clinical figures), and the kit's dataset card lists every one."""
+    import shutil
 
-    from health_data_registry.registry import CatalogEntry
+    from health_data_registry import distribution, tools
+    from health_data_registry.registry import RegistryError
+    from tests.smoke.fixtures import build_journey
 
-    raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
-    entry = CatalogEntry.model_validate(raw)
-    assert entry.caveats_for([]) == entry.caveats  # an answer about no condition carries the general ones
-    assert set(entry.caveats_for(["Candida auris, screening"])) - set(entry.caveats) == set(
-        entry.condition_caveats["Candida auris, screening"]
+    j = build_journey(tmp_path)
+    entry = j.registry.get("cdc_nndss_weekly").entry
+    clinical, screening = (
+        entry.condition_caveats[k] for k in ("Candida auris, clinical", "Candida auris, screening")
     )
-    assert len(entry.caveats_for()) == len(set(entry.caveats_for()))  # a caveat under two labels is said once
-    with pytest.raises(ValidationError, match="conditions.labels doesn't list"):
-        CatalogEntry.model_validate({**raw, "condition_caveats": {"Candida aurus": ["x"]}})
+    assert set(screening) < set(clinical) and screening[0] == clinical[0]  # one text, by YAML alias
+    for label, own in (
+        ("C. auris (clinical cases)", clinical),
+        ("C. auris (screening, colonisation)", screening),
+    ):
+        out = tools.get_series(j.registry, j.engine, condition=label, locations=["Michigan"], fmt="json")
+        assert isinstance(out, dict) and out["rows"], out
+        notes = " ".join(out["notes"])
+        assert all(c in notes for c in own), label
+        assert all(c not in notes for c in set(clinical) - set(own)), label
+    raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
+    card = distribution.dataset_card(raw)
+    assert all(c in card for c in clinical)
+    # A key no series answers would pass and reach no answer: the registry refuses it on load.
+    root = tmp_path / "repo"
+    for d in ("catalog", "contracts", "semantic", "control_plane", "transform"):
+        shutil.copytree(ROOT / d, root / d, dirs_exist_ok=True)
+    (root / "catalog" / "cdc_nndss_weekly.yaml").write_text(
+        yaml.safe_dump({**raw, "condition_caveats": {"Candida aurus": ["x"]}}), encoding="utf-8"
+    )
+    with pytest.raises(RegistryError, match="which no series answers"):
+        load_registry(root)
+
+
+def test_caveats_for_gives_each_caveat_once() -> None:
+    entry = load_registry(ROOT).get("cdc_nndss_weekly").entry
+    assert entry.caveats_for([]) == entry.caveats  # an answer about no condition carries the general ones
+    assert len(entry.caveats_for()) == len(set(entry.caveats_for()))  # a caveat under two keys is said once
