@@ -30,9 +30,13 @@ conditions:
   dimension: condition
   source: "toy codebook (synthetic)"
   labels: [{labels}]
-  aliases:
-    - {{alias: "rabbit fever", label: Tularemia, source: "toy codebook p.2 (synthetic)", review: publisher_codebook}}
 """.format(labels=", ".join(f'"{x}"' for x in LABELS))
+# Another name for a label, declared in the semantic model with the (synthetic) codebook page and its words.
+SYNONYMS = """\
+condition_synonyms:
+  - {synonym: "rabbit fever", labels: [Tularemia], kind: other_name, source: "https://codebook.test/p2",
+     quote: "toy codebook p.2 (synthetic)", note: "Another name for tularemia (synthetic)."}
+"""
 GENERIC = """\
 generic_series:
   - metric: case_count
@@ -56,7 +60,7 @@ def vocab_catalog(vocab: str = VOCAB) -> str:
 
 def build(tmp: Path, records: list[dict[str, Any]], *, vocab: str = VOCAB) -> tuple[Registry, Engine]:
     reg = load_registry(
-        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC)
+        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC + SYNONYMS)
     )
     lake = tmp / "lake"
     lake.mkdir(exist_ok=True)
@@ -85,10 +89,12 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
     reg, _ = vocab
     ds = reg.get("toy_cases")
     assert ds.condition_labels == LABELS
-    assert ds.labels_for("Tularemia") == ["Tularemia"]
-    assert ds.labels_for("q  FEVER acute") == ["Q fever, Acute"]
-    assert ds.labels_for("Rabbit fever") == ["Tularemia"]  # an alias from the (synthetic) codebook
-    assert ds.labels_for("rabbit") == []
+    assert reg.conditions.exact(ds.id, "Tularemia")[0] == ["Tularemia"]
+    assert reg.conditions.exact(ds.id, "q  FEVER acute")[0] == ["Q fever, Acute"]
+    assert reg.conditions.exact(ds.id, "Rabbit fever")[0] == [
+        "Tularemia"
+    ]  # a synonym from the (synthetic) codebook
+    assert reg.conditions.exact(ds.id, "rabbit")[0] == []
     [s] = ds.condition_series("Tularemia")
     assert (s.condition, s.label, s.metric, s.filters) == ("Tularemia", "Tularemia", "case_count",
                                                             {"condition": "Tularemia"})  # fmt: skip
@@ -104,10 +110,6 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
         ('conditions: {dimension: condition, source: s, labels: [A, " "]}\n', SEMANTIC, "empty label"),
         ("conditions: {dimension: condition, labels: [A]}\n", SEMANTIC, "where the labels come from"),
         ("conditions: {dimension: condition, source: s}\n", SEMANTIC, "no labels"),
-        ("conditions: {dimension: condition, source: s, labels: [A], aliases: [{alias: b, label: C, source: x, "
-         "review: pending_maintainer_review}]}\n", SEMANTIC, "not in conditions.labels"),
-        ("conditions: {dimension: condition, source: s, labels: [A], aliases: [{alias: b, label: A, source: ' ', "
-         "review: pending_maintainer_review}]}\n", SEMANTIC, "needs a source"),
         ("conditions: {dimension: year, source: s, labels: [A]}\n", SEMANTIC, "not a categorical dimension"),
         ("conditions: {dimension: nope, source: s, labels: [A]}\n", SEMANTIC, "not a categorical dimension"),
         ("conditions: {source: s, labels: [A]}\n", SEMANTIC + GENERIC, "needs conditions.dimension"),
@@ -376,7 +378,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
     )  # never a cut list
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
-    assert d["condition_aliases"][0]["alias"] == "rabbit fever"
+    assert d["condition_synonyms"][0]["synonym"] == "rabbit fever"
     assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
     assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["audit_snapshot_id"].startswith("2026")
     assert d["audit_contract_version"] == "0.1.0"  # the snapshot id is never called the version
@@ -550,7 +552,7 @@ def test_every_spelling_of_a_label_comes_back_apart(spelled: tuple[Registry, Eng
     """The publisher's two spellings of one condition: both come back, each under its own label, never added and
     never one dropped, with a note naming both."""
     reg, eng = spelled
-    assert reg.get("toy_cases").labels_for(asked) == ["Hepatitis B, acute", "Hepatitis, B, acute"]
+    assert reg.conditions.exact("toy_cases", asked)[0] == ["Hepatitis B, acute", "Hepatitis, B, acute"]
     out = _json(tools.get_series(reg, eng, condition=asked, fmt="json"))
     assert sorted((r[1], r[2], r[9]) for r in out["rows"]) == [
         (2022, 4, "Hepatitis B, acute"), (2023, 6, "Hepatitis, B, acute"),
@@ -584,19 +586,19 @@ def test_general_words_never_pick_a_label() -> None:
     """A word like "population", "acute" or "virus" names no condition on its own; the specific word does."""
     reg = load_registry(ROOT)
     who, nndss = reg.get("who_gho_tb_incidence"), reg.get("cdc_nndss_weekly")
-    assert tools.catalogued_labels(who, "population") == []
+    assert tools.catalogued_labels(reg, who, "population") == []
     for word in ("acute", "confirmed", "virus", "infection", "total", "acute virus infection"):
-        assert tools.catalogued_labels(nndss, word) == [], word
-    assert tools.catalogued_labels(nndss, "Q fever") == [
+        assert tools.catalogued_labels(reg, nndss, word) == [], word
+    assert tools.catalogued_labels(reg, nndss, "Q fever") == [
         "Q fever, Acute",
         "Q fever, Chronic",
         "Q fever, Total",
     ]
-    assert tools.catalogued_labels(nndss, "Paratyphi infection") == [
+    assert tools.catalogued_labels(reg, nndss, "Paratyphi infection") == [
         "Salmonella Paratyphi infection", "Salmonellosis (excluding Salmonella Typhi infection and Salmonella "
         "Paratyphi infection)",
     ]  # fmt: skip
-    assert tools.catalogued_labels(nndss, "SalmonellaParatyphi infection") == [
+    assert tools.catalogued_labels(reg, nndss, "SalmonellaParatyphi infection") == [
         "Salmonella Paratyphi infection", "SalmonellaParatyphi infection",
     ]  # fmt: skip
     assert tools.series_for(reg, "population", "cases") == []

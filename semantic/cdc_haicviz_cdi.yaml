@@ -9,7 +9,9 @@ dataset: cdc_haicviz_cdi
 # 0.5.0: the time dimension declares its grain (year), so the analysis tools read the period as declared; the
 # all-ages rate series names its by-group metric (group_metric) for comparisons between onset, age, sex and race
 # groups.
-version: 0.5.0
+# 0.6.0: condition_synonyms (CDI, C. diff, C. difficile, Clostridium difficile) from CDC's own pages, moved here from
+# the catalog's aliases.
+version: 0.6.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -244,3 +246,31 @@ series:
     filters: {stratum: "All cases - Non-white"}
     place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
     time_dimension: year
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "CDI"
+    labels: ["Clostridioides difficile infection"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/cdiff.html"
+    quote: "Clostridioides difficile Infection (CDI) Surveillance"
+    note: "CDI is CDC's abbreviation for Clostridioides difficile infection."
+  - synonym: "C. diff"
+    labels: ["Clostridioides difficile infection"]
+    kind: organism
+    source: "https://www.cdc.gov/c-diff/about/index.html"
+    quote: "C. diff (Clostridioides difficile)"
+    note: "C. diff is CDC's short name for the bacterium Clostridioides difficile; this source counts its infections."
+  - synonym: "C. difficile"
+    labels: ["Clostridioides difficile infection"]
+    kind: organism
+    source: "https://www.cdc.gov/c-diff/about/index.html"
+    quote: "Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff"
+    note: "C. difficile is CDC's short name for the bacterium Clostridioides difficile; this source counts its infections."
+  - synonym: "Clostridium difficile"
+    labels: ["Clostridioides difficile infection"]
+    kind: organism
+    source: "https://www.cdc.gov/c-diff/about/index.html"
+    quote: "Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff"
+    note: "Clostridium difficile is the bacterium's former name (now Clostridioides difficile); this source counts its infections."

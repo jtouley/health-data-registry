@@ -102,7 +102,13 @@ def test_the_catalog_entry_is_a_denominator_with_no_conditions() -> None:
         "https://www2.census.gov/"
     )
     assert {s.condition for s in ds.semantic.series} == {"population"}
-    assert all(s.age_dimension == "age" for s in ds.semantic.series)
+    # Every series is split by age group, except the population aged 13 and over (#817), one figure per place.
+    by_age = [s for s in ds.semantic.series if s.age_dimension]
+    banded = [s for s in ds.semantic.series if not s.age_dimension]
+    assert all(s.age_dimension == "age" for s in by_age) and len(by_age) == 2
+    assert [(s.ages.min, s.ages.max) for s in banded if s.ages] == [(13, None), (13, None)] and len(
+        banded
+    ) == 2
 
 
 def test_the_age_groups_are_the_2000_us_standards_eleven() -> None:
@@ -117,7 +123,8 @@ def test_the_age_groups_are_the_2000_us_standards_eleven() -> None:
 def test_every_series_reads_every_age_group_once() -> None:
     labels = [label for label, _, _ in _bands()]
     for s in load_registry(ROOT).get(DS).semantic.series:
-        assert list(s.filters["age"]) == labels
+        if s.age_dimension:
+            assert list(s.filters["age"]) == labels
 
 
 def test_the_marts_age_group_cases_match_the_contracts_value_bands() -> None:
@@ -187,7 +194,7 @@ def test_state_and_nation_by_age_group_add_races_and_single_years_never_totals(
 ) -> None:
     reg, eng = real
     ds = reg.get(DS)
-    state, nation = ds.semantic.series
+    state, nation = [s for s in ds.semantic.series if s.age_dimension]
     rows, unmatched = analysis.read_series(eng, ds, state, ["Michigan"], 2023, 2023, ["age"])
     assert not unmatched
     got = {o.extra[0]: o.value for o in rows}
@@ -357,3 +364,16 @@ def test_nchs_deaths_by_age_group_are_age_adjusted_with_this_population(tmp_path
     assert rows[0]["age_adjusted_rate_per_100k"] == pytest.approx(est.value, rel=1e-3)
     assert [r["age_group"] for r in rows[1:]] == STD
     assert [r["population"] for r in rows[1:]] == pops
+
+
+def test_the_population_aged_13_and_over_adds_single_years_13_to_85_and_over(
+    real: tuple[Registry, Engine],
+) -> None:
+    """#817: the denominator for a count of people aged 13 and over (CDC's HIV counts), for a state and the nation."""
+    reg, eng = real
+    ds = reg.get(DS)
+    state, nation = [s for s in ds.semantic.series if s.ages is not None]
+    rows, unmatched = analysis.read_series(eng, ds, state, ["Michigan"], 2023, 2023)
+    assert not unmatched and [o.value for o in rows] == [expected("26", 2023, 13, None)]
+    us, _ = analysis.read_series(eng, ds, nation, ["United States"], 2021, 2021)
+    assert [o.value for o in us] == [expected("26", 2021, 13, None) + expected("39", 2021, 13, None)]
