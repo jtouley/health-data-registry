@@ -231,7 +231,11 @@ timing and it is not in the copy:
 Amended on 12 Dec 2026 (the maintainer's feedback). The metadata in sections 1 to 3 is kept in full in the
 contracts, the manifests, the marts and the data product, but answers don't volunteer it. Physicians write
 manuscripts and case studies; the latest period held, how often the publisher updates it and whether newer data
-is late are data-engineering detail unless a physician asks. "The currency answer" below means what is shown in
+is late are data-engineering detail unless a physician asks. The maintainer's further reason, 12 Dec 2026: "you're building
+trust with doctors, this tool isn't faking data, it's helping them to find data they can use. They shouldn't
+completely trust the tool without verifying and downloading the sources themselves." The tool helps doctors find
+data and points them to the publisher; they check and download the source themselves, so the publisher's own page
+is where they confirm how current it is, and an answer about currency names the publisher so they can. "The currency answer" below means what is shown in
 any of the three places listed next.
 
 **Where it is shown.**
