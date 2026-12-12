@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_pneumococcal.odcs.yaml
     contract_id: fct_cdc_abcs_pneumococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -223,11 +223,12 @@ models:
           quote: false
   - name: place
     data_type: varchar
-    description: 'The surveillance program the figures come from, the same on every row: the ABCs surveillance areas,
-      CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure. The
-      rates and shares are for these areas. A count of cases, deaths or survivals may instead be CDC''s estimate
-      for the United States, not stated which (#683): read coverage_note, which says so on each such row. The table
-      has no place column; which counties are in the areas each year is not in the data.'
+    description: 'Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas,
+      CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which
+      counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number
+      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which (#683, #703).
+      Any other row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and
+      a warning test counts such rows (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -236,15 +237,53 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: ABCs surveillance areas
+        cases:
+        - when:
+            column: topic
+            equals: Number of Cases and Deaths
+          then: ABCs surveillance areas or the United States (CDC does not say which)
+        - when:
+            column: units
+            equals: Percent
+          then: ABCs surveillance areas
+        - when:
+            all:
+            - column: units
+              equals: Counts
+            - column: viewby
+              equals: Number of isolates
+          then: ABCs surveillance areas
+        - when:
+            column: units
+            equals: Per 100,000 population
+          then: ABCs surveillance areas
+        otherwise: 'not stated (a figure the coverage note does not yet describe: read coverage_note)'
+        otherwiseWarns: true
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_pneumococcal_place_declared
+        arguments:
+          values:
+          - '''ABCs surveillance areas or the United States (CDC does not say which)'''
+          - '''ABCs surveillance areas'''
+          - '''not stated (a figure the coverage note does not yet describe: read coverage_note)'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_abcs_pneumococcal_place_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated (a figure the coverage note does not yet describe: read coverage_note)'''
+          quote_values: false
+        config:
+          severity: warn
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the place column names: ''pooled surveillance sites'', never a state (the catalog''s
-      geography, surveillance_sites). No answer reads a rate or share as a state''s or the country''s; a count of
-      cases, deaths or survivals is the areas'' or CDC''s US estimate, not stated which (#683), as coverage_note
-      says on the row.'
+    description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate, a share or
+      a number of isolates, never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance
+      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals (#683, #703). Not
+      stated, pointing to coverage_note, for any row the coverage note does not yet describe (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -253,9 +292,47 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: pooled surveillance sites
+        cases:
+        - when:
+            column: topic
+            equals: Number of Cases and Deaths
+          then: pooled surveillance sites or the nation (CDC does not say which)
+        - when:
+            column: units
+            equals: Percent
+          then: pooled surveillance sites
+        - when:
+            all:
+            - column: units
+              equals: Counts
+            - column: viewby
+              equals: Number of isolates
+          then: pooled surveillance sites
+        - when:
+            column: units
+            equals: Per 100,000 population
+          then: pooled surveillance sites
+        otherwise: not stated (read coverage_note)
+        otherwiseWarns: true
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_pneumococcal_place_level_declared
+        arguments:
+          values:
+          - '''pooled surveillance sites or the nation (CDC does not say which)'''
+          - '''pooled surveillance sites'''
+          - '''not stated (read coverage_note)'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_abcs_pneumococcal_place_level_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated (read coverage_note)'''
+          quote_values: false
+        config:
+          severity: warn
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
