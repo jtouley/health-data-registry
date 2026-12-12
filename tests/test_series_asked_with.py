@@ -23,7 +23,14 @@ from health_data_registry.registry import (
     load_registry,
     parse_contract,
 )
-from health_data_registry.tools import list_caveats, list_sources, meaning_notes, series_for
+from health_data_registry.tools import (
+    condition_names_by_source,
+    list_caveats,
+    list_sources,
+    meaning_notes,
+    read_question,
+    series_for,
+)
 from tests.conftest import CATALOG, SEMANTIC, write_registry
 
 GATED = "Legionellosis vaccination coverage (toy)"
@@ -259,3 +266,24 @@ def test_measure_meaning_is_read_from_the_contract() -> None:
 def test_a_measure_meaning_that_cant_label_the_figure_is_refused(value: Any, role: str, match: str) -> None:
     with pytest.raises(RegistryError, match=match):
         _measure_contract([{"property": "measureMeaning", "value": value}], role)
+
+
+def test_condition_names_by_source_reads_a_name_named_whole(reg: Registry) -> None:
+    """A question that names a declared condition whole names it, and only it."""
+    named = condition_names_by_source(reg, read_question(reg, "syphilis in Michigan"))
+    assert named == {"toy_cases": ["syphilis", "Syphilis"]}
+
+
+def test_condition_names_by_source_falls_back_to_the_words_a_name_holds(reg: Registry) -> None:
+    """No name named whole: "legionella" names the pathogen "Legionella spp" by the one word it holds."""
+    named = condition_names_by_source(reg, read_question(reg, "legionella"))
+    assert named == {"toy_cases": ["Legionella spp"]}
+
+
+@pytest.mark.parametrize("question", ["vaccination", "C", "flu"])
+def test_condition_names_by_source_names_nothing_from_a_gate_word_or_an_unknown_word(
+    reg: Registry, question: str
+) -> None:
+    """A word that only gates a series, a single letter, or a word no source's names use names no condition,
+    rather than every condition (an empty set of words is a subset of every name)."""
+    assert condition_names_by_source(reg, read_question(reg, question)) == {"toy_cases": []}
