@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from health_data_registry import tools
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import ATTRIBUTION_LICENCES, Registry, load_registry
 
 REPO = Path(__file__).resolve().parents[1]
 HEX = "0123456789abcdef" * 4  # a sha256's length
@@ -52,7 +52,7 @@ def test_list_sources_lists_every_source_in_one_short_row() -> None:
     assert [r[0] for r in out["rows"]] == [ds.id for ds in registry]
     row = dict(zip(out["columns"], out["rows"][0], strict=True))
     # Hard rule 8 stays on the row: the address, the fetch, the first raw file's sha256 and the version.
-    assert row["last_fetched"] == "2026-12-01"
+    assert row["retrieved_at"] == "2026-12-01T12:00:00"
     assert row["audit_raw_sha256"] == f"{HEX} (+2 more)"
     assert row["audit_version"] == "snapshot 20261201T120000Z-000000000001; contract 0.1.0"
     assert row["source_url"].startswith("https://")
@@ -77,7 +77,7 @@ def test_each_licence_is_named_once_and_terms_that_forbid_a_copy_carry_their_add
     for ds in registry:
         lic = ds.entry.licence
         assert lic.plain_name in text, ds.id
-        if not lic.redistribution:
+        if not lic.redistribution or lic.id in ATTRIBUTION_LICENCES:  # forbids a copy, or needs attribution
             assert ds.id in text and lic.terms_url in text, ds.id
     # The most common licence comes last, for every source the other lines don't name.
     assert notes[-1].startswith("Licence of every other source listed (")

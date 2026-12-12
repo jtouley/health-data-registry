@@ -285,7 +285,7 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
 
 def test_list_sources(lake: Path, registry: Registry) -> None:
     out = tools.list_sources(registry, Engine(registry=registry, lake=lake), fmt="json")
-    assert out["rows"][0][0] == "toy_cases" and out["rows"][0][6] == "2026-11-24"
+    assert out["rows"][0][0] == "toy_cases" and out["rows"][0][6] == "2026-11-24T12:00:00"
     assert tools.list_sources(registry, condition="mumps", fmt="json")["rows"] == []
 
 

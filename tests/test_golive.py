@@ -585,10 +585,9 @@ def test_the_hosted_discovery_tools_name_a_matching_source_not_live_without_figu
     assert row[live].startswith(tools.NOT_LIVE_HERE) and row[live].endswith(page)
     assert row[live].count("not yet live") == 1  # one term, said once
     # No figures: nothing was read for it, so it carries no fetch time, no raw hash and no snapshot.
-    # list_sources' one short row names the fetch time last_fetched (#780).
-    for out, r, fetched in ((found, found_row, "retrieved_at"), (listed, row, "last_fetched")):
+    for out, r in ((found, found_row), (listed, row)):
         cols = out["columns"]
-        assert r[cols.index(fetched)] == "not fetched yet"
+        assert r[cols.index("retrieved_at")] == "not fetched yet"
         assert r[cols.index("audit_raw_sha256")] == "not fetched yet"
 
     # The stdio server and the CLI (no require_live) are unchanged: no 'not live here yet' marker.

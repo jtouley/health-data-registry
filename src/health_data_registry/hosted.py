@@ -27,8 +27,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
   exact call for the next page. Every answer is served whole, whatever its length, never refused for it (the
-  maintainer's decision on #780). HDR_MAX_RESULT_CHARS (default 140,000, about what claude.ai takes per result)
-  marks a large answer for the content-free counters; HDR_PAGE_CHARS may not be above it, so a page always fits.
+  maintainer's decision on #780). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per result:
+  HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
 - Rate limits per MCP session and overall (HDR_RATE_PER_SESSION, HDR_RATE_GLOBAL, tool calls per minute),
   never per IP address: every claude.ai user arrives from the same Anthropic address range. Over the limit,
   HTTP 429 with a plain-words JSON-RPC error and Retry-After.

@@ -34,6 +34,7 @@ from health_data_registry.query import (
     next_step_for,
 )
 from health_data_registry.registry import (
+    ATTRIBUTION_LICENCES,
     BREAKDOWN_AGE_GROUP,
     BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
@@ -880,16 +881,25 @@ def _gbd_causes_named(
 
 
 # list_sources answers "what is loaded?" for the whole catalog, so each source is one short row of what a clinician
-# needs to choose one (#780): a short list is the better answer, and no length is enforced. Its address, last fetch,
+# needs to choose one (#780): a short list is the better answer, and no length is enforced. Its address, fetch time,
 # where its data is served from, first raw file's sha256 and version stay on the row (hard rule 8); the licences
 # are named once in the notes.
 # get_provenance gives every file, its sha256 and how to cite the source; describe_dataset its conditions, columns
 # and caveats.
 LIST_SOURCES_COLUMNS = [
-    "source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review", "live", "source_url",
+    "source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review", "live", "source_url",
     "data_from", "audit_raw_sha256", "audit_version",
 ]  # fmt: skip
 _LIVE_SHORT = {"live": "live", "grandfathered": "live, not yet passed", "not_live": "not yet live"}
+
+
+def _retrieved_at(engine: Engine | None, ds: Dataset) -> str:
+    """When the source was fetched, to the second, as every result's retrieved_at gives it (hard rule 8)."""
+    if engine is None:
+        return ""
+    engine.connect()
+    m = engine.manifests.get(ds.id)
+    return str(m.retrieved_at)[:19] if m else "not fetched yet"
 
 
 def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str]:
@@ -914,7 +924,9 @@ def _licence_notes(listed: Sequence[Dataset]) -> list[str]:
     copyable: set[str] = set()
     for ds in listed:
         lic = ds.entry.licence
-        name = lic.plain_name if lic.redistribution else f"{lic.plain_name} (terms: {lic.terms_url})"
+        # Terms that forbid a copy, or allow one only with attribution, carry their address (hard rule 10).
+        terms = not lic.redistribution or lic.id in ATTRIBUTION_LICENCES
+        name = f"{lic.plain_name} (terms: {lic.terms_url})" if terms else lic.plain_name
         by.setdefault(name, []).append(ds.id)
         if lic.redistribution:
             copyable.add(name)
@@ -947,7 +959,7 @@ def list_sources(
             continue
         listed.append(ds)
         rows.append(
-            [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _freshness(engine, ds),
+            [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _retrieved_at(engine, ds),
              e.status,
              not_live_here_words(ds) if not_live_here(ds, engine) else _LIVE_SHORT[ds.golive.status],
              cite_url(ds),

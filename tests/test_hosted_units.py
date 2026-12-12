@@ -345,7 +345,7 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
     assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the mark
-    # Over the mark, the answer is served whole all the same, and only counted as large (#780).
+    # Over the mark, the answer is served whole all the same (#780).
     assert small("x", lambda: "123456", "csv") == "123456"
     assert small("x", lambda: {"rows": ["123456"]}, "json") == {"rows": ["123456"]}
     # The call's outcome is counted as ever; no outcome label says anything about its size.
