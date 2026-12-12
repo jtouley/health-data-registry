@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_meningococcal.odcs.yaml
     contract_id: fct_cdc_abcs_meningococcal
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -258,9 +258,10 @@ models:
       or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate
       for the United States is not stated (#683). The NNDSS Total cases row: what place and cases it covers is not
       stated. A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates
-      (Counts outside that topic): from ABCs, not by state. Every other row, a rate: the ABCs surveillance areas,
-      selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected
-      not yet confirmed.'
+      (view or stratum Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs
+      surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude
+      for the areas or projected not yet confirmed. Any other row (none on 2026-12-12) gets a neutral note pointing
+      to its own labels, and a warning test names it (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -286,12 +287,23 @@ models:
           then: 'a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
             in selected counties of some states, pooled): not by state'
         - when:
-            column: units
-            equals: Counts
+            column: viewby
+            equals: Number of isolates
           then: 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
             pooled): not by state'
-        otherwise: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether
-          the rates are crude for the areas or projected is not yet confirmed'
+        - when:
+            column: viewby2
+            equals: Number of isolates
+          then: 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
+            pooled): not by state'
+        - when:
+            column: units
+            equals: Per 100,000 population
+          then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
+            rates are crude for the areas or projected is not yet confirmed'
+        otherwise: 'a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not
+          by state; read its topic, view and unit as CDC labels them'
+        otherwiseWarns: true
     constraints:
     - type: not_null
     data_tests:
@@ -309,7 +321,18 @@ models:
             pooled): not by state'''
           - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
             rates are crude for the areas or projected is not yet confirmed'''
+          - '''a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by
+            state; read its topic, view and unit as CDC labels them'''
           quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_abcs_meningococcal_coverage_note_never_otherwise
+        arguments:
+          value_set:
+          - '''a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by
+            state; read its topic, view and unit as CDC labels them'''
+          quote_values: false
+        config:
+          severity: warn
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', a surveillance (calendar) year.'
