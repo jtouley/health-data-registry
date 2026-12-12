@@ -737,3 +737,54 @@ def test_hosted_discovery_applies_the_hub_releases_own_go_live_check(tmp_path: P
     found = tools.search_datasets(reg, topic="West Nile virus", engine=ok, fmt="json")
     assert isinstance(found, dict)
     assert not next(r for r in found["rows"] if r[0] == ds_id)[5].startswith(tools.NOT_LIVE_HERE)
+
+
+def test_hosted_discovery_fails_closed_under_time_and_asks_the_hub_once_per_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#868's reviews: running out of time inside discovery stops the call (DeadlineExceeded), never reads as live;
+    an unreachable hub is asked once per source per call, not once per row; a source this engine reads from its
+    lake is answered as read; and a not_live refusal with no words of its own still says it isn't live."""
+    from health_data_registry import deadline, tools
+    from health_data_registry.query import NOT_LIVE_FALLBACK
+    from tests.smoke.fixtures import build_journey
+    from tests.test_contract_compatibility import _release
+
+    reg = _served(load_registry(REPO), {"cdc_arbonet_wnv": True})
+    ds = reg.get("cdc_arbonet_wnv")
+    release = _release(tmp_path / "release", ds.id, ds.contract.version, ds.contract_sha256)
+    hub = Hub(url=str(release), cache=tmp_path / "c")
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=hub, fetch_at_run_time=False, require_live=True)
+    with deadline.call_deadline(60), pytest.raises(deadline.DeadlineExceeded):
+        monkeypatch.setattr(deadline, "current", lambda: 0.0)  # a distinct call key, no cached answer
+        monkeypatch.setattr(
+            Hub, "why_unreadable", lambda self, d: (_ for _ in ()).throw(deadline.DeadlineExceeded())
+        )
+        eng.not_live_reason(ds)
+    monkeypatch.undo()
+
+    asked: list[str] = []
+
+    def unreachable(self: Hub, d: Any) -> None:
+        asked.append(d.id)
+        raise HubError("hub_unreachable", "down")
+
+    monkeypatch.setattr(Hub, "why_unreadable", unreachable)
+    with deadline.call_deadline(60):
+        out = tools.list_sources(reg, eng, fmt="json")
+    assert isinstance(out, dict) and asked and len(asked) == len(set(asked)), asked  # once per source
+
+    # A not_live refusal without its own reason still reads as not live, never as live.
+    monkeypatch.setattr(Hub, "why_unreadable", lambda self, d: HubError("not_live", "m"))
+    assert eng.not_live_reason(ds) == NOT_LIVE_FALLBACK
+    monkeypatch.undo()
+
+    # A lake copy is what this engine reads, whatever its hub release says: never marked not live.
+    (tmp_path / "j").mkdir()
+    j = build_journey(tmp_path / "j")
+    lake_reg = _served(j.registry, {"cdc_nndss_weekly": True})
+    weekly = lake_reg.get("cdc_nndss_weekly")
+    unstamped = _release(tmp_path / "r2", weekly.id, weekly.contract.version, weekly.contract_sha256)
+    lake_eng = Engine(registry=lake_reg, lake=tmp_path / "j" / "lake", hub=Hub(url=str(unstamped), cache=tmp_path / "c2"),
+                      fetch_at_run_time=False, require_live=True)  # fmt: skip
+    assert lake_eng.not_live_reason(weekly) is None

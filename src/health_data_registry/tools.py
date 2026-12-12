@@ -1047,7 +1047,7 @@ def list_sources(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
              _freshness(engine, ds), e.status,
              not_live_here_words(ds, why)
-             if (why := not_live_reason(ds, engine))
+             if (why := not_live_reason(ds, engine)) is not None
              else ds.golive.summary(),
              ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",
