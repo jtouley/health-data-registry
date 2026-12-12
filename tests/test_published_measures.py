@@ -375,7 +375,7 @@ def test_either_keeps_a_count_answer_and_names_the_published_series(real: tuple[
     declined = published.either(
         "csv", "x", pub, lambda f: message("too few weeks", f, refused="too_few_points"), lambda p: p
     )
-    assert declined == ["Case counts for 'x': too few weeks"]
+    assert declined == ["Counts for 'x': too few weeks"]
     none = published.either(
         "csv", "x", pub, lambda f: message("no", f, refused="unknown_condition"), lambda p: p
     )

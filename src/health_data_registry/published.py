@@ -440,7 +440,7 @@ def either(
             if out["refused"] == "no_age_groups" and out.get("nearest_served")
             else []
         )
-        answer = published(by_age if none else [f"Case counts for '{condition}': {out['message']}"])
+        answer = published(by_age if none else [f"Counts for '{condition}': {out['message']}"])
         if none or not isinstance(answer, Result) or answer.rows:
             return answer
         # Neither answered: the count analysis' own refusal says what to do next (a source not loaded, say).
@@ -454,7 +454,7 @@ def either(
     if isinstance(out, Result) and not answered(out):
         return published(
             [
-                f"Case counts for '{condition}' were found but no figure could be worked out from them here; the "
+                f"Counts for '{condition}' were found but no figure could be worked out from them here; the "
                 "publisher's own figures follow. The count rows, as the count analysis gave them: "
                 + " | ".join(
                     ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
@@ -995,10 +995,12 @@ def age_adjust(
     found = matches(registry, condition, source_id)
     notes: list[str] = [
         "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
-        "here, because that needs case counts and populations by the standard population's age groups."
+        "here, because that needs counts of cases, deaths or hospitalized patients, and populations, by the "
+        "standard population's age groups."
         if any(s.publisher_age_adjusted is not None for _, s in found)
-        else "No age-adjusted rate is computed here for these series: that needs case counts and populations by the "
-        "standard population's age groups, and these sources publish their own rates or percents instead."
+        else "No age-adjusted rate is computed here for these series: that needs counts of cases, deaths or "
+        "hospitalized patients, and populations, by the standard population's age groups, and these sources "
+        "publish their own rates or percents instead."
     ]
     for ds, s in found:
         adj = s.publisher_age_adjusted

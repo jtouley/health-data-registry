@@ -467,7 +467,7 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `year` | yes | One year |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `measure` (what `cases` counts: cases, deaths or hospitalized),
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients),
 `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`, `crude_rate_per_100k`, `crude_lower_95`,
 `crude_upper_95`, `cases` (the count), `population`, `standard`, `case_source`, `population_source`, `computed`. The
 first row is "All ages": the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is

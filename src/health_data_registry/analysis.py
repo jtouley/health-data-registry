@@ -801,7 +801,7 @@ _NOT_CASES = {
 }
 
 
-# What a count series counts, in the words a refusal or method line uses (_counts_of).
+# What a count series counts, in the words a refusal uses (_counts_of).
 _COUNT_NOUN = {
     "cases": "case counts",
     "deaths": "counts of deaths",
@@ -810,12 +810,12 @@ _COUNT_NOUN = {
 
 
 def _counts_of(measures: Iterable[str]) -> str:
-    """The counts a refusal or method line names, from the measures of the series it is about: "case counts" for
-    cases only, "counts of deaths" or "counts of hospitalized patients" for one of those, and "counts (cases,
-    deaths or hospitalized patients)" when the series differ or none is known, so a deaths series is never
+    """The counts a refusal names, from the measures of the series it is about: "case counts" for
+    cases only, "counts of deaths" or "counts of hospitalized patients" for one of those, and "counts of cases,
+    deaths or hospitalized patients" when the series differ or none is known, so a deaths series is never
     described as case counts."""
     nouns = {_COUNT_NOUN[m] for m in measures if m in _COUNT_NOUN}
-    return nouns.pop() if len(nouns) == 1 else "counts (cases, deaths or hospitalized patients)"
+    return nouns.pop() if len(nouns) == 1 else "counts of cases, deaths or hospitalized patients"
 
 
 def unit_note(ds: Dataset, s: Series) -> str | None:
@@ -1509,7 +1509,7 @@ def _age_adjust_counts(
     place = c_rows[0].place
     table = [[place, year, cs.label, cs.measure, "All ages", _sig(est.value), _sig(est.lower), _sig(est.upper),
               _sig(crude.value), _sig(crude.lower), _sig(crude.upper), sum(d), sum(n), name, cds.id, pds.id]]  # fmt: skip
-    # Each age group's own crude rate (its cases over its population), the figures the adjusted rate weights.
+    # Each age group's own crude rate (its count over its population), the figures the adjusted rate weights.
     labels = {parse_age_group(str(o.extra[0])): str(o.extra[0]) for o in c_rows}
     for g, cases, pop in zip(groups, d, n, strict=True):
         band = stats.crude_rate(cases, pop, PER)
@@ -1528,7 +1528,7 @@ def _age_adjust_counts(
         ),
         "Method: direct standardisation to the 2000 US standard population, with the gamma (Fay-Feuer) 95% "
         "interval that NCHS uses. The first row is all ages; each row after it is one age group's crude rate "
-        "(its cases over its population) with an exact Poisson 95% interval.",
+        "(its count over its population) with an exact Poisson 95% interval.",
         *_not_cases_notes([(cs.label, cs.measure)], "age-adjusted"),
         "What this can't say: an age-adjusted rate is a summary for comparing places or years with different age "
         "structures, not the rate anyone actually experienced; it does not adjust for anything but age. "

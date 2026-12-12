@@ -1124,6 +1124,8 @@ def test_age_adjust_names_what_a_series_counts(
     out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     assert rows and {r["measure"] for r in rows} == {measure}
+    method = next(n for n in out["notes"] if n.startswith("Method:"))
+    assert "its count over its population" in method and "its cases" not in method
     none = str(analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2019))
     assert f"No age-specific {counts}" in none and "case counts" not in none
     mismatch = str(analysis.age_adjust(reg, eng, condition="salmonellosis", location="Ohio", year=2023))
@@ -1146,5 +1148,5 @@ def test_age_adjust_says_case_counts_and_measure_cases_for_a_case_series(
 def test_counts_of_names_one_measure_or_all_three() -> None:
     assert analysis._counts_of(["deaths", "deaths"]) == "counts of deaths"
     assert analysis._counts_of(["cases"]) == "case counts"
-    assert analysis._counts_of(["cases", "deaths"]) == "counts (cases, deaths or hospitalized patients)"
-    assert analysis._counts_of([]) == "counts (cases, deaths or hospitalized patients)"
+    assert analysis._counts_of(["cases", "deaths"]) == "counts of cases, deaths or hospitalized patients"
+    assert analysis._counts_of([]) == "counts of cases, deaths or hospitalized patients"
