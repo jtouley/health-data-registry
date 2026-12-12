@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -485,7 +486,7 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
 TOKEN_REFUSED_STATUS: Final = frozenset({401, 403})
 
 
-def _token_refused(error: BaseException) -> bool:
+def _token_refused(error: BaseException | None) -> bool:
     """Did the hub refuse this server's token (huggingface_hub's HTTP errors carry the response)? Follows the chain
     of causes, since the hub client wraps its HTTP errors."""
     seen: set[int] = set()
@@ -521,15 +522,15 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             _swap_in(lake, ds, repo, token, downloader or _hf_download)
         except PrivateRefused:
             raise
-        except Exception as e:  # noqa: BLE001 - gone, unreachable or not yet created: fall back to live links
-            if _token_refused(e):
+        except Exception:  # noqa: BLE001 - gone, unreachable or not yet created: fall back to live links
+            if _token_refused(sys.exc_info()[1]):
                 # A wrong or expired token isn't "not reachable": answered as such, every question would quietly
                 # read the publisher instead of the store, and no one would hear of it (#769).
                 raise PrivateRefused(
                     "hub_token_refused",
                     f"the private hub dataset {repo} refused this server's read token, so nothing was read from it; "
                     f"the maintainer needs to renew or fix {HF_TOKEN_ENV}",
-                ) from e
+                ) from sys.exc_info()[1]
             return None
         _hub_read_at[repo] = time.monotonic()
     rows, manifests, skipped = _read_folder(cache, keep) if cache.is_dir() else ([], [], [])
