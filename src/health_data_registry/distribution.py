@@ -207,7 +207,16 @@ def dataset_card(entry: dict[str, Any]) -> str:
         "",
         "## Caveats",
         "",
-        *[f"- {c}" for c in entry.get("caveats", [])],
+        # Every caveat, general and per condition (CatalogEntry.caveats_for), each once.
+        *[
+            f"- {c}"
+            for c in dict.fromkeys(
+                [
+                    *entry.get("caveats", []),
+                    *(c for cs in (entry.get("condition_caveats") or {}).values() for c in cs),
+                ]
+            )
+        ],
     ]
     causes = (entry.get("gbd") or {}).get("causes") or []
     if causes:
