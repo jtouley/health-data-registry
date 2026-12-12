@@ -5,7 +5,8 @@ dataset: cdc_nhanes_id_prevalence
 # 0.3.0: NCHS's subgroup estimates by sex and by age group, declared as breakdowns read through
 # seroprevalence_by_subgroup, so get_series answers a question about women or an age group from NCHS's own rows.
 # 0.4.0: NCHS's race and Hispanic origin estimates, declared as a breakdown the same way, under NCHS's own labels.
-version: 0.4.0
+# 0.5.0: condition_synonyms (HSV-1, HSV-2), moved here from the catalog's aliases.
+version: 0.5.0
 dimensions:
   - {name: cycle, column: time_period, type: time, grain: survey_cycle, non_additive: false, description: "Two-year NHANES survey cycle, such as 2017-2018."}
   - name: infection
@@ -90,3 +91,19 @@ breakdowns:
     metrics: {seroprevalence_all_adults_20_49: seroprevalence_by_subgroup}
     label: "{label}, {value}"
     source: "the contract's population_group column (value Race and Hispanic origin) and subgroup column (NCHS's race and Hispanic origin groups, as NCHS labels them)"
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "HSV-1"
+    labels: ["Herpes simplex virus type 1"]
+    kind: abbreviation
+    source: "https://data.cdc.gov/d/iqm3-hbev"
+    quote: "FN_NHANESINFECTIOUS11: Herpes simplex virus type 1 (HSV-1) is defined as antibody to herpes simplex virus type 1 from tested sera"
+    note: "HSV-1 is NCHS's abbreviation; these figures are antibody seroprevalence (ever infected), not cases."
+  - synonym: "HSV-2"
+    labels: ["Herpes simplex virus type 2"]
+    kind: abbreviation
+    source: "https://data.cdc.gov/d/iqm3-hbev"
+    quote: "FN_NHANESINFECTIOUS12: Herpes simplex virus type 2 (HSV-2) is defined as antibody to herpes simplex virus type 2 from tested sera"
+    note: "HSV-2 is NCHS's abbreviation; these figures are antibody seroprevalence (ever infected), not cases."

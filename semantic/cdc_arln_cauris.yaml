@@ -5,7 +5,8 @@ dataset: cdc_arln_cauris
 # cases, so the rate tools read the share as published and never make a rate per 100,000 people. A
 # resistance share names C. auris but is not a measure of the disease, so every series answers only a question that
 # asks about resistance, antifungals or the AR Lab Network (asked_with).
-version: 0.1.0
+# 0.2.0: condition_synonyms (C. auris, Candidozyma auris), moved here from the catalog's aliases.
+version: 0.2.0
 dimensions:
   - {name: drug, column: drug, type: categorical, non_additive: true, non_additive_reason: "one isolate is tested against every drug, and the combined rows repeat the single-drug rows", description: "The antifungal (or CDC's combined category) resistance is read against."}
   - {name: antifungal_class, column: antifungal_class, type: categorical, non_additive: true, non_additive_reason: "one isolate is tested against every class", description: "Azole, Echinocandin, Polyene, or Pan R."}
@@ -87,3 +88,19 @@ series:
     location_dimension: place
     time_dimension: year
     asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "C. auris"
+    labels: ["Candida auris"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris"
+    quote: "C. auris"
+    note: "C. auris is how CDC's AR Lab Network profile writes Candida auris throughout."
+  - synonym: "Candidozyma auris"
+    labels: ["Candida auris"]
+    kind: other_name
+    source: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris"
+    quote: "Candida auris (Candidozyma auris) is a yeast"
+    note: "Candidozyma auris is the organism's newer genus name; CDC's AR Lab Network labels it Candida auris."
