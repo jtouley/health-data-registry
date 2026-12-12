@@ -247,7 +247,7 @@ def test_load_labels_checks_the_pinned_hash(tmp_path: Path, monkeypatch: pytest.
 
 def test_the_dev_set_matches_its_pin_and_the_catalog() -> None:
     labels = r.load_labels(r.DEV_LABELS, "dev")
-    assert len(labels) == 60
+    assert len(labels) == 61
     from health_data_registry.registry import load_registry
 
     assert r.unknown_expected(labels, [ds.id for ds in load_registry(ROOT)]) == 0
@@ -638,6 +638,6 @@ def test_cli_questions_and_check_labels(
     assert capsys.readouterr().out == "questions=2\n"
     assert len(out.read_text().splitlines()) == 2
     assert r.main(["check-labels", "--labels", str(r.DEV_LABELS)]) == 0
-    assert capsys.readouterr().out == "labels=60 expecting_a_dataset_not_in_the_catalog=0\n"
+    assert capsys.readouterr().out == "labels=61 expecting_a_dataset_not_in_the_catalog=0\n"
     assert r.main(["check-labels", "--labels", str(p)]) == 1
     assert capsys.readouterr().out == "labels=2 expecting_a_dataset_not_in_the_catalog=2\n"

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -56,6 +56,13 @@ schema:
         dimension: consistency
         severity: error
         description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain (#131)."
+      - id: overall_clinical_percent_far_from_other_seasons
+        type: sql
+        dimension: accuracy
+        severity: warn
+        query: "SELECT COUNT(*) FROM {object} AS a WHERE a.estimate_type = 'Percent' AND a.age_category IN ('Overall', 'All') AND a.sex IN ('Overall', 'All') AND a.race IN ('Overall', 'All') AND a.estimate > 2 * (SELECT median(b.estimate) FROM {object} AS b WHERE b.estimate_type = 'Percent' AND b.surveillance_network = a.surveillance_network AND b.data_type = a.data_type AND b.age_category = a.age_category AND b.sex = a.sex AND b.race = a.race AND b.state = a.state AND b.date_type = a.date_type AND b.season <> a.season)"
+        mustBe: 0
+        description: "A season's all-ages clinical percent (for example, admitted to intensive care) is more than twice the median of the same network's other seasons at the same sites, and CDC's notes do not say why. The figure is shown as CDC published it: compare it with CDC's RESP-NET dashboard before relying on it (RESP-NET dataset metadata, data.cdc.gov kvib-3txy)."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -183,6 +190,8 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated in the dataset metadata: no rate is marked unreliable or suppressed for small numbers."}}
   - property: openQuestions
     value:
+      - "FluSurv-NET 2025-26 clinical percents: on 2026-12-02 the all-ages, all-people percent admitted to intensive care was 72.8 and given invasive mechanical ventilation 50.2, against 13.3 to 18.2 and 4.9 to 6.5 in every other season, while in-hospital death (2.5) was in line. Is it a change in what CDC counts (for example a different denominator, such as patients with complete chart review), a data error, or real? The dataset metadata (https://data.cdc.gov/api/views/kvib-3txy.json, read 2026-12-02) does not say. Kept as published; the warning check overall_clinical_percent_far_from_other_seasons names it in the answer's caveats until CDC's notes settle it. The same check named 4 other rows that day: COVID-NET's first seasons (2019-20 mechanical ventilation 15.8 and in-hospital death 12.5; 2020-21 in-hospital death 9.9) and RSV-NET's 2019-20 mechanical ventilation (13.7). It compares each row only with the same network, site, data type and kind of period (week or season) in other seasons. The factor of two is this contract's choice for raising the question, not CDC's; where every other season's median is 0, any positive percent is named."
+      - "Clinical percents of 0.0 in the season under way: on 2026-12-02, 10 of the 45 RSV-NET clinical percents for 2026-27 were 0.0 (for example, admitted to intensive care, ages 18-49, 50-64 and 85 and older; in-hospital death, ages 18-49 and 50-64), and FluSurv-NET has more; no earlier RSV-NET season has a 0.0 percent. Is a 0.0 a real zero among the patients sampled so far, a group with too few patients to give a percent, or not yet reported? The dataset metadata (https://data.cdc.gov/api/views/kvib-3txy.json, read 2026-12-02) gives no column descriptions that say, so each 0.0 is shown as published, and the season's percents are read as early-season figures from few patients until CDC's notes are read."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
       - "Which counties make up each state's catchment area, and how have they changed by season? The RESP-NET methods pages (www.cdc.gov) were not fetched."

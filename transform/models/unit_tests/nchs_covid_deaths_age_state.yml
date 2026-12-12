@@ -1,0 +1,40 @@
+# Hand-written dbt unit tests of nchs_covid_deaths_age_state: the generated staging typing (staging.typed_select) and
+# the fact generated from its model contract (fct_nchs_covid_deaths_age_state). Staging: a suppressed count Socrata
+# leaves out stays empty, never 0, and a published 0 stays 0. Fact: every row is kept; each age group says what it is
+# (all ages, one of the eleven standard groups, one of NCHS's five wider groups that overlap them, or a label to
+# review); each count's status says published, suppressed under NCHS's row-level note, or empty with no note; places
+# key to dim_place's grammar.
+version: 2
+unit_tests:
+- name: stg_nchs_covid_deaths_age_state_keeps_a_suppressed_count_empty
+  model: stg_nchs_covid_deaths_age_state
+  given:
+  - input: source('raw', 'nchs_covid_deaths_age_state')
+    format: sql
+    rows: |
+      select '2023-09-27T00:00:00.000' as "data_as_of", '2022-01-01T00:00:00.000' as "start_date", '2022-12-31T00:00:00.000' as "end_date", 'By Year' as "group", '2022' as "year", null as "month", 'Michigan' as "state", 'All Sexes' as "sex", '0-17 years' as "age_group", '12' as "covid_19_deaths", '800' as "total_deaths", '15' as "pneumonia_deaths", '0' as "pneumonia_and_covid_19_deaths", null as "influenza_deaths", '30' as "pneumonia_influenza_or_covid", 'One or more data cells have counts between 1-9 and have been suppressed in accordance with NCHS confidentiality standards.' as "footnote", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {year: 2022, sex: All Sexes, age_group: 0-17 years, covid_19_deaths: 12, pneumonia_and_covid_19_deaths: 0, influenza_deaths: null}
+- name: fct_nchs_covid_deaths_age_state_says_what_each_age_group_is_and_keeps_every_row
+  model: fct_nchs_covid_deaths_age_state
+  given:
+  - input: ref('int_nchs_covid_deaths_age_state')
+    rows:
+    - {state: Michigan, sex: All Sexes, age_group: All Ages, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: 25, covid_19_deaths: 1100, pneumonia_and_covid_19_deaths: 500, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: Michigan, sex: All Sexes, age_group: 85 years and over, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: 25, covid_19_deaths: 400, pneumonia_and_covid_19_deaths: 200, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
+    # NCHS's note is row-level: only the empty influenza cell reads suppressed; the published counts beside it
+    # (12, and a published 0) stay published.
+    - {state: Michigan, sex: All Sexes, age_group: 0-17 years, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: null, covid_19_deaths: 12, pneumonia_and_covid_19_deaths: 0, footnote: "One or more data cells have counts between 1-9 and have been suppressed in accordance with NCHS confidentiality standards.", is_total_row: false, state_partial_note: null, data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: Ohio, sex: Male, age_group: 30-39 years, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: null, covid_19_deaths: 40, pneumonia_and_covid_19_deaths: 20, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: New York, sex: All Sexes, age_group: All Ages, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: 25, covid_19_deaths: 900, pneumonia_and_covid_19_deaths: 450, footnote: null, is_total_row: false, state_partial_note: "New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole state", data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
+    # A label nobody has reviewed (here a relabelled 85 and over) is never called a wider group.
+    - {state: Ohio, sex: All Sexes, age_group: 85+ years, period_group: By Year, start_date: "2022-01-01", end_date: "2022-12-31", year: 2022, influenza_deaths: 25, covid_19_deaths: 300, pneumonia_and_covid_19_deaths: 150, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2023-09-27", _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {place_key: US-26, age_group_kind: all ages, influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 1100, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 500, pneumonia_and_covid_19_deaths_status: published}
+    - {place_key: US-26, age_group_kind: one of the eleven standard age groups, influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 400, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 200, pneumonia_and_covid_19_deaths_status: published}
+    - {place_key: US-26, age_group_kind: a wider group that overlaps the standard groups, influenza_deaths: null, influenza_deaths_status: "suppressed by NCHS (a count from 1 to 9), never a zero", covid_19_deaths: 12, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 0, pneumonia_and_covid_19_deaths_status: published}
+    - {place_key: US-39, age_group_kind: a wider group that overlaps the standard groups, influenza_deaths: null, influenza_deaths_status: "not published: empty with no suppression note", covid_19_deaths: 40, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 20, pneumonia_and_covid_19_deaths_status: published}
+    - {place_key: "not keyed: New York here is New York State without New York City, not the whole state", age_group_kind: all ages, influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 900, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 450, pneumonia_and_covid_19_deaths_status: published}
+    - {place_key: US-39, age_group_kind: "not an age group this fact knows: review its label before reading it", influenza_deaths: 25, influenza_deaths_status: published, covid_19_deaths: 300, covid_19_deaths_status: published, pneumonia_and_covid_19_deaths: 150, pneumonia_and_covid_19_deaths_status: published}

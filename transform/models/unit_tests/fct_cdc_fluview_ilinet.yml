@@ -1,0 +1,24 @@
+# Hand-written dbt unit test of the fact fct_cdc_fluview_ilinet (contracts/models/fct_cdc_fluview_ilinet.odcs.yaml):
+# every row is kept, the national row is named the United States beside CDC's X, the national and HHS region rows
+# stay marked as total rows, a published 0 stays a real 0, CDC's X keeps the number empty and says so, an empty cell
+# says the cell is empty, a code the contract doesn't list is named as such, and each week gets its dates from the
+# MMWR calendar on its published year and week (week 53 included); a week outside the calendar keeps empty dates.
+version: 2
+unit_tests:
+- name: fct_cdc_fluview_ilinet_keeps_every_row_states_each_number_and_dates_each_week
+  model: fct_cdc_fluview_ilinet
+  given:
+  - input: ref('int_cdc_fluview_ilinet')
+    rows:
+    - {region_type: National, region: X, mmwr_year: 2020, mmwr_week: 53, week_end: 2021-01-02, weighted_ili_percent: 2.0, unweighted_ili_percent: 2.1, ili_visits_age_25_64: null, ili_visits_age_25_64_flag: X, ili_visits_age_25_64_flag_meaning: "CDC writes X", is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {region_type: HHS Regions, region: Region 5, mmwr_year: 2021, mmwr_week: 1, weighted_ili_percent: 0.0, unweighted_ili_percent: 0.0, ili_visits_age_25_64: null, ili_visits_age_25_64_flag: null, ili_visits_age_25_64_flag_meaning: null, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {region_type: States, region: Michigan, mmwr_year: 1990, mmwr_week: 10, weighted_ili_percent: null, weighted_ili_percent_flag: X, weighted_ili_percent_flag_meaning: "CDC writes X", unweighted_ili_percent: null, unweighted_ili_percent_flag: "N/A", unweighted_ili_percent_flag_meaning: null, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2020, mmwr_week: 53, week_start: '2020-12-27', week_end: '2021-01-02'}
+    - {mmwr_year: 2021, mmwr_week: 1, week_start: '2021-01-03', week_end: '2021-01-09'}
+  expect:
+    rows:
+    - {place_kind: National, place: X, place_name: United States, is_total_row: true, mmwr_year: 2020, mmwr_week: 53, week_end: 2021-01-02, period_grain: week, period_start: 2020-12-27, period_end: 2021-01-02, weighted_ili_percent: 2.0, weighted_ili_percent_status: published, unweighted_ili_percent_status: published, ili_visits_age_25_64: null, ili_visits_age_25_64_status: 'not published: CDC writes X', snapshot_id: s1, raw_sha256: h1}
+    - {place_kind: HHS Regions, place: Region 5, place_name: Region 5, is_total_row: true, mmwr_year: 2021, mmwr_week: 1, week_end: null, period_grain: week, period_start: 2021-01-03, period_end: 2021-01-09, weighted_ili_percent: 0.0, weighted_ili_percent_status: published, unweighted_ili_percent_status: published, ili_visits_age_25_64: null, ili_visits_age_25_64_status: 'not published: the publisher''s cell is empty', snapshot_id: s1, raw_sha256: h1}
+    - {place_kind: States, place: Michigan, place_name: Michigan, is_total_row: false, mmwr_year: 1990, mmwr_week: 10, week_end: null, period_grain: week, period_start: null, period_end: null, weighted_ili_percent: null, weighted_ili_percent_status: 'not published: CDC writes X', unweighted_ili_percent_status: 'not published: CDC wrote ''N/A'', a code its contract does not list', ili_visits_age_25_64: null, ili_visits_age_25_64_status: 'not published: the publisher''s cell is empty', snapshot_id: s2, raw_sha256: h2}

@@ -26,10 +26,8 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import Any
 
-import yaml
-
 from health_data_registry import geo
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import Dataset, load_yaml
 
 VOCABULARY_FILE = "routing_vocabulary.yaml"
 
@@ -111,7 +109,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
 def vocabulary() -> Vocabulary:
     """The routing vocabulary this package ships (routing_vocabulary.yaml), loaded and checked once."""
     text = resources.files("health_data_registry").joinpath(VOCABULARY_FILE).read_text("utf-8")
-    return parse_vocabulary(yaml.safe_load(text))
+    return parse_vocabulary(load_yaml(text))
 
 
 def phrase_pattern(phrases: Iterable[str]) -> re.Pattern[str]:
@@ -158,6 +156,25 @@ class Coverage:
         """Do the declared years overlap the years asked for (either end may be open)?"""
         last = self.year_end if self.year_end is not None else 9999
         return not ((start is not None and start > last) or (end is not None and end < self.year_start))
+
+    def years_outside(self, start: int | None, end: int | None) -> list[str]:
+        """The asked years the declared years don't hold, as spans in words ("2014 to 2021", "2024"), when they
+        overlap only in part; [] when they hold all of them. An open start or end asked is not a gap."""
+        gaps: list[tuple[int, int]] = []
+        if start is not None and start < self.year_start:
+            gaps.append((start, min(self.year_start - 1, end if end is not None else self.year_start - 1)))
+        if end is not None and self.year_end is not None and end > self.year_end:
+            gaps.append((max(self.year_end + 1, start if start is not None else self.year_end + 1), end))
+        return [f"{a}" if a == b else f"{a} to {b}" for a, b in gaps if a <= b]
+
+    @property
+    def held_words(self) -> str:
+        """The declared years in the words the question's years are read in: "2023", "2022 onward", "2018 to 2022"."""
+        if self.year_end == self.year_start:
+            return str(self.year_start)
+        return (
+            f"{self.year_start} onward" if self.year_end is None else f"{self.year_start} to {self.year_end}"
+        )
 
     @property
     def nationwide(self) -> bool:

@@ -1,0 +1,144 @@
+id: cdc_fluview_ilinet
+title: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, U.S. Outpatient Influenza-like Illness Surveillance Network (ILINet), as downloaded from FluView Interactive"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+# National and HHS region rows from week 40 of 1997 (the 1997-98 season); state rows from week 40 of 2010 (the
+# 2010-11 season, the first FluView Interactive marks as having state data: GetPhase02InitApp, hasstatedata).
+years: {start: 1997, end: null}
+geography: [nation, region, state]
+shape: surveillance_series
+grain: "One row is one MMWR week (year and week number) and one place: the United States, one of the 10 HHS regions, or one of 55 states and jurisdictions (the 50 states, DC, New York City, Puerto Rico, the US Virgin Islands and the Northern Mariana Islands). It holds the percent of outpatient visits that were for influenza-like illness (weighted and unweighted), the number of visits for influenza-like illness in all and by age group, the number of providers reporting and the total number of patient visits, as CDC's FluView Interactive download gives them."
+refresh: weekly
+licence:
+  # Neither the download nor FluView Interactive states a licence (read 2026-12-11); public-domain-us-federal is
+  # assumed from its being a CDC work (17 USC 105). The contract carries it as an open question for the maintainer.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time. FluView Interactive gives no version year, so the citation carries the retrieval
+# date, as every entry's does.
+citation: "Centers for Disease Control and Prevention. (n.d.). National, regional, and state level outpatient illness and viral surveillance: ILINet [Data set]. FluView Interactive, U.S. Department of Health and Human Services. Retrieved <retrieved_at>, from https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html"
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: gis.cdc.gov
+  dataset: fluview-ilinet
+  landing_url: https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html
+  # Catalog review (ADR 0021 section 1), checked 2026-12-11; issue #542 has the details:
+  # - The publisher serves the data only to a POST: FluView Interactive's own page script
+  #   (gis.cdc.gov/grasp/fluview/FluView2References/Scripts/fluview2.bundle.min.js, downloadData) sends this JSON
+  #   body to this endpoint; a GET answers 405. No other current CDC route serves the ILI percents by GET
+  #   (data.cdc.gov 6svj-q4zv holds activity levels only and was archived on 16 Oct 2024).
+  # - The endpoint is a read: CDC's public download, called by its own public page with no sign-in; a request
+  #   changes nothing. robots.txt on gis.cdc.gov answers 404 (no rules).
+  # - The answer is a zip holding one member, ILINet.csv: one title line, then the header row.
+  api_url: https://gis.cdc.gov/flu2/PostPhase02DataDownload
+  https_file:
+    format: csv
+    zip_member: ILINet.csv
+    header_row: 2
+    request:
+      method: POST
+      encoding: json
+      # One body per region type, as FluView Interactive's download dialog builds them (RegionTypeId 3 national,
+      # 1 HHS regions, 5 states; the page sends SubRegionsDT [{ID: 0, Name: ""}] for national, and one element per
+      # region otherwise, with the id as its Name). Census divisions (RegionTypeId 2) are left out.
+      # The HHS region ids are 1 to 10 and the state and jurisdiction ids are every stateid in GetPhase02InitApp's
+      # 'states' (https://gis.cdc.gov/flu2/GetPhase02InitApp?appVersion=Public, read 2026-12-11): the 50 states,
+      # DC (9), American Samoa (52), the Northern Mariana Islands (54), Puerto Rico (55), the Virgin Islands (56),
+      # New York City (58) and Los Angeles (59). American Samoa and Los Angeles came back with no rows.
+      bodies:
+        - AppVersion: Public
+          DatasourceDT: [{ID: 1, Name: ILINet}]
+          RegionTypeId: 3
+          SubRegionsDT: [{ID: 0, Name: ""}]
+          SeasonsDT: []
+        - AppVersion: Public
+          DatasourceDT: [{ID: 1, Name: ILINet}]
+          RegionTypeId: 1
+          SubRegionsDT: [{ID: 1, Name: "1"}, {ID: 2, Name: "2"}, {ID: 3, Name: "3"}, {ID: 4, Name: "4"},
+                         {ID: 5, Name: "5"}, {ID: 6, Name: "6"}, {ID: 7, Name: "7"}, {ID: 8, Name: "8"},
+                         {ID: 9, Name: "9"}, {ID: 10, Name: "10"}]
+          SeasonsDT: []
+        - AppVersion: Public
+          DatasourceDT: [{ID: 1, Name: ILINet}]
+          RegionTypeId: 5
+          SubRegionsDT: [{ID: 1, Name: "1"}, {ID: 2, Name: "2"}, {ID: 3, Name: "3"}, {ID: 4, Name: "4"},
+                         {ID: 5, Name: "5"}, {ID: 6, Name: "6"}, {ID: 7, Name: "7"}, {ID: 8, Name: "8"},
+                         {ID: 9, Name: "9"}, {ID: 10, Name: "10"}, {ID: 11, Name: "11"}, {ID: 12, Name: "12"},
+                         {ID: 13, Name: "13"}, {ID: 14, Name: "14"}, {ID: 15, Name: "15"}, {ID: 16, Name: "16"},
+                         {ID: 17, Name: "17"}, {ID: 18, Name: "18"}, {ID: 19, Name: "19"}, {ID: 20, Name: "20"},
+                         {ID: 21, Name: "21"}, {ID: 22, Name: "22"}, {ID: 23, Name: "23"}, {ID: 24, Name: "24"},
+                         {ID: 25, Name: "25"}, {ID: 26, Name: "26"}, {ID: 27, Name: "27"}, {ID: 28, Name: "28"},
+                         {ID: 29, Name: "29"}, {ID: 30, Name: "30"}, {ID: 31, Name: "31"}, {ID: 32, Name: "32"},
+                         {ID: 33, Name: "33"}, {ID: 34, Name: "34"}, {ID: 35, Name: "35"}, {ID: 36, Name: "36"},
+                         {ID: 37, Name: "37"}, {ID: 38, Name: "38"}, {ID: 39, Name: "39"}, {ID: 40, Name: "40"},
+                         {ID: 41, Name: "41"}, {ID: 42, Name: "42"}, {ID: 43, Name: "43"}, {ID: 44, Name: "44"},
+                         {ID: 45, Name: "45"}, {ID: 46, Name: "46"}, {ID: 47, Name: "47"}, {ID: 48, Name: "48"},
+                         {ID: 49, Name: "49"}, {ID: 50, Name: "50"}, {ID: 51, Name: "51"}, {ID: 52, Name: "52"},
+                         {ID: 54, Name: "54"}, {ID: 55, Name: "55"}, {ID: 56, Name: "56"}, {ID: 58, Name: "58"},
+                         {ID: 59, Name: "59"}]
+          SeasonsDT: []
+      # FluView's own season ids (GetPhase02InitApp 'seasons', read 2026-12-11): 37 is 1997-98 and 66 is 2026-27,
+      # every season FluView lists. One range fills every body (ADR 0021). The page sends the state body only the
+      # seasons marked hasstatedata (50, 2010-11, on); sent all 30, CDC's download answered with state rows from
+      # 2010-11 only (checked 2026-12-11), so one range serves all three bodies. The 2027-28 season (67) is a
+      # reviewed catalog change, not worked out from the date.
+      params:
+        - at: /SeasonsDT
+          first: 37
+          last: 66
+          each: {ID: number, Name: text}
+  # The download gives a week only as its MMWR year and week number. Staging adds week_end, the Saturday that ends
+  # that week by CDC's MMWR week rule, beside YEAR and WEEK as sent (hard rule 15), so the weekly tools can read it.
+  extensions:
+    - {name: mmwr_week_ending, hook: staging, args: {year_field: "YEAR", week_field: "WEEK", into: week_end}}
+codebook_url: https://www.cdc.gov/fluview/overview/index.html
+caveats:
+  - "A percent of outpatient visits, not a count of influenza: % ILI is the share of all patient visits to the outpatient providers reporting that week that were for influenza-like illness, defined by CDC as fever (100°F [37.8°C] or greater) and a cough and/or a sore throat. CDC: 'Since ILINet monitors visits for ILI, not laboratory-confirmed respiratory viruses, it can capture visits due to any respiratory pathogen that presents with the symptoms of fever plus cough or sore throat' (FluView surveillance methods)."
+  - "The case definition changed in 2021-22: since that season it no longer includes 'without a known cause other than influenza' (FluView surveillance methods). Percents from before and after the change are shown side by side, each as published."
+  - "CDC: 'it is not appropriate to compare the magnitude of the percent of visits due to ILI between regions and seasons', because the mix of providers differs ('children present with ILI more often than adults, and therefore regions with a higher percentage of pediatric practices will have higher numbers of cases'; FluView Interactive's disclaimer). Each season's weeks are shown as published; a comparison with past seasons or other places should say this."
+  - "The national percent CDC reports is weighted by state population ('calculated by combining state-specific data weighted by state population', FluView surveillance methods), in % WEIGHTED ILI. %UNWEIGHTED ILI is the share of all reported visits. State rows carry X in place of a weighted percent in almost every week, so for a state the unweighted percent is the one published."
+  - "Where CDC writes X in place of a number, no number is shown and the X is kept beside it, never a zero. The download carries no data dictionary saying what X means (an open question for CDC). CDC's FluView guide says a jurisdiction's data are listed as 'Data Not Available' when it 'has decided to not share data on the CDC website'. In the 2025-26 season Alaska, Connecticut, Hawaii, New York City, Oklahoma, Oregon and South Dakota have X in every column, as have the Northern Mariana Islands since 2019-20 (checked 11 Dec 2026)."
+  - "Some cells are empty: HHS region rows leave the 25-64 age column empty from the 2009-10 season, and the 25-49 and 50-64 columns empty before it. An empty cell stays empty, never a zero; CDC doesn't say why."
+  - "The age columns count visits for influenza-like illness in each age group, not percents and not people. CDC's reporting groups are 0-4, 5-24, 25-49, 50-64 and 65 years and older (FluView surveillance methods); older seasons have one 25-64 group instead, and some weeks of 1998-2002 have both, so age groups can overlap and are never added. State rows give no age breakdown (X)."
+  - "CDC: ILINet data 'are preliminary and subject to change as more data becomes available' (FluView Interactive quick reference guide, March 2025). Each refresh keeps the whole download as a new dated load, so a revised week shows as a difference between loads."
+  - "The percent depends on which providers report each week (the number reporting is in the table). CDC: 'data collected in ILINet may disproportionally represent certain populations within a jurisdiction and therefore may not accurately depict the full picture of respiratory illness activity for the entire jurisdiction' (FluView surveillance methods)."
+  - "Places: the United States, the 10 HHS regions and 55 states and jurisdictions. New York City is its own row; whether the New York row includes New York City is not stated by CDC, so read the New York row as CDC names it, not as certainly the whole state. CDC's census-division rows are not fetched."
+  - "Not CDC's ILI activity levels (the 1-13 levels on the outpatient respiratory illness activity map), which FluView serves from another route that no reader here takes; nor CDC's baselines, which are published on the methods page, not in this table."
+  - "CDC gives each week as its MMWR year and week number only. The week's date (week_end, the Saturday that ends it) is worked out here by CDC's MMWR week rule, beside the published year and week; it is not a date CDC printed."
+  - "By place, the series read the unweighted percent, the one CDC publishes for states. HHS regions have both, and FluView headlines the weighted percent for a region, so a region's figure here is not the one FluView shows for it, and the national series reads the weighted percent: put a region or state beside the nation and the two figures are not the same kind. The national series reads CDC's weighted percent for the United States as a whole; ask without a place to see it (asking for the United States by name finds no rows yet)."
+  - "The download is requested for FluView's seasons 1997-98 to 2026-27, written in this catalog entry; the 2027-28 season is fetched only after a reviewed catalog change. Until then, once the newest week in a load is more than three weeks older than the load, every answer carries a warning that the weeks have stopped."
+  - "This is outpatient visits for influenza-like illness. For laboratory test positivity see cdc_nrevss_positivity, for emergency department visits cdc_nssp_ed_trajectories, for hospitalizations cdc_respnet, and for vaccination coverage cdc_fluvaxview_coverage."
+gbd:
+  location_column: region
+  causes: []
+  no_cause: "GBD 2023 has no influenza-like illness cause: the IHME GBD connector's lookup_term found none on 11 Dec 2026. ILI is a syndrome any respiratory virus can cause, so no cause is proposed."
+conditions:
+  # The whole table is one syndrome, so there is no condition column (dimension: null). Provenance: CDC's FluView
+  # surveillance methods (https://www.cdc.gov/fluview/overview/index.html, read 2026-12-11) name it
+  # 'influenza-like illness [ILI)' and the network ILINet.
+  dimension: null
+  source: "CDC's name for what ILINet counts, from its FluView surveillance methods (checked 11 Dec 2026): visits for influenza-like illness (ILI), fever (100°F [37.8°C] or greater) and a cough and/or a sore throat."
+  labels:
+    - "Influenza-like illness"
+  aliases:
+    - alias: "ILI"
+      label: "Influenza-like illness"
+      source: "https://www.cdc.gov/fluview/overview/index.html (CDC's FluView surveillance methods abbreviate influenza-like illness as ILI throughout; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "flu-like illness"
+      label: "Influenza-like illness"
+      source: "A plain-words form of CDC's term, not CDC's own wording; proposed for a maintainer's review"
+      review: pending_maintainer_review
+contract: contracts/cdc_fluview_ilinet.odcs.yaml
+semantic_model: semantic/cdc_fluview_ilinet.yaml
+status: draft
+hosting: public
