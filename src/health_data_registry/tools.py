@@ -35,6 +35,7 @@ from health_data_registry.query import (
 )
 from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
+    BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
@@ -43,6 +44,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     UnknownDataset,
+    breakdown_words,
     label_key,
     norm_label,
     spelling_key,
@@ -1747,7 +1749,7 @@ def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, b
     False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
-    said = kind.replace("_", " ")
+    said = breakdown_words(kind)
     if any(b.by == kind for b in ds.semantic.breakdowns):
         return "", False
     if values := _series_split(registry, ds, kind):
@@ -2492,8 +2494,23 @@ def _value_key(registry: Registry, kind: str, value: str) -> str:
     return " ".join(w for w in norm_label(_subgroup_text(kind, value)).split() if w not in noise)
 
 
+# How many of a source's subgroup labels a note lists before saying how many more there are.
+SUBGROUP_LABELS_SHOWN = 60
+
 # Subgroup values that ask for no subgroup at all (get_series sex="both", age_group="all ages").
 NO_SUBGROUP = frozenset({"", "both", "both sexes", "all", "all sexes", "all ages", "any", "overall", "total"})
+
+
+def _subgroup_phrase(kind: str, value: str) -> str:
+    """A subgroup asked, in a sentence: "sex 'women'", "the race and ethnicity group 'Black'"."""
+    said = breakdown_words(kind)
+    return f"the {said} group '{value}'" if kind == BREAKDOWN_RACE_ETHNICITY else f"{said} '{value}'"
+
+
+def _listed_labels(values: Sequence[str], cap: int = SUBGROUP_LABELS_SHOWN) -> str:
+    """A publisher's labels, each quoted (labels hold commas: 'Black, NH'), saying how many more there are."""
+    shown = ", ".join(f"'{v}'" for v in values[:cap])
+    return shown + (f", and {len(values) - cap} more" if len(values) > cap else "")
 
 
 def with_breakdowns(
@@ -2502,25 +2519,55 @@ def with_breakdowns(
     matches: Sequence[tuple[Dataset, Series]],
     asked: Mapping[str, str],
 ) -> tuple[list[tuple[Dataset, Series]], list[str], dict[str, str]]:
-    """The matched series for the subgroups asked (sex, age group), read from each model's declared breakdowns
-    and the publisher's own values in the data: (series, notes on series with no such split, values that exist)."""
+    """The matched series for the subgroups asked (sex, age group, race and ethnicity), read from each model's
+    declared breakdowns and the publisher's own values in the data: (series, notes on series with no such split
+    or no such group, values that exist). A group asked matches a publisher's label only when it is the same
+    words or a declared synonym (_question_words.yaml subgroup_words); a source whose labels hold none of them
+    says which labels it has, so its rows are never dropped without a word. The labels are read from the series'
+    own rows only: its filters, with the breakdown's grouping filters in place of its own."""
     out: list[tuple[Dataset, Series]] = []
     notes: list[str] = []
     available: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
+    unmatched: set[tuple[str, str, str]] = set()
     for ds, s in matches:
         bound: list[Series] = [s]
+        taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
         for kind, text in asked.items():
+            said = breakdown_words(kind)
             b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
             if b is None:
                 notes.append(
-                    f"{ds.id}: {s.label} isn't published by {kind.replace('_', ' ')}, so it isn't shown."
+                    f"{ds.id}: {s.label} isn't published by {said}, so it isn't shown. Next step: ask again "
+                    f"without {kind} to see it for everyone."
                 )
                 bound = []
                 break
-            col = ds.semantic.dimension(b.dimension).column
+            clash = next(
+                (
+                    k
+                    for d, (k, v) in taken.items()
+                    if d == b.dimension or (d in b.filters and b.filters[d] != v)
+                ),
+                None,
+            )
+            if clash is not None:
+                # Both breakdowns pin the same column, so binding the second would undo the first. That is a fact
+                # about our breakdowns, not about the publisher: it may have rows for both together that no
+                # breakdown reads yet, so the note never says it hasn't.
+                notes.append(
+                    f"{ds.id}: get_series can't read {s.label} by {breakdown_words(clash)} and by {said} together "
+                    "yet, so it isn't shown. Next step: ask for one of them at a time, or open describe_dataset "
+                    "for the other groups this source publishes."
+                )
+                bound = []
+                break
+            taken |= {b.dimension: (kind, None)} | {d: (kind, v) for d, v in b.filters.items()}
+            dim = ds.semantic.dimension
+            own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
+            where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                values = [str(v) for v in engine.distinct_values(ds.id, col)]
+                values = [str(v) for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)]
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -2532,7 +2579,19 @@ def with_breakdowns(
             keys = _subgroup_keys(registry, kind, text)
             hits = [v for v in values if _value_key(registry, kind, v) in keys]
             if not hits:
-                available[f"{ds.id} {kind.replace('_', ' ')} values"] = ", ".join(values[:60])
+                available[f"{ds.id} {said} values"] = ", ".join(values[:SUBGROUP_LABELS_SHOWN])
+                if (ds.id, kind, s.label) not in unmatched:
+                    unmatched.add((ds.id, kind, s.label))
+                    notes.append(
+                        f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
+                        f"({_listed_labels(values)}). None of them names the same group as '{text}', so its rows "
+                        f"for {s.label} aren't shown. Next step: to see them, ask again with one of these labels "
+                        "as written."
+                        if values
+                        else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
+                        f"none of its rows is shown for '{text}'. Next step: ask again without {kind} to see its "
+                        "rows for everyone."
+                    )
                 bound = []
                 break
             bound = [b.bind(x, v) for x in bound for v in hits]
@@ -2617,6 +2676,7 @@ def get_series(
     measure: str | None = None,
     sex: str | None = None,
     age_group: str | None = None,
+    race_ethnicity: str | None = None,
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
@@ -2634,13 +2694,19 @@ def get_series(
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)
-        for k, v in zip((BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP), (sex, age_group), strict=True)
-        if v is not None and norm_label(str(v)) not in NO_SUBGROUP
+        for k, v in zip(
+            (BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP, BREAKDOWN_RACE_ETHNICITY),
+            (sex, age_group, race_ethnicity),
+            strict=True,
+        )
+        if v is not None
+        and norm_label(str(v))
+        not in NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(k, [])}
     }
     if asked:
         matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
         if not matches:
-            said = " and ".join(f"{k.replace('_', ' ')} '{v}'" for k, v in asked.items())
+            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
                 f"No source that reports '{condition}' publishes it for {said}"
                 + (" (the groups each one publishes are listed below)." if available else "."),
