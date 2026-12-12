@@ -32,7 +32,21 @@ _KEYS = {"version", "prior_work_area", "tag_rules", "geography", "named_data_set
 
 
 class ResearchTagsError(ValueError):
-    """control_plane/research_tags.yaml can't be used; the message says what to fix."""
+    """control_plane/research_tags.yaml can't be used. The message is in plain words for whoever asked; `detail`
+    says what to fix in the file, for `validate` and the maintainer."""
+
+    code = "tag_rules_unavailable"
+    next_step = (
+        "Prior-work search needs the maintainer's attention; every other tool still works. Run the Something's "
+        "wrong helper and mention this message."
+    )
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(
+            "The word rules that prior-work search uses to tag and find conference abstracts can't be used right "
+            "now, so it can't search."
+        )
+        self.detail = detail
 
 
 def _rules(where: str, got: Any) -> dict[str, tuple[str, ...]]:
@@ -76,7 +90,8 @@ def _config(root: Path) -> dict[str, Any]:
         raise ResearchTagsError(
             f"{CONFIG_PATH} can't be read ({type(e).__name__}); restore it from main."
         ) from e
-    if not isinstance(doc, dict) or doc.get("version") != 1 or set(doc) != _KEYS:
+    version = doc.get("version") if isinstance(doc, dict) else None
+    if not isinstance(doc, dict) or type(version) is not int or version != 1 or set(doc) != _KEYS:
         raise ResearchTagsError(
             f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}; restore it from main."
         )
@@ -96,7 +111,11 @@ def _config(root: Path) -> dict[str, Any]:
     if len(set(tags)) != len(tags):
         raise ResearchTagsError(f"{CONFIG_PATH}: geography.places names one place twice.")
     sensitive = geo["case_sensitive"]
-    if not (isinstance(sensitive, list) and set(sensitive) <= set(tags)):
+    if not (
+        isinstance(sensitive, list)
+        and all(isinstance(x, str) for x in sensitive)
+        and set(sensitive) <= set(tags)
+    ):
         raise ResearchTagsError(
             f"{CONFIG_PATH}: geography.case_sensitive must list tags of geography.places."
         )
@@ -109,18 +128,29 @@ def _config(root: Path) -> dict[str, Any]:
     }
 
 
-def load(root: Path | None = None) -> dict[str, Any]:
-    """The rule tables, read from the registry root's control_plane/research_tags.yaml (registry.default_root)."""
+def _root(root: Path | None) -> Path:
+    """The registry root to read from, resolved on every call (registry.default_root: HDR_REGISTRY, else the
+    checkout), so the caches below are keyed by the root actually in use, never by the first caller's."""
     from health_data_registry.registry import default_root
 
-    return _config((root or default_root()).resolve())
+    return (root or default_root()).resolve()
+
+
+def load(root: Path | None = None) -> dict[str, Any]:
+    """The rule tables, read from the registry root's control_plane/research_tags.yaml."""
+    return _config(_root(root))
+
+
+def tables(root: Path | None = None) -> dict[str, Any]:
+    """Every rule table, built from the config the first time one is asked for (so importing this module reads no
+    file): the names in TABLE_NAMES, also readable as this module's attributes (research_tags.CONDITION_RULES).
+    Read once per registry root and process: a changed file takes effect when the server restarts."""
+    return _tables(_root(root))
 
 
 @functools.cache
-def tables(root: Path | None = None) -> dict[str, Any]:
-    """Every rule table, built from the config the first time one is asked for (so importing this module reads no
-    file): the names below, also readable as this module's attributes (research_tags.CONDITION_RULES)."""
-    got = load(root)
+def _tables(root: Path) -> dict[str, Any]:
+    got = _config(root)
     places: tuple[str, ...] = got["places"]
     geography = {place_tag(p): (rf"\b{re.escape(p)}\b",) for p in places}
     return {
@@ -147,11 +177,18 @@ def tables(root: Path | None = None) -> dict[str, Any]:
     }
 
 
+TABLE_NAMES = frozenset({
+    "PRIOR_WORK_AREA", "CONDITION_RULES", "DESIGN_RULES", "DATA_SOURCE_RULES", "PLACE_NAMES", "GEOGRAPHY_RULES",
+    "_CASE_SENSITIVE_PLACES", "NAMED_DATA_RULES", "RULE_SETS",
+})  # fmt: skip
+
+
 def __getattr__(name: str) -> Any:
-    found = tables()
-    if name in found:
-        return found[name]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    # Any other name is not a table, and is refused without reading the file (hasattr, inspect and mock probe
+    # modules for attributes they may lack).
+    if name not in TABLE_NAMES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return tables()[name]
 
 
 _CASE_ONLY = "(?-i:"

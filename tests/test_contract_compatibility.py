@@ -1010,7 +1010,9 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((REPO / research_tags.CONFIG_PATH).read_text())
         base = _commit(root, "the tag rules config")
-    path.write_text(path.read_text().replace("syphilis: ['syphilis']", "syphilis: ['syphilis', 'treponema']"))
+    text, old = path.read_text(), "syphilis: ['syphilis']"
+    assert old in text  # the edit below must happen, or the first check would test nothing
+    path.write_text(text.replace(old, "syphilis: ['syphilis', 'treponema']"))
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert not any("tag rules" in f for f in found)  # alone: fine

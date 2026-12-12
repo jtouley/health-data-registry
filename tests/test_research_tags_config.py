@@ -124,6 +124,8 @@ ORIGINAL = (REPO / rt.CONFIG_PATH).read_text(encoding="utf-8")
         ("  case_sensitive: [uk, usa]", "  case_sensitive: [uk, usa, narnia]", "case_sensitive must list"),
         ("    - 'Canada'", "    - 'Canada'\n    - 'canada'", "one place twice"),
         ("named_data_sets:", "named_datasets:", "version 1 file"),
+        ("version: 1", "version: true", "version 1 file"),
+        ("  case_sensitive: [uk, usa]", "  case_sensitive: [{uk: true}, usa]", "case_sensitive must list"),
     ],
 )
 def test_a_config_it_cannot_use_is_refused_in_plain_words(
@@ -131,13 +133,48 @@ def test_a_config_it_cannot_use_is_refused_in_plain_words(
 ) -> None:
     assert old in ORIGINAL, old
     root = _root(tmp_path, ORIGINAL.replace(old, new, 1))
-    with pytest.raises(rt.ResearchTagsError, match=says):
+    with pytest.raises(rt.ResearchTagsError) as e:
         rt.load(root)
+    assert says in e.value.detail
+    # A clinician sees plain words with a next step; the file-level detail is for validate and the maintainer.
+    assert "research_tags.yaml" not in str(e.value) and "Error" not in str(e.value)
+    assert e.value.code == "tag_rules_unavailable" and "Something's wrong helper" in e.value.next_step
 
 
 def test_a_missing_config_says_to_restore_it(tmp_path: Path) -> None:
-    with pytest.raises(rt.ResearchTagsError, match="can't be read"):
+    with pytest.raises(rt.ResearchTagsError) as e:
         rt.load(tmp_path)
+    assert "can't be read" in e.value.detail
     (tmp_path / "ok").mkdir()
     shutil.copy(REPO / rt.CONFIG_PATH, _root(tmp_path / "ok", "") / rt.CONFIG_PATH)
     assert rt.load(tmp_path / "ok")["prior_work_area"] == "research_landscape"
+
+
+def test_a_name_that_is_not_a_table_never_reads_the_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """hasattr, inspect and mock probe modules for names they may lack: those get AttributeError at once, even when
+    the config can't be read, rather than the config's error."""
+
+    def broken(root: Path | None = None) -> dict[str, object]:
+        raise rt.ResearchTagsError("broken on purpose")
+
+    monkeypatch.setattr(rt, "tables", broken)
+    assert not hasattr(rt, "__wrapped__") and not hasattr(rt, "NOT_A_TABLE")
+    with pytest.raises(rt.ResearchTagsError):
+        _ = rt.CONDITION_RULES
+    monkeypatch.undo()
+    assert set(rt.tables()) == rt.TABLE_NAMES
+
+
+def test_the_rules_are_cached_per_registry_root_not_per_first_caller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cache is keyed by the root actually in use (HDR_REGISTRY, else the checkout), so a call under another root
+    never sees the first caller's rules."""
+    assert rt.tables()["PRIOR_WORK_AREA"] == "research_landscape"
+    other = _root(
+        tmp_path, ORIGINAL.replace("prior_work_area: research_landscape", "prior_work_area: elsewhere")
+    )
+    monkeypatch.setenv("HDR_REGISTRY", str(other))
+    assert rt.tables()["PRIOR_WORK_AREA"] == "elsewhere"
+    monkeypatch.delenv("HDR_REGISTRY")
+    assert rt.tables()["PRIOR_WORK_AREA"] == "research_landscape"
