@@ -1,28 +1,26 @@
-"""mdhhs_sti_county (MDHHS STI trend tables, vitalstats.michigan.gov) through the real catalog, read live in memory.
+"""mdhhs_sti_county (MDHHS STI trend tables, vitalstats.michigan.gov) through the real catalog, read from its own
+private store (the maintainer's decision of 11 Dec 2026, #549) with its models run in memory.
 
 Synthetic pages and records only (hard rule 5; michigan.gov's terms forbid copying): the figures are made up, the
-layout and labels are MDHHS's (tests/mdhhs_sti_pages.py).
+layout and labels are MDHHS's (tests/mdhhs_sti_pages.py). Every store here is a temporary folder.
 """
 
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import private, tools
 from health_data_registry.adapters import pages
 from health_data_registry.adapters.errors import LiveReadTooLarge
 from health_data_registry.adapters.html_table import template_pages
-from health_data_registry.live import LiveTable, attribution
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HtmlTableConfig
-from health_data_registry.store import Manifest
-from tests.adapters.helpers import Site
+from tests.adapters.helpers import Site, fetch_of
 from tests.mdhhs_sti_pages import site_pages
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,19 +35,20 @@ def reg() -> Registry:
 
 
 def _engine(reg: Registry, tmp_path: Path) -> Engine:
-    """The server's engine with one live read of the synthetic pages in memory, as a question would leave it."""
+    """The server's engine over a private store holding the synthetic records, one partition per place, as
+    fill-private leaves it."""
     ds = reg.get(DS)
     records = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
-    manifest = Manifest(
-        dataset=DS, snapshot_id="live-20261211T000000Z-synthetic", contract_version=ds.contract.version,
-        semantic_version=ds.semantic.version, catalog_status=ds.entry.status,
-        retrieved_at="2026-12-11T00:00:00+00:00", source_urls=[ds.entry.source.api_url], raw_sha256=["5" * 64],
-        row_count=len(records), licence=ds.entry.licence.id, redistribution=False, partial=False,
-        origin="publisher", notes=[attribution(ds)],
-    )  # fmt: skip
-    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
-    eng._live[DS] = LiveTable(records=records, manifest=manifest, fetched=time.monotonic())
-    return eng
+    lake = tmp_path / "lake"
+    by_place: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in records:
+        by_place.setdefault((r["area_type"], r["area_code"]), []).append(r)
+    for (kind, code), rows in by_place.items():
+        page_url = f"{ds.entry.source.api_url}?AreaCode={code}&AreaType={kind}&ActiveGender=T&Stat=N"
+        private.write_records(
+            lake, ds, f"{kind.lower()}-{code}", rows, [fetch_of(page_url, f"{kind}{code}".encode())]
+        )
+    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
 
 
 def _rows(out: Any) -> list[dict[str, Any]]:
@@ -64,7 +63,9 @@ def test_the_catalog_names_every_place_and_statistic_and_a_live_read_fits_six_pl
     assert len(template_pages(entry, cfg.pages)) == 168  # Michigan and 83 counties, cases and rates
     assert len(template_pages(entry, cfg.pages, WAYNE_AND_MICHIGAN)) == 4
     assert cfg.pages.live_max_pages == 12
-    assert entry.tier == "live" and not entry.licence.redistribution
+    # The maintainer's decision of 11 Dec 2026: a private store, never published, with its models run in memory.
+    assert entry.tier == "private" and entry.private_store and entry.models_in_memory
+    assert entry.hosting == "private" and not entry.licence.redistribution
 
 
 def test_a_live_read_of_every_page_is_refused_before_any_request(reg: Registry) -> None:
@@ -102,6 +103,7 @@ def test_wayne_and_michigan_come_back_side_by_side_as_published(reg: Registry, t
 
 def test_a_dash_is_marked_zero_and_an_asterisk_withheld_never_a_number(reg: Registry, tmp_path: Path) -> None:
     eng = _engine(reg, tmp_path)
+    eng.manifest(DS)  # a private store is read when first asked for
     con = eng.connect()
     got = con.execute(
         f"""SELECT value_flag, value, value_status FROM "{DS}"

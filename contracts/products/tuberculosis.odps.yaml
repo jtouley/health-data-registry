@@ -1,0 +1,60 @@
+# ODPS data product: tuberculosis, one of the topic products in the maintainer's source map. Each output port is one
+# data product view (ADR 0020, proposed): a model in transform/models/marts/ generated from the ODCS contract in
+# contracts/models/ whose id is the port's contractId. Each input port is a mart a view reads. Counts from different
+# sources are separate ports, never added or ranked (hard rule 2, ADR 0004). `health-data-registry validate` and
+# tests/test_product_views.py check every port against the model contracts (product.product_problems). Follows the
+# Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: tuberculosis
+name: Tuberculosis
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: >-
+    Answers "TB cases and rates, US to Detroit, and abroad?" from the sources already stored: NNDSS's weekly
+    provisional TB cases by state, and CDC's verified annual TB cases and incidence rates by reporting area, each in
+    its own port with its source, flags and snapshot on every row.
+  usage: >-
+    Read one port at a time and show ports side by side: NNDSS's provisional weekly counts and CDC's verified annual
+    counts are different counts, never added together or ranked. Never add rates, and never add the United States
+    row to the areas beside it.
+  limitations: >-
+    No Detroit or abroad yet: the Detroit Health Department's TB counts and WHO's TB incidence estimates
+    (who_gho_tb_incidence, whose terms forbid storing it) are read live, and the live read does not run product
+    views yet (#589). WHO's figures, when they join, are read per question, kept in memory only, and shown with
+    WHO's terms. Every contract is a draft until the maintainer reviews it.
+tags: [infectious-disease, tuberculosis, surveillance]
+inputPorts:
+  - name: fct_cdc_nndss_weekly
+    version: 0.2.0
+    contractId: fct_cdc_nndss_weekly
+  - name: fct_cdc_tb_reporting_areas
+    version: 0.2.0
+    contractId: fct_cdc_tb_reporting_areas
+outputPorts:
+  - name: tb_nndss_weekly
+    description: >-
+      Weekly provisional TB cases by state, New York City and territory (CDC NNDSS), with CDC's flag and what it
+      means.
+    type: tables
+    version: 0.1.0
+    contractId: tb_nndss_weekly
+    customProperties:
+      - {property: firstPort, value: true}
+  - name: tb_us_reporting_areas
+    description: >-
+      Verified TB cases and crude incidence rates per 100,000 for the United States and each reporting area, 2023
+      and 2024, as CDC printed them.
+    type: tables
+    version: 0.1.0
+    contractId: tb_us_reporting_areas
+customProperties:
+  - property: question
+    value: "TB cases and rates, US to Detroit, and abroad?"
+  - property: laterSources
+    description: Sources this product will read once each has a view.
+    value:
+      - {source: who_gho_tb_incidence, why: "read live only (WHO's terms: in memory, never stored, its terms shown); a view over a live-only mart waits for the live read to run views (#589)"}
+      - {source: detroit_dhd_epi_annual, why: "read live; a view over a live-only mart waits for the live read to run views (#589)"}
