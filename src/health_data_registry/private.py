@@ -36,7 +36,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from health_data_registry import __version__, naming
 from health_data_registry.registry import Dataset
@@ -621,6 +621,57 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     if not rows and not skipped:
         return None
     return PrivateRows(rows, "hub", manifests, _hub_revision.get(repo), skipped)
+
+
+# What the start-up check found for one private store's hub dataset (#812): a state, never a token or a reply.
+HubState = Literal[
+    "visible", "not_visible", "disabled", "not_private", "token_refused", "not_reached", "not_configured"
+]
+
+
+def _repo_state(api: Any, repo: str) -> HubState:
+    from huggingface_hub.errors import DisabledRepoError, RepositoryNotFoundError
+
+    try:
+        require_private_repo(repo, api)
+    except PrivateRefused:
+        return "not_private"
+    except RepositoryNotFoundError:
+        return "not_visible"  # not created yet, or not visible to this token: the hub answers both alike
+    except DisabledRepoError:
+        return "disabled"
+    except Exception as e:
+        return "token_refused" if _token_refused(e) else "not_reached"
+    return "visible"
+
+
+def hub_visibility(source_ids: Iterable[str], *, api: Any = None) -> dict[str, HubState]:
+    """Can this server's read token see each private store's hub dataset? Checked once, at start-up (#812).
+
+    On a question, a dataset the token can't see looks exactly like one not created yet (the hub hides a private
+    dataset's existence), so `read_rows` reads live and only warns. This check says it once, per source, so the
+    maintainer can fix the setup. It reports and never blocks; nothing is read or downloaded. Empty when neither
+    the owner nor the token is set (a server without private stores); "not_configured" when only one of them is.
+    """
+    ids = sorted(source_ids)
+    token = os.environ.get(HF_TOKEN_ENV, "").strip()
+    if not ids or not (token or os.environ.get(HF_OWNER_ENV, "").strip()):
+        return {}
+    try:
+        repos = {i: hf_repo(i) for i in ids}
+    except naming.BadName:
+        return dict.fromkeys(ids, "not_configured")
+    if not token or None in repos.values():
+        return dict.fromkeys(ids, "not_configured")
+    if api is None:
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=token)
+    try:
+        api.whoami()  # a refused token is told apart here: repo_info answers it as a dataset not found
+    except Exception as e:
+        return dict.fromkeys(ids, "token_refused" if _token_refused(e) else "not_reached")
+    return {i: _repo_state(api, repo) for i, repo in repos.items() if repo is not None}
 
 
 def contract_terms(ds: Dataset) -> dict[str, Any]:

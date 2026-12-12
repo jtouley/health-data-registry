@@ -223,7 +223,9 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
    `python -c "import secrets; print(secrets.token_hex(32))"`), so pins and session ids survive a restart;
    `HDR_HUB` only to pin a release; the secret `HDR_PRIVATE_HF_TOKEN` (read-only) once the private tier ships.
-   Never put a token or key in a file.
+   Never put a token or key in a file. With that token and `HDR_PRIVATE_HF_OWNER` set, the warm start logs one
+   line, `private stores at start-up: {...}`, with each served private store's state; fix any store that isn't
+   `visible`, since until then its questions are read live from the publisher. The server starts either way.
 5. Add `https://jtouley-health-data-registry-mcp.hf.space/mcp` as a custom connector in Claude and run one real
    call. `HDR_PUBLIC_URL` in `pyproject.toml` already names it, so the plugin points at it; if the Space moves,
    change it there and run `make docs`.

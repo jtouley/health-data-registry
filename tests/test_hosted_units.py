@@ -14,11 +14,12 @@ import math
 import re
 import time
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
-from health_data_registry import hosted, sql_guard
+from health_data_registry import hosted, private, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
     ANONYMOUS,
@@ -969,3 +970,79 @@ def test_a_result_cap_below_one_page_stops_the_server(raw: str, monkeypatch: pyt
         HostedConfig()
     monkeypatch.setenv("HDR_MAX_RESULT_CHARS", "2000")
     assert HostedConfig().max_result_chars == 2000
+
+
+def _private_reg(*served: bool) -> list[SimpleNamespace]:
+    return [
+        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store=True), golive=SimpleNamespace(served_hosted=s))
+        for i, s in enumerate(served)
+    ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=False),
+                         golive=SimpleNamespace(served_hosted=True))]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("states", "level"),
+    [({"s0": "visible"}, logging.INFO), ({"s0": "not_visible"}, logging.WARNING)],
+)
+def test_the_warm_start_reports_each_served_private_store_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    states: dict[str, str], level: int,
+) -> None:  # fmt: skip
+    asked: list[list[str]] = []
+
+    def visibility(ids: list[str]) -> dict[str, str]:
+        asked.append(list(ids))
+        return states
+
+    monkeypatch.setattr(private, "hub_visibility", visibility)
+
+    class Eng:
+        hub = None
+        isolation = None
+
+        def connect(self) -> None:
+            pass
+
+    state = hosted.Hosted(
+        cfg(tmp_path),
+        cast(Any, _private_reg(True, False)),
+        Eng(),
+        cast(Any, None),
+        cast(Any, None),
+        Metrics(),
+    )
+    with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
+        state.warm_up()
+    assert asked == [["s0"]]  # only private stores the hosted server serves
+    assert state.warm["private_stores"] == states and state.warm["done"] is True
+    lines = [r for r in caplog.records if "private stores at start-up" in r.getMessage()]
+    assert [r.levelno for r in lines] == [level] and json.dumps(states) in lines[0].getMessage()
+    assert (
+        hosted.PrivacyFilter().filter(lines[0]) and "s0" in lines[0].getMessage()
+    )  # passes the filter whole
+
+
+def test_a_failed_start_up_check_never_stops_the_warm_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(ids: list[str]) -> dict[str, str]:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(private, "hub_visibility", broken)
+
+    class Eng:
+        hub = None
+        isolation = None
+
+        def connect(self) -> None:
+            pass
+
+    state = hosted.Hosted(
+        cfg(tmp_path), cast(Any, _private_reg(True)), Eng(), cast(Any, None), cast(Any, None), Metrics()
+    )
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        state.warm_up()
+    assert state.warm["done"] is True and state.warm["private_stores"] == {}
+    assert [r.getMessage() for r in caplog.records] == [
+        "private store check at start-up did not run (RuntimeError)"
+    ]

@@ -69,7 +69,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, tools
+from health_data_registry import __version__, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
@@ -905,7 +905,9 @@ class Hosted:
     guard: CallGuard
     limiter: RateLimiter
     metrics: Metrics
-    warm: dict[str, Any] = field(default_factory=lambda: {"done": False, "release": None})
+    warm: dict[str, Any] = field(
+        default_factory=lambda: {"done": False, "release": None, "private_stores": {}}
+    )
 
     def warm_up(self) -> None:
         """Resolve the hub release and read its manifest, so the first question needn't wait for it."""
@@ -922,7 +924,35 @@ class Hosted:
             if isolation is not None:  # one tiny query, so /healthz says whether the memory limit took effect
                 with contextlib.suppress(Exception):
                     isolation.measure()
+            self.check_private_stores()
             self.warm["done"] = True
+
+    def check_private_stores(self) -> None:
+        """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).
+
+        It reports and never blocks: a store that isn't visible is read live, as before its first fill, until the
+        maintainer fixes the setup. The line names sources and states only, never a token or a question.
+        """
+        if self.registry is None:
+            return
+        served = [d.id for d in self.registry if d.entry.private_store and d.golive.served_hosted]
+        try:
+            states = private.hub_visibility(served)
+        except Exception as e:  # the check itself must never stop a start
+            log.warning("private store check at start-up did not run (%s)", e.__class__.__name__)
+            return
+        self.warm["private_stores"] = states
+        if not states:
+            return
+        unseen = {k: v for k, v in states.items() if v != "visible"}
+        if unseen:
+            log.warning(
+                "private stores at start-up: %s; each store not visible is read live until the maintainer fixes "
+                "the hub dataset, %s or %s",
+                json.dumps(states, sort_keys=True), private.HF_OWNER_ENV, private.HF_TOKEN_ENV,
+            )  # fmt: skip
+        else:
+            log.info("private stores at start-up: %s", json.dumps(states, sort_keys=True))
 
 
 def build_hosted(
