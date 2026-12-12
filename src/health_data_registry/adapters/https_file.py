@@ -15,7 +15,9 @@ headings ('Sex', then 'Male' and 'Female') declares them in ``section_rows``, up
 in the first column, blanks or spaces in every other labelled column) is not a record, and each record below it
 carries its text, as stored, under that level's field, up to the next heading of that level or an outer one. Its
 text must match exactly one level's pattern, so a row whose figures are all blank reads as a heading and is refused
-rather than loaded or dropped. A heading is kept on every row below it, a total row printed after the last section
+rather than loaded or dropped (the patterns list the headings literally, never a catch-all), and a row reading as a
+heading but with figures beside it is refused rather than loaded under the heading above it. Each heading row read
+is recorded with the file's provenance (``heading_rows``). A heading is kept on every row below it, a total row printed after the last section
 included, so the contract, not the adapter, says which rows are totals. A column the file prints with no label (its
 row labels) is kept under the name ``label_column`` gives it; a label printed there refuses the file. Nothing else
 is dropped, renamed or computed. Every column the file has is handed on, not only the ones the contract reads (hard rule 15).
@@ -167,12 +169,29 @@ def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int
     return str(found.group(1))
 
 
-def _label_column(entry: CatalogEntry, spec: LabelColumn, header: list[str]) -> list[str]:
-    """The header with the catalog's name for the column the file prints no label over; a label there now, or no
-    such column, is refused as a changed layout."""
+def _label_column(
+    entry: CatalogEntry,
+    cfg: HttpsFileConfig,
+    spec: LabelColumn,
+    header: list[str],
+    grid: list[list[str | None]],
+    h: int,
+) -> list[str]:
+    """The header with the catalog's name for the column the file prints no label over; a label there now, in the
+    header row or any row above it the config reads, or no such column, is refused as a changed layout."""
     j = spec.column - 1
     if j >= len(header):
         raise LayoutError(f"{entry.id}: the file has no labelled column after column {spec.column}")
+    above = [
+        text
+        for r in range(h - cfg.header_rows_above, h)
+        if j < len(grid[r]) and (text := (grid[r][j] or "").strip())
+    ]
+    if above:
+        raise LayoutError(
+            f"{entry.id}: column {spec.column} is labelled {above[0][:80]!r} above its header row, not unlabelled "
+            "as the catalog reads it"
+        )
     if header[j]:
         raise LayoutError(
             f"{entry.id}: column {spec.column} is labelled {header[j][:80]!r}, not unlabelled as the catalog reads it"
@@ -222,7 +241,7 @@ def read_records(
     while header and not header[-1]:
         header.pop()  # trailing empty cells after the last label
     if cfg.label_column is not None:
-        header = _label_column(entry, cfg.label_column, header)
+        header = _label_column(entry, cfg, cfg.label_column, header, grid, h)
     if not header or any(not label for label in header):
         raise LayoutError(f"{entry.id}: the header row has an empty label")
     if len(set(header)) != len(header):
@@ -245,6 +264,7 @@ def read_records(
     records: list[dict[str, str | None]] = []
     levels = cfg.section_rows
     heading: list[str | None] = [None] * len(levels)  # the heading above this row at each level
+    heading_rows: list[str] = []  # each heading row read, 1-based, recorded with the file's provenance
     for i in body:
         row = grid[i]
         if cfg.format == "csv" and len(row) != len(grid[h]):
@@ -258,7 +278,15 @@ def read_records(
                     f"{entry.id}: row {i + 1}, heading {text[:80]!r}, comes before any heading of the level above it"
                 )
             heading[k:] = [text] + [None] * (len(levels) - k - 1)  # an outer heading clears the inner ones
+            heading_rows.append(str(i + 1))
             continue
+        first = row[0] if row else None
+        if levels and first is not None and any(match_whole(lv.pattern, first) for lv in levels):
+            # A heading's text with something in its figure cells: its shape changed, so the rows under it would
+            # keep the heading above it.
+            raise LayoutError(
+                f"{entry.id}: row {i + 1} reads {first[:80]!r}, a heading the catalog describes, but has figures"
+            )
         rec = {label: row[j] if j < len(row) else None for j, label in enumerate(header)}
         if cfg.row_field is not None:
             rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row (csv: record), 1-based
@@ -278,6 +306,8 @@ def read_records(
                 }
             )
         records.append(rec)
+    if levels:
+        provenance = {**provenance, "heading_rows": ",".join(heading_rows)}
     return header, records, provenance
 
 

@@ -254,7 +254,11 @@ class SectionLevel(Strict):
     """One level of the rows that head the rows under them in a csv or xlsx file (HttpsFileConfig.section_rows)."""
 
     field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
-    pattern: str  # RE2, matched whole against the heading's text as stored, nothing trimmed
+    # RE2, matched whole against the heading's text as stored, nothing trimmed. The pattern decides which rows are
+    # headings rather than records, so list the publisher's headings literally ('Sex|Region of residencej'), never a
+    # catch-all such as '.+': a row whose figures are all blank and whose label it matches would be read as a
+    # heading. Each heading row read is recorded with the file's provenance (heading_rows).
+    pattern: str
 
     @field_validator("pattern")
     @classmethod
@@ -612,6 +616,10 @@ class HttpsFileConfig(Strict):
                 )
             if self.section_rows or self.label_column is not None:
                 raise ValueError("section_rows and label_column apply to csv and xlsx only")
+        if self.section_rows and self.label_column is not None and self.label_column.column != 1:
+            raise ValueError(
+                "section_rows reads each heading from the first column, so with section_rows label_column is column 1"
+            )
 
         if self.format == "json" and self.request is not None:
             raise ValueError(

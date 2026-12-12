@@ -150,7 +150,12 @@ def test_the_label_column_must_still_be_unlabelled() -> None:
             xlsx_bytes([[_s("T")], [None], [None, _s("No."), _s("Rate")], [_s("Sex")]], sheet="Table 1a"),
         )
     with pytest.raises(LayoutError, match="no labelled column after column 9"):
-        _records({**BLOCK, "label_column": {"column": 9, "field": "x"}})
+        _records(
+            {
+                **{k: v for k, v in BLOCK.items() if k != "section_rows"},
+                "label_column": {"column": 9, "field": "x"},
+            }
+        )
 
 
 def test_an_unlabelled_column_without_label_column_is_still_refused() -> None:
@@ -246,3 +251,86 @@ def test_key_first_needs_text_after_the_key() -> None:
 def test_without_key_first_the_stub_comes_first_as_before() -> None:
     args = wtl.Args.model_validate({k: v for k, v in ARGS.items() if k != "key_first"})
     assert args.column(" | No.", "2021") == " | No.2021"
+
+
+# ------------------------------------------------------------------------------------------- fix round (#793)
+
+
+def test_a_heading_with_figures_in_its_row_is_refused_not_loaded_under_the_heading_above() -> None:
+    stray = [*BODY[:7], [_s("Region"), _s("c"), SP, SP, SP], *BODY[8:]]
+    with pytest.raises(LayoutError, match="a heading the catalog describes, but has figures"):
+        _records(book=_book(stray))
+
+
+def test_each_heading_row_read_is_recorded_with_the_files_provenance() -> None:
+    got = list(pages(entry("https_file", BLOCK), Site({URL: BOOK})))
+    assert got[0].provenance["heading_rows"] == "4,7,8,11"  # Sex, Transmission category, Male (≥ 13), Region
+    plain = {k: v for k, v in BLOCK.items() if k != "section_rows"}
+    assert "heading_rows" not in next(iter(pages(entry("https_file", plain), Site({URL: BOOK})))).provenance
+
+
+def test_a_label_printed_above_the_label_columns_header_row_is_refused() -> None:
+    above = xlsx_bytes(
+        [
+            [_s("Title")],
+            [_s("Characteristic"), _s("2023"), None],
+            [None, _s("No."), _s("Rate")],
+            [_s("Sex"), SP, SP],
+            [_s("Male"), _n("1"), _n("2")],
+            [_s("Note.")],
+        ],
+        sheet="Table 1a",
+        merged=["B2:C2"],
+    )
+    with pytest.raises(LayoutError, match="labelled 'Characteristic' above its header row"):
+        _records(book=above)
+
+
+def test_section_rows_read_headings_from_column_1_so_label_column_is_column_1() -> None:
+    with pytest.raises(ValueError, match="label_column is column 1"):
+        entry("https_file", {**BLOCK, "label_column": {"column": 2, "field": "characteristic"}})
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        ({"stubs": [" | Rate", " Rate"]}, "ends with the stub ' Rate'"),
+        ({"key_first": False, "stubs": ["Rate", "Rate | "]}, "begins with the stub 'Rate'"),
+    ],
+)
+def test_stubs_that_could_read_one_column_twice_are_refused(change: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        wtl.Args.model_validate({**ARGS, **change})
+
+
+def test_heading_fields_need_a_contract_column_and_never_take_a_staging_fields_name() -> None:
+    import dataclasses
+    from pathlib import Path
+
+    from health_data_registry.registry import CatalogEntry, RegistryError, _check_load_metadata, load_registry
+
+    ds = load_registry(Path(__file__).resolve().parents[2]).get("cdc_hiv_surveillance_report")
+    raw = ds.entry.model_dump(mode="json", exclude_none=True)
+    raw["source"]["https_file"]["section_rows"] = [{"field": "section", "pattern": "Sex"}]
+    sectioned = CatalogEntry.model_validate(raw)
+    with pytest.raises(RegistryError, match="adds section to every row"):
+        _check_load_metadata(sectioned, ds.contract)
+    area = next(c for c in ds.contract.columns if c.source_field == "Area of residence")
+    typed = dataclasses.replace(
+        ds.contract,
+        columns=(*ds.contract.columns, dataclasses.replace(area, name="section", source_field="section")),
+    )
+    _check_load_metadata(sectioned, typed)  # declared and typed: accepted
+    raw["extensions"] = [
+        {
+            "name": "wide_to_long",
+            "hook": "staging",
+            "args": {"keep": ["Area of residence"], "stubs": [" | No."], "key_field": "section",
+                     "key_pattern": ".+", "expected_keys": ["Diagnosis, 2024a | Total"], "key_first": True},
+        }
+    ]  # fmt: skip
+    raw["source"]["extensions"] = raw.pop("extensions")
+    with pytest.raises(
+        RegistryError, match="section, a field the catalog adds to every row, is also a field"
+    ):
+        _check_load_metadata(CatalogEntry.model_validate(raw), typed)

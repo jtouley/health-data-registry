@@ -117,6 +117,18 @@ class Args(Strict):
             raise ValueError(
                 "key_first reads <key><stub>, so each stub is the text after the key: none is empty"
             )
+        for a in self.stubs:
+            for b in self.stubs:
+                if a != b and (b.endswith(a) if self.key_first else b.startswith(a)):
+                    end = "ends" if self.key_first else "begins"
+                    raise ValueError(
+                        f"the stub {b!r} {end} with the stub {a!r}, so one column could be read under either"
+                    )
+        cols = [self.column(s, k) for k in self.expected_keys for s in self.stubs]
+        if len(set(cols)) != len(cols):
+            raise ValueError(
+                "two stub and key pairs name the same column, so its value could land under either"
+            )
         if self.split is not None and self.split.value not in self.names():
             raise ValueError(
                 f"split names {self.split.value!r}, which is not a value column ({self.names()})"
