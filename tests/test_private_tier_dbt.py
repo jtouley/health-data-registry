@@ -9,7 +9,7 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import duckdb
 import pytest
@@ -158,7 +158,7 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
     sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
     assert warning is None
     rows = _rows(sql)
-    version = "private:" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
+    version = "private-" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
     assert [r[:2] for r in rows] == [
         ("10.5555/synthetic.idweek_abstracts.2024.1", "2024"),
         ("10.5555/synthetic.idweek_abstracts.2024.2", "2024"),
@@ -227,7 +227,7 @@ def test_the_pin_names_private_stores_only_when_asked(tmp_path: Path) -> None:
     contracts = bm.contract_files(REGISTRY, private_tier=True)["sources"]
     assert set(contracts) >= ABSTRACTS and not ABSTRACTS & set(bm.contract_files(REGISTRY)["sources"])
     assert set(bm.semantic_files(REGISTRY, private_tier=True)) >= ABSTRACTS
-    assert any("private store private:" in line for line in bm.summary({"inputs": pinned}))
+    assert any("private store private-" in line for line in bm.summary({"inputs": pinned}))
 
 
 def test_with_a_pin_dbt_reads_only_the_pinned_partitions_from_hashed_copies(tmp_path: Path) -> None:
@@ -318,3 +318,94 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
         assert marker.encode() not in data, path
         assert not any(doi.encode() in data for doi in private_dois), path
         assert not any(i.encode() in data for i in private_ids), path
+
+
+# ------------------------------------------------------------------------------------------------ fix round (#784)
+
+
+def test_the_gate_holds_a_build_that_turns_the_private_tier_on_however_it_was_turned_on(
+    tmp_path: Path,
+) -> None:
+    """The var may be pinned in transform/dbt_project.yml rather than passed with --vars, so the gate refuses it
+    there too, and also refuses any run whose manifest declares a private-tagged node."""
+    from tests.test_release_gate import GOOD, TOY, target
+
+    assert (rg.PRIVATE_TAG, rg.PRIVATE_VAR) == (tg.PRIVATE_TAG, tg.PRIVATE_VAR)
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    on = {**pinned, "vars": {"private_tier": True}}
+    by_var = rg.read_build(target(tmp_path, GOOD, invocation="var", pinned=on), expected=TOY, inputs=on)
+    assert not by_var.servable and "pins the dbt var private_tier on" in by_var.reason()
+    t = target(tmp_path, GOOD, invocation="tag", pinned=pinned)
+    doc = json.loads((t / "manifest.json").read_text())
+    doc["nodes"]["model.p.fct_research_abstracts"] = {
+        "name": "fct_research_abstracts",
+        "resource_type": "model",
+        "config": {"tags": ["marts", "private"]},
+    }
+    (t / "manifest.json").write_text(json.dumps(doc))
+    by_tag = rg.read_build(t, expected=TOY, inputs=pinned)
+    assert not by_tag.servable and "of the private tier (fct_research_abstracts)" in by_tag.reason()
+    off = {**pinned, "vars": {"private_tier": False}}
+    assert rg.read_build(
+        target(tmp_path, GOOD, invocation="off", pinned=off), expected=TOY, inputs=off
+    ).servable
+
+
+def test_a_stacked_column_keeps_its_sources_type() -> None:
+    cast = _contract(
+        _fact_text().replace(
+            "      - name: retrieved_at\n        physicalType: VARCHAR\n        logicalType: string",
+            "      - name: retrieved_at\n        physicalType: TIMESTAMP\n        logicalType: timestamp",
+        )
+    )
+    with pytest.raises(ValueError, match="a stacked column keeps its source's type"):
+        tg.stacked_sql(REGISTRY, cast, "x")
+    assert "try_cast" not in tg.stacked_sql(REGISTRY, _contract(_fact_text()), "x")
+
+
+def test_an_unnests_key_the_contract_lacks_is_refused_in_plain_words() -> None:
+    tags_text = (REPO / tg.MODEL_CONTRACTS / "fct_research_abstract_tags.odcs.yaml").read_text(
+        encoding="utf-8"
+    )
+    fact = _contract(_fact_text())
+    odd = _contract(tags_text.replace("key: tag_kind", "key: kind_of_tag"))
+    with pytest.raises(ValueError, match="names kind_of_tag, which the contract has no column for"):
+        tg.unnested_sql(odd, "x", {fact.id: fact})
+
+
+def test_a_private_tier_source_cannot_rename_a_stored_column() -> None:
+    from dataclasses import replace
+
+    ds = REGISTRY.get("idweek_abstracts")
+    col = ds.contract.columns[0]
+    renamed = replace(
+        ds,
+        contract=replace(ds.contract, columns=[replace(col, source_field="DOI"), *ds.contract.columns[1:]]),
+    )
+
+    class One:
+        def __iter__(self) -> Any:
+            return iter([renamed])
+
+    with pytest.raises(ValueError, match="can't declare another sourceField"):
+        tg.raw_sources(cast(Any, One()))
+
+
+def test_a_manifest_with_no_sha256_says_so(tmp_path: Path) -> None:
+    lake = _lake(tmp_path)
+    manifest = _folder(lake) / "year=2024.manifest.json"
+    doc = json.loads(manifest.read_text())
+    del doc["sha256"]
+    manifest.write_text(json.dumps(doc))
+    with pytest.raises(private.PrivateStoreChanged, match="records no sha256"):
+        private.complete_partitions(lake, "idweek_abstracts")
+
+
+def test_the_store_version_is_the_one_the_read_path_cites_when_every_partition_is_complete(
+    tmp_path: Path,
+) -> None:
+    lake = _lake(tmp_path)
+    found = private.complete_partitions(lake, "idweek_abstracts")
+    _rows_read, manifests, _skipped = private._read_folder(_folder(lake))
+    assert not found.left_out
+    assert found.version == "private-" + private.PrivateRows([], "local", manifests).version

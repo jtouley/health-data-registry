@@ -48,7 +48,8 @@ LIVE = tuple(
     sorted(
         ds.id
         for ds in load_registry(REPO)
-        if not ds.entry.licence.redistribution and (not ds.entry.private_store or ds.entry.dbt_models is None)
+        if not ds.entry.licence.redistribution
+        and (not ds.entry.private_store or (ds.entry.dbt_models is None and ds.entry.models is None))
     )
 )
 

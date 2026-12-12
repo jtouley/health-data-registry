@@ -392,10 +392,11 @@ class Partitions:
 
     @property
     def version(self) -> str:
-        """The store's version as a build reads it: 'private:' and a digest of the sha256 of every partition
-        read, in partition order (the digest PrivateRows.version gives when every partition is complete)."""
+        """The store's version as a build reads it: 'private-' and a digest of the sha256 of every partition read,
+        in partition order. When every partition is complete it is the snapshot id the read path cites for the same
+        store (query.py: 'private-' and PrivateRows.version); a partition left out gives another digest."""
         joined = "".join(str(p["sha256"]) for p in self.read)
-        return "private:" + hashlib.sha256(joined.encode()).hexdigest()[:12]
+        return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
 
 
 def complete_partitions(lake: Path, source_id: str) -> Partitions:
@@ -412,6 +413,11 @@ def complete_partitions(lake: Path, source_id: str) -> Partitions:
             left_out.append(partition)
             continue
         sha = sha256_file(path)
+        if not isinstance(manifest.get("sha256"), str):
+            raise PrivateStoreChanged(
+                f"{source_id}: the manifest of {path.name} in its private store records no sha256, so nothing of the "
+                "source is read; write the partition again (its harvest writes the manifest with it)"
+            )
         if manifest.get("sha256") != sha:
             raise PrivateStoreChanged(
                 f"{source_id}: {path.name} in its private store no longer matches the sha256 its manifest records, "

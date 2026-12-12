@@ -32,7 +32,7 @@ says they were read in full are read (private.complete_partitions). With a build
 names (`pin-build --private-tier`), each copied and hashed as for a raw source and refused when its sha256 is not
 the pinned one; a pin made without --private-tier names none of them, so the source fails. Without a pin, each
 complete partition is checked against the sha256 its own manifest records and the build stops when one differs.
-Each row carries the store's version ('private:' and a digest of the partitions read) as its snapshot id and its
+Each row carries the store's version ('private-' and a digest of the partitions read) as its snapshot id and its
 partition file's sha256. A store this machine doesn't hold is empty, with a warning. dbt_project.yml's
 private_tier var (off by default) enables every model that reads these sources, so a build that leaves it off
 never reads a private row; the release gate holds any build run with --vars, so a private-tier build is never

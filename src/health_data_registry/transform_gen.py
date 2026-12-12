@@ -263,6 +263,14 @@ def raw_sources(registry: Registry) -> str:
             "live_only": is_live_only(ds),
         }
         if is_private(ds):
+            renamed = sorted(c.name for c in ds.contract.columns if c.source_field != c.name)
+            if renamed:
+                # The private store writes rows under the contract's column names (private.write_rows), so a
+                # sourceField would read a field no row has.
+                raise ValueError(
+                    f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
+                    "can't declare another sourceField"
+                )
             meta["private_store"] = True
         (private_tables if is_private(ds) else tables).append(
             {
@@ -324,7 +332,7 @@ PRIVATE_SCHEMA = "private"
 # The first line of every private-tier model's body: off unless the build turns the private tier on.
 PRIVATE_CONFIG = f"{{{{ config(enabled=var('{PRIVATE_VAR}', false), schema='{PRIVATE_SCHEMA}') }}}}"
 PRIVATE_PROVENANCE_DOCS = {
-    SNAPSHOT_COLUMN: "The version of the source's private store this row was read from: 'private:' and a digest of "
+    SNAPSHOT_COLUMN: "The version of the source's private store this row was read from: 'private-' and a digest of "
     "the sha256 of every complete partition read, in partition order.",
     SHA256_COLUMN: "The sha256 fingerprint of the private partition file this row was read from, checked against the "
     "build's pin (or, without a pin, the partition's own manifest) before any row was read.",
@@ -2414,8 +2422,9 @@ _LiteralDumper.add_representer(str, _literal)
 #                                   `domain` against its contract's domain, any other key against its contract's
 #                                   schema property of that name), each read from its int_<id>, stacked on the
 #                                   model's own columns. A column reads the source column its sourceField names (or
-#                                   its own name), _dataset_id for the dataset's id, and is cast where the types
-#                                   differ. A column the model doesn't name (an abstract's text) is never read.
+#                                   its own name), _dataset_id for the dataset's id, with the same type (a type
+#                                   change is refused: types are set in staging). A column the model doesn't name
+#                                   (an abstract's text) is never read.
 #   unnests: {from, separator, key, value, columns}   one row per value of the separated lists `columns` names
 #                                   ({<key code>: <column>}), read from the model `from`; `key` names which list a
 #                                   value came from (its codeList must be exactly the lists), `value` the value,
@@ -2496,15 +2505,19 @@ def stacked_sql(registry: Registry, contract: Contract, contract_path: str) -> s
                 src = ds.contract.column(c.source_field)
                 expr = _q(src.name)
                 if src.physical_type.upper() != c.physical_type.upper():
-                    expr = f"try_cast({expr} AS {c.physical_type.upper()})"
+                    # Types are set in staging from each source's contract (hard rule 15); a cast here could turn a
+                    # value into an empty one without a flag (hard rule 2).
+                    raise ValueError(
+                        f"{contract.id}.{c.name} is {c.physical_type}, but {ds.id}.{src.name} is {src.physical_type}: "
+                        "a stacked column keeps its source's type, which staging sets from the source's contract"
+                    )
             cols.append(f"{expr} AS {_q(c.name)}")
         body = ",\n  ".join(cols)
         parts.append(f"select\n  {body}\nfrom {{{{ ref('int_{ds.id}') }}}}")
     sql = (
         f"-- {HEADER.format(src=f'{contract_path} ({STACKS})')}\n"
         "-- Stacks every dataset the contract's stacks selector matches, each row as its source has it: nothing is\n"
-        "-- removed, matched across sources or added up. A column whose type differs from its source's is cast; a\n"
-        "-- value that doesn't cast reads empty and fails the column's constraint where it is required.\n"
+        "-- removed, matched across sources, added up or cast (each column keeps the type staging gave it).\n"
         + "\nunion all\n".join(parts)
         + "\n"
     )
@@ -2528,6 +2541,9 @@ def unnested_sql(contract: Contract, contract_path: str, models: Mapping[str, Co
         raise ValueError(f"{contract.id}: {UNNESTS} reads {source}, which has no model contract")
     if is_private_model(read) and not is_private_model(contract):
         raise ValueError(f"{contract.id} reads private-tier {source}, so it declares tier: private")
+    unknown = sorted({key, value} - contract.column_names)
+    if unknown:
+        raise ValueError(f"{contract.id}: {UNNESTS} names {unknown[0]}, which the contract has no column for")
     if sorted(code for code, _m in contract.column(key).code_list) != sorted(lists):
         raise ValueError(
             f"{contract.id}: the codeList of {key} is exactly the unnested lists ({', '.join(lists)})"

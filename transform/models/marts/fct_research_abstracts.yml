@@ -2,9 +2,8 @@
 version: 2
 models:
 - name: fct_research_abstracts
-  description: 'One row per abstract DOI in each private-store abstract index, every row of each source''s complete
-    private partitions kept. Grain: source_id x doi. The abstract text is left out: read it at the DOI link, under
-    its own licence.'
+  description: 'One row per abstract DOI in each abstract index, from every complete partition of its private store.
+    Grain: source_id x doi. The abstract''s text is left out: read it at the DOI link, under its own licence.'
   config:
     materialized: table
     contract:
@@ -340,8 +339,10 @@ models:
   - name: abstract_tier
     data_type: varchar
     description: 'Where the abstract''s text may go under its licence: public (CC BY or CC0, shareable with every
-      attribution field), private (another Creative Commons licence) or link_only (no text may be kept; read it
-      at the DOI link). The text itself is never in this table.'
+      attribution field), private (another Creative Commons licence: the text may be kept but not published) or
+      link_only (no text may be kept; read it at the DOI link). This is about the text''s licence, not where the
+      row lives: every row of this table is in the private tier, whatever its abstract_tier. The text itself is
+      never in this table.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -438,12 +439,13 @@ models:
     constraints:
     - type: not_null
   - name: retrieved_at
-    data_type: timestamp
-    description: 'When this registry read the abstract''s listing from Crossref, in UTC: the ''accessed'' date to
-      cite. Typed here from the text the source stores (its contract checks the form on every row).'
+    data_type: varchar
+    description: 'When this registry read the abstract''s listing from Crossref, in UTC, as the source stores it
+      (e.g. 2026-11-24T12:00:00+00:00): the ''accessed'' date to cite. Each source''s contract checks that form
+      on every row; this table passes it on unchanged.'
     meta:
-      logical_type: timestamp
-      physical_type: TIMESTAMP
+      logical_type: string
+      physical_type: VARCHAR
       source_field: retrieved_at
       unit: null
       codes: []
@@ -452,7 +454,7 @@ models:
     - type: not_null
   - name: store_version
     data_type: varchar
-    description: 'The version of the source''s private store the row was read from: ''private:'' and a digest of
+    description: 'The version of the source''s private store the row was read from: ''private-'' and a digest of
       the sha256 of every complete partition read (hard rule 8).'
     meta:
       logical_type: string

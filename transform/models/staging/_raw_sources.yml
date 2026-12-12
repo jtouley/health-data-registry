@@ -8062,7 +8062,7 @@ sources:
         from the catalog's supplement for that year (not the journal's publication year).)
     - name: _snapshot_id
       data_type: varchar
-      description: 'The version of the source''s private store this row was read from: ''private:'' and a digest
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
         of the sha256 of every complete partition read, in partition order.'
     - name: _raw_sha256
       data_type: varchar
@@ -8283,7 +8283,7 @@ sources:
         from the catalog's supplement for that year (not the journal's publication year).)
     - name: _snapshot_id
       data_type: varchar
-      description: 'The version of the source''s private store this row was read from: ''private:'' and a digest
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
         of the sha256 of every complete partition read, in partition order.'
     - name: _raw_sha256
       data_type: varchar
@@ -8505,7 +8505,7 @@ sources:
         from the catalog's supplement for that year (not the journal's publication year).)
     - name: _snapshot_id
       data_type: varchar
-      description: 'The version of the source''s private store this row was read from: ''private:'' and a digest
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
         of the sha256 of every complete partition read, in partition order.'
     - name: _raw_sha256
       data_type: varchar
@@ -8727,7 +8727,7 @@ sources:
         from the catalog's supplement for that year (not the journal's publication year).)
     - name: _snapshot_id
       data_type: varchar
-      description: 'The version of the source''s private store this row was read from: ''private:'' and a digest
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
         of the sha256 of every complete partition read, in partition order.'
     - name: _raw_sha256
       data_type: varchar
