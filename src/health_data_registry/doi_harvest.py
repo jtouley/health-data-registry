@@ -2,7 +2,7 @@
 
     health-data-registry harvest-doi <conference> [--year YYYY] [--max-records N] [--no-enrich]
 
-A conference is one catalog entry (portal ``doi``, ``private_store: true``): ``source.conference`` is its key and
+A conference is one catalog entry (portal ``doi``, ``private_store: rows``): ``source.conference`` is its key and
 ``source.supplements`` say, per year, where its abstracts are in Crossref (ISSN, volume, issue, page and DOI
 patterns), whether there is one DOI per abstract or one per congress, the text policy (by licence, or link only
 for a subscriber-only supplement) and whether the route is verified (an unverified year harvests one record).

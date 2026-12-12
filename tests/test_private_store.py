@@ -878,3 +878,91 @@ def test_a_missing_or_half_setup_is_reported_as_not_configured(
     api = _Api({})
     assert private.hub_visibility(["a_source"], api=api, timeout_s=5) == {"a_source": "not_configured"}
     assert api.calls == []
+
+
+# ------------------------------------------------------------------- what a store holds is declared (#768)
+
+
+def _entry(reg: Registry, source: str, **change: Any) -> dict[str, Any]:
+    entry = reg.get(source).entry.model_dump(mode="json", exclude_none=True)
+    entry.update(change)
+    return {k: v for k, v in entry.items() if v is not None}
+
+
+def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
+    kinds = {ds.id: ds.entry.private_store for ds in reg if ds.entry.private_store}
+    assert kinds == {
+        "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
+        "mdhhs_sti_county": "records",
+    }  # fmt: skip
+    assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {"mdhhs_sti_county"}
+
+
+def test_removing_a_models_entry_never_moves_a_store_of_rows_to_records(reg: Registry) -> None:
+    from health_data_registry.registry import CatalogEntry
+
+    # Before #768 a store of rows stayed one only because it declared `models` (or `dbt_models`): dropping it made
+    # the store read as records. Now the store says what it holds, so the entry is refused instead.
+    entry = _entry(reg, "idweek_abstracts")
+    entry.pop("models")
+    assert not CatalogEntry.model_validate(entry).models_in_memory
+    entry["dbt_models"] = {"status": "pending", "reason": "models on their way", "tracked_in": "#283"}
+    assert not CatalogEntry.model_validate(entry).models_in_memory
+
+
+@pytest.mark.parametrize(
+    ("source", "change", "message"),
+    [
+        ("mdhhs_sti_county", {"private_store": True}, "private_store says what the store holds: records"),
+        ("mdhhs_sti_county", {"private_store": "tables"}, "private_store"),
+        ("mdhhs_sti_county", {"models": "private_tier"}, "private store of rows"),
+        (
+            "mdhhs_sti_county",
+            {"dbt_models": {"status": "pending", "reason": "later", "tracked_in": "#1"}},
+            "private_store: records is read through the source's compiled models",
+        ),
+        ("idweek_abstracts", {"private_store": "records"}, "private store of rows"),
+    ],
+)
+def test_a_store_s_kind_must_fit_its_models(
+    reg: Registry, source: str, change: dict[str, Any], message: str
+) -> None:
+    from pydantic import ValidationError
+
+    from health_data_registry.registry import CatalogEntry
+
+    with pytest.raises(ValidationError, match=message):
+        CatalogEntry.model_validate(_entry(reg, source, **change))
+
+
+def test_a_store_of_rows_records_its_kind_and_leaves_out_records(reg: Registry, tmp_path: Path) -> None:
+    ds = reg.get("idweek_abstracts")
+    private.write_rows(tmp_path, ds, "year=2025", [a_row(DOI_A)], complete=True)
+    private.write_rows(tmp_path, ds, "year=2024", [a_row(DOI_B, year=2024)], complete=True)
+    folder = private.area(tmp_path, ds.id)
+    written = private.read_manifest(folder, "year=2025")
+    assert written is not None and written["store"] == "rows"
+    mpath = folder / f"year=2024{private.MANIFEST_SUFFIX}"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    mpath.write_text(json.dumps({**m, "store": "records"}), encoding="utf-8")
+    got = private.read_rows(tmp_path, ds)
+    assert got is not None and [r["doi"] for r in got.rows] == [DOI_A]
+    assert got.skipped == [
+        (
+            "year=2024",
+            "stored as the publisher's records as sent, while this source's store holds rows by contract column",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("manifest", "kind"),
+    [
+        ({"store": "rows", "pages": []}, "rows"),
+        ({"store": "records"}, "records"),
+        ({"pages": [{"url": "https://x"}]}, "records"),  # written before writers recorded their kind
+        ({"rows": 3}, "rows"),
+    ],
+)
+def test_a_manifest_says_what_its_partition_holds(manifest: dict[str, Any], kind: str) -> None:
+    assert private.stored_kind(manifest) == kind

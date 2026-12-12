@@ -25,7 +25,7 @@ Unlike a publisher's raw source (hard rule 15: text as sent, typed in staging), 
 the project's own record, checked field by field in Python before dbt sees it, so it skips staging. Its types are
 the physicalType its ODCS contract (contracts/control_plane/owner_decisions.odcs.yaml) declares for each field.
 
-The private_raw sources are the private-tier sources (catalog `private_store: true`, e.g. the conference abstract
+The private_raw sources are the private-tier sources (catalog `private_store: rows`, e.g. the conference abstract
 indexes): `source('private_raw', <id>)` reads the source's own private store on this machine
 (private.py: lake/private/<id>/<partition>.jsonl), never the public lake or the hub. Only partitions whose manifest
 says they were read in full are read (private.complete_partitions). With a build pin, only the partitions the pin

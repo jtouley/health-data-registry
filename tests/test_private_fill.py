@@ -323,6 +323,10 @@ def test_the_fill_checks_each_place_through_the_models_before_storing_it(
     [
         ({"contract_version": "0.0.1"}, "an earlier definition of this source"),
         ({"sha256": "0" * 64}, "don't match the manifest"),
+        (
+            {"store": "rows"},
+            "stored as rows by contract column, while this source's store holds the publisher's",
+        ),  # #768
     ],
 )
 def test_a_partition_not_as_its_manifest_says_is_not_held(
@@ -410,3 +414,18 @@ def test_bulk_answers_from_the_store_carry_mdhhs_source_and_terms(reg: Registry,
         assert "Michigan Department of Health and Human Services" in text
         assert "https://www.michigan.gov/som/footer/policies" in text  # the terms
         assert "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp" in text  # the pages it came from
+
+
+def test_a_store_of_records_records_its_kind_and_leaves_out_an_old_rows_partition(
+    reg: Registry, tmp_path: Path
+) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+    folder = private.area(tmp_path, DS)
+    mpath = folder / f"c-82{private.MANIFEST_SUFFIX}"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    assert m["store"] == "records"
+    # A manifest from before writers recorded their kind, written by write_rows: no store, no pages.
+    old = {k: v for k, v in m.items() if k not in ("store", "pages")}
+    mpath.write_text(json.dumps(old), encoding="utf-8")
+    got = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False).manifest(DS)
+    assert any("(c-82) was not used" in n and "stored as rows by contract column" in n for n in got.notes)

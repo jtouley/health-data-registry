@@ -619,9 +619,15 @@ Shape = Literal[
 # release carries a public-tier source's files is a separate, reviewed choice (CatalogEntry.hosting).
 #   public   redistribution allowed: snapshotted in the lake (published only when `hosting: public`)
 #   live     redistribution forbidden: read from the publisher per question, in memory only, never stored
-#   private  redistribution forbidden, `private_store: true`: kept only in that source's own private store
+#   private  redistribution forbidden, `private_store` set: kept only in that source's own private store
 #            (lake/private/<id>/ locally, one private Hugging Face dataset per source for the hosted server)
 Tier = Literal["public", "live", "private"]
+# What a private store holds (CatalogEntry.private_store), declared and never inferred from other fields (#768):
+#   records  the publisher's records as sent (private.write_records), read through the source's compiled models in
+#            memory on each read, as a live read is (models_in_memory)
+#   rows     rows by contract column (private.write_rows) that the tools read themselves: the conference abstract
+#            indexes, whose models run only in a private-tier dbt build
+PrivateStore = Literal["records", "rows"]
 
 
 # The hub's infectious-disease areas: one Hugging Face collection per area, and a tag on each dataset card.
@@ -790,9 +796,10 @@ class CatalogEntry(_Strict):
     # catalog change says public; only `hosting: public` is planned by the weekly refresh or published.
     hosting: Hosting = "private"
     # Where the rows live when the licence forbids redistribution: unset, they are read live from the publisher
-    # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
-    # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
-    private_store: bool = False
+    # per question (live.py); set, they are kept only in the source's own private store (private.py), never in
+    # the public lake or a release, and it says what that store holds (PrivateStore: records or rows). Needs
+    # `hosting: private` and a licence that forbids redistribution.
+    private_store: PrivateStore | None = None
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -813,11 +820,10 @@ class CatalogEntry(_Strict):
     @property
     def models_in_memory(self) -> bool:
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
-        a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
-        rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
-        return self.tier == "live" or (
-            self.tier == "private" and self.dbt_models is None and self.models is None
-        )
+        a source read live, and a private store of records (`private_store: records`). Its rows are the publisher's
+        records as sent, and dbt runs the same models only on CI's synthetic fixtures. Declared, never inferred: a
+        `dbt_models` or `models` entry added or removed can't move a store from one kind to the other (#768)."""
+        return self.tier == "live" or self.private_store == "records"
 
     @property
     def private_tier_models(self) -> bool:
@@ -825,12 +831,32 @@ class CatalogEntry(_Strict):
         private_tier`), and never run on a read."""
         return self.models == "private_tier"
 
+    @field_validator("private_store", mode="before")
+    @classmethod
+    def _private_store_says_what_it_holds(cls, v: Any) -> Any:
+        if isinstance(v, bool):
+            raise ValueError(
+                "private_store says what the store holds: records (the publisher's records, read through the "
+                "source's models in memory) or rows (rows by contract column that the tools read themselves)"
+            )
+        return v
+
     @model_validator(mode="after")
     def _private_tier_models_need_a_private_store(self) -> CatalogEntry:
-        if self.models is not None and (not self.private_store or self.dbt_models is not None):
+        if self.models is not None and (self.private_store != "rows" or self.dbt_models is not None):
             raise ValueError(
-                "models: private_tier is for a private-store source (private_store: true) that has all three dbt "
+                "models: private_tier is for a private store of rows (private_store: rows) that has all three dbt "
                 "models (no dbt_models)"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _a_store_of_records_has_its_models(self) -> CatalogEntry:
+        if self.private_store == "records" and (self.dbt_models is not None or self.models is not None):
+            raise ValueError(
+                "private_store: records is read through the source's compiled models in memory on each read, so it "
+                "has all three dbt models (no dbt_models) and no models: entry; a store whose models aren't ready "
+                "is private_store: rows"
             )
         return self
 

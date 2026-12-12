@@ -1111,7 +1111,7 @@ def test_caps_report_sums_the_hours_per_tool_and_source(
 
 def _private_reg(*served: bool) -> list[SimpleNamespace]:
     return [
-        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store=True), golive=SimpleNamespace(served_hosted=s))
+        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store="records"), golive=SimpleNamespace(served_hosted=s))
         for i, s in enumerate(served)
     ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=False),
                          golive=SimpleNamespace(served_hosted=True))]  # fmt: skip

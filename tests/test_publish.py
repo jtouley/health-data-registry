@@ -105,7 +105,7 @@ def test_export_leaves_private_tier_sources_out(tmp_path: Path) -> None:
     root = write_hub_registry(tmp_path / "reg")
     listed = (root / "catalog" / "toy_listed.yaml").read_text()
     (root / "catalog" / "toy_private.yaml").write_text(
-        listed.replace("toy_listed", "toy_private") + "hosting: private\nprivate_store: true\n"
+        listed.replace("toy_listed", "toy_private") + "hosting: private\nprivate_store: rows\n"
     )
     (root / "contracts" / "toy_private.odcs.yaml").write_text(
         CONTRACT.replace("toy_cases", "toy_private").replace(

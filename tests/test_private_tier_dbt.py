@@ -1,4 +1,4 @@
-"""The private tier in dbt: the four abstract indexes (`private_store: true`) get staging, intermediate and mart
+"""The private tier in dbt: the four abstract indexes (`private_store: rows`) get staging, intermediate and mart
 models that read each source's own private store, through the build pin, only when a build turns the private tier
 on, and nothing of them reaches the public build, the release gate's expectations or export-public (hard rules 4
 and 10)."""

@@ -1,7 +1,7 @@
 """The private tier: per-source stores for sources whose terms forbid public redistribution.
 
-A source is private-tier when its catalog entry says ``private_store: true`` (and its contract says
-``tier: private``). Its rows live only in that source's own store, never in the public lake area, a public
+A source is private-tier when its catalog entry sets ``private_store`` (``records`` or ``rows``, what its store
+holds; registry.PrivateStore) and its contract says ``tier: private``. Its rows live only in that source's own store, never in the public lake area, a public
 release or git:
 
     lake/private/<source_id>/<partition>.jsonl      written by the maintainer's crawl (CLI or API only)
@@ -280,6 +280,7 @@ def write_records(
         "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "contract_version": ds.contract.version,
         "harvester_version": __version__,
+        "store": "records",
         "pages": [
             {"url": f.url, "sha256": f.sha256, "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat()}
             for f in fetches
@@ -356,6 +357,7 @@ def write_rows(
         "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "contract_version": ds.contract.version,
         "harvester_version": __version__,
+        "store": "rows",
     }
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
@@ -461,6 +463,42 @@ def _read_folder(
     return rows, manifests, skipped
 
 
+def stored_kind(manifest: Mapping[str, Any]) -> str:
+    """What a partition holds, by its manifest: the kind its writer recorded ("records" or "rows", #768), else, for a
+    manifest written before writers recorded it, "records" when it names the pages it was read from (only
+    write_records does) and "rows" otherwise. Existing partitions are never rewritten to add it."""
+    kind = manifest.get("store")
+    if isinstance(kind, str):
+        return kind
+    return "records" if "pages" in manifest else "rows"
+
+
+_KIND_WORDS: Final = {
+    "records": "the publisher's records as sent",
+    "rows": "rows by contract column",
+}
+
+
+def _not_this_kind(ds: Dataset, manifest: Mapping[str, Any]) -> str | None:
+    """Why a partition is left out because it holds another kind than the catalog declares, or None."""
+    kind = stored_kind(manifest)
+    if kind == ds.entry.private_store:
+        return None
+    held = _KIND_WORDS.get(kind, f"an unknown kind ({kind!r})")
+    return f"stored as {held}, while this source's store holds {_KIND_WORDS[str(ds.entry.private_store)]}"
+
+
+def _rows_kept(ds: Dataset) -> Keep:
+    """For a store of rows (write_rows): leave out a partition whose manifest says it holds the publisher's records,
+    so a store whose declared kind changed is never read as the other kind (#768). A partition without a manifest is
+    read as before."""
+
+    def keep(partition: str, manifest: dict[str, Any] | None, digest: str) -> str | None:
+        return None if manifest is None else _not_this_kind(ds, manifest)
+
+    return keep
+
+
 def _records_kept(ds: Dataset) -> Keep:
     """For a store of records (write_records): keep a partition only when its manifest is there, describes these
     exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
@@ -475,6 +513,8 @@ def _records_kept(ds: Dataset) -> Keep:
             return "a partition the catalog no longer declares"
         if manifest is None:
             return "stored without its manifest"
+        if (other := _not_this_kind(ds, manifest)) is not None:
+            return other
         if manifest.get("sha256") != digest:
             return "its rows don't match the manifest that names its pages"
         if manifest.get("contract_version") != ds.contract.version:
@@ -579,7 +619,7 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     A hub dataset that isn't private is refused (PrivateRefused), never read.
     """
     require_private(ds)
-    keep = _records_kept(ds) if ds.entry.models_in_memory else None
+    keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
     local = area(lake, ds.id)
     if local.is_dir() and any(local.glob("*.jsonl")):
         rows, manifests, skipped = _read_folder(local, keep)
