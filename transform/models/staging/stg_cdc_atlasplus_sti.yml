@@ -57,8 +57,8 @@ models:
   - name: year
     data_type: bigint
     description: 'The year of diagnosis, 2000 to 2024, as CDC''s codebook labels the row''s year code. CDC: 2024
-      is provisional and national only (as of August 14, 2025). A year code the codebook no longer lists stops the
-      load, since no year can be read from it (the drift check reports it first).'
+      is provisional and national only (as of August 14, 2025). Empty only where the codebook gives no year for
+      the code: year_label then keeps the text, the row is still served, and the rule year_decoded counts it.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -66,8 +66,22 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_atlasplus_sti_year_filled
+        config:
+          severity: warn
+  - name: year_label
+    data_type: varchar
+    description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
+      in CDC''s codebook of <date>: code <n>''). Empty beside a year.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: year
+      unit: null
+      codes: []
+      missing_codes: []
   - name: year_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds

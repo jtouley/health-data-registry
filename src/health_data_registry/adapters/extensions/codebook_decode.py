@@ -154,8 +154,10 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     for i, d in enumerate(args.decode):
         c = f"c{i}"
         cols.append(
-            f"CASE WHEN d.{_q(d.field)} IS NULL THEN NULL ELSE coalesce({c}.{label}, {unknown} || "
-            f"coalesce(a.{_q(_ASOF)}, 'no date') || ': code ' || d.{_q(d.field)}) END AS {_q(d.into)}"
+            # A code the codebook lists keeps its label as sent, an empty one included; only an unmatched code is
+            # labelled as missing from the codebook.
+            f"CASE WHEN d.{_q(d.field)} IS NULL THEN NULL WHEN {c}.{code} IS NOT NULL THEN {c}.{label} ELSE {unknown} || "
+            f"coalesce(a.{_q(_ASOF)}, 'no date') || ': code ' || d.{_q(d.field)} END AS {_q(d.into)}"
         )
         joins.append(
             f"LEFT JOIN {codebook} {c} ON {c}.{code} = d.{_q(d.field)} AND {c}.{vtype} = {_lit(d.type)}"

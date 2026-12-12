@@ -30,6 +30,9 @@ pytestmark = pytest.mark.network
 SEGMENT_TYPES = ["1", "2", "3", "5", "6", "7", "8"]
 # Chlamydia, 2023, Michigan, all races/ethnicities, both sexes, all age groups, all transmission categories.
 ONE_CELL = "206,545,5023,551,601,651,801"
+# The whole-fetch deadline for that answer: above the catalog's read_timeout_s (130 s), as a refresh allows, since
+# AtlasPlus takes 60 to 90 s whatever the body.
+ANSWER_TIMEOUT_S = 150.0
 
 
 def _config() -> DashboardExportConfig:
@@ -51,7 +54,7 @@ def answer() -> list[list[Any]]:
     entry = load_registry().get(DS).entry
     got = fetch(entry.source.api_url, allowed_hosts=frozenset({entry.source.host}), method="POST",
                 body=json.dumps({"VariableIDs": ONE_CELL}).encode(), content_type="application/json; charset=utf-8", max_redirects=0,
-                timeout=_live.TIMEOUT_S, read_timeout=float(entry.source.read_timeout_s or 130))  # fmt: skip
+                timeout=ANSWER_TIMEOUT_S, read_timeout=float(entry.source.read_timeout_s or 130))  # fmt: skip
     rows = json.loads(got.content)["sourcedata"]
     assert isinstance(rows, list)
     return rows
@@ -72,6 +75,15 @@ def test_every_declared_id_is_in_the_codebook_under_its_own_type(
         for seg, vtype in zip(segments, SEGMENT_TYPES, strict=True):
             missing = [i for i in _ids(seg) if (str(i), vtype) not in codebook]
             assert not missing, f"body {k + 1}: ids {missing} are not in the codebook as type {vtype}"
+
+
+def test_every_declared_year_has_a_four_digit_label(codebook: dict[tuple[str, str], str]) -> None:
+    """The contract types year from its label: a label that isn't a year (e.g. '2024 (Provisional)') would leave
+    year empty on every row of that year (kept in year_label and warned about), so it is caught here first."""
+    for k, body in enumerate(_config().atlasplus.request.bodies):
+        for i in _ids(body["VariableIDs"]["id_text"][1]):
+            label = codebook[(str(i), "2")]
+            assert len(label) == 4 and label.isdigit(), f"body {k + 1}: year id {i} is labelled {label!r}"
 
 
 def test_the_indicators_carry_the_labels_the_series_filter_on(codebook: dict[tuple[str, str], str]) -> None:

@@ -47,10 +47,11 @@ models:
   - odcs_check:
       name: cdc_atlasplus_sti_every_code_in_the_codebook
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE indicator LIKE 'not in CDC''s codebook of %' OR geography
-          LIKE 'not in CDC''s codebook of %' OR suppression LIKE 'not in CDC''s codebook of %' OR race_ethnicity
-          LIKE 'not in CDC''s codebook of %' OR sex LIKE 'not in CDC''s codebook of %' OR age_group LIKE 'not in
-          CDC''s codebook of %' OR transmission_category LIKE 'not in CDC''s codebook of %'
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE year_label LIKE 'not in CDC''s codebook of %' OR indicator
+          LIKE 'not in CDC''s codebook of %' OR geography LIKE 'not in CDC''s codebook of %' OR suppression LIKE
+          'not in CDC''s codebook of %' OR race_ethnicity LIKE 'not in CDC''s codebook of %' OR sex LIKE 'not in
+          CDC''s codebook of %' OR age_group LIKE 'not in CDC''s codebook of %' OR transmission_category LIKE 'not
+          in CDC''s codebook of %'
         condition: measured = 0
       config:
         severity: warn
@@ -84,14 +85,29 @@ models:
           Syphilis', 'Congenital Syphilis')
         condition: measured = 0
       config:
-        severity: error
+        severity: warn
         meta:
           dimension: conformity
           rule: indicator_is_an_sti_indicator
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
           checks: 'Every indicator is one of the six STI indicators the catalog entry asks for (codebook ids 206,
             207, 208, 213, 214 and 290 on 2026-12-12): every series filters on these exact labels, so a relabelled
-            indicator would empty a series without this check.'
+            indicator would empty a series without this check. A warning: the other indicators'' rows are still
+            served (ADR 0018), and a code the codebook doesn''t list is also counted by every_code_in_the_codebook.'
+  - odcs_check:
+      name: cdc_atlasplus_sti_year_decoded
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE year IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: year_decoded
+          contract: contracts/cdc_atlasplus_sti.odcs.yaml
+          checks: 'Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label
+            in CDC''s codebook. A row whose code the codebook doesn''t list, or labels other than as a year, keeps
+            its label in year_label and is reported here; the rest of the dataset is still served (ADR 0018).'
   - odcs_check:
       name: cdc_atlasplus_sti_suppression_codes_known
       arguments:
@@ -140,6 +156,37 @@ models:
           checks: Every value is one of CDC's three STI sex categories on 2026-12-12; another is still served under
             CDC's label and reported here.
   - odcs_check:
+      name: cdc_atlasplus_sti_age_group_is_a_published_group
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE age_group IS NULL OR age_group NOT IN ('Ages 13 years and
+          older', 'All age groups', '0-4', '0-14', '05-14', '13-24', '15-19', '15-24', '20-24', '25-29', '25-34',
+          '30-34', '35-39', '35-44', '40-44', '45-54', '55-64', '55+', '65+', 'Unknown')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: age_group_is_a_published_group
+          contract: contracts/cdc_atlasplus_sti.odcs.yaml
+          checks: Every age group is one of the twenty the catalog entry asks for (codebook ids 650 to 673 on 2026-12-12).
+            Every plain series reads 'All age groups', so a relabelled group would empty them; its rows are still
+            served under CDC's label, so a warning.
+  - odcs_check:
+      name: cdc_atlasplus_sti_transmission_category_is_all
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE transmission_category IS NULL OR transmission_category
+          <> 'All transmission categories'
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: transmission_category_is_all
+          contract: contracts/cdc_atlasplus_sti.odcs.yaml
+          checks: Every STI row is 'All transmission categories' (codebook id 801, the one the catalog entry asks
+            for, on 2026-12-12). Every plain series reads that label, so a relabelled category would empty them;
+            the rows are still served under CDC's label, so a warning.
+  - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_indicator_code
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("indicator_code" IS NULL
@@ -153,6 +200,20 @@ models:
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
           checks: No row has a value for the integer code AtlasPlus sends for the STI, as CDC sent it (position
             0 of each row); indicator holds the label CDC's codebook gives it.
+  - odcs_check:
+      name: cdc_atlasplus_sti_fill_rate_year
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("year" IS NULL OR trim(CAST("year"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_year
+          contract: contracts/cdc_atlasplus_sti.odcs.yaml
+          checks: No row has a value for the year of diagnosis, 2000 to 2024, as CDC's codebook labels the row's
+            year code.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_year_code
       arguments:
@@ -334,11 +395,22 @@ models:
   - name: year
     data_type: bigint
     description: 'The year of diagnosis, 2000 to 2024, as CDC''s codebook labels the row''s year code. CDC: 2024
-      is provisional and national only (as of August 14, 2025). A year code the codebook no longer lists stops the
-      load, since no year can be read from it (the drift check reports it first).'
+      is provisional and national only (as of August 14, 2025). Empty only where the codebook gives no year for
+      the code: year_label then keeps the text, the row is still served, and the rule year_decoded counts it.'
     meta:
       logical_type: integer
       physical_type: BIGINT
+      source_field: year
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: year_label
+    data_type: varchar
+    description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
+      in CDC''s codebook of <date>: code <n>''). Empty beside a year.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
       source_field: year
       unit: null
       codes: []

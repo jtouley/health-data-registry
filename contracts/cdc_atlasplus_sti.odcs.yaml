@@ -60,7 +60,7 @@ schema:
         severity: warn
         type: sql
         description: "Every code in a row is listed in CDC's codebook of the same refresh under its own variable type (ADR 0023 section 5). A code it doesn't list keeps its code and a label saying so ('not in CDC's codebook of <date>: code <n>'); the row is still served under that label, so a warning, and an answer that reads one says so."
-        query: "SELECT COUNT(*) FROM {object} WHERE indicator LIKE 'not in CDC''s codebook of %' OR geography LIKE 'not in CDC''s codebook of %' OR suppression LIKE 'not in CDC''s codebook of %' OR race_ethnicity LIKE 'not in CDC''s codebook of %' OR sex LIKE 'not in CDC''s codebook of %' OR age_group LIKE 'not in CDC''s codebook of %' OR transmission_category LIKE 'not in CDC''s codebook of %'"
+        query: "SELECT COUNT(*) FROM {object} WHERE year_label LIKE 'not in CDC''s codebook of %' OR indicator LIKE 'not in CDC''s codebook of %' OR geography LIKE 'not in CDC''s codebook of %' OR suppression LIKE 'not in CDC''s codebook of %' OR race_ethnicity LIKE 'not in CDC''s codebook of %' OR sex LIKE 'not in CDC''s codebook of %' OR age_group LIKE 'not in CDC''s codebook of %' OR transmission_category LIKE 'not in CDC''s codebook of %'"
         mustBe: 0
       - id: a_count_or_a_suppression_code
         dimension: completeness
@@ -88,9 +88,9 @@ schema:
         quality:
           - id: indicator_is_an_sti_indicator
             dimension: conformity
-            severity: error
+            severity: warn
             type: sql
-            description: "Every indicator is one of the six STI indicators the catalog entry asks for (codebook ids 206, 207, 208, 213, 214 and 290 on 2026-12-12): every series filters on these exact labels, so a relabelled indicator would empty a series without this check."
+            description: "Every indicator is one of the six STI indicators the catalog entry asks for (codebook ids 206, 207, 208, 213, 214 and 290 on 2026-12-12): every series filters on these exact labels, so a relabelled indicator would empty a series without this check. A warning: the other indicators' rows are still served (ADR 0018), and a code the codebook doesn't list is also counted by every_code_in_the_codebook."
             query: "SELECT COUNT(*) FROM {object} WHERE indicator IS NULL OR indicator NOT IN ('Chlamydia', 'Gonorrhea', 'Primary and Secondary Syphilis', 'Early Non-Primary, Non-Secondary Syphilis', 'Unknown Duration or Late Syphilis', 'Congenital Syphilis')"
             mustBe: 0
       - name: indicator_code
@@ -104,12 +104,32 @@ schema:
       - name: year
         physicalType: BIGINT
         logicalType: integer
-        required: true
-        description: "The year of diagnosis, 2000 to 2024, as CDC's codebook labels the row's year code. CDC: 2024 is provisional and national only (as of August 14, 2025). A year code the codebook no longer lists stops the load, since no year can be read from it (the drift check reports it first)."
+        required: false
+        description: "The year of diagnosis, 2000 to 2024, as CDC's codebook labels the row's year code. CDC: 2024 is provisional and national only (as of August 14, 2025). Empty only where the codebook gives no year for the code: year_label then keeps the text, the row is still served, and the rule year_decoded counts it."
         examples: [2000, 2023, 2024]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: year}
+        quality:
+          - id: year_decoded
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label in CDC's codebook. A row whose code the codebook doesn't list, or labels other than as a year, keeps its label in year_label and is reported here; the rest of the dataset is still served (ADR 0018)."
+            query: "SELECT COUNT(*) FROM {object} WHERE year IS NULL"
+            mustBe: 0
+      - name: year_label
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's codebook label for the row's year code where it isn't a plain year (for example 'not in CDC's codebook of <date>: code <n>'). Empty beside a year."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: year}
+          - {property: flagFor, value: year}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value: {}
       - name: year_code
         physicalType: VARCHAR
         logicalType: string
@@ -258,6 +278,14 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: age_group}
+        quality:
+          - id: age_group_is_a_published_group
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every age group is one of the twenty the catalog entry asks for (codebook ids 650 to 673 on 2026-12-12). Every plain series reads 'All age groups', so a relabelled group would empty them; its rows are still served under CDC's label, so a warning."
+            query: "SELECT COUNT(*) FROM {object} WHERE age_group IS NULL OR age_group NOT IN ('Ages 13 years and older', 'All age groups', '0-4', '0-14', '05-14', '13-24', '15-19', '15-24', '20-24', '25-29', '25-34', '30-34', '35-39', '35-44', '40-44', '45-54', '55-64', '55+', '65+', 'Unknown')"
+            mustBe: 0
       - name: age_code
         physicalType: VARCHAR
         logicalType: string
@@ -275,6 +303,14 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: transmission_category}
+        quality:
+          - id: transmission_category_is_all
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every STI row is 'All transmission categories' (codebook id 801, the one the catalog entry asks for, on 2026-12-12). Every plain series reads that label, so a relabelled category would empty them; the rows are still served under CDC's label, so a warning."
+            query: "SELECT COUNT(*) FROM {object} WHERE transmission_category IS NULL OR transmission_category <> 'All transmission categories'"
+            mustBe: 0
       - name: transmission_code
         physicalType: VARCHAR
         logicalType: string

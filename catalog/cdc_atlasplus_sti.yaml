@@ -173,6 +173,7 @@ caveats:
   - "Suppression, from AtlasPlus's notes: from 2019, the 2017 CSTE re-release rules (a group where 20% have the disease, or a denominator under 100) with complementary suppression; for 2000-2018, the 1996 rules (state race/ethnicity counts of 3 or less). Each row keeps AtlasPlus's own code: 'Not Suppressed', 'Data suppressed' or 'Data not available'. A suppressed or unavailable row may still carry a count."
   - "Chlamydia and gonorrhea rates follow screening, test sensitivity and reporting as well as incidence (AtlasPlus's notes); COVID-19 likely affected 2020-2023 reporting. Maryland's 2021 state data are suppressed after a security incident; Tennessee changed systems in September 2023."
   - "Rates are per 100,000 population, Census estimates with OMB race categories; congenital syphilis rates are per 100,000 live births (NCHS natality). Race-specific populations are not available for the territories. National figures include non-U.S. residents and exclude the territories."
+  - "Territory rows: Puerto Rico can be asked for by name; American Samoa, Guam, the Northern Mariana Islands and the U.S. Virgin Islands are loaded under CDC's names but can't yet be asked for by place, so query_sql is the way to read them."
   - "County figures are not loaded here; AtlasPlus's own tables page has them (https://www.cdc.gov/nchhstp/about/atlasplus.html)."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3), as for cdc_sti_state_rates. GBD's syphilis cause
@@ -200,14 +201,6 @@ conditions:
     - alias: "P&S syphilis"
       label: "Primary and Secondary Syphilis"
       source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 43: 'data on reported P&S syphilis cases'; read 2026-12-02)"
-      review: publisher_codebook
-    - alias: "Primary and secondary syphilis"
-      label: "Primary and Secondary Syphilis"
-      source: "https://gis.cdc.gov/api/AtlasPlus/getFootnotes (STI notes: 'primary and secondary syphilis case report data'; read 2026-12-12)"
-      review: publisher_codebook
-    - alias: "Congenital syphilis"
-      label: "Congenital Syphilis"
-      source: "https://gis.cdc.gov/api/AtlasPlus/getFootnotes (STI notes: 'congenital syphilis ... case report data'; read 2026-12-12)"
       review: publisher_codebook
     - alias: "CS"
       label: "Congenital Syphilis"

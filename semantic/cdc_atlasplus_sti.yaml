@@ -102,6 +102,19 @@ metrics:
     filters: ["indicator = 'Congenital Syphilis'"]
     uncertainty: none
     uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: sti_cases
+    description: "Cases of the STI the question names reported in the year in one place and group, as published; the condition is pinned to one of CDC's labels when asked."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+  - name: sti_rate
+    description: "CDC's rate per 100,000 population of the STI the question names, in one place, group and year, as published (congenital syphilis, per live births, has its own metric)."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator <> 'Congenital Syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
 series:
   - condition: "Chlamydia"
     label: "Chlamydia cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
@@ -187,6 +200,20 @@ series:
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
+# A question that names one of CDC's STI labels (or an alias) binds these to it.
+generic_series:
+  - metric: sti_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+    label_template: "{label} cases (CDC AtlasPlus)"
+  - metric: sti_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+    label_template: "{label} rate per 100,000 population (CDC's own rate; CDC AtlasPlus)"
 # CDC publishes every STI again by race/ethnicity, sex and age group, and their crossings (e.g. Black/African
 # American women aged 20-24): the breakdowns read one group from CDC's own rows; the crossings are in the mart and
 # query_sql.

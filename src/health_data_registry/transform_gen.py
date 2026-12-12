@@ -449,7 +449,7 @@ def staging_sql(ds: Dataset) -> str:
     reshape = (
         "-- Staging steps: "
         + ", ".join(ext.name for ext, _a in steps)
-        + f" (one {'such ' if where else ''}raw row makes {rows_per_row} rows).\n"
+        + f" (one {'such ' if where else ''}raw row makes {rows_per_row} row{'' if rows_per_row == 1 else 's'}).\n"
         + picked
         + checked
         if steps
@@ -464,10 +464,11 @@ def staging_sql(ds: Dataset) -> str:
         if is_private(ds)
         else "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
     )
+    rows = "No data row" if where else "No row"
     kept = (
-        "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
+        f"-- {rows} is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
         if primary_key(ds.contract)
-        else "-- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.\n"
+        else f"-- {rows} is dropped or deduplicated. The contract declares no key, so no test checks the grain.\n"
     )
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers

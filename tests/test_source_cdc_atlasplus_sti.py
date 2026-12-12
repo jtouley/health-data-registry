@@ -182,6 +182,23 @@ def test_congenital_syphilis_rate_is_per_live_births() -> None:
     }
 
 
+def test_a_year_code_the_codebook_does_not_list_keeps_the_row_and_its_label(tmp_path: Path) -> None:
+    """One unknown year code never holds back the load (ADR 0018): the row stays, year is empty, year_label keeps
+    the text, and the warning rules year_decoded and every_code_in_the_codebook count it."""
+    reg = load_registry(ROOT)
+    recs = [*RECORDS, _data(206, 599, MI, 400, *ALL[:3], "1.0", 7, 700000)]
+    f = tmp_path / "a.ndjson"
+    write_ndjson(f, recs)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, recs)], [f])
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    rows = _table(
+        tools.query_sql(eng, sql=f"SELECT year, year_label, cases FROM {DS} WHERE cases = 7", fmt="json")
+    )
+    assert rows == [{"year": None, "year_label": "not in CDC's codebook of 2026-12-12: code 599", "cases": 7}]
+
+
 def test_a_codebook_that_lists_a_code_twice_stops_the_load(tmp_path: Path) -> None:
     """Two labels for one code and type would repeat rows: the load is refused rather than pick one."""
     reg = load_registry(ROOT)
@@ -194,7 +211,7 @@ def test_a_codebook_that_lists_a_code_twice_stops_the_load(tmp_path: Path) -> No
         build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, twice)], [f])
 
 
-_COLS = {"indicator": "VARCHAR", "year": "BIGINT", "geography": "VARCHAR", "suppression": "VARCHAR",
+_COLS = {"indicator": "VARCHAR", "year": "BIGINT", "year_label": "VARCHAR", "geography": "VARCHAR", "suppression": "VARCHAR",
          "race_ethnicity": "VARCHAR", "sex": "VARCHAR", "age_group": "VARCHAR", "transmission_category": "VARCHAR",
          "cases": "BIGINT", "rate": "DOUBLE"}  # fmt: skip
 
@@ -205,7 +222,7 @@ def _status(rows: list[dict[str, Any]], rule_id: str) -> str:
     con = duckdb.connect()
     con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in _COLS.items())})")
     for r in rows:
-        full = {"indicator": "Chlamydia", "year": 2023, "geography": "Michigan", "suppression": "Not Suppressed",
+        full = {"indicator": "Chlamydia", "year": 2023, "year_label": None, "geography": "Michigan", "suppression": "Not Suppressed",
                 "race_ethnicity": "All races/ethnicities", "sex": "Both sexes", "age_group": "All age groups",
                 "transmission_category": "All transmission categories", "cases": 1, "rate": 1.0, **r}  # fmt: skip
         con.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(_COLS))})", [full[c] for c in _COLS])
@@ -217,7 +234,11 @@ def test_each_rule_fires_on_the_case_it_names() -> None:
     assert _status([{}], "every_code_in_the_codebook") == "pass"
     assert _status([{"race_ethnicity": unknown}], "every_code_in_the_codebook") == "warn"
     assert _status([{"geography": unknown}], "every_code_in_the_codebook") == "warn"
-    assert _status([{"indicator": "Chlamydial infection"}], "indicator_is_an_sti_indicator") == "fail"
+    assert _status([{"year": None, "year_label": unknown}], "every_code_in_the_codebook") == "warn"
+    assert _status([{"year": None, "year_label": unknown}], "year_decoded") == "warn"
+    assert _status([{"indicator": "Chlamydial infection"}], "indicator_is_an_sti_indicator") == "warn"
+    assert _status([{"age_group": "All ages"}], "age_group_is_a_published_group") == "warn"
+    assert _status([{"transmission_category": "All"}], "transmission_category_is_all") == "warn"
     assert (
         _status([{"race_ethnicity": "Asian/Pacific Islander"}], "race_ethnicity_is_a_published_group")
         == "warn"

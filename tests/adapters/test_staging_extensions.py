@@ -380,6 +380,13 @@ def test_codebook_decode_with_a_code_listed_twice_repeats_rows_for_the_core_to_r
     assert len(rows) == 2  # one data row became two: stage_entry's count against raw_rows_where refuses it
 
 
+def test_codebook_decode_keeps_a_listed_codes_empty_label_as_sent() -> None:
+    """A code the codebook lists with no label is in the codebook: its label stays empty, never 'not in'."""
+    rows = _decoded([("data", "206", "554", "10", None, None, None, "x", "s1"), _book("206", None, "1"),
+                     *BOOK_ROWS[1:]])  # fmt: skip
+    assert (rows[0]["indicator"], rows[0]["race"]) == (None, "Black/African American")
+
+
 def test_codebook_decode_with_no_codebook_labels_every_code_unknown_without_a_date() -> None:
     rows = _decoded([("data", "206", None, "10", None, None, None, "x", "s1")])
     assert rows[0]["indicator"] == "not in CDC's codebook of no date: code 206"
