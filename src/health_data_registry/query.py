@@ -139,6 +139,24 @@ def next_step_for(code: str | None) -> str:
     return NEXT_STEPS.get(code or "", DEFAULT_NEXT_STEP)
 
 
+def place_set_declared(ds: Dataset) -> bool:
+    """Does the source declare a page per place (html_table page places), so a live read can be scoped to some?"""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    return isinstance(cfg, HtmlTableConfig) and cfg.pages is not None and cfg.pages.place_set() is not None
+
+
+def place_match_key(text: str) -> str:
+    """How a place asked for is compared with a place a source declares: the place geo.py knows it as, else its
+    label key (tools._place_key's rule for a column with no renamed labels)."""
+    from health_data_registry import geo
+    from health_data_registry.registry import norm_label
+
+    p = geo.place(text)
+    return p.name if p is not None else norm_label(text)
+
+
 class QueryRefused(ValueError):
     """The question can't be answered this way; the message says why in plain words, next_step what to do."""
 
@@ -1095,15 +1113,31 @@ class Engine:
             return False
         from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
         from health_data_registry.crawl import fetcher, shared_robots
-        from health_data_registry.live import fetch_live
+        from health_data_registry.live import asked_places, fetch_live, page_scope
 
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
+        # Only the pages the question's places need, where the source declares a page per place.
+        scope = page_scope(ds, asked_places(), place_match_key)
         try:
-            self._live[ds.id] = fetch_live(ds, get)
+            self._live[ds.id] = fetch_live(ds, get, scope=scope)
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
-        except (LiveReadTooLarge, PageScopeRefused) as e:
+        except LiveReadTooLarge as e:
+            if scope is None and place_set_declared(ds):
+                # The source is read a place at a time and this call named none: "fewer places" can't be followed.
+                raise QueryRefused(
+                    e.code,
+                    f"{ds.entry.title} is read from the publisher one place at a time, and this question names no "
+                    f"place, so it would need all {e.needed} of its pages; one answer has time for "
+                    f"{e.allowed}, so nothing was read.",
+                    "Ask again naming the places you want, for example a county and its state; for where the "
+                    "numbers came from, ask about a place first, then ask where its numbers came from.",
+                ) from e
+            raise QueryRefused(
+                e.code, str(e), e.next_step
+            ) from e  # refused before any request: its own words
+        except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
         except ProvenanceClash as e:
@@ -1179,12 +1213,25 @@ class Engine:
         )
         return records, m
 
+    def _live_covers(self, ds: Dataset, live: Any) -> bool:
+        """Does the live read in memory hold every page the current question's places need? A call that names no
+        place (get_provenance, query_sql, a series for every place) uses the read held, whatever pages it holds:
+        its manifest says which places those are (live.scope_note). Only a question naming places the read lacks
+        reads again."""
+        from health_data_registry.live import asked_places, covers, page_scope
+
+        places = asked_places()
+        return places is None or covers(live.scope, page_scope(ds, places, place_match_key))
+
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
         ds = self.registry.datasets.get(dataset_id)
         live = self._live.get(dataset_id)
         if ds is not None and live is not None and not live.fresh():
             del self._live[dataset_id]  # past the in-memory limit: read the publisher again
+            self._reconnect()
+        elif ds is not None and live is not None and not self._live_covers(ds, live):
+            del self._live[dataset_id]  # the read in memory holds other places' pages: read this question's
             self._reconnect()
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:

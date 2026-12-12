@@ -409,6 +409,8 @@ class PoliteGetter:
     bound: Callable[[Source], Getter] | None = None
     # The declared request bound to one source (``declared_for``): sends every body it declares (ADR 0021).
     declarer: Callable[[Source], Callable[[str], Iterator[RawFetch]]] | None = None
+    # Logs every redirect handed back to a type and never asked for (``close_redirects``).
+    closer: Callable[[str], None] | None = None
 
     def __call__(self, url: str) -> RawFetch:
         return self.get(url)
@@ -425,6 +427,13 @@ class PoliteGetter:
     def pace_for(self, host: str) -> float:
         """The wait this getter's access policy keeps between two requests to ``host``."""
         return self.policy.pace_for(host) if self.policy is not None else MIN_INTERVAL_S
+
+    def close_redirects(self, reason: str) -> None:
+        """Log each redirect handed back to a source's type (#642) that the type never asked for as an error naming
+        ``reason``: a hop is `redirected` in the fetch log only once its address is requested. Called when a refresh
+        ends, whether it passed or failed."""
+        if self.closer is not None:
+            self.closer(reason)
 
 
 def fetcher(
@@ -466,6 +475,9 @@ def fetcher(
     paced = (policy or policy_for(registry)).paced  # retries back off at the pace even without robots.txt
     overridden: list[str] = []
     robots_notes = policy.robots_overrides if policy is not None else []
+    # Redirects handed back to a source's type (#642) and not yet asked for, by the address they point to; only
+    # with a log, so a long-lived getter without one (the server's live reads) keeps nothing.
+    handed_back: dict[str, list[dict[str, Any]]] = {}
 
     def one(url: str, timeout: float, bound: Source | None = None, request: int | None = None) -> FetchResult:
         from health_data_registry.adapters import TYPES
@@ -494,9 +506,7 @@ def fetcher(
             )
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
-            # A source whose link comes from publisher metadata (a resolve extension) follows no redirect either:
-            # its type checks each hop against the entry's scope_paths before asking for it.
-            if kind is None or (kind.follows_redirects and not (src is not None and src.resolves_link)):
+            if not _hands_back_redirects(src):
                 return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
             return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
@@ -548,6 +558,10 @@ def fetcher(
         host = (urlsplit(url).hostname or "").lower()
         note = None
         asked = _request_fields(bound, url, request)  # on every row of this fetch, failures included
+        for hop in handed_back.pop(_hop_key(url), []):
+            # The type asked for the address a redirect handed back to it: that hop was followed (#642).
+            if log is not None:
+                log.record(hop.pop("at"), **hop)
 
         def record(at: str, **kw: Any) -> None:
             if log is not None:
@@ -606,6 +620,21 @@ def fetcher(
                         raise deadline.DeadlineExceeded() from e
                     sleep(wait)
                     continue
+                if (
+                    e.code == "too_many_redirects"
+                    and e.location is not None
+                    and request is None
+                    and _hands_back_redirects(bound if bound is not None else _source_for(registry, url))
+                ):
+                    # One request per call by design: the type checks where the redirect points and follows it
+                    # itself (#642). Only the type knows whether it will, so the hop waits here: logged as
+                    # `redirected` when its address is asked for, else as an error by close_redirects.
+                    if log is not None:
+                        handed_back.setdefault(_hop_key(e.location), []).append({
+                            "at": shown, "ok": False, "when": when, "http_status": e.status, "note": note,
+                            "redirected_to": redact_url(e.location), **asked,
+                        })  # fmt: skip
+                    raise e from None
                 if e.status in BLOCK_STATUSES and e.code != "blocked":
                     # fetch.py calls a 401/403 an http_error; under the access policy it is a block.
                     e = FetchRefused(
@@ -670,6 +699,19 @@ def fetcher(
 
         return send_all
 
+    def close_redirects(reason: str) -> None:
+        # Every hop still waiting was never asked for: the type refused it (out of scope, out of hops) or the fetch
+        # stopped first. Each is an error row naming where it pointed and why, never a benign `redirected` row.
+        for hop in [h for hops in handed_back.values() for h in hops]:
+            at = hop.pop("at")
+            if log is not None:
+                log.record(
+                    at,
+                    **hop,
+                    error=f"The publisher redirected this address, and it was not followed: {reason}",
+                )
+        handed_back.clear()
+
     return PoliteGetter(
         get=get,
         overridden=overridden,
@@ -677,6 +719,7 @@ def fetcher(
         policy=policy,
         bound=bind,
         declarer=declarer,
+        closer=close_redirects,
     )
 
 
@@ -730,6 +773,29 @@ def _posts_to(source: Source, url: str) -> bool:
         return normalise(url) == normalise(source.api_url)
     except ScopeRefused:
         return False
+
+
+def _hop_key(url: str) -> str:
+    """The address a handed-back redirect is matched by when the type asks for it: normalised, as the scoped getter
+    sends it (access.normalise), else as given."""
+    from health_data_registry.access import ScopeRefused, normalise
+
+    try:
+        return normalise(url)
+    except ScopeRefused:
+        return url
+
+
+def _hands_back_redirects(src: Source | None) -> bool:
+    """Whether a plain GET for this source is sent as one request, a redirect reported back to its type to check and
+    follow: a type that doesn't follow redirects (a listing), or a source whose link comes from publisher metadata
+    (a resolve extension, whose type checks each hop against the entry's scope_paths before asking for it). Never
+    for a browser source, which is fetched another way."""
+    from health_data_registry.adapters import TYPES
+
+    if src is None or src.browser:
+        return False
+    return not TYPES[src.kind].follows_redirects or src.resolves_link
 
 
 def _is_endpoint(source: Source, url: str) -> bool:
@@ -826,11 +892,16 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
     lake.mkdir(parents=True, exist_ok=True)
     streaks = FailureStreaks(lake)
     streaks.check(ds.id, datetime.now(UTC))
+    close = getattr(get, "close_redirects", None)
     try:
         manifest = _refresh(ds, lake, get, max_rows=max_rows)
     except Exception as e:
+        if callable(close):
+            close(str(e)[:300])
         streaks.failed(ds.id, datetime.now(UTC), f"{type(e).__name__}: {str(e)[:200]}")
         raise
+    if callable(close):
+        close("the load finished without asking for it")
     streaks.succeeded(ds.id)
     return manifest
 

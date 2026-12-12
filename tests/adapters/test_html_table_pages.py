@@ -150,7 +150,7 @@ def test_a_live_read_over_its_page_budget_is_refused_before_any_request() -> Non
         list(pages(entry("html_table", block()), s, live=True))
     assert s.calls == [] and e.value.allowed == 4 and e.value.code == "too_many_pages"
     # Years are columns on every page, not page parameters, so the next step names places only.
-    assert "Ask about fewer places in one question" in str(e.value) and "Ask about fewer" in e.value.next_step
+    assert "fewer places" not in str(e.value) and "Ask about fewer places" in e.value.next_step  # said once
     assert "years" not in str(e.value) and "years" not in e.value.next_step
     assert "about 15 seconds apart" in str(
         e.value

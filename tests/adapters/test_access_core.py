@@ -418,3 +418,51 @@ def test_patterns_match_in_linear_time_on_a_crafted_input() -> None:
     assert match_whole(r"(a+)+$", "a" * 2000 + "!") is None
     assert time.monotonic() - started < 1.0
     assert match_whole(r"/x/(\d+)", "/x/" + "1" * 3000) is None  # past MAX_MATCH_INPUT: never matched
+
+
+@pytest.mark.parametrize(
+    ("pattern", "why"),
+    [
+        ("/.*", "literal first path segment"),
+        (".*", "literal first path segment"),
+        ("/[a-z]+/data\\.csv", "literal first path segment"),
+        ("(/x|/y)/z", "literal first path segment"),
+        ("/view/.*|.*", "literal first path segment"),
+        # #749's review: a literal first branch, then a branch that avoids any fixed list of probe paths.
+        ("/view/x|/[b-hj-qs-wyz].*", "literal first path segment"),
+        ("/view/x|/[^aixr/].*", "literal first path segment"),
+        ("/view/?.*", "literal first path segment"),  # the slash after the segment made optional
+        ("/vi*ew/x", "literal first path segment"),
+        ("", "literal first path segment"),
+        ("/view$/x", "literal first path segment"),  # an end anchor is allowed only as the pattern's end
+        ("/view/\\pL+", "literal first path segment"),  # RE2-only syntax can't be checked, so it is refused
+        ("/search\n", "line break"),  # RE2 keeps the newline, so the scope would silently never match
+    ],
+)
+def test_a_catch_all_scope_path_is_refused_when_the_catalog_loads(pattern: str, why: str) -> None:
+    """#560: scope_paths are the whole limit on a link publisher metadata names, so a pattern that reaches most of
+    the host is refused, not just one that fails to compile."""
+    with pytest.raises(ValidationError, match=why):
+        entry("socrata", scope_paths=[pattern])
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        r"/provider-data/sites/default/files/resources/[0-9a-f]{32}_[0-9]{10}/Healthcare_Associated_Infections-State\.csv",
+        r"/view/cdc/[0-9]+",
+        r"/search/",
+        r"/a",
+        r"/a\.b/[0-9]+\.pdf",
+        r"/provider-data/.*",  # a folder-wide scope: the literal first segment is the only floor
+        r"/admin",
+        r"/index\.html",
+        r"/a\-b/x",
+        r"^/files/content/mainsite/.+\.pdf$",  # ADR 0016's own example
+        r"/view/x|/view/y",  # every branch shares the literal "/view/"
+        r"/view/(?:x|.*)",
+        r"\A/search$",
+    ],
+)
+def test_a_scope_path_naming_the_publishers_own_folder_is_kept(pattern: str) -> None:
+    assert entry("socrata", scope_paths=[pattern]).source.scope_paths == [pattern]
