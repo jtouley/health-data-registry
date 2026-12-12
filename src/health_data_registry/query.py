@@ -955,22 +955,24 @@ def _default_cache() -> Path:
     return cache_root()
 
 
-def _positive_env(name: str, default: float, *, whole: bool = False) -> float:
-    """A positive, finite number (a whole one when `whole`) from the environment, or the default when unset. It is
-    a limit: anything else would turn it off or break it, so it is refused in plain words rather than ignored."""
+def _positive_env(name: str, *, whole: bool = False) -> float | None:
+    """A positive, finite number (a whole one when `whole`) from the environment, or None when unset. It overrides a
+    limit: anything else would turn it off or break it, so it is refused in plain words rather than ignored."""
     import math
     import os
 
     raw = os.environ.get(name)
     if not raw:
-        return default
+        return None
     try:
         value = float(raw)
     except ValueError:
         value = math.nan
     if not math.isfinite(value) or value <= 0 or (whole and not value.is_integer()):
         need = "a whole number of at least 1" if whole else "a positive number"
-        raise ValueError(f"{name} must be {need}; got {raw!r}. Unset it to use {default:g}.")
+        raise ValueError(
+            f"{name} must be {need}; got {raw!r}. Unset it to use control_plane/limits.yaml's value."
+        )
     return value
 
 
@@ -1003,15 +1005,11 @@ class Engine:
     # Live reads refused in this call's prefetch_live (dataset id -> its refusal): raised when the source is read.
     _prefetch_refused: dict[str, QueryRefused] = field(default_factory=dict)
     # prefetch_live's bounds: each read's share of a call's deadline, and how many publisher hosts are read at once.
-    # Control-plane config (control_plane/limits.yaml, hard rule 16); each variable overrides one on this server.
-    live_read_s: float = field(
-        default_factory=lambda: _positive_env("HDR_LIVE_READ_S", limits.live_reads().read_s)
-    )
-    live_workers: int = field(
-        default_factory=lambda: int(
-            _positive_env("HDR_LIVE_WORKERS", limits.live_reads().workers, whole=True)
-        )
-    )
+    # None reads them when first needed (live_bounds): HDR_LIVE_READ_S or HDR_LIVE_WORKERS on this server, else
+    # control-plane config (control_plane/limits.yaml, hard rule 16). An engine that never reads two live sources
+    # at once never reads them.
+    live_read_s: float | None = None
+    live_workers: int | None = None
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -1302,6 +1300,16 @@ class Engine:
         self._live[ds.id] = self._fetch_live(ds, fallback)
         return True
 
+    def live_bounds(self) -> tuple[float, int]:
+        """(seconds a read may take of the call's deadline, publisher hosts read at once), for prefetch_live."""
+        if self.live_read_s is None:
+            self.live_read_s = _positive_env("HDR_LIVE_READ_S") or limits.live_reads().read_s
+        if self.live_workers is None:
+            self.live_workers = int(
+                _positive_env("HDR_LIVE_WORKERS", whole=True) or limits.live_reads().workers
+            )
+        return self.live_read_s, self.live_workers
+
     def _needs_live_read(self, ds: Dataset) -> bool:
         """A source read live from its publisher (a restricted licence, not a private store) that this question
         would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
@@ -1316,10 +1324,10 @@ class Engine:
         """Read the live sources among `datasets` from their publishers at the same time, before a question reads
         its sources one by one, so one slow publisher costs one read's time, not the sum of all of them.
 
-        Bounded three ways. Inside a call's deadline each read has at most live_read_s (HDR_LIVE_READ_S, default
-        90 s) of it, so a slow publisher is left out with its own plain refusal (publisher_too_slow) while the
+        Bounded three ways (live_bounds, from control_plane/limits.yaml). Inside a call's deadline each read has
+        at most live_read_s of it, so a slow publisher is left out with its own plain refusal (publisher_too_slow) while the
         others still answer; outside a deadline (stdio, the CLI) reads keep their own timeouts. At most
-        live_workers (HDR_LIVE_WORKERS, default 4) publisher hosts are read at once. And a host's sources are read
+        live_workers publisher hosts are read at once. And a host's sources are read
         one after another by one worker, so two sources on one host never race its pace (crawl.Robots).
 
         Only one source to read, nothing is done here: _obtain reads it as before, with the call's whole budget.
@@ -1332,6 +1340,7 @@ class Engine:
         todo = [ds for ds in {d.id: d for d in datasets}.values() if self._needs_live_read(ds)]
         if len(todo) < 2:
             return
+        read_s, workers = self.live_bounds()
         by_host: dict[str, list[Dataset]] = {}
         for ds in todo:
             by_host.setdefault(ds.entry.source.host, []).append(ds)
@@ -1340,12 +1349,12 @@ class Engine:
         def read_host(sources: list[Dataset]) -> None:
             for ds in sources:
                 try:
-                    outcomes[ds.id] = self._fetch_live_bounded(ds)
+                    outcomes[ds.id] = self._fetch_live_bounded(ds, read_s)
                 except (QueryRefused, deadline.DeadlineExceeded) as e:
                     outcomes[ds.id] = e
 
         with ThreadPoolExecutor(
-            max_workers=min(len(by_host), self.live_workers), thread_name_prefix="live-read"
+            max_workers=min(len(by_host), workers), thread_name_prefix="live-read"
         ) as pool:
             # Each worker runs in its own copy of the caller's context: the deadline and the places asked.
             futures = [pool.submit(copy_context().run, read_host, srcs) for srcs in by_host.values()]
@@ -1363,18 +1372,18 @@ class Engine:
         if read:
             self._reconnect()
 
-    def _fetch_live_bounded(self, ds: Dataset) -> Any:
-        """_fetch_live within live_read_s of the call's deadline, when that is tighter than what is left of it."""
+    def _fetch_live_bounded(self, ds: Dataset, read_s: float) -> Any:
+        """_fetch_live within read_s of the call's deadline, when that is tighter than what is left of it."""
         left = deadline.remaining()
-        if left is None or self.live_read_s >= left:
+        if left is None or read_s >= left:
             return self._fetch_live(ds)
         try:
-            with deadline.call_deadline(self.live_read_s):
+            with deadline.call_deadline(read_s):
                 return self._fetch_live(ds)
         except deadline.DeadlineExceeded as e:
             if (deadline.remaining() or 0) <= 0:
                 raise  # the call's own budget ran out, not only this read's share of it
-            n = max(1, round(self.live_read_s))
+            n = max(1, round(read_s))
             raise QueryRefused(
                 "publisher_too_slow",
                 f"{ds.entry.publisher} didn't answer within {n} second{'s' if n != 1 else ''} for {ds.entry.title}, "

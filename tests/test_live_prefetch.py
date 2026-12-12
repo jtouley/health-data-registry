@@ -166,8 +166,9 @@ def test_a_bound_that_would_switch_itself_off_is_refused(
     name: str, raw: str, reg: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(name, raw)
+    eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)  # building it reads no bound
     with pytest.raises(ValueError, match=f"^{name} must be"):
-        Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
+        eng.live_bounds()
 
 
 def test_the_bounds_come_from_the_config_and_the_environment(
@@ -177,8 +178,9 @@ def test_the_bounds_come_from_the_config_and_the_environment(
     monkeypatch.delenv("HDR_LIVE_WORKERS", raising=False)
     eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
     config = limits.live_reads()  # control_plane/limits.yaml (hard rule 16)
-    assert (eng.live_read_s, eng.live_workers) == (config.read_s, config.workers)
+    assert (eng.live_read_s, eng.live_workers) == (None, None)  # read only when first needed
+    assert eng.live_bounds() == (config.read_s, config.workers)
     monkeypatch.setenv("HDR_LIVE_READ_S", "45")
     monkeypatch.setenv("HDR_LIVE_WORKERS", "2")
     eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
-    assert (eng.live_read_s, eng.live_workers) == (45.0, 2)
+    assert eng.live_bounds() == (45.0, 2)
