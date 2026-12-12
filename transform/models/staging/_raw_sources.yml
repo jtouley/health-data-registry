@@ -1426,37 +1426,38 @@ sources:
       description: Publisher field name, as text; read by staging (codebook_decode) and kept as it is
     - name: p00
       data_type: varchar
-      description: Publisher field p00, as text; read into indicator_code (AtlasPlus's integer code for the STI,
-        as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it.)
+      description: Publisher field p00, as text; read into indicator_code (the integer code AtlasPlus sends for
+        the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it.)
     - name: p01
       data_type: varchar
-      description: Publisher field p01, as text; read into year_code (AtlasPlus's integer code for the year, as
-        CDC sent it (position 1 of each row); year holds the label CDC's codebook gives it.)
+      description: Publisher field p01, as text; read into year_code (the integer code AtlasPlus sends for the year,
+        as CDC sent it (position 1 of each row); year holds the label CDC's codebook gives it.)
     - name: p02
       data_type: varchar
-      description: Publisher field p02, as text; read into geography_code (AtlasPlus's integer code for the place,
-        as CDC sent it (position 2 of each row); geography holds the label CDC's codebook gives it.)
+      description: Publisher field p02, as text; read into geography_code (the integer code AtlasPlus sends for
+        the place, as CDC sent it (position 2 of each row); geography holds the label CDC's codebook gives it.)
     - name: p03
       data_type: varchar
-      description: Publisher field p03, as text; read into suppression_code (AtlasPlus's integer code for the suppression
-        status, as CDC sent it (position 3 of each row); suppression holds the label CDC's codebook gives it.)
+      description: Publisher field p03, as text; read into suppression_code (the integer code AtlasPlus sends for
+        the suppression status, as CDC sent it (position 3 of each row); suppression holds the label CDC's codebook
+        gives it.)
     - name: p04
       data_type: varchar
-      description: Publisher field p04, as text; read into race_code (AtlasPlus's integer code for the race/ethnicity
+      description: Publisher field p04, as text; read into race_code (the integer code AtlasPlus sends for the race/ethnicity
         group, as CDC sent it (position 4 of each row); race_ethnicity holds the label CDC's codebook gives it.)
     - name: p05
       data_type: varchar
-      description: Publisher field p05, as text; read into sex_code (AtlasPlus's integer code for the sex, as CDC
-        sent it (position 5 of each row); sex holds the label CDC's codebook gives it.)
+      description: Publisher field p05, as text; read into sex_code (the integer code AtlasPlus sends for the sex,
+        as CDC sent it (position 5 of each row); sex holds the label CDC's codebook gives it.)
     - name: p06
       data_type: varchar
-      description: Publisher field p06, as text; read into age_code (AtlasPlus's integer code for the age group,
-        as CDC sent it (position 6 of each row); age_group holds the label CDC's codebook gives it.)
+      description: Publisher field p06, as text; read into age_code (the integer code AtlasPlus sends for the age
+        group, as CDC sent it (position 6 of each row); age_group holds the label CDC's codebook gives it.)
     - name: p07
       data_type: varchar
-      description: Publisher field p07, as text; read into transmission_code (AtlasPlus's integer code for the transmission
-        category, as CDC sent it (position 7 of each row); transmission_category holds the label CDC's codebook
-        gives it.)
+      description: Publisher field p07, as text; read into transmission_code (the integer code AtlasPlus sends for
+        the transmission category, as CDC sent it (position 7 of each row); transmission_category holds the label
+        CDC's codebook gives it.)
     - name: p08
       data_type: varchar
       description: 'Publisher field p08, as text: position p08, named rate and kept as sent (codebook_decode), into
@@ -1474,7 +1475,8 @@ sources:
       data_type: varchar
       description: 'Publisher field p10, as text: position p10, named population and kept as sent (codebook_decode),
         into population (The denominator CDC divided by, as sent (position 10): the Census population for the place,
-        year and group, or live births for congenital syphilis. Empty where CDC sent none.)'
+        year and group. Empty where CDC sent none, and on every congenital syphilis row on 2026-12-12: CDC divides
+        those by live births (NCHS natality) but sends no denominator.)'
     - name: p11
       data_type: varchar
       description: Publisher field p11, as text; read into interval_field_11 (Position 11 of each row, as sent.

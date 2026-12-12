@@ -202,8 +202,8 @@ models:
           severity: warn
   - name: denominator
     data_type: bigint
-    description: The population (live births for congenital syphilis) CDC divided by, as sent; empty where CDC sent
-      none.
+    description: The population CDC divided by, as sent; empty where CDC sent none, and for congenital syphilis,
+      whose live births CDC doesn't send.
     meta:
       logical_type: integer
       physical_type: BIGINT

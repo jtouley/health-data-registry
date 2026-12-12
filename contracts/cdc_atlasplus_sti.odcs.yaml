@@ -97,7 +97,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p00}
@@ -114,7 +114,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the year, as CDC sent it (position 1 of each row); year holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p01}
@@ -131,7 +131,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the place, as CDC sent it (position 2 of each row); geography holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p02}
@@ -163,7 +163,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the suppression status, as CDC sent it (position 3 of each row); suppression holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each row); suppression holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p03}
@@ -197,7 +197,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the race/ethnicity group, as CDC sent it (position 4 of each row); race_ethnicity holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each row); race_ethnicity holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p04}
@@ -225,7 +225,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the sex, as CDC sent it (position 5 of each row); sex holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p05}
@@ -262,7 +262,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the age group, as CDC sent it (position 6 of each row); age_group holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p06}
@@ -279,7 +279,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "AtlasPlus's integer code for the transmission category, as CDC sent it (position 7 of each row); transmission_category holds the label CDC's codebook gives it."
+        description: "the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each row); transmission_category holds the label CDC's codebook gives it."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: p07}
@@ -331,7 +331,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "The denominator CDC divided by, as sent (position 10): the Census population for the place, year and group, or live births for congenital syphilis. Empty where CDC sent none."
+        description: "The denominator CDC divided by, as sent (position 10): the Census population for the place, year and group. Empty where CDC sent none, and on every congenital syphilis row on 2026-12-12: CDC divides those by live births (NCHS natality) but sends no denominator."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: population}

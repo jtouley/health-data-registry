@@ -96,7 +96,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "The population (live births for congenital syphilis) CDC divided by, as sent; empty where CDC sent none."
+        description: "The population CDC divided by, as sent; empty where CDC sent none, and for congenital syphilis, whose live births CDC doesn't send."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: population}]
       - name: suppression
         physicalType: VARCHAR

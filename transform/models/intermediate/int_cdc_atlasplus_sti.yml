@@ -151,8 +151,8 @@ models:
           dimension: completeness
           rule: fill_rate_indicator_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the STI, as CDC sent it (position 0 of each
-            row); indicator holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the STI, as CDC sent it (position
+            0 of each row); indicator holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_year_code
       arguments:
@@ -165,8 +165,8 @@ models:
           dimension: completeness
           rule: fill_rate_year_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the year, as CDC sent it (position 1 of each
-            row); year holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the year, as CDC sent it (position
+            1 of each row); year holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_geography_code
       arguments:
@@ -179,8 +179,8 @@ models:
           dimension: completeness
           rule: fill_rate_geography_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the place, as CDC sent it (position 2 of each
-            row); geography holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the place, as CDC sent it (position
+            2 of each row); geography holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_suppression_code
       arguments:
@@ -193,8 +193,8 @@ models:
           dimension: completeness
           rule: fill_rate_suppression_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the suppression status, as CDC sent it (position
-            3 of each row); suppression holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the suppression status, as CDC sent
+            it (position 3 of each row); suppression holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_race_code
       arguments:
@@ -207,8 +207,8 @@ models:
           dimension: completeness
           rule: fill_rate_race_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the race/ethnicity group, as CDC sent it (position
-            4 of each row); race_ethnicity holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent
+            it (position 4 of each row); race_ethnicity holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_sex_code
       arguments:
@@ -221,8 +221,8 @@ models:
           dimension: completeness
           rule: fill_rate_sex_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the sex, as CDC sent it (position 5 of each
-            row); sex holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the sex, as CDC sent it (position
+            5 of each row); sex holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_age_code
       arguments:
@@ -235,8 +235,8 @@ models:
           dimension: completeness
           rule: fill_rate_age_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the age group, as CDC sent it (position 6
-            of each row); age_group holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the age group, as CDC sent it (position
+            6 of each row); age_group holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_transmission_code
       arguments:
@@ -249,8 +249,8 @@ models:
           dimension: completeness
           rule: fill_rate_transmission_code
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
-          checks: No row has a value for atlasPlus's integer code for the transmission category, as CDC sent it
-            (position 7 of each row); transmission_category holds the label CDC's codebook gives it.
+          checks: No row has a value for the integer code AtlasPlus sends for the transmission category, as CDC
+            sent it (position 7 of each row); transmission_category holds the label CDC's codebook gives it.
   - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_rate
       arguments:
@@ -292,7 +292,7 @@ models:
           rule: fill_rate_population
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
           checks: 'No row has a value for the denominator CDC divided by, as sent (position 10): the Census population
-            for the place, year and group, or live births for congenital syphilis.'
+            for the place, year and group.'
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_atlasplus_sti_rows_staging_to_intermediate
       arguments:
@@ -322,8 +322,8 @@ models:
       missing_codes: []
   - name: indicator_code
     data_type: varchar
-    description: AtlasPlus's integer code for the STI, as CDC sent it (position 0 of each row); indicator holds
-      the label CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator
+      holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -345,8 +345,8 @@ models:
       missing_codes: []
   - name: year_code
     data_type: varchar
-    description: AtlasPlus's integer code for the year, as CDC sent it (position 1 of each row); year holds the
-      label CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds
+      the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -368,8 +368,8 @@ models:
       missing_codes: []
   - name: geography_code
     data_type: varchar
-    description: AtlasPlus's integer code for the place, as CDC sent it (position 2 of each row); geography holds
-      the label CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography
+      holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -401,8 +401,8 @@ models:
       missing_codes: []
   - name: suppression_code
     data_type: varchar
-    description: AtlasPlus's integer code for the suppression status, as CDC sent it (position 3 of each row); suppression
-      holds the label CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each
+      row); suppression holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -425,8 +425,8 @@ models:
       missing_codes: []
   - name: race_code
     data_type: varchar
-    description: AtlasPlus's integer code for the race/ethnicity group, as CDC sent it (position 4 of each row);
-      race_ethnicity holds the label CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each
+      row); race_ethnicity holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -447,8 +447,8 @@ models:
       missing_codes: []
   - name: sex_code
     data_type: varchar
-    description: AtlasPlus's integer code for the sex, as CDC sent it (position 5 of each row); sex holds the label
-      CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds
+      the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -471,7 +471,7 @@ models:
       missing_codes: []
   - name: age_code
     data_type: varchar
-    description: AtlasPlus's integer code for the age group, as CDC sent it (position 6 of each row); age_group
+    description: the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group
       holds the label CDC's codebook gives it.
     meta:
       logical_type: string
@@ -493,8 +493,8 @@ models:
       missing_codes: []
   - name: transmission_code
     data_type: varchar
-    description: AtlasPlus's integer code for the transmission category, as CDC sent it (position 7 of each row);
-      transmission_category holds the label CDC's codebook gives it.
+    description: the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each
+      row); transmission_category holds the label CDC's codebook gives it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -530,7 +530,8 @@ models:
   - name: population
     data_type: bigint
     description: 'The denominator CDC divided by, as sent (position 10): the Census population for the place, year
-      and group, or live births for congenital syphilis. Empty where CDC sent none.'
+      and group. Empty where CDC sent none, and on every congenital syphilis row on 2026-12-12: CDC divides those
+      by live births (NCHS natality) but sends no denominator.'
     meta:
       logical_type: integer
       physical_type: BIGINT
