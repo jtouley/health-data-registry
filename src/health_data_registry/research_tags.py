@@ -8,8 +8,11 @@ The condition, design, data-source and geography rules are the CROI adapter's (w
 for healthcare-associated infection and stewardship added for the infection-prevention meetings.
 
 Rules match in any case, except the short acronyms that are everyday words in lower case ("state of the art",
-"bowel prep", "a pep talk", "sti" in no word at all): those are written `(?-i:...)`, so only ART, PrEP, PEP, TB and
-STI(s) in capitals tag an abstract. A fellow's own search words still name them in any case (rules_for).
+"bowel prep", "a pep talk"): those are written `(?-i:...)`, so only ART, PrEP, PEP, TB and STI(s) in capitals tag an
+abstract, and TB right after a number ("40 TB of data") doesn't. A line with no lower-case letter (a title set in
+capitals) can't tell them apart, so these rules skip it. An abstract that writes "art" or "prep" in lower case for
+the drugs loses those tags unless another rule (hiv, antiretroviral, pre-exposure prophylaxis) finds it. A fellow's
+own search words still name them in any case (rules_for).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ CONDITION_RULES: dict[str, tuple[str, ...]] = {
     ),
     "hepatitis_b": (r"hepatitis b", r"\bhbv\b"),
     "hepatitis_c": (r"hepatitis c", r"\bhcv\b"),
-    "tuberculosis": (r"tuberculosis", r"(?-i:\bTB\b)", r"mycobacterium"),
+    "tuberculosis": (r"tuberculosis", r"(?-i:(?:^|[^0-9\s]|[^0-9]\s)\bTB\b)", r"mycobacterium"),
     "covid19": (r"covid", r"sars-cov-2"),
     "mpox": (r"\bmpox\b", r"monkeypox"),
     "syphilis": (r"syphilis",),
@@ -113,13 +116,18 @@ RULE_SETS: tuple[tuple[str | None, dict[str, tuple[str, ...]]], ...] = (
 )
 
 
-_CASE_ONLY = re.compile(r"\(\?-i:(.*)\)")
+_CASE_ONLY = "(?-i:"
 
 
 def any_case(pattern: str) -> str:
-    """A rule without its case-sensitive wrapper `(?-i:...)`, for matching a fellow's own search words."""
-    found = _CASE_ONLY.fullmatch(pattern)
-    return found.group(1) if found else pattern
+    """A rule with each case-sensitive group `(?-i:...)` made a plain group, for matching a fellow's own search
+    words in any case."""
+    return pattern.replace(_CASE_ONLY, "(?:")
+
+
+def _cased_lines(text: str) -> str:
+    """The lines of the text with a lower-case letter: the only ones where a capitalised acronym means one."""
+    return "\n".join(line for line in text.splitlines() if any(c.islower() for c in line))
 
 
 def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
@@ -151,9 +159,10 @@ def tags(
 ) -> str:
     """Every tag whose rule matches the text, sorted and joined with '; '."""
     hits = []
+    cased = _cased_lines(text)
     for tag, patterns in rules.items():
         flags = 0 if tag in case_sensitive else re.I
-        if any(re.search(p, text, flags) for p in patterns):
+        if any(re.search(p, cased if _CASE_ONLY in p else text, flags) for p in patterns):
             hits.append(tag)
     return "; ".join(sorted(hits))
 
