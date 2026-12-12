@@ -1346,3 +1346,53 @@ def test_a_derived_by_that_is_not_a_mapping_is_a_contract_error(tmp_path: Path) 
     text = TOY_MART.replace(old, '{property: derivedBy, value: "otherwiseWarns cases"}')
     with pytest.raises(ValueError, match="a derivedBy is a mapping"):
         tg.generate(load_registry(_toy_mart(tmp_path, text)))
+
+
+def test_a_hand_written_model_writes_its_contract_derived_by_exactly() -> None:
+    # A hand-written model's SQL is its own, so a derivedBy its contract declares (fct_arbonet_state_annual's
+    # place_level, #754's review) is written there exactly as a generated mart's would be: a change to the
+    # declaration that the SQL doesn't follow, or to the SQL that the contract doesn't, fails here, and a change to
+    # the contract needs its version bump (make contract-versions).
+    checked = 0
+    for path, contract in tg.model_contracts(REPO):
+        if tg.mart_source(contract) is not None or tg.mart_view(contract) is not None:
+            continue
+        sql = " ".join((MODELS / tg.model_layer(contract) / f"{contract.id}.sql").read_text().split())
+        for prop in tg._mart_properties(contract):
+            spec = tg._custom_props(prop).get(tg.DERIVED_BY)
+            if spec is None:
+                continue
+            expr = tg.hand_written_derived_sql(spec)
+            assert f"{expr} as {prop['name']}" in sql, f"{path}: {prop['name']} is not its derivedBy"
+            checked += 1
+    assert checked >= 1
+
+
+def test_a_hand_written_model_gets_its_derived_by_tests_and_conformed_meta() -> None:
+    # The labels test, the otherwise warning and the conformed declaration reach a hand-written mart's schema as a
+    # generated mart's (#754's review): a misspelt label or a level naming no column fails, not passes silently.
+    files = tg.generate(load_registry(REPO))
+    model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_arbonet_state_annual.yml"])["models"][0]
+    level = next(c for c in model["columns"] if c["name"] == "place_level")
+    names = [next(iter(t.values()))["name"] for t in level["data_tests"] if isinstance(t, dict)]
+    assert "fct_arbonet_state_annual_place_level_declared" in names
+    assert "fct_arbonet_state_annual_place_level_never_otherwise" in names
+    assert model["meta"]["conformed_dimensions"]["place"] == {
+        "column": "place",
+        "keyedBy": "name",
+        "level": "place_level",
+    }
+
+
+def test_a_hand_written_derived_by_reads_no_source() -> None:
+    for spec in (
+        {"value": {"catalog": "title"}},
+        {"concat": ["place", {"text": "-"}]},
+        {
+            "cases": [{"when": {"column": "x", "equals": {"sourceContract": "a.b"}}, "then": "y"}],
+            "otherwise": "z",
+        },
+    ):
+        with pytest.raises(ValueError, match="literal values only"):
+            tg.hand_written_derived_sql(spec)
+    assert tg.hand_written_derived_sql({"value": "x"}) == "'x'"

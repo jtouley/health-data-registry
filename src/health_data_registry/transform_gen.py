@@ -48,7 +48,7 @@ import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -808,6 +808,28 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
     )
 
 
+def _reads_a_source(value: Any) -> bool:
+    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, or a concat."""
+    if isinstance(value, Mapping):
+        return bool({"sourceContract", "catalog", "concat"} & set(value)) or any(
+            _reads_a_source(v) for v in value.values()
+        )
+    if isinstance(value, list):
+        return any(_reads_a_source(v) for v in value)
+    return False
+
+
+def hand_written_derived_sql(spec: Mapping[str, Any]) -> str:
+    """The SQL expression a hand-written model's derivedBy declares, which its SQL must write exactly: compiled as a
+    generated mart's is. A hand-written model has no one source, so its derivedBy gives only literal values and
+    tests its own columns; one that reads a source's fact or concatenates columns is refused."""
+    if _reads_a_source(spec):
+        raise ValueError(
+            f"a hand-written model's derivedBy gives literal values only, reading no source fact: {dict(spec)!r}"
+        )
+    return _derived_sql(spec, cast(Dataset, None))
+
+
 def _check_otherwise_warns(spec: Mapping[str, Any]) -> None:
     """Refuse an otherwiseWarns whose warning test could misfire or could not name the value: it must be true, on a
     cases derivation with an otherwise, every outcome literal text (so the declared-values test reads the same list
@@ -967,6 +989,15 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
                 }
             }
         )
+    return tests, derived_by_tests(contract)
+
+
+def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
+    """Each cases column's tests, from its derivedBy: it gives only the labels its contract declares, and never its
+    otherwise where the contract marks that otherwiseWarns (a warning). For a generated mart and for a hand-written
+    one alike: a hand-written model's SQL writes the declared expression itself (tests/test_transform_gen.py
+    checks it does), so its contract still decides the labels."""
+    model = contract.id
     column_tests: dict[str, list[dict[str, Any]]] = {}
     for prop in _mart_properties(contract):
         spec = _custom_props(prop).get(DERIVED_BY) or {}
@@ -996,7 +1027,7 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
                     }
                 }
             )
-    return tests, column_tests
+    return column_tests
 
 
 # A data product's view (ADR 0020, proposed: one curated view per ODPS output port) declares `view` in place of
@@ -2265,8 +2296,16 @@ def generate(registry: Registry) -> dict[Path, str]:
             )
             continue
         if mart_source(contract) is None:
+            # A hand-written model: its SQL is its own, but its contract's derivedBy labels and its conformed
+            # dimensions are still checked and carried, as a generated mart's are.
+            conformed = conformed_dimensions(contract)
             out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
-                contract, contract.id, str(path), [layer]
+                contract,
+                contract.id,
+                str(path),
+                [layer],
+                column_tests=derived_by_tests(contract),
+                meta={"conformed_dimensions": conformed} if conformed else None,
             )
             continue
         tests, column_tests = mart_tests(contract)

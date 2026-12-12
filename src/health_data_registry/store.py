@@ -185,17 +185,32 @@ class FetchLog:
         method: str = "GET",
         request_sha256: str | None = None,
         request_index: int | None = None,
+        redirected_to: str | None = None,
     ) -> dict[str, Any]:
-        """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override)."""
+        """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override).
+
+        ``redirected_to`` is where a redirect pointed, for a source whose type checks and follows each hop itself
+        (a resolved link, a listing; crawl.fetcher). Without ``error`` the row is ``redirected``: the type went on
+        to ask for that address. With ``error`` it stays an ``error`` row naming why the hop was not followed. It is
+        stored as given, so the caller removes any key first (access.redact_url, which strips credentials in the
+        userinfo, the fragment and known query names, but not a secret in a path segment).
+        """
+        if redirected_to is not None and (ok or not redirected_to):
+            raise ValueError(
+                "redirected_to names where a redirect pointed: a non-empty address on a row that is not ok"
+            )
         row = {
             "source": self.source,
             "url": url,
             "attempted_at": when.astimezone(UTC).isoformat(),
-            "status": "ok" if ok else "error",
+            "status": "ok" if ok else ("redirected" if redirected_to and not error else "error"),
             "http_status": http_status,
             "bytes": size,
             "sha256": sha256,
-            "error": None if ok else (error or "the fetch failed for an unknown reason"),
+            "error": None
+            if ok or (redirected_to and not error)
+            else (error or "the fetch failed for an unknown reason"),
+            **({"redirected_to": redirected_to} if redirected_to else {}),
             **({"note": note} if note else {}),
             **({"capture_url": capture_url} if capture_url else {}),
             # A POST names its method and body (ADR 0021); a GET's row is unchanged.

@@ -6,7 +6,6 @@ select
   "type" as "type_of_case",
   "year" as "year",
   "state" as "place",
-  case when trim(cast("state" as varchar)) = 'PR' then 'territory' when regexp_full_match(cast("state" as varchar), 'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY') then 'state' else 'not stated' end as "place_level",
   "reported_cases" as "reported_cases",
   "legend_categories" as "map_band",
   "is_total_row" as "is_total_row",
