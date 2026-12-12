@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, pages, publisher_fields
-from health_data_registry.adapters.archive import ArchiveRefused, Caps, SafeZip, read_member
+from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, archive, pages, publisher_fields
+from health_data_registry.adapters.archive import ArchiveRefused, Caps, SafeZip, read_member, read_members
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.adapters.xlsx import XlsxRefused
 from tests.adapters.helpers import HOST, Site, entry, published, xlsx_bytes, zip_bytes
@@ -842,6 +842,40 @@ def test_zip_members_refusals(
 ) -> None:
     with pytest.raises(refused, match=match):
         list(pages(entry("https_file", {**MEMBERS_BLOCK, **block}), Site({URL: zip_bytes(members)})))
+
+
+def test_zip_members_share_one_inflation_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One archive is opened for every member, so its cap on what is inflated counts the members together: two
+    members that each fit under the cap alone are refused when, together, they pass it. (A header that lies about
+    its sizes is simulated, as above, by tightening the caps after the archive's own checks.)"""
+    opened: list[SafeZip] = []
+
+    class Lying(SafeZip):
+        def __init__(self, content: bytes, caps: Caps, **kw: Any) -> None:
+            super().__init__(content, caps, **kw)
+            self.caps = Caps(10_000, caps.max_ratio, caps.max_members)
+            opened.append(self)
+
+    monkeypatch.setattr(archive, "SafeZip", Lying)
+    content = zip_bytes({"a.csv": b"x" * 6_000, "b.csv": b"y" * 6_000})
+    got = read_members(content, ["a.csv"], Caps(100_000, 10_000, 3))
+    assert [len(b) for b in got] == [6_000]
+    with pytest.raises(ArchiveRefused, match="'b.csv' expands past its cap"):
+        list(read_members(content, ["a.csv", "b.csv"], Caps(100_000, 10_000, 3)))
+    assert len(opened) == 2  # one archive per call, never one per member
+
+
+def test_zip_members_read_each_member_with_the_rows_left() -> None:
+    """max_rows caps the members together, and each member is read with what the earlier ones left: rows up to the
+    cap load, and a member that would pass it is refused before its rows are kept."""
+    two = {
+        **MEMBERS,
+        "rates.csv": b"STI,Year,Sex,Rate\nChlamydia,2023,Women,5.5\nChlamydia,2023,Men,4.5\nnote\n",
+    }
+    ok = list(pages(entry("https_file", {**MEMBERS_BLOCK, "max_rows": 3}), Site({URL: zip_bytes(two)})))
+    assert len(published(ok[0])) == 3
+    with pytest.raises(LayoutError, match="more than 2 rows together"):
+        list(pages(entry("https_file", {**MEMBERS_BLOCK, "max_rows": 2}), Site({URL: zip_bytes(two)})))
 
 
 @pytest.mark.parametrize(

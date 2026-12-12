@@ -1663,6 +1663,10 @@ class Series(_Strict):
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
     # signal of a limit is not a finding about the figure.
     limit_of: str | None = None
+    # The one published group a count series counts in, as the publisher names it (e.g. "Female"), where its filters
+    # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
+    # since a group's count divided by everyone's population would understate its rate. None: the whole population.
+    count_of_group: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1826,6 +1830,8 @@ class Breakdown(_Strict):
             .replace("{condition}", s.condition)
             .replace("{value}", value)
         )
+        if s.count_of_group is not None:  # a group's count, bound to another group, counts in that one
+            fields["count_of_group"] = value
         return Series(**fields)
 
 

@@ -195,7 +195,7 @@ customProperties:
 - property: unreliableRule
   value:
     kind: none
-    description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent."
+    description: None stated (see the source contract).
 - property: openQuestions
   value:
   - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view passes every row and column

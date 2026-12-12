@@ -50,6 +50,6 @@ unit_tests:
     - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", sex: Women, rate: 6.9, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, sex: null, cases: 1648568, rate: null}
-    - {sti: Chlamydia, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: null, cases: 1515985, rate: null}
-    - {sti: Primary and secondary syphilis, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: Women, cases: null, rate: 6.9}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, sex: null, cases: 1648568, rate: null}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: null, cases: 1515985, rate: null}
+    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: Women, cases: null, rate: 6.9}

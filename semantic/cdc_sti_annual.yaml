@@ -8,8 +8,10 @@ dataset: cdc_sti_annual
 # for chlamydia, gonorrhea and primary and secondary syphilis, read from CDC's Total row, with CDC's Men and Women
 # rows through the sex breakdown; and reported syphilis cases by stage for women and for men, one series per stage
 # and sex (CDC publishes no all-sexes row in these files), the other sex read through the same breakdown. A stage
-# series answers only a question that asks for stages or names its stage (asked_with): a stage's count is not the
-# infection's, so a plain "syphilis" question gets CDC's figures for all of syphilis and is told the stages exist. Every
+# series, and the rate of primary and secondary syphilis, answer only a question that asks for stages or names the
+# stage (asked_with): a stage's figure is not the infection's, so a plain "syphilis" question gets CDC's figures for
+# all of syphilis and is told the stages exist. A stage count is of one sex (count_of_group), so the count tools give
+# it no rate against the whole population. Every
 # figure is read from its one published cell: nothing is added across files, infections, sexes or stages.
 version: 0.2.0
 dimensions:
@@ -83,47 +85,56 @@ series:
     measure: rate
     filters: {sti: "Primary and secondary syphilis", sex: "Total"}
     time_dimension: year
+    # One stage's rate, not syphilis's: a plain "syphilis" question gets CDC's total syphilis counts and is told
+    # this rate exists, never given it as the rate of syphilis.
+    asked_with: ["rate", "rates", "primary", "secondary", "stage", "stages"]
   - condition: "Primary and secondary syphilis"
-    label: "Primary and secondary syphilis, reported cases, women, United States (CDC STI Surveillance; 2024 provisional)"
+    label: "Primary and secondary syphilis, reported cases, Female, United States (CDC STI Surveillance; 2024 provisional)"
     metric: stage_cases
     measure: cases
     filters: {syphilis_stage: "Primary and secondary", sex: "Female"}
     time_dimension: year
+    count_of_group: "Female"
     asked_with: ["stage", "stages", "primary", "secondary"]
   - condition: "Early non-primary non-secondary syphilis"
-    label: "Early non-primary non-secondary syphilis, reported cases, women, United States (CDC STI Surveillance; 2024 provisional)"
+    label: "Early non-primary non-secondary syphilis, reported cases, Female, United States (CDC STI Surveillance; 2024 provisional)"
     metric: stage_cases
     measure: cases
     filters: {syphilis_stage: "Early non-primary non-secondary", sex: "Female"}
     time_dimension: year
+    count_of_group: "Female"
     asked_with: ["stage", "stages", "early", "non-primary", "non-secondary"]
   - condition: "Unknown duration or late syphilis"
-    label: "Unknown duration or late syphilis, reported cases, women, United States (CDC STI Surveillance; 2024 provisional)"
+    label: "Unknown duration or late syphilis, reported cases, Female, United States (CDC STI Surveillance; 2024 provisional)"
     metric: stage_cases
     measure: cases
     filters: {syphilis_stage: "Unknown duration or late", sex: "Female"}
     time_dimension: year
+    count_of_group: "Female"
     asked_with: ["stage", "stages", "unknown", "duration", "late", "unknown duration or late"]
   - condition: "Primary and secondary syphilis"
-    label: "Primary and secondary syphilis, reported cases, men, United States (CDC STI Surveillance; 2024 provisional)"
+    label: "Primary and secondary syphilis, reported cases, Male, United States (CDC STI Surveillance; 2024 provisional)"
     metric: stage_cases
     measure: cases
     filters: {syphilis_stage: "Primary and secondary", sex: "Male"}
     time_dimension: year
+    count_of_group: "Male"
     asked_with: ["stage", "stages", "primary", "secondary"]
   - condition: "Early non-primary non-secondary syphilis"
-    label: "Early non-primary non-secondary syphilis, reported cases, men, United States (CDC STI Surveillance; 2024 provisional)"
+    label: "Early non-primary non-secondary syphilis, reported cases, Male, United States (CDC STI Surveillance; 2024 provisional)"
     metric: stage_cases
     measure: cases
     filters: {syphilis_stage: "Early non-primary non-secondary", sex: "Male"}
     time_dimension: year
+    count_of_group: "Male"
     asked_with: ["stage", "stages", "early", "non-primary", "non-secondary"]
   - condition: "Unknown duration or late syphilis"
-    label: "Unknown duration or late syphilis, reported cases, men, United States (CDC STI Surveillance; 2024 provisional)"
+    label: "Unknown duration or late syphilis, reported cases, Male, United States (CDC STI Surveillance; 2024 provisional)"
     metric: stage_cases
     measure: cases
     filters: {syphilis_stage: "Unknown duration or late", sex: "Male"}
     time_dimension: year
+    count_of_group: "Male"
     asked_with: ["stage", "stages", "unknown", "duration", "late", "unknown duration or late"]
 generic_series:
   - metric: annual_cases
@@ -131,7 +142,12 @@ generic_series:
     time_dimension: year
 breakdowns:
   # First, so the stage series take it: a stage series asked for the other sex is named by its condition and the
-  # sex asked, never by the label of the sex it was declared for.
+  # sex asked, never by the label of the sex it was declared for. Each label names the sex as CDC's file does
+  # (Female, Male; Men, Women, Total), asked or not, so one group has one name.
+  # The sex values are read across the whole table, so a question for women matches both 'Women' (the rate files)
+  # and 'Female' (the stage files): every series is bound to both, and one of the two always reads no rows. The
+  # answers stay right only because each file holds only its own spellings (the contract's
+  # each_file_holds_its_own_labels rule).
   - by: sex
     dimension: sex
     metrics: {stage_cases: stage_cases}

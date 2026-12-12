@@ -2554,7 +2554,8 @@ def get_series(
         return unknown_condition(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
-    notes: list[str] = _conditions_named(condition, matches, gated_hints(registry, condition, source_id))
+    hints = gated_hints(registry, condition, source_id)
+    notes: list[str] = _conditions_named(condition, matches, hints)
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)
@@ -2571,7 +2572,8 @@ def get_series(
                 fmt,
                 refused="no_breakdown",
                 available=available,
-                nearest_served=split_notes[:8],
+                # The figures left out for the question's words come first: one may be published for the group.
+                nearest_served=[*hints, *split_notes][:8],
             )
         notes += split_notes
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",

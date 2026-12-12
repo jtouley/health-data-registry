@@ -138,6 +138,10 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: Rate}
           - {property: unit, value: "per 100,000 population"}
+          - property: measureMeaning
+            value:
+              is: "CDC's own rate of reported cases per 100,000 population in the United States for one infection (chlamydia, gonorrhea, or primary and secondary syphilis), one sex (Men, Women or Total) and one year, as published."
+              isNot: "Not a rate of all syphilis: the syphilis rate here is of the primary and secondary stage only. Not computed here from counts. Total is not Men plus Women (it includes cases with sex missing). Never added or averaged across sexes, infections or years."
         quality:
           - id: rate_not_negative
             type: custom
@@ -155,6 +159,10 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: Cases}
           - {property: unit, value: "cases"}
+          - property: measureMeaning
+            value:
+              is: "Reported cases in the United States in one year, as CDC published them: of chlamydia, gonorrhea or total syphilis (the cases file), or of one syphilis stage among women or among men (the stage files; data_file and syphilis_stage say which)."
+              isNot: "A stage's count is not the count of syphilis, and a count among women or among men is not everyone's. Never added across infections, stages, sexes or years; an empty cell is not zero."
         quality:
           - id: total_cases_staging_to_intermediate
             type: custom

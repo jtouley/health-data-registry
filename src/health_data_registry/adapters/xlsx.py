@@ -46,6 +46,10 @@ class XlsxRefused(LayoutError):
     """The workbook can't be read as stored without guessing; nothing was read from it."""
 
 
+class SheetTooLong(XlsxRefused):
+    """The sheet has more rows than the caller's ``max_rows``."""
+
+
 @dataclass(frozen=True)
 class Cell:
     value: str | None  # the stored value as written in the file; None for an empty cell
@@ -152,7 +156,7 @@ def read_sheet(
             if col >= MAX_COLUMNS:
                 raise XlsxRefused(f"the sheet {sheet!r} has a cell past column {MAX_COLUMNS:,}")
             if r >= max_rows:
-                raise XlsxRefused(f"the sheet {sheet!r} has more than {max_rows:,} rows")
+                raise SheetTooLong(f"the sheet {sheet!r} has more than {max_rows:,} rows")
             style = _int(c.get("s") or 0, f"style of {c.get('r')}")
             if formats and style >= len(formats):
                 raise XlsxRefused(f"the sheet {sheet!r} gives {c.get('r')} a style the workbook doesn't have")

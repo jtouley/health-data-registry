@@ -535,9 +535,12 @@ class HttpsFileConfig(Strict):
     @field_validator("zip_members")
     @classmethod
     def _members(cls, v: list[str]) -> list[str]:
-        if len(set(v)) != len(v):
+        paths = [
+            _member_path(m) for m in v
+        ]  # checked first, so the duplicate check compares the paths as read
+        if len(set(paths)) != len(paths):
             raise ValueError("zip_members names a member twice, so its rows would load twice")
-        return [_member_path(m) for m in v]
+        return paths
 
     @field_validator("encoding")
     @classmethod

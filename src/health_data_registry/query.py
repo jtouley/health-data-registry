@@ -79,6 +79,8 @@ NEXT_STEPS: dict[str, str] = {
     "one on its own row.",
     "not_a_human_count": "Use get_series to read these counts as published; they are not cases in people, so "
     "there is no rate per 100,000 people.",
+    "no_population_by_group": "Use get_series to read each group's count as published, or the publisher's own "
+    "rate for that group where it has one (describe_dataset says).",
     "not_incidence": "Use get_series to read these counts as published. A trend in the counts themselves is "
     'available from get_trend with fit_on="counts".',
     "weekly_sum": "For a year's count, use get_series, which reads the year-to-date count at the year's last week, "

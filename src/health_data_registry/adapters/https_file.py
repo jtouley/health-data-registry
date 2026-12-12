@@ -69,9 +69,9 @@ from health_data_registry.adapters import (
     resolve_file,
     with_document,
 )
-from health_data_registry.adapters.archive import Caps, read_member
+from health_data_registry.adapters.archive import Caps, read_member, read_members
 from health_data_registry.adapters.extensions import resolved
-from health_data_registry.adapters.xlsx import merged_in_row, merged_origins, read_sheet
+from health_data_registry.adapters.xlsx import SheetTooLong, merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HttpsFileConfig, JsonRecords, match_whole
 from health_data_registry.store import RawFetch
@@ -90,10 +90,15 @@ def _file_bytes(entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes) -> tu
     return data, {"zip_member": cfg.zip_member, "member_sha256": hashlib.sha256(data).hexdigest()}
 
 
+class _TooManyRows(LayoutError):
+    """A file holds more body rows than the reader was allowed (``max_rows``, or what is left of it)."""
+
+
 def _grid(
-    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes
+    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, limit: int
 ) -> tuple[list[list[str | None]], list[list[str]], list[str]]:
-    """Cell values, number formats (xlsx; empty for csv) and merged ranges (xlsx)."""
+    """Cell values, number formats (xlsx; empty for csv) and merged ranges (xlsx), with at most ``limit`` rows
+    below the header (refused past that)."""
     if cfg.format == "csv":
         try:
             text = data.decode(cfg.encoding)
@@ -102,14 +107,17 @@ def _grid(
         rows: list[list[str | None]] = []
         for row in csv.reader(io.StringIO(text, newline="")):
             rows.append(list(row))
-            if len(rows) > cfg.max_rows + cfg.header_row + cfg.skip_footer_rows:
-                raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
+            if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
+                raise _TooManyRows(f"{entry.id}: the file has more than {limit:,} rows")
         return rows, [], []
     if cfg.sheet is None:  # the config model requires a sheet for xlsx
         raise ValueError(f"{entry.id}: an xlsx file needs a sheet")
-    cells, merged = read_sheet(
-        data, cfg.sheet, _caps(cfg), max_rows=cfg.max_rows + cfg.header_row + cfg.skip_footer_rows
-    )
+    try:
+        cells, merged = read_sheet(
+            data, cfg.sheet, _caps(cfg), max_rows=limit + cfg.header_row + cfg.skip_footer_rows
+        )
+    except SheetTooLong as e:
+        raise _TooManyRows(str(e)) from e
     return [[c.value for c in r] for r in cells], [[c.number_format for c in r] for r in cells], merged
 
 
@@ -182,22 +190,29 @@ def _member_records(
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
     """Each of ``zip_members``, in declared order, read as its own sheet with its own header, every record named by
     the member it came from (``member_field``). The provenance numbers each member from 1: its path, its own sha256
-    and the footer rows left out of it. More rows than ``max_rows`` across the members together are refused."""
+    and the footer rows left out of it. More rows than ``max_rows`` across the members together are refused: each
+    member is read with the rows the earlier ones left, so the records never pass the cap."""
     field = cfg.member_field
     if field is None:  # the config model requires it with zip_members
         raise ValueError(f"{entry.id}: zip_members needs member_field")
     labels: list[str] = []
     records: list[dict[str, str | None]] = []
     provenance: dict[str, str] = {}
-    for i, member in enumerate(cfg.zip_members, start=1):
-        data = read_member(content, member, _caps(cfg), container=cfg.format == "xlsx")
+    # One archive for every member, so its inflation cap counts them together (archive.read_members).
+    datas = read_members(content, cfg.zip_members, _caps(cfg), container=cfg.format == "xlsx")
+    for i, (member, data) in enumerate(zip(cfg.zip_members, datas, strict=True), start=1):
+        left = cfg.max_rows - len(
+            records
+        )  # the rows the members still read may hold, so no member reads past it
         try:
-            header, recs, extra = _sheet_records(entry, cfg, data)
+            header, recs, extra = _sheet_records(entry, cfg, data, max_rows=left)
+        except _TooManyRows as e:
+            raise LayoutError(
+                f"{entry.id}: the zip members hold more than {cfg.max_rows:,} rows together"
+            ) from e
         except LayoutError as e:
             raise LayoutError(f"{e} (in the zip member {member!r})") from e
         records += [{**r, field: member} for r in recs]
-        if len(records) > cfg.max_rows:
-            raise LayoutError(f"{entry.id}: the zip members hold more than {cfg.max_rows:,} rows together")
         # DuckDB reads names ignoring case: 'Cases' in one member and 'cases' in another would be one column in dbt.
         seen = {label.casefold(): label for label in labels}
         clash = sorted(label for label in header if seen.get(label.casefold(), label) != label)
@@ -214,11 +229,13 @@ def _member_records(
 
 
 def _sheet_records(
-    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes
+    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, *, max_rows: int | None = None
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
-    """The header labels, the records and the footer provenance of one csv or xlsx file's bytes."""
+    """The header labels, the records and the footer provenance of one csv or xlsx file's bytes, at most
+    ``max_rows`` records (``cfg.max_rows`` when not given)."""
+    limit = cfg.max_rows if max_rows is None else max_rows
     provenance: dict[str, str] = {}
-    grid, formats, merged = _grid(entry, cfg, data)
+    grid, formats, merged = _grid(entry, cfg, data, limit)
     h = _header_index(entry, cfg, grid)
     if h >= len(grid):
         raise LayoutError(f"{entry.id}: the file has no row {h + 1} to read its header from")
@@ -248,8 +265,8 @@ def _sheet_records(
             "skipped_footer_rows": str(min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))),
         }
     body = range(h + 1, end)
-    if len(body) > cfg.max_rows:
-        raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
+    if len(body) > limit:
+        raise _TooManyRows(f"{entry.id}: the file has more than {limit:,} rows")
     records: list[dict[str, str | None]] = []
     for i in body:
         row = grid[i]

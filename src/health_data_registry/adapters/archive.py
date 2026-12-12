@@ -19,6 +19,7 @@ import io
 import posixpath
 import stat
 import zipfile
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from health_data_registry.adapters import LayoutError
@@ -109,7 +110,18 @@ class SafeZip:
 def read_member(content: bytes, member: str, caps: Caps, *, container: bool = False) -> bytes:
     """The one named member of a zip archive. A member that is itself an archive is refused, unless the format
     read is a container (an xlsx file is a zip of XML parts, opened again through SafeZip with the same caps)."""
-    data = SafeZip(content, caps).read(member)
-    if data.startswith(ZIP_MAGIC) and not container:
-        raise ArchiveRefused(f"{member!r} is itself an archive; nested archives are not read")
-    return data
+    return next(read_members(content, [member], caps, container=container))
+
+
+def read_members(
+    content: bytes, members: Sequence[str], caps: Caps, *, container: bool = False
+) -> Iterator[bytes]:
+    """Each named member of one zip archive, in the order given, one at a time. The archive is opened and inspected
+    once, so ``max_uncompressed_bytes`` caps what every member read inflates together, as it caps one member's.
+    A member that is itself an archive is refused, as in read_member."""
+    archive = SafeZip(content, caps)
+    for member in members:
+        data = archive.read(member)
+        if data.startswith(ZIP_MAGIC) and not container:
+            raise ArchiveRefused(f"{member!r} is itself an archive; nested archives are not read")
+        yield data

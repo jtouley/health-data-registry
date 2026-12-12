@@ -173,8 +173,8 @@ def test_without_a_sex_the_rate_is_cdcs_total_row_and_the_stages_show_each_sex(
     stages = _table(tools.get_series(reg, eng, condition="Primary and secondary syphilis", measure="cases",
                                      source_id=DS, fmt="json"))  # fmt: skip
     assert {(str(r["condition"]).split(", ")[2], r["value"]) for r in stages} == {
-        ("women", 130),
-        ("men", 390),
+        ("Female", 130),
+        ("Male", 390),
     }
 
 
@@ -360,16 +360,58 @@ def test_a_label_outside_its_file_fails(row: dict[str, Any]) -> None:
 
 
 def test_stage_counts_answer_a_question_that_asks_for_stages(real: tuple[Registry, Engine]) -> None:
-    """A stage's count is not the infection's: a plain 'syphilis in women' gets CDC's rate for women and is told the
-    stage counts exist; 'syphilis by stage' in women gets the women's stage counts."""
+    """A stage's figure is not the infection's: a plain 'syphilis in women' is never given the primary and secondary
+    rate or a stage count as syphilis's, and is told where they are; 'syphilis rate' in women gets CDC's rate of
+    primary and secondary syphilis for women, named as that stage; 'syphilis by stage' gets the stage counts."""
     reg, eng = real
     plain = tools.get_series(reg, eng, condition="syphilis", sex="women", fmt="json")
-    mine = [r for r in _table(plain) if r["source_id"] == DS]
-    assert {(r["measure"], r["value"]) for r in mine} == {("rate", 8.0)}, mine
-    assert any("ask for 'syphilis stage'" in n for n in plain["notes"]), plain["notes"]
+    assert isinstance(plain, dict) and plain.get("refused") == "no_breakdown", plain
+    hints = plain["nearest_served"]
+    assert any(
+        "Primary and secondary syphilis, rate" in n and "ask for 'syphilis rate'" in n for n in hints
+    ), hints
+    assert any("ask for 'syphilis stage'" in n for n in hints), hints
+    everyone = tools.get_series(reg, eng, condition="syphilis", fmt="json")
+    assert {(r["measure"], r["value"]) for r in _table(everyone) if r["source_id"] == DS} == {("cases", 200)}
+    assert any("ask for 'syphilis rate'" in n for n in everyone["notes"]), everyone["notes"]
+    rate = [r for r in _table(tools.get_series(reg, eng, condition="syphilis rate", sex="women", fmt="json"))
+            if r["source_id"] == DS]  # fmt: skip
+    assert [(r["measure"], r["value"]) for r in rate] == [("rate", 8.0)], rate
+    assert str(rate[0]["condition"]).startswith("Primary and secondary syphilis, rate per 100,000"), rate
     staged = [r for r in _table(tools.get_series(reg, eng, condition="syphilis by stage", sex="women", fmt="json"))
               if r["source_id"] == DS]  # fmt: skip
     assert {(str(r["condition"]).split(",")[0], r["value"]) for r in staged} == {
+        ("Primary and secondary syphilis", 8.0),  # CDC's rate for women of that stage
         ("Primary and secondary syphilis", 130),
         ("Unknown duration or late syphilis", 370),
     }, staged
+
+
+def test_a_stage_row_has_one_name_asked_by_sex_or_not(real: tuple[Registry, Engine]) -> None:
+    """The same row names its sex as CDC's file does, whether the question asks for a sex or not."""
+    reg, eng = real
+    unasked = _table(tools.get_series(reg, eng, condition="Unknown duration or late syphilis", source_id=DS,
+                                      fmt="json"))  # fmt: skip
+    asked = _table(tools.get_series(reg, eng, condition="Unknown duration or late syphilis", sex="women",
+                                    source_id=DS, fmt="json"))  # fmt: skip
+    women = [r["condition"] for r in unasked if r["value"] == 370]
+    assert women == [r["condition"] for r in asked] and women and ", Female," in women[0], (unasked, asked)
+
+
+def test_a_stage_count_of_one_sex_gets_no_rate_over_everyone(real: tuple[Registry, Engine]) -> None:
+    """A stage count is of women or of men only, and no population of either is loaded: no rate per 100,000 is
+    worked out over the whole population, and the answer says why."""
+    reg, eng = real
+    out = analysis.get_rate(reg, eng, condition="Primary and secondary syphilis", year=2023,
+                            locations=["United States"], fmt="json")  # fmt: skip
+    rows = [r for r in _table(out) if r["case_source"] == DS]
+    assert {r["cases"] for r in rows} == {130, 390}, rows
+    assert all(r["rate_per_100k"] is None for r in rows), rows
+    assert all("one group only" in str(r["flags"]) for r in rows), rows
+    # Asked of this source, the answer is CDC's own rate of the stage, as published.
+    own = _table(analysis.get_rate(reg, eng, condition="Primary and secondary syphilis", year=2023,
+                                   locations=["United States"], source_id=DS, fmt="json"))  # fmt: skip
+    assert [r["value"] for r in own] == [15.5], own
+    stages = analysis.get_rate(reg, eng, condition="Unknown duration or late syphilis", year=2023,
+                               locations=["United States"], source_id=DS, fmt="json")  # fmt: skip
+    assert isinstance(stages, dict) and stages.get("refused") == "no_population_by_group", stages
