@@ -10,8 +10,15 @@ header row joined to it, a merged cell's text in every column it spans, and a co
 refused). Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
 with the file's provenance (``skipped_footer_rows``). Two opt-in metadata fields: ``row_field``, each record's
 1-based row number (a csv's record number as parsed), and ``printed_fields``, a value the file prints above its
-header (a title's year), read by a catalogued one-group pattern or refused. Nothing else is dropped, renamed or
-computed. Every column the file has is handed on, not only the ones the contract reads (hard rule 15).
+header (a title's year), read by a catalogued one-group pattern or refused. A file whose rows are grouped under
+headings ('Sex', then 'Male' and 'Female') declares them in ``section_rows``, up to three levels: a heading row (text
+in the first column, blanks or spaces in every other labelled column) is not a record, and each record below it
+carries its text, as stored, under that level's field, up to the next heading of that level or an outer one. Its
+text must match exactly one level's pattern, so a row whose figures are all blank reads as a heading and is refused
+rather than loaded or dropped. A heading is kept on every row below it, a total row printed after the last section
+included, so the contract, not the adapter, says which rows are totals. A column the file prints with no label (its
+row labels) is kept under the name ``label_column`` gives it; a label printed there refuses the file. Nothing else
+is dropped, renamed or computed. Every column the file has is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
 A JSON document's records are the objects of the arrays the config names (``json_records.arrays``), keyed by the
@@ -68,7 +75,7 @@ from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig, JsonRecords, match_whole
+from health_data_registry.source_config import HttpsFileConfig, JsonRecords, LabelColumn, match_whole
 from health_data_registry.store import RawFetch
 
 FORMAT_SUFFIX = " (number format)"
@@ -160,6 +167,44 @@ def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int
     return str(found.group(1))
 
 
+def _label_column(entry: CatalogEntry, spec: LabelColumn, header: list[str]) -> list[str]:
+    """The header with the catalog's name for the column the file prints no label over; a label there now, or no
+    such column, is refused as a changed layout."""
+    j = spec.column - 1
+    if j >= len(header):
+        raise LayoutError(f"{entry.id}: the file has no labelled column after column {spec.column}")
+    if header[j]:
+        raise LayoutError(
+            f"{entry.id}: column {spec.column} is labelled {header[j][:80]!r}, not unlabelled as the catalog reads it"
+        )
+    if spec.field.casefold() in {label.casefold() for label in header}:
+        # DuckDB reads names ignoring case, so the name would collide with the file's own label in dbt.
+        raise LayoutError(f"{entry.id}: label_column's name {spec.field!r} is already a column of the file")
+    return [*header[:j], spec.field, *header[j + 1 :]]
+
+
+def _heading_text(row: list[str | None], width: int) -> str | None:
+    """A heading row's text: its first cell's text as stored, when that cell holds text and every other labelled
+    cell is empty or spaces only; None for any other row."""
+    first = row[0] if row else None
+    if first is None or not first.strip():
+        return None
+    if any(v is not None and v.strip() for v in row[1:width]):
+        return None
+    return first
+
+
+def _level(entry: CatalogEntry, cfg: HttpsFileConfig, text: str, i: int) -> int:
+    """The one level whose pattern matches the heading whole; none or two refused."""
+    hits = [k for k, lv in enumerate(cfg.section_rows) if match_whole(lv.pattern, text) is not None]
+    if len(hits) != 1:
+        which = "no heading level" if not hits else "more than one heading level"
+        raise LayoutError(
+            f"{entry.id}: row {i + 1} reads as a heading, {text[:80]!r}, and matches {which} the catalog describes"
+        )
+    return hits[0]
+
+
 def read_records(
     entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
@@ -176,13 +221,15 @@ def read_records(
     header = _labels(entry, cfg, grid, merged, h)
     while header and not header[-1]:
         header.pop()  # trailing empty cells after the last label
+    if cfg.label_column is not None:
+        header = _label_column(entry, cfg.label_column, header)
     if not header or any(not label for label in header):
         raise LayoutError(f"{entry.id}: the header row has an empty label")
     if len(set(header)) != len(header):
         raise LayoutError(f"{entry.id}: the header row repeats a label")
     # DuckDB reads names ignoring case, so 'Sheet_Row' in the file and an added 'sheet_row' would collide in dbt.
     taken = {label.casefold() for label in (*header, *DOCUMENT_FIELDS)}
-    for name in (f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None):
+    for name in cfg.added_fields():
         if name.casefold() in taken:
             raise LayoutError(f"{entry.id}: the added field {name!r} is already a column of the file")
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
@@ -196,15 +243,31 @@ def read_records(
     if len(body) > cfg.max_rows:
         raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
     records: list[dict[str, str | None]] = []
+    levels = cfg.section_rows
+    heading: list[str | None] = [None] * len(levels)  # the heading above this row at each level
     for i in body:
         row = grid[i]
         if cfg.format == "csv" and len(row) != len(grid[h]):
             raise LayoutError(f"{entry.id}: line {i + 1} does not have one value per column")
         if any(v not in (None, "") for v in row[len(header) :]):
             raise LayoutError(f"{entry.id}: row {i + 1} has a value past the last labelled column")
+        if levels and (text := _heading_text(row, len(header))) is not None:
+            k = _level(entry, cfg, text, i)
+            if k and heading[k - 1] is None:
+                raise LayoutError(
+                    f"{entry.id}: row {i + 1}, heading {text[:80]!r}, comes before any heading of the level above it"
+                )
+            heading[k:] = [text] + [None] * (len(levels) - k - 1)  # an outer heading clears the inner ones
+            continue
         rec = {label: row[j] if j < len(row) else None for j, label in enumerate(header)}
         if cfg.row_field is not None:
             rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row (csv: record), 1-based
+        if levels:
+            if heading[0] is None:
+                raise LayoutError(
+                    f"{entry.id}: row {i + 1} comes before the first heading the catalog describes"
+                )
+            rec.update({lv.field: text for lv, text in zip(levels, heading, strict=True)})
         rec.update(printed)
         if cfg.format == "xlsx":
             fmts = formats[i]
@@ -472,5 +535,5 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     headers = [header for header, _recs, _prov, _page, _index in _answers(entry, cfg, get)]
     header = headers[0]
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
-    added = {f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None}
+    added = set(cfg.added_fields())
     return set(header) | formats | set(DOCUMENT_FIELDS) | added

@@ -250,6 +250,26 @@ class PrintedField(Strict):
         return safe_pattern(v, groups=1)
 
 
+class SectionLevel(Strict):
+    """One level of the rows that head the rows under them in a csv or xlsx file (HttpsFileConfig.section_rows)."""
+
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    pattern: str  # RE2, matched whole against the heading's text as stored, nothing trimmed
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v)
+
+
+class LabelColumn(Strict):
+    """A column the file prints with no label above it (its row labels, such as 'Male' and 'Total'), kept under a
+    name the catalog gives (HttpsFileConfig.label_column)."""
+
+    column: int = Field(default=1, ge=1, le=50)  # 1-based
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+
+
 _JSON_KEY: Final = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
 
 
@@ -492,6 +512,16 @@ class HttpsFileConfig(Strict):
     # entry's pattern, matched whole against the first non-empty cell of its 1-based row, has one group, whose text
     # every record carries under the entry's field. No match refuses the file rather than guessing the value.
     printed_fields: list[PrintedField] = Field(default_factory=list, max_length=5)
+    # Opt-in: a column the file prints with no label in any header row it reads (a table's row labels) is kept under
+    # this name; the file printing a label there refuses it, as a changed layout.
+    label_column: LabelColumn | None = None
+    # Opt-in metadata: rows that head the rows under them ('Sex', then 'Male' and 'Female'), one level per entry,
+    # outermost first. A heading row has text in its first column and nothing but blanks or spaces in every other
+    # labelled column; its text, as stored, must match exactly one level's pattern whole. It is not a record: each
+    # record below it carries its text under that level's field, up to the next heading of that level or an outer
+    # one, which clears the inner levels. A heading no level matches, or that two match, a record before the first
+    # outermost heading, and an inner heading before its outer one are refused as a changed layout.
+    section_rows: list[SectionLevel] = Field(default_factory=list, max_length=3)
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # Caps on what an archive (a zip, or the xlsx container itself) may expand to.
@@ -511,10 +541,26 @@ class HttpsFileConfig(Strict):
     def _request_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
         # was (ADR 0021 section 4).
+        # label_column and section_rows likewise, so a source that doesn't set them keeps its digest.
         data: dict[str, Any] = handler(self)
-        if self.request is None:
-            data.pop("request", None)
+        for name in ("request", "label_column"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        if not data.get("section_rows"):
+            data.pop("section_rows", None)
         return data
+
+    def added_fields(self) -> list[str]:
+        """The metadata fields the config adds to every record, in the order it names them."""
+        return [
+            f
+            for f in (
+                self.row_field,
+                *(p.field for p in self.printed_fields),
+                *(lv.field for lv in self.section_rows),
+            )
+            if f is not None
+        ]
 
     @field_validator("zip_member")
     @classmethod
@@ -543,11 +589,12 @@ class HttpsFileConfig(Strict):
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
         if not self.header_separator.strip():
             raise ValueError("header_separator has a visible character, so joined labels stay readable")
-        added = [f for f in (self.row_field, *(p.field for p in self.printed_fields)) if f is not None]
+        added = [*self.added_fields(), *([self.label_column.field] if self.label_column else [])]
         for name in added:
             if added.count(name) > 1:
                 raise ValueError(
-                    f"the config names the added field {name!r} twice (row_field, printed_fields)"
+                    f"the config names the field {name!r} twice (row_field, printed_fields, section_rows, "
+                    "label_column)"
                 )
             if name in ROW_FIELD_RESERVED:
                 raise ValueError(
@@ -563,6 +610,9 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "header_row, skip_footer_rows, zip_member and encoding apply to csv and xlsx only"
                 )
+            if self.section_rows or self.label_column is not None:
+                raise ValueError("section_rows and label_column apply to csv and xlsx only")
+
         if self.format == "json" and self.request is not None:
             raise ValueError(
                 "a json document is read with GET (once, or once per query_years year); a declared POST request "
