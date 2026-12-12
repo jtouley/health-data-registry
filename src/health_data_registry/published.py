@@ -18,6 +18,7 @@ The statistics are in stats.py, each with its published source.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -375,7 +376,9 @@ class _Run:
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
+            from health_data_registry.golive import page_words_for
+
+            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e, page=page_words_for(ds)))
             self.first = first_reason(self.first, e)
             self.saw_not_live = self.saw_not_live or e.code == "not_live"
             return []
@@ -654,6 +657,12 @@ def _compare_one(
     return rows, notes
 
 
+def _group_key(ds: Dataset, s: Series, dim: str) -> tuple[str, str, str, str]:
+    """A series with its filter on ``dim`` left out: series of one condition that differ only in that filter."""
+    rest = sorted((k, repr(v)) for k, v in s.filters.items() if k != dim)
+    return (ds.id, s.condition, s.metric, repr(rest))
+
+
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -694,7 +703,14 @@ def compare_rates(
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
-    for ds, s in matches(registry, condition, source_id, limits=False):
+    found = list(matches(registry, condition, source_id, limits=False))
+    # Series pinned to one group of the grouped dimension, counted per source, condition, metric and other filters:
+    # where one condition has a series per group, those series are one figure split by group.
+    pinned = Counter(
+        _group_key(ds, s, str(group_by)) for ds, s in found if by_group and group_by in s.filters
+    )
+    one_per_group: set[tuple[str, str, str, str]] = set()
+    for ds, s in found:
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
             dim = dims.get(str(group_by))
@@ -709,6 +725,21 @@ def compare_rates(
                     + "."
                 )
                 continue
+            key = _group_key(ds, s, dim.name)
+            if dim.name in s.filters and pinned[key] > 1:
+                # One condition with a series per group (where no breakdown declares the split): each series is
+                # that group's figure alone, so the two groups asked are read once per source, condition, metric
+                # and other filters, named for the condition and the grouping, never for the group the series was
+                # pinned to. A series that is the only one of its condition pinned on the dimension (each group a
+                # condition of its own, e.g. a virus network) keeps its own label, settings and case definition.
+                if key in one_per_group:
+                    continue
+                one_per_group.add(key)
+                rest = {k: v for k, v in s.filters.items() if k != dim.name}
+                by = dim.name.replace("_", " ")
+                s = s.model_copy(
+                    update={"filters": rest, "label": f"{s.condition} {scale_kind(ds, s)} by {by}"}
+                )
             a_side = _Side(location, year, {dim.name: group}, str(group))
             b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group))
         else:

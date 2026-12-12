@@ -1,4 +1,4 @@
-"""Named extensions (header_row_finder, wide_to_long, mmwr_week_ending), the extension registry, and staging
+"""Named extensions (header_row_finder, wide_to_long, column_groups, mmwr_week_ending), the extension registry, and staging
 extensions in the one shared projection: the lake, the live read and the generated dbt staging model give the same
 rows.
 
@@ -25,6 +25,7 @@ from health_data_registry.adapters.extensions import (
     register,
     resolved,
 )
+from health_data_registry.adapters.extensions import column_groups as cg
 from health_data_registry.adapters.extensions import header_row_finder as hrf
 from health_data_registry.adapters.extensions import mmwr_week_ending as mwe
 from health_data_registry.adapters.extensions import wide_to_long as wtl
@@ -121,6 +122,103 @@ def test_wide_to_long_several_stubs() -> None:
 def test_wide_to_long_arguments(args: dict[str, Any], match: str) -> None:
     with pytest.raises(ValidationError, match=match):
         wtl.Args.model_validate(args)
+
+
+# ------------------------------------------------------------------------------------------- column_groups
+
+CG = {
+    "keep": ["Year"],
+    "key_field": "Group",
+    "value_names": ["No.", "Rate"],
+    "groups": {"Total": ["Total", None], "A": ["A | No.", "A | Rate"], "Unknown": ["Unknown | No.", None]},
+    "covers": ".* \\| (No\\.|Rate)",
+}
+CG_FIELDS = ["Year", "Total", "A | No.", "A | Rate", "Unknown | No."]
+
+
+def test_column_groups_makes_one_row_per_group_and_leaves_an_unprinted_value_empty() -> None:
+    step = cg.staging(cg.Args.model_validate(CG), "raw", [*CG_FIELDS, "document_url"])
+    assert step.rows_per_row == 3 and step.key_fields == ("Group",)
+    assert step.fields == ("Year", "document_url", "Group", "No.", "Rate")
+    rows = [
+        {
+            "Year": "2024",
+            "Total": "1,010",
+            "A | No.": "1,000",
+            "A | Rate": "--",
+            "Unknown | No.": "10",
+            "document_url": "u",
+        }
+    ]
+    # Every value as printed ('1,010', '--'); no rate where the table prints no rate column, never a zero.
+    assert _run(step.sql, rows) == sorted(
+        [("2024", "u", "Total", "1,010", None), ("2024", "u", "A", "1,000", "--"),
+         ("2024", "u", "Unknown", "10", None)], key=str,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("fields", "match"),
+    [
+        (CG_FIELDS[:-1], "no longer has the columns Unknown \\| No."),
+        ([*CG_FIELDS, "B | No."], "B \\| No., which no declared group reads"),
+        # Outside covers, but no group or kept column names it: it would sit on every group's row as its own.
+        ([*CG_FIELDS, "A | (%)"], "A \\| \\(%\\), which neither keep nor a group names"),
+        (
+            [*CG_FIELDS, "Total cases, U.S.-born"],
+            "Total cases, U.S.-born, which neither keep nor a group names",
+        ),
+        ([*CG_FIELDS, "table_row"], None),  # metadata the adapter adds: copied onto every row
+    ],
+)
+def test_column_groups_refuses_a_layout_it_would_misread(fields: list[str], match: str | None) -> None:
+    args = cg.Args.model_validate(CG)
+    if match is None:
+        assert "table_row" in cg.staging(args, "raw", fields).fields
+        return
+    with pytest.raises(ExtensionLayoutRefused, match=match):
+        cg.staging(args, "raw", fields)
+
+
+@pytest.mark.parametrize("name", ["key_field", "value_names"])
+def test_column_groups_refuses_a_name_that_a_copied_column_already_has(name: str) -> None:
+    change = (
+        {"key_field": "document_url"} if name == "key_field" else {"value_names": ["document_url", "Rate"]}
+    )
+    args = cg.Args.model_validate({**CG, **change})
+    with pytest.raises(ExtensionLayoutRefused, match="document_url would name both"):
+        cg.staging(args, "raw", [*CG_FIELDS, "document_url"])
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        ({"groups": {"A": ["A | No."]}}, "names 1 columns for 2 value names"),
+        ({"groups": {"A": [None, None]}}, "names no printed column"),
+        ({"groups": {"": ["x", None]}}, "non-empty key"),
+        ({"groups": {"A": ["A | No.", "A | Rate"], "B": ["A | No.", None]}}, "one group and one value name"),
+        ({"groups": {"A": ["Year", None]}}, "kept column"),
+        ({"value_names": ["No.", "No."]}, "each given once"),
+        ({"key_field": "Year"}, "own name"),
+        ({"value_names": ["Year", "Rate"]}, "own name"),
+        ({"covers": "(\\d)\\1"}, "linear time"),
+        ({"extra": True}, "Extra inputs"),
+    ],
+)
+def test_column_groups_arguments(change: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValidationError, match=match):
+        cg.Args.model_validate({**CG, **change})
+
+
+def test_column_groups_reads_and_explains_only_the_declared_columns() -> None:
+    args = cg.Args.model_validate(CG)
+    assert cg.input_fields(args) == CG_FIELDS
+    assert cg.explain_input(args, "A | Rate") == (
+        "Rate",
+        "the Rate of Group = A, made into one row per Group in staging",
+    )
+    assert cg.explain_input(args, "Year") is None
+    assert cg.explain_input(args, "document_url") is None
 
 
 # ------------------------------------------------------------------------------------------- mmwr_week_ending
@@ -446,13 +544,15 @@ def row_level_staging_is_refused(name: str) -> None:
                           "expected_keys": ["2024"]}, {"Age", "Sex", "Onset 2024"}),
         "mmwr_week_ending": ({"year_field": "Year", "week_field": "Week", "into": "Onset date"},
                              {"Age", "Sex", "Year", "Week"}),
+        "column_groups": ({"keep": ["Age", "Sex"], "key_field": "Year", "value_names": ["Onset "],
+                           "groups": {"2024": ["Onset 2024"]}, "covers": "Onset .*"}, {"Age", "Sex", "Onset 2024"}),
     }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):
         stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=present)
 
 
-@pytest.mark.parametrize("name", ["wide_to_long", "mmwr_week_ending"])
+@pytest.mark.parametrize("name", ["wide_to_long", "mmwr_week_ending", "column_groups"])
 def test_row_level_staging_output_is_refused(name: str) -> None:
     row_level_staging_is_refused(name)
 
