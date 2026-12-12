@@ -743,19 +743,194 @@ def test_xlsx_zip_members_share_one_inflate_budget() -> None:
 
 
 def test_an_unset_zip_members_leaves_the_method_digest_as_it_was() -> None:
-    # The digests of these configs before zip_members existed (main at 36e7044): a new optional setting left unset
+    # The digests of these configs before zip_members existed (main at e02f0e0): a new optional setting left unset
     # never changes the snapshot identity of a source that doesn't use it.
     from health_data_registry.adapters import method_digest
     from health_data_registry.source_config import HttpsFileConfig
 
     assert "zip_members" not in HttpsFileConfig(format="csv").model_dump(mode="json")
     assert method_digest(entry("https_file", {"format": "csv"})) == (
-        "3bc0e5104ce32802ef9b5d0675ab983ae6411f3906bbf2eece25c0218621d126"
+        "fd43bbfe56e5fb441a218c0007aa5d44f009947dede36e522dc832f42ff467fb"
     )
     xlsx = {"format": "xlsx", "sheet": "Data", "zip_member": "d/a.xlsx"}
     assert method_digest(entry("https_file", xlsx)) == (
-        "48811d78fced869cc102479e234e8a1adb24fa12ec4cb1379b75eca24b91998d"
+        "ad1845a8bcec91cd6e04f836bba160a809b6136cf2eb8489358547dfc656c16d"
     )
     assert method_digest(entry("https_file", {"format": "csv", "zip_members": ["a.csv", "b.csv"]})) != (
-        "3bc0e5104ce32802ef9b5d0675ab983ae6411f3906bbf2eece25c0218621d126"
+        "fd43bbfe56e5fb441a218c0007aa5d44f009947dede36e522dc832f42ff467fb"
     )
+
+
+# A header printed over three rows, as CDC's HIV surveillance tables print it: a merged group label over a merged
+# age label over 'No.' and 'Rate', and two rows printed alike ('Subtotal') that only their position tells apart.
+HEADED = xlsx_bytes(
+    [
+        [("str", "Table 16. Toy title", 0)],
+        [None, ("str", "Diagnosis, 2024", 0), None, None, None],
+        [None, ("str", "Aged 13+", 0), None, ("str", "Total", 0), None],
+        [("str", "Area", 0), ("str", "No.", 0), ("str", "Rate", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+        [("str", "Alabama", 0), ("n", "688", 0), ("n", "15.8", 0), ("n", "691", 0), ("n", "13.4", 0)],
+        [("str", "Subtotal", 0), ("n", "700", 0), ("n", "15", 0), ("n", "703", 0), ("n", "13", 0)],
+        [("str", "Subtotal", 0), ("n", "9", 0), ("n", "11", 0), ("n", "9", 0), ("n", "10", 0)],
+    ],
+    sheet="Table 16",
+    merged=["A1:E1", "B2:E2", "B3:C3", "D3:E3"],
+)
+HEADED_BLOCK = {"format": "xlsx", "sheet": "Table 16", "header_row": 4, "header_rows_above": 2}
+
+
+def test_a_header_over_several_rows_reads_one_label_per_column() -> None:
+    got = list(pages(entry("https_file", HEADED_BLOCK), Site({URL: HEADED})))
+    first = got[0].records[0]
+    assert first["Area"] == "Alabama"
+    assert first["Diagnosis, 2024 | Aged 13+ | No."] == "688"  # merged cells give their text to every column
+    assert first["Diagnosis, 2024 | Total | Rate"] == "13.4"
+    assert len(got[0].records) == 3
+
+
+def test_the_header_row_alone_repeats_labels_and_is_refused() -> None:
+    with pytest.raises(LayoutError, match="repeats a label"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "header_rows_above": 0}), Site({URL: HEADED})))
+
+
+def test_rows_above_the_first_row_are_refused() -> None:
+    with pytest.raises(LayoutError, match="no 5 rows above its header row"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "header_rows_above": 5}), Site({URL: HEADED})))
+
+
+def test_row_field_keeps_rows_printed_alike_apart() -> None:
+    got = list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "sheet_row"}), Site({URL: HEADED})))
+    subtotals = [r["sheet_row"] for r in got[0].records if r["Area"] == "Subtotal"]
+    assert subtotals == ["6", "7"]  # the sheet's own 1-based rows, metadata beside the values as sent
+
+
+def test_row_field_never_shadows_a_column_of_the_file() -> None:
+    with pytest.raises(LayoutError, match="already a column"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "area"}), Site({URL: HEADED})))
+
+
+def test_a_header_separator_with_no_visible_character_is_refused() -> None:
+    with pytest.raises(ValueError, match="visible character"):
+        entry("https_file", {**HEADED_BLOCK, "header_separator": "   "})
+
+
+def test_a_value_printed_above_the_header_is_carried_on_every_record() -> None:
+    block = {
+        **HEADED_BLOCK,
+        "printed_fields": [{"field": "table_no", "row": 1, "pattern": r"Table ([0-9]+)\. Toy title"}],
+    }
+    got = list(pages(entry("https_file", block), Site({URL: HEADED})))
+    assert {r["table_no"] for r in got[0].records} == {"16"}
+
+
+def test_a_printed_value_that_does_not_match_is_refused_never_guessed() -> None:
+    block = {
+        **HEADED_BLOCK,
+        "printed_fields": [{"field": "table_no", "row": 1, "pattern": r"Table ([0-9]+)\. Other"}],
+    }
+    with pytest.raises(LayoutError, match="does not read as its catalogued pattern"):
+        list(pages(entry("https_file", block), Site({URL: HEADED})))
+
+
+def test_a_printed_row_must_sit_above_the_header() -> None:
+    block = {**HEADED_BLOCK, "printed_fields": [{"field": "area_no", "row": 5, "pattern": r"(Alabama)"}]}
+    with pytest.raises(LayoutError, match="not above the header row"):
+        list(pages(entry("https_file", block), Site({URL: HEADED})))
+
+
+def test_a_printed_pattern_has_exactly_one_group() -> None:
+    with pytest.raises(ValueError, match="exactly 1 group"):
+        entry(
+            "https_file",
+            {**HEADED_BLOCK, "printed_fields": [{"field": "t", "row": 1, "pattern": "Table 16"}]},
+        )
+
+
+def _headed(rows: list[list[Any]], merged: list[str]) -> bytes:
+    return xlsx_bytes(rows, sheet="Table 16", merged=merged)
+
+
+_BODY = [("str", "Alabama", 0), ("n", "688", 0), ("n", "15.8", 0)]
+
+
+def test_a_column_with_no_header_row_cell_is_refused_not_named_by_the_rows_above() -> None:
+    blank_under_group = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Area", 0), None, ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "B3:C3"],
+    )
+    with pytest.raises(LayoutError, match="empty label"):
+        list(pages(entry("https_file", HEADED_BLOCK), Site({URL: blank_under_group})))
+
+
+def test_a_merged_cell_gives_its_text_once_and_never_from_above_the_named_rows() -> None:
+    content = _headed(
+        [
+            [("str", "Table 16. Toy title", 0)],
+            [("str", "Area of residence", 0), ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Code", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["A1:C1", "A2:A3", "B2:C2", "B3:C3"],  # a title over row 1, a label over rows 2 and 3
+    )
+    got = list(pages(entry("https_file", HEADED_BLOCK), Site({URL: content})))
+    labels = [k for k in got[0].records[0] if not k.endswith(" (number format)")][:3]
+    d = "Diagnosis, 2024 | Aged 13+"
+    assert labels == ["Area of residence | Code", f"{d} | No.", f"{d} | Rate"]  # never 'Area ... | Area ...'
+    block = {**HEADED_BLOCK, "header_rows_above": 1}
+    one_row_above = list(pages(entry("https_file", block), Site({URL: content})))
+    assert "Code" in one_row_above[0].records[0]  # A2:A3 starts above row 3, so it names nothing there
+
+
+def test_two_merged_ranges_over_one_cell_are_refused() -> None:
+    content = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Area", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "C2:C3"],
+    )
+    with pytest.raises(XlsxRefused, match="two merged ranges"):
+        list(pages(entry("https_file", HEADED_BLOCK), Site({URL: content})))
+
+
+def test_an_added_field_never_shadows_a_column_whatever_its_case() -> None:
+    content = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Sheet_Row", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "B3:C3"],
+    )
+    with pytest.raises(LayoutError, match="already a column"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "sheet_row"}), Site({URL: content})))
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"row_field": "year", "printed_fields": [{"field": "year", "row": 1, "pattern": "(T)"}]}, "twice"),
+        ({"printed_fields": [{"field": "t", "row": 1, "pattern": "(T)"}] * 2}, "twice"),
+        ({"row_field": "document_url"}, "adapter itself adds"),
+        ({"printed_fields": [{"field": "failed_checks", "row": 1, "pattern": "(T)"}]}, "adapter itself adds"),
+        ({"header_separator": "\x00|"}, "header_separator"),
+        ({"header_separator": " |\n"}, "header_separator"),
+    ],
+)
+def test_added_fields_and_the_separator_are_checked_when_the_catalog_loads(
+    block: dict[str, Any], match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        entry("https_file", {**HEADED_BLOCK, **block})

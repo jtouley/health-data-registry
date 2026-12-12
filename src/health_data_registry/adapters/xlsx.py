@@ -205,3 +205,23 @@ def merged_in_row(merged: Sequence[str], row: int) -> list[str]:
         if rows and min(rows) <= row <= max(rows):
             hits.append(ref)
     return hits
+
+
+def merged_origins(merged: Sequence[str], rows: range, width: int) -> dict[tuple[int, int], tuple[int, int]]:
+    """For each 0-based cell in ``rows`` and the first ``width`` columns that a merged range covers, the range's
+    top-left cell, whose text the range shows. Each ref is parsed once and each cell in the window is visited at most
+    once, so the work is the number of ranges plus the window's size; two ranges covering one cell are refused
+    (a spreadsheet never saves them so) rather than read either way."""
+    origins: dict[tuple[int, int], tuple[int, int]] = {}
+    for ref in merged:
+        ends = [_CELL_REF.match(p) for p in ref.split(":")]
+        if len(ends) != 2 or None in ends:
+            continue
+        (r0, r1) = sorted(int(m.group(2)) - 1 for m in ends if m is not None)
+        (c0, c1) = sorted(_col(m.group(1)) for m in ends if m is not None)
+        for r in range(max(r0, rows.start), min(r1 + 1, rows.stop)):
+            for c in range(c0, min(c1 + 1, width)):
+                if (r, c) in origins:
+                    raise XlsxRefused(f"two merged ranges cover one cell ({ref} and another)")
+                origins[(r, c)] = (r0, c0)
+    return origins

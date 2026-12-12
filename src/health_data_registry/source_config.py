@@ -235,6 +235,19 @@ def _member_path(v: str, field: str) -> str:
     return v
 
 
+class PrintedField(Strict):
+    """A value the file prints once, above its header, carried on every record (HttpsFileConfig.printed_fields)."""
+
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    row: int = Field(ge=1, le=50)  # 1-based, above the header row
+    pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
 _JSON_KEY: Final = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
 
 
@@ -467,6 +480,20 @@ class HttpsFileConfig(Strict):
     zip_members: list[str] | None = Field(default=None, min_length=2, max_length=100)
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
+    # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
+    # years' over 'No.'): each column's label is its cells in those rows and the header row, top to bottom, joined by
+    # header_separator, a merged cell's text read in every column it spans. 0 reads the header row alone.
+    header_rows_above: int = Field(default=0, ge=0, le=5)
+    # Printable ASCII only: it becomes part of column names and dbt identifiers.
+    header_separator: str = Field(default=" | ", pattern=r"^[ -~]{1,10}$")
+    # Opt-in metadata: each record's 1-based row number in the sheet (in a csv, its record number as parsed, the
+    # header's records counted: a quoted value over two lines is one record) under this field name, for a file that
+    # prints two rows alike (two 'Subtotal' rows), which only their position tells apart.
+    row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    # Opt-in metadata read from text the file prints above its header (a title row naming the table's year): each
+    # entry's pattern, matched whole against the first non-empty cell of its 1-based row, has one group, whose text
+    # every record carries under the entry's field. No match refuses the file rather than guessing the value.
+    printed_fields: list[PrintedField] = Field(default_factory=list, max_length=5)
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # Caps on what an archive (a zip, or the xlsx container itself) may expand to.
@@ -483,12 +510,16 @@ class HttpsFileConfig(Strict):
     request: PostRequest | None = None
 
     @model_serializer(mode="wrap")
-    def _request_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _unset_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
-        # was (ADR 0021 section 4).
+        # was (ADR 0021 section 4). Nor is an unset ``zip_members``, so the digest of every https_file source that
+        # doesn't use it stays what it was before the setting existed (as SocrataConfig does for select). One
+        # serializer for both: pydantic keeps only the last a model declares.
         data: dict[str, Any] = handler(self)
         if self.request is None:
             data.pop("request", None)
+        if self.zip_members is None:
+            data.pop("zip_members", None)
         return data
 
     @field_validator("zip_member")
@@ -527,6 +558,18 @@ class HttpsFileConfig(Strict):
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
         if self.zip_member is not None and self.zip_members is not None:
             raise ValueError("name one zip member (zip_member) or several (zip_members), not both")
+        if not self.header_separator.strip():
+            raise ValueError("header_separator has a visible character, so joined labels stay readable")
+        added = [f for f in (self.row_field, *(p.field for p in self.printed_fields)) if f is not None]
+        for name in added:
+            if added.count(name) > 1:
+                raise ValueError(
+                    f"the config names the added field {name!r} twice (row_field, printed_fields)"
+                )
+            if name in ROW_FIELD_RESERVED:
+                raise ValueError(
+                    f"{name} is a field the adapter itself adds to every row; name it something else"
+                )
         if (self.format == "json") != (self.json_records is not None):
             raise ValueError(
                 "a json document names its record arrays (json_records:), and only a json document does"
@@ -561,15 +604,6 @@ class HttpsFileConfig(Strict):
                     "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
                 )
         return self
-
-    @model_serializer(mode="wrap")
-    def _unset_zip_members_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # Not written out when unset, so the method digest (and so the snapshot identity) of every https_file source
-        # that doesn't use it stays what it was before the setting existed (as SocrataConfig does for select).
-        data: dict[str, Any] = handler(self)
-        if self.zip_members is None:
-            data.pop("zip_members", None)
-        return data
 
 
 class ListingYears(Strict):
@@ -681,7 +715,7 @@ class ListingConfig(Strict):
 
 
 # Fields an adapter adds to every row itself (adapters.DOCUMENT_FIELDS, and failed_checks when a source reconciles):
-# an html table's row_field can't take one of these names, or the load would refuse for a reason the catalog made.
+# a row_field or printed field can't take one of these names, or the load would refuse for a reason the catalog made.
 ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
     {"document_url", "document_sha256", "document_retrieved_at", "failed_checks"}
 )
