@@ -720,6 +720,13 @@ class CatalogEntry(_Strict):
             return "private"
         return "public" if self.licence.redistribution else "live"
 
+    @property
+    def models_in_memory(self) -> bool:
+        """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
+        a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
+        rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
+        return self.tier == "live" or (self.tier == "private" and self.dbt_models is None)
+
     @model_validator(mode="after")
     def _declared_request_is_refreshed(self) -> CatalogEntry:
         # ADR 0021: a declared POST is sent by a refresh, never on a clinician's question (a live read).

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -11,10 +11,10 @@ description:
     \ MDHHS prints them in its interactive STI trend tables (Michigan Disease Surveillance System, Bureau of HIV and STI Programs)."
   usage: "Read one place's figure for one infection, sex and year, or compare a county with Michigan's own row. Never add\
     \ counties to make Michigan, never add rates, and never add Male and Female to make Total (Total includes unknown sex).\
-    \ Read live from MDHHS for each question, only the pages its places need; never stored."
+    \ Read from this source's private copy of MDHHS's pages (the maintainer's decision of 11 Dec 2026), never published."
   limitations: "Residents' cases by county of residence. Crude rates, not age-adjusted. Rates MDHHS marks '*' are not printed.\
-    \ The margin printed after each rate is not defined in MDHHS's notes. michigan.gov's terms forbid copying, so nothing\
-    \ is kept after the answer."
+    \ The margin printed after each rate is not defined in MDHHS's notes. michigan.gov's terms forbid copying; the private\
+    \ copy kept by the maintainer's decision is never published."
   authoritativeDefinitions:
   - type: canonicalUrl
     url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=0&AreaType=S&ActiveGender=T&Stat=N"
@@ -512,6 +512,19 @@ customProperties:
   value: michigan-gov-policies
 - property: redistribution
   value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: "michigan.gov's policies forbid copying without the State's written permission; the maintainer decided on 11 Dec\
+    \ 2026 to keep a private copy anyway, never published (#549)"
+- property: attribution
+  value: "Data from the Michigan Department of Health and Human Services (MDHHS), Michigan Disease Surveillance System,\
+    \ Bureau of HIV and STI Programs, under michigan.gov's terms (https://www.michigan.gov/som/footer/policies), which\
+    \ forbid copying without the State's written permission; read from a private copy kept by the maintainer's decision\
+    \ and never published."
+- property: suppression
+  value: "MDHHS prints '*' where a figure does not meet its standards of reliability or precision; the figure is not printed\
+    \ and the mark is kept on its row."
 - property: citation
   value: "Michigan Department of Health and Human Services. Sexually Transmitted Infection (STI) interactive data tables:\
     \ chlamydia, gonorrhea and syphilis cases and rates by sex, 2001-2024. Michigan Disease Surveillance System, Bureau of\
@@ -551,10 +564,10 @@ customProperties:
       \ rates with margins."
 - property: openQuestions
   value:
-  - "Storage (for the maintainer): michigan.gov's policies forbid copying 'unless the law otherwise provides or the State\
-    \ gives you prior written permission'. This source ships live-only (private_store unset). A private stored mart would\
-    \ still be a copy, so storing it, even privately, waits for the maintainer to confirm it is acceptable under these terms\
-    \ or to obtain MDHHS's written permission (MDHHS takes data requests through SHOARS)."
+  - "Storage: decided: maintainer, 11 Dec 2026 (#549). michigan.gov's policies forbid copying 'unless the law otherwise\
+    \ provides or the State gives you prior written permission'. The maintainer was told so and decided to keep the tables\
+    \ in this source's own private store anyway: private tier only, never in a public release, git or a mirror, with the\
+    \ terms shown on every answer. MDHHS's written permission (data requests through SHOARS) has not been sought."
   - "The margin after each rate: MDHHS's notes don't define it (a 95% confidence interval's half-width is likely). Until MDHHS\
     \ confirms, it is kept as printed and never shown as an interval."
   - "Denominators: the rate's population estimates (which Census vintage, by sex) are not named on the pages."

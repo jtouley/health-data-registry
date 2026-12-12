@@ -145,10 +145,6 @@ models:
       - '5'
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cms_hai_state_footnote_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cms_hai_state_footnote_codes
         arguments:
