@@ -13,6 +13,7 @@ from health_data_registry.adapters.row_guard import (
     is_identifier,
     is_measure_field,
     is_person_field,
+    is_population_field,
     person_kind,
     unwrap,
 )
@@ -91,6 +92,54 @@ def test_counts_that_are_all_empty_do_not_read_as_ones() -> None:
     check_grain("t", ["Age", "Sex", "Count"], rows)
 
 
+def test_a_census_population_by_single_year_of_age_passes() -> None:
+    # SC-EST2025-ALLDATA6 after its pivot: an exact age, sex, race and origin per row, and a population estimate.
+    fields = ["SUMLEV", "STATE", "NAME", "SEX", "ORIGIN", "RACE", "AGE", "YEAR", "POPESTIMATE"]
+    rows = [
+        {"SEX": "0", "ORIGIN": "0", "RACE": "1", "AGE": a, "POPESTIMATE": str(5_000 + a)} for a in range(86)
+    ]
+    check_grain("census", fields, rows)
+
+
+def test_a_population_column_of_ones_is_still_one_row_per_person() -> None:
+    rows = [{"Age": 30 + i, "Sex": "F", "Population": 1} for i in range(3)]
+    with pytest.raises(RowLevelRefused, match="counts 1 on most rows"):
+        check_grain("t", ["Age", "Sex", "Population"], rows)
+
+
+@pytest.mark.parametrize(
+    ("field", "population"),
+    [("Population", True), ("POPESTIMATE", True), ("POPESTIMATE2021", True), ("Pop Estimate", True),
+     ("Population Type", False), ("Special Population", False), ("Population Served", False),
+     ("Population Group", False), ("Pop", False)],
+)  # fmt: skip
+def test_population_fields_match_the_whole_name_only(field: str, population: bool) -> None:
+    assert is_population_field(field) is population
+
+
+@pytest.mark.parametrize(
+    ("fields", "rows"),
+    [
+        (
+            ["Age", "Sex", "Race", "Population Type"],
+            [{"Age": 30, "Sex": "F", "Race": "W", "Population Type": "Jail"}],
+        ),
+        (
+            ["Age", "Sex", "County", "Special Population"],
+            [{"Age": 30, "Sex": "F", "Special Population": "Homeless"}],
+        ),
+        (["Age", "Sex", "Ethnicity", "Population"], []),
+        (["Age", "Sex", "Race", "Population Served"], [{"Age": 30, "Sex": "F", "Population Served": ""}]),
+        (["Age", "Sex", "Population"], [{"Age": 34, "Sex": "F", "Population": "Resident"}]),
+    ],
+)
+def test_a_population_category_never_silences_the_no_count_rule(
+    fields: list[str], rows: list[dict[str, object]]
+) -> None:
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", fields, rows)
+
+
 def test_a_text_count_is_not_a_one() -> None:
     check_grain("t", ["Age", "Sex", "Count"], [{"Age": 1, "Sex": "F", "Count": "<6"}])
 
@@ -114,7 +163,8 @@ def test_person_fields(field: str, person: bool) -> None:
 @pytest.mark.parametrize(
     ("field", "measure"),
     [("SUM(Cases)", True), ("CNTD(Id)", True), ("Rate", True), ("Case Count", True), ("Year", False),
-     ("Sex", False), ("Percent of total", True)],
+     ("Sex", False), ("Percent of total", True), ("POPESTIMATE", False), ("Population", False),
+     ("Pop", False)],
 )  # fmt: skip
 def test_measure_fields(field: str, measure: bool) -> None:
     assert is_measure_field(field) is measure

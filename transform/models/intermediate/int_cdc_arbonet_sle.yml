@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_arbonet_sle.odcs.yaml
     contract_id: cdc_arbonet_sle
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
   data_tests:
   - odcs_check:

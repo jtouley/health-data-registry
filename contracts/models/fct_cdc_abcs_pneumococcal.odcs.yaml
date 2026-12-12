@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_abcs_pneumococcal
 name: Fact - ABCs Streptococcus pneumoniae
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -135,17 +135,19 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates tested (Counts outside that topic): from ABCs, not by state. Every other row, a rate: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed. Any other row (none in the source contract's full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "The source contract's geographyBasis and open questions, and the catalog's first and second caveats: the counts of cases, deaths and survivals are rounded to tens (34,350 cases in 2024 on 2026-12-11), and CDC's dataset description says the ABCs reports describe 'estimated numbers in the United States' (#683). An exact structural fact of the full table (the source contract's dataGranularityDescription): outside Number of Cases and Deaths, the only Counts rows are Number of isolates inside Antibiotic resistance, so a Counts row there is a number of isolates."
+            description: "The source contract's geographyBasis and open questions, and the catalog's first and second caveats: the counts of cases, deaths and survivals are rounded to tens (34,350 cases in 2024 on 2026-12-11), and CDC's dataset description says the ABCs reports describe 'estimated numbers in the United States' (#683). An exact structural fact of the full table (the source contract's dataGranularityDescription): outside Number of Cases and Deaths, the only Counts rows are the view Number of isolates inside Antibiotic resistance, and every other figure is a share labelled Percent or a rate Per 100,000 population; the note is keyed on those exact labels (#705)."
             value:
               cases:
                 - {when: {column: topic, equals: "Number of Cases and Deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}
                 - {when: {column: units, equals: Percent}, then: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
-                - {when: {column: units, equals: Counts}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
-              otherwise: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"
+                - {when: {all: [{column: units, equals: Counts}, {column: viewby, equals: "Number of isolates"}]}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
+                - {when: {column: units, equals: "Per 100,000 population"}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"}
+              otherwise: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them"
+              otherwiseWarns: true
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string
