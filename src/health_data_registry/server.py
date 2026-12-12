@@ -238,7 +238,7 @@ def _value_problem(tool: str, schema: dict[str, Any], e: ValidationError) -> str
 class _Server(MCPServer):
     """MCPServer whose tool calls never answer a misnamed, missing or unreadable argument, or an unknown tool, with
     a raw error or by silently dropping an argument: each becomes a plain-words decline (hard rule 12), run through
-    the same guard as every tool body (`safe`, required), so the hosted server counts it and caps its size."""
+    the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
     def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
         super().__init__(*args, **kw)
@@ -286,7 +286,7 @@ class _Server(MCPServer):
 
 
 # Runs one tool's body and returns its answer, or a plain-words refusal; it never raises. The hosted server's guard
-# (hosted.CallGuard) adds one deadline per call, one engine user at a time, the result-size cap and counters.
+# (hosted.CallGuard) adds one deadline per call, one engine user at a time and counters.
 Guard = Callable[[str, Callable[[], Out], Fmt], Out]
 
 
@@ -320,8 +320,9 @@ def build_server(
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
-        """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        its licence and whether the project's maintainer has reviewed how its figures are read. geography_level:
+        """What's loaded: one short row per source with its agency, years, places, how often it updates, when it was
+        last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
+        named once in the notes. geography_level:
         nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
         sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(

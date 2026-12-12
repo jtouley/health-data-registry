@@ -763,3 +763,118 @@ def test_a_refused_token_never_sends_a_question_to_the_publisher_instead(
     assert hosted.outcome_of_exception(e.value) == ("refused", "private_store_token_refused")
     assert site.calls == []
     _hub_read(monkeypatch)
+
+
+# ----------------------------------------------------------------- start-up visibility check (#812)
+
+
+class _Api:
+    """A stand-in HfApi: `whoami` raises `who` when set; `repo_info` answers each repo from `repos` (an error to
+    raise, or the `private` flag of the dataset it finds). Records each call."""
+
+    def __init__(self, repos: dict[str, Any], who: Exception | None = None) -> None:
+        self.repos, self.who = repos, who
+        self.calls: list[str] = []
+
+    def whoami(self) -> dict[str, str]:
+        self.calls.append("whoami")
+        if self.who is not None:
+            raise self.who
+        return {"name": "reader"}
+
+    def repo_info(self, repo_id: str, repo_type: str) -> SimpleNamespace:
+        self.calls.append(repo_id)
+        assert repo_type == "dataset"
+        found = self.repos[repo_id]
+        if isinstance(found, Exception):
+            raise found
+        return SimpleNamespace(private=found, sha="abc")
+
+
+def _repo(source_id: str) -> str:
+    return naming.private_dataset(source_id, "org")
+
+
+def test_the_start_up_check_names_each_store_s_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({
+        _repo("seen"): True,
+        _repo("unseen"): _hub_error(404, **{"X-Error-Code": "RepoNotFound"}),
+        _repo("public"): False,
+        _repo("off"): _hub_error(403, **{"X-Error-Message": "Access to this resource is disabled."}),
+        _repo("down"): _hub_error(500),
+        _repo("refused"): _hub_error(403),
+        _repo("cut"): OSError("connection reset"),
+    })  # fmt: skip
+    got = private.hub_visibility(
+        ["unseen", "seen", "public", "off", "down", "refused", "cut"], api=api, timeout_s=5
+    )
+    assert got == {
+        "seen": "visible", "unseen": "not_visible", "public": "not_private", "off": "disabled",
+        "down": "not_reached", "refused": "token_refused", "cut": "not_reached",
+    }  # fmt: skip
+    assert api.calls[0] == "whoami" and len(api.calls) == 8
+
+
+def test_a_refused_token_is_told_apart_before_any_dataset_is_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({}, who=_hub_error(401, **INVALID))
+    got = private.hub_visibility(["a_source", "b_source"], api=api, timeout_s=5)
+    assert got == {"a_source": "token_refused", "b_source": "token_refused"}
+    assert api.calls == ["whoami"]  # the datasets are never asked: their answer would hide the refusal
+
+
+@pytest.mark.parametrize("who", [_hub_error(429), _hub_error(500), OSError("x")])
+def test_whoami_failing_otherwise_still_asks_each_dataset(
+    monkeypatch: pytest.MonkeyPatch, who: Exception
+) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({_repo("a_source"): True}, who=who)  # e.g. whoami's own strict rate limit after a few restarts
+    assert private.hub_visibility(["a_source"], api=api, timeout_s=5) == {"a_source": "visible"}
+    assert api.calls == ["whoami", _repo("a_source")]
+
+
+def test_a_hub_that_never_answers_is_cut_off_as_not_reached(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    _hub_read(monkeypatch)
+    release = threading.Event()
+
+    class Stalled(_Api):
+        def whoami(self) -> dict[str, str]:
+            release.wait(
+                30
+            )  # takes the connection and never answers (huggingface_hub's client has no timeout)
+            return {"name": "reader"}
+
+        def repo_info(self, repo_id: str, repo_type: str) -> SimpleNamespace:
+            release.wait(30)
+            return super().repo_info(repo_id, repo_type)
+
+    try:
+        got = private.hub_visibility(["a_source"], api=Stalled({_repo("a_source"): True}), timeout_s=0.05)
+    finally:
+        release.set()
+    assert got == {"a_source": "not_reached"}
+
+
+def test_no_source_to_check_is_silent(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({})
+    assert private.hub_visibility([], api=api, timeout_s=5) == {}
+    assert api.calls == []
+
+
+@pytest.mark.parametrize(
+    ("owner", "token"), [("", ""), ("org", ""), ("", "secret"), ("not a name!", "secret")]
+)
+def test_a_missing_or_half_setup_is_reported_as_not_configured(
+    monkeypatch: pytest.MonkeyPatch, owner: str, token: str
+) -> None:
+    # A served private store with no setup at all is the easiest mistake to make, so it is reported too: its
+    # questions are read live, and nothing else says so.
+    monkeypatch.setenv(naming.OWNER_ENV, owner)
+    monkeypatch.setenv(private.HF_TOKEN_ENV, token)
+    api = _Api({})
+    assert private.hub_visibility(["a_source"], api=api, timeout_s=5) == {"a_source": "not_configured"}
+    assert api.calls == []

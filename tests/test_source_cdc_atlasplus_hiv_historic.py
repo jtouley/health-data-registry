@@ -323,3 +323,65 @@ def test_subgroup_labels_come_from_a_named_metrics_own_rows_only(tmp_path: Path)
     assert eng.distinct_values("toy_weekly", col, metric="us_annual") == ["US RESIDENTS"]  # its own filter
     with pytest.raises(KeyError, match="no_such_metric"):
         eng.distinct_values("toy_weekly", col, metric="no_such_metric")
+
+
+def test_every_count_series_counts_persons_aged_13_and_older() -> None:
+    """#859: CDC's 'Ages 13 years and older' row is the ages each count covers, so the rate tools divide it by the
+    Census population of those ages; CDC's own rates and percents declare none."""
+    for s in load_registry(ROOT).get(DS).semantic.series:
+        if s.measure in ("cases", "deaths"):
+            assert s.ages is not None and s.ages.key == (13, None), s.label
+        else:
+            assert s.ages is None, s.label
+
+
+def test_the_rate_tools_read_only_the_all_groups_count() -> None:
+    """A subgroup (one age group, sex or race and ethnicity group) keeps the all-groups row's ages, which name that
+    row's ages and not the subgroup's own population, so the rate tools never read a subgroup: each count series
+    they work from reads CDC's all-ages-13-and-over, all-groups row."""
+    from health_data_registry import analysis
+
+    reg = load_registry(ROOT)
+    counts = [s for _, s in analysis.count_series(reg, "HIV diagnoses", source_id=DS)]
+    assert [s.metric for s in counts] == ["hiv_diagnoses"]
+    assert {k: counts[0].filters[k] for k in ("age", "race", "gender")} == {"age": A, "race": R, "gender": G}
+
+
+# A synthetic all-ages Census denominator (census_county_pop): one state row a year.
+POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
+        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2020, 2025)]  # fmt: skip
+
+
+def test_get_rate_divides_the_national_count_by_the_real_census_population_aged_13_and_over(
+    tmp_path: Path,
+) -> None:
+    """#859, through get_rate on the real semantic models: the national diagnoses count is divided by the Census
+    population of the nation aged 13 and over (census_state_pop_age), not the whole population (census_county_pop),
+    and the row says so. Where no population of those ages is loaded, the generic rule (test_analysis_sources)
+    divides by the whole population and says so; both real Census files start in 2020."""
+    from health_data_registry import analysis
+    from tests.smoke.fixtures import CENSUS, CENSUS_URL
+    from tests.test_source_census_state_pop_age import _load as load_census
+    from tests.test_source_census_state_pop_age import expected
+
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    reg = load_census(ROOT, lake)
+    f = tmp_path / "a.ndjson"
+    write_ndjson(f, RECORDS)
+    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, RECORDS)], [f])
+    p = tmp_path / "pop.ndjson"
+    write_ndjson(p, POP)
+    build_snapshot(lake, reg.get(CENSUS), [raw_fetch(CENSUS_URL, POP)], [p])
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    out = analysis.get_rate(reg, eng, condition="HIV diagnoses", year=2021, year_end=2022,
+                            locations=["United States"], source_id=DS, fmt="json")  # fmt: skip
+    rows = {r["year"]: r for r in _table(out)}
+    assert sorted(rows) == [2021, 2022]
+    for year, cases in ((2021, 1000), (2022, 1100)):
+        r = rows[year]
+        band = expected("26", year, 13, None) + expected("39", year, 13, None)
+        assert r["cases"] == cases and r["population"] == band
+        assert r["population_source"] == "census_state_pop_age"
+        assert r["rate_per_100k"] == pytest.approx(cases / band * 1e5, abs=0.05)
+        assert r["flags"] == analysis._ages_matched("people aged 13 and over")
