@@ -43,6 +43,7 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
+    Breakdown,
     Column,
     ConditionMatching,
     Dataset,
@@ -51,6 +52,7 @@ from health_data_registry.registry import (
     UnknownDataset,
     breakdown_words,
     label_key,
+    labelled_caveats,
     norm_label,
     spelling_key,
 )
@@ -2722,6 +2724,20 @@ def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
     return keys
 
 
+def _label_keys(registry: Registry, kind: str, b: Breakdown, value: str) -> set[str]:
+    """The keys a publisher's subgroup label is matched by: the label itself, or, where the breakdown declares the
+    label's group (label_groups), that group's words, plus the label as written only when no other declared group
+    uses those words (CDC's non-Hispanic "White" is never read as White of any origin)."""
+    own = _value_key(registry, kind, value)
+    group = b.label_groups.get(value)
+    if group is None:
+        return {own}
+    groups = registry.words.subgroup_words.get(kind, {})
+    mine = {norm_label(w) for w in [group, *groups.get(group, [])]}
+    others = {norm_label(w) for g, ws in groups.items() if g != group for w in [g, *ws]}
+    return mine | ({own} - others)
+
+
 def _value_key(registry: Registry, kind: str, value: str) -> str:
     noise = set(registry.words.subgroup_value_noise.get(kind, []))
     return " ".join(w for w in norm_label(_subgroup_text(kind, value)).split() if w not in noise)
@@ -2810,7 +2826,7 @@ def with_breakdowns(
                 bound = []
                 break
             keys = _subgroup_keys(registry, kind, text)
-            hits = [v for v in values if _value_key(registry, kind, v) in keys]
+            hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
             if not hits:
                 available[f"{ds.id} {said} values"] = ", ".join(values[:SUBGROUP_LABELS_SHOWN])
                 if (ds.id, kind, s.label) not in unmatched:
@@ -3559,15 +3575,38 @@ def list_caveats(
     registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
 ) -> Out:
     rows: list[list[Any]] = []
-    # Pinned only when the question names a source (source_id), as get_series is: else a gated series' source is
-    # listed only for a question that uses its words.
-    serving = {d.id for d, _ in series_for(registry, condition, None, source_id)} if condition else set()
+    # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
+    # question about one condition gets that condition's caveats and the general ones, never another condition's
+    # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
+    # source is listed only for a question that uses its words.
+    serving: dict[str, set[str]] = {}
+    kinds: tuple[Literal["plain", "weekly", "age"], ...] = ("plain", "weekly", "age")
+    for kind in kinds if condition else ():
+        for d, s in series_for(registry, str(condition), None, source_id, kind=kind):
+            serving.setdefault(d.id, set()).add(s.condition)
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+        if not condition:
+            rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+        else:
+            matched = serving[ds.id]
+            own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
+            rows += [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
+            shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
+            others = [
+                k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown
+            ]
+            if others:
+                # Nothing hidden (hard rule 2): say they exist, and how to read them.
+                rows.append([
+                    ds.id,
+                    "other conditions",
+                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
+                    "listed here; ask for this source's caveats without naming a condition to see every one.",
+                ])  # fmt: skip
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:

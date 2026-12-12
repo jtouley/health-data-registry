@@ -262,7 +262,10 @@ year end (`year_end_ytd`) and the publisher's figure for the same year in next y
 (`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
 likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
 deaths or hospitalized patients has a note saying what its rate is (a crude death rate, or a crude rate of
-hospitalized patients), not a case rate.
+hospitalized patients), not a case rate. A count of some ages only (CDC's HIV counts are of people aged 13 and over)
+is divided by the Census population of those ages, where one is loaded for the place and year (the 50 states,
+DC and the nation, 2020 on). Otherwise the rate is still given, divided by the whole population, and its `flags`
+say so, and that the rate is lower than the rate among those ages.
 
 **Returns, for a publisher's own rate, percent or estimate:** `location`, `period` (a week with its MMWR week, a
 year, a season or a survey cycle), `condition`, `value`, `unit`, `lower_95` and `upper_95` (the publisher's own
@@ -319,9 +322,9 @@ the contract is still a draft, and the place traps that apply everywhere.
 | Parameter | Required | What it does |
 |---|---|---|
 | `source_id` | no | Only this source |
-| `condition` | no | Only sources that report this condition |
+| `condition` | no | Only sources that report this condition, with their general caveats and those about this condition; caveats about the source's other conditions are named in one `other conditions` row, and listed in full when no condition is given |
 
-**Returns:** `source_id`, `kind` (`caveat`, `not yet confirmed`, `review` or `geography`), `caveat`.
+**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `not yet confirmed`, `unreliable values`, `data checks`, `review`, `go-live` or `geography`), `caveat`.
 
 **Try:** "What are the caveats for C. auris data?"
 
@@ -426,6 +429,9 @@ When either side has no rate at all (no count, or no population), or both sides 
 (a year-end running total on one side, next year's restatement on the other), there is nothing to divide: it gives
 no ratio, returns what each side holds (count, population and why there is no rate) and suggests the question to
 ask next.
+A note says when the two rates were divided by different populations (one by the population of the ages the count
+covers, one by the whole population, as under [`get_rate`](#get_rate)), and the same comparison with both counts over
+the whole population is given beside it, in rows marked "both on the whole population".
 
 **Returns, for a publisher's own figures:** `what` (each side, then the ratio, the difference and the percent
 change), `condition`, `figure` (which published figure: crude, age-adjusted, or the publisher's rate, percent or
@@ -459,7 +465,9 @@ are never joined. When the contract says a change of case definition is not yet 
 open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
 change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
-(Student's t replaces the normal there), so read the `dispersion` column beside it.
+(Student's t replaces the normal there), so read the `dispersion` column beside it. A count of some ages only
+(as under [`get_rate`](#get_rate)) is fitted on the population of those ages when every year fitted has one;
+otherwise on the whole population for every year, and a note says so. One fit never mixes the two.
 
 **Returns, for a publisher's own figures:** `location`, `condition`, `period` (the first and last period fitted),
 `points_used`, `change`, `lower_95`, `upper_95`, `change_is` (what `change` measures: percent change per week or
