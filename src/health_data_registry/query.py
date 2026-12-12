@@ -912,6 +912,8 @@ class Engine:
                     silver=staged.staging.as_dict(),
                     quality=staged.quality.as_dict(),
                 )
+                if prov is not None:  # the hosted server's isolated child loads it the same way, in memory
+                    sources.append(Source("live", ds.id, ds=ds, records=held[0], provenance=prov))
             elif not ds.entry.licence.redistribution:
                 table = self._live.get(ds.id)
                 if table is None:
@@ -1257,6 +1259,16 @@ class Engine:
             and p.name not in have
         ]
 
+    def _store_answers_now(self, ds: Dataset) -> bool:
+        """A live read held for a private-store source is a fallback for places the store lacked. Does the store
+        answer the current question instead: it names no place, or only places the store holds?"""
+        return (
+            ds.entry.tier == "private"
+            and ds.entry.models_in_memory
+            and ds.id in self._private_parts
+            and not self._lacking_places(ds)
+        )
+
     def _store_lacks_asked(self, ds: Dataset) -> bool:
         """Does the private store held lack a page the current question's places need (so they are read live)?"""
         if not (ds.entry.models_in_memory and self.fetch_at_run_time) or ds.id not in self._private_parts:
@@ -1298,8 +1310,17 @@ class Engine:
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
-        when = max((str(pg.get("retrieved_at") or "") for pg in stored), default="")
+        times = sorted(str(pg.get("retrieved_at") or "") for pg in stored if pg.get("retrieved_at"))
+        when = times[0] if times else ""  # the oldest page: never a newer date than some of the figures carry
         notes = private.notes(ds)
+        if times and times[0][:10] != times[-1][:10]:
+            notes.insert(
+                0,
+                f"The private copy's pages were read from {e.publisher} at different times, between {times[0][:10]} "
+                f"and {times[-1][:10]}, so places compared here may come from different updates of its tables.",
+            )
+        for partition, why in got.skipped:
+            notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
         missing = missing_places(ds, [str(m.get("partition")) for m in got.manifests])
         if missing:
             shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
@@ -1345,6 +1366,11 @@ class Engine:
             self._reconnect()
         elif ds is not None and live is not None and not self._live_covers(ds, live):
             del self._live[dataset_id]  # the read in memory holds other places' pages: read this question's
+            self._reconnect()
+        elif ds is not None and live is not None and self._store_answers_now(ds):
+            del self._live[
+                dataset_id
+            ]  # a fallback read of a few places: the private copy answers this question
             self._reconnect()
         elif ds is not None and dataset_id in self._private and self._store_lacks_asked(ds):
             del self._private[dataset_id]  # the store held lacks this question's places: read them live

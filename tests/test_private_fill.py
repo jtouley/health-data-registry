@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -48,8 +49,8 @@ class Clock:
         self.now += seconds
 
 
-def _fill(reg: Registry, lake: Path, site: Any, only: list[str] = HELD) -> Any:
-    clock = Clock()
+def _fill(reg: Registry, lake: Path, site: Any, only: list[str] = HELD, clock: Clock | None = None) -> Any:
+    clock = clock or Clock()
     got = fill(lake, reg.get(DS), site, only=only, hold_host=False, clock=clock, sleep=clock.sleep)
     return got, clock
 
@@ -153,7 +154,7 @@ def test_answers_name_the_places_the_store_does_not_hold_yet(reg: Registry, tmp_
     eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
     m = eng.manifest(DS)
     assert m.origin == "private" and m.partial
-    assert m.source_urls and all("vitalstats.michigan.gov" in u for u in m.source_urls)
+    assert m.source_urls and {urlsplit(u).hostname for u in m.source_urls} == {"vitalstats.michigan.gov"}
     assert len(m.raw_sha256) == len(m.source_urls) == 6
     assert any("doesn't hold every place yet" in n and "Alcona County, Michigan" in n for n in m.notes)
     assert any("michigan.gov/som/footer/policies" in n for n in m.notes)  # the terms on every answer
@@ -261,3 +262,134 @@ def test_a_store_out_of_reach_and_no_place_named_is_refused_in_plain_words(
     text = json.dumps(out)
     assert "private store" in text and "https://www.michigan.gov/HIVSTI" in text
     assert site.calls == []
+
+
+# ------------------------------------------------------------------------------------------------ review round
+
+
+def test_a_field_the_publisher_dropped_is_refused_when_read_from_the_store(
+    reg: Registry, tmp_path: Path
+) -> None:
+    """The store keeps only the fields each record arrived with, so a dropped column fails the layout check on a
+    stored read as it would on a live one, never served as blanks."""
+    ds = reg.get(DS)
+    _fill(reg, tmp_path, Site(site_pages()), only=["s-0"])
+    path = private.area(tmp_path, DS) / "s-0.jsonl"
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    assert all("Gender" in r for r in rows)
+    for r in rows:
+        del r["Gender"]
+    page_url = f"{ds.entry.source.api_url}?AreaCode=0&AreaType=S&ActiveGender=T&Stat=N"
+    private.write_records(tmp_path, ds, "s-0", rows, [fetch_of(page_url, b"x")])
+    stored = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    assert all("Gender" not in r for r in stored)  # absent, not a null the store made up
+    out = _series(reg, Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False), ["Michigan"])
+    assert not (isinstance(out, dict) and out.get("rows")), out
+
+
+def test_a_fill_whose_pages_fail_their_checks_keeps_the_stored_copy(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _summary, clock = _fill(reg, tmp_path, Site(site_pages()), only=["s-0"])
+    before = (private.area(tmp_path, DS) / "s-0.jsonl").read_bytes()
+    monkeypatch.setattr("health_data_registry.private_fill.checked", lambda *_a: "a check that did not run")
+    summary, _clock = _fill(reg, tmp_path, Site(site_pages()), only=["s-0"], clock=clock)
+    assert summary.failed == "s-0" and summary.reason == "a check that did not run" and summary.written == []
+    assert (private.area(tmp_path, DS) / "s-0.jsonl").read_bytes() == before
+
+
+def test_the_fill_checks_each_place_through_the_models_before_storing_it(
+    reg: Registry, tmp_path: Path
+) -> None:
+    from health_data_registry.private_fill import checked
+
+    ds = reg.get(DS)
+    _fill(reg, tmp_path, Site(site_pages()), only=["s-0"])
+    rows = [
+        json.loads(x)
+        for x in (private.area(tmp_path, DS) / "s-0.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert (
+        checked(ds, rows, [fetch_of("https://vitalstats.michigan.gov/x", b"x")]) is None
+    )  # MDHHS's layout passes
+    with pytest.raises(ValueError):  # a column the publisher dropped: the staging refuses, nothing is stored
+        checked(
+            ds, [{k: v for k, v in r.items() if k != "Gender"} for r in rows], [fetch_of("https://x/y", b"x")]
+        )
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"contract_version": "0.0.1"}, "stored under contract version 0.0.1"),
+        ({"sha256": "0" * 64}, "don't match the manifest"),
+    ],
+)
+def test_a_partition_not_as_its_manifest_says_is_not_held(
+    reg: Registry, tmp_path: Path, change: dict[str, Any], why: str
+) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+    folder = private.area(tmp_path, DS)
+    mpath = folder / f"c-82{private.MANIFEST_SUFFIX}"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    mpath.write_text(json.dumps({**m, **change}), encoding="utf-8")
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    got = eng.manifest(DS)
+    assert any("(c-82) was not used" in n and why in n for n in got.notes)
+    assert "Wayne County, Michigan" in missing_places(reg.get(DS), eng._private_parts[DS])
+
+
+def test_a_place_the_catalog_no_longer_declares_is_not_read(reg: Registry, tmp_path: Path) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+    folder = private.area(tmp_path, DS)
+    for suffix in (".jsonl", private.MANIFEST_SUFFIX):
+        (folder / f"c-82{suffix}").rename(folder / f"c-999{suffix}")
+    got = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False).manifest(DS)
+    assert any("(c-999) was not used" in n for n in got.notes)
+
+
+def test_places_read_at_different_times_say_so_and_cite_the_oldest(reg: Registry, tmp_path: Path) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+    folder = private.area(tmp_path, DS)
+    mpath = folder / f"c-82{private.MANIFEST_SUFFIX}"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    m["pages"] = [{**p, "retrieved_at": "2026-11-17T09:20:00+00:00"} for p in m["pages"]]
+    mpath.write_text(json.dumps(m), encoding="utf-8")
+    got = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False).manifest(DS)
+    assert got.retrieved_at.startswith("2026-11-17")
+    assert any("at different times, between 2026-11-17" in n for n in got.notes)
+
+
+def test_after_a_fallback_read_a_question_the_store_answers_uses_the_store(
+    reg: Registry, tmp_path: Path
+) -> None:
+    _fill(reg, tmp_path, Site(site_pages()), only=["s-0", "c-42"])  # no Wayne
+    site = Site(site_pages())
+    eng = _hosted_like(reg, tmp_path, site)
+    _series(reg, eng, ["Wayne County, Michigan", "Michigan"])  # Wayne read live as a fallback
+    assert len(site.calls) == 4
+    m = eng.manifest(DS)  # a call naming no place: the store, not the two-place fallback read
+    assert m.origin == "private" and not any("so this answer read" in n for n in m.notes)
+    assert len(site.calls) == 4
+
+
+def test_the_isolated_child_reads_the_store_as_the_hosted_server_does(reg: Registry, tmp_path: Path) -> None:
+    from health_data_registry.isolation import Isolation
+
+    _fill(reg, tmp_path, Site(site_pages()))
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False, isolation=Isolation())
+    out = _series(reg, eng, ["Wayne County, Michigan", "Michigan"])
+    assert isinstance(out, dict) and out.get("rows"), out
+
+
+def test_a_place_with_no_page_of_its_own_reads_only_the_comparison_place(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every place set names an always place, so a question naming none of its places reads only that place's pages
+    (Michigan's here) and says which places it has: never every page, never "names no place"."""
+    monkeypatch.delenv(private.HF_TOKEN_ENV, raising=False)
+    site = Site(site_pages())
+    out = _series(reg, _hosted_like(reg, tmp_path, site), ["Detroit"])
+    assert isinstance(out, dict) and out.get("refused") == "filter_matched_nothing", out
+    assert "names no place" not in json.dumps(out)
+    assert len(site.calls) == 2 and all("AreaCode=0&AreaType=S" in u for u in site.calls)

@@ -27,8 +27,9 @@ jobs:
   fill:
     name: Fill ${{ matrix.source }}
     runs-on: ubuntu-latest
-    # 168 pages at 10 s is 28 minutes; the rest is the runner's set-up and the upload.
-    timeout-minutes: 60
+    # 168 pages at 10 s is 28 minutes. The fill step has its own, shorter limit, so a fill that runs long stops
+    # there and the upload still sends the places it finished; the job's limit leaves time for that upload.
+    timeout-minutes: 75
     concurrency:
       group: fill-private-${{ matrix.source }}
       cancel-in-progress: false
@@ -73,12 +74,14 @@ jobs:
         id: fill
         if: steps.gate.outputs.go == 'true'
         continue-on-error: true
+        timeout-minutes: 55
         run: uv run --no-sync health-data-registry fill-private "$SOURCE"
 
       # Only the governed private name is accepted, so a wrong owner or a changed command can't send the rows to a
-      # public or unrelated repository.
+      # public or unrelated repository. Only main's code writes the copy the hosted server serves: a run dispatched
+      # from another branch fills the runner's lake and uploads nothing.
       - name: Upload to the source's private dataset
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.go == 'true' && github.ref == 'refs/heads/main'
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |

@@ -216,7 +216,7 @@ def raw_sources(registry: Registry) -> str:
             "the staging model)"
         )
         where = (
-            LIVE_RAW_NOTE
+            (PRIVATE_RAW_NOTE if ds.entry.tier == "private" else LIVE_RAW_NOTE)
             if is_live_only(ds)
             else "Only the full load the dataset's LATEST pointer names is read."
         )
@@ -259,6 +259,12 @@ def raw_sources(registry: Registry) -> str:
 LIVE_RAW_NOTE = (
     "Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these "
     "models in memory; dbt reads it only from CI's synthetic fixture lake, with the var live_only_models set."
+)
+PRIVATE_RAW_NOTE = (
+    "Private store (ADR 0009, the maintainer's decision): never in the lake or a public release. The server reads "
+    "the publisher's records from this source's own private copy, or from the publisher for a place the copy "
+    "doesn't hold, and runs these models in memory; dbt reads it only from CI's synthetic fixture lake, with the "
+    "var live_only_models set (the var and the live_only tag cover every source whose models run in memory)."
 )
 LIVE_TAG = "live_only"
 LIVE_VAR = "live_only_models"

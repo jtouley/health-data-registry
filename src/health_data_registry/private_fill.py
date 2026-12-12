@@ -26,6 +26,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from health_data_registry.access import HostLock, PaceState, PaceStore
 from health_data_registry.registry import Dataset
@@ -90,7 +91,9 @@ class PersistedPace:
         self.store = PaceStore(lake, clock=clock)
 
     def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
-        host = url.split("/")[2].lower()
+        host = (urlsplit(url).hostname or "").lower()
+        if not host:
+            raise ValueError(f"{url!r} names no host")
         state = self.store.load(host)
         if state.last_request_at is not None:
             while (left := state.last_request_at + self.seconds - self.clock()) > 0:
@@ -150,17 +153,40 @@ def fill(
             try:
                 for page in pages(ds.entry, paced, fields=fields, scope=part.scope):
                     fetches.append(page.fetch)
-                    records += [
-                        {k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records
-                    ]
+                    records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
+                why = checked(ds, records, fetches)
             # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
             # stored stay, and the summary says where it stopped.
             except (FetchRefused, OSError, ValueError, RuntimeError) as e:
                 summary.failed, summary.reason = part.name, str(e) or type(e).__name__
                 return summary
+            if why is not None:  # the stored copy of this place stays as it was
+                summary.failed, summary.reason = part.name, why
+                return summary
             summary.rows += private.write_records(lake, ds, part.name, records, fetches)
             summary.written.append(part.name)
     return summary
+
+
+def checked(ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch]) -> str | None:
+    """Run the source's models over one partition's records in memory, as an answer would, before they replace the
+    stored copy: why they can't be stored (a check that didn't run), or None. A layout the staging refuses raises its
+    own refusal. Nothing is kept: the connection is in memory and closed."""
+    import duckdb
+
+    from health_data_registry.live import load_live
+    from health_data_registry.quality import expected_ids, unchecked_message
+
+    con = duckdb.connect(":memory:")
+    try:
+        staged = load_live(con, ds, records, provenance=("fill-check", " ".join(f.sha256 for f in fetches)))
+        return unchecked_message(
+            ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract), publisher=ds.entry.publisher
+        )
+    except duckdb.Error as e:
+        return f"its models could not run over these pages ({type(e).__name__})"
+    finally:
+        con.close()
 
 
 class _Nothing:

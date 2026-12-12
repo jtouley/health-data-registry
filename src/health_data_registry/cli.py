@@ -51,16 +51,22 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
 
 def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path) -> int:
     """Read a private-store source's pages into its own private store, a partition at a time (private_fill)."""
+    from health_data_registry.access import CrawlStopped
     from health_data_registry.private import PrivateRefused
     from health_data_registry.private_fill import fill
 
     try:
         ds = registry.get(dataset_id)
         summary = fill(lake, ds, _fetcher(registry, FetchLog(lake, ds.id)), only=only or None)
-    except (PrivateRefused, ValueError) as e:
+    except (PrivateRefused, CrawlStopped, ValueError) as e:  # CrawlStopped: another crawler holds the host
         print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
         return 1
     print(f"ok   {dataset_id}: {len(summary.written)} partitions stored, {summary.rows} records")
+    if only:  # private.read_rows reads a local store before the hub's, whatever it holds
+        print(
+            f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "
+            "on this lake reads it instead of the private hub copy; delete it to read the hub copy again"
+        )
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
