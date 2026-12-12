@@ -36,9 +36,8 @@ class LiveReadTooLarge(ValueError):
         has_time = f"has time for {allowed}" if allowed > 0 else "has no time left for any"
         super().__init__(
             f"This question needs {needed} pages from the publisher, read one at a time about "
-            f"{round(seconds_per_page)} seconds apart, and one answer {has_time}, so nothing was read. Ask about "
-            "fewer places in one question, then ask again for the rest."
-        )
+            f"{round(seconds_per_page)} seconds apart, and one answer {has_time}, so nothing was read."
+        )  # what to do next is next_step's alone, so a refusal says it once
 
 
 class PageScopeRefused(ValueError):

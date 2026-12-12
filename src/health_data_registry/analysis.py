@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from health_data_registry import geo, published, stats
+from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
 from health_data_registry.query import (
     PART_COUNT_PERIODS,
@@ -1626,6 +1627,7 @@ def _check_signal_counts(
 # publisher computes itself (a rate, a percent or an estimate), published.py answers from the declared measure.
 
 
+@asks_places("locations")
 @paged("get_rate")
 def get_rate(
     registry: Registry,
@@ -1682,6 +1684,7 @@ def _count_group_dimension(
     return None
 
 
+@asks_places("location", "other_location")
 @paged("compare_rates")
 def compare_rates(
     registry: Registry,
@@ -1741,6 +1744,7 @@ def compare_rates(
     )  # fmt: skip
 
 
+@asks_places("location")
 @paged("get_trend")
 def get_trend(
     registry: Registry,
@@ -1773,6 +1777,7 @@ def get_trend(
     )  # fmt: skip
 
 
+@asks_places("location")
 @paged("age_adjust")
 def age_adjust(
     registry: Registry,
@@ -1804,6 +1809,7 @@ def age_adjust(
     )
 
 
+@asks_places("location")
 @paged("check_signal")
 def check_signal(
     registry: Registry,

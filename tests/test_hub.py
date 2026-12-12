@@ -355,7 +355,9 @@ def test_publisher_failure_is_a_plain_refusal(tmp_path: Path, reg: Registry) -> 
 def test_a_live_read_refused_before_any_request_keeps_its_own_words(
     tmp_path: Path, reg: Registry, monkeypatch: Any, err: LiveReadTooLarge | PageScopeRefused
 ) -> None:
-    def refused(_ds: Any, _get: Any) -> Any:
+    def refused(
+        _ds: Any, _get: Any, scope: Any = None
+    ) -> Any:  # the live read's own signature, scope included
         raise err
 
     monkeypatch.setattr("health_data_registry.live.fetch_live", refused)
@@ -371,7 +373,7 @@ def test_a_live_read_whose_provenance_clashes_is_not_called_unreachable(
 ) -> None:
     from health_data_registry.store import ProvenanceClash
 
-    def clash(_ds: Any, _get: Any) -> Any:
+    def clash(_ds: Any, _get: Any, scope: Any = None) -> Any:
         raise ProvenanceClash("toy_listed: a page's provenance names type")
 
     monkeypatch.setattr("health_data_registry.live.fetch_live", clash)

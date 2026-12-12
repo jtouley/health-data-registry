@@ -73,6 +73,13 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   that check), every hop is checked before it is asked for, the normalised URL that was checked is the one asked
   for, and the address each answer came from is checked again. A test reads through every type that takes
   `resolve` and fails if it reaches a link outside `scope_paths`. No source reads differently (#640).
+- A catalog entry's `scope_paths` pattern must now start with a literal first path segment shared by every
+  alternative in it (`/provider-data/`, `/view/`, or a whole literal path such as `/search`), or the catalog refuses
+  to load. The check reads the pattern's structure, so a catch-all such as `/.*` or `/view/x|/[^a].*` is refused.
+  These patterns are the whole limit on a link that publisher metadata names, so a catch-all would have put every
+  path on the host in scope. A folder-wide pattern such as `/provider-data/.*` is still allowed and is the catalog
+  reviewer's call. A pattern with a space, line break or control character is refused too. Every pattern in the
+  catalog today passes (#560).
 
 ### Added
 
@@ -713,10 +720,11 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   "admissions" does not, since a count of admissions is not a count of hospitalized patients.
 - `mdhhs_sti_county`: MDHHS's chlamydia, gonorrhea, primary and secondary syphilis and all-syphilis cases and rates
   per 100,000, by sex, for Michigan and each of its 83 counties, 2001-2024 (#549). michigan.gov's terms forbid
-  copying, so it is read live for each question, 10 s a page, never stored, with the terms on every answer. A read
-  that needs more pages than one answer allows is refused in plain words before any request; choosing the pages
-  from a question's places and years (Wayne County and Michigan are four pages) follows in #593. MDHHS's own marks
-  stay as printed: a dash is its zero, an asterisk a figure it withholds, and neither becomes a number. Michigan's
+  copying, so it is read live for each question, 10 s a page, never stored, with the terms on every answer. A
+  question reads only its places' pages, with Michigan's beside a county's: "Wayne County, Michigan" is four pages,
+  about 40 s (#593). A question needing more pages than one answer allows (more than five counties) is refused in
+  plain words before any request, with a next step. MDHHS's own marks stay as printed: a dash is its zero, an
+  asterisk a figure it withholds, and neither becomes a number. Michigan's
   rows are MDHHS's own, never summed from counties. Questions about other states or the whole country don't read
   it.
 - html_table reads text printed once on a page (`page_fields`, e.g. the heading that names the place), and
@@ -750,6 +758,17 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   through unchanged and nothing is summed. The product answers Lyme only for now: ArboNET West Nile cases, the
   NNDSS rows that carry ehrlichiosis and the earlier Lyme eras are already loaded and are later ports, the eras
   never one trend with this one. No tool reads views yet (ADR 0020, proposed).
+- A live source whose pages are one place each (html_table `pages` with declared `places`) is read only for the
+  places a question names: get_series, get_aligned_with_gbd, get_rate, compare_rates, get_trend, age_adjust and
+  check_signal record their places, and a read in memory is reused only when it holds their pages (#593). A later
+  page of the same answer, and a call that names no place (get_provenance, query_sql), use the read already held,
+  and the read's notes name the places it holds.
+- The viral hepatitis data product: `contracts/products/viral_hepatitis.odps.yaml` answers "Acute and chronic
+  hepatitis A, B and C, and how many carry it?" with two generated data product views: `us_hepatitis_cases` (the
+  first port: CDC HepTracker's reported cases by year and group; its death rows are left out, since a death is not
+  a case) and `hepatitis_nndss_weekly` (NNDSS weekly rows for sixteen hepatitis labels, each its own series). No
+  source on main yet says how many people carry hepatitis B or C; Detroit's hepatitis C joins once the live read
+  runs views (#589).
 
 ### Changed
 

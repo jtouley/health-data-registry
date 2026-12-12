@@ -22,6 +22,7 @@ import duckdb
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
+from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -2486,6 +2487,7 @@ def _conditions_named(
     ]
 
 
+@asks_places("locations")
 @paged("get_series")
 def get_series(
     registry: Registry,
@@ -2799,6 +2801,7 @@ def gbd_call(
     )
 
 
+@asks_places("locations")
 @paged("get_aligned_with_gbd")
 def get_aligned_with_gbd(
     registry: Registry,
@@ -3079,6 +3082,7 @@ def get_provenance(
         )
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
+    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
     cols = [
         "source_id",
         "url",
