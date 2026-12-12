@@ -720,6 +720,13 @@ class CatalogEntry(_Strict):
             return "private"
         return "public" if self.licence.redistribution else "live"
 
+    @property
+    def models_in_memory(self) -> bool:
+        """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
+        a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
+        rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
+        return self.tier == "live" or (self.tier == "private" and self.dbt_models is None)
+
     @model_validator(mode="after")
     def _declared_request_is_refreshed(self) -> CatalogEntry:
         # ADR 0021: a declared POST is sent by a refresh, never on a clinician's question (a live read).
@@ -1789,14 +1796,22 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=shown, **fields)
 
 
-BreakdownKind = Literal["sex", "age_group"]
+BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
 BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
-BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP = BREAKDOWN_KINDS  # get_series' sex and age_group arguments, in this order
+# get_series' sex, age_group and race_ethnicity arguments, in this order
+BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP, BREAKDOWN_RACE_ETHNICITY = BREAKDOWN_KINDS
+
+
+def breakdown_words(kind: str) -> str:
+    """A breakdown kind in an answer's words: "sex", "age group", "race and ethnicity"."""
+    return "race and ethnicity" if kind == BREAKDOWN_RACE_ETHNICITY else kind.replace("_", " ")
 
 
 class Breakdown(_Strict):
-    """A subgroup the publisher splits its figures by (sex, age group), declared once per model so get_series can
-    answer "in women" or "in people 65 and older" from the publisher's own subgroup rows, never by working one out.
+    """A subgroup the publisher splits its figures by (sex, age group, race and ethnicity), declared once per model so
+    get_series can answer "in women", "in people 65 and older" or "in Hispanic adults" from the publisher's own
+    subgroup rows, never by working one out. Each source keeps its own labels: a race and ethnicity group is never
+    re-grouped or matched to another source's group except by a declared synonym (_question_words.yaml).
 
     A series answers for one subgroup when its metric is a key of `metrics` (read the subgroup rows through the
     metric it maps to), or, with no `metrics`, when it pins `dimension` in its filters (the all-groups row). Its
@@ -1840,8 +1855,21 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
-    # The subgroups (sex, age group) the publisher splits its figures by: what get_series' sex and age_group read.
+    # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _breakdowns_apart(self) -> SemanticModel:
+        """Two breakdowns on one column must differ in their grouping filters, so the labels read for one (a
+        question's match, or the labels a note lists) are never the other's."""
+        for i, a in enumerate(self.breakdowns):
+            for b in self.breakdowns[i + 1 :]:
+                if a.dimension == b.dimension and a.filters == b.filters:
+                    raise ValueError(
+                        f"breakdowns {a.by} and {b.by} both read {a.dimension} with the same filters; give each the "
+                        "filter that picks its own grouping rows (e.g. the view column)"
+                    )
+        return self
 
     @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
@@ -2256,6 +2284,8 @@ class QuestionWords(_Strict):
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
+    # Words that ask for no subgroup of one kind ("all races"): get_series returns the rows for everyone.
+    no_subgroup_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
 
@@ -2286,7 +2316,11 @@ class QuestionWords(_Strict):
             raise ValueError(
                 f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
             )
-        kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
+        kinds = [
+            k
+            for k in [*self.subgroup_words, *self.subgroup_question_words, *self.no_subgroup_words]
+            if k not in BREAKDOWN_KINDS
+        ]
         if kinds:
             raise ValueError(
                 f"_question_words.yaml: {kinds[0]} is not a breakdown kind the models can declare"
@@ -2651,9 +2685,9 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column
-    reading each, typed; and a staging step that adds to the grain (wide_to_long's ``key_field``, never the
-    row_field's name) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; a ``row_field`` and each of an https file's ``printed_fields`` when the catalog names
+    them) needs a contract column reading each, typed; and a staging step that adds to the grain (wide_to_long's
+    ``key_field``, never the row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -2668,6 +2702,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     row_field = getattr(entry.source.config(), "row_field", None)
     if row_field is not None:
         added.append(str(row_field))
+    added.extend(str(p.field) for p in getattr(entry.source.config(), "printed_fields", None) or [])
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -2686,7 +2721,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
         step = ext.run(args, "raw", reads)
         if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
             raise RegistryError(
-                f"{entry.id}: the html table's row_field {row_field} is also the field staging extension {ext.name} "
+                f"{entry.id}: the row_field {row_field} is also the field staging extension {ext.name} "
                 "makes; give the row_field another name"
             )
         for f in step.key_fields:

@@ -214,6 +214,13 @@ outputPorts:
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_hiv_surveillance_report
+    description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hiv_surveillance_report
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables
@@ -340,6 +347,20 @@ outputPorts:
     contractId: cdc_tb_reporting_areas
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_tb_age_group
+    description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_age_group
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_tb_race_ethnicity
+    description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_race_ethnicity
+    customProperties:
+      - {property: hosted, value: true}
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
@@ -448,13 +469,6 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_sti_county
-    description: MDHHS chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024. Listed, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.0
-    contractId: mdhhs_sti_county
-    customProperties:
-      - {property: hosted, value: false}
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables

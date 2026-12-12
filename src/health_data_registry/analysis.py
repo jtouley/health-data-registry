@@ -590,16 +590,18 @@ SOURCE_UNAVAILABLE = frozenset({
 })  # fmt: skip
 
 
-def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
+def left_out_note(title: str, e: QueryRefused, *, answered: bool = True, page: str = "") -> str:
     """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal. A
     source that isn't live on this server is named as such (hard rule 2: shown, never hidden), with no "just now":
     waiting won't change it. It matched the condition's name only; whether it covers the places and years asked
-    isn't known, so it is never said to hold them (hard rule 1)."""
+    isn't known, so it is never said to hold them (hard rule 1). `page` (golive.page_words) says where the
+    publisher has its figures, and ends the note so the link ends it."""
     if e.code == "not_live":
         where = "it was left out of this answer" if answered else "it wasn't read"
         return (
-            f"{title} also matches this condition, but isn't live on this server yet, so {where}; it is listed "
+            f"{title} also matches this condition, but isn't yet live on this server, so {where}; it is listed "
             "with list_sources, marked not yet live."
+            + (f" If it covers what was asked, {page}" if page else "")
         )
     if not answered:
         return f"{title} couldn't be read just now: {plain(e)}"
@@ -628,8 +630,13 @@ class Unread:
         if e.code not in SOURCE_UNAVAILABLE:
             raise e
         self.first = first_reason(self.first, e)
-        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e))
-        self.refused.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False))
+        from health_data_registry.golive import page_words_for
+
+        page = page_words_for(ds)
+        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, page=page))
+        self.refused.setdefault(
+            ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False, page=page)
+        )
 
     def notes(self) -> list[str]:
         return list(self.why.values())
