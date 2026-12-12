@@ -466,6 +466,9 @@ def compile_metric(
         fixed = {dims[g].column for g in group_by if g in dims}
         fixed |= {dims[d].column for d, v in (filters or {}).items() if d in dims and is_single_value(v)}
         fixed |= {dims[d].column for d in filter_pins(metric.filters, sem.dimensions)}
+        if newest:
+            # The newest release is chosen per cell and comes back in the release column: never a breakdown.
+            fixed.add(dims[str(metric.newest_release)].column)
         breakdown: list[tuple[str, str]] = []
         for each_dim in sem.dimensions:
             if each_dim.column not in fixed:

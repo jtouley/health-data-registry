@@ -201,7 +201,7 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
     assert "how they count is not checked here" in out
     assert "A rate from screening counts screening detections, not incidence" in out
-    assert "never added together into one count" in out
+    assert "are not added together into one count" in out
     assert DRAFT_NOTE in out
 
 
@@ -232,7 +232,7 @@ def test_step8_provenance_names_the_exact_fetch(journey: Journey) -> None:
     (row,) = client.table_rows(out)
     assert row["url"] == NNDSS_URL
     assert row["audit_content_sha256"] == journey.raw[NNDSS].sha256
-    assert row["retrieved_at"].startswith("2026-11-24") and row["audit_contract_version"] == "0.2.0"
+    assert row["retrieved_at"].startswith("2026-11-24") and row["audit_contract_version"] == "0.3.0"
     assert row["audit_snapshot_id"]
 
 

@@ -1080,13 +1080,15 @@ def _compare_rates_counts(
         other = counterpart_series(ds, sr)
         if other is None:
             continue
-        # The incidence counterpart's rates beside the qualified ones, described by what they are (ADR 0018).
+        # The incidence counterpart's rates beside the qualified ones, described by what they are (ADR 0018). The
+        # counterpart is the same source's series, so only that source is read: another source with the same
+        # condition (NNDSS's annual tables beside its weekly data) is never asked, so it can't stop this.
         try:
             beside = [
                 r
                 for place, y in ((location, year), (loc_b, year_b))
                 for r in _rate_rows(
-                    registry, engine, other.condition, [place], y, y, None, source_id, counterparts=False
+                    registry, engine, other.condition, [place], y, y, None, ds.id, counterparts=False
                 )[0]
                 if r.label == other.label and r.case_ds.id == ds.id and r.observation == a.observation
             ]

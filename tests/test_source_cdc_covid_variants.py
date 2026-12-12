@@ -15,7 +15,7 @@ import duckdb
 import pytest
 
 from health_data_registry import published, quality, tools
-from health_data_registry.query import Engine, QueryRefused, compile_metric
+from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -239,32 +239,40 @@ def test_a_variant_the_newest_release_no_longer_lists_is_not_read_from_an_older_
     assert "never read from an older release" in out["method"]
 
 
-def test_an_unpinned_kind_of_estimate_is_refused_not_picked(real: tuple[Registry, Engine, Path]) -> None:
+def test_an_unpinned_kind_of_estimate_is_kept_not_picked(real: tuple[Registry, Engine, Path]) -> None:
     """A dimension the question neither pins nor groups by stays part of the cell: the Nowcast and the empiric
-    estimate for 2026-04-11 are both kept, and the duplicate-figure refusal fires rather than the newer one being
-    picked without a word."""
+    estimate for 2026-04-11 are both kept, each on its own row with the breakdown that tells them apart (ADR 0018),
+    rather than the newer one being picked without a word."""
     reg, eng, _ = real
-    with pytest.raises(QueryRefused) as e:
-        eng.query_metric(
-            DS,
-            "variant_share",
-            filters={"period_length": "4_week", "variant": "XFG", "region": "5"},
-            group_by=["week_ending"],
-        )
-    assert e.value.code == "would_combine_rates"
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={"period_length": "4_week", "variant": "XFG", "region": "5"},
+        group_by=["week_ending"],
+    )
+    cols = out["columns"]
+    kind = cols.index("breakdown_model_type")
+    april = {(r[kind], r[1]) for r in out["rows"] if str(r[0]) == "2026-04-11"}
+    assert april == {("empiric", 0.5), ("smoothed", 0.55)}
+    assert "breakdown_release" not in cols  # the newest release is chosen per cell, in the release column
 
 
 def test_without_any_grouping_older_periods_are_not_dropped(real: tuple[Registry, Engine, Path]) -> None:
-    """With nothing grouped, the newest release is still chosen per period, so several periods are several figures
-    and are refused as one, never cut down to the overall newest release's period."""
+    """With nothing grouped, the newest release is still chosen per period, so several periods are several figures,
+    each on its own row with its period beside it, never cut down to the overall newest release's period."""
     reg, eng, _ = real
-    with pytest.raises(QueryRefused) as e:
-        eng.query_metric(
-            DS,
-            "variant_share",
-            filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
-        )
-    assert e.value.code == "would_combine_rates"
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
+    )
+    week = out["columns"].index("breakdown_week_ending")
+    assert sorted((str(r[week]), r[0]) for r in out["rows"]) == [
+        ("2026-04-11", 0.5),
+        ("2026-08-29", 0.6),
+        ("2026-09-26", 0.32),
+        ("2026-10-24", 0.25),
+    ]
 
 
 def test_worked_out_answers_say_periods_may_come_from_different_releases(
@@ -277,7 +285,7 @@ def test_worked_out_answers_say_periods_may_come_from_different_releases(
 
 def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engine, Path]) -> None:
     """A list of releases doesn't hold the release to one value, so each period is read from the newest release in
-    the list. With no grouping at all, several published figures still can't be given as one, and are refused."""
+    the list. With no grouping at all, several published figures come back one row each, never as one."""
     reg, eng, _ = real
     pinned = {"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"}
     out = eng.query_metric(
@@ -287,8 +295,10 @@ def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engin
         group_by=["week_ending"],
     )
     assert sorted(r[1] for r in out["rows"]) == [0.25, 0.32, 0.50, 0.60]
-    with pytest.raises(QueryRefused):
-        eng.query_metric(DS, "variant_share", filters={"model_type": "empiric", "region": "5"})
+    # With no grouping at all, each published figure is its own row, told apart by its breakdown (ADR 0018).
+    every = eng.query_metric(DS, "variant_share", filters={"model_type": "empiric", "region": "5"})
+    assert len(every["rows"]) > 1
+    assert {"breakdown_week_ending", "breakdown_variant"} <= set(every["columns"])
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
