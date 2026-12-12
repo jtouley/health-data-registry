@@ -27,16 +27,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
-@pytest.fixture(autouse=True)
-def _cold_term_words_cache() -> None:
-    """Routing caches each condition name's words (tools._term_words). Start every test with the cache empty, so
-    a mutation-test run (forked from a process that has already run the tests) still runs the mutated body of
-    tools._distinctive_words instead of reading a warm cache."""
-    from health_data_registry import tools
-
-    tools._term_words.cache_clear()
-
-
 @pytest.fixture(autouse=True, scope="session")
 def _no_inherited_pytest_addopts() -> Iterator[None]:
     """CI passes --shard and --cov in PYTEST_ADDOPTS, so its gated pytest line stays as it is. Every process that

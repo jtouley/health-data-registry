@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import csv
 import difflib
-import functools
 import io
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -1590,27 +1589,9 @@ def condition_terms(ds: Dataset) -> list[str]:
 _STOP_STEMS = frozenset(_stem(w) for w in STOP_WORDS if len(w) > 1)
 
 
-def _distinctive_words(term: str) -> frozenset[str]:
+def _term_words(term: str) -> frozenset[str]:
     """A condition name's distinctive words, stemmed: its words less the stop words."""
     return frozenset(_words(term) - _STOP_STEMS)
-
-
-@functools.lru_cache(maxsize=8192)
-def _term_words(term: str) -> frozenset[str]:
-    """_distinctive_words, cached: routing reads every source's names for every question, and a name's words never
-    change. A thin wrapper, so mutation tests reach the uncached body (mutmut leaves decorated functions alone);
-    tests/conftest.py clears the cache before each test, so each mutant runs it cold."""
-    return _distinctive_words(term)
-
-
-def _vocabulary(ds: Dataset) -> set[str]:
-    return {w for t in condition_terms(ds) for w in _term_words(t)}
-
-
-def _whole(ds: Dataset, q: Question) -> list[str]:
-    return [
-        t for t in condition_terms(ds) if (tw := _term_words(t)) and tw <= q.words and tw & q.condition_words
-    ]
 
 
 def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list[str]]:
@@ -1619,18 +1600,22 @@ def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list
     source's names use ("auris" in "C. auris" names "Candida auris, clinical"; "RSV" names "RSV-NET"). Words no
     source's names use (a misspelling, "flu") name nothing here.
 
-    Read for the whole registry at once: whether a name is named whole, the gate words and the vocabulary are the
-    registry's, so they are worked out once per question, not once per source (per source, a question at the
-    length cap took seconds on CI as the catalog grew)."""
-    whole = {ds.id: _whole(ds, q) for ds in registry}
+    Read for the whole registry at once: each source's names and their words are read once per question, and so
+    are whether a name is named whole, the gate words and the vocabulary, which are the registry's (per source, a
+    question at the length cap took seconds on CI as the catalog grew). Nothing is kept between calls."""
+    terms = {ds.id: [(t, _term_words(t)) for t in condition_terms(ds)] for ds in registry}
+    whole = {
+        sid: [t for t, tw in named if tw and tw <= q.words and tw & q.condition_words]
+        for sid, named in terms.items()
+    }
     if any(whole.values()):
         return whole
     # Words that only gate a series (vaccination, deaths) and single letters (the "C" of "C. diff") never name a
     # condition by themselves here.
     gate = {_stem(w) for ds in registry for x in _all_gates(ds) for w in norm_label(x).split()}
-    vocab = {w for ds in registry for w in _vocabulary(ds)}
+    vocab = {w for named in terms.values() for _, tw in named for w in tw}
     known = {w for w in q.condition_words - gate if len(w) > 1} & vocab
-    return {ds.id: [t for t in condition_terms(ds) if known and known <= _term_words(t)] for ds in registry}
+    return {sid: [t for t, tw in named if known and known <= tw] for sid, named in terms.items()}
 
 
 def _all_gates(ds: Dataset) -> list[str]:
