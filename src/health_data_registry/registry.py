@@ -2072,6 +2072,22 @@ class Breakdown(_Strict):
     # words, and by the label as written only when those words name no other group. Labels not listed are matched
     # as before.
     label_groups: dict[str, str] = Field(default_factory=dict)
+    # A publisher label said in words for the answer, where the label as printed carries the table's layout or a
+    # footnote marker (CDC's 'Non-Hispanic | Asian2' is "non-Hispanic Asian (Pacific Islander persons included
+    # 1993-2002)", footnote 2 in words). Only the name shown changes: the filter still pins the label as printed,
+    # and the words shown are matched too, so a label listed in a note can be asked for as written.
+    value_labels: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _worded(self) -> Breakdown:
+        blank = next((k for k, v in self.value_labels.items() if not norm_label(v)), None)
+        if blank is not None:
+            raise ValueError(f"breakdown by {self.by}: value_labels gives {blank!r} no words")
+        return self
+
+    def said(self, value: str) -> str:
+        """A publisher's subgroup label as the answer names it: its declared words, else the label as printed."""
+        return self.value_labels.get(value, value)
 
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
@@ -2086,7 +2102,7 @@ class Breakdown(_Strict):
         fields["label"] = (
             self.label.replace("{label}", s.label)
             .replace("{condition}", s.condition)
-            .replace("{value}", value)
+            .replace("{value}", self.said(value))
         )
         return Series(**fields)
 
@@ -3177,6 +3193,14 @@ def _check_label_groups(root: Path, datasets: Iterable[Dataset]) -> None:
         for b in ds.semantic.breakdowns:
             if not b.label_groups:
                 continue
+            unworded = sorted(set(b.label_groups) - set(b.value_labels)) if b.value_labels else []
+            if unworded:
+                # A breakdown that words its labels words every label it groups: a grouped label left unworded is
+                # most often a typo or a renamed label in one of the two lists.
+                raise RegistryError(
+                    f"{ds.id}: breakdown by {b.by} declares a label group for {unworded[0]!r}, which its "
+                    "value_labels do not word"
+                )
             words = words or load_question_words(root)
             known = words.subgroup_words.get(b.by, {})
             unknown = sorted(g for g in b.label_groups.values() if g not in known)

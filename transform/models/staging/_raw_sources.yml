@@ -6907,7 +6907,7 @@ sources:
       as the publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
       load: snapshot
       load_key: []
