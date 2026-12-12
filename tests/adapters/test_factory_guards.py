@@ -260,6 +260,8 @@ def _entry_of(kind: str) -> CatalogEntry:
     extra: dict[str, object] = {}
     if kind == "tableau":
         extra = {"tableau": {"views": [{"view": "V", "worksheets": {"W": "a" * 64}}]}}
+    if kind == "dashboard_export":
+        extra = {"read_timeout_s": 130}  # required for this type (ADR 0023 section 4)
     if kind == "doi":
         extra = {"conference": "toyconf", "conference_name": "Toy", "supplements": [
             {"year": 2024, "issn": "1234-5678", "volume": "1", "from_pub_date": "2024-01-01",

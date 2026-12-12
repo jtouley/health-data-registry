@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -59,7 +60,7 @@ def block(bodies: list[dict[str, Any]] | None = None, **over: Any) -> dict[str, 
 
 
 def atlas_entry(bodies: list[dict[str, Any]] | None = None, **source: Any) -> CatalogEntry:
-    return entry("dashboard_export", block(bodies), **source)
+    return entry("dashboard_export", block(bodies), **{"read_timeout_s": 130, **source})
 
 
 BOOK = json.dumps({"combo": {}, "varvals": [
@@ -187,9 +188,64 @@ def test_the_config_exposes_the_nested_request_as_its_own() -> None:
 def test_the_codebook_and_notes_must_be_on_the_source_s_own_host() -> None:
     for name in ("codebook_url", "notes_url"):
         with pytest.raises(ValidationError, match=f"atlasplus {name} must be on the source's own host"):
-            entry("dashboard_export", block(**{name: "https://elsewhere.example.gov/x"}))
+            entry("dashboard_export", block(**{name: "https://elsewhere.example.gov/x"}), read_timeout_s=130)
     with pytest.raises(ValidationError, match="https"):
-        entry("dashboard_export", block(codebook_url=f"http://{HOST}/api/book/0"))
+        entry("dashboard_export", block(codebook_url=f"http://{HOST}/api/book/0"), read_timeout_s=130)
+
+
+@pytest.mark.parametrize(
+    ("url", "match"),
+    [
+        (f"https://{HOST}/api/book/0?a=1", "no query"),
+        (f"https://{HOST}/api/x/../book/0", "written in full"),
+        (f"https://{HOST}//api/book/0", "written in full"),
+        (f"HTTPS://{HOST}/api/book/0", "https"),  # refused either way, never matched loosely
+        (f"https://{HOST}:443/api/book/0", "not a plain https link"),
+        (f"https://user@{HOST}/api/book/0", "not a plain https link"),
+        (API, "can't be the api_url endpoint"),
+    ],
+)
+def test_the_codebook_and_notes_urls_are_canonical_and_not_the_endpoint(url: str, match: str) -> None:
+    """Checked when the catalog loads, so an entry that the scoped getter would refuse at refresh never validates."""
+    for name in ("codebook_url", "notes_url"):
+        with pytest.raises(ValidationError, match=match):
+            entry("dashboard_export", block(**{name: url}), read_timeout_s=130)
+
+
+def test_a_dashboard_export_source_must_set_its_read_timeout() -> None:
+    """Without it every answer (70 to 90 seconds) would time out at the default and be re-sent to CDC."""
+    with pytest.raises(ValidationError, match="sets read_timeout_s"):
+        entry("dashboard_export", block())
+
+
+def test_the_declared_ids_are_the_id_text_values_only() -> None:
+    req = (
+        atlas_entry([{**body([1, 2], {"first": 10, "last": 11}), "Version": "7"}, body([3])])
+        .source.config()
+        .request
+    )
+    assert req.declared_ids() == {1, 2, 3, 10, 11}
+
+
+@pytest.mark.parametrize("text", ["1,2", "206,207,5023"])
+def test_a_list_of_ids_written_as_plain_text_is_refused(text: str) -> None:
+    with pytest.raises(ValidationError, match=r"declared as \{id_text"):
+        atlas_entry([{"VariableIDs": text}])
+    assert atlas_entry(
+        [{**body([1]), "Version": "7", "Label": "a,b"}]
+    )  # one number, or other text, is a value
+
+
+def test_https_file_refuses_only_the_id_text_shape() -> None:
+    """ADR 0023 reserves {id_text: [...]} only; an object with an id_text key among others, or text under it, is
+    ordinary JSON for an https_file request."""
+    for ok in ({"filter": {"id_text": "abc"}}, {"filter": {"id_text": [1], "and": 2}}):
+        entry(
+            "https_file", {"format": "csv", "request": {"method": "POST", "encoding": "json", "bodies": [ok]}}
+        )
+    with pytest.raises(ValidationError, match="only on a dashboard_export atlasplus request"):
+        entry("https_file", {"format": "csv", "request": {"method": "POST", "encoding": "json",
+                                                           "bodies": [{"filter": {"id_text": [[1]]}}]}})  # fmt: skip
 
 
 @pytest.mark.parametrize(("value", "match"), [(29.0, "can only lengthen"), (180.0, "can only lengthen"),
@@ -344,6 +400,9 @@ def test_a_changed_codebook_builds_no_snapshot(tmp_path: Path, monkeypatch: pyte
     with pytest.raises(LayoutError, match="changed its AtlasPlus codebook while this refresh ran") as caught:
         read(tmp_path, atlas_entry(), pub, monkeypatch)
     assert "keeps its last copy" in str(caught.value) and "run the refresh again" in str(caught.value)
+    assert "sha256" not in str(caught.value) and not re.search(r"[0-9a-f]{12}", str(caught.value))  # rule 17
+    # both reads, with their hashes, are in the fetch log for a maintainer
+    assert [r["url"] for r in read_fetch_log(tmp_path, "toy_source")].count(BOOK_URL) == 2
 
 
 @pytest.mark.parametrize(
@@ -354,6 +413,7 @@ def test_a_changed_codebook_builds_no_snapshot(tmp_path: Path, monkeypatch: pyte
         (b'{"sourcedata": [[1, 10, 400]]}', "holds 3 values, not the 4"),
         (b'{"sourcedata": [[1, 10, 400, {"x": 1}]]}', "nested value"),
         (b'{"sourcedata": [[1, 10, 400, NaN]]}', "not the JSON"),
+        (b'{"sourcedata": [[1, 10, 400, 3]], "sourcedata": []}', "not the JSON"),  # a repeated key
     ],
 )
 def test_an_answer_unlike_atlasplus_s_is_refused(
@@ -364,8 +424,25 @@ def test_an_answer_unlike_atlasplus_s_is_refused(
 
 
 def test_an_empty_answer_is_a_body_with_no_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    pages = read(tmp_path, atlas_entry(), site(**{API: b"{}"}), monkeypatch)
-    assert [len(p.records) for p in pages if p.fetch.method == "POST"] == [0]
+    pub = site()
+    pub.answers[API] = lambda n, kw: b"{}" if b'"1"' in kw["body"] else ROWS
+    pages = read(tmp_path, atlas_entry([body([1]), body([2])]), pub, monkeypatch)
+    assert [len(p.records) for p in pages if p.fetch.method == "POST"] == [0, 3]
+
+
+def test_a_refresh_in_which_every_body_answers_empty_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The codebook's records would otherwise pass the has-rows check on a copy with no data rows."""
+    with pytest.raises(LayoutError, match="no data rows for any of the catalog entry's requests"):
+        read(tmp_path, atlas_entry([body([1]), body([2])]), site(**{API: b"{}"}), monkeypatch)
+
+
+def test_a_codebook_with_a_repeated_key_is_refused() -> None:
+    with pytest.raises(LayoutError, match="not the JSON"):
+        dashboard_export.codebook_records(
+            atlas_entry(), fetch_of(BOOK_URL, b'{"varvals": [{"id": 1, "name": "A", "name": "B"}]}')
+        )
 
 
 def test_two_identical_answers_with_rows_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -376,7 +453,9 @@ def test_two_identical_answers_with_rows_are_refused(tmp_path: Path, monkeypatch
 def test_a_gateway_timeout_on_a_post_is_not_retried_and_says_what_to_do(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    refusal = fetch_mod.FetchRefused("http_error", "The publisher answered with status 504.", status=504)
+    refusal = fetch_mod.FetchRefused(
+        "http_error", "The publisher answered with status 504.", status=504, retry_after=60.0
+    )
     pub = site(**{API: refusal})
     with pytest.raises(fetch_mod.FetchRefused) as caught:
         read(tmp_path, atlas_entry(), pub, monkeypatch)
@@ -385,8 +464,9 @@ def test_a_gateway_timeout_on_a_post_is_not_retried_and_says_what_to_do(
     assert (
         caught.value.status == 504
         and "took too long" in msg
-        and "last snapshot" in msg
-        and "fewer years" in msg
+        and "last copy, if it has one" in msg
+        and "less in each request" in msg
+        and caught.value.retry_after == 60.0
     )
     assert "504" not in msg  # plain words, no status code (hard rule 12)
 
@@ -453,6 +533,8 @@ def test_the_drift_check_reads_the_codebook_alone_and_reports_ids_it_no_longer_l
     } <= fields and "p04" not in fields
     with pytest.raises(LayoutError, match=r"no longer lists \(3, 77\)"):
         adapters.publisher_fields(atlas_entry([body([1, 3], [77])]), get)
+    # a plain body value is never read as an id: "7" is a version, not a code the codebook must list
+    adapters.publisher_fields(atlas_entry([{**body([1, 2], [10]), "Version": "7"}]), get)
 
 
 def test_a_codebook_without_varvals_is_refused() -> None:

@@ -335,7 +335,7 @@ MAX_PARAM_VALUES: Final = 64  # values one parameter fills its list with
 MAX_PARAM_VALUE: Final = 100_000
 MAX_PARAMS: Final = 4
 MAX_ELEMENT_KEYS: Final = 8
-MAX_BODIES: Final = 8  # requests one source sends to its api_url: the only request count
+MAX_BODIES: Final = 8  # requests one https_file source sends to its api_url (atlasplus: MAX_ATLASPLUS_BODIES)
 CONTENT_TYPES: Final[dict[str, str]] = {
     "json": "application/json; charset=utf-8",
     "form": "application/x-www-form-urlencoded",
@@ -447,7 +447,8 @@ class PostRequest(Strict):
             _checked_value(body, 1, where)
             if _has_id_text(body):
                 raise ValueError(
-                    f"{where}: id_text is read only on a dashboard_export atlasplus request (ADR 0023)"
+                    f"{where}: an {{id_text: [...]}} value is read only on a dashboard_export atlasplus request "
+                    "(ADR 0023)"
                 )
             filled = dict(body)
             for p in self.params:
@@ -576,6 +577,11 @@ class AtlasPlusRequest(Strict):
                 else:
                     if _has_id_text(value):
                         raise ValueError(f"{where}.{key}: id_text is a top-level body value only")
+                    if isinstance(value, str) and _ID_LIST.fullmatch(value):
+                        # Ids typed as plain text would skip every id_text check and the codebook drift check.
+                        raise ValueError(
+                            f"{where}.{key}: a list of ids is declared as {{id_text: [...]}}, not as text"
+                        )
                     _checked_value({key: value}, 1, where)
                     filled[key] = value
             data = json.dumps(filled, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
@@ -592,14 +598,32 @@ class AtlasPlusRequest(Strict):
         """The exact bytes of each body, in declared order: what is sent and what provenance hashes."""
         return self._serialised
 
+    def declared_ids(self) -> frozenset[int]:
+        """Every id an ``{id_text: [...]}`` value declares, across all bodies: what the codebook must still list.
+        Only id_text values count; another body value is never read as an id."""
+        return frozenset(
+            int(one)
+            for n, body in enumerate(self.bodies)
+            for key, value in body.items()
+            if isinstance(value, dict) and set(value) == {ID_TEXT}
+            for one in _id_text(value[ID_TEXT], f"request body {n + 1}.{key}").split(",")
+        )
+
     @property
     def content_type(self) -> str:
         return CONTENT_TYPES[self.encoding]
 
 
+_ID_LIST: Final = re.compile(r"[0-9]+(,[0-9]+)+", re.ASCII)
+
+
 def _has_id_text(value: Any) -> bool:
+    """Whether ``value`` holds an ``{id_text: [...]}`` value (one key, a list) at any depth: the only shape ADR 0023
+    reserves. An object that merely has an ``id_text`` key among others, or a text under it, is ordinary JSON."""
     if isinstance(value, dict):
-        return ID_TEXT in value or any(_has_id_text(v) for v in value.values())
+        if set(value) == {ID_TEXT} and isinstance(value[ID_TEXT], list):
+            return True
+        return any(_has_id_text(v) for v in value.values())
     if isinstance(value, list):
         return any(_has_id_text(v) for v in value)
     return False

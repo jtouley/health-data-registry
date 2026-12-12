@@ -448,6 +448,12 @@ class Source(_Strict):
 
         t = self.read_timeout_s
         if t is None:
+            if self.kind == "dashboard_export":
+                # Without it every AtlasPlus answer (70 to 90 seconds) would time out at the default and be re-sent,
+                # each re-send another slow query on CDC's server (ADR 0023 sections 4 and 6).
+                raise ValueError(
+                    "a dashboard_export source sets read_timeout_s: how long its publisher takes to answer (ADR 0023)"
+                )
             return
         if not READ_TIMEOUT_S <= t < FETCH_TIMEOUT_S:
             raise ValueError(
@@ -462,16 +468,35 @@ class Source(_Strict):
             raise ValueError("read_timeout_s applies to the plain fetcher, not a browser: true source")
 
     def _dashboard_urls_checked(self) -> None:
+        from health_data_registry.access import ScopeRefused, normalise
+
         cfg = self.dashboard_export
         if cfg is None:
             return
+        try:
+            api = urlsplit(normalise(self.api_url))
+        except ScopeRefused:
+            api = None  # an api_url the fetcher refuses anyway; nothing for these URLs to collide with
         for name, url in (
             ("codebook_url", cfg.atlasplus.codebook_url),
             ("notes_url", cfg.atlasplus.notes_url),
         ):
-            if (urlsplit(url).hostname or "").lower() not in self.hosts:
+            try:
+                norm = normalise(url)
+            except ScopeRefused as e:
+                raise ValueError(f"the atlasplus {name} is not a plain https link: {e}") from None
+            parts = urlsplit(norm)
+            if parts.hostname not in self.hosts:
                 raise ValueError(
                     f"the atlasplus {name} must be on the source's own host ({self.host}), not {url}"
+                )
+            if norm != url or parts.query:
+                raise ValueError(
+                    f"the atlasplus {name} is written in full, with no query: {norm.split('?')[0]}, not {url}"
+                )
+            if api is not None and (parts.hostname, parts.path) == (api.hostname, api.path):
+                raise ValueError(
+                    f"the atlasplus {name} can't be the api_url endpoint, which answers only the declared request"
                 )
 
     @property

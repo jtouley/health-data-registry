@@ -548,8 +548,9 @@ def fetcher(
         except FetchRefused as e:
             if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
                 # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
-                # the same body would take as long again; the source keeps its last snapshot.
-                raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status) from None
+                # the same body would take as long again; the source keeps its last snapshot, if it has one.
+                raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status, location=e.location,
+                                   retry_after=e.retry_after) from None  # fmt: skip
             if request is None or not _endpoint_changed(e):
                 raise
             # A declared request refused by the publisher or the access policy (ADR 0021 section 3): say what it
@@ -748,8 +749,8 @@ POST_NEXT_STEP = (
 GATEWAY_TIMEOUT = 504
 POST_TOO_SLOW = (
     "The publisher's server took too long to answer one of the requests this source declares and gave up, so no new "
-    "copy was made; this source keeps serving its last snapshot. If it happens again, the catalog entry may need to "
-    "ask for fewer years in each request."
+    "copy was made; this source keeps its last copy, if it has one. If it happens again, the catalog entry may need "
+    "to ask for less in each request."
 )
 
 
