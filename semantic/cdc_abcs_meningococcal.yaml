@@ -1,7 +1,9 @@
 dataset: cdc_abcs_meningococcal
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only
 # as published). The NNDSS Total cases row has no metric until what it covers is confirmed (contract openQuestions).
-version: 0.1.0
+# 0.2.0: the case and death series name their place as a noun phrase, the same as pneumococcal's, because
+# refusals put it inside a sentence (#704).
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Neisseria meningitidis."}
@@ -119,14 +121,14 @@ series:
     label: "Invasive meningococcal disease cases (ABCs Total cases, all ages)"
     metric: imd_cases
     measure: cases
-    place_coverage: "ABCs figure: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
+    place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Neisseria meningitidis"
     label: "Invasive meningococcal disease deaths (ABCs, all ages)"
     metric: imd_deaths
     measure: deaths
-    place_coverage: "ABCs figure: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
+    place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

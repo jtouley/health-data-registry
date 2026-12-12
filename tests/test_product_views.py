@@ -45,6 +45,21 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
     assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    hep = products["viral_hepatitis"]
+    assert hep.question == "Acute and chronic hepatitis A, B and C, and how many carry it?"
+    # The first port by its declared firstPort property, not by its place in the list.
+    doc = yaml.safe_load((REPO / "contracts/products/viral_hepatitis.odps.yaml").read_text(encoding="utf-8"))
+    first = [
+        p["contractId"]
+        for p in doc["outputPorts"]
+        if {"property": "firstPort", "value": True} in (p.get("customProperties") or [])
+    ]
+    assert first == ["us_hepatitis_cases"]
+    # Deaths are not cases: the first port keeps HepTracker's case rows only.
+    assert (tg.mart_view(MODELS["us_hepatitis_cases"]) or {})["where"] == {
+        "column": "case_or_death",
+        "in": ["Case"],
+    }
     nndss = products["us_notifiable_diseases"]
     assert nndss.question == "Cases of a reportable disease this week and year, by state?"
     assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]
@@ -63,6 +78,26 @@ def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
         mart, ds = tg.view_mart(MODELS[view], MODELS, REGISTRY)
         sql = tg.view_sql(MODELS[view], "x", mart, ds).lower()
         assert "sum(" not in sql and "group by" not in sql and "union" not in sql
+
+
+def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_mart_row() -> None:
+    vbz = load_products(REPO)["vector_borne_zoonotic"]
+    assert vbz.question == "West Nile, Lyme, ehrlichiosis by place and season?"
+    assert [p.contract_id for p in vbz.outputs] == ["lyme_county_cases"]
+    assert [p.contract_id for p in vbz.inputs] == ["fct_cdc_lyme_county"]
+    view = MODELS["lyme_county_cases"]
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    assert (mart.id, ds.id) == ("fct_cdc_lyme_county", "cdc_lyme_county")
+    sql = tg.view_sql(view, "x", mart, ds)
+    assert "from {{ ref('fct_cdc_lyme_county') }}" in sql
+    assert "where" not in sql.split("from")[-1]
+    assert "'cdc_lyme_county' as \"source_id\"" in sql
+    # Every mart column is selected under its own name, the snapshot and raw sha256 included.
+    for column in mart.columns:
+        assert f'"{column.name}" as "{column.name}"' in sql
+    tests, columns = tg.view_tests(view, mart)
+    args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
+    assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
