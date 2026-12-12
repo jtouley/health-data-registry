@@ -1142,9 +1142,9 @@ class Engine:
         from health_data_registry.hub import HubError
 
         if self.require_live and not ds.golive.served_hosted:
-            from health_data_registry.golive import not_live_message
+            from health_data_registry.golive import not_live_message_for
 
-            raise QueryRefused("not_live", not_live_message(ds.entry.title, "; ".join(ds.golive.missing)))
+            raise QueryRefused("not_live", not_live_message_for(ds))
 
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
