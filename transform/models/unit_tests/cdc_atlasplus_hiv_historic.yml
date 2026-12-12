@@ -1,0 +1,43 @@
+# Hand-written dbt unit tests of cdc_atlasplus_hiv_historic: the generated staging typing (staging.typed_select) and
+# the fact generated from its model contract (fct_cdc_atlasplus_hiv_historic). One file per source, synthetic values
+# only (hard rule 5); the labels are CDC's. Staging: CDC's 'Data not available' in place of a count or a rate is kept
+# in the flag column and the number is empty, never zero; CDC's text NULL in the interval and denominator columns
+# reads as empty; a published 0 stays 0; the gender identity labels and both age-group dashes pass through as
+# written. Fact: every row is kept, the figure is CDC's own and passes through unchanged, and figure_kind says
+# whether it is a rate per 100,000, a percentage or a median score from the indicator alone.
+version: 2
+unit_tests:
+- name: stg_cdc_atlasplus_hiv_historic_keeps_cdc_text_and_never_makes_a_zero
+  model: stg_cdc_atlasplus_hiv_historic
+  given:
+  - input: source('raw', 'cdc_atlasplus_hiv_historic')
+    format: sql
+    rows: |
+      select 'HIV diagnoses' as "Indicator", '2022' as "Year", 'US' as "Geography", 'Ages 13 years and older' as "Age Group", 'All races/ethnicities' as "Race/Ethnicity", 'All gender identities' as "Sex", 'All transmission categories' as "Transmission Category", '1000' as "Cases", '10.1' as "Rate per 100000", 'NULL' as "Rate LCI", 'NULL' as "Rate UCI", '9900000' as "Population", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'HIV diagnoses', '2022', 'US', '13–19', 'All races/ethnicities', 'Additional gender identity (AGI)', 'All transmission categories', 'Data not available', 'Data not available', 'NULL', 'NULL', 'NULL', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'HIV diagnoses', '2024', 'US', '55-64', 'All races/ethnicities', 'Transgender woman', 'All transmission categories', '0', 'Data not available', 'NULL', 'NULL', 'NULL', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'HIV Stigma', '2022', 'US', 'Ages 13 years and older', 'All races/ethnicities', 'Transgender', 'All transmission categories', 'Data not available', '30.5', '25', '36', 'NULL', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {indicator: HIV diagnoses, year: 2022, age_group: Ages 13 years and older, sex: All gender identities, cases: 1000, cases_flag: null, rate: 10.1, rate_flag: null, rate_lci: null, rate_uci: null, population: 9900000}
+    - {indicator: HIV diagnoses, year: 2022, age_group: "13–19", sex: Additional gender identity (AGI), cases: null, cases_flag: Data not available, rate: null, rate_flag: Data not available, rate_lci: null, rate_uci: null, population: null}
+    - {indicator: HIV diagnoses, year: 2024, age_group: "55-64", sex: Transgender woman, cases: 0, cases_flag: null, rate: null, rate_flag: Data not available, rate_lci: null, rate_uci: null, population: null}
+    - {indicator: HIV Stigma, year: 2022, age_group: Ages 13 years and older, sex: Transgender, cases: null, cases_flag: Data not available, rate: 30.5, rate_flag: null, rate_lci: 25.0, rate_uci: 36.0, population: null}
+- name: fct_cdc_atlasplus_hiv_historic_keeps_every_row_and_names_the_figure
+  model: fct_cdc_atlasplus_hiv_historic
+  given:
+  - input: ref('int_cdc_atlasplus_hiv_historic')
+    rows:
+    - {indicator: HIV diagnoses, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: All gender identities, transmission_category: All transmission categories, cases: 1000, cases_flag: null, rate: 10.1, rate_flag: null, rate_lci: null, rate_uci: null, population: 9900000, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: HIV diagnoses, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: Woman, transmission_category: All transmission categories, cases: 200, cases_flag: null, rate: null, rate_flag: Data not available, rate_lci: null, rate_uci: null, population: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: Linkage to HIV care, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: All gender identities, transmission_category: All transmission categories, cases: 800, cases_flag: null, rate: 80.0, rate_flag: null, rate_lci: null, rate_uci: null, population: 1000, _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: HIV Stigma, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: Transgender, transmission_category: All transmission categories, cases: null, cases_flag: Data not available, rate: 30.5, rate_flag: null, rate_lci: 25.0, rate_uci: 36.0, population: null, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {condition: HIV, indicator: HIV diagnoses, place: US, sex: All gender identities, cases: 1000, cases_flag: null, figure: 10.1, figure_kind: "rate per 100,000 population", figure_flag: null, figure_lower_95: null, figure_upper_95: null, denominator: 9900000}
+    - {condition: HIV, indicator: HIV diagnoses, place: US, sex: Woman, cases: 200, cases_flag: null, figure: null, figure_kind: "rate per 100,000 population", figure_flag: Data not available, figure_lower_95: null, figure_upper_95: null, denominator: null}
+    - {condition: HIV, indicator: Linkage to HIV care, place: US, sex: All gender identities, cases: 800, cases_flag: null, figure: 80.0, figure_kind: percentage, figure_flag: null, figure_lower_95: null, figure_upper_95: null, denominator: 1000}
+    - {condition: HIV, indicator: HIV Stigma, place: US, sex: Transgender, cases: null, cases_flag: Data not available, figure: 30.5, figure_kind: median score, figure_flag: null, figure_lower_95: 25.0, figure_upper_95: 36.0, denominator: null}

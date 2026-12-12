@@ -36,6 +36,9 @@ subgroup_words:
   sex:
     female: [female, females, woman, women, girl, girls]
     male: [male, males, man, men, boy, boys]
+    # CDC's own gender identity categories (cdc_atlasplus_hiv_historic), matched only when asked in these words.
+    transgender woman: [transgender women, trans woman, trans women]
+    transgender man: [transgender men, trans man, trans men]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.
