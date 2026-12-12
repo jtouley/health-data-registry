@@ -2764,15 +2764,16 @@ def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
 def _label_keys(registry: Registry, kind: str, b: Breakdown, value: str) -> set[str]:
     """The keys a publisher's subgroup label is matched by: the label itself, or, where the breakdown declares the
     label's group (label_groups), that group's words, plus the label as written only when no other declared group
-    uses those words (CDC's non-Hispanic "White" is never read as White of any origin)."""
-    own = _value_key(registry, kind, value)
+    uses those words (CDC's non-Hispanic "White" is never read as White of any origin). The label's declared words
+    (value_labels) are matched the same way as the label itself."""
+    own = {_value_key(registry, kind, v) for v in dict.fromkeys([value, b.said(value)])}
     group = b.label_groups.get(value)
     if group is None:
-        return {own}
+        return own
     groups = registry.words.subgroup_words.get(kind, {})
     mine = {norm_label(w) for w in [group, *groups.get(group, [])]}
     others = {norm_label(w) for g, ws in groups.items() if g != group for w in [g, *ws]}
-    return mine | ({own} - others)
+    return mine | (own - others)
 
 
 def _value_key(registry: Registry, kind: str, value: str) -> str:
@@ -2823,10 +2824,22 @@ def with_breakdowns(
             said = breakdown_words(kind)
             b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
             if b is None:
-                notes.append(
-                    f"{ds.id}: {s.label} isn't published by {said}, so it isn't shown. Next step: ask again "
-                    f"without {kind} to see it for everyone."
-                )
+                if any(o.by == kind and o.dimension in s.filters for o in ds.semantic.breakdowns):
+                    # A series that is one group's own figure already (CDC's TB rate for one race and ethnicity
+                    # group, where the table prints no all-groups rate to split) is published by that kind: it is
+                    # never said not to be. Its group's series are read side by side, named in the question.
+                    if (ds.id, kind, "") not in unmatched:
+                        unmatched.add((ds.id, kind, ""))
+                        notes.append(
+                            f"{ds.id}: {ds.entry.title} also has a series of its own for each {said} group, read "
+                            f"side by side, not through {kind}, so they aren't shown here. Next step: to see them, "
+                            f"ask again without {kind}, with '{said}' in the question."
+                        )
+                else:
+                    notes.append(
+                        f"{ds.id}: {s.label} isn't published by {said}, so it isn't shown. Next step: ask again "
+                        f"without {kind} to see it for everyone."
+                    )
                 bound = []
                 break
             clash = next(
@@ -2865,12 +2878,13 @@ def with_breakdowns(
             keys = _subgroup_keys(registry, kind, text)
             hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
             if not hits:
-                available[f"{ds.id} {said} values"] = ", ".join(values[:SUBGROUP_LABELS_SHOWN])
+                shown = [b.said(v) for v in values]
+                available[f"{ds.id} {said} values"] = ", ".join(shown[:SUBGROUP_LABELS_SHOWN])
                 if (ds.id, kind, s.label) not in unmatched:
                     unmatched.add((ds.id, kind, s.label))
                     notes.append(
                         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
-                        f"({_listed_labels(values)}). None of them names the same group as '{text}', so its rows "
+                        f"({_listed_labels(shown)}). None of them names the same group as '{text}', so its rows "
                         f"for {s.label} aren't shown. Next step: to see them, ask again with one of these labels "
                         "as written."
                         if values
