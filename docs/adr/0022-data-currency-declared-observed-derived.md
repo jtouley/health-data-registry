@@ -1,6 +1,6 @@
 # 0022. Data currency: declared in the contract, observed per load and build, given when asked
 
-- **Status:** Proposed
+- **Status:** Accepted (the maintainer's decision of 12 Dec 2026: "accept ADR 0022", as amended)
 - **Date:** 2026-12-11; amended 2026-12-12 after the maintainer's feedback (section 4)
 - **Spec:** none; the maintainer's requirement of 11 Dec 2026: "the context in the contracts and data marts/data
   product contracts need to know the cutoffs, as well as the metadata of when the data is from. This is control
