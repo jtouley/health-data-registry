@@ -26,6 +26,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Mutation runs only on main. Dispatched from another branch, every other job skips; this one fails the run, so
+  # it is never read as green.
+  not-main:
+    name: Runs only on main
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Refuse
+        run: |
+          echo "::error::Mutation runs only on main: start it from main (Actions, Mutation, Run workflow). Nothing was mutated."
+          exit 1
+
   plan:
     name: Plan
     if: github.ref == 'refs/heads/main'

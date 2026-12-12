@@ -265,7 +265,7 @@ when the change:
 | hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables; removes a hook from `.pre-commit-config.yaml` | only prose in Markdown, and a removed hook |
 | allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
 | budgets | loosens `ci/budgets.yml`: raises a time budget, adds a key (a new budget is a new allowance), removes one, or deletes the file | no |
-| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
+| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the manual mutation run): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
 
 The gate's own files are `trusted-gate.yml`, `src/health_data_registry/ratchet.py`, `tests/test_ratchet.py` and
 `src/health_data_registry/__init__.py`. Note that `SECURITY.md`, `CLAUDE.md` and this repository's other root
@@ -511,6 +511,11 @@ change is skipped. A red run never moves the base: the next run covers its range
   function, or else its file. Kill each survivor with a test, or explain in the issue why it is equivalent, then
   close the issue. A closed issue that already lists the same survivors is not reopened.
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
+- **Know what a run covers before starting it.** With no schedule, the range since the last green run keeps
+  growing between runs, and a red run never moves the base, so a run after a long gap or a red run can mean
+  hundreds of shards (at most 6 at once, up to 60 minutes each). The base can't move forward: that would skip
+  changes. To get back to a small range, kill or explain the open survivors and start a run that ends green.
+  Follow-up #856 weighs a maintainer-chosen later base, marked partial.
 - **Mutation gates nothing** (hard rule 13; the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule."). No pull
   request, merge, data refresh, hub publish, v-tag release or Space deploy waits for a mutation run or a survivor
   issue, and `make check` does not run them; survivors are followed up in their issues.

@@ -208,16 +208,21 @@ def test_the_issues_command_checks_its_arguments_and_opens_nothing_without_survi
     assert "No survivors" in capsys.readouterr().out
 
 
-def test_the_script_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_script_fails_closed_on_any_error(
+    mn: ModuleType, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     def broken(path: str) -> Any:
         raise OSError("api down")
 
     assert mn.main(["base", "--repo", REPO], broken, lambda *a: None) == 1
     assert "::error::" in capsys.readouterr().out
-    with pytest.raises(SystemExit):
-        mn.main(
-            ["gate", "--repo", REPO, "--sha", SHA], broken, lambda *a: None
-        )  # no gate subcommand any more
+    monkeypatch.setattr(mn, "group_survivors", lambda reports, base: {"Mutation survivors from #12": ["x"]})
+    monkeypatch.setattr(mn.mc, "load_reports", lambda path: [])
+    args = ["issues", "--repo", REPO, "--reports", "r", "--base", SHA, "--run-url", RUN_URL]
+    assert (
+        mn.main(args, broken, lambda *a: None) == 1
+    )  # the write path: an API error is a refusal, not a traceback
+    assert "::error::" in capsys.readouterr().out
 
 
 # wiring ----------------------------------------------------------------------------------------------------------
@@ -232,9 +237,13 @@ def test_no_release_path_waits_for_mutation_tests() -> None:
     for path in sorted(wf.glob("*.y*ml")):
         if path.name != "mutation.yml":
             text = path.read_text(encoding="utf-8")
-            assert "scripts/mutate_changed.py" not in text and "scripts/mutation_nightly.py" not in text, (
-                path.name
-            )
+            for runs_mutation in (
+                "scripts/mutate_changed.py",
+                "scripts/mutation_nightly.py",
+                "make mutate",
+                "mutmut run",
+            ):
+                assert runs_mutation not in text, (path.name, runs_mutation)
     make = (ROOT / "Makefile").read_text(encoding="utf-8")
     (check,) = [line for line in make.splitlines() if line.startswith("check:")]
     assert "mutate" not in check.split("##")[0]
@@ -290,6 +299,9 @@ def test_the_nightly_workflow_is_main_only_and_writes_issues_in_one_job() -> Non
     assert data["concurrency"]["cancel-in-progress"] is False
     jobs = data["jobs"]
     assert jobs["plan"]["if"] == "github.ref == 'refs/heads/main'"
+    # A dispatch from another branch fails, rather than ending green with every job skipped.
+    assert jobs["not-main"]["if"] == "github.ref != 'refs/heads/main'"
+    assert "exit 1" in jobs["not-main"]["steps"][-1]["run"]
     assert "github.ref == 'refs/heads/main'" in jobs["result"]["if"] and "always()" in jobs["result"]["if"]
     writers = [n for n, j in jobs.items() if "write" in str(j.get("permissions", {}))]
     assert writers == ["result"] and jobs["result"]["permissions"]["issues"] == "write"

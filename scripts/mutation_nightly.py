@@ -79,7 +79,7 @@ def last_green_sha(get: _github_api.GetJson, repo: str) -> str | None:
 
 
 def first_base() -> str:
-    """The commit that added the nightly workflow: before it, every pull request ran its own mutation tests."""
+    """The commit that added the mutation workflow: before it, every pull request ran its own mutation tests."""
     added = _git("log", "--diff-filter=A", "--format=%H", "--", WORKFLOW).split()
     if not added:
         raise ValueError(f"{WORKFLOW} has no commit that added it in this checkout (fetch the full history)")
@@ -252,6 +252,8 @@ def main(
                 with a.github_output.open("a", encoding="utf-8") as f:
                     f.write(f"base={base}\n")
             return 0
+        if a.cmd != "issues":
+            raise AssertionError(f"unknown command {a.cmd!r}")  # only `issues` reaches the write path below
         if not SHA.fullmatch(a.base) or not RUN_URL.fullmatch(a.run_url):
             ap.error("--base must be a full commit SHA and --run-url an Actions run URL")
         grouped = group_survivors(mc.load_reports(a.reports), a.base)
