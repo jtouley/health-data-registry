@@ -317,6 +317,22 @@ def test_a_long_answer_is_served_whole(tmp_path: Path) -> None:
     assert guard.metrics.counts[("other", "answered", "<1s")] == 3
 
 
+def test_a_long_answer_leads_with_its_notes(tmp_path: Path) -> None:
+    # Over the mark (#780), a client that cuts a long result keeps the notes: licence, provenance, caveats.
+    guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
+    rows = "a,b\n" + "1,2\n" * 300
+    csv_out = guard(
+        "get_series", lambda: rows + "\n# Licence of every source listed: x.\n# Source: y.\n", "csv"
+    )
+    assert csv_out == "# Licence of every source listed: x.\n# Source: y.\n\n" + rows
+    json_out = guard("get_series", lambda: {"columns": ["a"], "rows": [["1" * 600]], "notes": ["n"]}, "json")
+    assert isinstance(json_out, dict) and list(json_out) == ["notes", "columns", "rows"]
+    # Under the mark, the answer is as the tool gave it.
+    short = "a,b\n1,2\n\n# n\n"
+    assert guard("get_series", lambda: short, "csv") == short
+    assert hosted.notes_first("a,b\n1,2\n") == "a,b\n1,2\n"  # no notes: nothing to move
+
+
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
     guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.3), Metrics())
 

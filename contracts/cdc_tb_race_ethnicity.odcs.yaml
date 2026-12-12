@@ -1,0 +1,253 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_tb_race_ethnicity
+name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Verified cases of tuberculosis (TB) disease counted by CDC's National Tuberculosis Surveillance System in the United States (the 50 states and DC) in each year from 1993 to 2024, in all and by race and ethnicity, with CDC's percentage of the year's cases and CDC's incidence rate per 100,000 population for each group where CDC prints one, from the data table of Reported Tuberculosis in the United States, 2024 (published 19 December 2025)."
+  usage: "Read one group's cases or rate in one year, or all cases ('Total cases'). The all-cases row is CDC's own total; never add the groups in its place, and never add rates. Crude rates of groups that differ in age are compared with that said."
+  limitations: "The United States only (the 50 states and DC): no state, territory or city rows. CDC prints no rate for all cases, Other race or 'Unknown or missing' in this table. Groups changed over time (Asian includes Pacific Islander persons to 2002; Native Hawaiian or Other Pacific Islander and Multiple race from 2003; Other race from 2023). No confidence intervals and no age-adjusted rates."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html", description: "The publisher's table page: the table, its four footnotes and its notes on denominators and on '--' (read 2026-12-12)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html", description: "CDC's technical notes for the report: the case definition, how cases are counted and tabulated, what the U.S. total covers, and how rates are calculated (read 2026-12-02)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/index.html", description: "The report's list of data tables"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html
+    description: "One server-rendered HTML page with one table (caption 'CDC describes cases of TB disease by race and ethnicity in the United States from 1993 to 2024.'). The page's bytes are kept unchanged. The html_table adapter reads every cell as the text a browser shows, footnote markers included ('Asian2'). The header has three rows, joined top-down with ' | ' and a cell spanning two rows read once ('Hispanic or Latino | No.', 'Non-Hispanic | White | Rate'). Staging then makes each printed row (one year) into ten rows, one per column group (the column_groups extension), as a purely structural step: 'Total cases', Hispanic or Latino, the seven non-Hispanic race groups and 'Unknown or missing', each with its own printed count, percentage and rate, and the year unchanged. 'Total cases' has no percentage or rate column, and Other race and 'Unknown or missing' no rate column, so those values are empty on their rows. No value is changed, computed, rounded or dropped."
+schema:
+  - name: cdc_tb_race_ethnicity
+    physicalName: cdc_tb_race_ethnicity
+    physicalType: table
+    logicalType: object
+    description: "One row per printed year and column group (after the structural step described under servers): 32 printed rows on 2026-12-12 (1993 to 2024), each made into 10 rows, so 320 rows."
+    dataGranularityDescription: "year x race and ethnicity"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"}
+    customProperties:
+      - property: totalRows
+        value: "race_ethnicity = 'Total cases'"
+        description: "The 'Total cases' column is the year's total (CDC's column heading). Structural fact checked on the page 2026-12-12: in every year 1993 to 2024, Hispanic or Latino, the non-Hispanic groups and 'Unknown or missing' add up exactly to it, the groups printed '--' counting as none (2024: 3,882 + 113 + 2,998 + 2,063 + 251 + 812 + 141 + 86 + 42 = 10,388); groups_reconcile checks it again on each load. The groups are its parts, never a total."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The whole table is one condition, tuberculosis disease, so there is no condition column. Every case meets the 2009 CSTE TB surveillance case definition, per the technical notes; no per-row case definition or case status is printed. Period is the year a reporting area verified and counted the case. No provisional flag is printed; the page says data for all years are updated through July 10, 2025."
+      - property: footnoteKey
+        value: "1 Persons who identified as Hispanic or Latino were categorized as \"Hispanic,\" regardless of self-reported race. Persons who did not identify as Hispanic or Latino were categorized by self-reported race; if more than one race was reported, the person was categorized as \"Multiple race.\" 2 Includes Pacific Islander persons from 1993–2002. 3 Native Hawaiian or Other Pacific Islander race and multiple race first reported separately in 2003. 4 Other race first reported separately in 2023; population data are unavailable."
+        description: "The table's four footnotes, copied verbatim from the page on 2026-12-12. Footnotes 2, 3 and 4 are marked on Asian ('Asian2'), Native Hawaiian or Other Pacific Islander ('...Islander3') and Other race ('Other race4'); the markers are kept in race_ethnicity as published. Footnote 1 is not marked in the header."
+    quality:
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, so it checks our code, not the publisher's data. Staging is not compared row for row with the raw load because the column groups make ten rows of each printed row; the load itself refuses a staged table that is not exactly ten times the raw rows (staging.stage_entry)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The year a reporting area verified and counted the cases (technical notes: 'TB cases are tabulated by year in which a reporting area verified a TB case and included it in its official annual TB case count'): 1993 to 2024, as printed in the table's Year column."
+        examples: [1993, 2024]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Year"}
+        quality:
+          - id: year_printed
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 1993, max: 2024}
+            dimension: conformity
+            severity: error
+            description: "The table's caption and rows cover 1993 to 2024 only (read 2026-12-12); another year means the table changed (a new edition), and the catalog and contract are updated then."
+      - name: race_ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Which of the table's column groups the row reads, as CDC heads it, with the header rows above the group joined by ' | ' and footnote markers kept: 'Total cases' (the year's total), 'Hispanic or Latino' (any race; footnote 1), 'Non-Hispanic | American Indian or Alaska Native', 'Non-Hispanic | Asian2' (Pacific Islander persons included 1993-2002; footnote 2), 'Non-Hispanic | Black or African American', 'Non-Hispanic | Native Hawaiian or Other Pacific Islander3' (from 2003; footnote 3), 'Non-Hispanic | White', 'Non-Hispanic | Multiple race' (from 2003), 'Non-Hispanic | Other race4' (from 2023; footnote 4), or 'Unknown or missing'. Made by staging from the header (column_groups), not a cell CDC printed in each row."
+        examples: ["Total cases", "Hispanic or Latino", "Non-Hispanic | Black or African American", "Non-Hispanic | Asian2", "Unknown or missing"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Race and ethnicity"}
+        quality:
+          - id: one_total_per_year
+            type: sql
+            query: "SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING SUM(CASE WHEN race_ethnicity = 'Total cases' THEN 1 ELSE 0 END) <> 1)"
+            mustBe: 0
+            dimension: completeness
+            severity: error
+            description: "Every year has exactly one all-cases row, labelled 'Total cases' exactly as totalRows names it. totalRows and is_total_row read that exact label; if it changed, the total would stop being marked as one and could be added to the groups it totals."
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of verified cases of TB disease counted in the United States that year in the group (column 'No.' under the group), or in all (column 'Total cases'), as printed. Noncountable cases are not included (technical notes). Empty where CDC printed '--' (see cases_flag): 'data are not available', never zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "No."}
+          - {property: unit, value: "1"}
+          - {property: thousandsSeparator, value: ",", description: "The table prints most counts with a comma between groups of three digits ('10,388', '2,998'); Hispanic or Latino counts are printed without one ('3882'), which reads the same."}
+          - property: measureMeaning
+            value:
+              is: "CDC's count of verified TB disease cases in the United States (the 50 states and DC) in the year, in one race and ethnicity group or in all, as printed in Reported Tuberculosis in the United States, 2024."
+              isNot: "Not latent TB infection, not deaths, and not the territories. A group's count is part of the year's total; the groups are never added up in its place. Not comparable across the years a group's definition changed (footnotes 2 to 4)."
+        quality:
+          - id: cases_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of cases is never negative."
+          - id: groups_reconcile
+            type: sql
+            query: "SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN race_ethnicity = 'Total cases' THEN cases END) AS total, SUM(CASE WHEN race_ethnicity <> 'Total cases' THEN cases END) AS parts FROM {object} GROUP BY year) WHERE total IS DISTINCT FROM parts"
+            mustBe: 0
+            dimension: accuracy
+            severity: warn
+            description: "In each year, the groups add up to 'Total cases' (it held in every year on 2026-12-12; see totalRows), the groups CDC printed '--' for counting as none. A year that does not add up means the table's layout or groups changed; a warning, and nothing is ever added in place of CDC's total."
+      - name: cases_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any text in the 'No.' column that isn't a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "No."}
+          - {property: flagFor, value: cases}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC printed a count, so a load in which every cell has one has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "--": "data are not available (the table's note: 'Double dashes (--) indicate that data are not available'); the group was not reported separately that year (footnotes 3 and 4), never zero"
+        quality:
+          - id: cases_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["--"]}
+            mustBe: 0
+            description: "The one code the table's notes define, '--'. Anything else printed in place of a count is kept as published and reported here, never read as a number."
+      - name: percent_of_cases
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's percentage of the year's cases in the group (column '(%)' under the group), kept as printed, parentheses included ('(37.4)'), or '--' where data are not available. Empty on the 'Total cases' row, which prints no percentage."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "(%)"}
+      - name: incidence_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's TB incidence rate for the group: cases that year per 100,000 persons in the group (column 'Rate' under the group; technical notes: 'Rates are expressed as the number of cases reported each calendar year per 100,000 persons'), printed to one decimal. Denominators (the table's notes): U.S. Census Bureau estimates by race and Hispanic origin, from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude, not age-adjusted. Empty where CDC printed '--' (see rate_flag), and on the 'Total cases', Other race and 'Unknown or missing' rows, which print no rate."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Rate"}
+          - {property: unit, value: "/100000/a"}
+          - property: measureMeaning
+            value:
+              is: "CDC's crude TB incidence rate per 100,000 persons in one race and ethnicity group in the United States (the 50 states and DC) in the year, as printed."
+              isNot: "Not age-adjusted: groups differ in age, so a difference between two groups' rates can come from age as well as TB. Rates of different groups are never added. No confidence interval is given."
+        quality:
+          - id: rate_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A rate of cases per 100,000 persons is never negative."
+      - name: rate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it printed no rate, as written (surrounding spaces trimmed); empty beside a printed rate and on the rows with no rate column. Any text in the 'Rate' column that isn't a plain number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Rate"}
+          - {property: flagFor, value: incidence_rate}
+          - {property: inlineCodes, value: true}
+          - property: mayBeEmpty
+            value: true
+            description: "Empty wherever CDC printed a rate, so a load in which every cell has one has none: the data, not a broken field."
+          - property: flagCodes
+            value:
+              "--": "data are not available (the table's note: 'Double dashes (--) indicate that data are not available'); the group was not reported separately that year (footnote 3), never zero"
+        quality:
+          - id: rate_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["--"]}
+            mustBe: 0
+            description: "The one code the table's notes define, '--'. Anything else printed in place of a rate is kept as published and reported here, never read as a number."
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The address of the page the row was read from (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the page's bytes as CDC sent them (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "When the page was fetched, in UTC (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. Reported Tuberculosis in the United States, 2024: Tuberculosis Cases, Percentages, and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024. December 2025. https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load."
+  - {property: geographyBasis, value: "The United States as CDC totals it: the 50 states and DC, by the person's reported residence; no territory, state or city rows"}
+  - {property: rateDenominator, value: "U.S. Census Bureau resident population estimates by race and Hispanic origin for the United States, per 100,000 (the table's notes name the series for 1993-1999, 2000-2009, 2010-2019 and 2020-2024); none for Other race (footnote 4)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression for these counts and rates."}}
+  - property: openQuestions
+    value:
+      - "Breakdown: race_ethnicity is not yet a breakdown kind get_series' arguments can read (it comes in its own PR). Until then each group is its own series, reached by a question that names race or ethnicity, and get_series returns the groups side by side; once the kind exists, the semantic model declares the breakdown and the per-group series go."
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update. Store the page's date (19 December 2025 on 2026-12-12) in the snapshot manifest, then check that instead."
+      - "Next edition: the 2025 report will be at a new address (the 2024 one is under /tb-surveillance-report-2024/). Whether its table keeps this layout and caption is not known; a maintainer updates api_url, caption, the column groups and year_printed then, as a contract change."
+      - "Do the groups keep reconciling to 'Total cases'? They did in every year on 2026-12-12; groups_reconcile (a warning) checks each load."
+      - "Footnote markers: 'Asian2', '...Islander3' and 'Other race4' are kept as printed. Whether to read the groups' names without them (renamedLabels, as cdc_tb_reporting_areas does for its places) is left for review."
+      - "Licence: the page states no licence; public-domain-us-federal assumed from its being a CDC work."

@@ -10,6 +10,7 @@ import asyncio
 import io
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ import pytest
 from health_data_registry import hosted, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
+    ANONYMOUS,
     BUSY,
     MCP_PATH,
     SESSION_HEADER,
@@ -226,16 +228,88 @@ def test_token_buckets_refill_at_the_rate_and_cap_at_the_burst() -> None:
     assert rl.check("s") is None
     now[0] = 10_000.0  # a long pause refills only up to the burst
     assert all(rl.check("s") is None for _ in range(6)) and rl.check("s") is not None
-    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate
-    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "session"
+    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate unless told
+    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "sessionless"
 
 
-def test_rate_limit_buckets_stay_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "_MAX_KEYS", 3)
-    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0)
+def test_calls_without_a_session_have_their_own_rate() -> None:
+    now = [0.0]
+    rl = RateLimiter(per_session=2, overall=1000, clock=lambda: now[0], sessionless=4)
+    assert all(rl.check(None) is None for _ in range(4))
+    assert rl.check(None) == ("sessionless", pytest.approx(15.0))  # 4 a minute: one every 15 s
+    assert rl.check("a") is None and rl.check("a") is None  # a session's own bucket is untouched by them
+    assert rl.check("a") == ("session", pytest.approx(30.0))
+    now[0] = 15.0
+    assert rl.check(None) is None and rl.check(None) is not None
+
+
+def test_rate_limit_buckets_stay_bounded() -> None:
+    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, max_keys=4)
+    rl.check(None)  # the sessionless bucket, oldest of all
     for s in "abcde":
         rl.check(s)
-    assert len(rl._buckets) == 3 and "*" in rl._buckets and "s:e" in rl._buckets and "s:a" not in rl._buckets
+    assert list(rl._buckets) == ["*", ANONYMOUS, "s:d", "s:e"]  # least recently used sessions dropped first
+
+
+def test_the_shared_buckets_are_never_trimmed() -> None:
+    """Dropping the overall or sessionless bucket would hand every caller a fresh burst: they always stay."""
+    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, sessionless=1, max_keys=3)
+    assert rl.check(None) is None
+    for s in range(50):
+        assert rl.check(f"id{s}") is None
+        assert len(rl._buckets) <= 3 and set(rl._buckets) >= {"*", ANONYMOUS}
+    assert rl.check(None) == ("sessionless", pytest.approx(60.0))  # its spent token was kept
+
+
+def test_the_new_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HDR_RATE_SESSIONLESS", raising=False)
+    monkeypatch.delenv("HDR_RATE_KEYS", raising=False)
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (30, 10_000)
+    monkeypatch.setenv("HDR_RATE_SESSIONLESS", "12.5")
+    monkeypatch.setenv("HDR_RATE_KEYS", "5000")
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, 5000)
+    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", "999"), ("HDR_RATE_KEYS", "many")):
+        monkeypatch.setenv(name, raw)
+        with pytest.raises(ValueError, match=f"^{name} must be"):
+            HostedConfig()
+        monkeypatch.delenv(name)
+
+
+@pytest.mark.parametrize(
+    ("env", "names"),
+    [
+        ({"HDR_RATE_SESSIONLESS": "300"}, "HDR_RATE_SESSIONLESS"),
+        ({"HDR_RATE_SESSIONLESS": "10", "HDR_RATE_GLOBAL": "5"}, "HDR_RATE_SESSIONLESS"),
+        ({"HDR_RATE_PER_SESSION": "300"}, "HDR_RATE_PER_SESSION"),
+    ],
+)
+def test_one_callers_rate_must_stay_below_the_overall_one(
+    env: dict[str, str], names: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """sharp-edges: sessionless calls (or one conversation) at the overall rate could use it all up."""
+    monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
+    for k in ("HDR_RATE_SESSIONLESS", "HDR_RATE_PER_SESSION", "HDR_RATE_GLOBAL"):
+        monkeypatch.delenv(k, raising=False)
+    hosted.check_limits(HostedConfig(cache=tmp_path))  # the defaults pass
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    with pytest.raises(ValueError, match=f"^{names} .* is not below HDR_RATE_GLOBAL"):
+        hosted.check_limits(HostedConfig(cache=tmp_path))
+
+
+@pytest.mark.parametrize(
+    "rates", [(0, 10, None), (5, 0, None), (5, 10, 0), (5, 10, math.inf), (5, math.nan, 1)]
+)
+def test_a_rate_that_is_not_positive_is_refused(rates: tuple[float, float, float | None]) -> None:
+    per_session, overall, sessionless = rates
+    with pytest.raises(ValueError, match="positive number"):
+        RateLimiter(per_session, overall, sessionless=sessionless)
+
+
+@pytest.mark.parametrize("keys", [0, 1, 2])
+def test_too_few_keys_is_refused(keys: int) -> None:
+    with pytest.raises(ValueError, match="at least 3"):
+        RateLimiter(per_session=5, overall=10, max_keys=keys)
 
 
 def test_limit_words() -> None:
@@ -244,6 +318,8 @@ def test_limit_words() -> None:
         "seconds and ask again; nothing was lost."
     )
     assert "from everyone using the hosted server right now" in hosted.rate_limited_message("overall", 12.6)
+    sessionless = hosted.rate_limited_message("sessionless", 3)
+    assert "this conversation" not in sessionless and "without a conversation id" in sessionless
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
 
 
@@ -637,9 +713,8 @@ def test_a_refused_call_spends_no_token_and_writes_no_bucket() -> None:
     assert rl.check("a") == ("overall", pytest.approx(60.0))
 
 
-def test_buckets_stay_bounded_while_everyone_is_limited(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "_MAX_KEYS", 3)
-    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0)
+def test_buckets_stay_bounded_while_everyone_is_limited() -> None:
+    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0, max_keys=3)
     assert rl.check("first") is None
     for s in range(50):  # a flood of new ids while the overall limit is hit
         assert rl.check(f"id{s}") is not None
@@ -654,6 +729,18 @@ def test_calls_without_a_signed_session_share_one_bucket() -> None:
     assert (
         call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
     )  # an issued id has its own
+
+
+def test_sessionless_calls_are_limited_at_their_own_rate_and_told_so() -> None:
+    inner = Inner()
+    m = Metrics(frozenset({"get_series"}))
+    mw = HostedMiddleware(inner, RateLimiter(5, 100, sessionless=1), m, {"get_series"})
+    assert call(mw, scope(), tool_call())[0]["status"] == 200
+    sent = call(mw, scope(session="made-up"), tool_call())
+    assert sent[0]["status"] == 429
+    message = json.loads(sent[1]["body"])["error"]["message"]
+    assert "without a conversation id" in message and "this conversation" not in message
+    assert call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
 
 
 def test_a_stuck_worker_poisons_the_engine_until_it_ends(

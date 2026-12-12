@@ -1128,7 +1128,7 @@ def describe_dataset(
         "unreliable_values": c.unreliable_rule,
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
-        "caveats": (caveats := e.caveats_for()),
+        "caveats": (caveats := e.labelled_caveats()),
         "open_questions": list(c.open_questions),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
@@ -2215,6 +2215,15 @@ class SeriesRow(NamedTuple):
     partial: str | None = None  # the contract's note when the place label covers only part of that place
 
 
+def not_listed_words(agency: str, release: Any) -> str:
+    """Why a row from a table re-published in releases has no figure: the newest release for its period doesn't
+    list the value asked for on its own (query.newest_release_gaps_sql). The same words in every tool."""
+    return (
+        f"not listed on its own in {agency}'s newest release for this period ({str(release)[:10]}), "
+        "so there is no figure"
+    )
+
+
 def unconfirmed_places(s: Series, locations: Sequence[str]) -> list[str]:
     """The places asked for that the series' one figure may be for but whose publisher doesn't say it is
     (place_unconfirmed), in the words they were asked in."""
@@ -2327,12 +2336,20 @@ def series_rows(
                 f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
                 + also
             )
+        elif get(r, "not_listed"):
+            # The newest release for this period doesn't list it on its own: a gap with its reason, never an older
+            # release's figure. Why the publisher stopped listing it is the catalog's caveat, not said here.
+            status = (
+                not_listed_words(ds.entry.agency, get(r, "release"))
+                + "; earlier releases' figures for this period are in the table (query_sql), under a different "
+                "grouping" + also
+            )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
             status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
-        if get(r, "release") is not None:
+        if get(r, "release") is not None and not get(r, "not_listed"):
             # A table that publishes every period again in each release: say which release this figure is from.
             status += (
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
@@ -2873,8 +2890,8 @@ def get_series(
     notes[0:0] = spelling_notes(labels)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
-        "lower and upper are the publisher's own uncertainty bounds, shown only where published; observed counts "
-        "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
+        "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
+        "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
 
@@ -3353,7 +3370,7 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.caveats_for()]
+        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:

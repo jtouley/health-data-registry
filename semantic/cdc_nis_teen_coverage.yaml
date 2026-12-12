@@ -1,0 +1,98 @@
+dataset: cdc_nis_teen_coverage
+version: 0.1.0
+# Every metric reads one published survey estimate (aggregation none): nothing is added up.
+# The survey year's grain is a year; a pooled range ('2018-2022') is kept by its label and never read as one year.
+# The pooled 2018-2022 estimates overlap the single survey years, so the period is non-additive too.
+dimensions:
+  - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each is a different vaccine, and coverage percentages are never added", description: "The vaccine, as CDC names it; some names carry the dose (e.g. '≥1 Dose MenACWY')."}
+  - {name: dose, column: dose, type: categorical, non_additive: true, non_additive_reason: "dose levels overlap (teens with 3 doses also have 1), and up to date is a different measure", description: "Dose or definition counted, e.g. '≥1 Dose Tdap' or 'Up-to-Date, Males and Females'; empty when the vaccine name carries it."}
+  - {name: place_type, column: geography_type, type: categorical, non_additive: true, non_additive_reason: "national and regional estimates include the states", description: "HHS Regions/National or States/Local Areas."}
+  - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and HHS regions include the states, and cities and counties sit inside their states", description: "United States, HHS region, state, territory or selected local area (e.g. IL-City of Chicago)."}
+  - {name: survey_year, column: year_season, type: time, grain: year, non_additive: true, non_additive_reason: "the pooled five-year estimates (2018-2022) include the single survey years beside them", description: "Survey year, or pooled survey years such as 2018-2022."}
+  - {name: group_type, column: dimension_type, type: categorical, non_additive: true, non_additive_reason: "each kind of group splits the same teens a different way", description: "What the population group is defined by: age, overall, insurance, poverty, race and ethnicity, or urbanicity."}
+  - {name: group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "groups overlap, e.g. 13-17 years contains 13-15 years, and percentages are never added", description: "The population group, e.g. 13-17 Years (all teens surveyed), 13-15 Years, Any Medicaid."}
+measures:
+  - {name: coverage, column: coverage_estimate, kind: percent, unit: "%", description: "Estimated percent of teens vaccinated (survey estimate)."}
+metrics:
+  - name: vaccination_coverage
+    description: "Estimated percent of teens aged 13-17 vaccinated, for one vaccine and dose, place, survey year and population group. CDC's 95% confidence interval is in ci_95, as published. Pin the group; percentages are never added."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    # CDC's interval is one text field ('60.3 to 68.3'), kept as sent in ci_95. Splitting it changes the value, so
+    # it waits for a staging extension (#172); then this names lower and upper bounds.
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '60.3 to 68.3'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
+# Single-year series read the '13-17 Years' age row, the survey's whole age range (open question overall_row).
+# Each condition names the vaccine and the word vaccination ("Tdap vaccination"); CDC's own vaccine label, some of
+# them disease names ('Tetanus', 'Varicella'), is the vaccine filter. asked_with (written once, on the first series)
+# keeps each series to questions about vaccination (main's rule, #256: a question uses one of the words whole and
+# names something beyond it), so a question naming only the disease ('tetanus', 'varicella') gets case counts,
+# never a coverage percent.
+series:
+  - condition: "HPV vaccination"
+    label: "HPV vaccination up to date, teens 13-17 (both sexes)"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "HPV", dose: "Up-to-Date, Males and Females", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: &asked_with [vaccination, vaccinations, vaccinated, vaccine, vaccines, immunization, immunizations,
+      immunisation, coverage, up to date, uptake]
+  - condition: "HPV vaccination"
+    label: "HPV vaccination, at least one dose, teens 13-17 (both sexes)"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "HPV", dose: "≥1 Dose, Males and Females", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
+  - condition: "MenACWY vaccination"
+    label: "MenACWY vaccination, at least one dose, teens 13-17"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "≥1 Dose MenACWY", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
+  - condition: "Tdap vaccination"
+    label: "Tdap vaccination, at least one dose, teens 13-17"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Tetanus", dose: "≥1 Dose Tdap", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
+  - condition: "Varicella vaccination"
+    label: "Varicella vaccination, two doses or history of disease, teens 13-17"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Varicella", dose: "≥2 Doses or history of disease", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
+  - condition: "MMR vaccination"
+    label: "MMR vaccination, at least two doses, teens 13-17"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "≥2 Doses MMR", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
+  - condition: "Hep A vaccination"
+    label: "Hep A vaccination, at least two doses, teens 13-17"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "≥2 Doses Hep A", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
+  - condition: "HepB vaccination"
+    label: "HepB vaccination, at least three doses, teens 13-17"
+    metric: vaccination_coverage
+    measure: percent
+    filters: {vaccine: "≥3 Doses HepB", group_type: "Age", group: "13-17 Years"}
+    location_dimension: place
+    time_dimension: survey_year
+    asked_with: *asked_with
