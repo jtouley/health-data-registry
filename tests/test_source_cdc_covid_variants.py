@@ -208,7 +208,8 @@ def test_without_a_place_the_newest_release_is_still_per_period(real: tuple[Regi
         filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
         group_by=["week_ending"],
     )
-    got = sorted((str(r[0]), r[1], str(r[-1])) for r in out["rows"])
+    rel = out["columns"].index("release")
+    got = sorted((str(r[0]), r[1], str(r[rel])) for r in out["rows"])
     assert got == [
         ("2026-04-11", 0.50, "2026-11-20"),
         ("2026-08-29", 0.60, "2026-11-20"),
@@ -217,26 +218,144 @@ def test_without_a_place_the_newest_release_is_still_per_period(real: tuple[Regi
     ]
 
 
-def test_a_variant_the_newest_release_no_longer_lists_is_not_read_from_an_older_one(
+def test_a_variant_the_newest_release_no_longer_lists_is_a_gap_row_not_an_older_figure(
     real: tuple[Registry, Engine, Path],
 ) -> None:
     """The newest release is chosen per place and period over every variant, before the variant filter: PJ.2.1's
-    2026-08-29 share from the older release is never shown, since the newer release counts it under another name."""
+    2026-08-29 share from the older release is never shown, since the newer release counts it under another name.
+    The period is still returned, with no figure and the reason (issue #606): a gap is data, never a silent drop."""
     reg, eng, _ = real
     rows = _series(
         tools.get_series(
             reg, eng, condition="PJ.2.1 variant", locations=["Region 5"], source_id=DS, fmt="json"
         )
     )
-    assert [(r["year"], r["value"]) for r in rows] == [("2026-10-24", 0.40)]
+    assert [(r["year"], r["value"]) for r in rows] == [("2026-08-29", None), ("2026-10-24", 0.40)]
+    gap = rows[0]["period_status"]
+    assert gap.startswith(
+        "not listed on its own in CDC's newest release for this period (2026-11-20), so there is no figure"
+    )
+    # Why CDC stopped listing it is the catalog's caveat, never generic code's words.
+    assert "parent or Other" not in gap
+    assert "0.05" not in gap
     out = eng.query_metric(
         DS,
         "variant_share",
         filters={"model_type": "empiric", "period_length": "4_week", "variant": "PJ.2.1", "region": "5"},
         group_by=["week_ending"],
     )
-    assert [str(r[0]) for r in out["rows"]] == ["2026-10-24"]
+    cols = out["columns"]
+    got = [dict(zip(cols, r, strict=True)) for r in out["rows"]]
+    assert [(str(g["week_ending"]), g["variant_share"], g["not_listed"], str(g["release"])) for g in got] == [
+        ("2026-08-29", None, True, "2026-11-20"),
+        ("2026-10-24", 0.40, False, "2026-11-20"),
+    ]
+    assert got[0]["not_published"] is True
     assert "never read from an older release" in out["method"]
+    assert "not_listed true" in out["method"]
+
+
+def test_a_listed_variant_gets_no_gap_rows(real: tuple[Registry, Engine, Path]) -> None:
+    """XFG is listed in the newest release for every period it has, so it gets no gap rows at all."""
+    reg, eng, _ = real
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
+        group_by=["week_ending"],
+    )
+    i = out["columns"].index("not_listed")
+    assert [r[i] for r in out["rows"]] == [False, False, False, False]
+
+
+PJ = {"model_type": "empiric", "period_length": "4_week", "variant": "PJ.2.1", "region": "5"}
+
+
+def _by_name(out: dict[str, Any]) -> list[dict[str, Any]]:
+    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "weeks"),
+    [
+        ("2026-08-01", "2026-12-31", ["2026-08-29", "2026-10-24"]),
+        ("2026-09-01", "2026-12-31", ["2026-10-24"]),
+        ("2026-08-29", "2026-08-29", ["2026-08-29"]),
+    ],
+)
+def test_a_gap_row_keeps_to_the_period_asked(
+    real: tuple[Registry, Engine, Path], start: str, end: str, weeks: list[str]
+) -> None:
+    """The gap query reads only the rows the main query reads (the period's bounds included), with its parameters
+    bound in the same order: a period that leaves out 2026-08-29 gets no gap row for it."""
+    _, eng, _ = real
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters=PJ,
+        group_by=["week_ending"],
+        period={"dimension": "week_ending", "start": start, "end": end},
+    )
+    got = _by_name(out)
+    assert [str(g["week_ending"]) for g in got] == weeks
+    assert [g["not_listed"] for g in got] == [str(g["week_ending"]) == "2026-08-29" for g in got]
+
+
+def test_grouped_by_variant_there_are_no_gap_rows_and_the_method_says_so(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """Grouped by variant, or asked for two at once, no gap rows are made: the method says such a period has no
+    row, and not_listed is still a column, false on every row."""
+    _, eng, _ = real
+    for filters, group_by in [
+        ({**PJ, "variant": ["PJ.2.1", "XFG"]}, ["variant", "week_ending"]),
+        ({k: v for k, v in PJ.items() if k != "variant"}, ["variant", "week_ending"]),
+    ]:
+        out = eng.query_metric(DS, "variant_share", filters=filters, group_by=group_by)
+        got = _by_name(out)
+        assert ("PJ.2.1", "2026-08-29") not in {(g["variant"], str(g["week_ending"])) for g in got}
+        assert {g["not_listed"] for g in got} == {False}
+        assert "has no row for that period" in out["method"]
+        assert "not_listed true" not in out["method"]
+
+
+def test_a_listed_variant_with_an_empty_share_is_not_published_not_a_gap(tmp_path: Path) -> None:
+    """The newest release lists PJ.2.1 for 2026-08-29 but with no share: a not_published row, never a gap row."""
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    records = [*RECORDS, _rec("5", "2026-08-29", "PJ.2.1", "", None, "1", "empiric", "4_week", "2026-11-20")]
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/jr58-6ysp.json", records)], [f]
+    )
+    out = Engine(registry=reg, lake=lake).query_metric(
+        DS, "variant_share", filters=PJ, group_by=["week_ending"]
+    )
+    got = _by_name(out)
+    assert [
+        (str(g["week_ending"]), g["variant_share"], g["not_published"], g["not_listed"]) for g in got
+    ] == [
+        ("2026-08-29", None, True, False),
+        ("2026-10-24", 0.40, False, False),
+    ]
+
+
+def test_the_analysis_tools_give_a_gap_row_its_own_reason(real: tuple[Registry, Engine, Path]) -> None:
+    """get_rate (the publisher's figures) says why the 2026-08-29 PJ.2.1 row has no number in the same words as
+    get_series, never 'suppressed or not published'."""
+    reg, eng, _ = real
+    out = published.get_rate(
+        reg, eng, condition="PJ.2.1 variant", year=2026, locations=["Region 5"], fmt="json", source_id=DS
+    )
+    assert not isinstance(out, dict), out
+    rows = [dict(zip(out.columns, r, strict=True)) for r in out.rows]
+    gap = next(r for r in rows if r["value"] is None)
+    assert gap["flags"] == (
+        "no number: not listed on its own in CDC's newest release for this period (2026-11-20), so there is no "
+        "figure (not zero)"
+    )
 
 
 def test_an_unpinned_kind_of_estimate_is_refused_not_picked(real: tuple[Registry, Engine, Path]) -> None:

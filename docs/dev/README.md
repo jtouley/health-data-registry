@@ -605,16 +605,22 @@ live-only sources included, whose models run in memory on each live read:
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
   takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
-  each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
-  and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the
-  conformed dimension (place and condition with `keyedBy`: `key`, `name` or `label`, place optionally with the
-  `level` column; time with its `grain`; condition on the catalog's condition column, time on the semantic model's
-  time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked declaration, not
-  a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a warning-level test),
-  never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each derivation and synthetic rows
-  in `tests/fixtures/transform/`. It keeps every row with its flag and what it means, marks total rows and never
-  sums them, and keeps published uncertainty ranges
+  since one empty part would empty the whole value. `{newestOver: {column: release_date, within: [region, ...]}}`
+  is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others
+  (for a table that republishes every period in each release, it says whether a row is from its period's newest
+  release). It marks rows and removes none, and reads only columns the source contract declares required;
+  `column` is a date, timestamp or number, and the `within` columns are compared as the source sent them, as the
+  read layer's newest-release choice compares them. It is refused on a live-only source, whose live read fetches
+  only some of its rows, and on a mart that reads a `sourceModel`. Nothing about a source is written in code. The
+  mart carries each flag with its meaning, the published interval bounds, the coverage note and the period grain
+  as columns, and declares `conformedDimensions`: for each of place, condition and time, the column that will key
+  it to the conformed dimension (place and condition with `keyedBy`: `key`, `name` or `label`, place optionally
+  with the `level` column; time with its `grain`; condition on the catalog's condition column, time on the
+  semantic model's time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked
+  declaration, not a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a
+  warning-level test), never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each
+  derivation and synthetic rows in `tests/fixtures/transform/`. It keeps every row with its flag and what it
+  means, marks total rows and never sums them, and keeps published uncertainty ranges
   ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
 
 `tests/test_model_completeness.py` fails when a catalogued dataset lacks any of the three, or its mart isn't keyed. The only exception is
