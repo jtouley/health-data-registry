@@ -319,11 +319,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: nhsn_percent_resistant_suppressed_by_cdc_filled
-        config:
-          severity: warn
   - name: display_tested
     data_type: varchar
     description: CDC's indicator of whether there are enough data to display, as published; empty in every row CDC

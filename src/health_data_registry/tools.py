@@ -2809,13 +2809,14 @@ def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out |
 
 
 def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
-    """Why a live source is not read for these places, or None to read it. A live read can take minutes, so it is
-    skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
+    """Why a live or private-store source is not read for these places, or None to read it. A live read can take
+    minutes, and a private store may have to be fetched (or be out of reach, which must never refuse a question about
+    a place it doesn't hold), so it is skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
     that this server can name. A source that declares no places, a place it may cover (a city inside a declared
     state) and a place this server can't name (a country) are all read: unknown is never taken for "not covered".
 
     Only get_series and get_aligned_with_gbd call this; the analysis tools read a source whatever the places."""
-    if ds.entry.tier != "live" or not locations:
+    if ds.entry.tier not in ("live", "private") or not locations:
         return None
     cov = coverage.declared_coverage(ds)
     held = [cov.holds(k) for loc in locations if (k := geo.key_for(loc)) is not None]
@@ -3620,7 +3621,9 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         private = [
             ds
             for ds in engine.registry
-            if ds.entry.tier == "private" and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
+            if ds.entry.tier == "private"
+            and not ds.entry.models_in_memory  # the abstract stores; a store of tables is read by every tool
+            and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
         ]
         if private and code in ("private_store_unavailable", "private_store_refused"):
             # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
@@ -3646,7 +3649,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         own = code in ("lake_unverified", "private_store_unavailable", "private_store_refused")
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
-            step = next_step_for(code)
+            step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
         return message(f"That query can't run: {e}{tail}", fmt, refused=code, next_step=step)
     sources = [out["source"]] if out.get("source") else list(out.get("sources") or [])
     notes = [f"SQL run: {out['sql']}", f"Method: {out['method']}"]
