@@ -53,7 +53,6 @@ conditions:
     - "COVID-19"
     - "Influenza"
     - "RSV"
-  aliases: []
 contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
 semantic_model: semantic/cdc_nssp_ed_trajectories.yaml
 status: draft

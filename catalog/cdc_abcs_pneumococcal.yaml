@@ -58,7 +58,6 @@ conditions:
   source: "CDC's name for the bacterium this ABCs table covers, as published on data.cdc.gov (checked 25 Nov 2026): invasive disease caused by Streptococcus pneumoniae."
   labels:
     - "Streptococcus pneumoniae"
-  aliases: []
 contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
 semantic_model: semantic/cdc_abcs_pneumococcal.yaml
 status: draft

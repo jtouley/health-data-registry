@@ -108,6 +108,14 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     for path, contract in models:
         print(f"ok   {contract.id}: model contract {contract.version} ({path})")
+    # The condition dims the tools look names up in: a synonym kind outside dim_condition's code list fails here,
+    # not at question time.
+    try:
+        dim = registry.conditions
+    except (RegistryError, ValueError) as e:
+        print(f"FAIL condition dims: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   condition dims: {len(dim.names)} names, {len(dim.links)} label links")
     # Topic data products (contracts/products/): each port against the model contracts.
     from health_data_registry.product import load_products, product_problems
     from health_data_registry.transform_gen import mart_view, view_mart
