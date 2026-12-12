@@ -77,7 +77,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     assert out["notes"][0] == (
         "Method: crude rate = count / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
         "interval for the count divided by the population. The count is in the cases column; the measure column "
-        "says whether it counts cases or deaths."
+        "says whether it counts cases, deaths or hospitalized patients."
     )
     assert "not age-standardised" in out["notes"][1]
     empty = _json(
@@ -91,7 +91,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
     assert isinstance(csv, str) and csv.startswith("location,year,condition,measure,cases,population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
-        "message": "No loaded source reports 'mumps' as counts of cases or deaths.",
+        "message": "No loaded source reports 'mumps' as counts of cases, deaths or hospitalized patients.",
         "refused": "unknown_condition",
         "next_step": "Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
         "and ask again with that label.",

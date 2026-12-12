@@ -477,15 +477,16 @@ def count_series(
     source_id: str | None = None,
 ) -> list[tuple[Dataset, Series]]:
     """The series for a condition that the rate, trend, age and signal methods can work from, chosen by what the
-    semantic model declares: the measure its metric reads is a count (cases or deaths, as the series' measure
-    says), never a population, rate, percent or estimate. No source or condition is named here."""
+    semantic model declares: the measure its metric reads is a count (cases, deaths or hospitalized patients, as
+    the series' measure says), never a population, rate, percent or estimate. No source or condition is named here."""
     return [
         (ds, s) for ds, s in series_for(registry, condition, None, source_id, kind=kind) if _is_count(ds, s)
     ]
 
 
 def _is_count(ds: Dataset, s: Series) -> bool:
-    """A series whose metric reads a count of people (cases or deaths), the kind the count tools work from."""
+    """A series whose metric reads a count of people (cases, deaths or hospitalized patients), the kind the count
+    tools work from."""
     measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
     return measure.kind in PEOPLE_COUNT_KINDS and s.measure != "population"
 
@@ -556,7 +557,7 @@ class RateRow:
     case_ds: Dataset
     pop_ds: Dataset | None
     observation: str = "as_published"
-    measure: str = "cases"  # what the count counts, as the series declares it (cases or deaths)
+    measure: str = "cases"  # what the count counts, as the series declares it (cases, deaths or hospitalized)
     unit_note: str | None = None  # when a cases series counts something else (isolates): unit_note
 
 
@@ -691,8 +692,8 @@ def _rate_rows(
                 flags.append("provisional: may change")
             if est is not None and _part_year(o.status):
                 flags.append(
-                    "this rate sets the deaths or cases counted so far against the whole year's population, so it "
-                    "is not comparable with a whole year's rate"
+                    "this rate sets the cases, deaths or hospitalized patients counted so far against the whole "
+                    "year's population, so it is not comparable with a whole year's rate"
                 )
             rows.append(
                 RateRow(
@@ -730,16 +731,22 @@ def _restatement_notes(observations: Sequence[str]) -> list[str]:
 
 
 def _deaths_notes(labels: Sequence[tuple[str, str]]) -> list[str]:
-    """For each (label, measure) in an answer whose series counts deaths: its rate is a death rate, said plainly,
-    so a column or method line that says "cases" is never read as incidence for it."""
+    """For each (label, measure) in an answer whose series counts deaths or hospitalized patients: what its rate is,
+    said plainly, so a column or method line that says "cases" is never read as incidence for it."""
     return list(
         dict.fromkeys(
-            f"'{label}' counts deaths, not cases, so its rate is a crude death rate (deaths per 100,000 people), "
-            "not a case rate."
-            for label, measure in labels
-            if measure == "deaths"
+            _NOT_CASES[measure].format(label=label) for label, measure in labels if measure in _NOT_CASES
         )
     )
+
+
+# What a rate of each count series that is not of cases is, said plainly beside it (_deaths_notes).
+_NOT_CASES = {
+    "deaths": "'{label}' counts deaths, not cases, so its rate is a crude death rate (deaths per 100,000 people), "
+    "not a case rate.",
+    "hospitalized": "'{label}' counts only the patients who were hospitalized, so its rate is a crude rate of "
+    "hospitalized patients per 100,000 people, not a case rate or an admission rate.",
+}
 
 
 def unit_note(ds: Dataset, s: Series) -> str | None:
@@ -790,7 +797,9 @@ def _get_rate_counts(
         return _no_population(fmt)
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
+        return _unknown(
+            registry, condition, "counts of cases, deaths or hospitalized patients", fmt, source_id
+        )
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     unread = Unread()
@@ -810,7 +819,7 @@ def _get_rate_counts(
         return refusal(e, fmt)
     if not rows and unread.first is not None:
         return refusal(unread.first, fmt)  # the only sources that could answer couldn't be read
-    # `cases` is the count the rate is worked out from; `measure` says what it counts (cases or deaths).
+    # `cases` is the count the rate is worked out from; `measure` says what it counts (cases, deaths or hospitalized).
     cols = ["location", "year", "condition", "measure", "cases", "population", "rate_per_100k", "lower_95",
             "upper_95", "period_status", "flags", "case_source", "population_source", "observation_type"]  # fmt: skip
     table = [
@@ -822,7 +831,8 @@ def _get_rate_counts(
     out_notes = [
         "Method: crude rate = count / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
         "interval for the count divided by the population. The count is in the cases column; the measure column "
-        "says whether it counts cases or deaths." + _own_count([r.case_ds for r in rows]),
+        "says whether it counts cases, deaths or hospitalized patients."
+        + _own_count([r.case_ds for r in rows]),
         "What this can't say: the interval covers chance variation in the count only, not error in the population "
         "estimate. " + _CANT_SAY_SURVEILLANCE + " " + CRUDE_WARNING,
         *_rule_notes([r.case_ds for r in rows]),
@@ -835,7 +845,9 @@ def _get_rate_counts(
         out_notes += _whole_area_notes(matches, unmatched)
     if not rows:
         when = str(year) if year_end in (None, year) else f"{year}-{year_end}"
-        out_notes.append(f"No counts of cases or deaths for '{condition}' in {when} for the places asked.")
+        out_notes.append(
+            f"No counts of cases, deaths or hospitalized patients for '{condition}' in {when} for the places asked."
+        )
     out_notes[0:0] = unread.notes()
     return _computed(
         cols,
@@ -872,7 +884,9 @@ def _compare_rates_counts(
         return _no_population(fmt)
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
+        return _unknown(
+            registry, condition, "counts of cases, deaths or hospitalized patients", fmt, source_id
+        )
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     unread = Unread()
@@ -1058,7 +1072,9 @@ def _get_trend_counts(
         return message('fit_on must be "rates" or "counts".', fmt, refused="bad_fit_on")
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
+        return _unknown(
+            registry, condition, "counts of cases, deaths or hospitalized patients", fmt, source_id
+        )
     asked = matches
     if fit_on == "rates" and _not_human(matches):
         if _all_without_rate(matches):
@@ -1205,8 +1221,8 @@ def _get_trend_counts(
         )  # fmt: skip
     table += so_far
     out_notes = [
-        "Method: annual percent change from a log-linear Poisson regression of yearly counts (cases or deaths, as "
-        "the condition says) on year (with the Census population as an offset for a trend in rates). When the "
+        "Method: annual percent change from a log-linear Poisson regression of yearly counts (cases, deaths or "
+        "hospitalized patients, as the measure column says) on year (with the Census population as an offset for a trend in rates). When the "
         "counts vary more than chance allows (dispersion above 1), the interval is quasi-Poisson: the standard "
         "error is scaled by the square root of the dispersion (Pearson chi-square / (n - 2), the dispersion "
         "column) and the interval uses Student's t on n - 2 degrees of freedom, which is much wider than 1.96 with "
@@ -1397,8 +1413,9 @@ def _age_adjust_counts(
     out_notes = [
         *(
             [
-                f"{place} {year} covers only part of the year ({part}): this rate sets the deaths or cases counted "
-                "in that part against the whole year's population, so it is not comparable with a whole year's rate."
+                f"{place} {year} covers only part of the year ({part}): this rate sets the cases, deaths or "
+                "hospitalized patients counted in that part against the whole year's population, so it is not "
+                "comparable with a whole year's rate."
             ]
             if part
             else []
@@ -1673,7 +1690,8 @@ def compare_rates(
             and not published.matches(registry, condition, source_id)
         ):
             return message(
-                f"'{condition}' is published as counts of deaths or cases by {dim}, not as rates. A rate for one "
+                f"'{condition}' is published as counts (cases, deaths or hospitalized patients) by {dim}, not as "
+                "rates. A rate for one "
                 f"group needs that group's own population, and no rate per group is worked out from counts here: "
                 "a group's count divided by the whole population would understate its rate.",
                 fmt,
