@@ -151,7 +151,7 @@ def test_a_source_with_no_race_breakdown_says_so_with_a_next_step(reg: Registry,
     got, notes, _ = tools.with_breakdowns(reg, eng, [(ds, s)], {BREAKDOWN_RACE_ETHNICITY: "Hispanic"})
     assert got == []
     assert notes == [
-        f"cdc_respnet: {s.label} isn't published by race and ethnicity, so it isn't shown. Next step: ask again "
+        f"cdc_respnet: get_series can't read {s.label} by race and ethnicity, so it isn't shown. Next step: ask again "
         "without race_ethnicity to see it for everyone."
     ]
 

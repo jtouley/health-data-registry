@@ -599,11 +599,14 @@ def _why(reg: Registry, question: str) -> dict[str, tuple[str, str]]:
 def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series_can_pick(
     reg: Registry,
 ) -> None:
-    # NCHS has one series per age band (pinned to its "Age Group" rows) and no age breakdown: get_series returns
-    # the bands side by side but its age_group argument refuses, so the source is offered, never as a fit.
+    # NCHS has one series per age band (pinned to its "Age Group" rows). Since nchs_resp_deaths_pct 0.5.0 an age
+    # breakdown declares them too, so get_series' age_group picks one band, and the source is no longer said to
+    # hold a split get_series can't pick; it stays "unknown" only for its undeclared place coverage.
     can, why = _why(reg, "share of deaths involving influenza in the US by age group")["nchs_resp_deaths_pct"]
     assert can == "unknown"
-    assert "0-17 years, 18-64 years and 65+ years" in why and "age_group argument can't pick one yet" in why
+    assert why == (
+        "this source doesn't declare which places it covers yet, so it isn't known whether it covers United States"
+    )
 
 
 def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:

@@ -1991,6 +1991,9 @@ class Breakdown(_Strict):
     # words, and by the label as written only when those words name no other group. Labels not listed are matched
     # as before.
     label_groups: dict[str, str] = Field(default_factory=dict)
+    # Said beside every answer that reads this breakdown, in plain words: what its groups leave out (e.g. cases whose
+    # sex the publisher suppressed are in no group), so a group's figure is never read as more than it is (hard rule 2).
+    note: str | None = None
 
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):

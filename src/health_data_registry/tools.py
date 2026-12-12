@@ -2687,7 +2687,10 @@ def _failure_note(ds: Dataset, e: Exception) -> str:
 _AGE_BOUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:≥|>=)\s*(\d+)"), r" \1 plus "),
     (re.compile(r"(\d+)\s*\+"), r" \1 plus "),
-    (re.compile(r"(\d+)\s*(?:years?|yrs?)?\s*(?:and|or)\s+(?:over|older|above|up)\b", re.I), r" \1 plus "),
+    (
+        re.compile(r"(\d+)\s*(?:years?|yrs?)?(?:\s+old)?\s*(?:and|or)\s+(?:over|older|above|up)\b", re.I),
+        r" \1 plus ",
+    ),
     (re.compile(r"\b(?:over|above)\s+(\d+)", re.I), r" over \1 "),
     (re.compile(r"(?:≤|<=)\s*(\d+)"), r" \1 or under "),
     (re.compile(r"(?:<|\bunder\b|\byounger than\b|\bless than\b)\s*(\d+)", re.I), r" under \1 "),
@@ -2772,12 +2775,14 @@ def with_breakdowns(
     for ds, s in matches:
         bound: list[Series] = [s]
         taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
+        remapped: str | None = None  # the kind of an earlier breakdown that read its own subgroup metric
+        said_notes: list[str] = []
         for kind, text in asked.items():
             said = breakdown_words(kind)
             b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
             if b is None:
                 notes.append(
-                    f"{ds.id}: {s.label} isn't published by {said}, so it isn't shown. Next step: ask again "
+                    f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. Next step: ask again "
                     f"without {kind} to see it for everyone."
                 )
                 bound = []
@@ -2790,6 +2795,10 @@ def with_breakdowns(
                 ),
                 None,
             )
+            if clash is None and remapped is not None and b.metrics and bound[0].metric not in b.metrics:
+                # An earlier breakdown read its own subgroup metric, which this one doesn't name: the two would pin
+                # the same rows two ways (NHSN's by-sex metric holds all ages), so they are never combined.
+                clash = remapped
             if clash is not None:
                 # Both breakdowns pin the same column, so binding the second would undo the first. That is a fact
                 # about our breakdowns, not about the publisher: it may have rows for both together that no
@@ -2802,6 +2811,8 @@ def with_breakdowns(
                 bound = []
                 break
             taken |= {b.dimension: (kind, None)} | {d: (kind, v) for d, v in b.filters.items()}
+            if b.metrics.get(s.metric, s.metric) != s.metric:
+                remapped = kind
             dim = ds.semantic.dimension
             own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
             where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
@@ -2834,6 +2845,10 @@ def with_breakdowns(
                 bound = []
                 break
             bound = [b.bind(x, v) for x in bound for v in hits]
+            if b.note:
+                said_notes.append(f"{ds.id}: {b.note}")
+        if bound:
+            notes += [n for n in said_notes if n not in notes]
         for x in bound:
             key = (ds.id, x.metric, repr(sorted(x.filters.items())))
             if key not in seen:
