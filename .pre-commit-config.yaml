@@ -151,5 +151,5 @@ repos:
         entry: uv run --frozen python scripts/commit_checks.py generated
         language: system
         stages: [pre-commit]
-        files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
+        files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions|setup)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
         require_serial: true
