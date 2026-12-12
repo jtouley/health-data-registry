@@ -769,6 +769,26 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   a case) and `hepatitis_nndss_weekly` (NNDSS weekly rows for sixteen hepatitis labels, each its own series). No
   source on main yet says how many people carry hepatitis B or C; Detroit's hepatitis C joins once the live read
   runs views (#589).
+- Mart `fct_arbonet_state_annual`: every row of the six ArboNET facts (West Nile, Powassan, eastern equine
+  encephalitis, La Crosse, St. Louis encephalitis and Jamestown Canyon virus disease) side by side, each with the
+  source it came from, and what kind of place each state is (`place_level`: state for the 50 states and DC,
+  territory for Puerto Rico, not stated for any other code, the postal code compared as CDC writes it), declared
+  once for all six in the mart contract's `derivedBy`, whose labels are tested and whose `not stated` warns (#667).
+- Source `census_state_pop_age`: the Census Bureau's Vintage 2025 resident population of each state on July 1,
+  2020-2025, by single year of age, sex, race and Hispanic origin (SC-EST2025-ALLDATA6 on www2.census.gov, no key),
+  a denominator only (hard rule 11). It serves the population of a state and of the nation in the 2000 US standard
+  population's 11 age groups, so `age_adjust` now finds a population by age group for any source of case or death
+  counts in those groups. The resident population was chosen over the civilian one because it reproduced NCHS's
+  published death rates (59 of 59 cells for January 2021 within rounding on Vintage 2021, against 54 of 59 for the
+  civilian population; issue 622). With it come `valueBands`, a contract property that groups a whole-number column
+  (single years of age) into named groups without changing a stored value, the mart `dim_census_state_pop_age`, and
+  a row-guard fix: a column whose whole name is a population estimate (POPESTIMATE, Population) counts as a count
+  of people only when it holds numbers, so "Population Type" or a text "Population" column in a line list never
+  passes as one. valueBands groups must be contiguous; a value in no group is labelled "not in a declared group",
+  a filter on a banded column takes only its group labels, and a running total refuses a banded column.
+- `age_adjust` also gives each age group's crude rate with an exact Poisson 95% interval, and the crude rate's
+  interval for all ages, beside the age-adjusted rate. Where no population by age is loaded for the place or year,
+  it says so (`no_population_by_age`) rather than that the age groups don't match.
 
 ### Changed
 
@@ -848,6 +868,17 @@ names the other as left out (#713). Entries about CI, tests and how changes land
 - An answer from a source still served from an earlier copy names that copy by its date ("the copy published on
   25 Nov 2026") instead of a release tag and two contract version numbers, which hard rule 17 keeps out of replies,
   and says a figure quoted from it may change at the next update. The tag and versions stay in the provenance line.
+- The six ArboNET facts (`fct_cdc_arbonet_<x>`, model contracts 0.1.0 to 0.2.0) no longer carry `place_level`; it
+  is read once in `fct_arbonet_state_annual`, so the 51-code state list and the Puerto Rico case can't drift apart
+  between copies again (#667). No answer changes: nothing in the server read the facts' `place_level`. The six
+  source contracts' open questions (0.1.0 to 0.1.1) now name the mart's `place_level`.
+- A hand-written mart's schema now carries its contract's conformed dimensions and the tests its `derivedBy`
+  labels declare, as a generated mart's does; its SQL must write that `derivedBy` exactly (#754's review).
+- The rest of the answer around the draft note no longer says "contract" to a physician. The go-live reason reads
+  "… runs of new physicians' questions have passed for how this source's figures are read now". The data-checks row
+  reads "No checks written for this source run on these numbers". A column's values come from "this server's record
+  of the source". A release passed for an earlier reading is "an earlier way of reading this source". `list_sources`
+  and `list_caveats` describe review as whether "the project's maintainer has reviewed how its figures are read".
 
 ### Fixed
 
@@ -1094,6 +1125,9 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   that hop is a row with `status: redirected` and `redirected_to` (the address, with any key removed). A redirect
   the type refuses (out of scope, or one hop too many) stays an `error` row, with `redirected_to` and the reason it
   was not followed (#642).
+- Suggesting datasets for a long question is about ten times faster. The registry-wide reading of the question's
+  condition words is done once per question, not once per source, so the time no longer grows with the square
+  of the catalog's size.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
