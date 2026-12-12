@@ -259,7 +259,7 @@ TOOL_KINDS = frozenset({
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
     "not_as_sent", "not_live", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
-    "place_not_covered",
+    "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "question_too_long", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
     "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",

@@ -123,6 +123,7 @@ NEXT_STEPS: dict[str, str] = {
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
+    "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
@@ -1232,7 +1233,9 @@ class Engine:
             got = private.read_rows(self.lake, ds)
         except private.PrivateRefused as err:
             raise QueryRefused(
-                "private_store_refused",
+                # A refused read token keeps its own code, so the hosted counters show it apart from other store
+                # settings (#769); the clinician's words are the same either way.
+                "private_store_token_refused" if err.code == "hub_token_refused" else "private_store_refused",
                 f"{e.title} is kept in a private store, and that store isn't set up safely right now, so "
                 f"nothing was read from it. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
                 "tell the maintainer so they can fix the store's settings.",

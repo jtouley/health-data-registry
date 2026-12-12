@@ -3559,7 +3559,11 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             and not ds.entry.models_in_memory  # the abstract stores; a store of tables is read by every tool
             and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
         ]
-        if private and code in ("private_store_unavailable", "private_store_refused"):
+        if private and code in (
+            "private_store_unavailable",
+            "private_store_refused",
+            "private_store_token_refused",
+        ):
             # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
             names = _listed([ds.id for ds in private])
             return message(
@@ -3580,7 +3584,12 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         else:
             step = SQL_NEXT_STEP if e.next_step == DEFAULT_NEXT_STEP else e.next_step
         # A private store's refusal already names where to read the abstracts; no other tool can answer for them.
-        own = code in ("lake_unverified", "private_store_unavailable", "private_store_refused")
+        own = code in (
+            "lake_unverified",
+            "private_store_unavailable",
+            "private_store_refused",
+            "private_store_token_refused",
+        )
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
             step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
