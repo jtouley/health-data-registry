@@ -25,7 +25,7 @@ from typing import Any
 
 from health_data_registry import geo, stats
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty
+from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, Series, Uncertainty
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -293,9 +293,7 @@ def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
         notes.append(provenance_note(ds, m))
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats[:3]]
         if ds.entry.status != "reviewed":
-            notes.append(
-                f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
-            )
+            notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
         if any(x.newest_release for x in ds.semantic.metrics):

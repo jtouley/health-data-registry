@@ -19,6 +19,7 @@ import sqlglot
 
 from health_data_registry import deadline
 from health_data_registry.registry import (
+    DRAFT_NOTE,
     Column,
     Dataset,
     Dimension,
@@ -1508,9 +1509,7 @@ class Engine:
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
             if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-                caveats.append(
-                    f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
-                )
+                caveats.append(f"{i}: {DRAFT_NOTE}")
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
         return {
             "columns": cols,
@@ -1574,7 +1573,7 @@ def envelope(
     out = [list(r) for r in rows[:MAX_ROWS]]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-        notes.insert(0, "This dataset's contract is a draft that no maintainer has reviewed yet.")
+        notes.insert(0, DRAFT_NOTE)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.
