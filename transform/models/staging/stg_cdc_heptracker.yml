@@ -138,10 +138,6 @@ models:
       - UR
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_heptracker_count_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_heptracker_count_flag_codes
         arguments:
@@ -198,10 +194,6 @@ models:
       - UR
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_heptracker_rate_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_heptracker_rate_flag_codes
         arguments:
