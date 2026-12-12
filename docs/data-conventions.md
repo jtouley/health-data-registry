@@ -321,4 +321,6 @@ Every fact that changes a number comes from the source's **contract**, never fro
   ([#222](https://github.com/jtouley/health-data-registry/issues/222)). See
   [Show everything](#show-everything-qualify-dont-decide).
 
-**Every contract is still a draft** that no maintainer has reviewed. Every answer says so.
+**How every source is read is still a draft:** the project's maintainer hasn't checked how its figures are read
+from the publisher's files (the figures themselves are the publisher's). Every answer says so in plain words, never
+as a "contract" or a version number.

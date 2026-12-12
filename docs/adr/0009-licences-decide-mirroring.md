@@ -39,14 +39,20 @@ and this decision holds:
   them. `make transform` turns them on and builds and tests them on hand-written synthetic rows in
   `tests/fixtures/transform/` (hard rule 5). Its build pin (`pin-build --live-only-fixtures`) names those synthetic
   loads as it names a stored source's, and refuses any load of a live-only source whose manifest is not synthetic.
-  The release gate holds any run whose manifest declares a `live_only` model or test, and any build whose pin
-  turns the var on, so the var is never set in `transform/dbt_project.yml`.
+  dbt's raw plugin (`dbt_raw.py`) checks the same markers again on the read, with or without a pin, and fails the
+  build on any other load of a live-only source, or on a raw source that doesn't say whether it is live-only. The
+  release gate holds any run whose manifest declares a `live_only` model or test, and any build whose pin turns the
+  var on, so the var is never set in `transform/dbt_project.yml`.
 - The same command compiles each model's SQL once, into `src/health_data_registry/live_models.yml`. On each live
   read the server runs it in an in-memory DuckDB over the records it just read: staging (with the lake's staging
   checks), intermediate (where the contract's quality rules run), then the mart, which is the table its answers
   come from. It never runs dbt, and nothing is written to disk: no snapshot, no raw records, no Parquet, no
-  DuckDB file, no spill. The mart's own dbt tests (its row count against intermediate, the allowed statuses and
-  its not-null columns) run only in `make transform`'s fixture build, not on a live read; today each mart is a
-  projection of its intermediate, so they hold by construction.
+  DuckDB file, no spill. The mart's own dbt tests (its row count against intermediate, the allowed statuses, its
+  not-null columns and its warnings) run on every live read too, read from the mart's generated schema into the
+  same file. A not-null column is an enforced constraint in dbt, which fails the build rather than reporting a
+  test; the live read turns it into a check of its own. They join the contract rules' record, so a failed one is
+  a plain-words caveat beside the answer and one that could not run keeps the source from answering, as a contract
+  rule's does (ADR 0018). A mart test of a kind, config or argument the live read can't run as dbt does stops
+  `make contracts`.
 - `make transform` checks that the SQL dbt compiled for these models is the SQL the live read runs, apart from
   relation names, and the tests prove a live read writes nothing.

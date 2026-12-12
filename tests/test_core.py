@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 from health_data_registry import tools
 from health_data_registry.adapters import socrata, who_gho
 from health_data_registry.query import Engine, QueryRefused, compile_metric
-from health_data_registry.registry import Registry, RegistryError, load_registry
+from health_data_registry.registry import DRAFT_NOTE, Registry, RegistryError, load_registry
 from health_data_registry.staging import typed_select as select_list
 from health_data_registry.store import latest_snapshot
 from tests.conftest import CATALOG, CONTRACT, SEMANTIC, raw_fetch, write_registry
@@ -100,7 +100,7 @@ def test_counts_sum_and_exclude_total_rows(lake: Path, registry: Registry) -> No
     assert out["rows"] == [[710, 0]]  # Michigan 310 + Ohio 400; the US RESIDENTS total row (9000) is excluded
     assert "total rows excluded" in out["method"]
     assert out["source"]["retrieved_at"].startswith("2026-11-24")
-    assert any("draft" in c for c in out["caveats"])
+    assert DRAFT_NOTE in out["caveats"]
 
 
 def test_group_by_and_period(lake: Path, registry: Registry) -> None:
@@ -271,7 +271,7 @@ def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
     # The same dataset notes get_series carries: method, caveats, draft contract.
     assert any(n.startswith("toy_cases: Sum of cases") for n in out["notes"])
     assert "toy_cases: Counts for the latest year are provisional." in out["notes"]
-    assert any("still a draft" in n for n in out["notes"])
+    assert f"toy_cases: {DRAFT_NOTE}" in out["notes"]
 
 
 def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> None:
@@ -283,7 +283,7 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
     assert "CSTE 2005" in prov["notes"][0]
     cav = tools.list_caveats(registry, condition="syphilis", fmt="json")
     assert ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"] in cav["rows"]
-    assert "isn't built" in tools.find_prior_work(registry, condition="C. auris")
+    assert "refused: index_not_built" in tools.find_prior_work(registry, eng, condition="C. auris")
     assert "Use search_datasets" in tools.get_provenance(registry, eng, source_id="nope")
 
 

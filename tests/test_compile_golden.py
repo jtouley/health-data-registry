@@ -19,7 +19,7 @@ import pytest
 from health_data_registry import query
 from health_data_registry.adapters import method_digest
 from health_data_registry.query import Engine, QueryRefused, compile_metric, envelope
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
 from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, sha256_file, write_ndjson
 from tests.conftest import CATALOG, raw_fetch, write_registry
@@ -272,14 +272,14 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
         },
         "caveats": [
             "This snapshot is a partial sample, not the full dataset.",
-            "This dataset's contract is a draft that no maintainer has reviewed yet.",
+            DRAFT_NOTE,
             "Counts for the latest year are provisional.",
         ],
         "uncertainty": "Uncertainty bounds are shown only where the publisher gives them.",
     }
     # The review state comes from the maintainer's recorded decision (the registry), never from the snapshot.
     reviewed = Manifest(**{**m.__dict__, "catalog_status": "reviewed"})
-    assert "no maintainer has reviewed" in " ".join(envelope(ds, reviewed, ["a"], [[1]], sql="S", params=[],
+    assert DRAFT_NOTE in " ".join(envelope(ds, reviewed, ["a"], [[1]], sql="S", params=[],
                                                               method="M")["caveats"])  # fmt: skip
     decided = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"status": "reviewed"}))
     small = envelope(decided, m, ["a"], [[1]], sql="S", params=[], method="M")

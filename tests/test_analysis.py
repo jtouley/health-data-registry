@@ -7,6 +7,7 @@ numbers are worked out here from the generated records, independently of the too
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 import textwrap
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, stats, tools
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import PART_YEAR, Engine, QueryRefused
 from health_data_registry.registry import LOGICAL_TYPES, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -410,7 +411,9 @@ def test_relative_width_rule_and_bad_rule(tmp_path: Path) -> None:
 
 def test_rate_refusals_are_plain(tmp_path: Path, env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    assert "as counts of cases or deaths" in str(analysis.get_rate(reg, eng, condition="mumps", year=2023))
+    assert "as counts of cases, deaths or hospitalized patients" in str(
+        analysis.get_rate(reg, eng, condition="mumps", year=2023)
+    )
     reg2, eng2 = build(tmp_path / "nopop", with_pop=False, with_age=False)
     assert "aren't loaded yet" in str(analysis.get_rate(reg2, eng2, condition="legionellosis", year=2023))
     # tools.get_rate is the same tool
@@ -466,7 +469,7 @@ def test_compare_refusals(env: tuple[Registry, Engine]) -> None:
         reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2024
     )
     assert "Ohio in 2024" in str(later) and "no Census population estimate for 2024" in str(later)
-    assert "as counts of cases or deaths" in str(analysis.compare_rates(reg, eng, condition="mumps", location="Ohio", year=2023,
+    assert "as counts of cases, deaths or hospitalized patients" in str(analysis.compare_rates(reg, eng, condition="mumps", location="Ohio", year=2023,
                                                           other_year=2022))  # fmt: skip
 
 
@@ -556,7 +559,7 @@ def test_trend_refuses_too_few_points(env: tuple[Registry, Engine]) -> None:
     assert "at least 3 usable years" in str(text) and "A year still in progress is never fitted" in str(text)
     ny = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
     assert "catchment area only" in str(ny) and "partialPlaces" in str(ny)  # fitted, with the note
-    assert "as counts of cases or deaths" in str(
+    assert "as counts of cases, deaths or hospitalized patients" in str(
         analysis.get_trend(reg, eng, condition="mumps", location="Ohio")
     )
 
@@ -579,6 +582,27 @@ def test_age_adjust_two_ways(env: tuple[Registry, Engine]) -> None:
     assert row["crude_rate_per_100k"] == pytest.approx(sum(AGE_CASES) / sum(AGE_POPS) * 1e5, rel=1e-3)
     assert "11 age groups" in row["standard"]
     assert any("Never compare this with GBD" in n for n in out["notes"])
+
+
+def test_age_adjust_says_a_part_year_is_part_of_a_year(
+    env: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counts for only part of a year (a contract's periodThrough) set against the whole year's population: the rate
+    is still worked out, and the answer says it is not comparable with a whole year's (ADR 0018)."""
+    reg, eng = env
+    real = analysis.read_series
+
+    def part_year(engine: Engine, ds: Any, s: Any, *args: Any, **kwargs: Any) -> Any:
+        rows, missing = real(engine, ds, s, *args, **kwargs)
+        if s.measure == "population":
+            return rows, missing
+        through = f"{PART_YEAR} 2023-09-23, not the whole year"
+        return [dataclasses.replace(o, status=through) for o in rows], missing
+
+    monkeypatch.setattr(analysis, "read_series", part_year)
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
+    assert isinstance(out, dict) and out.get("rows"), out
+    assert any("covers only part of the year" in n and "2023-09-23" in n for n in out["notes"]), out["notes"]
 
 
 def test_age_adjust_refuses_plainly(tmp_path: Path, env: tuple[Registry, Engine]) -> None:

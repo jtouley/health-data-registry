@@ -2,8 +2,10 @@
 version: 2
 models:
 - name: int_cdc_abcs_pneumococcal
-  description: 'Long table: one published figure for the ABCs surveillance areas (a catchment of selected counties,
-    not the United States; the table has no place column) per year x topic x view x stratum, with its unit.'
+  description: 'Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The
+    rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States);
+    whether the rounded counts of cases, deaths and survivals are the areas'' or CDC''s US estimates is not stated
+    (see openQuestions). The table has no place column.'
   config:
     materialized: view
     contract:
@@ -13,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -106,7 +108,8 @@ models:
           rule: percents_between_0_and_100
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates
-            not susceptible to an antibiotic) lies between 0 and 100.
+            not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11,
+            so this bound holds on either reading of the scale; whether 0.25 means 25% is an open question.
   - odcs_check:
       name: cdc_abcs_pneumococcal_rates_and_counts_not_negative
       arguments:
@@ -132,10 +135,10 @@ models:
           dimension: conformity
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
-          checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a
-            whole number. This assumes the counts are observed in the surveillance areas, not projected to the United
-            States (a projected count need not be whole); it is reviewed with the open question on crude or projected
-            figures.
+          checks: 'A value the publisher''s units column gives as Counts (cases, deaths, survivals, isolates) is
+            a whole number. A projected count need not be whole, but the published counts of cases, deaths and survivals
+            are rounded to tens, so the rule holds whether they are the surveillance areas'' counts or CDC''s US
+            estimates (open question, #683); it is reviewed with the open questions on crude or projected figures.'
   - odcs_check:
       name: cdc_abcs_pneumococcal_percent_values_present
       arguments:
@@ -217,7 +220,7 @@ models:
           rule: fill_rate_value
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit: a rate per 100,000 population,
-            a percent, or a count.'
+            a figure CDC labels Percent (published from 0 to 1; see openQuestions), or a count.'
   columns:
   - name: year
     data_type: bigint
@@ -289,9 +292,9 @@ models:
       missing_codes: []
   - name: value
     data_type: double
-    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a percent, or a count.
-      Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are
-      never read as zero.'
+    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a figure CDC labels Percent
+      (published from 0 to 1; see openQuestions), or a count. Empty in 5 of the 216 antibiotic resistance percents
+      on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

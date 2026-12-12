@@ -166,14 +166,15 @@ extensions:
   - {name: header_row_finder, hook: locate, args: {first_cell: "County"}}
   - {name: wide_to_long, hook: staging, args: {keep: [STATE, COUNTY], stubs: [POPESTIMATE], key_field: YEAR,
      key_pattern: "\\d{4}", expected_keys: ["2020", "2021", "2022", "2023", "2024", "2025"]}}
-  - {name: metastore_url, hook: resolve, args: {pattern: "...", pick: newest}}
+  - {name: metastore_url, hook: resolve, args: {dataset_id: k2ze-bqvw, media_type: text/csv,
+     file_name: Healthcare_Associated_Infections-State.csv}}
 ```
 
 Hook points, each with a fixed signature:
 
 | Hook | Runs | May | May not |
 |---|---|---|---|
-| `resolve` | before fetching | turn the catalog URL plus fetched index bytes into the list of URLs to fetch (a metastore, a "latest file" page) | fetch anything itself; return a URL outside its own entry's hosts and scope paths (section 4) |
+| `resolve` | before fetching | turn the catalog URL plus the index bytes the core fetched there into the one link to read (a metastore record), matching its arguments exactly, never as a pattern or a "newest" pick | fetch anything itself; return a link the core then reads outside its own entry's hosts and `scope_paths` (section 4: the link and every redirect from it must match `scope_paths` whole) |
 | `locate` | after fetching, before parsing | say where the data sit in the raw bytes (a header row, a sheet, a table) | change a value |
 | `parse` | in place of the type's record reader for one shape | turn bytes into records keyed by the publisher's own labels, every value as the publisher sent it | rename, compute, fill or drop a value; bypass the row guard (its records go through the core's page-level guard like any type's) |
 | `staging` | in staging, never at load | reshape only: pivot wide to long, parse a period header | run before the raw layer is written; flag total rows (a business rule, in the intermediate dbt layer); check or reconcile totals (a contract quality rule or dbt test that fails the load) |
@@ -325,6 +326,19 @@ passing. Ordered by risk, lowest first.
    (spanning headers joined by a declared separator, or refused), every cell as text, footnote markers kept. The
    HTML parser loads nothing over the network.
    Server-rendered HTML only; a page that needs JavaScript sets `browser: true` and goes through the same core.
+   - **Templated pages** (`pages`, added for #549). The same table on every page a URL template names
+     (`https://{host}/...` only), filled from declared parameter sets: each set lists the exact value tuples
+     allowed, values are short and URL-safe, and the number of pages is capped when the catalog loads. Every row
+     carries its page's parameter values as metadata the contract declares. A read may be scoped to some of the
+     listed values (`Read.scope`, the places and years a question asks about) but never to a value the catalog
+     doesn't list, or to part of a set (a place's code without its kind). A live read is refused before its first
+     request when it needs more pages than the catalog's `live_max_pages` or the hosted deadline allows at the
+     host's pace plus the catalog's `live_seconds_per_page` (`LiveReadTooLarge`, in plain words with a next step),
+     and it follows no redirect, so a read is never cut short and the pace is never shortened. Every page must
+     have the first page's columns, or the read is refused as a layout change.
+   - **Section rows** (`section_rows`). A body row whose one non-blank cell spans the rest of the table labels the
+     rows under it; its text must match a declared pattern whole and is kept on each of them as metadata. Any
+     other spanning body cell is still refused.
 
 These come before any migration because new sources should land on them rather than as new modules.
 

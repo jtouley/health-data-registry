@@ -12,7 +12,7 @@ import pytest
 
 from health_data_registry import tools
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 
@@ -77,7 +77,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     assert out["notes"][0] == (
         "Method: crude rate = count / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
         "interval for the count divided by the population. The count is in the cases column; the measure column "
-        "says whether it counts cases or deaths."
+        "says whether it counts cases, deaths or hospitalized patients."
     )
     assert "not age-standardised" in out["notes"][1]
     empty = _json(
@@ -92,7 +92,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
     assert isinstance(csv, str) and csv.startswith("location,year,condition,measure,cases,population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
-        "message": "No loaded source reports 'mumps' as counts of cases or deaths.",
+        "message": "No loaded source reports 'mumps' as counts of cases, deaths or hospitalized patients.",
         "refused": "unknown_condition",
         "next_step": "Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
         "and ask again with that label.",
@@ -141,9 +141,10 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
-        "notes": ["review = draft means no maintainer has checked this source's contract yet.",
+        "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
+                  "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
-                  "questions, which are its review): 'live', 'live, not yet passed the gate' (served as it was until "
+                  "questions): 'live', 'live, not yet passed the go-live checks' (served as it was until "
                   "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
                   "two."],
     }  # fmt: skip
@@ -293,11 +294,11 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
         [
             "toy_cases",
             "data checks",
-            "This source's contract sets no checks of its own on these numbers. Only the general checks run: "
+            "No checks written for this source run on these numbers. Only the general checks run: "
             "that the table has rows, and a warning when an optional column is empty in every row. Compare with "
             "the publisher's page before relying on them.",
         ],
-        ["toy_cases", "review", "Contract is a draft; no maintainer has reviewed it yet."],
+        ["toy_cases", "review", DRAFT_NOTE],
     ]
     # Only the source asked about: another source's caveats live in its own catalog entry, never added here.
     assert len(cav["rows"]) == 5
@@ -348,10 +349,10 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
     assert tools.refusal(ValueError("x"), "json")["refused"] == "error"  # type: ignore[index]
     assert tools.message("hi", "json", a=1) == {"message": "hi", "a": 1}
     assert tools.message("hi") == "hi"
-    assert tools.find_prior_work(registry, condition="C. auris", geography="Michigan", fmt="json") == {
-        "message": "Prior work isn't searched here yet: the index linking conference abstracts, case reports and "
-        "health department reports to conditions and datasets isn't built, so nothing is listed rather than a "
-        "partial list.",
+    eng = Engine(registry=registry, lake=registry.root / "no-lake", hub=None, fetch_at_run_time=False)
+    assert tools.find_prior_work(registry, eng, condition="C. auris", geography="Michigan", fmt="json") == {
+        "message": "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing "
+        "is listed rather than a partial list.",
         "refused": "index_not_built",
         "next_step": "Search PubMed for 'C. auris' in Michigan.",
     }

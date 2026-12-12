@@ -33,6 +33,13 @@ models:
       name: fct_who_gho_tb_incidence_rows_match_int_who_gho_tb_incidence
       arguments:
         compare_model: ref('int_who_gho_tb_incidence')
+  - one_level_per_place:
+      name: fct_who_gho_tb_incidence_one_level_per_place
+      arguments:
+        place: spatial_dim
+        level: spatial_dim_type
+      config:
+        severity: warn
   columns:
   - name: id
     data_type: bigint

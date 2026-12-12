@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import inspect
 import io
 import json
 import re
@@ -135,7 +136,7 @@ def test_over_budget_gives_page_one_with_rows_a_header_and_the_next_call(
 def test_json_pages_say_where_they_are(registry: Registry, eng: Engine) -> None:
     out = paging.respond(
         "get_series", {"condition": "legionellosis", "fmt": "json"}, eng,
-        lambda e: tools.get_series.__wrapped__(registry, e, condition="legionellosis", fmt="json"),
+        lambda e: inspect.unwrap(tools.get_series)(registry, e, condition="legionellosis", fmt="json"),
         page=2, pin=None, fmt="json", budget=8000,
     )  # fmt: skip
     assert isinstance(out, dict)
@@ -521,7 +522,7 @@ def test_row_costs_are_exact() -> None:
 def _respond(registry: Registry, eng: Engine, fmt: str, page: int, pin: str | None, budget: int) -> Any:
     return paging.respond(
         "get_series", {"condition": "legionellosis", "fmt": fmt}, eng,
-        lambda e: tools.get_series.__wrapped__(registry, e, condition="legionellosis", fmt=fmt),
+        lambda e: inspect.unwrap(tools.get_series)(registry, e, condition="legionellosis", fmt=fmt),
         page=page, pin=pin, fmt=fmt, budget=budget,
     )  # fmt: skip
 
@@ -537,7 +538,7 @@ def test_pages_are_full_up_to_the_budget(registry: Registry, eng: Engine, fmt: s
         if (nxt := next_call(out)) is None:
             break
         page, pin = nxt
-    full = tools.get_series.__wrapped__(registry, eng, condition="legionellosis", fmt="json").rows
+    full = inspect.unwrap(tools.get_series)(registry, eng, condition="legionellosis", fmt="json").rows
     assert len(pages) > 2
     at = 0
     for p in pages:
@@ -927,7 +928,7 @@ def test_signing_keys_come_from_the_environment(monkeypatch: pytest.MonkeyPatch)
 
 def test_pages_keep_named_parts_and_declines_keep_their_fields(registry: Registry, eng: Engine) -> None:
     def body(e: Engine) -> Any:
-        res = tools.get_series.__wrapped__(registry, e, condition="legionellosis", fmt="json")
+        res = inspect.unwrap(tools.get_series)(registry, e, condition="legionellosis", fmt="json")
         res.extra = {"presentation_rules": ["Never add up rates."]}
         return res
 
