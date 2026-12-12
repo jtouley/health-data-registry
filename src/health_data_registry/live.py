@@ -439,9 +439,10 @@ def load_live(
 ) -> Staged:
     """Load records into an in-memory table named after the dataset, the table every tool reads.
 
-    A live-only source (tier live) runs its compiled dbt models (run_models): the table is its mart. `provenance`
-    is the read's snapshot id and its raw sha256s, space-separated (live_provenance), carried on every row as dbt's
-    raw plugin carries a stored load's. A private-store source has no models yet and is staged as before.
+    A source whose models run in memory (a live read, or a private store with models: CatalogEntry.models_in_memory)
+    runs its compiled dbt models (run_models): the table is its mart. `provenance` is the read's snapshot id and its
+    raw sha256s, space-separated (live_provenance), carried on every row as dbt's raw plugin carries a stored load's.
+    A private-store source without models is staged as before.
 
     Refuses a file-backed connection: the source's terms forbid keeping a copy (ADR 0009), so this checks the
     connection itself rather than trusting the caller. A table that can't be normalised leaves nothing behind.
@@ -456,7 +457,7 @@ def load_live(
     ).fetchone()
     if where is None or where[0] is not None:
         raise ValueError(f"{ds.id} is never written to disk: load_live needs an in-memory connection")
-    if ds.entry.tier == "live":
+    if ds.entry.models_in_memory:
         if provenance is None:
             raise ValueError(f"{ds.id}: a live read's rows carry its provenance, and none was given")
         return run_models(con, ds, records, provenance)
