@@ -36,7 +36,7 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether the project's maintainer has reviewed how its figures are read. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |

@@ -311,8 +311,9 @@ def build_server(
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
-        """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        its licence and whether the project's maintainer has reviewed how its figures are read. geography_level:
+        """What's loaded: one short row per source with its agency, years, places, how often it updates, when it was
+        last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
+        named once in the notes. geography_level:
         nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
         sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(

@@ -49,7 +49,8 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 Every limit must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no limit", and
 the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number of
-at least 2,000. It may be above `HDR_MAX_RESULT_CHARS`, which refuses nothing.
+at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every page
+of a long answer would then be larger than claude.ai takes per result. That refuses a setting, never an answer.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
@@ -96,9 +97,9 @@ at least 2,000. It may be above `HDR_MAX_RESULT_CHARS`, which refuses nothing.
   every page is measured and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long
   for any page is refused with "One row of this answer is too long to send in a reply…".
 - **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
-  for its length: one over `HDR_MAX_RESULT_CHARS` is sent as it is, and its outcome is counted with `+large`
-  (for example `answered+large`) in the content-free counters. `HDR_MAX_RESULT_CHARS` is a whole number of at least
-  2,000.
+  for its length: one over `HDR_MAX_RESULT_CHARS` is sent as it is, its call is counted with its own outcome, and
+  the tool is counted once more in the hour's large-answer line (below). `HDR_MAX_RESULT_CHARS` is a whole number
+  of at least 2,000.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
@@ -175,9 +176,10 @@ From day one, and tested (`tests/test_hosted.py`):
     `rate_limited`, `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on that list; or
     `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing or giving an
     unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the engine
-    stopped at its deadline, code `too_slow`). Any of these ends in `+large` when the answer was over
-    `HDR_MAX_RESULT_CHARS`: it was served whole, and only its size class is counted, never its length.
+    stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
+  - **Large answers:** a second line, `large answers, served whole, in the hour from <hour>: {...}`, counts per
+    tool the answers over `HDR_MAX_RESULT_CHARS`, written only when there were any. Never their length.
 
   Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP
   addresses, user agents and tokens; the counters time nothing finer than the hour. Every label comes from a

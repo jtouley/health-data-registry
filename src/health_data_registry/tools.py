@@ -846,12 +846,13 @@ def _gbd_causes_named(
 
 # list_sources answers "what is loaded?" for the whole catalog, so each source is one short row of what a clinician
 # needs to choose one (#780): a short list is the better answer, and no length is enforced. Its address, last fetch,
-# first raw file's sha256 and version stay on the row (hard rule 8); the licences are named once in the notes.
+# where its data is served from, first raw file's sha256 and version stay on the row (hard rule 8); the licences
+# are named once in the notes.
 # get_provenance gives every file, its sha256 and how to cite the source; describe_dataset its conditions, columns
 # and caveats.
 LIST_SOURCES_COLUMNS = [
     "source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review", "live", "source_url",
-    "audit_raw_sha256", "audit_version",
+    "data_from", "audit_raw_sha256", "audit_version",
 ]  # fmt: skip
 _LIVE_SHORT = {"live": "live", "grandfathered": "live, not yet passed", "not_live": "not yet live"}
 
@@ -871,20 +872,24 @@ def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str]:
 
 
 def _licence_notes(listed: Sequence[Dataset]) -> list[str]:
-    """The licences, once each with the sources under it; a licence that forbids a copy carries its terms'
-    address, since those terms show with every result (hard rule 10). The most common one is named last, for
-    every source the other lines don't name."""
+    """The licences, once each with the sources under it, in name order. A licence that forbids a copy always names
+    its sources and carries its terms' address, since those terms show with every result (hard rule 10). Only the
+    most common licence that allows a copy (ties broken by name) is named last, for every source not named above."""
     by: dict[str, list[str]] = {}
+    copyable: set[str] = set()
     for ds in listed:
         lic = ds.entry.licence
         name = lic.plain_name if lic.redistribution else f"{lic.plain_name} (terms: {lic.terms_url})"
         by.setdefault(name, []).append(ds.id)
-    if len(by) == 1:
-        return [f"Licence of every source listed: {next(iter(by))}."]
-    (common, rest), *others = sorted(by.items(), key=lambda kv: -len(kv[1]))
-    return [f"Licence of {', '.join(ids)}: {name}." for name, ids in others] + [
-        f"Licence of every other source listed ({len(rest)}): {common}."
-    ]
+        if lic.redistribution:
+            copyable.add(name)
+    common = min(copyable, key=lambda n: (-len(by[n]), n)) if copyable else None
+    if common is not None and len(by) == 1:
+        return [f"Licence of every source listed: {common}."]
+    named = [f"Licence of {', '.join(ids)}: {name}." for name, ids in sorted(by.items()) if name != common]
+    if common is None:
+        return named
+    return [*named, f"Licence of every other source listed ({len(by[common])}): {common}."]
 
 
 def list_sources(
@@ -908,7 +913,8 @@ def list_sources(
         listed.append(ds)
         rows.append(
             [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _freshness(engine, ds),
-             e.status, _LIVE_SHORT[ds.golive.status], cite_url(ds), *_audit_short(ds, engine)]
+             e.status, _LIVE_SHORT[ds.golive.status], cite_url(ds),
+             engine.provenance(ds.id)["data_from"] if engine else "", *_audit_short(ds, engine)]
         )  # fmt: skip
     notes = (
         [

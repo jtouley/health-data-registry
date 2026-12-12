@@ -28,7 +28,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
   exact call for the next page. Every answer is served whole, whatever its length: one over
   HDR_MAX_RESULT_CHARS (default 140,000, about what claude.ai takes per result) is counted as a large answer in
-  the content-free counters, never refused (the maintainer's decision on #780).
+  the content-free counters, never refused (the maintainer's decision on #780). HDR_PAGE_CHARS may not be above
+  it, so a page always fits.
 - Rate limits per MCP session and overall (HDR_RATE_PER_SESSION, HDR_RATE_GLOBAL, tool calls per minute),
   never per IP address: every claude.ai user arrives from the same Anthropic address range. Over the limit,
   HTTP 429 with a plain-words JSON-RPC error and Retry-After.
@@ -126,9 +127,15 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def check_limits(cfg: HostedConfig) -> None:
-    """Refuse to start on a page budget that isn't a whole number of at least MIN_PAGE_CHARS. A page budget above
-    HDR_MAX_RESULT_CHARS is allowed: no answer is refused for its length, only counted as large."""
-    page_budget()  # raises on a bad HDR_PAGE_CHARS
+    """Refuse to start when a page would be over HDR_MAX_RESULT_CHARS, about what claude.ai takes per result:
+    every long answer would then come in pages too large for it. This refuses a setting, never an answer."""
+    budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
+    if budget > cfg.max_result_chars:
+        raise ValueError(
+            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so every page "
+            "of a long answer would be larger than claude.ai takes per result. Set HDR_PAGE_CHARS below "
+            "HDR_MAX_RESULT_CHARS, or unset both."
+        )
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -237,7 +244,6 @@ class HostedConfig:
 SUMMARY_EVERY_S = 3600  # one summary per clock hour: no line says when within the hour a call came
 MIN_WINDOW_S = 60  # a window this close to its end joins the next hour's, so no summary covers only a moment
 OTHER = "other"  # any tool name or decline code not in the enumerations below
-LARGE = "+large"  # after an outcome: the answer was over HDR_MAX_RESULT_CHARS and was served whole
 Outcome = Literal["answered", "refused", "failed"]
 FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a fault, or out of time
 # Decline codes the tools build from the engine's own faults: out of time (a query stopped at its deadline) or the
@@ -325,6 +331,7 @@ class Metrics:
         self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time
     ) -> None:
         self.counts: Counter[tuple[str, str, str]] = Counter()
+        self.large: Counter[str] = Counter()  # answers over HDR_MAX_RESULT_CHARS, served whole, per tool
         self.tool_names = tool_names
         self._clock = clock
         self._lock = threading.Lock()
@@ -332,16 +339,14 @@ class Metrics:
     def record(
         self, tool: str, outcome: Outcome, kind: str | None, seconds: float, *, large: bool = False
     ) -> None:
-        """Count one call. `large` marks an answer over HDR_MAX_RESULT_CHARS, served whole all the same: its
-        outcome is counted with LARGE after it (e.g. answered+large), so the size is never a label of its own."""
-        label = outcome_label(outcome, kind)
-        key = (
-            tool if tool in self.tool_names else OTHER,
-            f"{label}{LARGE}" if large else label,
-            latency_bucket(seconds),
-        )
+        """Count one call. `large` marks an answer over HDR_MAX_RESULT_CHARS, served whole all the same: it is
+        counted per tool in `large` as well, beside the call's own outcome, which it never changes."""
+        name = tool if tool in self.tool_names else OTHER
+        key = (name, outcome_label(outcome, kind), latency_bucket(seconds))
         with self._lock:
             self.counts[key] += 1
+            if large:
+                self.large[name] += 1
 
     def _summary(self) -> dict[str, int]:
         """The live counts so far, as `tool|outcome|latency bucket: count`, without clearing them. For tests only:
@@ -355,10 +360,14 @@ class Metrics:
         start = self._clock() // SUMMARY_EVERY_S * SUMMARY_EVERY_S if hour is None else hour
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
+            large = dict(sorted(self.large.items()))
             self.counts.clear()
+            self.large.clear()
+        label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
         if summary:
-            label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
             log.info("tool calls in the hour from %s: %s", label, json.dumps(summary))
+        if large:
+            log.info("large answers, served whole, in the hour from %s: %s", label, json.dumps(large))
 
     def next_summary_at(self) -> float:
         """The next whole clock hour (UTC), or the one after when the next is under MIN_WINDOW_S away, so a

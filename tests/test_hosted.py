@@ -307,15 +307,15 @@ def test_rate_limiter_per_session_and_overall() -> None:
     assert "everyone using the hosted server" in hosted.rate_limited_message("overall", 12.2)
 
 
-def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) -> None:
-    # The name is the old rule's; now (#780) a long answer is never replaced: it is served whole and counted large.
+def test_a_long_answer_is_served_whole_and_counted_large(tmp_path: Path) -> None:
+    # No answer is refused for its length (#780): one over the mark is sent as it is, and counted as large.
     guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
     long = "x" * 600
     assert guard("get_series", lambda: long, "csv") == long
     assert guard("get_series", lambda: {"rows": [long]}, "json") == {"rows": [long]}
     assert guard("get_series", lambda: "short", "csv") == "short"
-    assert guard.metrics.counts[("other", "answered+large", "<1s")] == 2
-    assert guard.metrics.counts[("other", "answered", "<1s")] == 1
+    assert guard.metrics.counts[("other", "answered", "<1s")] == 3
+    assert guard.metrics.large == {"other": 2}
 
 
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
@@ -447,13 +447,13 @@ def test_a_limit_that_would_switch_itself_off_stops_the_server(
 
 
 def test_pages_must_fit_under_the_result_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # The name is the old rule's; now (#780) no answer is refused for its length, so a page budget above
-    # HDR_MAX_RESULT_CHARS is allowed, and only a page budget that isn't a whole number of at least 2,000 stops a start.
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
-    hosted.check_limits(cfg(tmp_path))  # the defaults: 120,000 per page, 140,000 the large-answer mark
-    hosted.check_limits(
-        cfg(tmp_path, max_result_chars=119_999)
-    )  # a page above the mark no longer stops a start
+    hosted.check_limits(cfg(tmp_path))  # the defaults: 120,000 per page under a 140,000 cap
+    hosted.check_limits(cfg(tmp_path, max_result_chars=120_000))  # exactly the cap still fits
+    with pytest.raises(
+        ValueError, match=r"HDR_PAGE_CHARS \(120,000\) is above HDR_MAX_RESULT_CHARS \(119,999\)"
+    ):
+        hosted.check_limits(cfg(tmp_path, max_result_chars=119_999))
     monkeypatch.setenv("HDR_PAGE_CHARS", "1999")
     with pytest.raises(ValueError, match=r"at least 2,000; got '1999'"):
         hosted.check_limits(cfg(tmp_path))
@@ -462,12 +462,12 @@ def test_pages_must_fit_under_the_result_cap(tmp_path: Path, monkeypatch: pytest
 
 
 def test_main_checks_the_limits_before_serving(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HDR_PAGE_CHARS", "1999")
+    monkeypatch.setenv("HDR_PAGE_CHARS", "200000")
     monkeypatch.setattr(hosted, "configure_logging", lambda: None)  # leave other tests' logging alone
     monkeypatch.setattr(
         hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad limit")
     )
-    with pytest.raises(ValueError, match="at least 2,000"):
+    with pytest.raises(ValueError, match="above HDR_MAX_RESULT_CHARS"):
         hosted.main()
 
 
@@ -634,14 +634,12 @@ def test_cli_serve_http_prints_a_bad_limit_plainly_and_exits_2(
     """Hard rule 12: every startup refusal of serve --http is plain words, never a traceback."""
     monkeypatch.delenv(PROXY_ENV, raising=False)
     monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
-    monkeypatch.setenv("HDR_PAGE_CHARS", "1999")
+    monkeypatch.setenv("HDR_PAGE_CHARS", "999999")
     monkeypatch.setattr(hosted, "configure_logging", lambda: None)
     monkeypatch.setattr(
         hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad limit")
     )
     assert cli.main(["serve", "--http"]) == 2
     err = capsys.readouterr().err
-    assert err.startswith(
-        "The hosted server did not start: HDR_PAGE_CHARS must be a whole number of at least"
-    )
+    assert err.startswith("The hosted server did not start: HDR_PAGE_CHARS (999,999) is above")
     assert "Traceback" not in err

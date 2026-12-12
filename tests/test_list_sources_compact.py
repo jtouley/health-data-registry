@@ -20,20 +20,24 @@ class _Manifest:
     snapshot_id: str = "20261201T120000Z-000000000001"
     contract_version: str = "0.1.0"
     release_ref: str | None = None
+    origin: str = "lake"
 
 
 class _FetchedEngine:
     """An engine that has fetched every source with three raw files: only what list_sources reads of one."""
 
-    def __init__(self, registry: Any) -> None:
-        self.manifests = {ds.id: _Manifest() for ds in registry}
+    def __init__(self, registry: Any, **manifest: Any) -> None:
+        self.manifests = {ds.id: _Manifest(**manifest) for ds in registry}
 
     def connect(self) -> None:
         return None
 
+    def provenance(self, source_id: str) -> dict[str, str]:
+        return {"data_from": f"the local lake, {source_id}"}
 
-def _listed(registry: Registry) -> dict[str, Any]:
-    engine: Any = _FetchedEngine(registry)
+
+def _listed(registry: Registry, **manifest: Any) -> dict[str, Any]:
+    engine: Any = _FetchedEngine(registry, **manifest)
     out = tools.list_sources(registry, engine, fmt="json")
     assert isinstance(out, dict)
     return out
@@ -50,6 +54,18 @@ def test_list_sources_lists_every_source_in_one_short_row() -> None:
     assert row["audit_raw_sha256"] == f"{HEX} (+2 more)"
     assert row["audit_version"] == "snapshot 20261201T120000Z-000000000001; contract 0.1.0"
     assert row["source_url"].startswith("https://")
+    assert row["data_from"] == f"the local lake, {row['source_id']}"
+
+
+def test_a_source_with_no_raw_hash_says_why() -> None:
+    registry = load_registry(REPO)
+    for origin, said in (
+        ("publisher", "read live, not stored"),
+        ("lake", "missing: this stored copy lists no raw file hash"),
+    ):
+        out = _listed(registry, raw_sha256=[], origin=origin)
+        row = dict(zip(out["columns"], out["rows"][0], strict=True))
+        assert row["audit_raw_sha256"].startswith(said), origin
 
 
 def test_each_licence_is_named_once_and_terms_that_forbid_a_copy_carry_their_address() -> None:
@@ -63,3 +79,18 @@ def test_each_licence_is_named_once_and_terms_that_forbid_a_copy_carry_their_add
             assert ds.id in text and lic.terms_url in text, ds.id
     # The most common licence comes last, for every source the other lines don't name.
     assert notes[-1].startswith("Licence of every other source listed (")
+
+
+def test_a_licence_that_forbids_a_copy_is_never_the_catch_all_line() -> None:
+    registry = load_registry(REPO)
+    restricted = [ds for ds in registry if not ds.entry.licence.redistribution]
+    copyable = [ds for ds in registry if ds.entry.licence.redistribution]
+    assert restricted and copyable
+    # One copyable source against more restricted ones: the restricted licences still name each of their sources.
+    listed = [copyable[0], *restricted]
+    notes = tools._licence_notes(listed)
+    assert notes[-1] == f"Licence of every other source listed (1): {copyable[0].entry.licence.plain_name}."
+    for ds in restricted:
+        assert any(ds.id in n and ds.entry.licence.terms_url in n for n in notes[:-1]), ds.id
+    # With only restricted sources, there is no catch-all line at all.
+    assert all("every other source" not in n for n in tools._licence_notes(restricted))

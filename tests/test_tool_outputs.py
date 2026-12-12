@@ -131,9 +131,10 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review",
-                    "live", "source_url", "audit_raw_sha256", "audit_version"],
+                    "live", "source_url", "data_from", "audit_raw_sha256", "audit_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
                   "nation state", "weekly", "2026-11-24", "draft", "live", "https://data.cdc.gov/d/toy0-toy0",
+                  "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
