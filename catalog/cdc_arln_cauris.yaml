@@ -49,15 +49,6 @@ conditions:
   source: "The whole dataset is CDC's AR Lab Network testing of Candida auris isolates (dataset title 'ARPSP C. Auris' on data.cdc.gov, checked 5 Dec 2026)."
   labels:
     - "Candida auris"
-  aliases:
-    - alias: "C. auris"
-      label: "Candida auris"
-      source: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris (CDC's AR Lab Network C. auris profile writes the organism as C. auris throughout; read 2026-12-05)"
-      review: publisher_codebook
-    - alias: "Candidozyma auris"
-      label: "Candida auris"
-      source: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris ('Candida auris (Candidozyma auris) is a yeast ...'; read 2026-12-05)"
-      review: publisher_codebook
   # Read from what the table counts: isolates the AR Lab Network tested, not people. What keeps the rate tools from
   # a rate per 100,000 people today is that every series is the share (measure "estimate"), read as published.
   # analysis.no_rate_reason looks this declaration up by series label, so it does not yet apply to this source's

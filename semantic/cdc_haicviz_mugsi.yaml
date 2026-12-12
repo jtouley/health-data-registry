@@ -2,7 +2,8 @@ dataset: cdc_haicviz_mugsi
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added.
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: condition_synonyms: the spelled-out names of CRE and CRAB, moved here from the catalog's aliases.
+version: 0.3.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: organism
@@ -97,3 +98,19 @@ generic_series:
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "carbapenem-resistant Enterobacterales"
+    labels: ["CRE"]
+    kind: other_name
+    source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html"
+    quote: "MuGSI conducts surveillance for carbapenem-resistant Enterobacterales (CRE)"
+    note: "CRE is CDC's short name for carbapenem-resistant Enterobacterales in MuGSI."
+  - synonym: "carbapenem-resistant Acinetobacter baumannii"
+    labels: ["CRAB"]
+    kind: other_name
+    source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html"
+    quote: "carbapenem-resistant Acinetobacter baumannii (CRAB)"
+    note: "CRAB is CDC's short name for carbapenem-resistant Acinetobacter baumannii in MuGSI."

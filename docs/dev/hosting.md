@@ -47,8 +47,8 @@ The file is read from the registry root (`HDR_REGISTRY` moves it with the catalo
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
 | One live read, when a question reads several live sources | `HDR_LIVE_READ_S` (`live_reads.read_s`, 90 s of the call's deadline) | a slow publisher is left out with its own reason, and the others still answer |
 | Publisher hosts read live at once | `HDR_LIVE_WORKERS` (`live_reads.workers`, 4) | bounded threads; one host's sources are read one after another, so its pace holds |
-| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
-| One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
+| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
+| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
 | Tool calls without a session id | `HDR_RATE_SESSIONLESS` (30 a minute) | every such call shares one bucket, since nothing tells those callers apart; must be below the overall rate, so they alone can't use it all |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
@@ -60,8 +60,8 @@ The file is read from the registry root (`HDR_REGISTRY` moves it with the catalo
 
 Every limit must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no limit", and
 the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number of
-at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every long
-answer would then be dropped instead of paged.
+at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every page
+of a long answer would then be larger than claude.ai takes per result. That refuses a setting, never an answer.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
@@ -114,11 +114,21 @@ answer would then be dropped instead of paged.
   sends both). Paging is in the tools layer (`paging.py`), so stdio, HTTP and the CLI page alike: an answer over
   `HDR_PAGE_CHARS` comes back as page 1 with real rows, a `Page 1 of N: rows 1–k of T` header, a Next line with
   the exact call for page 2 (same arguments plus `page` and `pin`), the guidance to fetch every page and save
-  the rows to a CSV file or artifact, and provenance on every page. `HDR_PAGE_CHARS` must not be above
-  `HDR_MAX_RESULT_CHARS` (checked at start). Pages are cut from estimated row sizes, then every page is measured
-  and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long for any page is
-  refused with "One row of this answer is too long to send in a reply…". The cap stays as a backstop only.
-  `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000.
+  the rows to a CSV file or artifact, and provenance on every page. Pages are cut from estimated row sizes, then
+  every page is measured and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long
+  for any page is refused with "One row of this answer is too long to send in a reply…".
+- **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
+  for its length: one over `HDR_MAX_RESULT_CHARS` is sent with its notes (licence, provenance, caveats) moved before
+  its rows, so a client that cuts a long result keeps them, and its call is counted with its own outcome like any
+  other. `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000. Whether claude.ai cuts, drops or shows such an
+  answer is not yet checked end to end (#835).
+- **The accepted bound on one answer.** No size cap: how long one reply can be is bounded by what it reads. The
+  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `find_prior_work`, `query_sql` and the five
+  analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
+  (`list_sources`, `list_caveats`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
+  from the catalog, so their length grows with what is catalogued, not with what a caller asks; paging them is
+  #801. A query's reply from its engine process stays under `HDR_QUERY_RESULT_MB` (64 MiB). How often a caller can
+  ask is the rate limits above.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
@@ -197,10 +207,10 @@ From day one, and tested (`tests/test_hosted.py`):
   hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
   - **Tool:** a name from the server's own tool list; any other name counts as `other`.
   - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
-    `rate_limited`, `busy`, `too_large` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
-    that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
-    or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
-    engine stopped at its deadline, code `too_slow`).
+    `rate_limited`, `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on that list; or
+    `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing or giving an
+    unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the engine
+    stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
 
   A second line, `answer shapes in the hour from <hour>: {...}`, counts what each call's answer looked like (the
@@ -275,8 +285,24 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
    `python -c "import secrets; print(secrets.token_hex(32))"`), so pins and session ids survive a restart;
-   `HDR_HUB` only to pin a release; the secret `HDR_PRIVATE_HF_TOKEN` (read-only) once the private tier ships.
-   Never put a token or key in a file.
+   `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
+   (read-only) once the private tier ships. Never put a token or key in a file.
+
+   When the server serves a private store, the warm start logs one line after it is done:
+   `private stores at start-up: {"<source id>": "<state>", ...}`. It is info when every store is `visible`, and a
+   warning otherwise. The server serves either way. What a question gets, and the fix, for each state:
+
+   | State | What a question gets | Fix |
+   |---|---|---|
+   | `visible` | The store | Nothing |
+   | `token_refused` | A refusal; nothing is read | Renew `HDR_PRIVATE_HF_TOKEN`, or give it read access |
+   | `not_private` | A refusal; nothing is read | Make the dataset private on the hub |
+   | `not_visible` | A live read from the publisher for a question that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
+   | `disabled` | As `not_visible` | Re-enable the dataset on the hub |
+   | `not_configured` | As `not_visible` | Set both `HDR_PRIVATE_HF_OWNER` (a valid owner name) and `HDR_PRIVATE_HF_TOKEN` |
+   | `not_reached` | As `not_visible`, or the store once the hub answers | The hub didn't answer in time; restart the Space to check again. Every store `not_reached` means the hub, not the stores |
+
+   If the check itself fails, the line says it did not run and the states are unknown; restart to check again.
 5. Add `https://jtouley-health-data-registry-mcp.hf.space/mcp` as a custom connector in Claude and run one real
    call. `HDR_PUBLIC_URL` in `pyproject.toml` already names it, so the plugin points at it; if the Space moves,
    change it there and run `make docs`.

@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:

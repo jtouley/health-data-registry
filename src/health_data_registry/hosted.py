@@ -26,8 +26,9 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page. HDR_MAX_RESULT_CHARS (default 140,000, under claude.ai's ~150,000) stays as a
-  backstop only: a result over it (one row alone too long for a page) is replaced by a plain message.
+  exact call for the next page. Every answer is served whole, whatever its length, never refused for it (the
+  maintainer's decision on #780). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per result:
+  HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
 - Rate limits per MCP session, for calls without a session, and overall (HDR_RATE_PER_SESSION,
   HDR_RATE_SESSIONLESS, HDR_RATE_GLOBAL, tool calls per minute), never per IP address: every claude.ai user
   arrives from the same Anthropic address range. The limiter keeps at most HDR_RATE_KEYS buckets (least recently
@@ -71,7 +72,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, limits, tools
+from health_data_registry import __version__, limits, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
@@ -130,14 +131,16 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def check_limits(cfg: HostedConfig) -> None:
-    """Refuse to start when a page could never fit under the result cap (every long answer would be dropped), or
-    when one caller's rate would reach the overall one (sessionless calls, or one conversation, could then use it
-    all and every other conversation would be refused)."""
+    """Refuse to start when a page would be over HDR_MAX_RESULT_CHARS, about what claude.ai takes per result (every
+    long answer would then come in pages too large for it), or when one caller's rate would reach the overall one
+    (sessionless calls, or one conversation, could then use it all and every other conversation would be refused).
+    These refuse a setting, never an answer."""
     budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
     if budget > cfg.max_result_chars:
         raise ValueError(
-            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so long "
-            "answers would be refused instead of paged. Set HDR_PAGE_CHARS below the cap, or unset both."
+            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so every page "
+            "of a long answer would be larger than claude.ai takes per result. Set HDR_PAGE_CHARS below "
+            "HDR_MAX_RESULT_CHARS, or unset both."
         )
     rates = (("HDR_RATE_SESSIONLESS", cfg.rate_sessionless), ("HDR_RATE_PER_SESSION", cfg.rate_per_session))
     for name, rate in rates:
@@ -280,7 +283,7 @@ FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a
 # engine failing (a query process that didn't start, crashed or gave an unreadable reply). They count as failures.
 FAULT_CODES = {"too_slow": "timeout", "engine_failed": "error"}
 # What the guard and the middleware decline themselves.
-GUARD_KINDS = frozenset({"busy", "poisoned", "too_large", "rate_limited"})
+GUARD_KINDS = frozenset({"busy", "poisoned", "rate_limited"})
 # The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
@@ -531,12 +534,17 @@ def caps_report(lines: Iterable[str]) -> list[CapHits]:
 # ------------------------------------------------------------------------------------------- the guard
 
 
-def too_large_message(size: int, limit: int) -> str:
-    return (
-        f"One row of this answer is too long to send in a reply (about {size:,} characters; the limit is "
-        f"{limit:,}), so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to "
-        "see which columns hold long text."
-    )
+def notes_first(out: Out) -> Out:
+    """The same answer with its notes before its rows: every key but columns and rows first in JSON, and in CSV the
+    closing block of '# ' note lines moved to the top (as a page's '# Page' line leads). Nothing is added or
+    dropped. An answer with no notes is returned as it is."""
+    if isinstance(out, dict):
+        grid: dict[str, Any] = {k: out[k] for k in ("columns", "rows") if k in out}
+        return {**{k: v for k, v in out.items() if k not in grid}, **grid}
+    rows, sep, notes = out.rpartition("\n\n# ")
+    if not sep:
+        return out
+    return f"# {notes}\n{rows}\n"
 
 
 BUSY = (
@@ -713,11 +721,12 @@ class CallGuard:
             box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
         out: Out = box["out"]
         outcome, kind = box["status"]
+        # Served whole, whatever its length (#780): no answer is refused for its size. One over the mark puts its
+        # notes first, so a client that cuts a long result keeps the licence, provenance and caveats.
         size = wire_size(out)
         self.metrics.record_shape(tool, list(box["reads"]), size, self.cfg.max_result_chars)
         if size > self.cfg.max_result_chars:
-            outcome, kind = "refused", "too_large"
-            out = tools.message(too_large_message(size, self.cfg.max_result_chars), fmt, refused="too_large")
+            out = notes_first(out)
         self.metrics.record(tool, outcome, kind, time.monotonic() - start)
         return out
 
@@ -1037,7 +1046,9 @@ class Hosted:
     guard: CallGuard
     limiter: RateLimiter
     metrics: Metrics
-    warm: dict[str, Any] = field(default_factory=lambda: {"done": False, "release": None})
+    warm: dict[str, Any] = field(
+        default_factory=lambda: {"done": False, "release": None, "private_stores": {}}
+    )
 
     def warm_up(self) -> None:
         """Resolve the hub release and read its manifest, so the first question needn't wait for it."""
@@ -1055,6 +1066,48 @@ class Hosted:
                 with contextlib.suppress(Exception):
                     isolation.measure()
             self.warm["done"] = True
+        self.check_private_stores()  # after "done": a slow hub delays only this line, never the warm start
+
+    def check_private_stores(self) -> None:
+        """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).
+
+        It reports and never blocks; the server serves either way. The line names sources and states only, never a
+        token, a repo name or a question (it goes through the counters' logger, which the privacy filter passes).
+        """
+        try:
+            states = self._private_store_states()
+            self.warm["private_stores"] = states
+            if states:
+                log.log(*private_stores_line(states))
+        except Exception as e:  # the check itself must never stop a start
+            log.warning(
+                "private store check at start-up did not run (%s): each private store's state is unknown, and the "
+                "server serves anyway; restart it to check again",
+                e.__class__.__name__,
+            )
+
+    def _private_store_states(self) -> dict[str, private.HubState]:
+        if self.registry is None:
+            return {}
+        served = [d.id for d in self.registry if d.entry.private_store and d.golive.served_hosted]
+        return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
+
+
+PRIVATE_STORES_LINE = "private stores at start-up: "
+
+
+def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, str]:
+    """The start-up line and its level: info when every store is visible, else a warning that says what questions
+    get. Built from catalog source ids and HubState values only."""
+    line = PRIVATE_STORES_LINE + json.dumps(dict(states), sort_keys=True)
+    if all(v == "visible" for v in states.values()):
+        return logging.INFO, line
+    return logging.WARNING, (
+        line
+        + "; a store that is token_refused or not_private refuses every question, and any other store not "
+        "visible is read live from the publisher for a question that names places and refuses the rest. "
+        "docs/dev/hosting.md gives the fix for each state"
+    )
 
 
 def build_hosted(

@@ -1,8 +1,12 @@
 dataset: census_state_pop_age
-version: 0.1.0
+version: 0.2.0
 # Sex 0 and origin 0 are Total codes (totalRows), so those dimensions are non-additive: every metric fixes both to 0.
 # Race has no total code: the 6 groups add up to the whole population. Single years of age add up to the 2000 US
 # standard's 11 groups (the contract's valueBands on age); states add up to the nation.
+# 0.2.0 (#817): the population aged 13 and over, by state and for the nation, summed from single years 13 to 85+,
+# so a count of people aged 13 and over (CDC's HIV counts) is divided by the people it counts, not by everyone.
+# Metric filters read the stored single year of age (age >= 13); series and question filters read the 11 groups.
+# A population series' ages must match its metric's age filter exactly (registry checks it).
 dimensions:
   - {name: state, column: state_name, type: categorical, non_additive: false, description: "State (or DC) the row belongs to."}
   - {name: state_fips, column: state_fips, type: categorical, non_additive: false, description: "Two-digit state FIPS code."}
@@ -26,6 +30,18 @@ metrics:
     aggregation: sum
     exclude_total_rows: false
     filters: ["sex = '0'", "origin = '0'"]
+  - name: state_population_13_and_over
+    description: "Resident population aged 13 and over of a state (or DC) on July 1, both sexes and every race and Hispanic origin: the sum of the 6 race groups' rows for sex 0 and origin 0, over single years of age 13 to 85 and over."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 13"]
+  - name: national_population_13_and_over
+    description: "Resident population aged 13 and over of the 50 states and DC on July 1, both sexes and every race and Hispanic origin: the sum of the 51 states' rows for sex 0 and origin 0, over single years of age 13 to 85 and over (excludes Puerto Rico and the territories)."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 13"]
 series:
   - condition: population
     label: "Resident population by age group (Census July 1 estimate)"
@@ -44,3 +60,16 @@ series:
     age_dimension: age
     filters:
       age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]
+  - condition: population
+    label: "Resident population aged 13 and over (Census July 1 estimate)"
+    metric: state_population_13_and_over
+    measure: population
+    location_dimension: state
+    time_dimension: year
+    ages: {min: 13}
+  - condition: population
+    label: "Resident population aged 13 and over (Census July 1 estimate)"
+    metric: national_population_13_and_over
+    measure: population
+    time_dimension: year
+    ages: {min: 13}

@@ -1,0 +1,96 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_condition
+name: Conditions - every name a question may use for a publisher's condition label
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "The conformed condition dimension: for each source, every condition label exactly as the publisher writes it, and every other name the source's semantic model declares for it (an older or common name, an abbreviation, the organism, or a wider label that holds the condition asked for), with the publisher's own page, and the GBD cause and pathogen the catalog pairs with the label."
+  usage: "Look a physician's words up by name_key (letters and digits only, lower case) or name_words, then read the source's rows under label. Built by dbt from the catalog's conditions.labels and gbd.causes and the semantic models' condition_synonyms (`make contracts` generates the SQL); the server runs the same generated SQL in memory until it reads gate-passed builds (ADR 0020), so the server and dbt translate a name the same way."
+  limitations: "A name declared for one source is not a name for another source's labels: each source declares its own, from its own codebook or case definitions (hard rule 1). A misspelling is never a row here; the server only offers close spellings back for the clinician to choose."
+schema:
+  - name: dim_condition
+    physicalName: dim_condition
+    physicalType: table
+    logicalType: object
+    description: "One row per source, name and publisher label the name reads as."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: dataset
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The catalogued source whose label this is."
+        customProperties: [{property: role, value: dimension}]
+      - name: name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "A name a question may use: the publisher's label itself, or a declared other name for it."
+        customProperties: [{property: role, value: dimension}]
+      - name: label
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The publisher's own condition label the name reads as, exactly as published."
+        customProperties: [{property: role, value: dimension}]
+      - name: name_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The name reduced to its letters and digits, lower case: two names with the same key are the same words spelled differently ('Legionnaires' disease' = 'legionnaires disease')."
+        customProperties: [{property: role, value: attribute}]
+      - name: name_words
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The name's words, lower case, joined by single spaces (punctuation dropped), for matching words in any order."
+        customProperties: [{property: role, value: attribute}]
+      - name: name_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the name is: the publisher's label, or how a declared other name relates to the label."
+        customProperties: [{property: role, value: attribute}, {property: codeList, value: {label: "the publisher's own label", other_name: "another name for the same condition, older or common (rubeola for measles)", abbreviation: "the publisher's abbreviation (TB, MRSA)", organism: "the organism whose infections the label counts (Shigella for shigellosis)", part_of: "the condition asked for is one part of what the label counts (Legionnaires' disease within legionellosis); answers say so", catalog_alias: "another name the catalog's conditions.aliases declares for the label (the publisher's codebook, or a declaration awaiting a maintainer's review), read as the label itself; no quote or note"}}]
+      - name: source
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Where the name comes from: for a label, the catalog's statement of where the labels come from; for another name, the publisher's own page (codebook or case definition); for a catalog alias, the catalog's stated source."
+        customProperties: [{property: role, value: attribute}]
+      - name: quote
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For another name, the publisher's words on that page that tie the name to the label; empty for a label and for a catalog alias."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: note
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For another name, what it means for the answer in plain words, shown with every answer read through it; empty for a label and for a catalog alias."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: gbd_cause
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The GBD cause name the catalog pairs with the label, for the IHME GBD connector; empty when none is paired."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: gbd_pathogen
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The GBD pathogen name the catalog pairs with the label, if any."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of names, not published numbers."}}

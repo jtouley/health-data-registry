@@ -219,7 +219,6 @@ conditions:
     - "Viral hemorrhagic fevers, Sabia virus"
     - "Yellow fever"
     - "Zika virus disease, non-congenital"
-  aliases: []
   # Read from the label itself: these counts are not cases in people, so no rate per 100,000 people is built.
   not_a_human_case_count:
     "Rabies, Animal": "rabid animals, not people"
