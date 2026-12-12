@@ -10,7 +10,6 @@ import asyncio
 import io
 import json
 import logging
-import math
 import re
 import time
 from pathlib import Path
@@ -18,19 +17,16 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import hosted, limits, sql_guard
+from health_data_registry import hosted, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
-    ANONYMOUS,
     BUSY,
     MCP_PATH,
-    SESSION_HEADER,
     CallGuard,
     HostedConfig,
     HostedMiddleware,
     Metrics,
     PrivacyFilter,
-    RateLimiter,
 )
 from health_data_registry.tools import Fmt
 
@@ -39,8 +35,7 @@ Scope = dict[str, Any]
 
 def cfg(tmp_path: Path, **kw: Any) -> HostedConfig:
     base: dict[str, Any] = {"hub_url": "unused", "cache": tmp_path / "cache", "tool_timeout_s": 5.0,
-                            "max_result_chars": 140_000, "rate_per_session": 30,
-                            "rate_global": 300}  # fmt: skip
+                            "max_result_chars": 140_000}  # fmt: skip
     return HostedConfig(**{**base, **kw})
 
 
@@ -61,20 +56,12 @@ class Inner:
         await send({"type": "http.response.body", "body": b"{}"})
 
 
-def issued(name: str) -> str:
-    """A session id this server would have issued (a 32-hex nonce and its signature), named for the test."""
-    import hashlib
-
-    nonce = hashlib.sha256(name.encode()).hexdigest()[:32]
-    return f"{nonce}.{hosted.sign('session', nonce)}"
-
-
 def scope(
     method: str = "POST", path: str = MCP_PATH, session: str | None = None, kind: str = "http"
 ) -> Scope:
     headers = [(b"content-type", b"application/json")]
     if session is not None:
-        headers.append((SESSION_HEADER.encode(), session.encode("latin-1")))
+        headers.append((b"mcp-session-id", session.encode("latin-1")))
     return {"type": kind, "path": path, "method": method, "headers": headers}
 
 
@@ -98,9 +85,8 @@ def call(mw: HostedMiddleware, sc: Scope, *bodies: bytes, disconnect: bool = Fal
     return sent
 
 
-def mw_with(inner: Inner, per_session: float = 30, overall: float = 300) -> tuple[HostedMiddleware, Metrics]:
-    m = Metrics(frozenset({"get_series", "query_sql"}))
-    return HostedMiddleware(inner, RateLimiter(per_session, overall), m, {"get_series", "query_sql"}), m
+def mw_with(inner: Inner) -> tuple[HostedMiddleware, Metrics]:
+    return HostedMiddleware(inner), Metrics(frozenset({"get_series", "query_sql"}))
 
 
 def tool_call(name: Any = "get_series", rid: Any = 7) -> bytes:
@@ -117,10 +103,10 @@ def test_other_paths_methods_and_scopes_pass_straight_through() -> None:
     for sc in (scope("GET"), scope(path="/healthz"), scope(path="/mcpx"), scope(kind="websocket"),
                scope("DELETE")):  # fmt: skip
         inner = Inner()
-        mw, metrics = mw_with(inner, per_session=1, overall=1)
-        for _ in range(3):  # never rate limited: only tool calls on POST /mcp count
+        mw, metrics = mw_with(inner)
+        for _ in range(3):
             sent = call(mw, sc, b"x")
-            assert sent[0]["status"] == 200 and SESSION_HEADER.encode() not in headers_of(sent)
+            assert sent[0]["status"] == 200 and b"mcp-session-id" not in headers_of(sent)
         assert inner.calls[0][1][0] == {"type": "http.request", "body": b"x", "more_body": False}
         assert not metrics.counts
 
@@ -145,192 +131,50 @@ def test_a_disconnect_mid_body_stops_reading() -> None:
     assert got[1] == {"type": "http.request", "body": b"1}", "more_body": False}
 
 
-def test_tool_calls_are_rate_limited_with_429_retry_after_and_a_counter() -> None:
+def test_tool_calls_are_never_rate_limited() -> None:
+    """The maintainer's decision of 12 Dec 2026: no rate limit. Every tool call reaches the app, from one
+    conversation or many, with a session header or none, and nothing is counted as refused."""
     inner = Inner()
-    mw, metrics = mw_with(inner, per_session=2, overall=300)
-    ok = [call(mw, scope(session=issued("abc")), tool_call()) for _ in range(2)]
-    assert all(s[0]["status"] == 200 for s in ok)
-    sent = call(mw, scope(session=issued("abc")), tool_call("query_sql", "r-9"))
-    assert sent[0]["status"] == 429
-    head = headers_of(sent)
-    assert head[b"retry-after"] == b"30"  # 2 a minute: one token back in 30 s
-    body = json.loads(sent[1]["body"])
-    assert body == {"jsonrpc": "2.0", "id": "r-9", "error": {"code": -32000, "message": hosted.rate_limited_message("session", 30.0)}}  # fmt: skip
-    assert len(inner.calls) == 2
-    assert dict(metrics.counts) == {("query_sql", "refused:rate_limited", "<1s"): 1}
-    other = call(mw, scope(session=issued("xyz")), tool_call("not-a-tool", [1]))  # another conversation runs
-    assert other[0]["status"] == 200
-    call(mw, scope(session=issued("xyz")), tool_call("not-a-tool", [1]))
-    late = call(mw, scope(session=issued("xyz")), tool_call({"x": 1}, {"bad": "id"}))
-    assert late[0]["status"] == 429 and json.loads(late[1]["body"])["id"] is None
-    assert metrics.counts[("other", "refused:rate_limited", "<1s")] == 1
+    mw, metrics = mw_with(inner)
+    for sc in (scope(), scope(session="anything"), scope(session="0" * 32 + "." + "0" * 32)):
+        for i in range(50):
+            assert call(mw, sc, tool_call("query_sql", i))[0]["status"] == 200
+    assert len(inner.calls) == 150 and not metrics.counts
 
 
-def test_the_overall_limit_covers_calls_without_a_session() -> None:
-    mw, metrics = mw_with(Inner(), per_session=100, overall=1)
-    assert call(mw, scope(), tool_call())[0]["status"] == 200
-    sent = call(mw, scope(), json.dumps({"method": "tools/call", "id": 3, "params": "junk"}).encode())
-    assert sent[0]["status"] == 429 and headers_of(sent)[b"retry-after"] == b"60"
-    assert "everyone using the hosted server" in json.loads(sent[1]["body"])["error"]["message"]
-    assert dict(metrics.counts) == {("other", "refused:rate_limited", "<1s"): 1}
-    # Not a tool call (a list, a bad body, another method): never counted against the limit.
-    for body in (b"[1, 2]", b"{not json", json.dumps({"method": "tools/list"}).encode()):
+def test_any_body_shape_reaches_the_app() -> None:
+    """A list, a bad body or another method is passed on as sent: the SDK answers it, never the middleware."""
+    inner = Inner()
+    mw, _ = mw_with(inner)
+    bodies = (
+        b"[1, 2]",
+        b"{not json",
+        json.dumps({"method": "tools/list"}).encode(),
+        tool_call({"x": 1}, [1]),
+    )
+    for body in bodies:
         assert call(mw, scope(), body)[0]["status"] == 200
+    assert [got[0]["body"] for _, got in inner.calls] == list(bodies)
 
 
-def test_initialize_without_a_session_gets_a_fresh_opaque_id() -> None:
+def test_initialize_gets_no_session_id() -> None:
+    """No session id is handed out: nothing keys a limit on it, and the server is stateless. A header the app
+    set itself is kept as it is."""
     mw, _ = mw_with(Inner())
     init = json.dumps({"method": "initialize", "id": 1}).encode()
-    first = headers_of(call(mw, scope(), init))[SESSION_HEADER.encode()]
-    second = headers_of(call(mw, scope(), init))[SESSION_HEADER.encode()]
-    nonce, _, sig = first.partition(b".")
-    assert len(nonce) == 32 and len(sig) == 32 and first != second
-    assert all(c in b"0123456789abcdef." for c in first)
-    assert hosted._session_id(scope(session=first.decode())) == nonce.decode()  # one this server recognises
-    # A client that already has one keeps it; a failed initialize gets none; a header the app set is kept.
-    assert SESSION_HEADER.encode() not in headers_of(call(mw, scope(session=issued("mine")), init))
-    failing, _ = mw_with(Inner(status=400))
-    assert SESSION_HEADER.encode() not in headers_of(call(failing, scope(), init))
+    assert b"mcp-session-id" not in headers_of(call(mw, scope(), init))
     own, _ = mw_with(Inner(headers=[(b"Mcp-Session-Id", b"from-app")]))
-    head = call(own, scope(), init)[0]["headers"]
-    assert head == [(b"Mcp-Session-Id", b"from-app")]
+    assert call(own, scope(), init)[0]["headers"] == [(b"Mcp-Session-Id", b"from-app")]
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [(issued("abc"), issued("abc")[:32]), ("abc", None), ("x" * 128, None), ("", None), ("caf\xe9", None),
-     ("a\tb", None), (issued("abc")[:-1] + ("1" if issued("abc").endswith("0") else "0"), None),
-     (issued("abc")[:32], None),
-     ("0" * 32 + "." + issued("abc")[33:], None), (issued("abc") + "0", None)],
-    # Fixed ids: the signed values change with each process's signing key, and pytest-xdist needs every worker to
-    # collect the same test names.
-    ids=["signed", "unsigned", "too-long", "empty", "non-ascii", "tab", "bad-signature", "nonce-only",
-         "zero-nonce", "trailing-digit"],
-)  # fmt: skip
-def test_only_session_ids_this_server_signed_count(value: str, expected: str | None) -> None:
-    assert hosted._session_id(scope(session=value)) == expected
-    assert hosted._session_id({"type": "http"}) is None
-    assert hosted._session_id(scope()) is None
-
-
-# ------------------------------------------------------------------------------------------ rate limiter
-
-
-def test_token_buckets_refill_at_the_rate_and_cap_at_the_burst() -> None:
-    now = [0.0]
-    rl = RateLimiter(per_session=6, overall=1000, clock=lambda: now[0])
-    for _ in range(6):
-        assert rl.check("s") is None
-    assert rl.check("s") == ("session", pytest.approx(10.0))  # 6 a minute: one every 10 s
-    now[0] = 5.0
-    assert rl.check("s") == ("session", pytest.approx(5.0))
-    now[0] = 10.0
-    assert rl.check("s") is None
-    now[0] = 10_000.0  # a long pause refills only up to the burst
-    assert all(rl.check("s") is None for _ in range(6)) and rl.check("s") is not None
-    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate unless told
-    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "sessionless"
-
-
-def test_calls_without_a_session_have_their_own_rate() -> None:
-    now = [0.0]
-    rl = RateLimiter(per_session=2, overall=1000, clock=lambda: now[0], sessionless=4)
-    assert all(rl.check(None) is None for _ in range(4))
-    assert rl.check(None) == ("sessionless", pytest.approx(15.0))  # 4 a minute: one every 15 s
-    assert rl.check("a") is None and rl.check("a") is None  # a session's own bucket is untouched by them
-    assert rl.check("a") == ("session", pytest.approx(30.0))
-    now[0] = 15.0
-    assert rl.check(None) is None and rl.check(None) is not None
-
-
-def test_rate_limit_buckets_stay_bounded() -> None:
-    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, max_keys=4)
-    rl.check(None)  # the sessionless bucket, oldest of all
-    for s in "abcde":
-        rl.check(s)
-    assert list(rl._buckets) == ["*", ANONYMOUS, "s:d", "s:e"]  # least recently used sessions dropped first
-
-
-def test_the_shared_buckets_are_never_trimmed() -> None:
-    """Dropping the overall or sessionless bucket would hand every caller a fresh burst: they always stay."""
-    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, sessionless=1, max_keys=3)
-    assert rl.check(None) is None
-    for s in range(50):
-        assert rl.check(f"id{s}") is None
-        assert len(rl._buckets) <= 3 and set(rl._buckets) >= {"*", ANONYMOUS}
-    assert rl.check(None) == ("sessionless", pytest.approx(60.0))  # its spent token was kept
-
-
-def test_the_new_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HDR_RATE_SESSIONLESS", raising=False)
-    monkeypatch.delenv("HDR_RATE_KEYS", raising=False)
-    config = limits.rate_limits()
-    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (
-        config.sessionless,
-        config.max_keys,
-    )
-    monkeypatch.setenv("HDR_RATE_SESSIONLESS", "12.5")
-    monkeypatch.setenv("HDR_RATE_KEYS", str(config.min_keys))
-    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, config.min_keys)
-    below = str(config.min_keys - 1)
-    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", below), ("HDR_RATE_KEYS", "many")):
-        monkeypatch.setenv(name, raw)
-        with pytest.raises(ValueError, match=f"^{name} must be"):
-            HostedConfig()
-        monkeypatch.delenv(name)
-
-
-@pytest.mark.parametrize(
-    ("env", "names"),
-    [
-        ({"HDR_RATE_SESSIONLESS": "300"}, "HDR_RATE_SESSIONLESS"),
-        ({"HDR_RATE_SESSIONLESS": "10", "HDR_RATE_GLOBAL": "5"}, "HDR_RATE_SESSIONLESS"),
-        ({"HDR_RATE_PER_SESSION": "300"}, "HDR_RATE_PER_SESSION"),
-    ],
-)
-def test_one_callers_rate_must_stay_below_the_overall_one(
-    env: dict[str, str], names: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """sharp-edges: sessionless calls (or one conversation) at the overall rate could use it all up."""
+def test_no_rate_setting_is_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The old HDR_RATE_* settings are gone: even junk in them changes nothing, and the server still starts."""
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
-    for k in ("HDR_RATE_SESSIONLESS", "HDR_RATE_PER_SESSION", "HDR_RATE_GLOBAL"):
-        monkeypatch.delenv(k, raising=False)
-    hosted.check_limits(HostedConfig(cache=tmp_path))  # the defaults pass
-    for k, v in env.items():
-        monkeypatch.setenv(k, v)
-    with pytest.raises(ValueError, match=f"^{names} .* is not below HDR_RATE_GLOBAL"):
-        hosted.check_limits(HostedConfig(cache=tmp_path))
-
-
-@pytest.mark.parametrize(
-    "rates", [(0, 10, None), (5, 0, None), (5, 10, 0), (5, 10, math.inf), (5, math.nan, 1)]
-)
-def test_a_rate_that_is_not_positive_is_refused(rates: tuple[float, float, float | None]) -> None:
-    per_session, overall, sessionless = rates
-    with pytest.raises(ValueError, match="positive number"):
-        RateLimiter(per_session, overall, sessionless=sessionless)
-
-
-@pytest.mark.parametrize("keys", [0, 1, 2])
-def test_too_few_keys_is_refused(keys: int) -> None:
-    with pytest.raises(ValueError, match="at least 3"):
-        RateLimiter(per_session=5, overall=10, max_keys=keys)
-
-
-def test_limit_words() -> None:
-    assert hosted.rate_limited_message("session", 0.2) == (
-        "Too many questions from this conversation in the last minute, so this one wasn't run. Wait about 1 "
-        "seconds and ask again; nothing was lost."
-    )
-    assert "from everyone using the hosted server right now" in hosted.rate_limited_message("overall", 12.6)
-    sessionless = hosted.rate_limited_message("sessionless", 3)
-    assert "this conversation" not in sessionless and "without a conversation id" in sessionless
-    assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
-    assert hosted.too_large_message(150_000, 140_000) == (
-        "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
-        "so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to see which "
-        "columns hold long text."
-    )
+    for k in ("HDR_RATE_SESSIONLESS", "HDR_RATE_PER_SESSION", "HDR_RATE_GLOBAL", "HDR_RATE_KEYS"):
+        monkeypatch.setenv(k, "0")
+    c = HostedConfig(cache=tmp_path)
+    hosted.check_limits(c)
+    assert not any(name.startswith("rate") for name in vars(c))
 
 
 @pytest.mark.parametrize(
@@ -430,17 +274,9 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
         ("get_trend", "failed:timeout", "<1s"): 1,
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
-    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the cap
-    too = small("x", lambda: "123456", "json")
-    assert too == {
-        "message": hosted.too_large_message(12, 10),
-        "refused": "too_large",
-        "next_step": hosted.tools.next_step_for("too_large"),
-    }
-    assert (
-        metrics.counts[("x", "refused:too_large", "<1s")] == 1
-        and metrics.counts[("x", "answered", "<1s")] == 1
-    )
+    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire
+    assert small("x", lambda: "123456", "json") == "123456"  # over HDR_MAX_RESULT_CHARS: served whole
+    assert metrics.counts[("x", "answered", "<1s")] == 2
 
 
 def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) -> None:
@@ -667,13 +503,9 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     assert (
         eng.require_live is True
     )  # hard rule 17: the hosted engine serves only what passed the go-live gate
-    assert (
-        state.guard.engine is eng
-        and state.guard.cfg is c
-        and state.metrics.tool_names == frozenset(app.tool_names)
-    )
-    assert (state.limiter.per_session, state.limiter.overall) == (30, 300)
-    assert isinstance(app, HostedMiddleware) and {"get_series", "query_sql", "list_sources"} <= app.tool_names
+    assert state.guard.engine is eng and state.guard.cfg is c
+    assert isinstance(app, HostedMiddleware) and not hasattr(state, "limiter")
+    assert {"get_series", "query_sql", "list_sources"} <= state.metrics.tool_names
     hosted.build_hosted(c, reg)  # an existing cache directory is fine
 
 
@@ -713,48 +545,6 @@ def test_a_body_over_the_cap_is_refused_with_413_before_it_is_read(monkeypatch: 
     at_cap["headers"].append((b"content-length", b"junk"))
     assert call(mw, at_cap, b"{}" * 5)[0]["status"] == 200
     assert "1 MiB" in hosted.TOO_LARGE_REQUEST and "fewer words" in hosted.TOO_LARGE_REQUEST
-
-
-def test_a_refused_call_spends_no_token_and_writes_no_bucket() -> None:
-    now = [0.0]
-    rl = RateLimiter(per_session=2, overall=1, clock=lambda: now[0])
-    assert rl.check("a") is None
-    assert rl.check("a") == ("overall", pytest.approx(60.0))  # the session's second token is still there
-    assert rl._buckets["s:a"] == (1.0, 0.0)
-    assert rl.check("b") is not None and "s:b" not in rl._buckets  # refused: nothing stored for it
-    now[0] = 60.0
-    assert rl.check("a") is None and rl._buckets["s:a"] == (pytest.approx(1.0), 60.0)
-    assert rl.check("a") == ("overall", pytest.approx(60.0))
-
-
-def test_buckets_stay_bounded_while_everyone_is_limited() -> None:
-    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0, max_keys=3)
-    assert rl.check("first") is None
-    for s in range(50):  # a flood of new ids while the overall limit is hit
-        assert rl.check(f"id{s}") is not None
-    assert len(rl._buckets) <= 3
-
-
-def test_calls_without_a_signed_session_share_one_bucket() -> None:
-    inner = Inner()
-    mw, _ = mw_with(inner, per_session=2, overall=100)
-    forged = [scope(), scope(session="made-up-1"), scope(session="0" * 32 + "." + "0" * 32)]
-    assert [call(mw, sc, tool_call())[0]["status"] for sc in forged] == [200, 200, 429]
-    assert (
-        call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
-    )  # an issued id has its own
-
-
-def test_sessionless_calls_are_limited_at_their_own_rate_and_told_so() -> None:
-    inner = Inner()
-    m = Metrics(frozenset({"get_series"}))
-    mw = HostedMiddleware(inner, RateLimiter(5, 100, sessionless=1), m, {"get_series"})
-    assert call(mw, scope(), tool_call())[0]["status"] == 200
-    sent = call(mw, scope(session="made-up"), tool_call())
-    assert sent[0]["status"] == 429
-    message = json.loads(sent[1]["body"])["error"]["message"]
-    assert "without a conversation id" in message and "this conversation" not in message
-    assert call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
 
 
 def test_a_stuck_worker_poisons_the_engine_until_it_ends(
@@ -890,7 +680,7 @@ def test_the_warm_start_measures_whether_the_memory_limit_holds(tmp_path: Path) 
         def connect(self) -> None:
             raise OSError("no hub")  # a failed warm-up still measures
 
-    state = hosted.Hosted(cfg(tmp_path), None, Eng(), CallGuard(cfg(tmp_path), Metrics()), None, Metrics())  # type: ignore[arg-type]
+    state = hosted.Hosted(cfg(tmp_path), None, Eng(), CallGuard(cfg(tmp_path), Metrics()), Metrics())  # type: ignore[arg-type]
     state.warm_up()
     assert measured == [True] and state.warm["done"] is True
 
@@ -917,17 +707,21 @@ def test_the_guard_interrupts_pinned_engines_too(tmp_path: Path) -> None:
     assert hits == ["main", "pinned-1", "pinned-2"]
 
 
-def test_only_a_few_calls_queue_for_the_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "MAX_WAITING", 0)
-    guard = CallGuard(cfg(tmp_path, tool_timeout_s=5), Metrics())
-    start = time.monotonic()
-    assert guard("q", lambda: "x", "json") == {
-        "message": BUSY,
-        "refused": "busy",
-        "next_step": "Try again in a minute.",
-    }
-    assert time.monotonic() - start < 1  # BUSY at once, not after the 5 s budget
-    assert guard._waiting == 0
+def test_a_call_gets_busy_only_when_the_engine_stays_taken_past_its_deadline(tmp_path: Path) -> None:
+    """No queue cap: a call waits for the engine; only one whose deadline runs out first gets BUSY."""
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.3), Metrics())
+    assert guard._lock.acquire()  # another call holds the engine
+    try:
+        start = time.monotonic()
+        assert guard("q", lambda: "x", "json") == {
+            "message": BUSY,
+            "refused": "busy",
+            "next_step": "Try again in a minute.",
+        }
+        assert time.monotonic() - start >= 0.25  # it waited its deadline, not refused at once
+    finally:
+        guard._lock.release()
+    assert guard("q", lambda: "x", "json") == "x"
 
 
 @pytest.mark.parametrize(

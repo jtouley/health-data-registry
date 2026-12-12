@@ -271,7 +271,7 @@ Census population applied.
 
 When one of the sources for a condition can't be read just now (a publisher that can't be reached, an open data
 release built for an older contract), the answer comes from the others and a note names the one left out. Any other
-problem, such as a question that asks for too many rows, is the answer's own refusal, with its own next step. A
+problem, such as a condition the source doesn't cover, is the answer's own refusal, with its own next step. A
 source read live from the publisher whose contract lists every place it covers is not fetched for a place outside
 that list. A figure a source publishes for its whole area is used for the nation only when nothing says it covers
 less (for example the Emerging Infections Program sites), never divided by the nation's population otherwise.
@@ -588,7 +588,6 @@ The common ones:
 | "This page can't be shown: the data the first page came from … is no longer available here" | A newer version of the data replaced the one the earlier pages came from | Ask again without `page` and `pin`, and set the older pages aside |
 | "This page can't be shown: the answer no longer matches the first page" | The rows behind the answer changed between pages (for example, a source couldn't be read for page 1) | Ask again without `page` and `pin`, and set the older pages aside |
 | "The pin with this page doesn't match the one the previous page's Next line gave" | The pin was cut short or changed, or the hosted server restarted between pages | Copy the Next line exactly, or start again from page 1 |
-| "One row of this answer is too long to send in a reply" | A single row is longer than a page (usually a long text column) | Ask for fewer columns or one measure; `describe_dataset` shows which columns hold long text |
 | "The data for this question couldn't be read, so no numbers are shown" | Anything unexpected | Try again; if it keeps happening, run the [Something's wrong](helpers.md#somethings-wrong) helper |
 
 ## Helpers

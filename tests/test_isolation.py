@@ -184,10 +184,10 @@ def test_limits_come_from_the_environment_and_bad_ones_refuse_to_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     iso = Isolation()
-    assert (iso.memory_mb, iso.result_mb) == (isolation.DEFAULT_MEMORY_MB, isolation.DEFAULT_RESULT_MB)
+    assert iso.memory_mb == isolation.DEFAULT_MEMORY_MB and not hasattr(iso, "result_mb")
     monkeypatch.setenv("HDR_QUERY_MEMORY_MB", "2048")
-    monkeypatch.setenv("HDR_QUERY_RESULT_MB", "1")
-    assert (Isolation().memory_mb, Isolation().result_mb) == (2048, 1)
+    monkeypatch.setenv("HDR_QUERY_RESULT_MB", "1")  # no longer read: no reply is capped
+    assert Isolation().memory_mb == 2048
     for bad in ("1023", "lots", "-5", "0"):
         monkeypatch.setenv("HDR_QUERY_MEMORY_MB", bad)
         with pytest.raises(
@@ -195,9 +195,6 @@ def test_limits_come_from_the_environment_and_bad_ones_refuse_to_start(
         ):
             Isolation()
     monkeypatch.delenv("HDR_QUERY_MEMORY_MB")
-    monkeypatch.setenv("HDR_QUERY_RESULT_MB", "0")
-    with pytest.raises(ValueError, match="HDR_QUERY_RESULT_MB"):
-        Isolation()
     assert isolation.start_method() == ("forkserver" if LINUX or sys.platform == "darwin" else "spawn")
     status = iso.status()
     assert status == {"poisoned": False, "memory_limit_mb": 4096, "memory_limit_enforced": None,
@@ -252,11 +249,12 @@ def test_memory_over_the_limit_is_refused_not_an_out_of_memory_of_the_server(lak
     assert iso.run(Job(sources(lake), sql="SELECT 1 AS x")) == (["x"], [[1]])  # the server carries on
 
 
-def test_a_reply_over_the_cap_is_never_read(lake: Path) -> None:
-    iso = Isolation(result_mb=1)
-    with pytest.raises(IsolationRefused) as e:
-        iso.run(Job(sources(lake), sql="SELECT repeat('x', 2000000) AS big"))
-    assert e.value.code == "too_large" and "over 1 MiB" in e.value.message
+def test_a_large_reply_is_read_whole(lake: Path) -> None:
+    """No reply cap (the maintainer's decision of 12 Dec 2026): a reply far over the old 64 MiB default's 1 MiB
+    test setting comes back whole."""
+    iso = Isolation()
+    cols, rows = iso.run(Job(sources(lake), sql="SELECT repeat('x', 2000000) AS big"))
+    assert cols == ["big"] and len(rows[0][0]) == 2_000_000
 
     class Pipe:
         def __init__(self, error: str = "bad message length", ready: bool = True) -> None:
@@ -265,28 +263,24 @@ def test_a_reply_over_the_cap_is_never_read(lake: Path) -> None:
         def poll(self, _: float) -> bool:
             return self.ready
 
-        def recv_bytes(self, _: int) -> bytes:
-            raise OSError(self.error)  # "bad message length": what Connection.recv_bytes(maxlength) raises
+        def recv_bytes(self) -> bytes:
+            raise OSError(self.error)
 
-    class Proc:
-        killed = False
-
-        def kill(self) -> None:
-            Proc.killed = True
-
-    with pytest.raises(IsolationRefused) as e2:
-        iso._read(Pipe(), Proc(), 1.0, 10, isolation.threading.Event())
-    assert e2.value.code == "too_large" and Proc.killed
-    # Killed part-way through a reply, or died mid-reply: not "too large"; _why says which it was.
-    Proc.killed = False
+    # Killed part-way through a reply, or died mid-reply: no reply; _why says which it was.
     killed = isolation.threading.Event()
-    assert iso._read(Pipe("got end of file during message"), Proc(), 1.0, 10, killed) is None
-    assert not Proc.killed and not killed.is_set()
+    assert iso._read(Pipe("got end of file during message"), 1.0, killed) is None
+    assert not killed.is_set()
     killed.set()
-    assert iso._read(Pipe(), Proc(), 1.0, 10, killed) is None and not Proc.killed
+    assert iso._read(Pipe(), 1.0, killed) is None
     # A wait that runs out is a timeout before any cleanup kill happens.
     late = isolation.threading.Event()
-    assert iso._read(Pipe(ready=False), Proc(), 1.0, 10, late) is None and late.is_set()
+    assert iso._read(Pipe(ready=False), 1.0, late) is None and late.is_set()
+
+
+def test_many_rows_come_back_whole(lake: Path) -> None:
+    """Every row the query returned is in the reply, however many."""
+    cols, rows = Isolation().run(Job(sources(lake), sql="SELECT range AS n FROM range(300000)"))
+    assert cols == ["n"] and len(rows) == 300_000 and rows[-1] == [299_999]
 
 
 def test_a_timed_out_worker_cant_change_shared_state_after_the_next_request(

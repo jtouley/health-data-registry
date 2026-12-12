@@ -1,4 +1,4 @@
-"""Run each query in a child process the server can kill: an OS memory limit, a hard deadline, a capped reply.
+"""Run each query in a child process the server can kill: an OS memory limit, a hard deadline, a whole reply.
 
 The hosted server (hosted.py) runs every query it is asked for, query_sql and compiled metric SQL alike, here
 rather than on its own DuckDB connection, because a thread can't be stopped from outside: DuckDB's
@@ -27,16 +27,17 @@ every allocation, and a worker the server gave up on could keep running after th
   read-only files and its own pipe, and a reply that arrives after the kill is never read. A wait that runs out
   is a timeout, whatever the kill shows; a child that died of SIGKILL or SIGABRT the server didn't send ran out
   of memory; any other death (a crash) is reported as the engine stopping.
-- **A capped reply.** The child sends one message over a one-way pipe: JSON with tagged dates, decimals and the
-  like (never pickle, so a child can't make the server run code), at most HDR_QUERY_RESULT_MB (default 64 MiB).
-  The server enforces the cap itself when it reads (recv_bytes' maxlength), so a child can't exhaust its memory.
+- **A whole reply.** The child sends one message over a one-way pipe: JSON with tagged dates, decimals and the
+  like (never pickle, so a child can't make the server run code), with every row the query returned. There is no
+  cap on its size (the maintainer's decision of 12 Dec 2026: an answer is never cut or refused for its size). The
+  child builds the whole reply inside its own memory limit, so no reply can be larger than that limit allows.
 - **Poisoned until reaped.** A child that doesn't exit after SIGKILL (stuck in the kernel) is kept on a list, and
   while any is alive the engine is poisoned: `poisoned()` is true, new queries are refused, and hosted.py says so in
   the BUSY refusal and on /healthz.
 
 Platforms: Linux (the Space) gets all of the above. On macOS the start method is also forkserver but RLIMIT_AS is
 not enforced by the kernel, and on Windows there is no `resource` module and children are spawned (each start
-loads Python and DuckDB, so it is slower). There the deadline kill and the reply cap still hold, and memory is
+loads Python and DuckDB, so it is slower). There the deadline kill still holds, and memory is
 bounded only by DuckDB's memory_limit, which doesn't count every allocation: a weaker guarantee, stated by
 `Isolation.memory_enforced` and on /healthz.
 
@@ -72,7 +73,6 @@ if TYPE_CHECKING:
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 4096  # address space: DuckDB's 2 GB memory_limit, its baseline (~1-1.5 GiB) and headroom
 MIN_MEMORY_MB = 1024  # under this DuckDB can't even start reliably
-DEFAULT_RESULT_MB = 64  # tens of thousands of rows of even wide tables fit with room to spare
 DEFAULT_JOB_TIMEOUT_S = 200.0  # outside a call deadline (the CLI, tests); hosted calls use their own budget
 KILL_MARGIN_S = 1.0  # past a job's own timeout before the kill, so a guarded query can say it timed out
 KILL_WAIT_S = 2.0  # after SIGKILL, how long to wait for the child to be reaped before calling it stuck
@@ -95,10 +95,6 @@ TOO_MUCH_MEMORY = (
 TOO_SLOW = (
     "This question took longer than one question may run, so it was stopped and no numbers are shown. Narrow it: "
     "one condition, fewer places or fewer years."
-)
-REPLY_TOO_LARGE = (
-    "This answer is larger than one reply may be (over {mb:,} MiB), so nothing was sent. Ask again for fewer "
-    "columns or fewer rows."
 )
 STOPPED = (
     "The data engine stopped unexpectedly while answering, so no numbers are shown. Try again; if it keeps "
@@ -357,8 +353,8 @@ def limit_arenas(arenas: int = 2) -> None:
         ctypes.CDLL(None).mallopt(-8, arenas)  # M_ARENA_MAX
 
 
-def child_main(job: Job, conn: Connection, memory_bytes: int | None, result_bytes: int) -> None:
-    """The child's whole life: no secrets, no output, limits, the query, one reply no larger than the cap."""
+def child_main(job: Job, conn: Connection, memory_bytes: int | None) -> None:
+    """The child's whole life: no secrets, no output, limits, the query, one reply with every row."""
     scrub_environment()
     quiet_output()
     limit_arenas()
@@ -367,8 +363,6 @@ def child_main(job: Job, conn: Connection, memory_bytes: int | None, result_byte
         payload = encode(execute(job), enforced)
     except MemoryError:
         payload = encode(("refused", "too_much_memory", TOO_MUCH_MEMORY), enforced)
-    if len(payload) > result_bytes:
-        payload = encode(("refused", "too_large", REPLY_TOO_LARGE.format(mb=result_bytes // MIB)), enforced)
     conn.send_bytes(payload)
     conn.close()
 
@@ -400,7 +394,6 @@ class Isolation:
     memory_mb: int = field(
         default_factory=lambda: _env_mb("HDR_QUERY_MEMORY_MB", DEFAULT_MEMORY_MB, MIN_MEMORY_MB)
     )
-    result_mb: int = field(default_factory=lambda: _env_mb("HDR_QUERY_RESULT_MB", DEFAULT_RESULT_MB, 1))
     method: str = field(default_factory=start_method)
     kill_wait_s: float = KILL_WAIT_S
     _unreaped: list[Any] = field(default_factory=list)
@@ -458,8 +451,7 @@ class Isolation:
         )
         if wait <= 0:
             raise IsolationRefused("too_slow", TOO_SLOW)
-        cap = self.result_mb * MIB
-        reader, writer, proc = self._start(job, cap)
+        reader, writer, proc = self._start(job)
         target = Target(proc)
         killed = threading.Event()
         state = threading.Lock()
@@ -477,7 +469,7 @@ class Isolation:
         killer.daemon = True
         killer.start()
         try:
-            data = self._read(reader, target, wait, cap, killed)
+            data = self._read(reader, wait, killed)
         finally:
             with state:
                 done = True
@@ -498,7 +490,7 @@ class Isolation:
             raise IsolationRefused(str(a), str(b))
         return answer
 
-    def _start(self, job: Job, cap: int) -> tuple[Any, Any, Any]:
+    def _start(self, job: Job) -> tuple[Any, Any, Any]:
         """Start one child with its reply pipe; a failed start closes both ends and is refused in plain words."""
         try:
             ctx = self.context()
@@ -506,7 +498,7 @@ class Isolation:
         except Exception:  # noqa: BLE001 - out of descriptors, or no forkserver: one plain refusal
             raise IsolationRefused("engine_failed", NOT_STARTED) from None
         try:
-            args = (job, writer, self.memory_mb * MIB, cap)
+            args = (job, writer, self.memory_mb * MIB)
             proc = ctx.Process(target=child_main, args=args, daemon=True, name="hdr-query")
             proc.start()
         except Exception:  # noqa: BLE001 - fork refused (EAGAIN, ENOMEM) or the forkserver gone
@@ -527,19 +519,15 @@ class Isolation:
             return "too_much_memory", TOO_MUCH_MEMORY
         return "engine_failed", STOPPED  # a crash (SIGSEGV and the like), an exit without a reply
 
-    def _read(self, reader: Any, target: Any, wait: float, cap: int, killed: threading.Event) -> bytes | None:
+    @staticmethod
+    def _read(reader: Any, wait: float, killed: threading.Event) -> bytes | None:
         try:
             if not reader.poll(wait):
                 killed.set()  # out of time: a timeout, whatever the cleanup kill makes the exit code
                 return None
-            data: bytes = reader.recv_bytes(cap)  # the cap is enforced here too: an over-long reply raises
-        except EOFError:
-            return None  # the child exited (or was killed) without replying
-        except OSError as e:
-            if killed.is_set() or str(e) != "bad message length":
-                return None  # killed or died part-way through its reply: _why says which
-            target.kill()  # longer than the cap: never read, and the child is stopped
-            raise IsolationRefused("too_large", REPLY_TOO_LARGE.format(mb=self.result_mb)) from None
+            data: bytes = reader.recv_bytes()  # the whole reply, however large: no answer is cut for its size
+        except (EOFError, OSError):
+            return None  # the child exited, was killed or died part-way through its reply: _why says which
         return data
 
     def _reap(self, proc: Any, target: Any = None) -> tuple[int | None, bool]:

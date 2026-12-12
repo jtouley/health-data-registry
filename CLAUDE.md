@@ -205,7 +205,7 @@ src/health_data_registry/
                   with bounded caps, checked scope patterns, extension choices
   publish.py      export-public to the open data hub: cards, licence, manifest, pre-publish checks, tag
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
-                  rate limits per session and overall, result cap, no request content in any log; content-free
+                  no rate limit and no answer cap, no request content in any log; content-free
                   hourly counters (tool, outcome, latency; per source read: rows and size buckets) and caps-report
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract

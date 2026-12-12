@@ -153,19 +153,16 @@ def test_a_hepatitis_b_label_is_no_hit_for_hepatitis_c() -> None:
     }  # fmt: skip
 
 
-def test_a_long_question_is_refused_at_once(reg: Registry) -> None:
+def test_a_long_question_is_read_in_linear_time(reg: Registry) -> None:
+    """No question is refused for its length (the maintainer's decision of 12 Dec 2026); its patterns stay linear,
+    so even a very long one is answered quickly."""
     import time
 
-    for attack in ("A'" * 50_000, "abstract " + "became " * 15_000):
+    for attack in ("in A'" * 20_000, "abstract " + "became " * 15_000):
         t = time.perf_counter()
         out = _json(tools.suggest_datasets(reg, attack, fmt="json"))
-        assert out["refused"] == "question_too_long"
-        assert time.perf_counter() - t < 1
-    # At the cap, the question's patterns stay linear.
-    for attack in ("in A'" * 400, "abstract " + "became " * 284):
-        t = time.perf_counter()
-        tools.suggest_datasets(reg, attack[: tools.MAX_QUESTION_CHARS], fmt="json")
-        assert time.perf_counter() - t < 5
+        assert "refused" not in out or out["refused"] != "question_too_long"
+        assert time.perf_counter() - t < 10
 
 
 def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:
