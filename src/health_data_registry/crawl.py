@@ -11,6 +11,7 @@ import hashlib
 import logging
 import random
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -153,6 +154,9 @@ class Robots:
         self.rules: dict[str, RobotFileParser] = {}
         self.last: dict[str, float] = {}
         self.waited = 0.0
+        # The crawl-delay budget is checked and charged under one lock: live reads of several hosts run on several
+        # threads (query.Engine.prefetched_live), and the budget is the process's, not one host's.
+        self._waited_lock = threading.Lock()
         self.overridden: list[str] = []
         self.robots_overrides: list[str] = []  # government hosts whose refused robots.txt was overridden
         # Government hosts whose robots.txt was refused (401, 403 or 429) and read as allowing everything: a declared
@@ -331,14 +335,15 @@ class Robots:
                     raise deadline.DeadlineExceeded()
                 ours = max(0.0, self.last[host] + floor - now)
                 charged = due - ours
-                if self.waited + charged > self.budget:
-                    raise FetchRefused(
-                        "crawl_delay_budget",
-                        f"The publisher's robots.txt at {host} asks for {delay:g} seconds between requests, "
-                        "more than this run may wait in total, so the rest was not fetched. Try again later.",
-                    )
+                with self._waited_lock:
+                    if self.waited + charged > self.budget:
+                        raise FetchRefused(
+                            "crawl_delay_budget",
+                            f"The publisher's robots.txt at {host} asks for {delay:g} seconds between requests, "
+                            "more than this run may wait in total, so the rest was not fetched. Try again later.",
+                        )
+                    self.waited += charged
                 self.sleep(due)
-                self.waited += charged
         self.last[host] = self.clock()
         return overridden
 

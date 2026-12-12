@@ -37,7 +37,8 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 The rate limits' and live-read bounds' values are control-plane config, in [control_plane/limits.yaml](../../control_plane/limits.yaml)
 (hard rule 16), changed only in a pull request of their own; each environment variable below overrides one value
-on a single server, but never stands in for the file: a missing, unreadable or invalid file stops the server.
+on a single server, but never stands in for the file: a missing, unreadable or invalid file, or a bad override,
+stops the hosted server at start.
 The file is read from the registry root (`HDR_REGISTRY` moves it with the catalog, as it moves
 `control_plane/golive.yaml`; `HDR_CONTROL_PLANE` does not). The defaults shown are that file's.
 
@@ -72,7 +73,10 @@ answer would then be dropped instead of paged.
   read live from their publishers, they are read at the same time first (`Engine.prefetch_live`): one worker per
   publisher host, at most `HDR_LIVE_WORKERS` at once, each read within `HDR_LIVE_READ_S` of the call's deadline.
   A publisher slower than that is left out of the answer with its own plain reason (`publisher_too_slow`), beside
-  the other sources' rows; the call's own deadline running out still stops the whole answer. A question that reads
+  the other sources' rows, and that host's other sources are left out without a read, so one silent host can't use
+  the deadline the rest of the answer needs. Any other failure of one read is that source's alone, reported beside
+  the others' rows, and is forgotten when the answer ends. The call's own deadline running out still stops the
+  whole answer. A question that reads
   one live source gives it the whole deadline, as before, and outside a deadline (stdio, the CLI) reads keep their
   own timeouts.
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,

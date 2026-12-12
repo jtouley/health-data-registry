@@ -1070,6 +1070,9 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     try:
         cfg = HostedConfig()
         check_limits(cfg)
+        from health_data_registry.query import live_bounds
+
+        live_bounds()  # the live-read bounds too, so a bad one stops the server, not a clinician's question
     except ValueError as e:  # a bad limit: the same plain refusal, never a traceback
         raise StartRefused(f"The hosted server did not start: {e}") from e
     app, state = build_hosted(cfg, host=host, egress_checked=True)
