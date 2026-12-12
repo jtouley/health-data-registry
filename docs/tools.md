@@ -40,7 +40,7 @@ The same list, as the server itself describes each tool to Claude:
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
@@ -467,17 +467,17 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `year` | yes | One year |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases` (the count: cases, deaths or hospitalized
-patients), `population`, `standard`, `case_source`, `population_source`, `computed`. The first row is "All ages":
-the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is one age group: its cases,
-its population and its crude rate with an exact Poisson 95% interval (the adjusted-rate columns are empty there).
-The all-ages row already counts every group, so never add up `cases` or `population` down the column. For a series
-of deaths or hospitalized patients, a note says both rates, age-adjusted and crude, are death rates or rates of
-hospitalized patients, not case rates. The population by age comes from the Census Bureau's state estimates by
-single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when an age
-group's count is suppressed, when the groups don't match the standard, or when no population by age is loaded for
-that place or year. Never compare it with GBD's age-standardised rates (a different standard population).
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients),
+`age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`, `crude_rate_per_100k`, `crude_lower_95`,
+`crude_upper_95`, `cases` (the count), `population`, `standard`, `case_source`, `population_source`, `computed`. The
+first row is "All ages": the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is
+one age group: its count, its population and its crude rate with an exact Poisson 95% interval (the adjusted-rate
+columns are empty there). The all-ages row already counts every group, so never add up `cases` or `population` down
+the column. For a series of deaths or hospitalized patients, a note says both rates, age-adjusted and crude, are
+death rates or rates of hospitalized patients, not case rates. The population by age comes from the Census Bureau's
+state estimates by single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses
+when an age group's count is suppressed, when the groups don't match the standard, or when no population by age is
+loaded for that place or year. Never compare it with GBD's age-standardised rates (a different standard population).
 
 **Returns, for a publisher's own figures:** `location`, `period`, `condition`, `group`, `figure`, `value`, `unit`,
 `interval`, `flags`, `source_id` and `computed`. Where the publisher publishes its own age-adjusted rate (RESP-NET,

@@ -20,8 +20,9 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, tools
+from health_data_registry.hub import NOT_ON_HUB_PHRASE, HubError, not_on_hub_message
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -335,6 +336,12 @@ class _Release:
     def release(self) -> dict[str, Any]:
         return {"sources": {"cdc_nndss_weekly": {"hosted": True}}}
 
+    def why_unreadable(self, ds: Dataset) -> HubError | None:
+        """As Hub.why_unreadable answers for a source the release doesn't hold."""
+        if ds.id == "cdc_nndss_weekly":
+            return None
+        return HubError("not_on_hub", not_on_hub_message(ds), NOT_ON_HUB_PHRASE)
+
 
 def test_a_hosted_server_offers_only_what_its_release_serves(reg: Registry, tmp_path: Path) -> None:
     hosted = Engine(registry=reg, lake=tmp_path / "empty", hub=_Release(), fetch_at_run_time=False)
@@ -574,7 +581,10 @@ def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(r
         "cdc_nndss_weekly",
         "cdc_nndss_annual_tables",
     }
-    assert {ds.id for ds, _ in tools.series_for(reg, "varicella vaccination coverage")} == {VAX}
+    # A vaccination question gets every catalogued varicella coverage series (kindergarten, young children), and
+    # only gated coverage series: never the disease's case counts.
+    asked = tools.series_for(reg, "varicella vaccination coverage")
+    assert VAX in {ds.id for ds, _ in asked} and all(s.asked_with for _, s in asked)
 
 
 # ------------------------------------------------------------- DEV routing regression after #424: subgroups, ranking

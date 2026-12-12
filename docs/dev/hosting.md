@@ -35,15 +35,23 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 ## Limits
 
+The rate limits' and live-read bounds' values are control-plane config, in [control_plane/limits.yaml](../../control_plane/limits.yaml)
+(hard rule 16), changed only in a pull request of their own; each environment variable below overrides one value
+on a single server, but never stands in for the file: a missing, unreadable or invalid file stops the server.
+The file is read from the registry root (`HDR_REGISTRY` moves it with the catalog, as it moves
+`control_plane/golive.yaml`; `HDR_CONTROL_PLANE` does not). The defaults shown are that file's.
+
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
-| One live read, when a question reads several live sources | `HDR_LIVE_READ_S` (90 s of the call's deadline) | a slow publisher is left out with its own reason, and the others still answer |
-| Publisher hosts read live at once | `HDR_LIVE_WORKERS` (4) | bounded threads; one host's sources are read one after another, so its pace holds |
+| One live read, when a question reads several live sources | `HDR_LIVE_READ_S` (`live_reads.read_s`, 90 s of the call's deadline) | a slow publisher is left out with its own reason, and the others still answer |
+| Publisher hosts read live at once | `HDR_LIVE_WORKERS` (`live_reads.workers`, 4) | bounded threads; one host's sources are read one after another, so its pace holds |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
 | One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
+| Tool calls without a session id | `HDR_RATE_SESSIONLESS` (30 a minute) | every such call shares one bucket, since nothing tells those callers apart; must be below the overall rate, so they alone can't use it all |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
+| Rate-limit buckets kept | `HDR_RATE_KEYS` (10,000, at least 1,000) | memory stays bounded however many session ids arrive |
 | Request body | 4 MiB (the SDK's default) | |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
 | Reply of one query | `HDR_QUERY_RESULT_MB` (64 MiB) | a child can't fill the server's memory with its reply |
@@ -129,9 +137,14 @@ answer would then be dropped instead of paged.
   outbound range. The server hands out an opaque `MCP-Session-Id` on `initialize` (the spec allows a server
   to; clients must send it back): a random nonce and its HMAC signature (`HDR_SIGNING_KEY`, else a per-process
   key), and keys the per-session limit on it. Requests without a session id the server signed (the sessionless
-  2026-07-28 protocol, or a made-up id) share one bucket at the per-session rate, so a client can't skip the
-  limit by leaving the header out or changing it. Both buckets are checked before either is spent, a refused
-  call stores nothing, and the bucket map never holds more than 10,000 keys. Over a limit: HTTP 429,
+  2026-07-28 protocol, or a made-up id) share one bucket of their own (`HDR_RATE_SESSIONLESS`), so a client
+  can't skip the limit by leaving the header out or changing it, and those calls alone can't use up the overall
+  limit the conversations share (the server refuses to start when `HDR_RATE_SESSIONLESS` or
+  `HDR_RATE_PER_SESSION` is not below `HDR_RATE_GLOBAL`). `initialize` itself is not rate limited, so a client
+  that keeps asking for new session ids still meets only the overall limit. Both buckets a call meets are checked before either is spent, a refused call
+  stores nothing, and the bucket map never holds more than `HDR_RATE_KEYS` keys: the least recently used
+  session buckets go first, and the overall and sessionless buckets are never dropped (dropping one would hand
+  every caller a fresh burst). These limit how often calls come, never how much an answer holds. Over a limit: HTTP 429,
   `Retry-After`, and a JSON-RPC error whose message is plain words.
 - **Request bodies** over 1 MiB are refused with HTTP 413 and a plain JSON-RPC error, from `Content-Length`
   when it is sent and otherwise as soon as the bytes read pass the cap; nothing past it is held in memory.

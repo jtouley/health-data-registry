@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import deadline
+from health_data_registry import deadline, limits
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, load_registry
 
@@ -170,13 +170,14 @@ def test_a_bound_that_would_switch_itself_off_is_refused(
         Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
 
 
-def test_the_bounds_default_and_come_from_the_environment(
+def test_the_bounds_come_from_the_config_and_the_environment(
     reg: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("HDR_LIVE_READ_S", raising=False)
     monkeypatch.delenv("HDR_LIVE_WORKERS", raising=False)
     eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
-    assert (eng.live_read_s, eng.live_workers) == (90.0, 4)
+    config = limits.live_reads()  # control_plane/limits.yaml (hard rule 16)
+    assert (eng.live_read_s, eng.live_workers) == (config.read_s, config.workers)
     monkeypatch.setenv("HDR_LIVE_READ_S", "45")
     monkeypatch.setenv("HDR_LIVE_WORKERS", "2")
     eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)

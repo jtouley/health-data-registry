@@ -57,11 +57,11 @@ stays CI-only.
   ([`mutation.yml`](.github/workflows/mutation.yml)). Survivors open an issue named after your pull request
   (label `mutation-survivors`); kill each with a test, or explain in the issue why it is equivalent, then close
   it. Mutation tests block nothing: no release waits for them (hard rule 13).
-- Nothing red merges: merge `origin/main`, commit through the hooks, push the branch and open the PR. The PR's CI
-  is the one full run, and the PR merges only on a green "CI result"
-  ([the PR gate](docs/dev/README.md#the-pr-gate); the maintainer's decision, 9 Dec 2026). CI fails on generated
-  files or contract versions out of date, so after merging main, running `make docs`, `make contracts` or
-  `make contract-versions` saves a red run. `make precheck` is optional: the full CI run locally.
+- Nothing red merges: commit through the hooks (merging `origin/main` in only when the branch conflicts with it),
+  push the branch and open the PR. The PR's CI is the one full run, and the PR merges only on a green "CI result"
+  ([the PR gate](docs/dev/README.md#the-pr-gate); the maintainer's decisions of 9 and 11 Dec 2026). CI fails on
+  generated files or contract versions out of date, so after merging main, running `make docs`, `make contracts`
+  or `make contract-versions` saves a red run. `make precheck` is optional: the full CI run locally.
 - **New features and bug fixes add tests.** A bug fix includes a test that fails without it.
 - A change users would notice adds a changelog fragment, `changelog.d/<short-name>.md`
   ([format](changelog.d/README.md)), and leaves `CHANGELOG.md` alone: each pull request then writes its own file,

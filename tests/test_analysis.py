@@ -607,10 +607,10 @@ def test_age_adjust_refuses_plainly(tmp_path: Path, env: tuple[Registry, Engine]
     reg, eng = env
     assert "suppressed or missing" in str(analysis.age_adjust(reg, eng, condition="salmonellosis",
                                                              location="Michigan", year=2022))  # fmt: skip
-    assert "same age groups as the 2000 US standard" in str(
+    assert "don't match the 2000 US standard population's" in str(
         analysis.age_adjust(reg, eng, condition="salmonellosis", location="Ohio", year=2023)
     )
-    assert "No age-specific counts" in str(
+    assert "No age-specific case counts" in str(
         analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2019)
     )
     no_age = analysis.age_adjust(reg, eng, condition="legionellosis", location="Michigan", year=2023)
@@ -763,8 +763,6 @@ REFUSALS = [
                                      fmt="json"), "bad_fit_on"),
     (lambda r, e: analysis.age_adjust(r, e, condition="legionellosis", location="Ohio", year=2023, fmt="json"),
      "no_age_groups"),
-    (lambda r, e: analysis.age_adjust(r, e, condition="salmonellosis", location="Ohio", year=2023, fmt="json"),
-     "age_groups_mismatch"),
     (lambda r, e: analysis.age_adjust(r, e, condition="salmonellosis", location="Michigan", year=2022,
                                       fmt="json"), "suppressed_age_group"),
     (lambda r, e: analysis.age_adjust(r, e, condition="salmonellosis", location="Michigan", year=2019,
@@ -776,6 +774,18 @@ REFUSALS = [
     (lambda r, e: analysis.check_signal(r, e, condition="legionellosis", location="Ohio", year=2024, week=30,
                                         fmt="json"), "incomplete_history"),
 ]  # fmt: skip
+
+
+def test_age_groups_off_the_standard_get_the_counts_and_the_crude_rate(env: tuple[Registry, Engine]) -> None:
+    """Age groups that don't match the 2000 US standard's are no longer refused (ADR 0018): the answer says why
+    there is no age-adjusted rate and shows each group's count as published beside the crude all-ages rate."""
+    reg, eng = env
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Ohio", year=2023, fmt="json")
+    assert isinstance(out, dict) and "refused" not in out, out
+    assert any("don't match the 2000 US standard population's" in n for n in out["notes"])
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert {r["age_group"] for r in rows} >= {"0-17 years", "18-64 years", "65 years and over"}
+    assert all(r["rate_per_100k"] is None for r in rows if r["age_group"] != "all ages")
 
 
 @pytest.mark.parametrize("n", range(len(REFUSALS)))
@@ -1105,3 +1115,52 @@ def test_check_signal_reads_the_measure_of_every_series_under_its_label(env: tup
                                 fmt="json")  # fmt: skip
     assert out.get("rows"), out
     assert any(n.startswith("'Legionellosis' counts deaths, not cases") for n in out["notes"]), out["notes"]
+
+
+# ---------------------------------------------------------------------------------- age_adjust names the count (#759)
+
+
+@pytest.mark.parametrize(
+    ("measure", "counts"),
+    [("deaths", "counts of deaths"), ("hospitalized", "counts of hospitalized patients")],
+)
+def test_age_adjust_names_what_a_series_counts(
+    env: tuple[Registry, Engine], measure: str, counts: str
+) -> None:
+    """A deaths or hospitalized series is never called case counts: the refusals name what it counts, and the
+    `measure` column says what `cases` holds."""
+    reg, eng = env
+    _counting(reg, measure)
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert rows and {r["measure"] for r in rows} == {measure}
+    method = next(n for n in out["notes"] if n.startswith("Method:"))
+    assert "its count over its population" in method and "its cases" not in method
+    none = str(analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2019))
+    assert f"No age-specific {counts}" in none and "case counts" not in none
+    mismatch = str(analysis.age_adjust(reg, eng, condition="salmonellosis", location="Ohio", year=2023))
+    # Groups that don't match the standard: the counts by age are shown instead (ADR 0018: a qualified answer, not a
+    # refusal), and its `measure` column and notes name what they count, never "case counts".
+    shown = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Ohio", year=2023, fmt="json")
+    assert {r[shown["columns"].index("measure")] for r in shown["rows"]} == {measure}
+    assert "case counts" not in mismatch
+    no_age = str(analysis.age_adjust(reg, eng, condition="legionellosis", location="Michigan", year=2023))
+    assert f"needs {counts} and population" in no_age and f"has {counts} by age group" in no_age
+    assert "case counts" not in no_age
+
+
+def test_age_adjust_says_case_counts_and_measure_cases_for_a_case_series(
+    env: tuple[Registry, Engine],
+) -> None:
+    reg, eng = env
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
+    assert {r[out["columns"].index("measure")] for r in out["rows"]} == {"cases"}
+    no_age = str(analysis.age_adjust(reg, eng, condition="legionellosis", location="Michigan", year=2023))
+    assert "needs case counts and population" in no_age
+
+
+def test_counts_of_names_one_measure_or_all_three() -> None:
+    assert analysis._counts_of(["deaths", "deaths"]) == "counts of deaths"
+    assert analysis._counts_of(["cases"]) == "case counts"
+    assert analysis._counts_of(["cases", "deaths"]) == "counts of cases, deaths or hospitalized patients"
+    assert analysis._counts_of([]) == "counts of cases, deaths or hospitalized patients"
