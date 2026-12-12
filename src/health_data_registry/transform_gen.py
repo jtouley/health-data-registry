@@ -38,7 +38,7 @@ live_only tag. The server runs them in memory on each live read instead (live.py
 src/health_data_registry/live_models.yml: each model's SQL compiled here, once, with its relations named for the
 in-memory read, so the hosted server never runs dbt.
 
-Private-tier sources (`private_store: true`, e.g. the conference abstract indexes) are stored only in their own
+Private-tier sources (`private_store: rows`, e.g. the conference abstract indexes) are stored only in their own
 private store (private.py), never in the lake or a release. They get the same staging and intermediate models, read
 from the `private_raw` source (dbt_raw.py), and their marts are generated from model contracts that declare
 `tier: private` with `stacks` or `unnests` (see STACKS). Each such model starts with PRIVATE_CONFIG: off unless the
@@ -139,13 +139,13 @@ def stored(registry: Registry) -> list[Dataset]:
 
 def live_only(registry: Registry) -> list[Dataset]:
     """The sources whose models run in memory on each read (CatalogEntry.models_in_memory): those read live from the
-    publisher on each question and never stored (ADR 0009), and private-store sources with models, read from their
-    own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
+    publisher on each question and never stored (ADR 0009), and private stores of records (`private_store: records`),
+    read from their own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
     return [ds for ds in registry if ds.entry.models_in_memory]
 
 
 def private_tier(registry: Registry) -> list[Dataset]:
-    """The private-tier sources (`private_store: true`, e.g. the conference abstract indexes): stored only in their
+    """The private-tier sources (`private_store: rows`, e.g. the conference abstract indexes): stored only in their
     own private store (private.py), never in the lake or a release. Their models are built only when a build turns
     the private tier on (PRIVATE_VAR)."""
     return [ds for ds in registry if ds.entry.private_tier_models]
@@ -272,7 +272,7 @@ def raw_sources(registry: Registry) -> str:
                     f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
                     "can't declare another sourceField"
                 )
-            meta["private_store"] = True
+            meta["private_store"] = ds.entry.private_store  # what the store holds (#768), read by dbt_raw
         (private_tables if is_private(ds) else tables).append(
             {
                 "name": ds.id,
@@ -294,7 +294,7 @@ def raw_sources(registry: Registry) -> str:
         sources.append(
             {
                 "name": PRIVATE_SOURCE,
-                "description": "Rows of the private-tier sources (private_store: true) as their harvester stored "
+                "description": "Rows of the private-tier sources (private_store: rows) as their harvester stored "
                 "them, every value as text, read by the dbt_raw plugin from each source's own private store on this "
                 "machine (lake/private/<id>/<partition>.jsonl, complete partitions only, each checked against its "
                 "sha256), never from the lake or a release. Only models built with the private_tier var read it.",

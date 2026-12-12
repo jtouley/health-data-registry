@@ -1,7 +1,7 @@
 """The private tier: per-source stores for sources whose terms forbid public redistribution.
 
-A source is private-tier when its catalog entry says ``private_store: true`` (and its contract says
-``tier: private``). Its rows live only in that source's own store, never in the public lake area, a public
+A source is private-tier when its catalog entry sets ``private_store`` (``records`` or ``rows``, what its store
+holds; registry.PrivateStore) and its contract says ``tier: private``. Its rows live only in that source's own store, never in the public lake area, a public
 release or git:
 
     lake/private/<source_id>/<partition>.jsonl      written by the maintainer's crawl (CLI or API only)
@@ -70,8 +70,9 @@ class PrivateRows:
     origin: str  # "local" or "hub"
     manifests: list[dict[str, Any]] = field(default_factory=list)  # one per partition (private.write_rows)
     revision: str | None = None  # the hub commit read (hub only)
-    # Partitions of a store of records left out of `rows`, each with why (_records_kept): a missing or mismatched
-    # manifest, another contract version, or a partition the catalog doesn't declare.
+    # Partitions left out of `rows`, each with why: for any store, one holding another kind than the catalog declares
+    # (_rows_kept, _records_kept); for a store of records, also a missing or mismatched manifest, another contract
+    # version, or a partition the catalog doesn't declare (_records_kept).
     skipped: list[tuple[str, str]] = field(default_factory=list)
 
     @property
@@ -280,6 +281,7 @@ def write_records(
         "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "contract_version": ds.contract.version,
         "harvester_version": __version__,
+        "store": "records",
         "pages": [
             {"url": f.url, "sha256": f.sha256, "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat()}
             for f in fetches
@@ -356,6 +358,7 @@ def write_rows(
         "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "contract_version": ds.contract.version,
         "harvester_version": __version__,
+        "store": "rows",
     }
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
@@ -389,10 +392,12 @@ class PrivateStoreChanged(PrivateRefused):
 @dataclass(frozen=True)
 class Partitions:
     """What a dbt build may read of one source's local private store: each partition read in full, with the sha256
-    of its bytes and its row count, and the partitions left out (a sample, or no manifest)."""
+    of its bytes and its row count, and the partitions left out (a sample, no manifest, or another kind than the
+    store holds). `other_kind` names those of the last group, so a warning can say why."""
 
     read: list[dict[str, Any]]  # {"file": "<partition>.jsonl", "sha256": ..., "rows": ...}, in file order
     left_out: list[str]
+    other_kind: list[str] = field(default_factory=list)  # also in left_out
 
     @property
     def version(self) -> str:
@@ -403,18 +408,30 @@ class Partitions:
         return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
 
 
-def complete_partitions(lake: Path, source_id: str) -> Partitions:
+def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
     """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
-    they were read in full, each with the sha256 of its bytes. Raises PrivateStoreChanged when a complete
-    partition's bytes don't match the sha256 its manifest records. Reads the local area only, never the hub."""
+    they were read in full and that hold `kind` (what the catalog declares the store holds, #768), each with the
+    sha256 of its bytes. Raises PrivateStoreChanged when a complete partition's bytes don't match the sha256 its
+    manifest records. Reads the local area only, never the hub."""
+    if kind not in _KIND_WORDS:
+        # Only a dbt build or a pin reaches this, never a question: a raw source or catalog entry gone wrong.
+        raise ValueError(
+            f"{source_id}: {kind!r} is not a kind of private store (records or rows), so nothing of it is read; "
+            "regenerate the raw sources (make contracts)"
+        )
     folder = area(lake, source_id)
     read: list[dict[str, Any]] = []
     left_out: list[str] = []
+    other_kind: list[str] = []
     for path in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
         partition = path.name.removesuffix(".jsonl")
         manifest = read_manifest(folder, partition)
         if manifest is None or manifest.get("complete") is not True:
             left_out.append(partition)
+            continue
+        if stored_kind(manifest) != kind:  # never pinned or built as the kind the store holds
+            left_out.append(partition)
+            other_kind.append(partition)
             continue
         sha = sha256_file(path)
         if not isinstance(manifest.get("sha256"), str):
@@ -429,10 +446,10 @@ def complete_partitions(lake: Path, source_id: str) -> Partitions:
                 "again"
             )
         read.append({"file": path.name, "sha256": sha, "rows": manifest.get("rows")})
-    return Partitions(read, left_out)
+    return Partitions(read, left_out, other_kind)
 
 
-# Why a partition of a store of records is left out of a read (_records_kept), in plain words for the answer's notes.
+# Why a partition is left out of a read (_records_kept, _rows_kept), in plain words for the answer's notes.
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"
 ]  # (partition, manifest, sha256 of the bytes)
@@ -461,6 +478,42 @@ def _read_folder(
     return rows, manifests, skipped
 
 
+def stored_kind(manifest: Mapping[str, Any]) -> str:
+    """What a partition holds, by its manifest: the kind its writer recorded ("records" or "rows", #768), else, for a
+    manifest written before writers recorded it, "records" when it names the pages it was read from (only
+    write_records does) and "rows" otherwise. Existing partitions are never rewritten to add it."""
+    kind = manifest.get("store")
+    if isinstance(kind, str):
+        return kind
+    return "records" if "pages" in manifest else "rows"
+
+
+_KIND_WORDS: Final = {
+    "records": "the publisher's records as sent",
+    "rows": "rows by contract column",
+}
+
+
+def _not_this_kind(ds: Dataset, manifest: Mapping[str, Any]) -> str | None:
+    """Why a partition is left out because it holds another kind than the catalog declares, or None."""
+    kind = stored_kind(manifest)
+    if kind == ds.entry.private_store:
+        return None
+    held = _KIND_WORDS.get(kind, f"an unknown kind ({kind!r})")
+    return f"stored as {held}, while this source's store holds {_KIND_WORDS[str(ds.entry.private_store)]}"
+
+
+def _rows_kept(ds: Dataset) -> Keep:
+    """For a store of rows (write_rows): leave out a partition whose manifest says it holds the publisher's records,
+    so a store whose declared kind changed is never read as the other kind (#768). A partition without a manifest is
+    read as before."""
+
+    def keep(partition: str, manifest: dict[str, Any] | None, digest: str) -> str | None:
+        return None if manifest is None else _not_this_kind(ds, manifest)
+
+    return keep
+
+
 def _records_kept(ds: Dataset) -> Keep:
     """For a store of records (write_records): keep a partition only when its manifest is there, describes these
     exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
@@ -475,6 +528,8 @@ def _records_kept(ds: Dataset) -> Keep:
             return "a partition the catalog no longer declares"
         if manifest is None:
             return "stored without its manifest"
+        if (other := _not_this_kind(ds, manifest)) is not None:
+            return other
         if manifest.get("sha256") != digest:
             return "its rows don't match the manifest that names its pages"
         if manifest.get("contract_version") != ds.contract.version:
@@ -579,7 +634,7 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     A hub dataset that isn't private is refused (PrivateRefused), never read.
     """
     require_private(ds)
-    keep = _records_kept(ds) if ds.entry.models_in_memory else None
+    keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
     local = area(lake, ds.id)
     if local.is_dir() and any(local.glob("*.jsonl")):
         rows, manifests, skipped = _read_folder(local, keep)

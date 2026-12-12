@@ -8788,7 +8788,7 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
 - name: private_raw
-  description: 'Rows of the private-tier sources (private_store: true) as their harvester stored them, every value
+  description: 'Rows of the private-tier sources (private_store: rows) as their harvester stored them, every value
     as text, read by the dbt_raw plugin from each source''s own private store on this machine (lake/private/<id>/<partition>.jsonl,
     complete partitions only, each checked against its sha256), never from the lake or a release. Only models built
     with the private_tier var read it.'
@@ -8847,7 +8847,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9068,7 +9068,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9290,7 +9290,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9512,7 +9512,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar

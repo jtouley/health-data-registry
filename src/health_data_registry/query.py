@@ -1398,10 +1398,14 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
-        if not got.complete:
+        if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        for partition, why in reversed(
+            got.skipped
+        ):  # a partition of another kind than the store holds (#768)
+            notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
         m = Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -1414,7 +1418,7 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete,
+            partial=not got.complete or bool(got.skipped),
             origin="private",
             release_ref=got.revision,
             notes=notes,
