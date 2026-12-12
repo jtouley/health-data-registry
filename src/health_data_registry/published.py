@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -305,12 +305,18 @@ def _flags(p: Point, ds: Dataset) -> str:
     return "; ".join(out)
 
 
-def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
+def _source_notes(
+    engine: Engine, used: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+) -> list[str]:
     notes: list[str] = []
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
-        notes += [f"{ds.id}: {c}" for c in ds.entry.caveats[:3]]
+        general = ds.entry.caveats[:3]
+        notes += [f"{ds.id}: {c}" for c in general]
+        # Every caveat about the conditions this source answered for, beside its figures (#763).
+        own = (conditions or {}).get(ds.id, ())
+        notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of(own, said=general)]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
@@ -360,6 +366,8 @@ class _Run:
     def __init__(self) -> None:
         self.notes: list[str] = []
         self.used: list[Dataset] = []
+        # Each source's conditions whose series answered (their condition caveats), kept per source as get_series does.
+        self.conditions: dict[str, set[str]] = {}
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
@@ -380,6 +388,7 @@ class _Run:
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:
             self.used.append(ds)
+            self.conditions.setdefault(ds.id, set()).add(s.condition)
         return got
 
 
@@ -509,7 +518,7 @@ def get_rate(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "as published: the publisher's own figure, not computed here",
     )
 
@@ -796,7 +805,7 @@ def compare_rates(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: ratio and difference of the publisher's own figures (method in the notes)",
     )
 
@@ -912,7 +921,7 @@ def get_trend(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
 
@@ -1071,7 +1080,7 @@ def age_adjust(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "as published: the publisher's own figures, not computed here",
     )
 
@@ -1183,6 +1192,6 @@ def check_signal(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: CDC-style historical limits on the publisher's own weekly figures",
     )
