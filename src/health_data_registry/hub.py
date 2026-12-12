@@ -546,7 +546,7 @@ class Hub:
         # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
         kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
         if not kept and (why := golive.stamp_problem(ds, sm)):
-            raise HubError("not_live", golive.not_live_message(ds.entry.title, why))
+            raise HubError("not_live", golive.not_live_message_for(ds, why))
         if not kept and not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
             logger.warning(
                 "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
