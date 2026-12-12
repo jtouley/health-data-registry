@@ -1,5 +1,10 @@
 # Architecture
 
+> **Proposed, not yet built: [ADR 0020](adr/0020-contracted-layers-ontology-router.md).** It would answer with the
+> closest data held instead of refusing, and would move answers onto the models of one gate-passed dbt build, with
+> every layer named and checked, one quality engine, one ontology with conformed dimensions, and a router. This
+> page describes what ships today.
+
 The client only ever sees the tools and the helper prompts. Everything that decides what a number means lives in
 reviewed contracts and metrics. Data comes from snapshots built outside the chat. Sources whose terms forbid
 mirroring are fetched from the publisher onto the user's own machine and never published.
@@ -32,7 +37,7 @@ layer because it checks the same catalog and semantic layer the tools use.
 | Module | Role |
 |---|---|
 | `server.py` | The MCP server over stdio; registers the tools and helper prompts; turns any failure into a plain-words refusal |
-| `tools.py` | `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`, `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` ("index not built yet"), `query_sql`; CSV by default |
+| `tools.py` | `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`, `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (the conference abstract index), `query_sql`; CSV by default |
 | `helpers.py` | The clinician helpers, one per step from setup to pitch, served as MCP prompts; [helpers.md](helpers.md) is generated from it |
 | `registry.py` | Loads and cross-checks `catalog/<id>.yaml`, `contracts/<id>.odcs.yaml` (ODCS v3.2.0) and `semantic/<id>.yaml` |
 | `query.py` | The read path: attaches snapshots read-only, compiles semantic-model metrics to SQL, runs guarded SQL, wraps every answer with its provenance |
@@ -107,10 +112,13 @@ flowchart LR
    snapshot id and raw sha256. A source with no load to read is empty, with a warning, so the rest still
    builds. Staging models are generated from the contracts by `make contracts` and type the load: no row is
    dropped or deduplicated, and a declared key that repeats fails a test. A source may also name staging
-   extensions (ADR 0016), such as `wide_to_long`. They run in the one shared projection (`staging.py`), so the
-   lake, the live read and the dbt model apply the same SQL. They may reshape, and so change the grain (one raw
-   row makes a declared number of rows, checked on load), but they never compute a value or filter a row; the
-   contract's primary key includes any field they add to the grain. Business rules go in intermediate models (also
+   extensions (ADR 0016), such as `wide_to_long` or `mmwr_week_ending`. They run in the one shared projection
+   (`staging.py`), so the lake, the live read and the dbt model apply the same SQL. They may reshape, and so change
+   the grain (one raw row makes a declared number of rows, checked on load), or parse a period into one declared
+   field from the values they read by a documented rule, keeping those values as sent (`mmwr_week_ending` adds the
+   Saturday that ends each published MMWR week, given as its MMWR year and week number, by CDC's MMWR week rule),
+   but they never change a published value or filter a row; the contract's
+   primary key includes any field they add to the grain. Business rules go in intermediate models (also
    generated from the contracts), review queues in `flag_*` models, and dimensions and one fact per source in
    marts. Each raw load is written once in the lake it lands in, records first, then a
    `<snapshot_id>.meta.json` naming its fetches (URL, route, the browser capture URL for a dashboard, time,

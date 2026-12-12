@@ -1,0 +1,74 @@
+dataset: cdc_fluview_ilinet
+# 0.1.0: first draft. Every metric reads one published figure for one place type, place and week (aggregation
+# none): nothing is added up, a percent never is, and a week's visit counts are never added into a season (they
+# depend on which providers reported that week). The week is read by week_end, the Saturday that ends the published
+# MMWR year and week (worked out in staging by CDC's rule), so get_series, get_trend and check_signal read it as a week.
+version: 0.1.0
+dimensions:
+  - {name: place_type, column: region_type, type: categorical, non_additive: true, non_additive_reason: "the national and HHS region figures cover the same visits as the states inside them", description: "National, HHS Regions or States."}
+  - {name: place, column: region, type: categorical, non_additive: true, non_additive_reason: "HHS regions hold their states, and percents and visit counts are never added across places", description: "An HHS region ('Region 1' to 'Region 10') or a state or jurisdiction by name; X on national rows (the United States)."}
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's, and weekly visit counts depend on which providers reported", description: "The Saturday that ends the MMWR week, worked out from CDC's published MMWR year and week."}
+  - {name: mmwr_year, column: mmwr_year, type: time, grain: year, non_additive: true, non_additive_reason: "each year holds 52 or 53 weekly figures, which are never added into a year", description: "MMWR year of the week, as CDC published it; a flu season runs from week 40 of one year to week 39 of the next."}
+  - {name: mmwr_week, column: mmwr_week, type: categorical, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's, and weekly visit counts depend on which providers reported", description: "MMWR week within the year, 1 to 52 or 53 (Sunday to Saturday), as CDC published it."}
+measures:
+  - {name: weighted_ili, column: weighted_ili_percent, kind: percent, unit: "% of outpatient visits", description: "Percent of outpatient visits that were for influenza-like illness, weighted by state population."}
+  - {name: unweighted_ili, column: unweighted_ili_percent, kind: percent, unit: "% of outpatient visits", description: "Percent of all reported outpatient visits that were for influenza-like illness, not weighted (the percent published for a state)."}
+  - {name: ili_visits, column: ili_visits_total, kind: count, unit: "visits", description: "Visits for influenza-like illness reported by ILINet's providers in the week, all ages.", added_up: "Never added up here: a week's count depends on which providers reported that week."}
+  - {name: providers, column: providers_reporting, kind: count, unit: "providers", description: "Number of ILINet providers reporting in the week.", added_up: "Never added up: the same providers report week after week."}
+  - {name: all_visits, column: total_patient_visits, kind: count, unit: "visits", description: "All patient visits reported by those providers in the week, for any reason.", added_up: "Never added up here: a week's count depends on which providers reported that week."}
+metrics:
+  - name: weekly_weighted_ili_percent
+    description: "Percent of outpatient visits for influenza-like illness in one place and MMWR week, weighted by state population, as CDC published it, with CDC's X where it published no number. Pin the place and the week; percents are never added."
+    measure: weighted_ili
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    uncertainty: none
+    uncertainty_reason: "CDC's ILINet download gives no confidence interval for these percents."
+  - name: weekly_unweighted_ili_percent
+    description: "Percent of all reported outpatient visits that were for influenza-like illness in one place and MMWR week, not weighted, as CDC published it (the percent published for a state), with CDC's X where it published no number. Percents are never added."
+    measure: unweighted_ili
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    uncertainty: none
+    uncertainty_reason: "CDC's ILINet download gives no confidence interval for these percents."
+  - name: weekly_ili_visits
+    description: "Visits for influenza-like illness reported in one place and MMWR week, all ages, as CDC published it. Read it beside the number of providers and all visits; never added across weeks or places."
+    measure: ili_visits
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+  - name: weekly_providers_reporting
+    description: "Number of ILINet providers reporting in one place and MMWR week, as CDC published it."
+    measure: providers
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+  - name: weekly_all_patient_visits
+    description: "All patient visits, for any reason, reported in one place and MMWR week, as CDC published it: the denominator of the unweighted percent."
+    measure: all_visits
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+# By place, the series read the unweighted percent: the one CDC publishes for states (state rows carry X in place of
+# the weighted percent), and published for HHS regions too, so places of both kinds read the same figure. The
+# United States has its own series with CDC's headline weighted percent (CDC writes X as the national row's place,
+# so it is a series for the whole area, asked without a place).
+series:
+  - condition: "Influenza-like illness"
+    label: "Influenza-like illness in outpatient clinics (ILINet, unweighted percent)"
+    metric: weekly_unweighted_ili_percent
+    measure: percent
+    filters: {place_type: ["States", "HHS Regions"]}
+    location_dimension: place
+    time_dimension: week_ending
+    case_definition: "CDC's ILI: fever (100°F [37.8°C] or greater) and a cough and/or a sore throat; since 2021-22 without 'without a known cause other than influenza'"
+  - condition: "Influenza-like illness"
+    label: "Influenza-like illness in outpatient clinics (ILINet, United States, weighted percent)"
+    metric: weekly_weighted_ili_percent
+    measure: percent
+    filters: {place_type: "National"}
+    place_coverage: "the United States as a whole (CDC's national percent, weighted by state population)"
+    time_dimension: week_ending
+    case_definition: "CDC's ILI: fever (100°F [37.8°C] or greater) and a cough and/or a sore throat; since 2021-22 without 'without a known cause other than influenza'"

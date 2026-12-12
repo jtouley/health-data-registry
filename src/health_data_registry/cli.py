@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -88,6 +88,31 @@ def validate(registry: Registry, lake: Path) -> int:
         print(f"FAIL condition dims: {e}", file=sys.stderr)
         return 1
     print(f"ok   condition dims: {len(dim.names)} names, {len(dim.links)} label links")
+    # Topic data products (contracts/products/): each port against the model contracts.
+    from health_data_registry.product import load_products, product_problems
+    from health_data_registry.transform_gen import mart_view, view_mart
+
+    try:
+        products = load_products(registry.root)
+        bad = product_problems(
+            products,
+            {c.id: (c.version, (mart_view(c) or {}).get("model")) for _p, c in models},
+        )
+    except ValueError as e:
+        bad = [str(e)]
+    # Each view against its mart, as `make contracts` checks it: labels, columns, source_id, conformed dimensions.
+    by_id = {c.id: c for _p, c in models}
+    for _p, contract in models:
+        if mart_view(contract) is not None:
+            try:
+                view_mart(contract, by_id, registry)
+            except ValueError as e:
+                bad.append(str(e))
+    if bad:
+        for why in bad:
+            print(f"FAIL data products: {why}", file=sys.stderr)
+        return 1
+    print(f"ok   data products: {len(products)} checked")
     # The server reads no decisions from a damaged export, and shows a catalog review no decision records as a
     # draft; validate fails on either (decisions.py, registry.decision_problems).
     from health_data_registry.decisions import DecisionError, export_dir
@@ -614,8 +639,6 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     and nothing is written."""
     from datetime import UTC, datetime
 
-    import yaml
-
     from health_data_registry import decisions
     from health_data_registry.contract_changes import classify, load_config, most_severe
 
@@ -641,7 +664,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     try:
         export = a.export or decisions.export_dir(root)
         export_version = str(
-            (yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
+            (load_yaml((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
                 "version", ""
             )
         )
@@ -670,7 +693,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 f"{path} has changes that aren't committed; commit the contract first, so the decision names the "
                 "exact text the repository holds"
             )
-        current = str((yaml.safe_load((root / path).read_text(encoding="utf-8")) or {}).get("version"))
+        current = str((load_yaml((root / path).read_text(encoding="utf-8")) or {}).get("version"))
         fields: dict[str, Any] = {"contract_id": a.contract, "reason": a.reason, "actor": a.by}
         if a.decide_cmd == "review":
             version = a.version or current
@@ -695,7 +718,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 "state": "withdrawn" if a.withdraw else "compatible",
             }
             if not a.withdraw:
-                change = classify(yaml.safe_load(old) or {}, yaml.safe_load(new) or {}, config)
+                change = classify(load_yaml(old) or {}, load_yaml(new) or {}, config)
                 worst = most_severe(change, config)
                 if worst is not None and not worst.compatible:
                     paths = ", ".join(p for p, c in change.paths.items() if c == worst.name)

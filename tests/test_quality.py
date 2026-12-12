@@ -646,7 +646,7 @@ def test_a_contract_with_no_rules_of_its_own_is_served_with_a_caveat(tmp_path: P
     assert q.blocked_message("toy_cases", m.quality, expected=q.expected_ids(ds.contract)) is None
     rows = tools.list_caveats(reg, source_id="toy_cases", fmt="json")["rows"]
     assert [r[1:] for r in rows if r[1] == "data checks"] == [
-        ["data checks", "This source's contract sets no checks of its own on these numbers. Only the general "
+        ["data checks", "No checks written for this source run on these numbers. Only the general "
          "checks run: that the table has rows, and a warning when an optional column is empty in every row. "
          "Compare with the publisher's page before relying on them."]
     ]  # fmt: skip

@@ -1,0 +1,64 @@
+# ODPS data product: viral hepatitis, one of the topic products in the maintainer's source map. Each output port is
+# one data product view (ADR 0020, proposed in #397): a model in transform/models/marts/ generated from the ODCS contract in
+# contracts/models/ whose id is the port's contractId. Each input port is a mart a view reads. Counts from different
+# sources are separate ports, never added or ranked (hard rule 2, ADR 0004). `health-data-registry validate` and
+# tests/test_product_views.py check every port against the model contracts (product.product_problems). Follows the
+# Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: viral_hepatitis
+name: Viral hepatitis
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: >-
+    Answers "Acute and chronic hepatitis A, B and C, and how many carry it?" from the sources already loaded: CDC
+    HepTracker's reported cases by year, nationally and by state, age, sex, race and ethnicity and risk exposure,
+    and NNDSS's weekly provisional cases by state, each in its own port with its source, flags and snapshot on
+    every row.
+  usage: >-
+    Read one port at a time and show ports side by side: HepTracker's annual counts and NNDSS's weekly provisional
+    counts are different counts, never added together or ranked. Never add acute, chronic and perinatal counts,
+    Confirmed and Probable, or groups across groupings.
+  limitations: >-
+    Reported cases only: no source on main yet says how many people carry hepatitis B or C (the catalogued NHANES
+    prevalence dataset holds herpes simplex only). Detroit's hepatitis C counts are read live, and the live read
+    does not run product views yet. CDC HepTracker's viral hepatitis death rows (from death certificates) are not
+    in this product, since a death is not a case; they stay in fct_cdc_heptracker. Every contract is a draft until
+    the maintainer reviews it.
+tags: [infectious-disease, hepatitis, hepatitis-a, hepatitis-b, hepatitis-c, surveillance]
+inputPorts:
+  - name: fct_cdc_heptracker
+    version: 0.2.0
+    contractId: fct_cdc_heptracker
+  - name: fct_cdc_nndss_weekly
+    version: 0.2.0
+    contractId: fct_cdc_nndss_weekly
+outputPorts:
+  - name: us_hepatitis_cases
+    description: >-
+      Reported cases of hepatitis A and of acute, chronic and perinatal hepatitis B and C by year, nationally and
+      by state, HHS region, age, sex, race and ethnicity and risk exposure (CDC HepTracker), with CDC's codes and
+      what they mean. CDC's death rows are not in this port.
+    type: tables
+    version: 0.1.0
+    contractId: us_hepatitis_cases
+    customProperties:
+      - {property: firstPort, value: true}
+  - name: hepatitis_nndss_weekly
+    description: >-
+      Weekly provisional cases of hepatitis A, B and C by state, New York City and territory (CDC NNDSS), each
+      label its own series, with CDC's flag and what it means.
+    type: tables
+    version: 0.1.0
+    contractId: hepatitis_nndss_weekly
+customProperties:
+  - property: question
+    value: "Acute and chronic hepatitis A, B and C, and how many carry it?"
+  - property: laterSources
+    description: Sources this product will read once each is on main and its view can be built.
+    value:
+      - {source: detroit_dhd_epi_annual, why: "read live; a view over a live-only mart waits for the live read to run views (#589)"}
+      - {source: "NHANES hepatitis B and C prevalence", why: "not catalogued; cdc_nhanes_id_prevalence holds herpes simplex only"}
+      - {source: "CDC viral hepatitis surveillance report", why: "not catalogued"}

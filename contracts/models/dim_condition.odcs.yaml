@@ -61,24 +61,24 @@ schema:
         logicalType: string
         required: true
         description: "What the name is: the publisher's label, or how a declared other name relates to the label."
-        customProperties: [{property: role, value: attribute}, {property: codeList, value: {label: "the publisher's own label", other_name: "another name for the same condition, older or common (rubeola for measles)", abbreviation: "the publisher's abbreviation (TB, MRSA)", organism: "the organism whose infections the label counts (Shigella for shigellosis)", part_of: "the condition asked for is one part of what the label counts (Legionnaires' disease within legionellosis); answers say so"}}]
+        customProperties: [{property: role, value: attribute}, {property: codeList, value: {label: "the publisher's own label", other_name: "another name for the same condition, older or common (rubeola for measles)", abbreviation: "the publisher's abbreviation (TB, MRSA)", organism: "the organism whose infections the label counts (Shigella for shigellosis)", part_of: "the condition asked for is one part of what the label counts (Legionnaires' disease within legionellosis); answers say so", catalog_alias: "another name the catalog's conditions.aliases declares for the label (the publisher's codebook, or a declaration awaiting a maintainer's review), read as the label itself; no quote or note"}}]
       - name: source
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the name comes from: for a label, the catalog's statement of where the labels come from; for another name, the publisher's own page (codebook or case definition)."
+        description: "Where the name comes from: for a label, the catalog's statement of where the labels come from; for another name, the publisher's own page (codebook or case definition); for a catalog alias, the catalog's stated source."
         customProperties: [{property: role, value: attribute}]
       - name: quote
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "For another name, the publisher's words on that page that tie the name to the label; empty for a label."
+        description: "For another name, the publisher's words on that page that tie the name to the label; empty for a label and for a catalog alias."
         customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
       - name: note
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "For another name, what it means for the answer in plain words, shown with every answer read through it; empty for a label."
+        description: "For another name, what it means for the answer in plain words, shown with every answer read through it; empty for a label and for a catalog alias."
         customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
       - name: gbd_cause
         physicalType: VARCHAR

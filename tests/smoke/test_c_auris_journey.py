@@ -35,6 +35,7 @@ from eval.scorer import (
     score_question,
     structured_fields,
 )
+from health_data_registry.registry import DRAFT_NOTE
 from tests.smoke import client
 from tests.smoke.conftest import NetworkBlocked
 from tests.smoke.fixtures import (
@@ -122,7 +123,7 @@ def test_step2_describe_names_both_series_their_flags_and_caveats(journey: Journ
     out = journey.call("describe_dataset", source_id=NNDSS)
     assert f"{CLINICAL} (cases" in out and f"{SCREENING} (cases" in out
     assert "'U' = unavailable" in out and "'-' = no reported cases" in out
-    assert "Candida auris clinical cases and screening (colonization) cases are separate series" in out
+    assert "Candida auris clinical cases and screening (colonisation) cases are separate series" in out
     assert "no rates" in out  # NNDSS publishes counts only: a rate needs a denominator from elsewhere
     assert "Review status: draft" in out
 
@@ -194,11 +195,11 @@ def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Jo
 
 def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     out = journey.call("list_caveats", condition="C. auris")
-    assert "Candida auris clinical cases and screening (colonization) cases are separate series" in out
+    assert "Candida auris clinical cases and screening (colonisation) cases are separate series" in out
     assert "NNDSS counts cases by state of residence" in out  # NNDSS's own caveats, from its catalog entry
     assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
     assert "how they count is not checked here" in out
-    assert "Contract is a draft" in out
+    assert DRAFT_NOTE in out
 
 
 @pytest.mark.parametrize(

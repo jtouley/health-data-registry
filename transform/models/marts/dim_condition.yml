@@ -92,7 +92,9 @@ models:
       label = the publisher''s own label; other_name = another name for the same condition, older or common (rubeola
       for measles); abbreviation = the publisher''s abbreviation (TB, MRSA); organism = the organism whose infections
       the label counts (Shigella for shigellosis); part_of = the condition asked for is one part of what the label
-      counts (Legionnaires'' disease within legionellosis); answers say so.'
+      counts (Legionnaires'' disease within legionellosis); answers say so; catalog_alias = another name the catalog''s
+      conditions.aliases declares for the label (the publisher''s codebook, or a declaration awaiting a maintainer''s
+      review), read as the label itself; no quote or note.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -104,6 +106,7 @@ models:
       - abbreviation
       - organism
       - part_of
+      - catalog_alias
       missing_codes: []
     constraints:
     - type: not_null
@@ -117,13 +120,15 @@ models:
           - abbreviation
           - organism
           - part_of
+          - catalog_alias
         config:
           severity: warn
           where: nullif(trim(name_kind), '') is not null
   - name: source
     data_type: varchar
     description: 'Where the name comes from: for a label, the catalog''s statement of where the labels come from;
-      for another name, the publisher''s own page (codebook or case definition).'
+      for another name, the publisher''s own page (codebook or case definition); for a catalog alias, the catalog''s
+      stated source.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -136,7 +141,7 @@ models:
   - name: quote
     data_type: varchar
     description: For another name, the publisher's words on that page that tie the name to the label; empty for
-      a label.
+      a label and for a catalog alias.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -147,7 +152,7 @@ models:
   - name: note
     data_type: varchar
     description: For another name, what it means for the answer in plain words, shown with every answer read through
-      it; empty for a label.
+      it; empty for a label and for a catalog alias.
     meta:
       logical_type: string
       physical_type: VARCHAR

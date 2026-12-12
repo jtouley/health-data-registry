@@ -105,7 +105,8 @@ def test_hai_abbreviations_reach_every_source_that_publishes_them(reg: Registry)
     [
         ("chlamidya", ["Chlamydia trachomatis infection", "Chlamydia"]),  # DEV q19 (NNDSS, STI Surveillance)
         ("pertusis", ["Pertussis"]),  # DEV q12
-        ("gonorhea", ["Gonorrhea"]),  # DEV q22
+        # DEV q22; NNDSS's annual Table 2 prints its label with CDC's footnote mark, kept as published.
+        ("gonorhea", ["Gonorrhea‡", "Gonorrhea"]),
     ],
 )
 def test_a_misspelling_is_offered_back(reg: Registry, asked: str, offered: list[str]) -> None:
@@ -226,7 +227,8 @@ def test_the_server_reads_the_same_dim_sql_dbt_runs(reg: Registry) -> None:
     for path in (transform_gen.DIM_CONDITION, transform_gen.DIM_CONDITION_LINK):
         assert reg.conditions.sql[path.stem] == (ROOT / path).read_text(encoding="utf-8"), path
     rows = sum(len(s.labels) for ds in reg for s in ds.semantic.condition_synonyms)
-    assert len(reg.conditions.names) == rows + sum(len(ds.condition_labels) for ds in reg)
+    aliases = sum(len(ds.entry.conditions.aliases) for ds in reg)  # catalog_alias rows, none repeating a name
+    assert len(reg.conditions.names) == rows + aliases + sum(len(ds.condition_labels) for ds in reg)
     assert ("cdc_nndss_weekly", "rubeola", "Measles, Imported", "other_name") in {
         (n.dataset, n.name, n.label, n.name_kind) for n in reg.conditions.names
     }
@@ -300,3 +302,12 @@ def test_label_crosswalk_is_strict(tmp_path: Path, earlier: str, relation: str, 
     catalog = CATALOG.replace("contract: contracts/", textwrap.dedent(VOCAB) + "contract: contracts/")
     with pytest.raises((RegistryError, ValueError), match=expect):
         load_registry(write_registry(tmp_path / "r", catalog=catalog, contract=contract))
+
+
+def test_a_catalog_alias_still_reads_as_its_label(reg: Registry) -> None:
+    """The catalog's conditions.aliases (kept beside condition_synonyms until they move) are dim_condition names of
+    kind catalog_alias: each reads as its label, with no note of its own."""
+    labels, row = reg.conditions.exact("cms_hai_state", "CLABSI")
+    assert labels == ["Central Line Associated Bloodstream Infection (ICU + select Wards)"]
+    assert row is not None and row.name_kind == "catalog_alias" and row.note is None
+    assert reg.conditions.exact("cdc_arbonet_wnv", "West Nile")[0] == ["West Nile virus disease"]

@@ -167,11 +167,11 @@ def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int
 
 
 def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
-    rows = _mmwr(2015, 2030)
+    rows = _mmwr(1997, 2030)
     assert all(b[2] == a[3] + timedelta(days=1) for a, b in zip(rows, rows[1:], strict=False))
-    assert {r[0] for r in rows} == set(range(2015, 2031))
+    assert {r[0] for r in rows} == set(range(1997, 2031))
     project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
-    assert (project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]) == (2015, 2030)
+    assert (project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]) == (1997, 2030)
     doc = yaml.safe_load((MODELS / "reference" / "mmwr_calendar.yml").read_text())
     (m,) = doc["models"]
     assert m["meta"]["contract"] == "contracts/models/mmwr_calendar.odcs.yaml"
@@ -182,6 +182,26 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
     assert (REPO / "transform" / "tests" / "mmwr_calendar_weeks_follow_cdc_rule.sql").is_file()
     assert [(c["name"], c["data_type"]) for c in m["columns"]] == [
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
+
+
+def test_mmwr_calendar_years_cover_every_source_that_joins_it() -> None:
+    """Every model contract that joins the MMWR calendar names a source whose catalogued years fall inside the
+    calendar's dbt vars, so no week of that source gets empty period dates from the left join."""
+    project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
+    first, last = project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]
+    checked = []
+    for path in sorted((REPO / "contracts" / "models").glob("*.odcs.yaml")):
+        (table,) = yaml.safe_load(path.read_text(encoding="utf-8"))["schema"]
+        props = {p["property"]: p["value"] for p in table.get("customProperties", [])}
+        if props.get("calendar", {}).get("model") != "mmwr_calendar":
+            continue
+        catalog = yaml.safe_load((REPO / "catalog" / f"{props['source']}.yaml").read_text(encoding="utf-8"))
+        start, end = catalog["years"]["start"], catalog["years"]["end"]
+        assert first <= start and (end or start) <= last, (
+            f"{path.name}: {props['source']} has years {start}-{end}"
+        )
+        checked.append(path.name)
+    assert checked
 
 
 def test_live_only_sources_get_models_that_are_off_on_the_lake() -> None:
@@ -225,7 +245,8 @@ def test_raw_source_declares_fields_as_text_with_the_contract_version(tmp_path: 
     assert t["name"] == "toy_cases"
     assert t["meta"] == {"raw_contract_version": "0.1.0", "contract": "contracts/toy_cases.odcs.yaml",
                          "load": "snapshot", "load_key": [], "updated_field": None,
-                         "plugin": "hdr_raw", "source_fields": ["label", "m1", "m2", "states", "year"]}  # fmt: skip
+                         "plugin": "hdr_raw", "source_fields": ["label", "m1", "m2", "states", "year"],
+                         "live_only": False}  # fmt: skip
     assert [c["name"] for c in t["columns"]] == ["label", "m1", "m2", "states", "year", *PROVENANCE]
     assert {c["data_type"] for c in t["columns"]} == {"varchar"}
     cols = {c["name"]: c["description"] for c in t["columns"]}
@@ -796,6 +817,12 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
         "arguments": {"columns": ["place", "year"]},
         "config": {"severity": "warn"},
     }
+    # A mart whose place declares a level warns when one place is read at two levels (#462).
+    assert tests[2]["one_level_per_place"] == {
+        "name": "fct_toy_one_level_per_place",
+        "arguments": {"place": "place", "level": "place"},
+        "config": {"severity": "warn"},
+    }
     status = next(c for c in model["columns"] if c["name"] == "status")
     assert status["data_tests"][-1]["accepted_values"]["arguments"] == {
         "values": ["'the publisher''s figure'", "'no condition'", "'code X'", "'small'", "'other'"],
@@ -865,6 +892,99 @@ def test_all_and_matches_conditions(tmp_path: Path) -> None:
     number = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, matches: 12345}")
     with pytest.raises(ValueError, match="gives its regular expression as text"):
         tg.generate(load_registry(_toy_mart(tmp_path / "number", number)))
+
+
+def test_one_of_matches_a_listed_value_trimmed_and_refuses_anything_but_text(tmp_path: Path) -> None:
+    # A row is one of the values a publisher's footnote lists (TB's footnote 1, #462), compared trimmed like
+    # equals; a oneOf branch shows the column is filled, and an empty or non-text list is refused.
+    text = TOY_MART.replace("{column: condition, equals: X}", '{column: condition, oneOf: [X, "Y\'Z"]}')
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert "when trim(cast(\"condition\" as varchar)) in ('X', 'Y''Z') then" in sql
+    for bad in ("[]", "[1, 2]", "X"):
+        broken = TOY_MART.replace("{column: condition, equals: X}", f"{{column: condition, oneOf: {bad}}}")
+        with pytest.raises(ValueError, match="oneOf lists the text values"):
+            tg.generate(load_registry(_toy_mart(tmp_path / f"bad{len(bad)}", broken)))
+
+
+PRINTED_UNDER = "{property: printedUnder, value: {heading: condition, orderBy: year, within: [condition]}}"
+
+
+def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: Path) -> None:
+    # NNDSS prints each state under its census division and each territory under US TERRITORIES (#462): the
+    # heading a row is under is the nearest row at or before it, in the declared order and within one printed
+    # table, whose heading column is filled, read as a key.
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, " + PRINTED_UNDER + "]",
+    )
+    reg = load_registry(write_registry(tmp_path, contract=contract))
+    col = reg.get("toy_cases").contract.column("reporting_area")
+    assert col.printed_under == ("condition", "year", ("condition",))
+    sql = tg.intermediate_sql(reg.get("toy_cases"))
+    assert ('last_value(nullif(regexp_replace(upper(trim(CAST("condition" AS VARCHAR)') in sql and (
+        'ignore nulls) over (partition by "condition" order by "year" rows between unbounded preceding and '
+        'current row) AS "reporting_area_printed_under"'
+    ) in sql
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("{heading: condition, orderBy: year}", "holds exactly heading, orderBy and within"),
+        ("{heading: condition, orderBy: year, within: []}", "lists the columns one printed table is within"),
+        ("{heading: nowhere, orderBy: year, within: [condition]}", "names nowhere, which is not a column"),
+    ],
+)
+def test_printed_under_is_refused_unless_it_names_columns_of_the_contract(
+    tmp_path: Path, value: str, message: str
+) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: " + value + "}]",
+    )
+    with pytest.raises(RegistryError, match=message):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{heading: reporting_area, orderBy: year, within: [condition]}",
+        "{heading: year, orderBy: condition, within: [condition]}",
+        "{heading: condition, orderBy: year, within: [condition, year]}",
+    ],
+)
+def test_printed_under_is_refused_when_it_would_read_no_heading(tmp_path: Path, value: str) -> None:
+    # A row as its own heading, a heading that isn't a printed label, or a table split by its own row order (every
+    # row alone, so every heading empty) is refused when the model is generated, never built (#563's review).
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: " + value + "}]",
+    )
+    reg = load_registry(write_registry(tmp_path, contract=contract))
+    with pytest.raises(
+        ValueError, match="heading is another text .VARCHAR. column, and its orderBy column isn't in within"
+    ):
+        tg.intermediate_sql(reg.get("toy_cases"))
+
+
+def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: m2}]", "{property: sourceField, value: m2}, " + PRINTED_UNDER + "]"
+    )
+    with pytest.raises(RegistryError, match="printedUnder belongs on a text"):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
+def test_the_nndss_year_model_carries_the_heading_each_area_is_printed_under() -> None:
+    # The yearly NNDSS fact keys its place level on the heading too, so the period model carries it.
+    files = tg.generate(load_registry(REPO))
+    sql = files[tg.MODELS_DIR / "intermediate" / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
+    # The heading of the last week as printed, empty included (arg_max would skip to an earlier week's heading).
+    assert 'arg_max_null("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
+    assert 'cur."reporting_area_printed_under",' in sql
 
 
 @pytest.mark.parametrize(
@@ -1139,3 +1259,140 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
     ) in sql
+
+
+def test_otherwise_warns_adds_a_warning_that_no_row_takes_the_fallback(tmp_path: Path) -> None:
+    # #643: a fallback the publisher's labels should never reach passes the declared-values test, so a new label
+    # would pass every test; otherwiseWarns adds a warning (the row is kept with its fallback).
+    text = TOY_MART.replace(
+        "              otherwise: other\n",
+        "              otherwise: other\n              otherwiseWarns: true\n",
+    )
+    model = yaml.safe_load(
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.yml"]
+    )
+    status = next(c for c in model["models"][0]["columns"] if c["name"] == "status")
+    assert status["data_tests"][-1] == {
+        "dbt_expectations.expect_column_values_to_not_be_in_set": {
+            "name": "fct_toy_status_never_otherwise",
+            "arguments": {"value_set": ["'other'"], "quote_values": False},
+            "config": {"severity": "warn"},
+        }
+    }
+    # Without the declaration, a fallback is an ordinary declared value: no warning (most marts' fallbacks are).
+    plain = yaml.safe_load(
+        tg.generate(load_registry(_toy_mart(tmp_path / "plain")))[tg.MODELS_DIR / "marts" / "fct_toy.yml"]
+    )
+    assert "never_otherwise" not in str(plain)
+
+
+_OTHERWISE = "              otherwise: other\n"
+_SMALL = "then: small}\n"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        # Not true: false is refused too, since leaving the key out already means no warning.
+        (_OTHERWISE, _OTHERWISE + "              otherwiseWarns: false\n", "otherwiseWarns must be true"),
+        (_OTHERWISE, _OTHERWISE + "              otherwiseWarns: often\n", "otherwiseWarns must be true"),
+        # A fallback a case also gives: the warning would fire on a declared value.
+        (_OTHERWISE, "              otherwise: small\n              otherwiseWarns: true\n", "no case gives"),
+        # A fallback that isn't literal text: the test could not name it.
+        (
+            _OTHERWISE,
+            "              otherwise: {concat: [{text: x}, reporting_area]}\n              otherwiseWarns: true\n",
+            "literal text in every case",
+        ),
+        # A case resolved later (here from the source contract) could resolve to the otherwise's text.
+        (
+            _SMALL,
+            "then: {sourceContract: unreliableRule.threshold}}\n",
+            "literal text in every case",
+        ),
+    ],
+)
+def test_otherwise_warns_is_refused_where_its_warning_could_not_name_an_unexpected_value(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    text = TOY_MART
+    if old == _SMALL:
+        text = text.replace(_OTHERWISE, _OTHERWISE + "              otherwiseWarns: true\n")
+    assert old in text
+    with pytest.raises(ValueError, match=message):
+        tg.generate(load_registry(_toy_mart(tmp_path, text.replace(old, new))))
+
+
+@pytest.mark.parametrize(
+    "derived_by",
+    [
+        "{value: x, otherwiseWarns: true}",
+        "{cases: [{when: {column: cases, filled: false}, then: a}], otherwiseWarns: true}",
+    ],
+)
+def test_otherwise_warns_outside_cases_with_an_otherwise_is_a_contract_error_not_a_key_error(
+    tmp_path: Path, derived_by: str
+) -> None:
+    # mart_tests runs before mart_sql has checked the derivation's shape, so the check names the declaration itself.
+    old = "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}"
+    assert old in TOY_MART
+    text = TOY_MART.replace(old, "{property: derivedBy, value: " + derived_by + "}")
+    with pytest.raises(ValueError, match="otherwiseWarns goes only on cases with an otherwise"):
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))
+
+
+def test_a_derived_by_that_is_not_a_mapping_is_a_contract_error(tmp_path: Path) -> None:
+    old = "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}"
+    text = TOY_MART.replace(old, '{property: derivedBy, value: "otherwiseWarns cases"}')
+    with pytest.raises(ValueError, match="a derivedBy is a mapping"):
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))
+
+
+def test_a_hand_written_model_writes_its_contract_derived_by_exactly() -> None:
+    # A hand-written model's SQL is its own, so a derivedBy its contract declares (fct_arbonet_state_annual's
+    # place_level, #754's review) is written there exactly as a generated mart's would be: a change to the
+    # declaration that the SQL doesn't follow, or to the SQL that the contract doesn't, fails here, and a change to
+    # the contract needs its version bump (make contract-versions).
+    checked = 0
+    for path, contract in tg.model_contracts(REPO):
+        if tg.mart_source(contract) is not None or tg.mart_view(contract) is not None:
+            continue
+        sql = " ".join((MODELS / tg.model_layer(contract) / f"{contract.id}.sql").read_text().split())
+        for prop in tg._mart_properties(contract):
+            spec = tg._custom_props(prop).get(tg.DERIVED_BY)
+            if spec is None:
+                continue
+            expr = tg.hand_written_derived_sql(spec)
+            assert f"{expr} as {prop['name']}" in sql, f"{path}: {prop['name']} is not its derivedBy"
+            checked += 1
+    assert checked >= 1
+
+
+def test_a_hand_written_model_gets_its_derived_by_tests_and_conformed_meta() -> None:
+    # The labels test, the otherwise warning and the conformed declaration reach a hand-written mart's schema as a
+    # generated mart's (#754's review): a misspelt label or a level naming no column fails, not passes silently.
+    files = tg.generate(load_registry(REPO))
+    model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_arbonet_state_annual.yml"])["models"][0]
+    level = next(c for c in model["columns"] if c["name"] == "place_level")
+    names = [next(iter(t.values()))["name"] for t in level["data_tests"] if isinstance(t, dict)]
+    assert "fct_arbonet_state_annual_place_level_declared" in names
+    assert "fct_arbonet_state_annual_place_level_never_otherwise" in names
+    assert model["meta"]["conformed_dimensions"]["place"] == {
+        "column": "place",
+        "keyedBy": "name",
+        "level": "place_level",
+    }
+
+
+def test_a_hand_written_derived_by_reads_no_source() -> None:
+    for spec in (
+        {"value": {"catalog": "title"}},
+        {"concat": ["place", {"text": "-"}]},
+        {
+            "cases": [{"when": {"column": "x", "equals": {"sourceContract": "a.b"}}, "then": "y"}],
+            "otherwise": "z",
+        },
+    ):
+        with pytest.raises(ValueError, match="literal values only"):
+            tg.hand_written_derived_sql(spec)
+    assert tg.hand_written_derived_sql({"value": "x"}) == "'x'"

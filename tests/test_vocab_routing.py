@@ -403,7 +403,7 @@ def test_dimension_values_from_contract_and_cap(tmp_path: Path, monkeypatch: pyt
     reg = load_registry(ROOT)
     resp = tools.dimension_values(reg.get("cdc_respnet"), None)
     assert resp["virus_network"]["values"] == ["COVID-NET", "FluSurv-NET", "RSV-NET", "Combined"]
-    assert resp["sex"]["from"] in ("the contract's documented values", "examples from the contract, not the full list",
+    assert resp["sex"]["from"] in ("the values this server's record of the source lists", "examples from this server's record of the source, not the full list",
                                    tools.NO_VALUES)  # fmt: skip
     hai = tools.dimension_values(reg.get("cdc_nhsn_ar_hai"), None)
     assert "Methicillin-resistant Staphylococcus aureus" in hai["phenotype"]["values"]
@@ -420,11 +420,11 @@ def test_contract_values_enum_then_examples_then_nothing() -> None:
     assert tools._contract_values(resp, "data_type") == (
         ["Weekly Rate", "Cumulative Rate", "Admitted to Intensive Care Unit", "Invasive Mechanical Ventilation",
          "In-Hospital Death", "≥1 Underlying Condition"],
-        "the contract's documented values",
+        "the values this server's record of the source lists",
     )  # fmt: skip
     assert tools._contract_values(resp, "state") == (
         ["Michigan", "Overall", "FluSurv-NET"],
-        "examples from the contract, not the full list",
+        "examples from this server's record of the source, not the full list",
     )
     assert tools._contract_values(reg.get("cdc_nndss_weekly"), "states")[0] == [
         "MICHIGAN", "Michigan", "US RESIDENTS", "U.S. Residents", "TOTAL",
@@ -434,7 +434,7 @@ def test_contract_values_enum_then_examples_then_nothing() -> None:
     assert nndss["reporting_area"] == {
         "column": "states",
         "values": ["MICHIGAN", "Michigan", "US RESIDENTS", "U.S. Residents", "TOTAL"],
-        "from": "examples from the contract, not the full list",
+        "from": "examples from this server's record of the source, not the full list",
     }
 
 
