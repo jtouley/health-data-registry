@@ -2826,8 +2826,8 @@ def get_series(
     notes[0:0] = spelling_notes(labels)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
-        "lower and upper are the publisher's own uncertainty bounds, shown only where published; observed counts "
-        "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
+        "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
+        "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
 
