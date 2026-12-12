@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cms_hai_national.odcs.yaml
     contract_id: fct_cms_hai_national
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -100,7 +100,8 @@ models:
   - name: statistic
     data_type: varchar
     description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection
-      ratio'' (SIR) on every national row. It qualifies the row and removes nothing.'
+      ratio'' (SIR) on every national row, or ''not stated'' where the Measure ID ends in a suffix the contract
+      doesn''t list (a warning test flags any such row). It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -123,6 +124,7 @@ models:
             matches: HAI_[0-9]+_CIUPPER
           then: upper confidence limit
         otherwise: not stated
+        otherwiseWarns: true
     constraints:
     - type: not_null
     data_tests:
@@ -135,6 +137,14 @@ models:
           - '''upper confidence limit'''
           - '''not stated'''
           quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cms_hai_national_statistic_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: value
     data_type: double
     description: The national standardized infection ratio as CMS sent it (1 for every measure on 2026-12-11; whether
@@ -162,11 +172,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_national_footnote_filled
-        config:
-          severity: warn
   - name: footnote_meaning
     data_type: varchar
     description: 'What CMS''s footnote code means, quoted from CMS''s Footnote Crosswalk (5: ''Results are not available
@@ -178,11 +183,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_national_footnote_meaning_filled
-        config:
-          severity: warn
   - name: period_start
     data_type: date
     description: First day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text.

@@ -29,9 +29,11 @@ from typing import Any, Final
 
 import duckdb
 
+from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_rules
 from health_data_registry.registry import Dataset, load_yaml
+from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
-from health_data_registry.store import Manifest, RawFetch
+from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
 # How long a browser-read dashboard's records stay in memory (never on disk): its read takes minutes, its data
@@ -86,7 +88,7 @@ class LiveTable:
 
 def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     """Page through the publisher in memory and describe the result; nothing touches the disk."""
-    from health_data_registry.adapters import method_digest, pages
+    from health_data_registry.adapters import pages
     from health_data_registry.crawl import override_notes
 
     fields = sorted({c.source_field for c in ds.contract.columns})
@@ -95,6 +97,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
     for page in pages(ds.entry, get, fields=fields, live=True):
+        refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(page.fetch)
         layouts.update(page.layout)
         provenance.update(
@@ -121,7 +124,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
         origin="publisher",
         notes=[attribution(ds), kept_note(ds, retrieved.isoformat()), *override_notes(get)],
         layouts=layouts,
-        method={"type": ds.entry.source.kind, "digest": method_digest(ds.entry), **provenance},
+        method=method_record(ds.entry, provenance),
     )
     return LiveTable(records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser)
 
@@ -148,7 +151,7 @@ def compiled_models() -> dict[str, Any]:
     return dict(compiled_models_file().get("datasets") or {})
 
 
-def models_for(ds: Dataset) -> list[dict[str, str]]:
+def models_for(ds: Dataset) -> list[dict[str, Any]]:
     """The source's compiled models in build order (staging, intermediate, mart), only when they were compiled from
     this contract version and these raw fields; refused in plain words otherwise, so an answer never comes from
     SQL written for another contract."""
@@ -179,7 +182,130 @@ def models_for(ds: Dataset) -> list[dict[str, str]]:
         raise LiveModelsUnavailable(
             f"{ds.id}: its compiled models are not staging, intermediate and mart in order"
         )
+    checks = models[2].get("checks")
+    if not isinstance(checks, list) or not any(
+        isinstance(c, dict) and c.get("test") == "rows_match" for c in checks
+    ):
+        # make contracts writes the row-count check on every live mart (transform_gen.mart_checks); a file without
+        # it is stale or edited, and the one check that catches a dropped row would go unrun.
+        raise LiveModelsUnavailable(
+            f"{ds.id}: its compiled mart doesn't carry its data checks (its row count against the publisher's rows "
+            "among them), so it can't be read live until its models are regenerated (make contracts)"
+        )
     return models
+
+
+# Each mart test's data-quality dimension (ODCS), as the contract rules name theirs.
+_DIMENSIONS = {
+    "rows_match": "completeness",
+    "not_null": "completeness",
+    "accepted_values": "conformity",
+    "not_all_empty": "completeness",
+    "one_row_per_key": "uniqueness",
+    "one_level_per_place": "consistency",
+}
+
+
+_COLUMN_CHECKS = frozenset({"not_null", "accepted_values", "not_all_empty"})
+
+
+def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
+    """One of a mart's dbt tests (transform_gen.mart_checks) as a quality rule over the mart table, which passes
+    when dbt's test would. A count of the rows that break it, which must be 0, except not_all_empty, which counts
+    the rows with a value and must find one (an empty table passes, as in dbt). Its id is the dbt test's name, or
+    for a not-null column (an enforced constraint in dbt, not a test) <mart>_<column>_not_null. Each query passes
+    query_sql's guard here, before it runs, over the mart's own columns and the source's own intermediate only."""
+    kind, sev = check.get("test"), check.get("severity")
+    column = check.get("column")
+    if kind in _COLUMN_CHECKS and not (isinstance(column, str) and column):
+        raise LiveModelsUnavailable(f"{mart}: its {kind} check names no column")
+    col = _q(str(column or ""))
+    count = "SELECT count(*) FROM {object}"  # joined from parts: quoted identifiers and literals only
+    comparator, bound, names = "mustBe", 0, [str(column)] if column else []
+    if kind == "rows_match":
+        if check.get("compare") != inter:  # only the source's own intermediate, never a relation from a file
+            raise LiveModelsUnavailable(f"{mart}: its row-count check compares with {check.get('compare')!r}")
+        query = " ".join(("SELECT abs((" + count + ") - (SELECT count(*) FROM", _q(inter) + "))"))
+        what = "Rows the answer table has more or fewer than the publisher sent (after staging)"
+    elif kind == "not_null":
+        query = " ".join((count, "WHERE", col, "IS NULL"))
+        what = f"Rows with no value in {column}, which every row must have"
+    elif kind == "accepted_values":
+        listed = ", ".join("'" + str(v).replace("'", "''") + "'" for v in check.get("values") or [])
+        if not listed:
+            raise LiveModelsUnavailable(f"{mart}: its accepted-values check on {column} lists none")
+        query = " ".join((count, "WHERE", col, "IS NOT NULL AND", col, "NOT IN (" + listed + ")"))
+        what = f"Rows with a value in {column} that the source's contract does not declare"
+    elif kind == "not_all_empty":
+        # dbt's not_all_empty fails only a table with rows whose column is all empty: an empty table counts as 1.
+        query = " ".join(
+            ("SELECT CASE WHEN count(*) = 0 THEN 1 ELSE count(" + col + ") END", "FROM {object}")
+        )
+        comparator, what = "mustBeGreaterThan", f"Rows with a value in {column}"
+    elif kind == "one_row_per_key":
+        names = [str(c) for c in check.get("columns") or []]
+        if not names:
+            raise LiveModelsUnavailable(f"{mart}: its one-row-per-key check names no columns")
+        keys = ", ".join(map(_q, names))
+        query = " ".join(
+            (
+                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM {object} GROUP BY",
+                keys,
+                "HAVING count(*) > 1)",
+            )
+        )
+        what = f"Rows that share their key with another row (key: {', '.join(names)})"
+    elif kind == "one_level_per_place":
+        # dbt's one_level_per_place (transform/macros/generic_tests.sql): each place that is named is read at one
+        # kind of place only, an empty level counting as a kind of its own. Counts the places read at more than one.
+        place, level = check.get("place"), check.get("level")
+        if not (isinstance(place, str) and place and isinstance(level, str) and level):
+            raise LiveModelsUnavailable(
+                f"{mart}: its one-level-per-place check names no place or level column"
+            )
+        names = [place, level]
+        query = " ".join(
+            (
+                "SELECT count(*) FROM (SELECT",
+                _q(place),
+                "FROM {object} WHERE",
+                _q(place),
+                "IS NOT NULL GROUP BY",
+                _q(place),
+                "HAVING count(DISTINCT coalesce(CAST(" + _q(level) + " AS VARCHAR), '<none>')) > 1)",
+            )
+        )
+        what = f"Places read as more than one kind of place ({place}, by {level})"
+    else:
+        raise LiveModelsUnavailable(f"{mart}: the live read can't run its data check {kind!r}")
+    if not check.get("id") or sev not in ("error", "warn"):
+        raise LiveModelsUnavailable(f"{mart}: a data check needs a name and an error or warn severity")
+    try:  # the guard contract rules pass when the contract loads: allowlisted functions, these relations only
+        guard_sql(
+            query.replace("{object}", GUARD_TABLE),
+            allowed_tables={GUARD_TABLE: frozenset(names), inter: frozenset()},
+            # rows_match compares two counts, each a scalar subquery: no rows are lined up between them.
+            declared_joins=frozenset({frozenset({GUARD_TABLE, inter})}),
+        )
+    except SqlRefused as e:
+        raise LiveModelsUnavailable(f"{mart}: its {kind} check is not a query the guard accepts ({e})") from e
+    return Rule(
+        id=str(check["id"]),
+        kind="sql",
+        description=what,
+        dimension=_DIMENSIONS[str(kind)],
+        severity=str(sev),
+        comparator=comparator,
+        bound=bound,
+        column=column if isinstance(column, str) and column else None,
+        query=query,
+    )
+
+
+def mart_rules(mart: dict[str, Any], inter: str) -> tuple[Rule, ...]:
+    """Every dbt test of a live mart (its `checks` in live_models.yml) as quality rules, in the order dbt lists
+    them. Built here from a packaged file: identifiers are quoted and values written as literals."""
+    return tuple(_check_rule(str(mart["name"]), inter, dict(c)) for c in mart["checks"])
 
 
 def load_live(
@@ -270,10 +396,13 @@ def run_models(
     staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
     kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing.
 
-    The mart's own dbt tests (rows against intermediate, accepted statuses, not-null columns) don't run here: only
-    the fixture build (make transform) runs them, and the compiled-SQL check ties this SQL to that build's. They
-    hold by construction while each mart is a projection of its intermediate."""
+    The mart's own dbt tests then run on it, as the fixture build (make transform) runs them: its row count
+    against intermediate, each status column's declared values, each not-null column, and its warnings
+    (mart_rules). They join the contract rules' record, so a failure reaches the answer as a plain-words caveat
+    and a check that could not run keeps the source from answering (quality.unchecked_message), as a contract
+    rule's does: they don't rely on the mart staying a projection of intermediate."""
     stg, inter, mart = models_for(ds)
+    checks = mart_rules(mart, inter["name"])
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
     if compiled_models_file().get("raw_relation") != LIVE_RAW:
         raise LiveModelsUnavailable(
@@ -294,6 +423,12 @@ def run_models(
         con.execute(f"CREATE TEMP VIEW {_q(inter['name'])} AS {inter['sql']}")
         quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them
         con.execute(f"CREATE TEMP TABLE {_q(ds.id)} AS {mart['sql']}")
+        own = run_rules(con, ds.id, checks)  # before intermediate is dropped: the row count compares with it
+        quality = QualityReport(
+            (*quality.results, *own.results),
+            (*quality.rule_errors, *own.rule_errors),
+            (*quality.expected_checks, *own.expected_checks),
+        )
     except Exception:
         con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
         raise

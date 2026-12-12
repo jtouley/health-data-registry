@@ -11,6 +11,7 @@ select
   "value" as "value",
   case when "value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "value_status",
   "is_total_row" as "is_total_row",
+  case when trim(cast("units" as varchar)) = 'Percent' then 'labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed' else 'as CDC labels it' end as "unit_note",
   'ABCs surveillance areas' as "place",
   'pooled surveillance sites' as "place_level",
   case when trim(cast("topic" as varchar)) = 'Number of cases and deaths' then 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for the United States is not stated; not by state' when trim(cast("units" as varchar)) = 'Percent' then 'a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state' when trim(cast("units" as varchar)) = 'Counts' then 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state' else 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed' end as "coverage_note",
