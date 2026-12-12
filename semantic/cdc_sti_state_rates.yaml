@@ -1,0 +1,80 @@
+dataset: cdc_sti_state_rates
+# 0.1.0: first draft. Every figure is one published rate, read from its own cell with CDC's code beside it where no
+# rate was published; nothing is ever added. Congenital syphilis is per 100,000 live births and the other three per
+# 100,000 population, so each has its own measure and metric and the two are never shown under one unit.
+version: 0.1.0
+dimensions:
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year; for congenital syphilis, the infant's year of birth."}
+  - name: condition
+    column: condition
+    type: categorical
+    non_additive: true
+    non_additive_reason: "each infection has its own rate, and rates are never added"
+    description: "The infection as CDC names it: Chlamydia, Gonorrhea, Primary and secondary syphilis or Congenital syphilis."
+  - name: place
+    column: state_name
+    type: categorical
+    non_additive: true
+    non_additive_reason: "each state, DC or territory has its own rate, and rates are never added across places"
+    description: "A state, DC or US territory as CDC names it."
+measures:
+  - {name: population_rate, column: rate, kind: rate, unit: "per 100,000 population", description: "Rate of reported cases per 100,000 population as CDC published it (chlamydia, gonorrhea, primary and secondary syphilis)."}
+  - {name: live_birth_rate, column: rate, kind: rate, unit: "per 100,000 live births", description: "Congenital syphilis cases per 100,000 live births as CDC published it, by the birth parent's state of residence and the infant's year of birth."}
+metrics:
+  - name: state_rate
+    description: "Reported cases of one infection per 100,000 population in one state, DC or territory and year, as CDC published it, with CDC's code where no rate was published; never added."
+    measure: population_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["condition <> 'Congenital syphilis'"]
+    uncertainty: none
+    # Structural: the contract has no interval column.
+    uncertainty_reason: "CDC publishes no confidence interval for these rates."
+  - name: state_congenital_syphilis_rate
+    description: "Congenital syphilis cases per 100,000 live births in one state, DC or territory and year of birth, as CDC published it, with CDC's code where no rate was published; never added."
+    measure: live_birth_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["condition = 'Congenital syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no confidence interval for these rates."
+series:
+  - condition: "Chlamydia"
+    label: "Chlamydia rate per 100,000 population, by state (STI Surveillance 2023)"
+    metric: state_rate
+    measure: rate
+    filters: {condition: "Chlamydia"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Gonorrhea"
+    label: "Gonorrhea rate per 100,000 population, by state (STI Surveillance 2023)"
+    metric: state_rate
+    measure: rate
+    filters: {condition: "Gonorrhea"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Primary and secondary syphilis"
+    label: "Primary and secondary syphilis rate per 100,000 population, by state (STI Surveillance 2023)"
+    metric: state_rate
+    measure: rate
+    filters: {condition: "Primary and secondary syphilis"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Congenital syphilis"
+    label: "Congenital syphilis rate per 100,000 live births, by state and year of birth (STI Surveillance 2023)"
+    metric: state_congenital_syphilis_rate
+    measure: rate
+    filters: {condition: "Congenital syphilis"}
+    location_dimension: place
+    time_dimension: year
+# Any condition label: its rate for one place and year, the condition pinned to the asked label. Congenital syphilis
+# reads through its own metric (per 100,000 live births); state_rate excludes it.
+generic_series:
+  - metric: state_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: year
+  - metric: state_congenital_syphilis_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: year

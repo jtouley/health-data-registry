@@ -20,8 +20,9 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, tools
+from health_data_registry.hub import NOT_ON_HUB_PHRASE, HubError, not_on_hub_message
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -195,7 +196,8 @@ def test_a_nationwide_series_is_never_said_to_show_nothing_under_the_state_rows(
 
 
 def test_a_place_outside_a_source_gives_no_blank_source_line(reg: Registry, eng: Engine) -> None:
-    out = tools.get_series(reg, eng, condition="Acute Hepatitis B", locations=["Puerto Rico"])
+    # Pinned to HepTracker: NNDSS, which also reports acute hepatitis B, is unreadable in this fixture.
+    out = tools.get_series(reg, eng, condition="Acute Hepatitis B", locations=["Puerto Rico"], source_id=HEP)
     assert isinstance(out, str)
     assert f"{HEP}: \n" not in out and not out.rstrip().endswith(f"{HEP}:")
     assert "next_step: " in out and "refused: " in out
@@ -334,6 +336,12 @@ class _Release:
 
     def release(self) -> dict[str, Any]:
         return {"sources": {"cdc_nndss_weekly": {"hosted": True}}}
+
+    def why_unreadable(self, ds: Dataset) -> HubError | None:
+        """As Hub.why_unreadable answers for a source the release doesn't hold."""
+        if ds.id == "cdc_nndss_weekly":
+            return None
+        return HubError("not_on_hub", not_on_hub_message(ds), NOT_ON_HUB_PHRASE)
 
 
 def test_a_hosted_server_offers_only_what_its_release_serves(reg: Registry, tmp_path: Path) -> None:

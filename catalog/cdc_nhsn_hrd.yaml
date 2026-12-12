@@ -57,7 +57,6 @@ conditions:
     - "COVID-19"
     - "Influenza"
     - "RSV"
-  aliases: []
 contract: contracts/cdc_nhsn_hrd.odcs.yaml
 semantic_model: semantic/cdc_nhsn_hrd.yaml
 status: draft

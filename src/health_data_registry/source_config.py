@@ -229,11 +229,9 @@ class HttpsCsvConfig(Strict):
     """https_csv keeps its settings (``encoding``, ``reshape``) on the shared block for one release; no block."""
 
 
-def _member_path(v: str) -> str:
+def _member_path(v: str, field: str) -> str:
     if not v or v.startswith(("/", "\\")) or "\\" in v or any(p in ("", ".", "..") for p in v.split("/")):
-        raise ValueError(
-            f"zip_member {v!r} must be a plain relative path inside the archive (no /, .., or \\)"
-        )
+        raise ValueError(f"{field} {v!r} must be a plain relative path inside the archive (no /, .., or \\)")
     return v
 
 
@@ -248,6 +246,30 @@ class PrintedField(Strict):
     @classmethod
     def _pattern(cls, v: str) -> str:
         return safe_pattern(v, groups=1)
+
+
+class SectionLevel(Strict):
+    """One level of the rows that head the rows under them in a csv or xlsx file (HttpsFileConfig.section_rows)."""
+
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    # RE2, matched whole against the heading's text as stored, nothing trimmed. The pattern decides which rows are
+    # headings rather than records, so list the publisher's headings literally ('Sex|Region of residencej'), never a
+    # catch-all such as '.+': a row whose figures are all blank and whose label it matches would be read as a
+    # heading. Each heading row read is recorded with the file's provenance (heading_rows).
+    pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v)
+
+
+class LabelColumn(Strict):
+    """A column the file prints with no label above it (its row labels, such as 'Male' and 'Total'), kept under a
+    name the catalog gives (HttpsFileConfig.label_column)."""
+
+    column: int = Field(default=1, ge=1, le=50)  # 1-based
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
 
 
 _JSON_KEY: Final = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
@@ -464,8 +486,9 @@ class PostRequest(Strict):
 
 
 class HttpsFileConfig(Strict):
-    """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive; or a JSON document whose
-    named arrays hold the records, alone or once per year (``query_years``).
+    """One file over HTTPS: csv or xlsx, alone, as one named member of a zip archive, or as several named members of
+    one zip archive that share one header (``zip_members``, read in the order named, as one table); or a JSON
+    document whose named arrays hold the records, alone or once per year (``query_years``).
 
     Records are keyed by the header row's labels, every value as stored: CSV text as written; for xlsx the cell's
     stored value (a number as stored, never the rounded or percent display) with its number format beside it,
@@ -476,6 +499,9 @@ class HttpsFileConfig(Strict):
     format: Literal["csv", "xlsx", "json"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
     zip_member: str | None = None  # the one member read from a .zip, by exact path
+    # Several members of one .zip, by exact path, read in this order as one table; every member must have the same
+    # header labels in the same order, or the read is refused.
+    zip_members: list[str] | None = Field(default=None, min_length=2, max_length=100)
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
@@ -492,6 +518,16 @@ class HttpsFileConfig(Strict):
     # entry's pattern, matched whole against the first non-empty cell of its 1-based row, has one group, whose text
     # every record carries under the entry's field. No match refuses the file rather than guessing the value.
     printed_fields: list[PrintedField] = Field(default_factory=list, max_length=5)
+    # Opt-in: a column the file prints with no label in any header row it reads (a table's row labels) is kept under
+    # this name; the file printing a label there refuses it, as a changed layout.
+    label_column: LabelColumn | None = None
+    # Opt-in metadata: rows that head the rows under them ('Sex', then 'Male' and 'Female'), one level per entry,
+    # outermost first. A heading row has text in its first column and nothing but blanks or spaces in every other
+    # labelled column; its text, as stored, must match exactly one level's pattern whole. It is not a record: each
+    # record below it carries its text under that level's field, up to the next heading of that level or an outer
+    # one, which clears the inner levels. A heading no level matches, or that two match, a record before the first
+    # outermost heading, and an inner heading before its outer one are refused as a changed layout.
+    section_rows: list[SectionLevel] = Field(default_factory=list, max_length=3)
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # Caps on what an archive (a zip, or the xlsx container itself) may expand to.
@@ -508,18 +544,44 @@ class HttpsFileConfig(Strict):
     request: PostRequest | None = None
 
     @model_serializer(mode="wrap")
-    def _request_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _unset_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
-        # was (ADR 0021 section 4).
+        # was (ADR 0021 section 4). Nor is an unset ``zip_members``, ``label_column`` or ``section_rows``, so the digest
+        # of every https_file source that doesn't use them stays what it was before the settings existed (as
+        # SocrataConfig does for select). One serializer for all: pydantic keeps only the last a model declares.
         data: dict[str, Any] = handler(self)
-        if self.request is None:
-            data.pop("request", None)
+        for name in ("request", "zip_members", "label_column"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        if not data.get("section_rows"):
+            data.pop("section_rows", None)
         return data
+
+    def added_fields(self) -> list[str]:
+        """The metadata fields the config adds to every record, in the order it names them."""
+        return [
+            f
+            for f in (
+                self.row_field,
+                *(p.field for p in self.printed_fields),
+                *(lv.field for lv in self.section_rows),
+            )
+            if f is not None
+        ]
 
     @field_validator("zip_member")
     @classmethod
     def _member(cls, v: str | None) -> str | None:
-        return None if v is None else _member_path(v)
+        return None if v is None else _member_path(v, "zip_member")
+
+    @field_validator("zip_members")
+    @classmethod
+    def _members(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        if len(set(v)) != len(v):
+            raise ValueError("zip_members names a member twice")
+        return [_member_path(m, "zip_members") for m in v]
 
     @field_validator("encoding")
     @classmethod
@@ -541,13 +603,16 @@ class HttpsFileConfig(Strict):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
+        if self.zip_member is not None and self.zip_members is not None:
+            raise ValueError("name one zip member (zip_member) or several (zip_members), not both")
         if not self.header_separator.strip():
             raise ValueError("header_separator has a visible character, so joined labels stay readable")
-        added = [f for f in (self.row_field, *(p.field for p in self.printed_fields)) if f is not None]
+        added = [*self.added_fields(), *([self.label_column.field] if self.label_column else [])]
         for name in added:
             if added.count(name) > 1:
                 raise ValueError(
-                    f"the config names the added field {name!r} twice (row_field, printed_fields)"
+                    f"the config names the field {name!r} twice (row_field, printed_fields, section_rows, "
+                    "label_column)"
                 )
             if name in ROW_FIELD_RESERVED:
                 raise ValueError(
@@ -558,11 +623,24 @@ class HttpsFileConfig(Strict):
                 "a json document names its record arrays (json_records:), and only a json document does"
             )
         if self.format == "json":
-            grid = {"header_row": 1, "skip_footer_rows": 0, "zip_member": None, "encoding": "utf-8"}
+            grid = {
+                "header_row": 1,
+                "skip_footer_rows": 0,
+                "zip_member": None,
+                "zip_members": None,
+                "encoding": "utf-8",
+            }
             if any(getattr(self, k) != v for k, v in grid.items()):
                 raise ValueError(
-                    "header_row, skip_footer_rows, zip_member and encoding apply to csv and xlsx only"
+                    "header_row, skip_footer_rows, zip_member, zip_members and encoding apply to csv and xlsx only"
                 )
+            if self.section_rows or self.label_column is not None:
+                raise ValueError("section_rows and label_column apply to csv and xlsx only")
+        if self.section_rows and self.label_column is not None and self.label_column.column != 1:
+            raise ValueError(
+                "section_rows reads each heading from the first column, so with section_rows label_column is column 1"
+            )
+
         if self.format == "json" and self.request is not None:
             raise ValueError(
                 "a json document is read with GET (once, or once per query_years year); a declared POST request "

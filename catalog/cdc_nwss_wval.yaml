@@ -66,19 +66,6 @@ conditions:
     - "SARS-CoV-2"
     - "Influenza A virus"
     - "RSV"
-  aliases:
-    - alias: "COVID-19"
-      label: "SARS-CoV-2"
-      source: "https://www.cdc.gov/wastewater/about/wval.html (the WVAL threshold table names the SARS-CoV-2 row COVID-19) and the dataset's own tags at https://data.cdc.gov/api/views/atcp-73re.json (covid-19, sars-cov-2)"
-      review: publisher_codebook
-    - alias: "influenza A"
-      label: "Influenza A virus"
-      source: "https://www.cdc.gov/wastewater/about/wval.html (the WVAL threshold table names the row Influenza A) and the dataset's own tags at https://data.cdc.gov/api/views/atcp-73re.json (influenza a)"
-      review: publisher_codebook
-    - alias: "respiratory syncytial virus"
-      label: "RSV"
-      source: "The dataset's own tags at https://data.cdc.gov/api/views/atcp-73re.json (rsv, respiratory syncytial virus)"
-      review: publisher_codebook
 contract: contracts/cdc_nwss_wval.odcs.yaml
 semantic_model: semantic/cdc_nwss_wval.yaml
 status: draft

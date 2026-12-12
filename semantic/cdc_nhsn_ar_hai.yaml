@@ -1,9 +1,10 @@
 dataset: cdc_nhsn_ar_hai
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-# 0.3.0: NHSN's percent resistant by sex and by age group (adults, pediatrics), each read from its one published cell
+# 0.3.0: condition_synonyms (MRSA, VRE, CRE) from NHSN's phenotype definitions (MCP test, 2 Dec 2026).
+# 0.4.0: NHSN's percent resistant by sex and by age group (adults, pediatrics), each read from its one published cell
 # with every other stratifier at its All margin, declared as breakdowns, so get_series answers a question about
 # women or children from NHSN's own rows.
-version: 0.3.0
+version: 0.4.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
@@ -172,3 +173,25 @@ breakdowns:
     metrics: {percent_resistant_overall: percent_resistant_by_age}
     label: "{label}, {value}"
     source: "the contract's age_category column (Adults, Pediatric; All Ages Data for all ages)"
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "MRSA"
+    labels: ["Methicillin-resistant Staphylococcus aureus"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
+    quote: "Methicillin-resistant (MRSA)"
+    note: "MRSA is NHSN's abbreviation for this phenotype; its daptomycin-, fluoroquinolone-, linezolid- and vancomycin-resistant MRSA labels are subsets, asked for by name."
+  - synonym: "VRE"
+    labels: ["Vancomycin-resistant Enterococcus faecalis", "Vancomycin-resistant Enterococcus faecium"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
+    quote: "Vancomycin-resistant (VRE)"
+    note: "NHSN marks vancomycin resistance as VRE for Enterococcus faecalis and for Enterococcus faecium, two phenotypes shown apart and never added."
+  - synonym: "CRE"
+    labels: ["Carbapenem-resistant Enterobacterales", "Carbapenem-resistant E.coli", "Carbapenem-resistant Klebsiella", "Carbapenem-resistant Enterobacter"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
+    quote: "Carbapenem-resistant (CRE)"
+    note: "NHSN marks carbapenem resistance as CRE for Enterobacterales and for E. coli, Klebsiella and Enterobacter, which are part of Enterobacterales: each is shown apart and never added."

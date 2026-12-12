@@ -50,15 +50,6 @@ conditions:
   labels:
     - "CRE"
     - "CRAB"
-  aliases:
-    - alias: "carbapenem-resistant Enterobacterales"
-      label: "CRE"
-      source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html (MuGSI conducts surveillance for carbapenem-resistant Enterobacterales (CRE))"
-      review: publisher_codebook
-    - alias: "carbapenem-resistant Acinetobacter baumannii"
-      label: "CRAB"
-      source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html (carbapenem-resistant Acinetobacter baumannii (CRAB))"
-      review: publisher_codebook
 contract: contracts/cdc_haicviz_mugsi.odcs.yaml
 semantic_model: semantic/cdc_haicviz_mugsi.yaml
 status: draft

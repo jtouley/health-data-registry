@@ -6,8 +6,11 @@ dataset: cdc_abcs_meningococcal
 # 0.3.0: the case and death series declare the United States as a place their figure may be for but CDC
 # doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
 # that it is not for the nation (#747).
-# 0.4.0: CDC's case rates by age and sex, declared as breakdowns, so get_series answers a question about an age group or women from CDC's own rows.
-version: 0.4.0
+# 0.4.0: the serogroup rates (topic Serogroups) as named series, one per serogroup CDC publishes (B, C, Y, Other),
+# so a question about rates by serogroup names this source's serogroup figures; each is read from its own cell and
+# never added to another.
+# 0.5.0: CDC's case rates by age and sex, declared as breakdowns, so get_series answers a question about an age group or women from CDC's own rows.
+version: 0.5.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Neisseria meningitidis."}
@@ -135,6 +138,38 @@ series:
     measure: deaths
     place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
     place_unconfirmed: ["United States"]
+    time_dimension: year
+    case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
+  - condition: "Neisseria meningitidis"
+    label: "Invasive meningococcal disease rate, serogroup B (ABCs surveillance areas, all ages)"
+    metric: imd_rate_by_serogroup
+    measure: rate
+    filters: {view: "B"}
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year
+    case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
+  - condition: "Neisseria meningitidis"
+    label: "Invasive meningococcal disease rate, serogroup C (ABCs surveillance areas, all ages)"
+    metric: imd_rate_by_serogroup
+    measure: rate
+    filters: {view: "C"}
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year
+    case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
+  - condition: "Neisseria meningitidis"
+    label: "Invasive meningococcal disease rate, serogroup Y (ABCs surveillance areas, all ages)"
+    metric: imd_rate_by_serogroup
+    measure: rate
+    filters: {view: "Y"}
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year
+    case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
+  - condition: "Neisseria meningitidis"
+    label: "Invasive meningococcal disease rate, serogroup Other (ABCs surveillance areas, all ages)"
+    metric: imd_rate_by_serogroup
+    measure: rate
+    filters: {view: "Other"}
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

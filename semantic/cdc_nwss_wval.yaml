@@ -3,7 +3,9 @@ dataset: cdc_nwss_wval
 # added or averaged (a standardised level never is). The table has sampling sites only, so a series is keyed by
 # site: the state is a dimension to filter on, never a place whose figure is made from its sites (CDC's state level
 # is a median of sites and is not in this table).
-version: 0.1.0
+# 0.2.0: condition_synonyms (COVID-19, influenza A, respiratory syncytial virus), moved here from the catalog's
+# aliases.
+version: 0.2.0
 dimensions:
   - {name: pathogen, column: pathogen_target, type: categorical, non_additive: true, non_additive_reason: "each virus has its own baseline and cut-offs, so two viruses' levels can't be added or compared as one", description: "The virus: SARS-CoV-2, Influenza A virus or RSV, as CDC labels it."}
   - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "an activity level for one week can't be added to the next week's", description: "The Saturday that ends the CDC/MMWR week the samples were collected in."}
@@ -47,3 +49,25 @@ series:
     location_dimension: sewershed
     time_dimension: week_ending
     asked_with: ["wastewater", "sewage", "sewershed", "WVAL", "NWSS"]
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "COVID-19"
+    labels: ["SARS-CoV-2"]
+    kind: other_name
+    source: "https://www.cdc.gov/wastewater/about/wval.html"
+    quote: "COVID-19"
+    note: "CDC's WVAL threshold table names the SARS-CoV-2 row COVID-19; this source measures the virus in wastewater, not cases."
+  - synonym: "influenza A"
+    labels: ["Influenza A virus"]
+    kind: other_name
+    source: "https://www.cdc.gov/wastewater/about/wval.html"
+    quote: "Influenza A"
+    note: "CDC's WVAL threshold table names the row Influenza A; this source measures the virus in wastewater, not cases."
+  - synonym: "respiratory syncytial virus"
+    labels: ["RSV"]
+    kind: other_name
+    source: "https://data.cdc.gov/api/views/atcp-73re.json"
+    quote: "respiratory syncytial virus"
+    note: "The dataset's own tags spell out RSV as respiratory syncytial virus; this source measures the virus in wastewater, not cases."

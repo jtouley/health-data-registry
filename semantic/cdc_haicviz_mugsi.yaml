@@ -2,8 +2,9 @@ dataset: cdc_haicviz_mugsi
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added.
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-# 0.3.0: CDC's case rates by age group and by sex, declared as breakdowns read through mugsi_case_rate_by_stratum, so get_series answers a question about an age group or women from CDC's own rows. CDC publishes no race view of this table.
-version: 0.3.0
+# 0.3.0: condition_synonyms: the spelled-out names of CRE and CRAB, moved here from the catalog's aliases.
+# 0.4.0: CDC's case rates by age group and by sex, declared as breakdowns read through mugsi_case_rate_by_stratum, so get_series answers a question about an age group or women from CDC's own rows. CDC publishes no race view of this table.
+version: 0.4.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: organism
@@ -113,3 +114,19 @@ breakdowns:
     metrics: {mugsi_case_rate: mugsi_case_rate_by_stratum}
     label: "{label}, {value}"
     source: "the contract's viewby column (value Sex) and series column (Female, Male)"
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "carbapenem-resistant Enterobacterales"
+    labels: ["CRE"]
+    kind: other_name
+    source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html"
+    quote: "MuGSI conducts surveillance for carbapenem-resistant Enterobacterales (CRE)"
+    note: "CRE is CDC's short name for carbapenem-resistant Enterobacterales in MuGSI."
+  - synonym: "carbapenem-resistant Acinetobacter baumannii"
+    labels: ["CRAB"]
+    kind: other_name
+    source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html"
+    quote: "carbapenem-resistant Acinetobacter baumannii (CRAB)"
+    note: "CRAB is CDC's short name for carbapenem-resistant Acinetobacter baumannii in MuGSI."

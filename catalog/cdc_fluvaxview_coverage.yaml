@@ -57,7 +57,6 @@ conditions:
     - "Seasonal Influenza"
     - "Influenza A (H1N1) 2009 Monovalent"
     - "Any Influenza Vaccination, Seasonal or H1N1"
-  aliases: []
 contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
 semantic_model: semantic/cdc_fluvaxview_coverage.yaml
 status: draft
