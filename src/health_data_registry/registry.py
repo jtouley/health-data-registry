@@ -2403,7 +2403,11 @@ class Breakdown(_Strict):
         return s.metric in self.metrics if self.metrics else self.dimension in s.filters
 
     def bind(self, s: Series, value: str) -> Series:
-        """Series s for one subgroup: its filters with this dimension (and the declared filters) pinned."""
+        """Series s for one subgroup: its filters with this dimension (and the declared filters) pinned.
+
+        The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
+        subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
+        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
