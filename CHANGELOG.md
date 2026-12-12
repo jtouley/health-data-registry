@@ -1082,6 +1082,18 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   any of the asked years said nothing of the rest.
 - A source that covers a single year shows it as "2023" rather than "2023-2023" in `list_sources`,
   `search_datasets`, `describe_dataset`, `suggest_datasets` and the `query_sql` notes.
+- The five ABCs marts (pneumococcal, group A and B strep, H. influenzae, meningococcal) now choose a row's
+  `coverage_note` from CDC's exact labels: a number of isolates only where a Counts row sits in a Number of isolates
+  view or stratum (group A and B strep and pneumococcal), and a rate only where the unit is Per 100,000 population. A
+  row in a topic, view or unit CDC adds later gets a neutral note pointing to its own labels, and a warning test counts
+  such rows, instead of being called a rate or a number of isolates (#705).
+- The fetch log no longer records a followed redirect as a failed fetch. A source whose type checks and follows
+  each redirect itself (a link resolved from publisher metadata, such as the CMS HAI sources, or an `html_table`
+  listing) is fetched one request at a time, so each redirect came back as "The link redirected more than 0 times"
+  with `status: error`, even when the load succeeded. Once the type asks for the address the redirect pointed to,
+  that hop is a row with `status: redirected` and `redirected_to` (the address, with any key removed). A redirect
+  the type refuses (out of scope, or one hop too many) stays an `error` row, with `redirected_to` and the reason it
+  was not followed (#642).
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
