@@ -541,9 +541,9 @@ def assess(ds: Dataset, state: State) -> GoLive:
         sets = state.runs.passing_sets(ds.id, ds.contract_sha256, state.config)
         if len(sets) < q.required_passing_sets:
             missing.append(
-                f"{len(sets)} of {q.required_passing_sets} go-live runs have passed for this contract text (each a "
-                f"new sealed question set, at least {q.min_correct_rate:.0%} correct and "
-                f"{q.min_answered_rate:.0%} answered)"
+                f"{len(sets)} of {q.required_passing_sets} runs of new physicians' questions have passed for how this "
+                f"source's figures are read now (each run a new set of questions, at least {q.min_correct_rate:.0%} "
+                f"correct and {q.min_answered_rate:.0%} answered)"
             )
     # A grandfathered entry stays attached after the dataset passes, until a pull request of its own removes it:
     # a release made before it passed still carries the kept copy (grandfathered_match), and a release that can't
@@ -624,7 +624,7 @@ def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None
     if not isinstance(st, Mapping) or st.get("ready") is not True:
         return "the release it is in was published before it passed the go-live checks"
     if st.get("contract_sha256") != ds.contract_sha256:
-        return "the release passed the go-live checks for another text of its contract"
+        return "the release passed the go-live checks for an earlier way of reading this source, not the current one"
     if not ds.golive.ready:
         return "; ".join(ds.golive.missing)
     return None

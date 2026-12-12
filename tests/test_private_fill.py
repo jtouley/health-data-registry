@@ -321,7 +321,7 @@ def test_the_fill_checks_each_place_through_the_models_before_storing_it(
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        ({"contract_version": "0.0.1"}, "stored under contract version 0.0.1"),
+        ({"contract_version": "0.0.1"}, "an earlier definition of this source"),
         ({"sha256": "0" * 64}, "don't match the manifest"),
     ],
 )

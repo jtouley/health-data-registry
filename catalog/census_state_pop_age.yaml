@@ -1,0 +1,55 @@
+id: census_state_pop_age
+title: "State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Census Vintage 2025, SC-EST2025-ALLDATA6)"
+agency: US Census Bureau
+publisher: US Census Bureau, Population Division (Population Estimates Program)
+level: federal
+country: US
+research_areas: [denominator]
+years: {start: 2020, end: 2025}
+geography: [nation, state]
+shape: estimate_table
+grain: "One row is one state (or DC), one sex, one Hispanic-origin group, one of 6 race groups and one single year of age (0 to 84, and 85 and over) in one year, with the Census Bureau's estimate of the resident population on July 1 of that year (Vintage 2025). Used as the denominator for age-specific and age-adjusted rates computed here."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.census.gov/data/developers/about/terms-of-service.html
+citation: "U.S. Census Bureau, Population Division. Annual State Resident Population Estimates for 6 Race Groups (5 Race Alone Groups and Two or More Races) by Age, Sex, and Hispanic Origin: April 1, 2020 to July 1, 2025 (SC-EST2025-ALLDATA6). Vintage 2025, released June 2026. https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/asrh/sc-est2025-alldata6.csv (accessed <retrieved_at>)."
+apa:
+  author: "U.S. Census Bureau"
+  publisher: "U.S. Department of Commerce"
+source:
+  portal: https_csv
+  host: www2.census.gov
+  dataset: sc-est2025-alldata6
+  landing_url: https://www.census.gov/data/datasets/time-series/demo/popest/2020s-state-detail.html
+  api_url: https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/asrh/sc-est2025-alldata6.csv
+  encoding: latin-1
+  reshape:
+    wide_to_long:
+      keep: [SUMLEV, REGION, DIVISION, STATE, NAME, SEX, ORIGIN, RACE, AGE]
+      stubs: [POPESTIMATE]
+      key_field: YEAR
+      key_pattern: "\\d{4}"
+      # Vintage 2025 file layout (codebook_url): POPESTIMATE2020 through POPESTIMATE2025, nothing else.
+      expected_keys: ["2020", "2021", "2022", "2023", "2024", "2025"]
+codebook_url: https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/SC-EST2025-ALLDATA6.pdf
+caveats:
+  - "These are Census Bureau estimates of the resident population on July 1 of each year, not counts; each new vintage revises every earlier year, so a rate's denominator can change between releases."
+  - "NCHS's own published death rates for a year use the Census vintage current when NCHS computed them (for example Vintage 2021 for 2021 deaths), not this Vintage 2025 file; a rate computed here for the same year can differ from NCHS's by the Census revision, which for 2021 was up to about 4% in the oldest age group (checked 2026-12-11 against NCHS's published rates for January 2021)."
+  - "This is the resident population (people living in the state, including armed forces living there), the population NCHS uses for death rates; it is not the civilian population."
+  - "The estimates carry no published uncertainty; rate intervals computed here treat the population as exact and cover only the randomness in the case count."
+  - "Puerto Rico and the other territories are not in this file; the national figure is the 50 states plus the District of Columbia."
+  - "The file has no all-races row: the population of all races is the sum of its 6 race groups (checked 2026-12-11 to equal the state totals of CO-EST2025-ALLDATA for every state and year)."
+  - "Ages are single years; the 11 age groups served here (under 1, 1-4, 5-14, then ten-year groups to 75-84, and 85 and over) are those of the 2000 US standard population, grouped from the single years, never changed in the stored data."
+  - "Surveillance counts are by MMWR year and these estimates are for July 1 of the calendar year; the two years align closely but not exactly."
+conditions:
+  dimension: null
+  # Provenance: the contract's idDimensions (condition null).
+  source: "Population counts only; this source has no conditions."
+  labels: []
+  aliases: []
+contract: contracts/census_state_pop_age.odcs.yaml
+semantic_model: semantic/census_state_pop_age.yaml
+status: draft
+hosting: public

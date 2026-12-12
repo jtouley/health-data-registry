@@ -421,9 +421,7 @@ def _records_kept(ds: Dataset) -> Keep:
         if manifest.get("sha256") != digest:
             return "its rows don't match the manifest that names its pages"
         if manifest.get("contract_version") != ds.contract.version:
-            return (
-                f"stored under contract version {manifest.get('contract_version')}, not {ds.contract.version}"
-            )
+            return "stored for an earlier definition of this source's fields, so it is read again before it is used"
         return None
 
     return keep
