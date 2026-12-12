@@ -1652,6 +1652,31 @@ SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "e
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
+class AgeBand(_Strict):
+    """The ages a series' count or population covers, in completed years: `min` to `max`, both included; `max`
+    None means "and over". A series with no `ages` covers people of every age. The rate tools divide a count by the
+    population series of the same ages, so a count of people aged 13 and over is never set against everyone."""
+
+    min: int = Field(ge=0)
+    max: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> AgeBand:
+        if self.max is not None and self.max < self.min:
+            raise ValueError(f"ages: max {self.max} is below min {self.min}")
+        return self
+
+    @property
+    def key(self) -> tuple[int, int | None]:
+        return (self.min, self.max)
+
+    def words(self) -> str:
+        """The ages in plain words: "people aged 13 and over", "people aged 13 to 64"."""
+        if self.max is None:
+            return f"people aged {self.min} and over"
+        return f"people aged {self.min} to {self.max}"
+
+
 class PublisherAgeAdjusted(_Strict):
     """Where the publisher's own age-adjusted figure for a series is: a metric of the same measure, read with the
     series' filters. `by`: a dimension the publisher splits only its adjusted figure by (for example race and
@@ -1689,6 +1714,10 @@ class Series(_Strict):
     week_dimension: str | None = None
     # An age-specific series (age_adjust): counts or populations split by this age-group dimension.
     age_dimension: str | None = None
+    # The ages the series' count or population covers, where it is not everyone (CDC's HIV counts are of people
+    # aged 13 and over). The rate tools divide such a count by the population series of the same ages, and say so
+    # when none is loaded for the place and year asked. None: every age.
+    ages: AgeBand | None = None
     # Words of which a question must use at least one for this series to answer it, e.g. "vaccination" and
     # "coverage" for a vaccination coverage series, or "deaths" for a percent of deaths. Such a figure names a
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
@@ -1803,6 +1832,7 @@ class GenericSeries(_Strict):
     case_definition: str | None = None
     week_dimension: str | None = None
     age_dimension: str | None = None
+    ages: AgeBand | None = None  # as on Series
     asked_with: list[str] = Field(default_factory=list)  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
     # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
@@ -2071,6 +2101,15 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
+            if ser.ages is not None and ser.measure not in ("cases", "deaths", "hospitalized", "population"):
+                raise ValueError(
+                    f"series {ser.condition}: ages is for a count or a population, not a {ser.measure}"
+                )
+            if ser.ages is not None and ser.age_dimension is not None:
+                raise ValueError(
+                    f"series {ser.condition}: ages names the ages one figure covers; an age_dimension series splits "
+                    "them into groups instead"
+                )
             if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
                 "count",
                 "running_count",

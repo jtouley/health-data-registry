@@ -261,7 +261,11 @@ year end (`year_end_ytd`) and the publisher's figure for the same year in next y
 (`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
 likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
 deaths or hospitalized patients has a note saying what its rate is (a crude death rate, or a crude rate of
-hospitalized patients), not a case rate.
+hospitalized patients), not a case rate. A count of some ages only (CDC's HIV counts are of people aged 13 and over)
+is divided by the Census population of those ages, where one is loaded for the place and year (states and the
+nation, 2020 on). Otherwise the rate is still given, divided by the whole population, and its `flags` say so and
+that it is lower than the rate among those ages. `compare_rates` says when its two rates were divided by different
+populations, and `get_trend` fits every year of a trend on the same one.
 
 **Returns, for a publisher's own rate, percent or estimate:** `location`, `period` (a week with its MMWR week, a
 year, a season or a survey cycle), `condition`, `value`, `unit`, `lower_95` and `upper_95` (the publisher's own

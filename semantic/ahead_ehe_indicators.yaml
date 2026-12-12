@@ -1,5 +1,7 @@
 dataset: ahead_ehe_indicators
-version: 0.1.0
+version: 0.2.0
+# 0.2.0 (#817): the diagnoses count declares ages 13 and over (AHEAD note II.a), so a rate computed from it divides
+# by the Census population of those ages where one is loaded.
 # Every metric reads one published cell (aggregation none): AHEAD's figures for a state, year and indicator are never
 # added up. The contract's totalRows is none (each row is one state), so exclude_total_rows changes nothing; each
 # metric still says false so a later total row is never dropped without a word.
@@ -79,7 +81,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "AHEAD publishes no interval for PrEP coverage, though both its numerator and denominator are estimates (notes XIV.b, XIV.c)."
 series:
-  - {condition: HIV, label: "New HIV diagnoses, by state (AHEAD)", metric: hiv_diagnoses, measure: cases, location_dimension: state, time_dimension: year, case_definition: "Reported HIV infections among people aged 13 and over confirmed by laboratory or clinical evidence during the year (AHEAD note II.a)."}
+  - {condition: HIV, label: "New HIV diagnoses, by state (AHEAD)", metric: hiv_diagnoses, measure: cases, ages: {min: 13}, location_dimension: state, time_dimension: year, case_definition: "Reported HIV infections among people aged 13 and over confirmed by laboratory or clinical evidence during the year (AHEAD note II.a)."}
   - {condition: HIV, label: "HIV diagnosis rate per 100,000, by state (AHEAD)", metric: hiv_diagnosis_rate, measure: rate, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "Estimated new HIV infections (incidence), by state (AHEAD)", metric: hiv_incidence, measure: estimate, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "Estimated HIV incidence rate per 100,000, by state (AHEAD)", metric: hiv_incidence_rate, measure: rate, location_dimension: state, time_dimension: year}
