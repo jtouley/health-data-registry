@@ -256,10 +256,10 @@ models:
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
       or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC''s estimate
       for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs,
-      not by state. A number of isolates (view or stratum Number of isolates): from ABCs, not by state. A rate (unit
-      Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state,
-      with whether the rates are crude for the areas or projected not yet confirmed. Any other row (none on 2026-12-12)
-      gets a neutral note pointing to its own labels, and a warning test names it (#705).'
+      not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some
+      states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed.
+      Any other row (none in the source contract''s full-table checks) gets a neutral note pointing to its own labels,
+      and a warning test counts such rows (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -280,16 +280,6 @@ models:
           then: 'a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
             in selected counties of some states, pooled): not by state'
         - when:
-            column: viewby
-            equals: Number of isolates
-          then: 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
-            pooled): not by state'
-        - when:
-            column: viewby2
-            equals: Number of isolates
-          then: 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
-            pooled): not by state'
-        - when:
             column: units
             equals: Per 100,000 population
           then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
@@ -308,8 +298,6 @@ models:
             the United States is not stated; not by state'''
           - '''a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
             in selected counties of some states, pooled): not by state'''
-          - '''a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
-            pooled): not by state'''
           - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
             rates are crude for the areas or projected is not yet confirmed'''
           - '''a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by
