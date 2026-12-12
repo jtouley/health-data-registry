@@ -21,7 +21,6 @@ from sqlglot import exp
 
 from health_data_registry import deadline
 from health_data_registry.registry import (
-    DRAFT_NOTE,
     Column,
     Dataset,
     Dimension,
@@ -31,6 +30,7 @@ from health_data_registry.registry import (
     filter_pins,
     is_single_value,
     label_key,
+    standing_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -1028,10 +1028,10 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
-    # The hosted server (hard rule 17): serve only datasets that passed the go-live gate, or that a maintainer kept
-    # live until they pass (golive.py); refuse every other one in plain words. The stdio server and the CLI read
-    # them all, and list_sources marks each one that isn't live. An engine at() builds for a later page inherits it.
-    require_live: bool = False
+    # The hosted server (hosted.build_hosted). ADR 0024 serves every `hosting: public` source whether or not it has
+    # passed the go-live checks; a restricted source (read live, or from a private store) that hasn't passed is still
+    # not read there, until the maintainer decides it (RESTRICTED_NOT_CHECKED). An engine at() builds inherits it.
+    hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
@@ -1276,11 +1276,8 @@ class Engine:
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
 
-        if self.require_live and not ds.golive.served_hosted:
-            from health_data_registry.golive import not_live_message_for
-
-            raise QueryRefused("not_live", not_live_message_for(ds))
-
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1637,7 +1634,7 @@ class Engine:
             if hub is None and any(r for _, r in pins.values()):
                 return None
             alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
-                         getter=self.getter, isolation=self.isolation, require_live=self.require_live,
+                         getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
                 alt.close(release_hub=alt.hub is not self.hub)
@@ -1674,11 +1671,8 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
-        if self.require_live and not ds.golive.served_hosted:
-            from health_data_registry.hub import not_live_phrase
-
-            # what _obtain refuses with when its numbers are asked for
-            return not_live_phrase("; ".join(ds.golive.missing))
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            return RESTRICTED_NOT_CHECKED  # what _obtain refuses with when its numbers are asked for
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1970,8 +1964,7 @@ class Engine:
             m = self.manifests[i]
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
-            if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-                caveats.append(f"{i}: {DRAFT_NOTE}")
+            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
         return {
             "columns": cols,
@@ -1985,6 +1978,20 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+RESTRICTED_NOT_CHECKED = (
+    "isn't read by this server yet (its publisher's terms keep it out of the open data release, and this server "
+    "reads such a source only once it has passed the registry's automated test questions)"
+)
+
+
+def restricted_not_checked_message(ds: Dataset) -> str:
+    """The clinician's refusal for a restricted source the hosted server doesn't read yet, with a next step."""
+    return (
+        f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read. Next step: the figures are on "
+        f"{ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
+    )
 
 
 # The key a row profile counts unflagged rows under (NULL and '' alike).
@@ -2044,8 +2051,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-        notes.insert(0, DRAFT_NOTE)
+    notes[:0] = standing_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

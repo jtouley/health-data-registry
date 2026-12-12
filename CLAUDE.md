@@ -223,7 +223,7 @@ src/health_data_registry/
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
-  golive.py       the go-live gate (hard rule 17): readiness per dataset and exact contract text, from
+  golive.py       the go-live checks (hard rule 17): readiness per dataset and exact contract text, from
                   control_plane/golive.yaml and the append-only run log exported to control_plane/readiness_runs/
   context_pack.py `context-pack <dataset>`: all a go-live question writer is given (declarations and lake stats)
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
@@ -387,13 +387,19 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
-    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
-    writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
-    fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
-    live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,
-    score at least the config's threshold (80%) with every question answered. This replaces human contract review:
-    the eval is the review.
+17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
+    [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
+    `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
+    contract gets 3 newly written question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
+    through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
+    by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score at
+    least the config's threshold (80%) with every question answered. This replaces human contract review: the eval
+    is the review.
+    - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
+      hub release and served by the hosted server (rule 10 still keeps restricted licences out). An answer from a
+      dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
+      (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
+      gate's dbt build) qualify answers as before.
     - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
       nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
       (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.

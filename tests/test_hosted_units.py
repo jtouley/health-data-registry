@@ -516,9 +516,10 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     eng = state.engine
     assert eng.lake == tmp_path / "a" / "b" / "no-local-lake" and not eng.lake.exists()
     assert eng.hub.url == c.hub_url and eng.cache == c.cache
+    assert not hasattr(eng, "require_live")  # ADR 0024: no go-live refusal on the hosted engine
     assert (
-        eng.require_live is True
-    )  # hard rule 17: the hosted engine serves only what passed the go-live gate
+        eng.hosted is True
+    )  # a restricted source that hasn't passed is still held back (query.Engine.hosted)
     assert state.guard.engine is eng and state.guard.cfg is c
     assert isinstance(app, HostedMiddleware) and not hasattr(state, "limiter")
     assert {"get_series", "query_sql", "list_sources"} <= state.metrics.tool_names
@@ -920,10 +921,10 @@ def test_caps_report_sums_the_hours_per_tool_and_source(
 
 def _private_reg(*served: bool) -> list[SimpleNamespace]:
     return [
-        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store=True), golive=SimpleNamespace(served_hosted=s))
+        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store=True), golive=SimpleNamespace(ready=s))
         for i, s in enumerate(served)
     ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=False),
-                         golive=SimpleNamespace(served_hosted=True))]  # fmt: skip
+                         golive=SimpleNamespace(ready=True))]  # fmt: skip
 
 
 class _WarmEng:

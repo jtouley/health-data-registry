@@ -371,8 +371,9 @@ and, apart, the number of label-check decryptions.
 
 ## Go-live runs
 
-Hard rule 17 (the maintainer's rule of 2 Dec 2026): a dataset goes live, meaning it is in a published hub release
-and served by the hosted server, only when its contract, semantic model and dbt models are in and pass validate,
+Hard rule 17 (the maintainer's rule of 2 Dec 2026, amended by
+[ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026): a dataset passes the go-live checks
+only when its contract, semantic model and dbt models are in and pass validate,
 the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
 different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
 contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
@@ -380,8 +381,12 @@ done, this is why we have eval, why would I review these"); `decide review` is a
 `health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
 needs.
 
-The five datasets served before the gate (`grandfathered` in that config) stay live, carried forward unchanged from
-release-2026-11-25, until each passes.
+Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
+and served by the hosted server either way. An answer from a dataset whose contract text hasn't passed carries one
+short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
+
+The five datasets served before the go-live checks began (`grandfathered` in that config) are carried forward unchanged from
+release-2026-11-25 until each passes or its entry is removed in a pull request of its own.
 
 ### In CI
 
@@ -512,16 +517,16 @@ above; for go-live it runs only its rule-based fabrication check, as a cheap pre
 A number it can't match to a tool result, which the judge didn't list as invented, scores the question 0 and is
 counted in the run's `precheck_disagreements`.
 
-### Who enforces it
+### Who reads the result
 
-- `export-public` publishes a ready dataset from the lake, stamped with what made it ready (`golive` in its source
-  manifest). It carries a grandfathered one forward byte for byte from the release it was kept from, and lists
-  every other one with what it still needs. The weekly refresh, scheduled or by hand, publishes nothing else.
-- The release gate records the live, kept and not-live datasets with each verdict.
-- `hub.py` refuses a source whose release stamp or readiness doesn't hold. The hosted server refuses any dataset
-  that hasn't passed and isn't kept live, in plain words.
-- The local stdio server still reads every dataset. `list_sources` and `list_caveats` mark each one "live", "live,
-  not yet passed the gate" or "not yet live" with what it is missing.
+- `export-public` publishes every `hosting: public` dataset from the lake, each stamped with whether it passed and,
+  if not, what it still needs (`golive` in its source manifest). It carries a grandfathered one forward byte for
+  byte from the release it was kept from.
+- The release gate records the passed, kept and pending datasets with each verdict.
+- `hub.py` and the hosted server read every source the release holds; none is refused for the checks.
+- Every answer from a dataset that hasn't passed carries the one note above (`registry.standing_notes`).
+  `list_sources` shows `automated_checks` ("passed" or "not passed yet") and `list_caveats` adds the note;
+  `readiness status` keeps the details for maintainers.
 
 ## The routing check
 

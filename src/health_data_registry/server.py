@@ -86,10 +86,8 @@ locations=[...])
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
-  In a discovery answer (search_datasets, suggest_datasets, list_sources), a source marked "not yet live on this \
-server" matches the words asked but gives no figures here yet. If it covers what was asked, name it and its \
-publisher in plain words, and offer the publisher's page that comes with it as where to get the figures now: a \
-next step, like served_elsewhere, not a citation.
+  An answer whose notes say a source hasn't yet passed the registry's automated test questions is still an \
+answer: give the figures, and pass that one note on as it is.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
   "so far this year", "year to date": a running total read at ONE week (the latest); never add weeks or running \

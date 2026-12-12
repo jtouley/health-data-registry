@@ -131,19 +131,18 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review",
-                    "live", "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
+                    "automated_checks", "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
                     "audit_contract_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
-                  "nation state", "weekly", "2026-11-24T12:00:00", "draft", "live", "https://data.cdc.gov/d/toy0-toy0",
-                  "the local lake (a maintainer's copy)",
+                  "nation state", "weekly", "2026-11-24T12:00:00", "draft", "passed",
+                  "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   _snapshot_id(lake), "0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
-                  "live says whether the source has passed the go-live checks (three runs of new physicians' "
-                  "questions): 'live', 'live, not yet passed' (served as it was until it passes), or 'not yet "
-                  "live' with, on the hosted server, where the publisher has its figures. The hosted server serves "
-                  "only the first two; list_caveats with a source_id says what a source still needs.",
+                  "automated_checks says whether the source has passed the registry's automated test questions for "
+                  "how its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy "
+                  "published on <date>)'. Whether it passed never decides whether its figures are given.",
                   "Licence of every source listed: public-domain-us-federal.",
                   "One row per source. get_provenance gives each of a source's files with its sha256, and how to "
                   "cite it; describe_dataset its conditions, columns and caveats."],

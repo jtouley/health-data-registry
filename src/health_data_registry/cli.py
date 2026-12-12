@@ -161,22 +161,23 @@ def validate(registry: Registry, lake: Path) -> int:
         )
     else:
         print(f"ok   owner decisions: {len(log.events)} recorded, {len(log.in_force())} in force ({where})")
-    # The go-live gate (golive.py, hard rule 17): an unreadable config or run export makes nothing live; validate
+    # The go-live checks (golive.py, hard rule 17): an unreadable config or run export makes nothing pass; validate
     # fails on it, and on a run whose question set isn't registered in control_plane/readiness_runs/sets.jsonl for that contract.
     from health_data_registry import golive
 
     if registry.golive_problems:
         for why in registry.golive_problems:
-            print(f"FAIL go-live gate: {why}", file=sys.stderr)
+            print(f"FAIL go-live checks: {why}", file=sys.stderr)
         return 1
     if bad := golive.sets_problems(registry.root):
         for why in bad:
-            print(f"FAIL go-live gate: {why}", file=sys.stderr)
+            print(f"FAIL go-live checks: {why}", file=sys.stderr)
         return 1
-    live = sum(ds.golive.ready for ds in registry)
-    kept = sum(ds.golive.status == "grandfathered" for ds in registry)
+    hosted = [ds for ds in registry if ds.entry.hosted]  # the release publishes these; count only them
+    live = sum(ds.golive.ready for ds in hosted)
+    kept = sum(ds.golive.status == "grandfathered" for ds in hosted)
     print(
-        f"ok   go-live gate: {live} passed, {kept} kept live until they pass, {len(registry.datasets) - live - kept} not yet live"
+        f"ok   go-live checks: {live} passed, {kept} kept until they pass, {len(hosted) - live - kept} not passed yet (published, with a note)"
     )
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     from health_data_registry.format_choice import RubricError, load_rubric
@@ -648,7 +649,7 @@ def _pick_text(root: Path, path: Path, version: str, want: str | None, flag: str
 
 
 def readiness(registry: Registry, a: argparse.Namespace, *, lake: Path) -> int:
-    """`readiness`: the go-live gate (golive.py, hard rule 17). `status` shows each dataset's readiness as a release
+    """`readiness`: the go-live checks (golive.py, hard rule 17; a qualification since ADR 0024). `status` shows each dataset's readiness as a release
     judges it; `record` adds one scored run (eval/golive.py writes it) to the append-only ops log; `export` writes
     control_plane/readiness_runs from that log, for a pull request of its own."""
     import json
@@ -665,7 +666,7 @@ def readiness(registry: Registry, a: argparse.Namespace, *, lake: Path) -> int:
             )
         else:
             for k, v in rows.items():
-                print(f"{k}: {v.summary()}")
+                print(f"{k}: {v.status}" + (f": {'; '.join(v.missing)}" if v.missing else ""))
         return 0
     ops = decisions.ops_dir(lake, a.ops)
     try:
@@ -1058,11 +1059,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     cp.add_argument("dataset", help="the dataset id")
     cp.add_argument("--out", type=Path, default=None, help="write the pack here (default: standard output)")
     rd = sub.add_parser(
-        "readiness", help="the go-live gate (hard rule 17): status, record a run, export the runs"
+        "readiness", help="the go-live checks (hard rule 17): status, record a run, export the runs"
     )
     rd_sub = rd.add_subparsers(dest="readiness_cmd", required=True)
     rs = rd_sub.add_parser(
-        "status", help="each dataset: live, kept live until it passes, or not yet live and why"
+        "status",
+        help="each dataset: passed (live), kept until it passes (grandfathered), or pending, and what it still needs",
     )
     rs.add_argument(
         "--json", action="store_true", help="one JSON object, dataset id -> status and what is missing"

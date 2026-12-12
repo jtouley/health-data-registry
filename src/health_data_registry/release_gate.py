@@ -49,9 +49,10 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
               `serve` with the exact tag export-public created (release-<run date>, or release-<run date>.N for
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
-The go-live gate (golive.py, hard rule 17) is recorded with every verdict: which `hosting: public` datasets passed
-it, which a maintainer kept live until they pass, and what each other one still needs (golive_summary). The
-release export leaves the not-ready ones out; the gate's log keeps why, beside the build.
+The go-live checks (golive.py, hard rule 17) are recorded with every verdict: which `hosting: public` datasets
+passed them, which a maintainer kept, carried forward, until they pass, and what each other one still needs
+(golive_summary). Since ADR 0024 the release publishes every one of them; the gate's log keeps what each still
+needs, beside the build.
 
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
@@ -547,14 +548,15 @@ def _now(now: datetime | None) -> str:
 
 
 def golive_summary(registry: Any) -> dict[str, Any]:
-    """The go-live gate as this release judges it (golive.at_release), for every `hosting: public` dataset."""
+    """The go-live checks as this release judges them (golive.at_release), for every `hosting: public` dataset.
+    Every one is published (ADR 0024); `pending` names what each one that hasn't passed still needs."""
     from health_data_registry import golive
 
     rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
     return {
-        "live": sorted(k for k, v in rows.items() if v.status == "live"),
+        "passed": sorted(k for k, v in rows.items() if v.status == "live"),
         "kept_until_passed": sorted(k for k, v in rows.items() if v.status == "grandfathered"),
-        "not_live": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "not_live"},
+        "pending": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "pending"},
     }
 
 
@@ -715,10 +717,10 @@ def _golive_lines(golive: Mapping[str, Any] | None) -> str:
     if not golive:
         return ""
     out = [
-        f"Live (passed the go-live checks): {', '.join(golive['live']) or 'none'}.",
-        f"Kept live until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
+        f"Passed the go-live checks: {', '.join(golive['passed']) or 'none'}.",
+        f"Kept until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
     ]
-    out += [f"Not live, left out of the release: {k}: {'; '.join(v)}" for k, v in golive["not_live"].items()]
+    out += [f"Served, checks not passed yet: {k}: {'; '.join(v)}" for k, v in golive["pending"].items()]
     return "\n" + "\n".join(out)
 
 

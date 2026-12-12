@@ -1023,10 +1023,6 @@ def test_each_reason_reads_the_same_in_both_tools(tmp_path: Path, reg: Registry,
     assert "hasn't been rebuilt yet" in hub.mismatch_message(ds, "0.0.1")
     for phrase in (hub.NOT_ON_HUB_PHRASE, hub.mismatch_phrase(ds, "0.0.1"), hub.mismatch_phrase(ds, "9.9.9")):
         assert phrase.startswith(("isn't", "can't")) and "version" not in phrase and "release-" not in phrase
-    assert (
-        hub.not_live_phrase("it has no passing runs")
-        == "isn't live on this server yet (it has no passing runs)"
-    )
 
     class Unphrased:
         def why_unreadable(self, _: object) -> HubError:
@@ -1082,18 +1078,18 @@ def test_aligned_with_gbd_declines_when_no_source_could_be_read(
         )  # there are none to read beside
 
 
-def test_a_hosted_engine_says_a_source_is_not_live_before_its_numbers_are_asked(
+def test_a_source_that_hasnt_passed_the_go_live_checks_is_served_from_the_release(
     tmp_path: Path, reg: Registry, released: Path
 ) -> None:
-    from health_data_registry.golive import NOT_ASSESSED
+    """ADR 0024: no reader holds a source back for the go-live checks; its answer carries the note instead."""
+    from health_data_registry.golive import CHECKS_PENDING, NOT_ASSESSED
 
     ds = reg.get("toy_cases")
     unassessed = Registry(
         root=reg.root, datasets={**reg.datasets, "toy_cases": replace(ds, golive=NOT_ASSESSED)}
     )
-    eng = engine(unassessed, tmp_path, released, require_live=True)
-    assert eng.not_served_reason("toy_cases") == hub.not_live_phrase("; ".join(NOT_ASSESSED.missing))
-    with pytest.raises(QueryRefused) as e:
-        eng.manifest("toy_cases")
-    assert e.value.code == "not_live"
-    assert engine(unassessed, tmp_path / "local", released).not_served_reason("toy_cases") is None
+    eng = engine(unassessed, tmp_path, released)
+    assert eng.not_served_reason("toy_cases") is None
+    assert eng.manifest("toy_cases").origin == "hub"
+    out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis"})
+    assert out["rows"] and CHECKS_PENDING in out["caveats"]

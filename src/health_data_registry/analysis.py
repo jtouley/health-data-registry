@@ -23,7 +23,14 @@ from health_data_registry.query import (
     Engine,
     QueryRefused,
 )
-from health_data_registry.registry import BREAKDOWN_AGE_GROUP, DRAFT_NOTE, AgeBand, Dataset, Registry, Series
+from health_data_registry.registry import (
+    BREAKDOWN_AGE_GROUP,
+    AgeBand,
+    Dataset,
+    Registry,
+    Series,
+    standing_notes,
+)
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -419,8 +426,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
-        if ds.entry.status != "reviewed":
-            notes.append(f"{ds.id}: {DRAFT_NOTE}")
+        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes
@@ -681,34 +687,15 @@ SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
-    "not_reproducible", "not_live",
+    "not_reproducible", "not_checked_yet",
 })  # fmt: skip
 
 
-def left_out_note(title: str, e: QueryRefused, *, answered: bool = True, page: str = "") -> str:
-    """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal. A
-    source that isn't live on this server is named as such (hard rule 2: shown, never hidden), with no "just now":
-    waiting won't change it. It matched the condition's name only; whether it covers the places and years asked
-    isn't known, so it is never said to hold them (hard rule 1). `page` (golive.page_words) says where the
-    publisher has its figures, and ends the note so the link ends it."""
-    if e.code == "not_live":
-        where = "it was left out of this answer" if answered else "it wasn't read"
-        return (
-            f"{title} also matches this condition, but isn't yet live on this server, so {where}; it is listed "
-            "with list_sources, marked not yet live."
-            + (f" If it covers what was asked, {page}" if page else "")
-        )
+def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
+    """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
     if not answered:
         return f"{title} couldn't be read just now: {plain(e)}"
     return f"{title} was left out of this answer because it couldn't be read just now: {plain(e)}"
-
-
-def first_reason(kept: QueryRefused | None, e: QueryRefused) -> QueryRefused:
-    """The refusal to give when no source answers: the first one, except that a reason that may clear on its own (a
-    source unreachable just now) comes before "not live", so trying again is never hidden behind it."""
-    if kept is None or (kept.code == "not_live" and e.code != "not_live"):
-        return e
-    return kept
 
 
 class Unread:
@@ -724,14 +711,9 @@ class Unread:
         """Keep a source that can't be read just now; re-raise any other refusal, which is the answer's own."""
         if e.code not in SOURCE_UNAVAILABLE:
             raise e
-        self.first = first_reason(self.first, e)
-        from health_data_registry.golive import page_words_for
-
-        page = page_words_for(ds)
-        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, page=page))
-        self.refused.setdefault(
-            ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False, page=page)
-        )
+        self.first = self.first or e  # the refusal to give when no source answers: the first one
+        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e))
+        self.refused.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False))
 
     def notes(self) -> list[str]:
         return list(self.why.values())

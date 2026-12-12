@@ -272,7 +272,6 @@ def _golive_gate_passed(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
     monkeypatch.setattr(golive, "load_state", lambda root: golive.State())
     monkeypatch.setattr(golive, "sets_problems", lambda root: [])
     monkeypatch.setattr(golive, "at_release", lambda ds, root: ds.golive)
-    monkeypatch.setattr(golive, "stamp_problem", lambda ds, source_manifest: None)
 
 
 @pytest.fixture
