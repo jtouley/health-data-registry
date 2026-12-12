@@ -1678,14 +1678,15 @@ UNDECLARED_PLACES = "this source doesn't declare which places it covers yet"
 
 def _holds_measure(registry: Registry, ds: Dataset, measure: str) -> bool:
     """Whether a source declares a series of a measure (deaths, hospitalized): from its semantic model only, a series
-    of that measure, one asked for with the measure's words, or one whose metric, or the metric's measure, is named
-    with them (RESP-NET's weekly_hospitalization_rate reads hospitalization_rate). The words are the measure's own in
-    _question_words.yaml; free text (descriptions, measureMeaning) is never read."""
+    of that measure, one asked for with the measure's words, or one whose metric reads a measure named with them
+    (RESP-NET's weekly_hospitalization_rate reads hospitalization_rate). A metric's own name is not read: RESP-NET's
+    percent_in_hospital_death is a percent of hospitalized patients, not a count of deaths. The words are the
+    measure's own in _question_words.yaml; free text (descriptions, measureMeaning) is never read."""
     ws = {w.lower() for w in registry.words.measures.get(measure, [])}
     metrics = {m.name: m.measure for m in ds.semantic.metrics}
 
     def named(s: Series) -> set[str]:
-        names = f"{s.metric} {metrics.get(s.metric, '')}".replace("_", " ")
+        names = metrics.get(s.metric, "").replace("_", " ")
         return {w.lower() for w in s.asked_with} | set(coverage.words(names))
 
     return any(s.measure == measure or ws & named(s) for s in _all_series(ds))
