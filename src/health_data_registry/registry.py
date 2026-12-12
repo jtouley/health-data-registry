@@ -784,9 +784,10 @@ class CatalogEntry(_Strict):
         return self
 
     def caveats_for(self, conditions: Iterable[str] | None = None) -> list[str]:
-        """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
-        about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
-        Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
+        """The caveats an answer about these conditions carries: every general one, and those conditions' own, as
+        written. Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is
+        about). A full list that isn't about one condition uses labelled_caveats instead, so each condition's
+        caveat names its condition (#764); None here gives every condition's, unlabelled, for checks only."""
         wanted = None if conditions is None else set(conditions)
         scoped = [
             c for label, cs in self.condition_caveats.items() if wanted is None or label in wanted for c in cs
@@ -811,9 +812,11 @@ def labelled_caveats(general: Sequence[str], by_condition: Mapping[str, Sequence
     a general one is said once, as the general one. Also used on a catalog entry's raw YAML (distribution.py)."""
     labels: dict[str, list[str]] = {}
     for label, cs in by_condition.items():
+        name = f"'{label}'"
         for c in cs:
-            if c not in general:
-                labels.setdefault(c, []).append(f"'{label}'")
+            # A repeat under one condition names it once.
+            if c not in general and name not in (named := labels.setdefault(c, [])):
+                named.append(name)
     scoped = []
     for c, ls in labels.items():
         names = ls[0] if len(ls) == 1 else f"{', '.join(ls[:-1])} and {ls[-1]}"

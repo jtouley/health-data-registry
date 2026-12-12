@@ -266,7 +266,9 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
     reg, eng = real
     entry = reg.get("cdc_nndss_weekly").entry
     said = [
-        c for c in entry.condition_caveats["Candida auris, clinical"] if c.startswith("C. auris, clinical:")
+        c
+        for c in entry.condition_caveats["Candida auris, clinical"]
+        if "doesn't say whether the two figures" in c
     ]
     assert len(said) == 1
     caveat = said[0]
@@ -363,6 +365,9 @@ def test_full_lists_name_the_condition_a_caveat_is_about(tmp_path: Path) -> None
     raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
     assert all(f"- {c}" in distribution.dataset_card(raw) for c in want)
     assert all(f"- {c}" in publish._caveats(ds) for c in want)
+    # query_sql's notes (query._caveats_not_in_notes, as the metric envelope uses): labelled, never also unlabelled.
+    sql = j.engine.query_sql("SELECT COUNT(*) FROM cdc_nndss_weekly")["caveats"]
+    assert all(c in sql for c in want) and not any(c in sql for c in clinical)
     # An answer about the condition carries its caveats as written, with no label.
     out = tools.get_series(
         j.registry, j.engine, condition="C. auris (clinical cases)", locations=["Michigan"], fmt="json"
@@ -373,3 +378,4 @@ def test_full_lists_name_the_condition_a_caveat_is_about(tmp_path: Path) -> None
         "g",
         "For 'a', 'b' and 'c': x",
     ]
+    assert labelled_caveats([], {"a": ["x", "x"]}) == ["For 'a': x"]  # a repeat names its condition once
