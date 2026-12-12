@@ -196,7 +196,8 @@ def test_a_nationwide_series_is_never_said_to_show_nothing_under_the_state_rows(
 
 
 def test_a_place_outside_a_source_gives_no_blank_source_line(reg: Registry, eng: Engine) -> None:
-    out = tools.get_series(reg, eng, condition="Acute Hepatitis B", locations=["Puerto Rico"])
+    # Pinned to HepTracker: NNDSS, which also reports acute hepatitis B, is unreadable in this fixture.
+    out = tools.get_series(reg, eng, condition="Acute Hepatitis B", locations=["Puerto Rico"], source_id=HEP)
     assert isinstance(out, str)
     assert f"{HEP}: \n" not in out and not out.rstrip().endswith(f"{HEP}:")
     assert "next_step: " in out and "refused: " in out

@@ -85,6 +85,7 @@ from health_data_registry.registry import (
     load_registry,
     load_yaml,
     parse_contract,
+    spelling_key,
 )
 from health_data_registry.staging import raw_fields, silver_schema, staged_source, typed_select
 
@@ -1988,6 +1989,109 @@ def _key_sql_src(col: str) -> str:
     return label_key_sql(f"src.{_q(col)}")
 
 
+DIM_CONDITION = MODELS_DIR / "marts" / "dim_condition.sql"
+DIM_CONDITION_LINK = MODELS_DIR / "marts" / "dim_condition_link.sql"
+# The keys dbt computes from a name, in SQL: the same reduction as registry.spelling_key (letters and digits, lower
+# case) and registry.norm_label (words joined by one space). tests/test_conditions.py checks they agree on every name.
+NAME_KEY_SQL = "regexp_replace(lower({col}), '[^a-z0-9]+', '', 'g')"
+NAME_WORDS_SQL = "trim(regexp_replace(lower({col}), '[^a-z0-9]+', ' ', 'g'))"
+
+
+def _model_contract(registry: Registry, path: Path) -> Contract:
+    contract = next((c for _, c in model_contracts(registry.root) if c.id == path.stem), None)
+    if contract is None:
+        raise ValueError(f"the {path.stem} model needs its contract, contracts/models/{path.stem}.odcs.yaml")
+    return contract
+
+
+def _values_model(contract: Contract, rows: list[dict[str, str | None]], derived: Mapping[str, str]) -> str:
+    """A model whose rows are declarations: the contract's columns, each read from the row's field of the same name,
+    or from `derived` (a SQL expression over the declared fields). An empty list gives the columns and no row."""
+    declared = [c.name for c in contract.columns if c.name not in derived]
+    lit = [
+        "(" + ", ".join("cast(null as varchar)" if r[n] is None else _lit(str(r[n])) for n in declared) + ")"
+        for r in rows
+    ]
+    out = ", ".join(derived.get(c.name, _q(c.name)) + f" as {_q(c.name)}" for c in contract.columns)
+    names = ", ".join(_q(n) for n in declared)
+    empty = ", ".join(f"cast(null as varchar) as {_q(n)}" for n in declared)
+    source = (
+        "\n".join(["select *", "from (values", ",\n".join(f"    {r}" for r in lit), f") as t({names})"])
+        if lit
+        else "\n".join([f"select {empty}", "where false"])
+    )
+    return "\n".join([f"with declared as (\n{source}\n)", f"select {out}", "from declared"])
+
+
+CATALOG_ALIAS_KIND = "catalog_alias"
+
+
+def dim_condition_rows(registry: Registry, contract: Contract) -> list[dict[str, str | None]]:
+    """dim_condition's declared rows: each catalogued label (name_kind is the codeList's first code, the
+    publisher's own label), then each declared synonym once per label it names, with the label's GBD pairing."""
+    kinds = dict(contract.column("name_kind").code_list)
+    label_kind = next(iter(kinds))
+    rows: list[dict[str, str | None]] = []
+    for ds in registry:
+        gbd = {g.condition: g for g in ds.entry.gbd.causes}
+        named: list[tuple[str, str, str, str, str | None, str | None]] = [
+            (label, label, label_kind, ds.entry.conditions.source, None, None)
+            for label in ds.condition_labels
+        ]
+        for syn in ds.semantic.condition_synonyms:
+            if syn.kind not in kinds or syn.kind in (label_kind, CATALOG_ALIAS_KIND):
+                raise ValueError(
+                    f"{ds.id}: synonym {syn.synonym!r} has kind {syn.kind!r}; dim_condition's codeList allows "
+                    + ", ".join(k for k in kinds if k not in (label_kind, CATALOG_ALIAS_KIND))
+                )
+            named += [(syn.synonym, label, syn.kind, syn.source, syn.quote, syn.note) for label in syn.labels]
+        # The catalog's conditions.aliases (the older form, kept until they move to condition_synonyms): one row
+        # each, of the codeList's catalog_alias kind, with no quote or note; one a label or synonym already names
+        # for the same label is not repeated.
+        have = {(spelling_key(n), label) for n, label, *_ in named}
+        for a in ds.entry.conditions.aliases:
+            if (spelling_key(a.alias), a.label) not in have:
+                have.add((spelling_key(a.alias), a.label))
+                named.append((a.alias, a.label, CATALOG_ALIAS_KIND, a.source, None, None))
+        for name, label, kind, source, quote, note in named:
+            g = gbd.get(label)
+            rows.append(
+                {"dataset": ds.id, "name": name, "label": label, "name_kind": kind, "source": source,
+                 "quote": quote, "note": note, "gbd_cause": g.cause if g else None,
+                 "gbd_pathogen": g.pathogen if g else None}
+            )  # fmt: skip
+    return rows
+
+
+def dim_condition_sql(registry: Registry, contract: Contract | None = None) -> str:
+    """dim_condition: every name a question may use for each source's condition labels, with name_key and
+    name_words computed here, in SQL. The server runs this same text in memory (conditions.py)."""
+    contract = contract or _model_contract(registry, DIM_CONDITION)
+    derived = {
+        "name_key": NAME_KEY_SQL.format(col='"name"'),
+        "name_words": NAME_WORDS_SQL.format(col='"name"'),
+    }
+    return (
+        f"-- {HEADER.format(src='catalog/ (conditions, gbd) and semantic/ (condition_synonyms)')}\n"
+        f"{_values_model(contract, dim_condition_rows(registry, contract), derived)}\n"
+    )
+
+
+def dim_condition_link_sql(registry: Registry, contract: Contract | None = None) -> str:
+    """dim_condition_link: each source contract's labelCrosswalk, one row per earlier and later label."""
+    contract = contract or _model_contract(registry, DIM_CONDITION_LINK)
+    rows: list[dict[str, str | None]] = []
+    for ds in registry:
+        for col in ds.contract.columns:
+            for link in col.label_links:
+                rows += [
+                    {"dataset": ds.id, "earlier": link.earlier, "later": later, "relation": link.relation,
+                     "evidence": link.evidence, "quote": link.quote, "note": link.note}
+                    for later in link.later
+                ]  # fmt: skip
+    return f"-- {HEADER.format(src='contracts/ (labelCrosswalk)')}\n{_values_model(contract, rows, {})}\n"
+
+
 def intermediate_yml(ds: Dataset) -> str:
     schema = (ds.contract.raw.get("schema") or [{}])[0]
     columns = [
@@ -2844,6 +2948,10 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
         out.update(period_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    built = {c.id for _, c in model_contracts(registry.root)}
+    for path, dim_sql in ((DIM_CONDITION, dim_condition_sql), (DIM_CONDITION_LINK, dim_condition_link_sql)):
+        if path.stem in built:
+            out[path] = dim_sql(registry)
     if control_plane_contracts(registry.root):
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}

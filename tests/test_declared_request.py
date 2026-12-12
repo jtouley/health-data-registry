@@ -204,7 +204,7 @@ def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -
     with pytest.raises(ValidationError, match="Extra inputs"):
         entry("socrata", {"request": request()})
     takers = {name for name, t in adapters.TYPES.items() if t.takes_request}
-    assert takers == {"https_file"}
+    assert takers == {"https_file", "dashboard_export"}  # ADR 0023 gives the capability to a second type
     assert all(
         "request" not in t.config_model.model_fields for t in adapters.TYPES.values() if not t.takes_request
     )
