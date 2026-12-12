@@ -280,8 +280,9 @@ def judge_set(
 
 
 def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str, str]]:
-    """The datasets to run now, and why each other unready one is not run. The config's ci.priority datasets come
-    first, in its order, then every other eligible one in registry order; the cap applies to that order."""
+    """The datasets to run now, and why each other one is not run: every unready one, and every one named in
+    ci.priority or asked for that is not run. The config's ci.priority datasets come first, in its order, then every
+    other eligible one in registry order; the cap applies to that order."""
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
     priority = [i for i in limits.priority if not asked or i in asked]
@@ -295,7 +296,7 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
         if asked and ds.id not in asked:
             continue
         if ds.golive.ready:
-            if ds.id in priority:
+            if ds.id in priority or ds.id in asked:
                 skip(ds.id, "it has already passed the go-live gate")
             continue
         if not ds.entry.hosted:
@@ -310,7 +311,7 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
     run = ordered[: limits.max_datasets_per_run]
     for ds_id in ordered[limits.max_datasets_per_run :]:
         skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)")
-    for name in [*priority, *asked]:
+    for name in dict.fromkeys([*priority, *asked]):
         if name not in registry.datasets:
             skip(name, "not a catalogued dataset")
     return run, skipped

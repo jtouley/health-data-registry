@@ -390,7 +390,8 @@ GitHub environment `eval` (main only). It runs on a push to main that changes a 
 nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
 For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
 `ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest in registry order,
-and a priority id that is not catalogued, already live or not eligible is listed with why), it builds a fresh lake copy and the context pack, then for each of the config's
+and a priority id that is not catalogued, already live or not eligible is listed with why), it builds a fresh lake
+copy and the context pack, then for each of the config's
 focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
 thread and time limits), the set is sealed and stored encrypted in the private ops dataset, the answerer
 (`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness

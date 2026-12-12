@@ -435,11 +435,17 @@ def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_u
     }
     # Asked for by name, only the named datasets run, still priority first; priority ids not asked for are ignored.
     assert ci.plan(reg, ["d_a", "d_c"]) == (["d_c", "d_a"], {})
-    # Without a priority list the order is the registry's, as before.
+    # A live dataset named, in the list or asked for, is listed the same way either way; an unknown one once.
+    assert ci.plan(reg, ["d_live", "gone"])[1] == {
+        "d_live": "in ci.priority, but it has already passed the go-live gate",
+        "gone": "in ci.priority, but not a catalogued dataset",
+    }
+    # Without a priority list the order is the registry's, as before, and a live dataset asked for is still listed.
     (tmp_path / golive.CONFIG_PATH).write_text(
         yaml.safe_dump(ci_config_doc(max_datasets_per_run=3), sort_keys=False)
     )
     assert ci.plan(reg, [])[0] == ["d_a", "d_b", "d_c"]
+    assert ci.plan(reg, ["d_live"]) == ([], {"d_live": "it has already passed the go-live gate"})
 
 
 def test_a_priority_list_with_a_repeated_or_malformed_id_is_refused() -> None:
@@ -449,6 +455,8 @@ def test_a_priority_list_with_a_repeated_or_malformed_id_is_refused() -> None:
         golive.Config.model_validate(ci_config_doc(priority=["d_a", "d_a"]))
     with pytest.raises(ValueError, match="not dataset ids"):
         golive.Config.model_validate(ci_config_doc(priority=["D A"]))
+    with pytest.raises(ValueError, match="not dataset ids"):
+        golive.Config.model_validate(ci_config_doc(priority=["1abc"]))
 
 
 def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, registry: Registry) -> None:

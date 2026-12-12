@@ -175,7 +175,9 @@ class Ci(BaseModel):
     @field_validator("priority")
     @classmethod
     def _priority_ids(cls, v: list[str]) -> list[str]:
-        if bad := [i for i in v if not re.fullmatch(r"[a-z0-9_]+", i)]:
+        from health_data_registry.registry import _ID  # registry imports this module
+
+        if bad := [i for i in v if not _ID.fullmatch(i)]:
             raise ValueError(f"ci.priority holds ids that are not dataset ids: {bad}")
         if len(set(v)) != len(v):
             raise ValueError(
