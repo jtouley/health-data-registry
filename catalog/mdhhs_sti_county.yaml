@@ -15,10 +15,12 @@ licence:
   # michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11): "All content on
   # Michigan.gov is the property of the State or its content suppliers ... You may not modify, copy, distribute,
   # display, reproduce, publish ... unless the law otherwise provides or the State gives you prior written
-  # permission." The STI tables carry "Copyright (c) 2026 State of Michigan" and link those policies. So nothing is
-  # stored, snapshotted or published: read live per question, in memory only (ADR 0009, hard rule 10).
+  # permission." The STI tables carry "Copyright (c) 2026 State of Michigan" and link those policies. The maintainer
+  # decided on 11 Dec 2026 (#549), knowing these terms forbid copies, to keep the tables in this source's own private
+  # store anyway (private_store below): never in the public lake, a public release or git, and the terms shown with
+  # every answer (ADR 0009, hard rule 10).
   id: michigan-gov-policies
-  name: "michigan.gov's terms, which forbid copying without the State's written permission, so it is read live and never stored"
+  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, by the maintainer's decision, and never published"
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: "Michigan Department of Health and Human Services. Sexually Transmitted Infection (STI) interactive data tables: chlamydia, gonorrhea and syphilis cases and rates by sex, 2001-2024. Michigan Disease Surveillance System, Bureau of HIV and STI Programs. https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp (accessed <retrieved_at>)."
@@ -34,6 +36,8 @@ source:
   # A state government host: the maintainer's government-host access policy applies (10 s between pages). robots.txt
   # (read 2026-12-11) disallows only /osr/css, /osr/CHI and /osr/jquery; these pages are under /osr/std/.
   government_host: true
+  # The pace for every request to MDHHS, the batch fill's included (config; it can only slow the 10 s floor).
+  min_interval_s: 10
   html_table:
     shape: table
     table_selector: "table#TC"
@@ -267,8 +271,8 @@ caveats:
   - "Michigan's rows are MDHHS's own statewide figures, never summed from the counties."
   - "Each rate is printed with a margin after it; MDHHS's notes don't say what it is (a confidence interval's half-width is likely but not stated), so it is kept as printed and not used as an interval."
   - "Wayne County includes the City of Detroit, which has its own health department; MDHHS's county figures are by county of residence."
-  - "michigan.gov's terms forbid copying its content without the State's written permission, so these figures are read live from MDHHS for each question, never stored, and the terms are shown with every answer."
-  - "Each answer reads only the pages of the places it asks about, plus Michigan's for comparison, at least 10 seconds apart: a county beside Michigan is four pages, about 40 seconds. A question about more than five counties at once is refused before any page is read, with a next step (ask about fewer places)."
+  - "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11 Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published, never in a public release, and the terms are shown with every answer."
+  - "Answers read the private copy, filled once a month from MDHHS's pages at least 10 seconds apart, at night in US time; each answer says when its pages were read. A place the copy doesn't hold yet, or every place when the copy can't be reached, is read live from MDHHS for that answer only, the answer says so, and nothing is kept; with no live read possible, the answer says so and points to MDHHS's own tables."
 gbd:
   location_column: place
   causes:
@@ -276,6 +280,10 @@ gbd:
     - {condition: "Gonorrhea", cause: "Gonococcal infection", pathogen: null}
     - {condition: "Primary and secondary syphilis", cause: "Syphilis", pathogen: null}
     - {condition: "All syphilis", cause: "Syphilis", pathogen: null}
+# The maintainer's decision of 11 Dec 2026 (#549): kept in this source's own private store (private.py), filled by
+# fill-private and .github/workflows/fill-private.yml, never public. Its models run in memory over the stored pages.
+hosting: private
+private_store: true
 contract: contracts/mdhhs_sti_county.odcs.yaml
 semantic_model: semantic/mdhhs_sti_county.yaml
 status: draft
