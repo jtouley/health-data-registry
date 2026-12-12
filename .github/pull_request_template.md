@@ -15,7 +15,7 @@
 - [ ] New features and bug fixes add tests
 - [ ] No data, secrets or patient information committed
 - [ ] New dataset: catalog entry, ODCS contract, semantic model and sealed blind questions, licence recorded
-- [ ] CHANGELOG.md updated under Unreleased, if users would notice
+- [ ] A changelog fragment in `changelog.d/` (never CHANGELOG.md), if users would notice
 - [ ] Review round posted to this PR by fresh agents, unedited (`/code-review <PR number>`)
 - [ ] Area reviews posted for the paths touched (security, data, CI and merge gating, docs; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
 - [ ] One fix round by the builder (the fix-round skill), answering every posted finding

@@ -1,0 +1,47 @@
+# Hand-written dbt unit test of fct_arbonet_state_annual (contracts/models/fct_arbonet_state_annual.odcs.yaml):
+# every row of each of the six ArboNET facts comes through with the source it came from, and what kind of place
+# each state is is read once here: 'state' for the 50 states and DC, 'territory' for PR, 'not stated' for any
+# other code (GU), the postal code compared exactly as CDC writes it (' MI', with a space, is 'not stated', as its
+# place key is not MI's). A source with no rows adds none.
+version: 2
+unit_tests:
+- name: fct_arbonet_state_annual_names_each_source_and_reads_each_place_once
+  model: fct_arbonet_state_annual
+  given:
+  - input: ref('fct_cdc_arbonet_wnv')
+    format: sql
+    rows: |
+      select 'West Nile virus disease' as condition, 'Neuroinvasive disease cases' as type_of_case, '2025' as year, 'MI' as place, 39::bigint as reported_cases, '17 to 49' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      union all
+      select 'West Nile virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'PR' as place, 1::bigint as reported_cases, '1 to 6' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+      union all
+      select 'West Nile virus disease' as condition, 'Neuroinvasive disease cases' as type_of_case, '1999-2025' as year, 'MI' as place, 1278::bigint as reported_cases, '>50' as map_band, true as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+  - input: ref('fct_cdc_arbonet_pow')
+    format: sql
+    rows: |
+      select 'Powassan virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'NY' as place, 3::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+  - input: ref('fct_cdc_arbonet_eee')
+    format: sql
+    rows: |
+      select 'Eastern equine encephalitis virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'DC' as place, 1::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+  - input: ref('fct_cdc_arbonet_lac')
+    format: sql
+    rows: |
+      select 'La Crosse virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'GU' as place, 2::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+  - input: ref('fct_cdc_arbonet_sle')
+    format: sql
+    rows: |
+      select 'St. Louis encephalitis virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, ' MI' as place, 4::bigint as reported_cases, '4 to 6' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256
+  - input: ref('fct_cdc_arbonet_jcv')
+    format: sql
+    rows: |
+      select 'Jamestown Canyon virus disease' as condition, 'All disease cases' as type_of_case, '2025' as year, 'MI' as place, 1::bigint as reported_cases, '1 to 3' as map_band, false as is_total_row, 's1' as snapshot_id, 'h1' as raw_sha256 where false
+  expect:
+    rows:
+    - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "2025", place: "MI", place_level: state, reported_cases: 39}
+    - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: "PR", place_level: territory, reported_cases: 1}
+    - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "1999-2025", place: "MI", place_level: state, reported_cases: 1278}
+    - {source_id: cdc_arbonet_pow, condition: Powassan virus disease, type_of_case: All disease cases, year: "2025", place: "NY", place_level: state, reported_cases: 3}
+    - {source_id: cdc_arbonet_eee, condition: Eastern equine encephalitis virus disease, type_of_case: All disease cases, year: "2025", place: "DC", place_level: state, reported_cases: 1}
+    - {source_id: cdc_arbonet_lac, condition: La Crosse virus disease, type_of_case: All disease cases, year: "2025", place: "GU", place_level: not stated, reported_cases: 2}
+    - {source_id: cdc_arbonet_sle, condition: St. Louis encephalitis virus disease, type_of_case: All disease cases, year: "2025", place: " MI", place_level: not stated, reported_cases: 4}

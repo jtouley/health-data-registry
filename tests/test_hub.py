@@ -14,10 +14,11 @@ import duckdb
 import pytest
 
 from health_data_registry import crawl, hub, quality
+from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
 from health_data_registry.sql_guard import SqlRefused
 from health_data_registry.store import (
     FetchLog,
@@ -342,6 +343,46 @@ def test_publisher_failure_is_a_plain_refusal(tmp_path: Path, reg: Registry) -> 
     with pytest.raises(QueryRefused) as e:
         eng.manifest("toy_listed")
     assert e.value.code == "publisher_unreachable" and "503" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "err",
+    [
+        LiveReadTooLarge(12, 4, 15.0),
+        PageScopeRefused("This source has no page for '83'; the catalog lists every page it reads."),
+    ],
+)
+def test_a_live_read_refused_before_any_request_keeps_its_own_words(
+    tmp_path: Path, reg: Registry, monkeypatch: Any, err: LiveReadTooLarge | PageScopeRefused
+) -> None:
+    def refused(
+        _ds: Any, _get: Any, scope: Any = None
+    ) -> Any:  # the live read's own signature, scope included
+        raise err
+
+    monkeypatch.setattr("health_data_registry.live.fetch_live", refused)
+    eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=lambda _u: None)
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("toy_listed")
+    assert e.value.code == err.code and str(e.value) == str(err)
+    assert e.value.next_step == err.next_step and "could not be reached" not in str(e.value)
+
+
+def test_a_live_read_whose_provenance_clashes_is_not_called_unreachable(
+    tmp_path: Path, reg: Registry, monkeypatch: Any
+) -> None:
+    from health_data_registry.store import ProvenanceClash
+
+    def clash(_ds: Any, _get: Any, scope: Any = None) -> Any:
+        raise ProvenanceClash("toy_listed: a page's provenance names type")
+
+    monkeypatch.setattr("health_data_registry.live.fetch_live", clash)
+    eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=lambda _u: None)
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("toy_listed")
+    assert e.value.code == "method_provenance_clash" and "maintainer's fix" in str(e.value)
+    assert "could not be reached" not in str(e.value) and "Try again" not in str(e.value)
+    assert "toy_listed" not in str(e.value) and "won't help" in e.value.next_step
 
 
 def test_env_defaults(tmp_path: Path, monkeypatch: Any, reg: Registry) -> None:
@@ -803,7 +844,7 @@ def test_query_sql_across_sources_keeps_every_source(tmp_path: Path, reg: Regist
     assert cites and all(
         "[Data set]" in c and "sha256" not in c for c in cites
     )  # one line per distinct citation
-    assert any(n.startswith("toy_cases: this dataset's contract is a draft") for n in out["notes"])
+    assert f"toy_cases: {DRAFT_NOTE}" in out["notes"]
 
 
 def test_latest_pointer_is_swapped_in_one_step(tmp_path: Path, reg: Registry, monkeypatch: Any) -> None:

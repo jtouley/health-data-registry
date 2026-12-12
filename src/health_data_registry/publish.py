@@ -70,7 +70,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import Dataset, Registry
+from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, load_yaml
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"
@@ -181,7 +181,7 @@ def read_front_matter(card: str) -> dict[str, Any]:
     if not card.startswith("---\n"):
         return {}
     end = card.index("\n---\n", 4)
-    return dict(yaml.safe_load(card[4:end]) or {})
+    return dict(load_yaml(card[4:end]) or {})
 
 
 def data_path(dataset_id: str) -> str:
@@ -234,9 +234,7 @@ def _suppression(ds: Dataset) -> list[str]:
 def _caveats(ds: Dataset) -> list[str]:
     out = [f"- {c}" for c in ds.entry.caveats]
     if ds.entry.status != "reviewed":
-        out.append(
-            "- This dataset's contract is a draft: no maintainer has reviewed it against the codebook yet."
-        )
+        out.append(f"- {DRAFT_NOTE}")
     out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]
     return out
 

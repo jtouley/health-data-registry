@@ -1,0 +1,271 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census_state_pop_age
+name: State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Vintage 2025)
+version: 0.1.0
+status: draft
+domain: denominator
+description:
+  purpose: "US Census Bureau estimates of the resident population of each state (and DC) on July 1 of 2020 through 2025 by single year of age, sex, Hispanic origin and 6 race groups (Vintage 2025, file SC-EST2025-ALLDATA6), used as the denominator for age-specific and age-adjusted rates computed by the analysis tools."
+  usage: "Read one state's population in one year for one sex and age group: fix sex and origin to 0 (Total) and add the 6 race groups and the single years of age in the group. Sex 0 and origin 0 are totals of the other codes, so never add them to the other codes. The national population is the sum of the 51 state rows (50 states and DC)."
+  limitations: "Estimates without published uncertainty, revised in full by each new vintage (NCHS's published rates use the vintage current when they were computed); resident, not civilian, population; no Puerto Rico or other territories; no all-races row (the 6 race groups add up to it); ages 85 and over are one group."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/asrh/sc-est2025-alldata6.csv", description: "The file (fetched 2026-12-11; 236,844 data rows, sha256 505fd45bfb15b96c0da1d67cf54d47b3b4cb8765a7814de6e0629dabd13258aa)"}
+    - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/SC-EST2025-ALLDATA6.pdf", description: "Publisher's file layout: every column, the SUMLEV, SEX, ORIGIN and RACE keys, AGE as single years (0 to 84, 85+), and the release date (June 2026)"}
+    - {type: businessDefinition, url: "https://www.census.gov/programs-surveys/popest/technical-documentation/methodology.html", description: "Population estimates methodology, cited by the file layout"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nchs/data/statnt/statnt20.pdf", description: "NCHS Healthy People 2010 Statistical Notes no. 20, table 2: the 2000 US standard population's 11 age groups, the groups valueBands on age declares"}
+servers:
+  - id: www2_census_gov
+    server: www2.census.gov
+    type: https
+    location: https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/asrh/sc-est2025-alldata6.csv
+    description: "One comma-separated file, Latin-1 encoded, one header row, no paging, no key. The raw bytes are kept unchanged. The https_csv adapter then pivots the file from wide to long as a purely structural step: each row becomes six records, one per year, carrying the nine identifying columns (SUMLEV, REGION, DIVISION, STATE, NAME, SEX, ORIGIN, RACE, AGE) unchanged, YEAR = the four digits at the end of the column name, and POPESTIMATE = the text of that row's POPESTIMATE<YEAR> column exactly as published. No value is changed, computed, rounded or dropped by the pivot; the April 1, 2020 base (ESTIMATESBASE2020) is kept in the raw bytes and not read."
+schema:
+  - name: census_state_pop_age
+    physicalName: census_state_pop_age
+    physicalType: table
+    logicalType: object
+    description: "One row per state, sex, Hispanic origin, race group, single year of age and year (after the structural wide-to-long pivot described under servers)."
+    dataGranularityDescription: "state x sex x Hispanic origin x race group x single year of age x year"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2020-2025/SC-EST2025-ALLDATA6.pdf"}
+    customProperties:
+      - property: totalRows
+        value: "sex = '0' OR origin = '0'"
+        description: "SEX 0 and ORIGIN 0 are Total in the file layout. Structural facts checked on the file 2026-12-11: for every state and year, SEX 1 + SEX 2 = SEX 0 and ORIGIN 1 + ORIGIN 2 = ORIGIN 0 (0 mismatches of 306 each); RACE has no total code, and for SEX 0 and ORIGIN 0 the 6 race groups summed over every age equal the state's POPESTIMATE in CO-EST2025-ALLDATA (0 mismatches of 306; 341,784,857 for the nation in 2025)."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "A population denominator: no condition, case definition, case status or organism. Period is the July 1 reference year. The file has no provisional flag; every year is revised by the next vintage."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+      - id: sexes_add_to_total
+        type: sql
+        query: "SELECT count(*) FROM (SELECT state_fips, year, origin, race, age, sum(CASE WHEN sex = '0' THEN population ELSE 0 END) AS total, sum(CASE WHEN sex IN ('1', '2') THEN population ELSE 0 END) AS parts FROM {object} GROUP BY state_fips, year, origin, race, age) WHERE total <> parts"
+        mustBe: 0
+        dimension: consistency
+        severity: warn
+        description: "Male (1) and female (2) add up to the total (0) for every state, year, origin, race and age: the file layout keys 0 as Total, and the file of 2026-12-11 had no mismatch. A mismatch would mean the publisher changed the layout; a warning, so the rows are still shown."
+      - id: origins_add_to_total
+        type: sql
+        query: "SELECT count(*) FROM (SELECT state_fips, year, sex, race, age, sum(CASE WHEN origin = '0' THEN population ELSE 0 END) AS total, sum(CASE WHEN origin IN ('1', '2') THEN population ELSE 0 END) AS parts FROM {object} GROUP BY state_fips, year, sex, race, age) WHERE total <> parts"
+        mustBe: 0
+        dimension: consistency
+        severity: warn
+        description: "Not Hispanic (1) and Hispanic (2) add up to the total (0) for every state, year, sex, race and age: the file layout keys 0 as Total, and the file of 2026-12-11 had no mismatch. A warning, so the rows are still shown."
+    properties:
+      - name: sumlev
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Geographic level of the row: 040 a state or DC (publisher's SUMLEV key; the only level in this file). Kept as text so the leading zero stays."
+        examples: ["040"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: SUMLEV}
+        quality:
+          - id: sumlev_codes
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["040"]}
+            mustBe: 0
+            description: "The file layout lists only this summary level."
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Census region code: 1 Northeast, 2 Midwest, 3 South, 4 West (publisher key)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: REGION}
+      - name: division
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Census division code, 1 New England to 9 Pacific (publisher key)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: DIVISION}
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Two-digit state FIPS code, as text (for example 26 for Michigan)."
+        examples: ["26", "01"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STATE}
+      - name: state_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "State name as the Census Bureau writes it (for example Michigan, District of Columbia)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: NAME}
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Sex: 0 Total (both sexes), 1 Male, 2 Female (publisher key). 0 is the sum of 1 and 2."
+        examples: ["0", "1", "2"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: SEX}
+        quality:
+          - id: sex_codes
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["0", "1", "2"]}
+            mustBe: 0
+            description: "The file layout's SEX key lists only these codes."
+      - name: origin
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Hispanic origin: 0 Total, 1 Not Hispanic, 2 Hispanic (publisher key). Hispanic origin is an ethnicity, not a race; Hispanics may be of any race. 0 is the sum of 1 and 2."
+        examples: ["0", "1", "2"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: ORIGIN}
+        quality:
+          - id: origin_codes
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["0", "1", "2"]}
+            mustBe: 0
+            description: "The file layout's ORIGIN key lists only these codes."
+      - name: race
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Race group (publisher key): 1 White alone, 2 Black or African American alone, 3 American Indian or Alaska Native alone, 4 Asian alone, 5 Native Hawaiian and Other Pacific Islander alone, 6 Two or more races. There is no all-races code: the 6 groups add up to the whole population. Census modifies 'Some Other Race' responses to these groups (file layout notes)."
+        examples: ["1", "6"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: RACE}
+        quality:
+          - id: race_codes
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["1", "2", "3", "4", "5", "6"]}
+            mustBe: 0
+            description: "The file layout's RACE key lists only these codes."
+      - name: age
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Age in completed years on July 1, single years 0 to 84; 85 means 85 years and over (file layout: 'AGE is single-year of age (0, 1, 2,... 84, 85+ years)'). Grouped for answers into the 2000 US standard population's 11 age groups (valueBands); the stored single year is never changed."
+        examples: [0, 42, 85]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: AGE}
+          - property: valueBands
+            value:
+              - {label: "Under 1 year", low: 0, high: 0}
+              - {label: "1-4 years", low: 1, high: 4}
+              - {label: "5-14 years", low: 5, high: 14}
+              - {label: "15-24 years", low: 15, high: 24}
+              - {label: "25-34 years", low: 25, high: 34}
+              - {label: "35-44 years", low: 35, high: 44}
+              - {label: "45-54 years", low: 45, high: 54}
+              - {label: "55-64 years", low: 55, high: 64}
+              - {label: "65-74 years", low: 65, high: 74}
+              - {label: "75-84 years", low: 75, high: 84}
+              - {label: "85 years and over", low: 85}
+            description: "The 2000 US standard population's 11 age groups (NCHS Statistical Notes no. 20, table 2, distribution #1), the groups NCHS uses for age-adjusted death rates. A published standard's grouping of the publisher's single years: an exact structural fact, since AGE 85 is already 85 and over."
+        quality:
+          - id: age_range
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85]}
+            mustBe: 0
+            description: "The file layout lists single years 0 to 84 and 85 for 85 and over."
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Reference year of the estimate (population on July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: YEAR}
+        quality:
+          - id: year_range
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: [2020, 2021, 2022, 2023, 2024, 2025]}
+            mustBe: 0
+            description: "The file layout lists POPESTIMATE2020 to POPESTIMATE2025."
+      - name: population
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Estimated resident population on July 1 of the year (publisher column POPESTIMATE<year>), in persons, for the row's state, sex, origin, race and single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0) to its parts."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: POPESTIMATE}
+          - {property: unit, value: "persons"}
+        quality:
+          - id: total_population_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The sum of the population estimates over every row, the total codes included beside their parts, is the same in staging and the intermediate model. It is only a checksum between layers, not an answer. It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data."
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "U.S. Census Bureau, Population Division. Annual State Resident Population Estimates for 6 Race Groups (5 Race Alone Groups and Two or More Races) by Age, Sex, and Hispanic Origin: April 1, 2020 to July 1, 2025 (SC-EST2025-ALLDATA6). Vintage 2025."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file layout for SC-EST2025-ALLDATA6 gives no suppression or reliability rule; every value is a point estimate."}}
+  - property: openQuestions
+    value:
+      - "Vintage: NCHS's published rates use the Census vintage current when they were computed (Vintage 2021 for 2021 deaths reproduced NCHS's rates for January 2021 in 59 of 59 cells within rounding; Vintage 2025 in 19 of 59, the rest differing by Census's revisions, up to about 4%). This contract reads the current vintage only, like census_county_pop. Should earlier vintages be held too, so a rate can be computed on NCHS's own basis? Maintainer to decide."
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence (slaProperties frequency), not the publisher's update. Store the publisher's update time (the file's HTTP Last-Modified header or the release date in its file layout) in the snapshot manifest, then check that instead."
+      - "Freshness grace: how long past the annual cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. Maintainer to decide."
+      - "Licence: the file and its layout state no licence; public-domain-us-federal is assumed from its being a Census Bureau work (17 U.S.C. 105). Maintainer to confirm."
+      - "Only the 11 age groups of the 2000 US standard are declared (valueBands); the 19-group standard and a source's other groups (for example 18-29) are not served from this file yet. Single years stay readable through query_sql."
+      - "Sex, race and Hispanic origin are readable through query_sql; no series by sex, race or origin is declared yet."

@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
   data_tests:
   - odcs_check:
