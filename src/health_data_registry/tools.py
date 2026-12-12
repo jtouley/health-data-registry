@@ -1927,6 +1927,11 @@ def suggest_datasets(
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
+    # Whether the question names a condition: a word some source's declared conditions hold, never just a word left
+    # over ("get" in "where do I get county population estimates"), so a population question still fits Census.
+    names_condition = any(
+        coverage.condition_hits(specific, coverage.declared_coverage(d).condition_words) for d in registry
+    )
     rows: list[list[Any]] = []
     partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
     for ds in registry:
@@ -1941,7 +1946,7 @@ def suggest_datasets(
             )
         elif COVARIATE in e.research_areas:
             pass  # no conditions by design: judged beside the disease sources (_covariates_beside_disease)
-        elif asks_population and not specific and "denominator" in e.research_areas:
+        elif asks_population and not names_condition and "denominator" in e.research_areas:
             pass  # a population denominator answers a question about population itself, naming no condition
         elif not specific:
             unknown.append("the question names no specific condition (a disease or pathogen)")
@@ -2016,7 +2021,12 @@ def suggest_datasets(
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
         elif (
-            asks_hospitalized and not asks_cases and hits and not _holds_measure(registry, ds, "hospitalized")
+            asks_hospitalized
+            and not asks_cases
+            and hits
+            and not _holds_measure(registry, ds, "hospitalized")
+            # A question that also uses this source's own gate words ("vaccination") asks for what it holds too.
+            and not any(s.asked_with and _gate_used(registry, s, asked) for s in _all_series(ds))
         ):
             why_not.append(
                 f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not figures for hospitalized patients"
