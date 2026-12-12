@@ -369,14 +369,17 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
                                "never_added_up_because": "each is a different condition"}  # fmt: skip
     assert dv["state"] == {"column": "reporting_area", "values": ["MICHIGAN", "OHIO", "US RESIDENTS"],
                            "from": "the loaded copy of the data"}  # fmt: skip
-    assert dv["year"]["values"] == [2022, 2023, 2024]
+    assert (dv["year"]["first"], dv["year"]["last"], dv["year"]["count"]) == (
+        2022,
+        2024,
+        3,
+    )  # never a cut list
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
     assert d["condition_aliases"][0]["alias"] == "rabbit fever"
     assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
-    assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["audit_version"].startswith(
-        "snapshot "
-    )
+    assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["audit_snapshot_id"].startswith("2026")
+    assert d["audit_contract_version"] == "0.1.0"  # the snapshot id is never called the version
     assert len(d["audit_raw_sha256"]) == 64 and d["citation"].startswith(
         "Centers for Disease Control and Prevention."
     )
@@ -450,7 +453,7 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     csv = tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng)
     assert isinstance(csv, str) and f"# presentation_rules: {tools.PRESENTATION_RULES[0]}" in csv
     many = tools.provenance_fields(reg.get("toy_cases"), None)
-    assert many["audit_version"] == "contract 0.1.0"
+    assert many["audit_contract_version"] == "0.1.0" and many["audit_snapshot_id"] == "not fetched yet"
 
 
 def test_provenance_lists_two_hashes_then_says_more(vocab: tuple[Registry, Engine]) -> None:
