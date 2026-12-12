@@ -66,6 +66,8 @@ This section is a summary. Every change in 0.1.0, 214 entries, is listed in
 - NHSN antimicrobial resistance and Detroit's annual dashboard load again.
 - `suggest_datasets` judges a source by its own declared places and years, names the years it lacks, and routes a
   long question about ten times faster.
+- A question about Detroit and Wayne County together no longer rules out the Detroit Health Department's data
+  because Wayne County is named beside it (#725).
 
 ### For contributors
 
