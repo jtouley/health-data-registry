@@ -42,6 +42,7 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
+    Breakdown,
     Column,
     Dataset,
     Registry,
@@ -2567,6 +2568,20 @@ def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
     return keys
 
 
+def _label_keys(registry: Registry, kind: str, b: Breakdown, value: str) -> set[str]:
+    """The keys a publisher's subgroup label is matched by: the label itself, or, where the breakdown declares the
+    label's group (label_groups), that group's words, plus the label as written only when no other declared group
+    uses those words (CDC's non-Hispanic "White" is never read as White of any origin)."""
+    own = _value_key(registry, kind, value)
+    group = b.label_groups.get(value)
+    if group is None:
+        return {own}
+    groups = registry.words.subgroup_words.get(kind, {})
+    mine = {norm_label(w) for w in [group, *groups.get(group, [])]}
+    others = {norm_label(w) for g, ws in groups.items() if g != group for w in [g, *ws]}
+    return mine | ({own} - others)
+
+
 def _value_key(registry: Registry, kind: str, value: str) -> str:
     noise = set(registry.words.subgroup_value_noise.get(kind, []))
     return " ".join(w for w in norm_label(_subgroup_text(kind, value)).split() if w not in noise)
@@ -2655,7 +2670,7 @@ def with_breakdowns(
                 bound = []
                 break
             keys = _subgroup_keys(registry, kind, text)
-            hits = [v for v in values if _value_key(registry, kind, v) in keys]
+            hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
             if not hits:
                 available[f"{ds.id} {said} values"] = ", ".join(values[:SUBGROUP_LABELS_SHOWN])
                 if (ds.id, kind, s.label) not in unmatched:

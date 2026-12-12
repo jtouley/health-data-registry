@@ -5,7 +5,8 @@ dataset: cdc_atlasplus_hiv_historic
 # identity category or one age group from CDC's own rows. CDC's column 'Sex' holds gender identity in this file, so
 # the sex breakdown names each value as a gender identity in its label. Rates, percentages and scores are CDC's own
 # figures from its 'Rate per 100000' column, which column means what depends on the indicator, so each metric pins
-# its indicator. Deaths, prevalence, AIDS, care and housing series answer only questions that ask for them
+# its indicator. Breakdowns read one gender identity category, age group or race/ethnicity group from CDC's own rows
+# (0.2.0). Deaths, prevalence, AIDS, care and housing series answer only questions that ask for them
 # (asked_with), so a plain HIV question reads diagnoses. HIV stigma (a median score) has no series.
 # 0.1.1: the deaths, AIDS and prevalence count series say why no GBD measure matches them (no_gbd_measure).
 # 0.2.0: CDC's race/ethnicity groups as a breakdown (get_series race_ethnicity), read under CDC's own labels.
@@ -15,7 +16,7 @@ dimensions:
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the file holds the United States only", description: "The United States ('US')."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The data year, 2014 to 2024; 2023 and 2024 preliminary (2022 too for deaths and prevalence)."}
   - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "'Ages 13 years and older' sits beside the age groups, and CDC's 10-year groups (13-24 ... 65+) overlap its 5-year groups (13–19, 20–24, 50–54 ... 85+)", description: "CDC's age group: Ages 13 years and older, a 10-year group or a 5-year group."}
-  - {name: race, column: race_ethnicity, type: categorical, non_additive: true, non_additive_reason: "'All races/ethnicities' sits beside the groups, and unknown race is not shown, so the groups need not add up to it (AtlasPlus technical notes)", description: "CDC's race/ethnicity group; each race is non-Hispanic."}
+  - {name: race, column: race_ethnicity, type: categorical, non_additive: true, non_additive_reason: "'All races/ethnicities' sits beside the groups, and unknown race is not shown, so the groups need not add up to it (AtlasPlus technical notes)", description: "CDC's race/ethnicity group: All races/ethnicities, Hispanic/Latino (any race), or a race group, each non-Hispanic."}
   - {name: gender, column: sex, type: categorical, non_additive: true, non_additive_reason: "'All gender identities' sits beside the categories, MMP's 'Transgender' covers transgender women and men, and CDC doesn't say the categories add up to the total", description: "CDC's gender identity category, in the column CDC names 'Sex'."}
   - {name: transmission, column: transmission_category, type: categorical, non_additive: true, non_additive_reason: "'All transmission categories' sits beside the categories, which CDC imputes for missing risk and says not to add by hand", description: "CDC's transmission category, by sex assigned at birth."}
 measures:
@@ -287,3 +288,14 @@ breakdowns:
     dimension: race
     label: "{label}, race/ethnicity: {value} (CDC's group; each race group is non-Hispanic and Hispanic/Latino people may be of any race)"
     source: "the contract's race_ethnicity column, CDC's own groups as CDC labels them (American Indian/Alaska Native, Asian, Black/African American, Hispanic/Latino, Multiracial, Native Hawaiian/Other Pacific Islander, White), each race non-Hispanic per AtlasPlus's technical notes; never re-grouped"
+    # AtlasPlus's technical notes: "each race category is non-Hispanic", and Hispanic/Latino persons can be of any
+    # race. So each race label is the non-Hispanic group, matched by that group's words (e.g. "non-Hispanic White"),
+    # never by a word for the group of any origin ("White", "Asian", "AI/AN").
+    label_groups:
+      "American Indian/Alaska Native": "non-hispanic american indian or alaska native"
+      "Asian": "non-hispanic asian"
+      "Black/African American": "non-hispanic black"
+      "Hispanic/Latino": "hispanic"
+      "Multiracial": "non-hispanic multiracial"
+      "Native Hawaiian/Other Pacific Islander": "non-hispanic native hawaiian or other pacific islander"
+      "White": "non-hispanic white"

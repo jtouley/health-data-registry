@@ -49,6 +49,9 @@ RECORDS = [
     _row("HIV diagnoses", "2022", "13-24", R, G, "300", "8.0", "3750000"),
     _row("HIV diagnoses", "2022", "13–19", R, G, "90", "4.0", "2250000"),
     _row("HIV diagnoses", "2022", A, "Black/African American", G, "450", "35.0", "1285714"),
+    _row("HIV diagnoses", "2022", A, "White", G, "250", "4.0", "6250000"),
+    _row("HIV diagnoses", "2022", A, "Hispanic/Latino", G, "300", "15.0", "2000000"),
+    _row("HIV diagnoses", "2022", A, "American Indian/Alaska Native", G, "10", "5.0", "200000"),
     _row("HIV deaths", "2022", A, R, G, "500", "5.0", "10000000"),
     _row("Linkage to HIV care", "2022", A, R, G, "880", "80.0", "1100"),
     _row("Unstable Housing or Homelessness", "2022", A, R, "Man", DNA, "17.0", lci="15.0", uci="19.0"),
@@ -206,14 +209,64 @@ def test_a_race_group_reads_cdcs_own_row_under_cdcs_label(real: tuple[Registry, 
     assert all("non-Hispanic" in r["condition"] for r in rows), rows
 
 
-def test_black_in_general_is_not_regrouped_onto_cdcs_non_hispanic_group(
-    real: tuple[Registry, Engine],
-) -> None:
-    """'Black' (any Hispanic origin) is not CDC's non-Hispanic 'Black/African American': no row is read as it, and
-    the answer names CDC's own groups instead (hard rule 1; _question_words.yaml)."""
+def _diag(reg: Registry, eng: Engine, race: str) -> Any:
+    return tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, measure="cases",
+                            race_ethnicity=race, fmt="json")  # fmt: skip
+
+
+def _diag_values(out: Any) -> list[tuple[int, float]]:
+    rows = out.get("rows") or [] if isinstance(out, dict) else []
+    at = {c: i for i, c in enumerate(out.get("columns") or [])} if isinstance(out, dict) else {}
+    return [
+        (r[at["year"]], r[at["value"]]) for r in rows if str(r[at["condition"]]).startswith("HIV diagnoses,")
+    ]
+
+
+@pytest.mark.parametrize("race", ["Black", "White", "Asian", "American Indian or Alaska Native", "AI/AN"])
+def test_a_group_of_any_origin_is_not_read_as_cdcs_non_hispanic_group(real: tuple[Registry, Engine],
+                                                                       race: str) -> None:  # fmt: skip
+    """CDC's race groups are non-Hispanic (AtlasPlus technical notes), so a group of any Hispanic origin reads none
+    of them; the answer names CDC's own groups instead (hard rule 1; the semantic model's label_groups)."""
     reg, eng = real
-    out = tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, measure="cases",
-                           race_ethnicity="Black", fmt="json")  # fmt: skip
-    assert isinstance(out, dict)
-    assert not out.get("rows"), out
+    out = _diag(reg, eng, race)
+    assert _diag_values(out) == [], out
     assert "Black/African American" in str(out), out
+
+
+@pytest.mark.parametrize(
+    ("race", "value"),
+    [
+        ("non-Hispanic White", 250.0),
+        ("White, non-Hispanic", 250.0),
+        ("non-Hispanic Black", 450.0),
+        ("Black/African American", 450.0),
+        ("non-Hispanic American Indian or Alaska Native", 10.0),
+        ("Hispanic", 300.0),
+        ("Hispanic/Latino", 300.0),
+    ],
+)
+def test_the_non_hispanic_group_and_cdcs_own_label_read_cdcs_row(real: tuple[Registry, Engine], race: str,
+                                                                  value: float) -> None:  # fmt: skip
+    reg, eng = real
+    assert _diag_values(_diag(reg, eng, race)) == [(2022, value)]
+
+
+def test_all_races_reads_the_all_groups_row(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    assert (2022, 1100.0) in _diag_values(_diag(reg, eng, "all races"))
+
+
+def test_a_label_group_must_be_one_the_question_words_declare(tmp_path: Path) -> None:
+    """A breakdown's label_groups names only groups _question_words.yaml declares, so a label is never matched by
+    words nobody declared."""
+    import shutil
+
+    from health_data_registry.registry import RegistryError
+
+    root = tmp_path / "repo"
+    for d in ("catalog", "contracts", "semantic", "control_plane"):
+        shutil.copytree(ROOT / d, root / d)
+    p = root / "semantic" / "cdc_atlasplus_hiv_historic.yaml"
+    p.write_text(p.read_text().replace('"White": "non-hispanic white"', '"White": "white people, any kind"'))
+    with pytest.raises(RegistryError, match="label group 'white people, any kind'"):
+        load_registry(root)

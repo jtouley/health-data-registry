@@ -1233,7 +1233,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
       load: snapshot
       load_key: []
@@ -1298,7 +1298,10 @@ sources:
         as CDC writes it: ''All races/ethnicities'', ''American Indian/Alaska Native'', ''Asian'', ''Black/African
         American'', ''Hispanic/Latino'', ''Multiracial'', ''Native Hawaiian/Other Pacific Islander'' or ''White''.
         AtlasPlus''s technical notes: each race category is non-Hispanic, Hispanic/Latino persons can be of any
-        race, and unknown race is not displayed, so the groups may not add up to ''All races/ethnicities''.)'
+        race, and unknown race is not displayed, so the groups may not add up to ''All races/ethnicities''. get_series
+        reads each group as the non-Hispanic group it is (the semantic model''s label_groups): ''non-Hispanic White''
+        reads CDC''s ''White'', while ''White'', ''Asian'' or ''AI/AN'' of any origin reads none of these rows and
+        the answer lists CDC''s groups.)'
     - name: Rate LCI
       data_type: varchar
       description: 'Publisher field Rate LCI, as text; read into rate_lci (The lower end of CDC''s 95% confidence

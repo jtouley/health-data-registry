@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hiv_historic
 name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -150,11 +150,28 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The race/ethnicity group, as CDC writes it: 'All races/ethnicities', 'American Indian/Alaska Native', 'Asian', 'Black/African American', 'Hispanic/Latino', 'Multiracial', 'Native Hawaiian/Other Pacific Islander' or 'White'. AtlasPlus's technical notes: each race category is non-Hispanic, Hispanic/Latino persons can be of any race, and unknown race is not displayed, so the groups may not add up to 'All races/ethnicities'."
+        description: "The race/ethnicity group, as CDC writes it: 'All races/ethnicities', 'American Indian/Alaska Native', 'Asian', 'Black/African American', 'Hispanic/Latino', 'Multiracial', 'Native Hawaiian/Other Pacific Islander' or 'White'. AtlasPlus's technical notes: each race category is non-Hispanic, Hispanic/Latino persons can be of any race, and unknown race is not displayed, so the groups may not add up to 'All races/ethnicities'. get_series reads each group as the non-Hispanic group it is (the semantic model's label_groups): 'non-Hispanic White' reads CDC's 'White', while 'White', 'Asian' or 'AI/AN' of any origin reads none of these rows and the answer lists CDC's groups."
+        enum:
+          - {value: "All races/ethnicities"}
+          - {value: "American Indian/Alaska Native"}
+          - {value: "Asian"}
+          - {value: "Black/African American"}
+          - {value: "Hispanic/Latino"}
+          - {value: "Multiracial"}
+          - {value: "Native Hawaiian/Other Pacific Islander"}
+          - {value: "White"}
         examples: ["All races/ethnicities", "Black/African American", "Hispanic/Latino"]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: Race/Ethnicity}
+        quality:
+          - id: race_ethnicity_is_a_published_group
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every group is one of CDC's eight in the file on 2026-12-12. The race breakdown matches each label to its declared non-Hispanic group (the semantic model's label_groups), so a new or relabelled group is reported here; its rows are still served under CDC's label, so a warning."
+            query: "SELECT COUNT(*) FROM {object} WHERE race_ethnicity IS NULL OR race_ethnicity NOT IN ('All races/ethnicities', 'American Indian/Alaska Native', 'Asian', 'Black/African American', 'Hispanic/Latino', 'Multiracial', 'Native Hawaiian/Other Pacific Islander', 'White')"
+            mustBe: 0
       - name: sex
         physicalType: VARCHAR
         logicalType: string
@@ -349,6 +366,5 @@ customProperties:
       - "Gender identity vs sex: CDC's footnote says the 'Sex' column holds 'either sex assigned at birth or gender identity'; every value in the file is a gender identity category (rule sex_is_a_gender_identity_category). AtlasPlus itself serves sex at birth (Both sexes, Male, Female), which is not in this file."
       - "'Woman' and 'Man': the ReadMe defines transgender woman, transgender man and AGI but not Man and Woman, so whether a transgender woman is also counted under 'Woman' is not stated. Answers label each category as CDC writes it and never add or subtract them. Maintainer to confirm from NHSS's technical notes."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
-      - "Race/ethnicity: get_series reads CDC's race/ethnicity groups as a breakdown under CDC's own labels, never re-grouped. CDC's 'Black/African American' and 'White' are non-Hispanic (AtlasPlus technical notes), so a question for 'Black' or 'White' in general is answered with CDC's labels listed, not matched to them. Unknown race is not shown, so the groups need not add up to 'All races/ethnicities' (CDC's note)."
       - "HIV stigma: a median score with a 95% interval, not a rate or a percentage; no series reads it (no series measure fits a score). It is in the mart and query_sql."
       - "MMP indicators listed in the ReadMe but not in the file (good or better self-rated health, unmet needs for mental health services, unemployment, hunger or food insecurity) are not here; the file's own summary lists eleven indicators."
