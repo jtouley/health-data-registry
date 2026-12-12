@@ -448,3 +448,49 @@ def test_full_lists_name_the_condition_a_caveat_is_about(tmp_path: Path) -> None
         "For 'a', 'b' and 'c': x",
     ]
     assert labelled_caveats([], {"a": ["x", "x"]}) == ["For 'a': x"]  # a repeat names its condition once
+
+
+def test_list_caveats_for_a_condition_keeps_to_that_condition() -> None:
+    """#811: list_caveats(condition=...) gives the general caveats and those of the conditions the question matched,
+    never another condition's; a row says the others exist and how to list them (hard rule 2: nothing hidden)."""
+    from health_data_registry import tools
+
+    reg = load_registry(ROOT)
+    entry = reg.get("cdc_nndss_weekly").entry
+    clinical, screening = (
+        entry.condition_caveats[k] for k in ("Candida auris, clinical", "Candida auris, screening")
+    )
+
+    def rows(condition: str) -> tuple[list[str], list[str]]:
+        out = tools.list_caveats(reg, source_id="cdc_nndss_weekly", condition=condition, fmt="json")
+        assert isinstance(out, dict)
+        caveats = [r[2] for r in out["rows"] if r[1] == "caveat"]
+        return caveats, [r[2] for r in out["rows"] if r[1] == "other conditions"]
+
+    caveats, others = rows("Legionellosis")
+    assert caveats == entry.caveats  # the general ones only
+    assert len(others) == 1 and "'Candida auris, clinical' and 'Candida auris, screening'" in others[0]
+    assert "without naming a condition" in others[0] and "list_caveats" not in others[0]  # plain words
+    caveats, others = rows("C. auris (clinical cases)")
+    assert caveats == [*entry.caveats, *(f"For 'Candida auris, clinical': {c}" for c in clinical)]
+    assert others == []  # every screening caveat is also a clinical one, so nothing is left unshown
+    caveats, others = rows("C. auris (screening, colonisation)")
+    assert caveats == [*entry.caveats, *(f"For 'Candida auris, screening': {c}" for c in screening)]
+    assert len(others) == 1 and "'Candida auris, clinical'" in others[0]
+    # Without a condition, every caveat is listed, labelled (#764), and no row points elsewhere.
+    out = tools.list_caveats(reg, source_id="cdc_nndss_weekly", fmt="json")
+    assert isinstance(out, dict)
+    assert [r[2] for r in out["rows"] if r[1] == "caveat"] == entry.labelled_caveats()
+    assert not any(r[1] == "other conditions" for r in out["rows"])
+
+
+def test_list_caveats_matches_a_condition_answered_only_by_age_group_series(tmp_path: Path) -> None:
+    """#844 review: a condition whose only series is by age group (or weekly) still finds its source, so its
+    caveats are never dropped (hard rule 2)."""
+    from health_data_registry import tools
+    from tests import test_analysis as toy
+
+    reg, _ = toy.build(tmp_path)  # toy_age: salmonellosis has an age-group series and no yearly one
+    out = tools.list_caveats(reg, condition="salmonellosis", fmt="json")
+    assert isinstance(out, dict)
+    assert "toy_age" in {r[0] for r in out["rows"] if r[1] == "caveat"}
