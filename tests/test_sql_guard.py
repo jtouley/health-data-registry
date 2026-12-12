@@ -23,7 +23,7 @@ TABLES: dict[str, frozenset[str]] = {
 JOINS = frozenset({frozenset({"deaths", "pop"})})
 
 
-def guard(sql: str, max_rows: int = 5000) -> GuardedQuery:
+def guard(sql: str, max_rows: int | None = 5000) -> GuardedQuery:
     return guard_sql(sql, allowed_tables=TABLES, declared_joins=JOINS, max_rows=max_rows)
 
 
@@ -103,6 +103,22 @@ def test_guard_runs_onHardenedConnection(con: duckdb.DuckDBPyConnection) -> None
     assert columns == ["state", "total", "pop"]
     assert rows[0] == ("S0", 0 + 5 + 10 + 15 + 20 + 25, 100)
     assert q.tables == frozenset({"deaths", "pop"})
+
+
+def test_no_row_limit_returns_every_row_and_keeps_a_limit_as_written(con: duckdb.DuckDBPyConnection) -> None:
+    """max_rows=None (query_sql, the maintainer's decision of 12 Dec 2026): no LIMIT is added or clamped, every
+    row is fetched, and a LIMIT the query has is still checked and kept exactly."""
+    every = guard("SELECT state FROM deaths", max_rows=None)
+    assert every.sql == "SELECT state FROM deaths" and every.limit is None
+    assert len(run_guarded(con, every)[1]) == 30
+    kept = guard("SELECT state FROM deaths LIMIT 9000", max_rows=None)
+    assert kept.sql.endswith("LIMIT 9000") and kept.limit == 9000
+    assert len(run_guarded(con, kept)[1]) == 30
+    with pytest.raises(SqlRefused) as caught:
+        guard("SELECT state FROM deaths LIMIT ALL", max_rows=None)
+    assert caught.value.code in {"bad_limit", "parse_error", "forbidden_construct"}
+    with pytest.raises(ValueError, match="positive"):
+        guard("SELECT state FROM deaths", max_rows=0)
 
 
 def test_guard_regeneratesSqlWithoutComments() -> None:
