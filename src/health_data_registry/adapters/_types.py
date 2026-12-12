@@ -88,6 +88,15 @@ register(
 )  # fmt: skip
 register(
     AdapterType(
+        "dashboard_export", CONFIG_MODELS["dashboard_export"], _lazy("dashboard_export", "pages"),
+        _lazy("dashboard_export", "publisher_fields"),
+        accept="application/json", adds_fields=(*DOCUMENT_FIELDS, "record_kind"),
+        takes_request=True,  # ADR 0023: AtlasPlus's data service answers only a declared POST
+        own_paths=lambda entry: entry.source.own_read_paths,  # the codebook and notes, exact paths only
+    )
+)  # fmt: skip
+register(
+    AdapterType(
         "doi", CONFIG_MODELS["doi"], None, None, checks_layout_on_read=True, runner="harvest",
         host_is_publisher=False, build_command="health-data-registry harvest-doi {conference} --year <year>",
     )

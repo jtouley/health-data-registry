@@ -361,14 +361,30 @@ def test_rate_limiter_per_session_and_overall() -> None:
     assert "everyone using the hosted server" in hosted.rate_limited_message("overall", 12.2)
 
 
-def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) -> None:
+def test_a_long_answer_is_served_whole(tmp_path: Path) -> None:
+    # No answer is refused for its length (#780): one over the mark is sent as it is.
     guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
-    out = guard("get_series", lambda: "x" * 600, "csv")
-    assert isinstance(out, str) and "too long to send" in out and "fewer columns" in out
-    j = guard("get_series", lambda: {"rows": ["x" * 600]}, "json")
-    assert isinstance(j, dict) and j["refused"] == "too_large"
+    long = "x" * 600
+    assert guard("get_series", lambda: long, "csv") == long
+    assert guard("get_series", lambda: {"rows": [long]}, "json") == {"rows": [long]}
     assert guard("get_series", lambda: "short", "csv") == "short"
-    assert ("other", "refused:too_large", "<1s") in guard.metrics.counts
+    assert guard.metrics.counts[("other", "answered", "<1s")] == 3
+
+
+def test_a_long_answer_leads_with_its_notes(tmp_path: Path) -> None:
+    # Over the mark (#780), a client that cuts a long result keeps the notes: licence, provenance, caveats.
+    guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
+    rows = "a,b\n" + "1,2\n" * 300
+    csv_out = guard(
+        "get_series", lambda: rows + "\n# Licence of every source listed: x.\n# Source: y.\n", "csv"
+    )
+    assert csv_out == "# Licence of every source listed: x.\n# Source: y.\n\n" + rows
+    json_out = guard("get_series", lambda: {"columns": ["a"], "rows": [["1" * 600]], "notes": ["n"]}, "json")
+    assert isinstance(json_out, dict) and list(json_out) == ["notes", "columns", "rows"]
+    # Under the mark, the answer is as the tool gave it.
+    short = "a,b\n1,2\n\n# n\n"
+    assert guard("get_series", lambda: short, "csv") == short
+    assert hosted.notes_first("a,b\n1,2\n") == "a,b\n1,2\n"  # no notes: nothing to move
 
 
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
