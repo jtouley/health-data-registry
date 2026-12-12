@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.5.0
+version: 0.6.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -48,8 +48,12 @@ subgroup_words:
     # Its "All races, Hispanic, Mexican" is a narrower group, so it is not here.
     hispanic: [hispanic, "hispanic or latino", "hispanic or latina", "hispanic/latino", "latino or hispanic", latino,
                latina, latinx, latine, "all races, hispanic"]
-    # CDC's NHSS tables write the same OMB group with a slash: "Black/African American".
-    black: [black, "black or african american", "african american", "black/african american"]
+    black: [black, "black or african american", "african american"]
+    # Single words for a group of any Hispanic origin, so a label another source writes as "White" alone but
+    # declares non-Hispanic (a breakdown's label_groups) is never read as White people of any origin.
+    white: [white]
+    asian: [asian]
+    multiracial: [multiracial, "multiple races", "two or more races"]
     "american indian or alaska native": ["american indian or alaska native", "american indian/alaska native",
                                          "ai/an"]
     "native hawaiian or other pacific islander": ["native hawaiian or other pacific islander",
@@ -64,6 +68,8 @@ subgroup_words:
     "non-hispanic american indian or alaska native": [
       "non-hispanic american indian or alaska native", "american indian or alaska native, non-hispanic",
       "american indian/alaska native, non-hispanic", "ai/an, nh", "nh ai/an", "non-hispanic ai/an"]
+    "non-hispanic multiracial": ["non-hispanic multiracial", "multiracial, non-hispanic", "non-hispanic multiple races",
+                                 "multiple races, non-hispanic", "non-hispanic two or more races"]
     "non-hispanic native hawaiian or other pacific islander": [
       "non-hispanic native hawaiian or other pacific islander",
       "native hawaiian or other pacific islander, non-hispanic",

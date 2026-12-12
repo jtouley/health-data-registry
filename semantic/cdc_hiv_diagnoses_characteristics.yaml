@@ -78,3 +78,14 @@ breakdowns:
     metrics: {hiv_diagnoses_all: hiv_diagnoses_by_group, hiv_diagnoses_rate_all: hiv_diagnoses_rate_by_group}
     label: "{label}, {value}"
     source: "the contract's characteristic_group column (CDC's heading Race/ethnicityc) and characteristic column (CDC's seven groups as CDC labels them: American Indian/Alaska Native, Asian, Black/African American, Hispanic/Latino, Native Hawaiian/other Pacific Islander, White, Multiracial; Hispanic/Latino persons can be of any race, footnote c)"
+    # CDC's footnote c: "Persons who did not report Hispanic or Latino ethnicity were categorized by race.
+    # Hispanic/Latino persons can be of any race." So each race label is the non-Hispanic group, matched by that
+    # group's words (e.g. "non-Hispanic White"), never by a word for the group of any origin ("White", "Asian").
+    label_groups:
+      "American Indian/Alaska Native": "non-hispanic american indian or alaska native"
+      "Asian": "non-hispanic asian"
+      "Black/African American": "non-hispanic black"
+      "Hispanic/Latino": "hispanic"
+      "Multiracial": "non-hispanic multiracial"
+      "Native Hawaiian/other Pacific Islander": "non-hispanic native hawaiian or other pacific islander"
+      "White": "non-hispanic white"

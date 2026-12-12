@@ -9,10 +9,10 @@ the numbers came from. Every refusal is written for a clinician: what happened, 
 from __future__ import annotations
 
 import csv
-import difflib
+import functools
 import io
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
@@ -42,13 +42,16 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
+    Breakdown,
     Column,
+    ConditionMatching,
     Dataset,
     Registry,
     Series,
     UnknownDataset,
     breakdown_words,
     label_key,
+    labelled_caveats,
     norm_label,
     spelling_key,
 )
@@ -272,7 +275,7 @@ def _haystack(ds: Dataset) -> set[str]:
     parts += [f"{c.condition.replace('_', ' ')} {c.cause} {c.pathogen or ''}" for c in e.gbd.causes]
     parts += [f"{s.condition.replace('_', ' ')} {s.label}" for s in ds.semantic.series]
     parts += [f"{m.name.replace('_', ' ')} {m.description}" for m in ds.semantic.metrics]
-    parts += [*e.conditions.labels, *(a.alias for a in e.conditions.aliases)]
+    parts += [*e.conditions.labels, *(x.synonym for x in ds.semantic.condition_synonyms)]
     return _tokens(" ".join(parts))
 
 
@@ -380,46 +383,9 @@ def _no_hash(m: Any) -> str:
     return "missing: this stored copy lists no raw file hash; run the Something's wrong helper"
 
 
-# Words too general to name a condition on their own: a label is matched by its specific words (the pathogen or
-# disease), never by these alone. "population" would otherwise pull in an indicator name, "acute" dozens of labels.
-STOP_WORDS = frozenset(
-    [
-        "a",
-        "acute",
-        "all",
-        "and",
-        "case",
-        "cases",
-        "chronic",
-        "clinical",
-        "confirmed",
-        "disease",
-        "diseases",
-        "fever",
-        "for",
-        "in",
-        "infection",
-        "infections",
-        "invasive",
-        "of",
-        "other",
-        "per",
-        "population",
-        "probable",
-        "screening",
-        "syndrome",
-        "the",
-        "total",
-        "unspecified",
-        "virus",
-        "viral",
-        "year",
-    ]
-)
-
-
-def _specific_words(text: str) -> set[str]:
-    return {w for w in norm_label(text).split() if w not in STOP_WORDS}
+def _specific_words(text: str, matching: ConditionMatching) -> set[str]:
+    """The words that name a condition: every word but the declared general ones ("acute", "virus")."""
+    return {w for w in norm_label(text).split() if w not in matching.general}
 
 
 def series_for(
@@ -442,7 +408,7 @@ def series_for(
 
     def asked(s: Series) -> bool:
         # A question pinned to one source by source_id has chosen what it wants: its gated series answer it too.
-        return source_id is not None or asks_for(s, said)
+        return source_id is not None or asks_for(s, said, ds.matching)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
@@ -458,19 +424,20 @@ def series_for(
         # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
         # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
         gate = _gate_words(s)
-        rest = said - gate - _CONNECTORS
+        rest = said - gate - ds.matching.connectors
         if not gate or not rest:
             return False
         # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
         # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
-        core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
+        core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
         aliases = [
             a.alias
             for a in ds.entry.conditions.aliases
-            if set(norm_label(a.label).split()) - gate - _CONNECTORS == core
+            if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
         ]
         return any(
-            set(norm_label(text).split()) - gate - _CONNECTORS == rest for text in (s.condition, *aliases)
+            set(norm_label(text).split()) - gate - ds.matching.connectors == rest
+            for text in (s.condition, *aliases)
         )
 
     for ds in registry:
@@ -483,25 +450,27 @@ def series_for(
             found += [(ds, s) for s in matched if fits(s)]
             continue
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in _generic_labels(ds, condition):
+        for label in _generic_labels(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     return found
 
 
-def _generic_labels(ds: Dataset, condition: str) -> list[str]:
+def _generic_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
     """The catalog labels a question names, read through the generic series: as asked, else with the generic
     series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B"). A dataset
     that is one condition throughout reads its own named series' asked_with words the same way, so "Candidozyma
-    auris resistance" names the label "Candida auris" through its declared alias."""
-    labels = catalogued_labels(ds, condition)
+    auris resistance" names the label "Candida auris" through its declared synonym."""
+    labels = catalogued_labels(registry, ds, condition)
     if labels:
         return labels
     words = [x for g in ds.semantic.generic_series for x in g.asked_with]
     if ds.entry.conditions.dimension is None:
         words += [x for s in ds.semantic.series for x in s.asked_with]
     gate = {w for x in words for w in norm_label(x).split()}
-    core = " ".join(w for w in norm_label(condition).split() if w not in gate and w not in _CONNECTORS)
-    return catalogued_labels(ds, core) if gate and core and core != norm_label(condition) else []
+    core = " ".join(
+        w for w in norm_label(condition).split() if w not in gate and w not in ds.matching.connectors
+    )
+    return catalogued_labels(registry, ds, core) if gate and core and core != norm_label(condition) else []
 
 
 def gated_out(
@@ -517,10 +486,18 @@ def gated_out(
     out: list[tuple[Dataset, Series]] = []
     for ds in registry:
         for s in ds.semantic.series:
-            if s.asked_with and not asks_for(s, said) and _names_match(want, {s.condition, s.label}):
+            if (
+                s.asked_with
+                and not asks_for(s, said, ds.matching)
+                and _names_match(want, {s.condition, s.label})
+            ):
                 out.append((ds, s))
-        for label in catalogued_labels(ds, condition):
-            out += [(ds, s) for s in ds.condition_series(label) if s.asked_with and not asks_for(s, said)]
+        for label in catalogued_labels(registry, ds, condition):
+            out += [
+                (ds, s)
+                for s in ds.condition_series(label)
+                if s.asked_with and not asks_for(s, said, ds.matching)
+            ]
     return out
 
 
@@ -559,7 +536,7 @@ def meaning_notes(
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
-        if s.asked_with and not asks_for(s, said):
+        if s.asked_with and not asks_for(s, said, ds.matching):
             out.append(case_count_pointer(registry, ds, condition))
     return list(dict.fromkeys(out))
 
@@ -567,11 +544,14 @@ def meaning_notes(
 def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
     """Where the condition's case counts are, when the pinned source ds has none: every other source whose
     ungated series name the words asked, or a name the pinned source's catalog entry declares for the same label
-    (its conditions.aliases: "COVID-19" for "SARS-CoV-2"). Counts of cases first; else the other measures, each
-    named for what it is. No source is named in code."""
-    names = [condition, *ds.labels_for(condition)]
+    (a condition synonym its semantic model declares, in dim_condition: "COVID-19" for "SARS-CoV-2"). Counts of
+    cases first; else the other measures, each named for what it is. No source is named in code."""
+    dim = registry.conditions
+    names = [condition, *dim.exact(ds.id, condition)[0]]
     keys = {spelling_key(x) for x in names}
-    names += [a.alias for a in ds.entry.conditions.aliases if spelling_key(a.label) in keys]
+    names += [
+        n.name for n in dim.of(ds.id) if n.name_kind != dim.label_kind and spelling_key(n.label) in keys
+    ]
     elsewhere = [(n, d, s) for n in dict.fromkeys(names) for d, s in series_for(registry, n) if d.id != ds.id]
     cases = [(n, d) for n, d, s in elsewhere if s.measure == "cases"]
     if cases:
@@ -593,40 +573,125 @@ def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
     )
 
 
-# Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV").
-_CONNECTORS = frozenset({"from", "of", "for", "due", "to", "involving", "with", "by", "in", "and"})
-
-
 def _gate_words(s: Series) -> set[str]:
     return {x for w in s.asked_with for x in norm_label(w).split()}
 
 
-def asks_for(s: Series, said: set[str]) -> bool:
+def asks_for(s: Series, said: set[str], matching: ConditionMatching) -> bool:
     """Whether a question (its normalised words) may get series s: always for a series with no asked_with words;
     else only when the question uses one of them whole and also names something beyond them, so a bare
     "vaccination" or "deaths" question never gets every gated series."""
     if not s.asked_with:
         return True
     uses = any(set(norm_label(w).split()) <= said for w in s.asked_with)
-    return uses and bool(said - _gate_words(s) - _CONNECTORS)
+    return uses and bool(said - _gate_words(s) - matching.connectors)
 
 
 def _names_match(want: str, names: set[str]) -> bool:
-    keys = {norm_label(n) for n in names}
-    return bool(want) and (want in keys or any(re.search(rf"\b{re.escape(want)}\b", n) for n in keys))
+    """Whether the normalised words `want` are one of the names, or appear in one as whole words."""
+    return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
 
 
-def catalogued_labels(ds: Dataset, condition: str) -> list[str]:
-    """The catalog labels the words name, each a separate series: every spelling the publisher uses of the label
-    asked for (or of a declared alias), else, for 3 characters or more that include a specific word (not only
-    words like "acute", "virus" or "population"), the labels holding those words whole."""
-    exact = ds.labels_for(condition)
+def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """The source's labels the words name, each a separate series, looked up in dim_condition (conditions.py):
+    every spelling the publisher uses of the label asked for, or the labels of a synonym its semantic model
+    declares; else, for text long enough that includes a specific word (not only declared general words like
+    "acute" or "virus"), the labels holding those words whole as a phrase, then the labels or synonyms holding
+    every word asked in any order ("primary and secondary syphilis" for "Syphilis, Primary and secondary"; "acute
+    hepatitis B" for the acute labels only), else every specific word ("hepatitis B virus" for every hepatitis B
+    label)."""
+    dim = registry.conditions
+    exact, _ = dim.exact(ds.id, condition)
     if exact:
         return exact
     want = norm_label(condition)
-    if len(want) < 3 or not _specific_words(want):
+    words = _specific_words(want, ds.matching)
+    if len(want) < ds.matching.min_phrase_length or not words:
         return []
-    return [x for x in ds.condition_labels if _names_match(want, {x})]
+    own = [n for n in dim.of(ds.id) if n.name_kind == dim.label_kind]
+    phrase = [n.label for n in own if f" {want} " in f" {n.name_words} "]
+    if phrase:
+        return phrase
+    every = set(want.split()) - ds.matching.connectors
+    hits = {n.label for n in dim.of(ds.id) if every <= set(n.name_words.split())} or {
+        n.label for n in dim.of(ds.id) if words <= set(n.name_words.split())
+    }
+    return [n.label for n in own if n.label in hits]
+
+
+def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
+    """Each source once, in the order first met (a Dataset is compared by its id)."""
+    seen: dict[str, Dataset] = {}
+    for ds in datasets:
+        seen.setdefault(ds.id, ds)
+    return list(seen.values())
+
+
+def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
+    """For each source that read the words through a declared synonym (dim_condition): which of its labels they
+    were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
+    notes = []
+    for ds in sources(datasets):
+        labels, syn = registry.conditions.exact(ds.id, condition)
+        if syn is None or syn.note is None:  # a catalog alias reads as the label itself, with no note
+            continue
+        shown = "; ".join(f"'{x}'" for x in labels)
+        notes.append(
+            f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
+            f"(Source: '{syn.quote}', {syn.source}.)"
+        )
+    return notes
+
+
+def linked_labels(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
+    """Labels dim_condition_link links to these (the same condition under another label in other years), not
+    already among them, in catalog order."""
+    dim = registry.conditions
+    linked = {
+        x for label in labels for link in dim.links_of(ds.id, label) for x in (link.earlier, link.later)
+    }
+    return [x for x in dim.labels(ds.id) if x in linked and x not in labels]
+
+
+def with_linked(
+    registry: Registry, matches: list[tuple[Dataset, Series]], measure: str | None
+) -> list[tuple[Dataset, Series]]:
+    """The matched series plus, for each source, the series of labels dim_condition_link links to them across
+    years, each kept as its own series so both are shown apart."""
+    out = list(matches)
+    for ds in sources(ds for ds, _ in matches):
+        shown = [s for d, s in matches if d.id == ds.id]
+        kinds = {(s.metric, s.measure) for s in shown}
+        for label in linked_labels(registry, ds, [s.condition for s in shown]):
+            out += [
+                (ds, s)
+                for s in ds.condition_series(label)
+                if (s.metric, s.measure) in kinds and (measure is None or s.measure == measure)
+            ]
+    return out
+
+
+def link_notes(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
+    """One note per earlier label linked to the labels shown: what the publisher's evidence says, and whether the
+    years may be read as one series (same_series) or must stay apart (related_not_same)."""
+    dim = registry.conditions
+    links = {
+        (x.earlier, x.relation, x.evidence, x.quote, x.note): None
+        for label in labels
+        for x in dim.links_of(ds.id, label)
+    }
+    out = []
+    for earlier, relation, evidence, quote, note in sorted(links):
+        later = "; ".join(f"'{x.later}'" for x in dim.links_of(ds.id, earlier) if x.earlier == earlier)
+        how = (
+            "the publisher's text says it is the same series, so its years continue the earlier label's"
+            if relation == dim.same_series
+            else "related, not the same: both are shown apart and never joined or added"
+        )
+        out.append(
+            f"{ds.id}: '{earlier}' was followed by {later} ({how}). {note} (Source: '{quote}', {evidence}.)"
+        )
+    return out
 
 
 def spelling_notes(labels: Sequence[str]) -> list[str]:
@@ -637,8 +702,8 @@ def spelling_notes(labels: Sequence[str]) -> list[str]:
         groups.setdefault(spelling_key(x), []).append(x)
     return [
         f"The publisher spells this condition {len(g)} ways ({'; '.join(repr(x) for x in g)}), often in "
-        "different years. Each spelling is shown as its own rows and never added to the other; read them "
-        "together for the full span of years."
+        "different years. Each spelling is shown as its own rows and never added to the other: in a year where "
+        "both have rows they may count the same cases twice."
         for g in groups.values()
         if len(g) > 1
     ]
@@ -656,6 +721,68 @@ def _all_labels(registry: Registry, source_id: str | None = None) -> dict[str, s
     return out
 
 
+def _matching(registry: Registry) -> ConditionMatching:
+    """The one condition-matching declaration every dataset of a registry shares."""
+    return next((ds.matching for ds in registry), ConditionMatching())
+
+
+def edits(a: str, b: str, limit: int) -> int:
+    """Letters added, dropped, changed, or two side by side swapped to turn a into b (optimal string alignment
+    distance), counted up to limit + 1."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev2: list[int] = []
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = a[i - 1] != b[j - 1]
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        prev2, prev = prev, cur
+    return min(prev[len(b)], limit + 1)
+
+
+@functools.lru_cache(maxsize=1 << 12)
+def _near_words(known: frozenset[str], word: str, limit: int) -> tuple[str, ...]:
+    """The known words within `limit` edits of `word`."""
+    return tuple(
+        sorted(k for k in known if abs(len(k) - len(word)) <= limit and edits(word, k, limit) <= limit)
+    )
+
+
+def near_spellings(registry: Registry, condition: str, source_id: str | None = None) -> list[str]:
+    """The labels the words would name if a misspelt word were spelt as a known one: every word of the labels and
+    declared synonyms within the declared number of edits is tried, so a word close to two diseases ('rubeolla':
+    rubeola, measles; rubella) offers both and never picks one. Labels are returned for the clinician to choose;
+    nothing is read on a guess. With source_id, only that source's labels are offered."""
+    matching = _matching(registry)
+    known = registry.conditions.words
+    options: list[list[str]] = []
+    changed = False
+    for word in norm_label(condition).split():
+        limit = matching.max_edits(word)
+        if word in known or word in matching.general or word in matching.connectors or limit == 0:
+            options.append([word])
+            continue
+        near = _near_words(known, word, limit)
+        changed |= bool(near)
+        options.append(list(near) or [word])
+    if not changed:
+        return []
+    phrases = [""]
+    for opts in options:
+        phrases = [f"{p} {o}".strip() for p in phrases for o in opts]
+    out: list[str] = []
+    for phrase in phrases:
+        for ds in registry:
+            if source_id and ds.id != source_id:
+                continue
+            out += catalogued_labels(registry, ds, phrase)
+    return list(dict.fromkeys(out))
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -669,15 +796,17 @@ def unknown_condition(
     needed: Callable[[Dataset, Series], bool] | None = None,
 ) -> Out:
     """No source serves these words (as `what`, when a tool needs one kind of figure): say so, with what is served
-    under these words as other figures, spelling suggestions (did_you_mean, never the words just asked),
-    labels sharing a word (nearest_served), series that answer only a question using their words, and, when the
-    words name a GBD cause or ask for a modelled measure, the IHME GBD connector call (outside_registry). GBD is
-    never fetched. With source_id, only that source is searched and suggested: the source asked for is
-    honoured, never swapped for another. `needed` tells the series of the kind the tool needs, which are never
-    listed as served "as other figures"."""
+    under these words as other figures, the labels a misspelt word would name (did_you_mean, every one when they
+    are several, never the words asked back), labels sharing a specific word, most shared words first
+    (nearest_served), series that answer only a question using their words, and, when the words name a GBD cause
+    or ask for a modelled measure, the IHME GBD connector call (outside_registry). GBD is never fetched. With
+    source_id, only that source is searched and suggested: the source asked for is honoured, never swapped for
+    another. `needed` tells the series of the kind the tool needs, which are never listed as served "as other
+    figures"."""
     modelled = read_question(registry, condition).modelled
     if modelled:
         return gbd_handoff(registry, condition, places, year, modelled, fmt)
+    matching = _matching(registry)
     want = norm_label(condition)
     if what:
         served = [
@@ -699,13 +828,19 @@ def unknown_condition(
                 outside_registry=_gbd_causes_named(registry, condition, places, year),
             )
     labels = _all_labels(registry, source_id)
-    close = difflib.get_close_matches(want, [k for k in labels if k != want], n=3, cutoff=0.75)
-    did_you_mean = [labels[k] for k in close]
+    did_you_mean = [x for x in near_spellings(registry, condition, source_id) if norm_label(x) != want]
     # Only a label sharing a specific word (the pathogen or disease, never "virus" or "infection") is offered.
-    words = {w for w in _specific_words(want) if len(w) >= 4}
-    nearest = [v for k, v in sorted(labels.items()) if words & set(k.split()) and v not in did_you_mean][:8]
+    words = {w for w in _specific_words(want, matching) if len(w) >= matching.nearest_min_word_length}
+    shared = {v: len(words & set(k.split())) for k, v in labels.items()}
+    nearest = sorted(
+        (v for v, n in shared.items() if n and v not in did_you_mean), key=lambda v: (-shared[v], v)
+    )
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
-    near = [*gated_hints(registry, condition, source_id), *table_only_sources(registry, condition), *nearest]
+    near = [
+        *gated_hints(registry, condition, source_id),
+        *table_only_sources(registry, condition),
+        *nearest[: matching.nearest_max_labels],
+    ]
     # A decline for one source checks the whole catalog first: other sources that report the words are named.
     elsewhere = (
         list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition)))[:8]
@@ -782,7 +917,7 @@ def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
     records one and no catalog crosswalk maps them to a GBD cause: COVID-19 deaths still get their GBD call. A
     source with a crosswalk of its own that maps none of these words (a multi-condition table such as NNDSS's
     annual Table 2, which crosswalks other conditions) says nothing about them, so it is left out of that count."""
-    want = coverage.question_words(topic) - coverage.GENERIC_WORDS - STOP_WORDS
+    want = coverage.question_words(topic) - coverage.GENERIC_WORDS - _matching(registry).general
     if not want or _gbd_crosswalk_named(registry, topic) or _gbd_cause_names(registry, topic):
         return []
     reporting = [
@@ -862,7 +997,7 @@ def _gbd_cause_names(registry: Registry, text: str) -> list[str]:
             c.cause
             for ds in registry
             for c in ds.entry.gbd.causes
-            if (cw := _term_words(c.cause)) and cw <= said
+            if (cw := _term_words(c.cause, _general_stems(ds.matching))) and cw <= said
         }
     )
 
@@ -1098,7 +1233,11 @@ def describe_dataset(
         **provenance_fields(ds, engine),
         "condition_labels": ds.condition_labels,
         "condition_labels_from": e.conditions.source,
-        "condition_aliases": [a.model_dump() for a in e.conditions.aliases],
+        "condition_synonyms": [
+            {"synonym": n.name, "label": n.label, "kind": n.name_kind, "source": n.source, "quote": n.quote}
+            for n in registry.conditions.of(ds.id)
+            if n.name_kind != registry.conditions.label_kind
+        ],
         "dimension_values": dimension_values(ds, engine, profile),
         "presentation_rules": PRESENTATION_RULES,
     }
@@ -1427,7 +1566,12 @@ def _unplaced(registry: Registry, text: str) -> list[str]:
     name a place this registry can't resolve: any that is not a known place, condition, publisher or question
     word. A sentence's first word, a word anywhere else ("Did", "Black") and an acronym (TB, HIV) are never one.
     One linear pass over the words, so a long text never makes it slow."""
-    known = set().union(*(_haystack(ds) for ds in registry)) | _STOP | STOP_WORDS | coverage.GENERIC_WORDS
+    known = (
+        set().union(*(_haystack(ds) for ds in registry))
+        | _STOP
+        | _matching(registry).general
+        | coverage.GENERIC_WORDS
+    )
     known |= set(_GEO_WORDS) | _VOCAB.question_words
     out: list[str] = []
     lead = False  # the last word that wasn't a capitalised word, "and", "or" or "the" says a place may follow
@@ -1653,7 +1797,8 @@ def read_question(registry: Registry, question: str) -> Question:
     words = _words(text) - {str(y) for y in years}
     measures = {m for m, ws in qw.measures.items() if words & {_stem(w) for w in ws}}
     measure_words = {_stem(w) for ws in qw.measures.values() for w in ws}
-    noise = STOP_WORDS | _STOP | _CONNECTORS | set(qw.question_words)
+    matching = _matching(registry)
+    noise = matching.general | _STOP | matching.connectors | set(qw.question_words)
     condition_words = {w for w in words - measure_words - {_stem(x) for x in noise} if not w.isdigit()}
     return Question(
         question,
@@ -1676,8 +1821,8 @@ def _said_words(question: str, q: Question) -> list[str]:
 
 
 def condition_terms(ds: Dataset) -> list[str]:
-    """Every name the declarations give this source's conditions: catalog labels and aliases, the named series'
-    conditions, and the GBD causes and pathogens of its crosswalk.
+    """Every name the declarations give this source's conditions: catalog labels, the semantic model's condition
+    synonyms, the named series' conditions, and the GBD causes and pathogens of its crosswalk.
 
     This is the routing's interface to the condition ontology. Until dim_condition (ADR 0020) is built, it reads the
     same declarations that dimension will be built from; once it exists, this reads the dimension, and its callers
@@ -1686,6 +1831,7 @@ def condition_terms(ds: Dataset) -> list[str]:
     e = ds.entry
     terms = [
         *e.conditions.labels,
+        *(x.synonym for x in ds.semantic.condition_synonyms),
         *(a.alias for a in e.conditions.aliases),
         *(s.condition for s in ds.semantic.series),
     ]
@@ -1693,12 +1839,14 @@ def condition_terms(ds: Dataset) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
-_STOP_STEMS = frozenset(_stem(w) for w in STOP_WORDS if len(w) > 1)
+def _general_stems(matching: ConditionMatching) -> frozenset[str]:
+    """The declared general words (config/condition_matching.yaml), stemmed, less single letters."""
+    return frozenset(_stem(w) for w in matching.general if len(w) > 1)
 
 
-def _term_words(term: str) -> frozenset[str]:
-    """A condition name's distinctive words, stemmed: its words less the stop words."""
-    return frozenset(_words(term) - _STOP_STEMS)
+def _term_words(term: str, general: frozenset[str]) -> frozenset[str]:
+    """A condition name's distinctive words, stemmed: its words less the declared general words."""
+    return frozenset(_words(term) - general)
 
 
 def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list[str]]:
@@ -1710,7 +1858,8 @@ def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list
     Read for the whole registry at once: each source's names and their words are read once per question, and so
     are whether a name is named whole, the gate words and the vocabulary, which are the registry's (per source, a
     question at the length cap took seconds on CI as the catalog grew). Nothing is kept between calls."""
-    terms = {ds.id: [(t, _term_words(t)) for t in condition_terms(ds)] for ds in registry}
+    general = _general_stems(_matching(registry))
+    terms = {ds.id: [(t, _term_words(t, general)) for t in condition_terms(ds)] for ds in registry}
     whole = {
         sid: [t for t, tw in named if tw and tw <= q.words and tw & q.condition_words]
         for sid, named in terms.items()
@@ -1746,7 +1895,7 @@ def _term_answers(ds: Dataset, term: str, said: set[str]) -> bool:
     """Whether a named condition reaches a series the question may get: a name whose every series answers only a
     question using its words (asked_with) needs one of them, as get_series does (series_for)."""
     series = _term_series(ds, term)
-    return not series or any(asks_for(s, said) for s in series)
+    return not series or any(asks_for(s, said, ds.matching) for s in series)
 
 
 def declared_measures(ds: Dataset) -> set[str]:
@@ -1882,7 +2031,13 @@ def suggest_datasets(
     y0, y1 = (min(years), max(years)) if years else (None, None)
     not_topic = set(_GEO_WORDS) | {w.lower() for w in unplaced}
     topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
-    specific = coverage.question_words(low) - not_topic - STOP_WORDS - coverage.GENERIC_WORDS - _STOP
+    specific = (
+        coverage.question_words(low)
+        - not_topic
+        - _matching(registry).general
+        - coverage.GENERIC_WORDS
+        - _STOP
+    )
     specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words}
     gbd_measure = _GBD_MEASURE.search(question)
     asks_population = _POPULATION.search(low) is not None
@@ -2309,14 +2464,6 @@ def series_rows(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
-    if out.get("truncated"):
-        raise QueryRefused(
-            "too_many_rows",
-            f"{s.label} has more than {len(out['rows'])} rows for this question"
-            + ("" if locations else " (every place, every period)")
-            + ", so nothing is shown rather than a table cut off part way. Ask again for fewer places or a "
-            "shorter span of years.",
-        )
     rows: list[SeriesRow] = []
     at = {c: i for i, c in enumerate(out["columns"])}
 
@@ -2567,6 +2714,20 @@ def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
     return keys
 
 
+def _label_keys(registry: Registry, kind: str, b: Breakdown, value: str) -> set[str]:
+    """The keys a publisher's subgroup label is matched by: the label itself, or, where the breakdown declares the
+    label's group (label_groups), that group's words, plus the label as written only when no other declared group
+    uses those words (CDC's non-Hispanic "White" is never read as White of any origin)."""
+    own = _value_key(registry, kind, value)
+    group = b.label_groups.get(value)
+    if group is None:
+        return {own}
+    groups = registry.words.subgroup_words.get(kind, {})
+    mine = {norm_label(w) for w in [group, *groups.get(group, [])]}
+    others = {norm_label(w) for g, ws in groups.items() if g != group for w in [g, *ws]}
+    return mine | ({own} - others)
+
+
 def _value_key(registry: Registry, kind: str, value: str) -> str:
     noise = set(registry.words.subgroup_value_noise.get(kind, []))
     return " ".join(w for w in norm_label(_subgroup_text(kind, value)).split() if w not in noise)
@@ -2655,7 +2816,7 @@ def with_breakdowns(
                 bound = []
                 break
             keys = _subgroup_keys(registry, kind, text)
-            hits = [v for v in values if _value_key(registry, kind, v) in keys]
+            hits = [v for v in values if _label_keys(registry, kind, b, v) & keys]
             if not hits:
                 available[f"{ds.id} {said} values"] = ", ".join(values[:SUBGROUP_LABELS_SHOWN])
                 if (ds.id, kind, s.label) not in unmatched:
@@ -2768,6 +2929,7 @@ def get_series(
         return unknown_condition(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
+    matches = with_linked(registry, matches, measure)
     notes: list[str] = _conditions_named(condition, matches, gated_hints(registry, condition, source_id))
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
@@ -2889,7 +3051,11 @@ def get_series(
             f"Rows cover {len({spelling_key(x) for x in labels})} different condition labels (see the condition "
             "column): they are different things, so never add them together.",
         )
-    notes[0:0] = spelling_notes(labels)
+    notes[0:0] = [
+        *synonym_notes(registry, condition, [ds for ds, _ in matches]),
+        *spelling_notes(labels),
+        *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
+    ]
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
@@ -3396,15 +3562,38 @@ def list_caveats(
     registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
 ) -> Out:
     rows: list[list[Any]] = []
-    # Pinned only when the question names a source (source_id), as get_series is: else a gated series' source is
-    # listed only for a question that uses its words.
-    serving = {d.id for d, _ in series_for(registry, condition, None, source_id)} if condition else set()
+    # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
+    # question about one condition gets that condition's caveats and the general ones, never another condition's
+    # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
+    # source is listed only for a question that uses its words.
+    serving: dict[str, set[str]] = {}
+    kinds: tuple[Literal["plain", "weekly", "age"], ...] = ("plain", "weekly", "age")
+    for kind in kinds if condition else ():
+        for d, s in series_for(registry, str(condition), None, source_id, kind=kind):
+            serving.setdefault(d.id, set()).add(s.condition)
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+        if not condition:
+            rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+        else:
+            matched = serving[ds.id]
+            own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
+            rows += [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
+            shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
+            others = [
+                k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown
+            ]
+            if others:
+                # Nothing hidden (hard rule 2): say they exist, and how to read them.
+                rows.append([
+                    ds.id,
+                    "other conditions",
+                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
+                    "listed here; ask for this source's caveats without naming a condition to see every one.",
+                ])  # fmt: skip
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:

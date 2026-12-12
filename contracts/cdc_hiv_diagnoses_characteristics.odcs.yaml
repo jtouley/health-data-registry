@@ -231,7 +231,7 @@ customProperties:
       - "Licence: the workbook and page state no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
       - "Next release: the 2025 data release will be a new workbook at a new address. Its years (expected_keys), title pattern, headings and footer rows are a maintainer's update; the adapter refuses a title, heading or year it doesn't recognise."
       - "Which Subtotal is which: read from the heading above it (transmission_group), not from a label of its own."
-      - "Race/ethnicity groups are CDC's own seven, as CDC labels them (persons who did not report Hispanic or Latino ethnicity were categorized by race; Hispanic/Latino persons can be of any race, footnote c); they are matched to a question's words only through the declared synonyms in semantic/_question_words.yaml, never re-grouped."
+      - "Race/ethnicity groups are CDC's own seven, as CDC labels them (persons who did not report Hispanic or Latino ethnicity were categorized by race; Hispanic/Latino persons can be of any race, footnote c); so each race label is the non-Hispanic group (the semantic model's label_groups) and Hispanic/Latino is of any race; a question's words match a group only through semantic/_question_words.yaml, never re-grouped."
       - "Territories (Table 1b) and sex by characteristic (Table 3a) are not read here; each needs its own catalog entry and contract."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
       - "Proposed GBD key (catalog gbd.causes): HIV to 'HIV/AIDS'. Maintainer to confirm."

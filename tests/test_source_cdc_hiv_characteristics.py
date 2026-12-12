@@ -203,19 +203,28 @@ def test_the_fetch_is_https_to_the_catalogued_cdc_host() -> None:
 
 
 def test_a_race_and_ethnicity_question_reads_cdcs_own_group_rows(real: tuple[Registry, Engine]) -> None:
+    """CDC's footnote c: persons who did not report Hispanic or Latino ethnicity were categorized by race, so each
+    race group is non-Hispanic (label_groups); Hispanic/Latino persons can be of any race."""
     reg, eng = real
     assert _series(reg, eng, "HIV", measure="cases", race_ethnicity="Hispanic")[-1] == (
         2024,
         50,
     )  # Hispanic/Latino
-    assert _series(reg, eng, "HIV", measure="rate", race_ethnicity="Black")[-1] == (
+    assert _series(reg, eng, "HIV", measure="rate", race_ethnicity="non-Hispanic Black")[-1] == (2024, 35.0)
+    assert _series(reg, eng, "HIV", measure="rate", race_ethnicity="Black/African American")[-1] == (
         2024,
         35.0,
-    )  # Black/African American
+    )
     assert _series(reg, eng, "HIV prevalence", measure="cases", race_ethnicity="hispanic", ds=PV)[-1] == (
         2024,
         50,
     )
+    any_origin = tools.get_series(
+        reg, eng, condition="HIV", locations=["United States"], race_ethnicity="Black", fmt="json"
+    )
+    assert "rows" not in any_origin or not _rows(
+        any_origin, DX
+    )  # Black people of any origin: not CDC's group
 
 
 def test_beside_atlasplus_both_national_series_answer_each_named_for_what_it_counts(tmp_path: Path) -> None:
