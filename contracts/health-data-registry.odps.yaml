@@ -277,6 +277,13 @@ outputPorts:
     contractId: cdc_nndss_annual_tables
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nis_teen_coverage
+    description: NIS-Teen vaccination coverage among adolescents 13-17 years, by vaccine, place and survey year.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nis_teen_coverage
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
@@ -345,6 +352,20 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_tb_reporting_areas
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_tb_age_group
+    description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_age_group
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_tb_race_ethnicity
+    description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_race_ethnicity
     customProperties:
       - {property: hosted, value: true}
   - name: nchs_resp_deaths_pct
@@ -455,13 +476,6 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_sti_county
-    description: MDHHS chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024. Listed, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.0
-    contractId: mdhhs_sti_county
-    customProperties:
-      - {property: hosted, value: false}
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables

@@ -41,13 +41,14 @@ from health_data_registry.store import Manifest
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform" / "raw_records"
-# Which sources are live-only comes from the catalog alone: a licence that forbids redistribution and no private
-# store. No dataset id is written here.
+# Which sources run their models in memory comes from the catalog alone: a licence that forbids redistribution, and
+# either no private store (read live) or a private store with all its models (no dbt_models declared). No dataset id
+# is written here.
 LIVE = tuple(
     sorted(
         ds.id
         for ds in load_registry(REPO)
-        if not ds.entry.licence.redistribution and not ds.entry.private_store
+        if not ds.entry.licence.redistribution and (not ds.entry.private_store or ds.entry.dbt_models is None)
     )
 )
 
@@ -197,9 +198,11 @@ def _manifest(reg: Registry, dataset_id: str, rows: int) -> Manifest:
 
 def _engine(reg: Registry, lake: Path, dataset_id: str, records: list[dict[str, Any]]) -> Engine:
     eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
-    eng._live[dataset_id] = LiveTable(
-        records=records, manifest=_manifest(reg, dataset_id, len(records)), fetched=time.monotonic()
-    )
+    manifest = _manifest(reg, dataset_id, len(records))
+    if reg.get(dataset_id).entry.tier == "private":  # a private store already read: its rows held in memory
+        eng._private[dataset_id] = (records, manifest)
+    else:
+        eng._live[dataset_id] = LiveTable(records=records, manifest=manifest, fetched=time.monotonic())
     return eng
 
 

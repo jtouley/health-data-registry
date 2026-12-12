@@ -15,7 +15,8 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
                                                 description in clinical words, its meta (logical type, source
                                                 field, unit, codes, missing codes), not_null for required
                                                 columns, a fill-rate test for every other column the contract
-                                                doesn't mark mayBeEmpty, the flag code list as an accepted_values
+                                                doesn't mark mayBeEmpty and that isn't a flag (flagFor: empty
+                                                where nothing is flagged), the flag code list as an accepted_values
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
@@ -23,7 +24,9 @@ transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the
 whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
 renamed or derived as its contract declares; see MART_SOURCE) and its tests. A data product view, whose contract
 names the mart it reads as its `view`, is generated whole too: the mart's rows its declared labels keep, every column
-passed through (see VIEW), with its product tests. Any other model's SQL is hand-written beside its schema.
+passed through (see VIEW), with its product tests. A generated mart or view gives no fill-rate test to a column
+that carries its source's flag or that flag's meaning (mart_flag_columns, view_flag_columns), as staging gives none
+to a flag. Any other model's SQL is hand-written beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -126,18 +129,19 @@ def stored(registry: Registry) -> list[Dataset]:
 
 
 def live_only(registry: Registry) -> list[Dataset]:
-    """The sources read live from the publisher on each question and never stored (ADR 0009): their models run in
-    memory on each live read, and in dbt only on CI's synthetic fixture lake."""
-    return [ds for ds in registry if ds.entry.tier == "live"]
+    """The sources whose models run in memory on each read (CatalogEntry.models_in_memory): those read live from the
+    publisher on each question and never stored (ADR 0009), and private-store sources with models, read from their
+    own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
+    return [ds for ds in registry if ds.entry.models_in_memory]
 
 
 def modelled(registry: Registry) -> list[Dataset]:
     """Every source with generated dbt models, stored or live-only, in registry order."""
-    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.tier == "live"]
+    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.models_in_memory]
 
 
 def is_live_only(ds: Dataset) -> bool:
-    return ds.entry.tier == "live"
+    return ds.entry.models_in_memory
 
 
 def live_model_names(registry: Registry) -> set[str]:
@@ -215,7 +219,7 @@ def raw_sources(registry: Registry) -> str:
             "the staging model)"
         )
         where = (
-            LIVE_RAW_NOTE
+            (PRIVATE_RAW_NOTE if ds.entry.tier == "private" else LIVE_RAW_NOTE)
             if is_live_only(ds)
             else "Only the full load the dataset's LATEST pointer names is read."
         )
@@ -258,6 +262,12 @@ def raw_sources(registry: Registry) -> str:
 LIVE_RAW_NOTE = (
     "Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these "
     "models in memory; dbt reads it only from CI's synthetic fixture lake, with the var live_only_models set."
+)
+PRIVATE_RAW_NOTE = (
+    "Private store (ADR 0009, the maintainer's decision): never in the lake or a public release. The server reads "
+    "the publisher's records from this source's own private copy, or from the publisher for a place the copy "
+    "doesn't hold, and runs these models in memory; dbt reads it only from CI's synthetic fixture lake, with the "
+    "var live_only_models set (the var and the live_only tag cover every source whose models run in memory)."
 )
 LIVE_TAG = "live_only"
 LIVE_VAR = "live_only_models"
@@ -402,10 +412,13 @@ def _columns(
     contract: Contract,
     model: str,
     made: Mapping[str, str] | None = None,
+    flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
-    names the staging step that makes a source field the publisher never sent (wide_to_long's key);
+    names the staging step that makes a source field the publisher never sent (wide_to_long's key). ``flags`` names
+    the columns that carry a publisher's flag or its meaning (a mart's, from its source contract), which take no
+    fill-rate test: a flag is empty wherever the publisher flags nothing, which is a clean release.
     ``may_be_empty`` names columns a mart passes through from a source column declared mayBeEmpty
     (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none."""
     columns = []
@@ -445,9 +458,10 @@ def _columns(
         tests: list[dict[str, Any]] = []
         if column.required:
             col["constraints"] = [{"type": "not_null"}]
-        elif not column.may_be_empty and c.name not in may_be_empty:
+        elif not column.may_be_empty and column.flag_for is None and c.name not in flags | may_be_empty:
             # An all-empty column passes every value check: a renamed publisher field would load that way.
-            # Warn here: the load itself refuses a declared field that never appears (staging.stage).
+            # Warn here: the load itself refuses a declared field that never appears (staging.stage). Not on a
+            # flag column or its meaning, as quality.fill_rate_rules: empty there means nothing was flagged.
             tests.append(
                 {"not_all_empty": {"name": f"{model}_{c.name}_filled", "config": {"severity": "warn"}}}
             )
@@ -478,6 +492,7 @@ def _model_yml(
     column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
     steps: list[dict[str, Any]] | None = None,
     meta: Mapping[str, Any] | None = None,
+    flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
@@ -514,7 +529,9 @@ def _model_yml(
     if extra_tests:
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
-    entry["columns"] = _with_column_tests(_columns(contract, model, made, may_be_empty), column_tests or {})
+    entry["columns"] = _with_column_tests(
+        _columns(contract, model, made, flags, may_be_empty), column_tests or {}
+    )
     if provenance:
         entry["columns"] += [
             {
@@ -580,6 +597,14 @@ def model_layer(contract: Contract) -> str:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
+#   {newestOver: {column: c, within: [c1, ...]}}          true on a row whose c is the newest (largest) of the rows
+#                                                         sharing its within columns, false on the others: a window
+#                                                         over the source's rows that marks a row and removes none
+#                                                         (for a table that republishes every period in each
+#                                                         release, it says whether a row is from its period's newest
+#                                                         release). c is a date, timestamp or number; the within
+#                                                         columns are compared as the source sent them. Only on a
+#                                                         stored source's mart that reads int_<source>
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
 # one of a list of text values), below (c < value), matches (c,
@@ -781,7 +806,61 @@ def _filled_when_false(cond: Mapping[str, Any]) -> set[str]:
     return set()
 
 
+NEWEST_OVER = "newestOver"
+
+
+# The logical types whose largest value is the newest: a date, a timestamp or a number, never text (a date written
+# as text, such as 11/20/2026, sorts by its characters).
+NEWEST_OVER_TYPES = frozenset({"date", "timestamp", "integer", "number"})
+
+
+def _newest_over_sql(spec: Any, ds: Dataset) -> str:
+    """A newestOver window: is this row's column the largest among the rows that share its `within` columns? Each
+    column must be a required column of the source contract, so no row's answer is left empty by a null, and the
+    column must sort as its values do (a date, timestamp or number). A live-only source is refused: a live read
+    fetches only the rows a question needs, so the window would see only some of the source's releases."""
+    if not isinstance(spec, Mapping) or set(spec) != {"column", "within"}:
+        raise ValueError(f"a derivedBy {NEWEST_OVER} takes exactly two keys, column and within: {spec!r}")
+    column, within = str(spec["column"]), spec["within"]
+    if (
+        not isinstance(within, list)
+        or not within
+        or not all(isinstance(w, str) for w in within)
+        or len(set(within)) != len(within)
+        or column in within
+    ):
+        raise ValueError(
+            f"a derivedBy {NEWEST_OVER}'s within lists one or more other columns, each once: {dict(spec)!r}"
+        )
+    if is_live_only(ds):
+        raise ValueError(
+            f"a derivedBy {NEWEST_OVER} needs every row of the source, and {ds.id} is read live, a question's rows "
+            "at a time; use it only on a stored source"
+        )
+    for c in [column, *within]:
+        if c not in ds.contract.column_names:
+            raise ValueError(
+                f"a derivedBy {NEWEST_OVER} names {c!r}, which the source contract {ds.contract.id} doesn't "
+                "declare; check the column name"
+            )
+        if not ds.contract.column(c).required:
+            raise ValueError(
+                f"a derivedBy {NEWEST_OVER} reads only columns the source contract declares required; {c!r} is "
+                f"optional in {ds.contract.id}"
+            )
+    kind = ds.contract.column(column).logical_type
+    if kind not in NEWEST_OVER_TYPES:
+        raise ValueError(
+            f"a derivedBy {NEWEST_OVER} picks the largest {column!r}, so it must be a date, timestamp or number; "
+            f"{ds.contract.id} declares it {kind}"
+        )
+    over = ", ".join(_q(w) for w in within)
+    return f"{_q(column)} = max({_q(column)}) over (partition by {over})"
+
+
 def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    if set(spec) == {NEWEST_OVER}:
+        return _newest_over_sql(spec[NEWEST_OVER], ds)
     if set(spec) == {"value"}:
         return _value_sql(spec["value"], ds, known)
     if set(spec) == {"concat"}:
@@ -804,14 +883,21 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
         branches = "".join(f" when {when} then {then}" for when, then in whens)
         return f"case{branches} else {otherwise} end"
     raise ValueError(
-        f"a derivedBy declares value, concat, or cases and otherwise (optionally otherwiseWarns): {dict(spec)!r}"
+        "a derivedBy declares value, concat, newestOver, or cases and otherwise (optionally otherwiseWarns): "
+        f"{dict(spec)!r}"
     )
 
 
+def _uses_newest_over(value: Any) -> bool:
+    """Whether a derivedBy is a newestOver, which no other form can hold."""
+    return isinstance(value, Mapping) and NEWEST_OVER in value
+
+
 def _reads_a_source(value: Any) -> bool:
-    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, or a concat."""
+    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, a concat or a
+    newestOver."""
     if isinstance(value, Mapping):
-        return bool({"sourceContract", "catalog", "concat"} & set(value)) or any(
+        return bool({"sourceContract", "catalog", "concat", NEWEST_OVER} & set(value)) or any(
             _reads_a_source(v) for v in value.values()
         )
     if isinstance(value, list):
@@ -866,6 +952,35 @@ def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
     return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
 
 
+def mart_flag_columns(contract: Contract, registry: Registry) -> frozenset[str]:
+    """A generated mart's columns that carry its source's flag or that flag's meaning: each column whose sourceField
+    is a source-contract column with flagFor, or the <flag>_meaning the intermediate model adds for one."""
+    source = mart_source(contract)
+    if source is None:
+        return frozenset()
+    flags = [c for c in registry.get(source).contract.columns if c.flag_for is not None]
+    # The intermediate model adds <flag>_meaning only where the contract lists the flag's codes (derived_columns).
+    fields = {c.name for c in flags} | {f"{c.name}_meaning" for c in flags if c.flag_codes}
+    return _reading(contract, frozenset(fields))
+
+
+def view_flag_columns(contract: Contract, mart: Contract, registry: Registry) -> frozenset[str]:
+    """A view's columns that pass through its mart's flag or flag meaning (mart_flag_columns), under the view's
+    own names."""
+    return _reading(contract, mart_flag_columns(mart, registry))
+
+
+def _reading(contract: Contract, fields: frozenset[str]) -> frozenset[str]:
+    """The model's columns that read one of ``fields`` (their sourceField, else their own name); a column the
+    model derives reads none."""
+    return frozenset(
+        str(p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+        and str(_custom_props(p).get("sourceField") or p["name"]) in fields
+    )
+
+
 def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
     """The mart's columns that pass through, unchanged and under the same name, a column its source's contract
     expects to be empty in a clean read: one declared mayBeEmpty (a note the publisher rarely writes) or a flag
@@ -912,6 +1027,12 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     for prop in _mart_properties(contract):
         custom = _custom_props(prop)
         if DERIVED_BY in custom:
+            if model != f"int_{source_id}" and _uses_newest_over(custom[DERIVED_BY]):
+                # The window's columns are checked against the source contract, which describes int_<source>, not
+                # a period model.
+                raise ValueError(
+                    f"{contract.id}: a derivedBy {NEWEST_OVER} reads int_{source_id}, and this mart reads {model}"
+                )
             expr = _derived_sql(custom[DERIVED_BY], ds)
         else:
             field = str(custom.get("sourceField") or prop["name"])
@@ -2305,6 +2426,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 extra_tests=tests,
                 column_tests=column_tests,
                 meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
+                flags=view_flag_columns(contract, mart, registry),
             )
             continue
         if mart_source(contract) is None:
@@ -2333,6 +2455,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,
+            flags=mart_flag_columns(contract, registry),
             may_be_empty=mart_may_be_empty(contract, registry),
         )
     if live_ids:

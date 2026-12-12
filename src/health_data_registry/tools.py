@@ -35,6 +35,7 @@ from health_data_registry.query import (
 )
 from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
+    BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
@@ -43,6 +44,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     UnknownDataset,
+    breakdown_words,
     label_key,
     norm_label,
     spelling_key,
@@ -331,6 +333,39 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
         if m
         else f"contract {ds.contract.version}",
     }
+
+
+# The plain line a "nothing here" answer carries: an answer once filled the gap from news reports and memory.
+NO_DATA_HERE = (
+    "If no tool here finds a source for this topic, tell the doctor this registry has no data for it, name the "
+    "publisher that collects this data if you know it (saying the name comes from general knowledge, not from this "
+    "registry), and don't present figures from news reports or memory as surveillance data."
+)
+NOT_LIVE_HERE = "not yet live"
+
+
+def not_live_here(ds: Dataset, engine: Engine | None) -> bool:
+    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate. Discovery
+    names it when it matches, with its publisher's own page, so the physician can get the primary data there; it
+    never gives a figure on this server (hard rule 17: the engine refuses every read of it)."""
+    return engine is not None and engine.require_live and not ds.golive.served_hosted
+
+
+def not_live_here_words(ds: Dataset, *middle: str) -> str:
+    """What a discovery answer says of a source not live here: the marker first, then any other reasons, then
+    where the publisher has the figures, last so the link ends the text (golive.page_words)."""
+    from health_data_registry.golive import page_words_for
+
+    head = f"{NOT_LIVE_HERE} on this server, so it gives no figures here"
+    return "; ".join([head, *[m for m in middle if m], page_words_for(ds)])
+
+
+NOT_LIVE_HERE_NOTE = (
+    f"A source marked '{NOT_LIVE_HERE}' is in this registry and matches the words asked, but this server gives no "
+    "figures from it until it passes the go-live checks. If it covers what was asked, name it and its publisher in "
+    "plain words, and offer the publisher's page given with it as where to get the figures now; never fill its "
+    "figures from news reports or memory."
+)
 
 
 def _no_hash(m: Any) -> str:
@@ -864,7 +899,11 @@ def list_sources(
             continue
         rows.append(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
-             _freshness(engine, ds), e.status, ds.golive.summary(), ds.contract.version,
+             _freshness(engine, ds), e.status,
+             not_live_here_words(ds, "still needs: " + "; ".join(ds.golive.missing))
+             if not_live_here(ds, engine)
+             else ds.golive.summary(),
+             ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",
              *provenance_fields(ds, engine).values()]
         )  # fmt: skip
@@ -874,12 +913,15 @@ def list_sources(
             "the publisher's files.",
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
             "'live', 'live, not yet passed the go-live checks' (served as it was until it "
-            "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
+            "passes), or 'not yet live' with what it still needs and, on the hosted server, where the publisher "
+            "has its figures. The hosted server serves only the first two.",
+            *([NOT_LIVE_HERE_NOTE] if any(not_live_here(registry.get(r[0]), engine) for r in rows) else []),
         ]
         if rows
         else [
             "No source matches; try without a condition or geography.",
             "Next step: " + next_step_for("unknown_condition"),
+            NO_DATA_HERE,
         ]
     )
     cols = [
@@ -927,6 +969,8 @@ def search_datasets(
         reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
         if COVARIATE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0019)
             reason = f"{COVARIATE_NOTE}; {reason}"
+        if not_live_here(ds, engine):  # named, with the publisher's page, never with a figure (hard rule 17)
+            reason = not_live_here_words(ds, reason)
         ranked.append(
             (len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
                                *provenance_fields(ds, engine).values()])
@@ -938,10 +982,12 @@ def search_datasets(
             f"No dataset matched '{topic}'" + (" with those filters" if id_area or geography else "") + ".",
             fmt,
             refused="no_dataset_matched",
-            next_step="Try a broader topic, or suggest_datasets with your whole question.",
+            next_step="Try a broader topic, or suggest_datasets with your whole question. " + NO_DATA_HERE,
             outside_registry=_gbd_causes_named(registry, topic),
         )
     notes = ["Next: describe_dataset with a source_id to see what it can and can't answer."]
+    if any(not_live_here(registry.get(r[0]), engine) for r in rows):
+        notes.append(NOT_LIVE_HERE_NOTE)
     if any(COVARIATE in registry.get(r[0]).entry.research_areas for r in rows):
         notes.append(
             "A covariate here answers no question on its own: it is "
@@ -1703,7 +1749,7 @@ def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, b
     False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
-    said = kind.replace("_", " ")
+    said = breakdown_words(kind)
     if any(b.by == kind for b in ds.semantic.breakdowns):
         return "", False
     if values := _series_split(registry, ds, kind):
@@ -1875,7 +1921,12 @@ def suggest_datasets(
                 split_why, rules_out = _subgroup_reason(registry, ds, kind)
                 if split_why:
                     (why_not if rules_out else unknown).append(split_why)
-        if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
+        if (
+            not why_not
+            and engine is not None
+            and not not_live_here(ds, engine)  # named as not live here below, with its publisher's page
+            and (reason := engine.not_served_reason(ds.id))
+        ):
             why_not.append(reason)
         listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
         labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
@@ -1886,15 +1937,33 @@ def suggest_datasets(
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
                      (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
+
+    # A match the hosted server may not serve yet (the go-live gate): named, with its publisher's own page so the
+    # physician can get the primary data there, and never given as an answer here (no figures, hard rule 17). The
+    # disease sources are marked before the covariates are judged, so a covariate is never paired with one (hard
+    # rule 11); a covariate not live is marked after. An unknown fit stays said: "not yet live; unknown".
+    def mark_not_live() -> None:
+        for r in rows:
+            if r[1] in ("yes", "unknown") and not_live_here(registry.get(r[0]), engine):
+                r[1] = NOT_LIVE_HERE if r[1] == "yes" else f"{NOT_LIVE_HERE}; unknown"
+                gap = (
+                    f"holds {partly_of[r[0]][0]} only, so nothing for {partly_of[r[0]][1]}"
+                    if r[0] in partly_of
+                    else ""
+                )
+                r[2] = not_live_here_words(registry.get(r[0]), "" if r[2] == "fits" else r[2], gap)
+
+    mark_not_live()
     _covariates_beside_disease(registry, rows)
+    mark_not_live()
     # The asked years a fitting or unknown source lacks, beside its verdict: added after the covariates are judged,
     # so neither a partner's gap nor "fits" enters a covariate's reason.
     for r in rows:
-        if r[1] != "no" and r[0] in partly_of:
+        if r[1] in ("yes", "unknown") and r[0] in partly_of:  # a source not yet live says it in its own words
             holds, lacking = partly_of[r[0]]
             lacks = f"holds {holds} only, so nothing for {lacking}"
             r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
-    rank = {"yes": 0, "unknown": 1, "no": 2}
+    rank = {"yes": 0, "unknown": 1, NOT_LIVE_HERE: 2, f"{NOT_LIVE_HERE}; unknown": 3, "no": 4}
     # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
@@ -1914,7 +1983,9 @@ def suggest_datasets(
         )
     elif not specific and not asks_population:
         notes.append("Next step: name the condition (a disease or pathogen) and ask again.")
-    elif any(r[1] == "unknown" for r in rows):
+    elif any(r[1] == NOT_LIVE_HERE for r in rows) and not any(r[1].endswith("unknown") for r in rows):
+        notes.append("Next step: " + NOT_LIVE_HERE_NOTE)
+    elif any(r[1].endswith("unknown") for r in rows):
         notes.append(
             "Next step: no source is marked as fitting because none declares all of what was asked yet. Use "
             "describe_dataset on a source marked unknown to see its places, conditions and years, then use "
@@ -1922,6 +1993,7 @@ def suggest_datasets(
         )
     else:
         notes.append("Next step: " + next_step_for("unknown_condition"))
+        notes.append(NO_DATA_HERE)
     extra: dict[str, Any] = {"presentation_rules": PRESENTATION_RULES}
     if not any(r[1] == "yes" for r in rows) and not gbd_measure and not asks_deaths:
         # Nothing here fits: the GBD cause the condition words name, as a structured hand-off (outside_registry).
@@ -1945,7 +2017,11 @@ def suggest_datasets(
             if q.ranks_causes
             else gbd_burden_calls(registry, topic, gbd_places, y1, measure)
         )
-        held_here = [r[0] for r in rows if r[1] != "no" or r[4][1] < 0]  # fits, or reports the condition
+        # Fits, or reports the condition; never a source not yet live here, which get_series refuses.
+        held_here = [
+            r[0] for r in rows
+            if (r[1] != "no" or r[4][1] < 0) and not not_live_here(registry.get(r[0]), engine)
+        ]  # fmt: skip
         what = f"{measure[:-1].upper()}s" if measure != "deaths" else "Modelled deaths"
         notes.insert(
             0,
@@ -1965,6 +2041,8 @@ def suggest_datasets(
                 else ", and none of them reports this condition."
             ),  # fmt: skip
         )
+    if any(r[1].startswith(NOT_LIVE_HERE) for r in rows) and "Next step: " + NOT_LIVE_HERE_NOTE not in notes:
+        notes.append(NOT_LIVE_HERE_NOTE)
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
@@ -2416,8 +2494,23 @@ def _value_key(registry: Registry, kind: str, value: str) -> str:
     return " ".join(w for w in norm_label(_subgroup_text(kind, value)).split() if w not in noise)
 
 
+# How many of a source's subgroup labels a note lists before saying how many more there are.
+SUBGROUP_LABELS_SHOWN = 60
+
 # Subgroup values that ask for no subgroup at all (get_series sex="both", age_group="all ages").
 NO_SUBGROUP = frozenset({"", "both", "both sexes", "all", "all sexes", "all ages", "any", "overall", "total"})
+
+
+def _subgroup_phrase(kind: str, value: str) -> str:
+    """A subgroup asked, in a sentence: "sex 'women'", "the race and ethnicity group 'Black'"."""
+    said = breakdown_words(kind)
+    return f"the {said} group '{value}'" if kind == BREAKDOWN_RACE_ETHNICITY else f"{said} '{value}'"
+
+
+def _listed_labels(values: Sequence[str], cap: int = SUBGROUP_LABELS_SHOWN) -> str:
+    """A publisher's labels, each quoted (labels hold commas: 'Black, NH'), saying how many more there are."""
+    shown = ", ".join(f"'{v}'" for v in values[:cap])
+    return shown + (f", and {len(values) - cap} more" if len(values) > cap else "")
 
 
 def with_breakdowns(
@@ -2426,25 +2519,55 @@ def with_breakdowns(
     matches: Sequence[tuple[Dataset, Series]],
     asked: Mapping[str, str],
 ) -> tuple[list[tuple[Dataset, Series]], list[str], dict[str, str]]:
-    """The matched series for the subgroups asked (sex, age group), read from each model's declared breakdowns
-    and the publisher's own values in the data: (series, notes on series with no such split, values that exist)."""
+    """The matched series for the subgroups asked (sex, age group, race and ethnicity), read from each model's
+    declared breakdowns and the publisher's own values in the data: (series, notes on series with no such split
+    or no such group, values that exist). A group asked matches a publisher's label only when it is the same
+    words or a declared synonym (_question_words.yaml subgroup_words); a source whose labels hold none of them
+    says which labels it has, so its rows are never dropped without a word. The labels are read from the series'
+    own rows only: its filters, with the breakdown's grouping filters in place of its own."""
     out: list[tuple[Dataset, Series]] = []
     notes: list[str] = []
     available: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
+    unmatched: set[tuple[str, str, str]] = set()
     for ds, s in matches:
         bound: list[Series] = [s]
+        taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
         for kind, text in asked.items():
+            said = breakdown_words(kind)
             b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
             if b is None:
                 notes.append(
-                    f"{ds.id}: {s.label} isn't published by {kind.replace('_', ' ')}, so it isn't shown."
+                    f"{ds.id}: {s.label} isn't published by {said}, so it isn't shown. Next step: ask again "
+                    f"without {kind} to see it for everyone."
                 )
                 bound = []
                 break
-            col = ds.semantic.dimension(b.dimension).column
+            clash = next(
+                (
+                    k
+                    for d, (k, v) in taken.items()
+                    if d == b.dimension or (d in b.filters and b.filters[d] != v)
+                ),
+                None,
+            )
+            if clash is not None:
+                # Both breakdowns pin the same column, so binding the second would undo the first. That is a fact
+                # about our breakdowns, not about the publisher: it may have rows for both together that no
+                # breakdown reads yet, so the note never says it hasn't.
+                notes.append(
+                    f"{ds.id}: get_series can't read {s.label} by {breakdown_words(clash)} and by {said} together "
+                    "yet, so it isn't shown. Next step: ask for one of them at a time, or open describe_dataset "
+                    "for the other groups this source publishes."
+                )
+                bound = []
+                break
+            taken |= {b.dimension: (kind, None)} | {d: (kind, v) for d, v in b.filters.items()}
+            dim = ds.semantic.dimension
+            own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
+            where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                values = [str(v) for v in engine.distinct_values(ds.id, col)]
+                values = [str(v) for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)]
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -2456,7 +2579,19 @@ def with_breakdowns(
             keys = _subgroup_keys(registry, kind, text)
             hits = [v for v in values if _value_key(registry, kind, v) in keys]
             if not hits:
-                available[f"{ds.id} {kind.replace('_', ' ')} values"] = ", ".join(values[:60])
+                available[f"{ds.id} {said} values"] = ", ".join(values[:SUBGROUP_LABELS_SHOWN])
+                if (ds.id, kind, s.label) not in unmatched:
+                    unmatched.add((ds.id, kind, s.label))
+                    notes.append(
+                        f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
+                        f"({_listed_labels(values)}). None of them names the same group as '{text}', so its rows "
+                        f"for {s.label} aren't shown. Next step: to see them, ask again with one of these labels "
+                        "as written."
+                        if values
+                        else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
+                        f"none of its rows is shown for '{text}'. Next step: ask again without {kind} to see its "
+                        "rows for everyone."
+                    )
                 bound = []
                 break
             bound = [b.bind(x, v) for x in bound for v in hits]
@@ -2541,6 +2676,7 @@ def get_series(
     measure: str | None = None,
     sex: str | None = None,
     age_group: str | None = None,
+    race_ethnicity: str | None = None,
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
@@ -2558,13 +2694,19 @@ def get_series(
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)
-        for k, v in zip((BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP), (sex, age_group), strict=True)
-        if v is not None and norm_label(str(v)) not in NO_SUBGROUP
+        for k, v in zip(
+            (BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP, BREAKDOWN_RACE_ETHNICITY),
+            (sex, age_group, race_ethnicity),
+            strict=True,
+        )
+        if v is not None
+        and norm_label(str(v))
+        not in NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(k, [])}
     }
     if asked:
         matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
         if not matches:
-            said = " and ".join(f"{k.replace('_', ' ')} '{v}'" for k, v in asked.items())
+            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
                 f"No source that reports '{condition}' publishes it for {said}"
                 + (" (the groups each one publishes are listed below)." if available else "."),
@@ -2684,8 +2826,8 @@ def get_series(
     notes[0:0] = spelling_notes(labels)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
-        "lower and upper are the publisher's own uncertainty bounds, shown only where published; observed counts "
-        "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
+        "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
+        "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
 
@@ -2743,13 +2885,14 @@ def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out |
 
 
 def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
-    """Why a live source is not read for these places, or None to read it. A live read can take minutes, so it is
-    skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
+    """Why a live or private-store source is not read for these places, or None to read it. A live read can take
+    minutes, and a private store may have to be fetched (or be out of reach, which must never refuse a question about
+    a place it doesn't hold), so it is skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
     that this server can name. A source that declares no places, a place it may cover (a city inside a declared
     state) and a place this server can't name (a country) are all read: unknown is never taken for "not covered".
 
     Only get_series and get_aligned_with_gbd call this; the analysis tools read a source whatever the places."""
-    if ds.entry.tier != "live" or not locations:
+    if ds.entry.tier not in ("live", "private") or not locations:
         return None
     cov = coverage.declared_coverage(ds)
     held = [cov.holds(k) for loc in locations if (k := geo.key_for(loc)) is not None]
@@ -3554,7 +3697,9 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         private = [
             ds
             for ds in engine.registry
-            if ds.entry.tier == "private" and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
+            if ds.entry.tier == "private"
+            and not ds.entry.models_in_memory  # the abstract stores; a store of tables is read by every tool
+            and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
         ]
         if private and code in ("private_store_unavailable", "private_store_refused"):
             # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
@@ -3580,7 +3725,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         own = code in ("lake_unverified", "private_store_unavailable", "private_store_refused")
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
-            step = next_step_for(code)
+            step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
         return message(f"That query can't run: {e}{tail}", fmt, refused=code, next_step=step)
     sources = [out["source"]] if out.get("source") else list(out.get("sources") or [])
     notes = [f"SQL run: {out['sql']}", f"Method: {out['method']}"]

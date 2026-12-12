@@ -603,11 +603,11 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   its mart's filtered count, and its condition holds only the declared labels; dbt unit tests cover the filter.
   The two ports are never added together. The tools don't read views yet (ADR 0020, proposed); Detroit (read live)
   and CDC's state rates (#376) join later.
-- ADR 0022 (proposed): how current each number is. Contracts declare the publisher's update cadence, usual delay,
-  first period, which periods are final or provisional, and its own cutoff dates, each from the publisher's words;
-  each load records the latest period it holds. Answers don't volunteer any of this: `describe_dataset` and
-  `get_provenance` show it, and Claude answers from them when someone asks how current or complete the data is.
-  Answers keep the publisher's own provisional marks on rows.
+- ADR 0022 (accepted 12 Dec 2026): how current each number is. Contracts declare the publisher's update cadence,
+  usual delay, first period, which periods are final or provisional, and its own cutoff dates, each from the
+  publisher's words; each load records the latest period it holds. Answers don't volunteer any of this:
+  `describe_dataset` and `get_provenance` show it, and Claude answers from them when someone asks how current or
+  complete the data is. Answers keep the publisher's own provisional marks on rows.
 - Source `ahead_ehe_jurisdictions`: AHEAD's six Ending the HIV Epidemic indicators (new diagnoses, estimated
   incidence, knowledge of status, linkage to care, viral suppression and PrEP coverage) for the 48 EHE counties,
   the District of Columbia and San Juan Municipio from 2017, including Wayne County, Michigan. Read from the
@@ -806,6 +806,47 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   provisional TB cases) and `tb_us_reporting_areas` (CDC's verified annual TB cases and incidence rates by
   reporting area, 2023 and 2024). The two are never added. Detroit and WHO's estimates abroad (read live, never
   stored) join once the live read runs views (#589).
+- `compare_rates` on two published figures with intervals adds whether the two 95% intervals overlap, labelled
+  "not a significance test" (overlapping intervals can still hide a significant difference; the difference's own
+  interval says that). Lyme disease gains an age-group series in each of its three tables (semantic models
+  0.2.0). A count with no Census estimate for its year says which years the loaded estimates cover (from 2020 for
+  the current Census table), and every computed rate row names its denominator (count / Census July 1
+  population).
+- NIS-Teen vaccination coverage (`cdc_nis_teen_coverage`, CDC data.cdc.gov ee48-w5t6): estimated percent of
+  teens 13-17 vaccinated, by vaccine and dose, place (US, HHS region, state, selected local areas), survey year and
+  population group, read as published and never added up. Draft contract. CDC's 95% interval is kept as the text
+  CDC publishes ('60.3 to 68.3') and returned by `query_sql`; `get_series` shows it once a staging extension
+  splits it into two numbers (#172). Ask by vaccine ("Tdap vaccination", "HPV vaccination", "MMR"): a question
+  that names only the disease ("tetanus", "varicella") gets case counts, never a coverage percent.
+- New sources, draft (contracts not yet reviewed): `cdc_tb_age_group` and `cdc_tb_race_ethnicity`, CDC's verified
+  TB disease cases, percentages and incidence rates per 100,000 in the United States (the 50 states and DC) by age
+  group and by race and ethnicity, 1993 to 2024, from the data tables of Reported Tuberculosis in the United States,
+  2024, read as config on the `html_table` type. CDC's labels, footnote markers and its '--' (data not available)
+  are kept as printed, never read as zero, and rates are CDC's own. The all-ages count answers a plain TB question
+  for 1993 to 2024; get_series' `age_group` argument reads CDC's age-group counts ("TB in people 65 and older"); a
+  question that names age ("TB rate by age") or race or ethnicity ("TB by race") gets each group's figures side by
+  side. Race and ethnicity is not yet a `get_series` argument: that waits on its own change.
+- The `column_groups` staging extension: a table that prints one block of columns per group (age group or race over
+  'No.', '(%)' and 'Rate') becomes one row per group, every printed column named in the catalog, and a value the
+  table prints no column for left empty. An extra or renamed group stops the load.
+- COVID-19 variant proportions: the fact table `fct_cdc_covid_variants` marks each row from the newest release for
+  its place, period and kind of estimate (`is_newest_release_for_period`), whichever variants that release lists, as
+  get_series and the other series tools read it. No row is removed: earlier releases' figures stay in the table
+  (#607).
+- `mdhhs_sti_county` is kept in its own private store, by the maintainer's decision of 11 Dec 2026 (#549):
+  michigan.gov's terms forbid copying, and the maintainer, told so, decided to keep a private copy anyway. Never in
+  a public release, the public lake or git; the terms are on every answer. `fill-private` and
+  `.github/workflows/fill-private.yml` read MDHHS's pages a place at a time, 10 s a page (the catalog's
+  `min_interval_s`), at night in US time, storing each place as soon as it is read, and upload the store to the
+  source's private dataset. Every tool reads the store, locally or hosted, and runs the source's models over it in
+  memory. A place the store doesn't hold yet, or every place when the store can't be reached, is read live for
+  that answer only, and the answer says so; with no live read possible, the answer says so in plain words, with
+  MDHHS's own page as the next step. Contract 0.2.0.
+- `get_series` takes `race_ethnicity` (e.g. "Hispanic"), read like `sex` and `age_group` from the publisher's own
+  race and ethnicity rows, under its own labels. A group matches a label only when it is the same words or another
+  spelling of the same group listed in the question words: "Black" is never read as "Black, NH", and "Hispanic"
+  never as NCHS's narrower "All races, Hispanic, Mexican". NHANES (its race and Hispanic origin estimates) is the
+  first source with this breakdown.
 
 ### Changed
 
@@ -902,6 +943,13 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   longer carries the three C. auris caveats, and a C. auris screening answer no longer carries the caveat about the
   2022 clinical restatement. `list_caveats`, `describe_dataset`, the hub dataset card and the Projects kit's card
   still list every caveat, with each condition's own after the general ones (a changed order on the next card).
+- `age_adjust` no longer refuses counts by age group it can't age-adjust (ADR 0018). Whenever no age-adjusted rate
+  can be computed from them, it shows each age group's count as published, never added up, and the crude rate for
+  all ages beside them, every count over the whole population and not age-adjusted. Its first note says which of
+  three reasons applies, with the next step where there is one: no source lists population by age group; none is
+  loaded for the place and year (the hub's own reason and next step included); or the age groups don't match the
+  2000 US standard population's 11 or 19 groups. The refusals `age_groups_mismatch` and `no_population_by_age`
+  are no longer given by `age_adjust`; a suppressed age group and a year with no counts by age are still refused.
 
 ### Fixed
 
@@ -1161,6 +1209,24 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   `get_rate`, `compare_rates` and `get_trend` already did (#753). An age-adjusted rate of deaths is named a death
   rate, and one of hospitalized patients a rate of hospitalized patients, never a case rate. A signal on such a
   series means more or fewer deaths or hospitalized patients than usual for those weeks, not more cases.
+- `compare_rates` by group (`group_by`) through a source that holds each group as its own series compares the two
+  groups asked once, named for the grouping, instead of once per series under a third group's name.
+- A publisher's flag column, and the meaning generated from it, no longer gets a dbt fill-rate warning
+  (`<model>_<flag>_filled`, `not_all_empty`) when it is empty: an empty flag means the publisher flagged nothing (CMS's
+  national HAI file, with no footnotes), a clean release, not a renamed field. The read path's fill-rate checks
+  (`quality.fill_rate_rules`) already left flag columns out; staging, the generated marts and the data product views
+  now match them (#644). Hand-written marts and marts that read a period model follow in #730.
+- On the hosted server, search_datasets, suggest_datasets and list_sources now name a catalogued source that
+  matches the question but isn't live there yet (for example CDC ArboNET for West Nile virus), marked "not yet
+  live", with its publisher and the publisher's own page for the data, and no figures. Before, a physician could be
+  told the registry had no data at all. The refusal for a source that isn't live names the same page as its next step.
+- When no source matches, the answer now tells the assistant to say so, to name the publisher that collects the
+  data if it knows it (as general knowledge, not from this registry), and not to present figures from news reports
+  or memory as surveillance data.
+- A source that splits by a subgroup but has no label for the group asked now lists the labels it has, with a next
+  step, instead of leaving its rows out without a word. The labels are those of the series asked about only.
+- Asking for two subgroups of a source whose two breakdowns read one column (NHANES sex and age) no longer returns
+  the second group's row labelled as both.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
