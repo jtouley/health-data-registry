@@ -5,6 +5,8 @@ version: 0.2.0
 # standard's 11 groups (the contract's valueBands on age); states add up to the nation.
 # 0.2.0 (#817): the population aged 13 and over, by state and for the nation, summed from single years 13 to 85+,
 # so a count of people aged 13 and over (CDC's HIV counts) is divided by the people it counts, not by everyone.
+# Metric filters read the stored single year of age (age >= 13); series and question filters read the 11 groups.
+# A population series' ages must match its metric's age filter exactly (registry checks it).
 dimensions:
   - {name: state, column: state_name, type: categorical, non_additive: false, description: "State (or DC) the row belongs to."}
   - {name: state_fips, column: state_fips, type: categorical, non_additive: false, description: "Two-digit state FIPS code."}

@@ -79,7 +79,7 @@ caveats:
   - "Diagnoses and linkage to care are placed by residence at diagnosis; viral suppression by the most recent known address at the end of the year (notes VII.a, VII.b, VII.c)."
   - "Viral suppression is not shown for places without laws requiring reporting of all CD4 and viral load results (Idaho), or with a lapse in reporting (District of Columbia and South Carolina in 2024) (note XI.c); other states have empty viral suppression cells in some years."
   - "Puerto Rico is shown as a place here but is not in AHEAD's national figures; Idaho is in the national figures but not shown for linkage to care (note III.b)."
-  - "Every count is of people aged 13 and over (16 and over for PrEP). A rate this server computes from the diagnoses count divides it by the Census population aged 13 and over where one is loaded (states and the nation, 2020 on), as AHEAD's own rate does (note V.a); for earlier years it divides by the all-ages population and says so, and that rate is lower than AHEAD's. AHEAD's published rate is the HIV diagnosis rate series."
+  - "Every count is of people aged 13 and over (16 and over for PrEP). A rate this server computes from the diagnoses count divides it by the Census population aged 13 and over where one is loaded (the 50 states and DC, 2020 on; not Puerto Rico), as AHEAD's own rate does (note V.a); for earlier years, and for Puerto Rico, it divides by the whole population and says so, and that rate is lower than AHEAD's. AHEAD's published rate is the HIV diagnosis rate series."
   - "Counts, rates and percentages of different places, years or indicators are never added."
 gbd:
   location_column: state

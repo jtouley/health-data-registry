@@ -1650,6 +1650,9 @@ def _check_asked_with(words: list[str]) -> list[str]:
 
 SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "estimate", "population"]
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
+# The series measures that are counts of people (or the population they are counted in): the ones whose metric must
+# read a count, and the only ones that may declare `ages`.
+COUNT_OR_POPULATION: tuple[str, ...] = ("cases", "deaths", "hospitalized", "population")
 
 
 class AgeBand(_Strict):
@@ -1671,10 +1674,24 @@ class AgeBand(_Strict):
         return (self.min, self.max)
 
     def words(self) -> str:
-        """The ages in plain words: "people aged 13 and over", "people aged 13 to 64"."""
+        """The ages in plain words: "people aged 13 and over", "people aged 13 to 64", "people aged under 5"."""
         if self.max is None:
             return f"people aged {self.min} and over"
+        if self.min == 0:
+            return f"people aged under {self.max + 1}"
         return f"people aged {self.min} to {self.max}"
+
+
+def _bounds_ages(filters: Sequence[str], dims: Mapping[str, Any], ages: AgeBand) -> bool:
+    """Whether a population metric's filters bound one dimension's column to exactly `ages`: `<column> >= min`, and
+    `<column> <= max` when there is a max, and no other filter on that column. The band a population series declares
+    (`ages`) and the SQL that reads it are written apart, so this keeps the two from drifting."""
+    for column in dict.fromkeys(d.column for d in dims.values()):
+        want = {f"{column} >= {ages.min}"} | ({f"{column} <= {ages.max}"} if ages.max is not None else set())
+        on_column = {f.strip() for f in filters if re.search(rf"\b{re.escape(column)}\b", f)}
+        if on_column == want:
+            return True
+    return False
 
 
 class PublisherAgeAdjusted(_Strict):
@@ -2101,7 +2118,7 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
-            if ser.ages is not None and ser.measure not in ("cases", "deaths", "hospitalized", "population"):
+            if ser.ages is not None and ser.measure not in COUNT_OR_POPULATION:
                 raise ValueError(
                     f"series {ser.condition}: ages is for a count or a population, not a {ser.measure}"
                 )
@@ -2110,7 +2127,22 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: ages names the ages one figure covers; an age_dimension series splits "
                     "them into groups instead"
                 )
-            if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
+            if (
+                ser.ages is not None
+                and ser.measure == "population"
+                and not _bounds_ages(met.filters, dims, ser.ages)
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: it declares {ser.ages.words()}, but its metric {met.name} doesn't "
+                    f"bound one age column to exactly those ages (a filter '<column> >= {ser.ages.min}'"
+                    + (
+                        f" and '<column> <= {ser.ages.max}'"
+                        if ser.ages.max is not None
+                        else ", and no upper bound"
+                    )
+                    + "), so the population it reads may not be of the ages it says"
+                )
+            if ser.measure in COUNT_OR_POPULATION and kind not in (
                 "count",
                 "running_count",
             ):
