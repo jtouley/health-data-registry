@@ -333,3 +333,43 @@ def test_caveats_for_gives_each_caveat_once() -> None:
     entry = load_registry(ROOT).get("cdc_nndss_weekly").entry
     assert entry.caveats_for([]) == entry.caveats  # an answer about no condition carries the general ones
     assert len(entry.caveats_for()) == len(set(entry.caveats_for()))  # a caveat under two keys is said once
+
+
+def test_full_lists_name_the_condition_a_caveat_is_about(tmp_path: Path) -> None:
+    """#764: list_caveats, describe_dataset, query_sql's notes and the dataset cards put each condition's own caveat
+    after "For '<condition>': " (one filed under two conditions names both, once), so it never reads as about the
+    whole source; an answer about that condition carries it as written."""
+    from health_data_registry import distribution, publish, tools
+    from health_data_registry.registry import labelled_caveats
+    from tests.smoke.fixtures import build_journey
+
+    j = build_journey(tmp_path)
+    ds = j.registry.get("cdc_nndss_weekly")
+    entry = ds.entry
+    clinical, screening = (
+        entry.condition_caveats[k] for k in ("Candida auris, clinical", "Candida auris, screening")
+    )
+    both = "For 'Candida auris, clinical' and 'Candida auris, screening': "
+    want = [
+        *entry.caveats,
+        *(f"{both if c in screening else "For 'Candida auris, clinical': "}{c}" for c in clinical),
+    ]  # in catalog order
+    assert entry.labelled_caveats() == want
+    listed = tools.list_caveats(j.registry, source_id="cdc_nndss_weekly", fmt="json")
+    assert isinstance(listed, dict)
+    assert [r[2] for r in listed["rows"] if r[1] == "caveat"] == want
+    described = tools.describe_dataset(j.registry, "cdc_nndss_weekly", j.engine, fmt="json")
+    assert isinstance(described, dict) and described["caveats"] == want
+    raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
+    assert all(f"- {c}" in distribution.dataset_card(raw) for c in want)
+    assert all(f"- {c}" in publish._caveats(ds) for c in want)
+    # An answer about the condition carries its caveats as written, with no label.
+    out = tools.get_series(
+        j.registry, j.engine, condition="C. auris (clinical cases)", locations=["Michigan"], fmt="json"
+    )
+    assert isinstance(out, dict) and not any("For 'Candida auris" in n for n in out["notes"])
+    # Three conditions are named as a list; one also said for the whole source is said once, as the general one.
+    assert labelled_caveats(["g"], {"a": ["x"], "b": ["x", "g"], "c": ["x"]}) == [
+        "g",
+        "For 'a', 'b' and 'c': x",
+    ]

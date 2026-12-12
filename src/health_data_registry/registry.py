@@ -793,10 +793,32 @@ class CatalogEntry(_Strict):
         ]
         return list(dict.fromkeys([*self.caveats, *scoped]))
 
+    def labelled_caveats(self) -> list[str]:
+        """Every caveat, for a full list that isn't about one condition (list_caveats, describe_dataset, query_sql,
+        the dataset cards): the general ones, then each condition's own after "For '<condition>': " (#764), so a
+        caveat about one condition never reads as if it were about the whole source."""
+        return labelled_caveats(self.caveats, self.condition_caveats)
+
     @property
     def hosted(self) -> bool:
         """True only for `hosting: public` (which also needs a licence that allows redistribution)."""
         return self.hosting == "public"
+
+
+def labelled_caveats(general: Sequence[str], by_condition: Mapping[str, Sequence[str]]) -> list[str]:
+    """The general caveats, then each condition caveat once, after "For '<condition>': " naming every condition it
+    is filed under (one text under two keys, by YAML alias, is said once with both). A condition caveat that is also
+    a general one is said once, as the general one. Also used on a catalog entry's raw YAML (distribution.py)."""
+    labels: dict[str, list[str]] = {}
+    for label, cs in by_condition.items():
+        for c in cs:
+            if c not in general:
+                labels.setdefault(c, []).append(f"'{label}'")
+    scoped = []
+    for c, ls in labels.items():
+        names = ls[0] if len(ls) == 1 else f"{', '.join(ls[:-1])} and {ls[-1]}"
+        scoped.append(f"For {names}: {c}")
+    return [*dict.fromkeys(general), *scoped]
 
 
 # --------------------------------------------------------------------------------------------- contract

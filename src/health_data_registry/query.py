@@ -1622,7 +1622,7 @@ def _caveats_not_in_notes(ds: Dataset, printed: Sequence[str]) -> list[str]:
     from health_data_registry.private import CAVEAT_NOTE
 
     said = {n.removeprefix(CAVEAT_NOTE) for n in printed}
-    return [c for c in ds.entry.caveats_for() if c not in said]
+    return [c for c in ds.entry.labelled_caveats() if c not in said]
 
 
 def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
