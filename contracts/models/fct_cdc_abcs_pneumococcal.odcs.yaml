@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_abcs_pneumococcal
 name: Fact - ABCs Streptococcus pneumoniae
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -115,22 +115,28 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The surveillance program the figures come from, the same on every row: the ABCs surveillance areas, CDC's Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure. The rates and shares are for these areas. A count of cases, deaths or survivals may instead be CDC's estimate for the United States, not stated which (#683): read coverage_note, which says so on each such row. The table has no place column; which counties are in the areas each year is not in the data."
+        description: "Where the figure comes from. A rate or a share: the ABCs surveillance areas, CDC's Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which (#683, #703)."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
-            description: "The source contract's geographyBasis: the catchment of the ABCs sites combined, not the United States and not a GBD location; the table has no place column (an exact structural fact)."
-            value: {value: "ABCs surveillance areas"}
+            description: "The source contract's geographyBasis (the catchment of the ABCs sites combined; the table has no place column, an exact structural fact) and its open question on the counts: CDC's dataset description says the ABCs reports describe 'estimated numbers in the United States' but not whether these counts are such estimates."
+            value:
+              cases:
+                - {when: {column: topic, equals: "Number of Cases and Deaths"}, then: "ABCs surveillance areas or the United States (CDC does not say which)"}
+              otherwise: "ABCs surveillance areas"
       - name: place_level
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What kind of place the place column names: 'pooled surveillance sites', never a state (the catalog's geography, surveillance_sites). No answer reads a rate or share as a state's or the country's; a count of cases, deaths or survivals is the areas' or CDC's US estimate, not stated which (#683), as coverage_note says on the row."
+        description: "What kind of place the place column names: 'pooled surveillance sites' for a rate or a share, never a state (the catalog's geography, surveillance_sites); 'pooled surveillance sites or the nation (CDC does not say which)' for a count of cases, deaths or survivals (#683, #703)."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
-            description: "The catalog's geography for this source (surveillance_sites), in the words list_sources uses for it."
-            value: {value: "pooled surveillance sites"}
+            description: "The catalog's geography for this source (surveillance_sites), in the words list_sources uses for it, and the same open question on the counts."
+            value:
+              cases:
+                - {when: {column: topic, equals: "Number of Cases and Deaths"}, then: "pooled surveillance sites or the nation (CDC does not say which)"}
+              otherwise: "pooled surveillance sites"
       - name: coverage_note
         physicalType: VARCHAR
         logicalType: string

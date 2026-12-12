@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_haemophilus_influenzae.odcs.yaml
     contract_id: fct_cdc_abcs_haemophilus_influenzae
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -221,10 +221,10 @@ models:
           quote: false
   - name: place
     data_type: varchar
-    description: 'Where the rates come from, the same on every row: the ABCs surveillance areas, CDC''s Emerging
-      Infections Program sites for Active Bacterial Core surveillance pooled. The table has no place column; which
-      counties are in the areas each year is not in the data, and whether the counts are for the areas or estimated
-      for the United States is an open question (coverage_note says so on the count rows).'
+    description: 'Where the figure comes from. A rate or a share: the ABCs surveillance areas, CDC''s Emerging Infections
+      Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are in the areas
+      each year is not in the data). A count of cases, deaths or survivals (topic Number of cases and deaths): the
+      ABCs surveillance areas or the United States, CDC does not say which (#683, #703).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -233,13 +233,27 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: ABCs surveillance areas
+        cases:
+        - when:
+            column: topic
+            equals: Number of cases and deaths
+          then: ABCs surveillance areas or the United States (CDC does not say which)
+        otherwise: ABCs surveillance areas
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_haemophilus_influenzae_place_declared
+        arguments:
+          values:
+          - '''ABCs surveillance areas or the United States (CDC does not say which)'''
+          - '''ABCs surveillance areas'''
+          quote: false
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the place column names: ''pooled surveillance sites'', never a state (the catalog''s
-      geography, surveillance_sites). No answer reads these rates as a state''s.'
+    description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate or a share,
+      never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance sites or the nation (CDC
+      does not say which)'' for a count of cases, deaths or survivals (#683, #703).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -248,9 +262,22 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: pooled surveillance sites
+        cases:
+        - when:
+            column: topic
+            equals: Number of cases and deaths
+          then: pooled surveillance sites or the nation (CDC does not say which)
+        otherwise: pooled surveillance sites
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_haemophilus_influenzae_place_level_declared
+        arguments:
+          values:
+          - '''pooled surveillance sites or the nation (CDC does not say which)'''
+          - '''pooled surveillance sites'''
+          quote: false
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths

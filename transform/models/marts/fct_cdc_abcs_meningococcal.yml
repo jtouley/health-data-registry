@@ -15,13 +15,14 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_meningococcal.odcs.yaml
     contract_id: fct_cdc_abcs_meningococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
-        none: The figures cover the ABCs surveillance areas pooled, with no state values (place, place_level, coverage_note);
-          dim_place has no key for the ABCs catchment yet (#223).
+        none: The rates and shares cover the ABCs surveillance areas pooled, with no state values, and the counts
+          may be CDC's estimates for the United States (place, place_level, coverage_note); dim_place has no key
+          for the ABCs catchment yet (#223).
       condition:
         column: bacterium
         keyedBy: label
@@ -221,10 +222,11 @@ models:
           quote: false
   - name: place
     data_type: varchar
-    description: 'Where the figures come from, the same on every row: the ABCs surveillance areas, CDC''s Emerging
-      Infections Program sites for Active Bacterial Core surveillance pooled into one figure. The table has no place
-      column; which counties are in the areas each year, whether the counts are estimated for the United States,
-      and what the NNDSS Total cases row covers are not in the data.'
+    description: 'Where the figure comes from. A rate or a share: the ABCs surveillance areas, CDC''s Emerging Infections
+      Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are in the areas
+      each year is not in the data). A count of cases, deaths or survivals (topic Number of Cases and Deaths): the
+      ABCs surveillance areas or the United States, CDC does not say which (#683, #703). The NNDSS Total cases row:
+      not stated, as coverage_note says.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -233,14 +235,33 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: ABCs surveillance areas
+        cases:
+        - when:
+            column: viewby2
+            matches: NNDSS Total cases.*
+          then: not stated (a count CDC labels NNDSS)
+        - when:
+            column: topic
+            equals: Number of Cases and Deaths
+          then: ABCs surveillance areas or the United States (CDC does not say which)
+        otherwise: ABCs surveillance areas
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_meningococcal_place_declared
+        arguments:
+          values:
+          - '''not stated (a count CDC labels NNDSS)'''
+          - '''ABCs surveillance areas or the United States (CDC does not say which)'''
+          - '''ABCs surveillance areas'''
+          quote: false
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the place column names: ''pooled surveillance sites'', never a state or the
-      nation (the catalog''s geography, surveillance_sites). No answer reads these figures as a state''s or the
-      country''s.'
+    description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate or a share,
+      never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance sites or the nation (CDC
+      does not say which)'' for a count of cases, deaths or survivals (#683, #703). Not stated for the NNDSS Total
+      cases row.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -249,9 +270,27 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: pooled surveillance sites
+        cases:
+        - when:
+            column: viewby2
+            matches: NNDSS Total cases.*
+          then: not stated
+        - when:
+            column: topic
+            equals: Number of Cases and Deaths
+          then: pooled surveillance sites or the nation (CDC does not say which)
+        otherwise: pooled surveillance sites
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_meningococcal_place_level_declared
+        arguments:
+          values:
+          - '''not stated'''
+          - '''pooled surveillance sites or the nation (CDC does not say which)'''
+          - '''pooled surveillance sites'''
+          quote: false
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths

@@ -44,9 +44,9 @@ unit_tests:
     - {year: 2024, topic: Syndromes, viewby: ALL, viewby2: Meningitis, units: Percent, value: 0.05}
   expect:
     rows:
-    - {topic: Case rates, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"}
-    - {topic: Number of cases and deaths, coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}
-    - {topic: Syndromes, coverage_note: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
+    - {topic: Case rates, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", place: ABCs surveillance areas, place_level: pooled surveillance sites}
+    - {topic: Number of cases and deaths, coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", place: "ABCs surveillance areas or the United States (CDC does not say which)", place_level: "pooled surveillance sites or the nation (CDC does not say which)"}
+    - {topic: Syndromes, coverage_note: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", place: ABCs surveillance areas, place_level: pooled surveillance sites}
 - name: fct_cdc_abcs_haemophilus_influenzae_notes_cdcs_2010_change_and_the_place_on_every_row
   model: fct_cdc_abcs_haemophilus_influenzae
   given:
