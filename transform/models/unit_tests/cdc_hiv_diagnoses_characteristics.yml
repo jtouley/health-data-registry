@@ -23,11 +23,11 @@ unit_tests:
     - {sheet_row: 5, year_label: "2022", year: 2022, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 30, diagnosis_rate: 18.600000000000001}
     - {sheet_row: 5, year_label: "2023", year: 2023, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 31, diagnosis_rate: 18.9}
     - {sheet_row: 5, year_label: "2024", year: 2024, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 30, diagnosis_rate: 18.2}
-    - {sheet_row: 34, year_label: "2020 (COVID-19 pandemic)a", year: 2020, characteristic: "     Injection drug usef", transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 11, diagnosis_rate: null}
-    - {sheet_row: 34, year_label: "2021", year: 2021, characteristic: "     Injection drug usef", transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
-    - {sheet_row: 34, year_label: "2022", year: 2022, characteristic: "     Injection drug usef", transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 14, diagnosis_rate: null}
-    - {sheet_row: 34, year_label: "2023", year: 2023, characteristic: "     Injection drug usef", transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
-    - {sheet_row: 34, year_label: "2024", year: 2024, characteristic: "     Injection drug usef", transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2020 (COVID-19 pandemic)a", year: 2020, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 11, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2021", year: 2021, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2022", year: 2022, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 14, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2023", year: 2023, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2024", year: 2024, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
 - name: int_cdc_hiv_diagnoses_characteristics_marks_only_subtotals_and_the_total
   model: int_cdc_hiv_diagnoses_characteristics
   given:
@@ -56,9 +56,9 @@ unit_tests:
     - {area: United States, year: 2024, year_label: "2024", characteristic: "Total", characteristic_group: Region of residencej, transmission_group: null, diagnoses: 385, diagnosis_rate: 11.3, sheet_row: 55, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {sheet_row: 5, condition: HIV, row_level: group, diagnoses: 300, diagnoses_caution: "as published", is_total_row: false}
+    - {sheet_row: 5, condition: HIV, row_level: group, diagnoses: 300, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
     - {sheet_row: 44, condition: HIV, row_level: group, diagnoses: 4, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
     - {sheet_row: 25, condition: HIV, row_level: group, diagnoses: 11, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
     - {sheet_row: 30, condition: HIV, row_level: group, diagnoses: 12, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
-    - {sheet_row: 45, condition: HIV, row_level: "transmission subtotal", diagnoses: 304, diagnoses_caution: "as published", is_total_row: true}
-    - {sheet_row: 55, condition: HIV, row_level: "all persons, United States", diagnoses: 385, diagnoses_caution: "as published", is_total_row: true}
+    - {sheet_row: 45, condition: HIV, row_level: "transmission subtotal", diagnoses: 304, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: true}
+    - {sheet_row: 55, condition: HIV, row_level: "all persons, United States", diagnoses: 385, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: true}
