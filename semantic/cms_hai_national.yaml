@@ -1,0 +1,66 @@
+dataset: cms_hai_national
+# 0.1.0: first draft. One national SIR per infection and period, read from its one published row, never added,
+# averaged or pooled. An SIR is not a rate or a count, so the series' measure is "estimate" and the rate tools read it
+# as published. CMS publishes no limits for the national rows (uncertainty: none). Every value was 1 on 2026-12-11,
+# and whether that is the observed national SIR or the benchmark is an open question in the contract, which every
+# answer carries (measureMeaning). Series answer only a question about hospitals, predicted infections, SIRs or CMS
+# (asked_with). No series sets place_coverage: each covers the nation the catalog declares (geography: [nation]).
+version: 0.1.0
+dimensions:
+  - {name: measure, column: measure_name, type: categorical, non_additive: true, non_additive_reason: "each measure is a different infection", description: "CMS's measure name (the infection)."}
+  - {name: measure_id, column: measure_id, type: categorical, non_additive: true, non_additive_reason: "each code is a different infection", description: "CMS's Measure ID (HAI_1_SIR to HAI_6_SIR)."}
+  - {name: period, column: end_date, type: time, grain: period_end, non_additive: true, non_additive_reason: "an SIR is a ratio for its own 12-month period; periods are never added or averaged", description: "CMS's 12-month reporting period, named by its last day (a date); a year asked means the period that ends in that year."}
+measures:
+  - {name: sir_value, column: score, kind: estimate, unit: "ratio (observed / predicted infections), unitless", description: "The national SIR as CMS published it."}
+metrics:
+  - name: sir
+    description: "The national standardized infection ratio for one HAI measure and 12-month period, as CMS published it. Never added, averaged or pooled."
+    measure: sir_value
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["starts_with(measure_id, 'HAI_') AND ends_with(measure_id, '_SIR')"]
+    uncertainty: none
+    uncertainty_reason: "CMS publishes no confidence limits for the national rows."
+series:
+  - condition: "Central Line Associated Bloodstream Infection (ICU + select Wards) SIR"
+    label: "CLABSI (central line-associated bloodstream infection, ICUs and select wards): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "Central Line Associated Bloodstream Infection (ICU + select Wards)"}
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Catheter Associated Urinary Tract Infections (ICU + select Wards) SIR"
+    label: "CAUTI (catheter-associated urinary tract infection, ICUs and select wards): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"}
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Colon Surgery SIR"
+    label: "surgical site infection after colon surgery: national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "SSI - Colon Surgery"}
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Abdominal Hysterectomy SIR"
+    label: "surgical site infection after abdominal hysterectomy: national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "SSI - Abdominal Hysterectomy"}
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "MRSA Bacteremia SIR"
+    label: "MRSA bacteremia (laboratory-identified MRSA bloodstream infection): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "MRSA Bacteremia"}
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Clostridium Difficile (C.Diff) SIR"
+    label: "C. difficile (laboratory-identified C. difficile infection): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "Clostridium Difficile (C.Diff)"}
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]

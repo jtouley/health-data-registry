@@ -116,6 +116,16 @@ from {{ ref('int_cdc_sti_annual') }}
 where "sti" is not null and "sti" not in ('Chlamydia', 'Gonorrhea', 'Total syphilis')
 group by "sti"
 union all
+select 'cms_hai_national' as dataset, "measure_name" as label, count(*) as row_count
+from {{ ref('int_cms_hai_national') }}
+where "measure_name" is not null and "measure_name" not in ('Central Line Associated Bloodstream Infection (ICU + select Wards)', 'Catheter Associated Urinary Tract Infections (ICU + select Wards)', 'SSI - Colon Surgery', 'SSI - Abdominal Hysterectomy', 'MRSA Bacteremia', 'Clostridium Difficile (C.Diff)')
+group by "measure_name"
+union all
+select 'cms_hai_state' as dataset, "measure_name" as label, count(*) as row_count
+from {{ ref('int_cms_hai_state') }}
+where "measure_name" is not null and "measure_name" not in ('Central Line Associated Bloodstream Infection (ICU + select Wards)', 'Central Line Associated Bloodstream Infection (ICU + select Wards): Lower Confidence Limit', 'Central Line Associated Bloodstream Infection (ICU + select Wards): Upper Confidence Limit', 'Catheter Associated Urinary Tract Infections (ICU + select Wards)', 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Lower Confidence Limit', 'Catheter Associated Urinary Tract Infections (ICU + select Wards): Upper Confidence Limit', 'SSI - Colon Surgery', 'SSI - Colon Surgery: Lower Confidence Limit', 'SSI - Colon Surgery: Upper Confidence Limit', 'SSI - Abdominal Hysterectomy', 'SSI - Abdominal Hysterectomy: Lower Confidence Limit', 'SSI - Abdominal Hysterectomy: Upper Confidence Limit', 'MRSA Bacteremia', 'MRSA Bacteremia: Lower Confidence Limit', 'MRSA Bacteremia: Upper Confidence Limit', 'Clostridium Difficile (C.Diff)', 'Clostridium Difficile (C.Diff): Lower Confidence Limit', 'Clostridium Difficile (C.Diff): Upper Confidence Limit')
+group by "measure_name"
+union all
 select 'nchs_resp_deaths_pct' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_nchs_resp_deaths_pct') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV', 'Combined')

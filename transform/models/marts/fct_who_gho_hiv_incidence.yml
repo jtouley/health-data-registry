@@ -221,11 +221,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_who_gho_hiv_incidence_comments_filled
-        config:
-          severity: warn
   - name: date
     data_type: varchar
     description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset), read as the date the

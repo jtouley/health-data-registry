@@ -40,7 +40,7 @@ from health_data_registry.sql_guard import (
     weekly_sum_message,
 )
 from health_data_registry.staging import ContractLayoutRefused
-from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
+from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
 MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -59,6 +59,10 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
+    "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
+    "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
+    "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",
@@ -104,6 +108,8 @@ NEXT_STEPS: dict[str, str] = {
     "unknown_metric": "Use describe_dataset to see the figures the source gives, and ask again with one of them.",
     "unknown_table": "Use search_datasets to find the source_id, and query that table by its source_id.",
     "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
+    "method_provenance_clash": "Read the figures on the publisher's own page for now (get_provenance gives the "
+    "link), and run the Something's wrong helper so the maintainer hears of it; asking again won't help.",
     "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
@@ -367,7 +373,8 @@ def compile_metric(
         zero = flag.no_cases_code if flag else None
         is_empty = f"{m_col} IS NULL"
         empty = f"count(*) FILTER (WHERE {is_empty})"
-        total = f"sum({m_col})"
+        # A record count counts the records (one per distinct key value), never a number the publisher sent.
+        total = f"count(DISTINCT {m_col})" if measure.kind == "record_count" else f"sum({m_col})"
         sel = [
             *select_dims,
             f"CASE WHEN {empty} = 0 THEN {total} END AS {_q(metric.name)}",
@@ -388,7 +395,8 @@ def compile_metric(
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
         method = (
-            f"Sum of {measure.name} ({measure.description or measure.kind})"
+            f"{'Count' if measure.kind == 'record_count' else 'Sum'} of {measure.name} "
+            f"({measure.description or measure.kind})"
             + (f" by {', '.join(group_by)}" if group_by else "")
             + (
                 ", publisher total rows excluded"
@@ -1068,6 +1076,13 @@ class Engine:
         except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
+        except ProvenanceClash as e:
+            # A fixed defect in how this source is read, not the publisher being down: a retry fails the same way.
+            raise QueryRefused(
+                e.code,
+                f"{ds.entry.title} from {ds.entry.publisher} could not be read here: how this server reads it needs "
+                "a maintainer's fix, so no numbers are shown.",
+            ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             raise QueryRefused(
                 "publisher_unreachable",
@@ -1383,6 +1398,12 @@ class Engine:
             f"{manifest.notes[0]} {cm.method}" if manifest.origin in ("publisher", "private") else cm.method
         )
         return envelope(ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method)
+
+    def select(self, dataset_id: str, sql: str, params: Sequence[Any] = ()) -> tuple[list[str], list[Any]]:
+        """Run trusted SQL a tool built (quoted contract identifiers, bound values) over one source, loading the
+        source first (its hub release, live read or private store) and recording that the call read it."""
+        self.manifest(dataset_id)
+        return self._run(sql, params, tables=(dataset_id,))
 
     def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
         """Every value a dimension column takes in the snapshot (for matching place names).

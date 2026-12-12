@@ -43,7 +43,7 @@ smoke: ## The C. auris in Michigan journey on a synthetic lake, scored with eval
 mutate: ## Mutation tests on the functions changed since BASE (default origin/main); fails under MUTATION_FLOOR
 	$(UV) run python scripts/mutate_changed.py --base $(BASE) --floor $(MUTATION_FLOOR)
 
-docs: ## Regenerate docs/helpers.md, the template's skills, the plugin and the tool lists (README, docs/tools.md, CLAUDE.md)
+docs: ## Regenerate docs/helpers.md, the template's skills, the plugin, the tool lists (README, docs/tools.md, CLAUDE.md) and the install steps (README, docs/setup.md)
 	$(UV) run python scripts/write_template.py
 
 changelog-preview: ## Print the unreleased changes, assembled from changelog.d/
