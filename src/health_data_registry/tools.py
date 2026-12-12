@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
 import duckdb
+import sqlglot
+from sqlglot import exp
 
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
@@ -26,6 +28,7 @@ from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
+    NO_FLAG,
     SQL_NEXT_STEP,
     SQL_NEXT_STEPS,
     Engine,
@@ -180,6 +183,7 @@ _DECLINE_PARTS = {
     "served_elsewhere": "Where the publisher serves what this copy doesn't hold.",
     "outside_registry": "Outside this registry: what to ask another connector.",
     "available": "The values that exist.",
+    "available_columns": "The columns each source the query reads has.",
 }
 
 
@@ -198,7 +202,8 @@ _LAST_DECLINE: ContextVar[tuple[Out, str] | None] = ContextVar("last_decline", d
 
 def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
-    did_you_mean, nearest_served, served_elsewhere, outside_registry and available; empty parts are left out."""
+    did_you_mean, nearest_served, served_elsewhere, outside_registry, available and available_columns; empty parts
+    are left out."""
     if "refused" in meta:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
@@ -306,7 +311,7 @@ def _freshness(engine: Engine | None, ds: Dataset) -> str:
 # when the doctor asks; the audit_ columns are the registry's record, never quoted (server INSTRUCTIONS).
 PROVENANCE_COLUMNS = [
     "source_name", "source_url", "retrieved_at", "citation", "licence", "contract_status", "audit_raw_sha256",
-    "audit_version",
+    "audit_snapshot_id", "audit_contract_version",
 ]  # fmt: skip
 
 
@@ -329,9 +334,9 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
         "licence": f"{ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})",
         "contract_status": ds.entry.status,
         "audit_raw_sha256": sha if hashes else (_no_hash(m) if m else "not fetched yet"),
-        "audit_version": f"snapshot {m.snapshot_id}; contract {m.contract_version}"
-        if m
-        else f"contract {ds.contract.version}",
+        # The copy read and the contract it was read with: two things, neither of them "the version" of the data.
+        "audit_snapshot_id": m.snapshot_id if m else "not fetched yet",
+        "audit_contract_version": m.contract_version if m else ds.contract.version,
     }
 
 
@@ -1047,6 +1052,7 @@ def describe_dataset(
         for m in s.metrics
         if m.aggregation == "cumulative_latest"
     ]
+    profile = row_profile(ds, engine)
     info: dict[str, Any] = {
         "source_id": e.id,
         "title": e.title,
@@ -1076,6 +1082,7 @@ def describe_dataset(
             for col in c.columns
         ],  # fmt: skip
         "total_rows": c.total_rows or "none: every row is one group",
+        "rows_in_copy": profile,
         "counts_and_rates": counts,
         "running_totals": running,
         "unreliable_values": c.unreliable_rule,
@@ -1092,7 +1099,7 @@ def describe_dataset(
         "condition_labels": ds.condition_labels,
         "condition_labels_from": e.conditions.source,
         "condition_aliases": [a.model_dump() for a in e.conditions.aliases],
-        "dimension_values": dimension_values(ds, engine),
+        "dimension_values": dimension_values(ds, engine, profile),
         "presentation_rules": PRESENTATION_RULES,
     }
     if fmt == "json":
@@ -1152,7 +1159,9 @@ def describe_dataset(
     lines += ["", "Values you can filter on (dimension_values):"]
     columns_of = {d.name: d.column for d in s.dimensions}
     for name, dv in info["dimension_values"].items():
-        shown = ", ".join(str(v) for v in dv["values"]) or "none listed"
+        shown = (
+            _period_text(dv) if "first" in dv else ", ".join(str(v) for v in dv["values"]) or "none listed"
+        )
         # The column query_sql reads is named beside the filter's name whenever the two differ.
         sql_col = columns_of.get(name, name)
         shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
@@ -1165,6 +1174,7 @@ def describe_dataset(
         lines += [f"  Every {col.name} place is {v}." for k, v in col.partial_places if k == "*"]
         lines += [f"  '{k}' continues '{v}' (renamed by the publisher)." for k, v in col.renamed_labels]
     lines += ["", f"Total rows: {info['total_rows']}", "Counts and rates: " + "; ".join(counts)]
+    lines.append(f"In the loaded copy: {profile_text(profile, ds) if profile else NO_COPY_YET}")
     lines += [f"Running totals: {r}." for r in running]
     lines.append(f"Values marked unreliable or suppressed: {info['unreliable_values']}")
     lines += [f"Places are by: {c.geography_basis}"] if c.geography_basis else []
@@ -1225,7 +1235,53 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
     return [], NO_VALUES
 
 
-def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, Any]]:
+def row_profile(ds: Dataset, engine: Engine | None) -> dict[str, Any] | None:
+    """What the copy on this computer holds, counted (Engine.row_profile), or None when there is none."""
+    return engine.row_profile(ds.id) if engine is not None else None
+
+
+NO_COPY_YET = "no copy loaded yet; rows are counted once one is."
+
+
+def profile_text(profile: dict[str, Any] | None, ds: Dataset | None = None) -> str:
+    """A row profile in plain words: "4,120 rows; Week flag: 120 rows marked '-' (no report received), 4,000 with
+    no flag; year: 2019 to 2024 (5 distinct values; 1 missing between them)". Each flag code is named with the
+    meaning the contract declares for it, where ds gives one. Empty when no copy is loaded."""
+    if not profile:
+        return ""
+    parts = [f"{profile['total_rows']:,} rows"]
+    for col, counts in profile["rows_by_flag"].items():
+        meanings = (
+            dict(ds.contract.column(col).flag_codes)
+            if ds is not None and col in ds.contract.column_names
+            else {}
+        )
+        parts.append(
+            f"{col}: "
+            + ", ".join(
+                f"{n:,} with no flag"
+                if v == NO_FLAG
+                else f"{n:,} rows marked '{v}'" + (f" ({meanings[v]})" if v in meanings else "")
+                for v, n in counts.items()
+            )
+        )
+    parts += [f"{dim}: {_period_text(p)}" for dim, p in profile["periods"].items()]
+    return "; ".join(parts)
+
+
+def _period_text(p: Mapping[str, Any]) -> str:
+    """A period's first and last value and how many distinct values it has, with the gaps a whole-number period
+    (a year) has between them said outright, so no reader has to subtract."""
+    first, last, n = p["first"], p["last"], p["count"]
+    text = f"{first} to {last} ({n:,} distinct values"
+    if isinstance(first, int) and isinstance(last, int) and (gap := last - first + 1 - n) > 0:
+        text += f"; {gap:,} missing between them"
+    return text + ")"
+
+
+def dimension_values(
+    ds: Dataset, engine: Engine | None, profile: dict[str, Any] | None = None
+) -> dict[str, dict[str, Any]]:
     """The values each filterable dimension takes: the catalog's labels for the condition dimension, else the
     values in a copy already on this computer, else what the contract documents. Read from the data, never
     invented, and never downloaded: describing a source fetches nothing (Engine.loaded_values)."""
@@ -1234,6 +1290,11 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
         values: list[Any]
         if d.name == ds.entry.conditions.dimension:
             values, src = ds.condition_labels, "the catalog's condition labels (the publisher's own)"
+        elif profile and (p := profile["periods"].get(d.name)):
+            # A date or year runs from first to last: never a list cut part way.
+            out[d.name] = {"column": d.column, "first": p["first"], "last": p["last"], "count": p["count"],
+                           "from": "the loaded copy of the data"}  # fmt: skip
+            continue
         elif engine is not None and (raw := engine.loaded_values(ds.id, d.column)) is not None:
             values = [v if isinstance(v, int | float | str) else str(v) for v in raw]
             src = "the loaded copy of the data"
@@ -3306,6 +3367,9 @@ def get_provenance(
             "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
             "checks that the release names it consistently, not the file itself."
         )
+    if profile := profile_text(row_profile(ds, engine), ds):
+        # The whole copy, every year: never read as the count for the year asked about.
+        notes.insert(1, f"The whole loaded copy these fetches made, every year in it, holds: {profile}.")
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
     notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
@@ -3721,6 +3785,22 @@ def query_sql(
 _SUM_RULE_CODES = frozenset({"weekly_sum", "empty_in_sum", "sum_over_subquery"})
 
 
+def _names_a_column(code: str, text: str) -> bool:
+    """Is a query_sql refusal about a column the tables don't have? The guard's unknown_column, or the engine's
+    binder error, which names a column at fault only when it found no column of that name (sql_guard)."""
+    return code == "unknown_column" or (code == "query_failed" and "column at fault" in text)
+
+
+def _columns_named(registry: Registry, sql: str) -> dict[str, list[str]]:
+    """The real column names of every source a query reads as a table, in the contract's order, so a refused
+    query can be written again with one of them. A source id inside a string or a comment is not a table."""
+    try:
+        tables = {t.name.casefold() for t in sqlglot.parse_one(sql, read="duckdb").find_all(exp.Table)}
+    except sqlglot.errors.ParseError:
+        return {}
+    return {ds.id: [c.name for c in ds.contract.columns] for ds in registry if ds.id.casefold() in tables}
+
+
 def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     from health_data_registry.sql_guard import SqlRefused
 
@@ -3769,7 +3849,16 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
             step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
-        return message(f"That query can't run: {e}{tail}", fmt, refused=code, next_step=step)
+        columns = _columns_named(engine.registry, sql) if _names_a_column(code, str(e)) else {}
+        if columns:
+            step = "Ask again with one of the columns listed below (available_columns)."
+        return message(
+            f"That query can't run: {e}{tail}",
+            fmt,
+            refused=code,
+            next_step=step,
+            available_columns={i: ", ".join(cols) for i, cols in columns.items()},
+        )
     sources = [out["source"]] if out.get("source") else list(out.get("sources") or [])
     notes = [f"SQL run: {out['sql']}", f"Method: {out['method']}"]
     for src in sources:  # every table the query read, never only the first
