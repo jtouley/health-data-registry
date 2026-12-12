@@ -63,8 +63,17 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What kind of place the row is, declared here once for all six ArboNET sources: 'state' for the postal codes of the 50 states and DC (AL, AK, AZ, AR, CA, CO, CT, DE, DC, FL, GA, HI, ID, IL, IN, IA, KS, KY, LA, ME, MD, MA, MI, MN, MS, MO, MT, NE, NV, NH, NJ, NM, NY, NC, ND, OH, OK, OR, PA, RI, SC, SD, TN, TX, UT, VT, VA, WA, WV, WI, WY), 'territory' for Puerto Rico (PR), and 'not stated' for any other code (none on 2026-12-12; another territory, a national row or a blank would show here, never as a state). Read from CDC's postal code, an exact structural fact; it qualifies the row and removes nothing. The six facts no longer carry it (issue 667)."
-        customProperties: [{property: role, value: attribute}]
+        description: "What kind of place the row is, declared here once for all six ArboNET sources (its derivedBy): 'state' for the postal codes of the 50 states and DC, 'territory' for Puerto Rico (PR), and 'not stated' for any other code (none on 2026-12-12; another territory, a national row or a blank would show here, never as a state, and a test warns when any row does). The code is compared exactly as CDC writes it, with no spaces trimmed, so a code with a space around it is 'not stated' rather than read as the state it may mean, and the label always agrees with the place key. Read from CDC's postal code, an exact structural fact; it qualifies the row and removes nothing. The six facts no longer carry it (issue 667)."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "PR is a US territory; the 50 states' and DC's postal codes are listed exactly, as the six facts listed them before (issue 667); anything else is not assumed to be a state. The hand-written SQL writes this expression exactly (tests/test_transform_gen.py), so a change to the list is a change to this contract."
+            value:
+              cases:
+                - {when: {column: place, matches: PR}, then: territory}
+                - {when: {column: place, matches: "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY"}, then: state}
+              otherwise: not stated
+              otherwiseWarns: true
       - name: reported_cases
         physicalType: BIGINT
         logicalType: integer

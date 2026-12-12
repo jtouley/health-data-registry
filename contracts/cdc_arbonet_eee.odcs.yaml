@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_eee
 name: "ArboNET Eastern equine encephalitis virus disease: human cases by state of residence and year, 2003-2025"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -220,7 +220,7 @@ customProperties:
       - "Case definition: which CSTE arboviral case definition applies, and whether the counts are confirmed and probable cases together, is not stated on the page or in the file. Maintainer to read ArboNET's surveillance guidance and add it."
       - "Year: the page's charts are by year of illness onset; this file's year is read the same way (the map shares their filters), not stated for the file itself."
       - "A state with no row for a year: zero reported cases, or not reported? CDC prints no zero rows; answers say there is no published count."
-      - "Territories: none appear in this file on 2026-12-11. The fact's place_level calls any code other than the 50 states and DC 'not stated', never a state."
+      - "Territories: none appear in this file on 2026-12-11. The fct_arbonet_state_annual mart's place_level calls any code other than the 50 states and DC 'not stated', never a state."
       - "Non-neuroinvasive cases are not published as their own rows. They could be read as all cases minus neuroinvasive cases, but that is a figure computed here; no series offers it until a maintainer decides it should."
       - "Legend bands: CDC's bands are '1 to 3', '4 to 6', '7 to 10' and '>10'; display only, never read in place of the count."
       - "One file per disease: West Nile (cdc_arbonet_wnv) and the other ArboNET diseases each have their own file at their own address, so each is its own dataset. Reading them as one dataset with a disease column would need an adapter that reads several files."

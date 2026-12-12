@@ -25,14 +25,20 @@ def _arbonet_facts() -> set[str]:
 
 
 def _refs(path: Path) -> dict[str, str]:
-    """Each fact the file reads, with the source_id it names beside that ref."""
+    """Each fact the file reads, with the source_id it names beside that ref. Fails when a fact is read twice, a
+    source is named twice, or a ref line doesn't name its source on the same line: a dict would hide any of them."""
     text = path.read_text()
-    return dict(
-        (fact, source)
-        for source, fact in re.findall(
-            r"'(cdc_arbonet_[a-z]+)'[^\n]*?ref\('(fct_cdc_arbonet_[a-z]+)'\)", text
-        )
-    )
+    pairs = re.findall(r"'(cdc_arbonet_[a-z]+)'[^\n]*?ref\('(fct_cdc_arbonet_[a-z]+)'\)", text)
+    unpaired = [
+        line.strip()
+        for line in text.splitlines()
+        if "ref('fct_cdc_arbonet_" in line and not re.search(r"'cdc_arbonet_[a-z]+'[^\n]*?ref\(", line)
+    ]
+    assert not unpaired, f"{path.name}: a ref with no source_id on its line: {unpaired}"
+    facts, sources = [f for _, f in pairs], [s for s, _ in pairs]
+    assert len(set(facts)) == len(facts), f"{path.name}: a fact is read twice: {facts}"
+    assert len(set(sources)) == len(sources), f"{path.name}: a source is named twice: {sources}"
+    return {fact: source for source, fact in pairs}
 
 
 def test_there_are_arbonet_facts_to_read() -> None:
@@ -43,7 +49,6 @@ def test_the_union_reads_every_arbonet_fact_once_under_its_own_source() -> None:
     refs = _refs(UNION)
     assert set(refs) == _arbonet_facts()
     assert all(source == fact.removeprefix("fct_") for fact, source in refs.items()), refs
-    assert len(re.findall(r"ref\('fct_cdc_arbonet_", UNION.read_text())) == len(refs)
 
 
 def test_the_row_count_test_checks_every_arbonet_fact() -> None:

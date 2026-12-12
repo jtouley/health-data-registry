@@ -1,8 +1,8 @@
 -- The six ArboNET facts side by side (contracts/models/fct_arbonet_state_annual.odcs.yaml): every row of each,
 -- none removed, changed, added or summed, with the source it came from. What kind of place each row's state is
--- is declared here once for all six (issue 667): 'state' for the 50 states and DC, 'territory' for Puerto Rico,
--- and 'not stated' for any other code, never a guess. A new ArboNET source is added below by hand;
--- tests/test_arbonet_union.py fails until it is.
+-- is declared once for all six (issue 667), in the contract's place_level derivedBy: 'state' for the 50 states and
+-- DC, 'territory' for Puerto Rico, and 'not stated' for any other code, never a guess. A new ArboNET source is
+-- added below by hand; tests/test_arbonet_union.py fails until it is.
 with arbonet as (
   select 'cdc_arbonet_wnv' as source_id, * from {{ ref('fct_cdc_arbonet_wnv') }}
   union all by name
@@ -23,13 +23,11 @@ select
   type_of_case,
   year,
   place,
+  -- The contract's place_level derivedBy, written exactly as transform_gen compiles it (tests/test_transform_gen.py
+  -- fails if this differs from the contract): the code is compared as CDC writes it, untrimmed.
   case
-    when trim(place) = 'PR' then 'territory'
-    when trim(place) in (
-      'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS',
-      'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC',
-      'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'
-    ) then 'state'
+    when regexp_full_match(cast("place" as varchar), 'PR') then 'territory'
+    when regexp_full_match(cast("place" as varchar), 'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY') then 'state'
     else 'not stated'
   end as place_level,
   reported_cases,

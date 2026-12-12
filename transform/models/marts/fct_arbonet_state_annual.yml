@@ -16,6 +16,17 @@ models:
     contract_version: 0.1.0
     contract_status: draft
     primary_key: []
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: name
+        level: place_level
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   columns:
   - name: source_id
     data_type: varchar
@@ -88,22 +99,51 @@ models:
     - type: not_null
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the row is, declared here once for all six ArboNET sources: ''state'' for the
-      postal codes of the 50 states and DC (AL, AK, AZ, AR, CA, CO, CT, DE, DC, FL, GA, HI, ID, IL, IN, IA, KS,
-      KY, LA, ME, MD, MA, MI, MN, MS, MO, MT, NE, NV, NH, NJ, NM, NY, NC, ND, OH, OK, OR, PA, RI, SC, SD, TN, TX,
-      UT, VT, VA, WA, WV, WI, WY), ''territory'' for Puerto Rico (PR), and ''not stated'' for any other code (none
-      on 2026-12-12; another territory, a national row or a blank would show here, never as a state). Read from
-      CDC''s postal code, an exact structural fact; it qualifies the row and removes nothing. The six facts no longer
-      carry it (issue 667).'
+    description: 'What kind of place the row is, declared here once for all six ArboNET sources (its derivedBy):
+      ''state'' for the postal codes of the 50 states and DC, ''territory'' for Puerto Rico (PR), and ''not stated''
+      for any other code (none on 2026-12-12; another territory, a national row or a blank would show here, never
+      as a state, and a test warns when any row does). The code is compared exactly as CDC writes it, with no spaces
+      trimmed, so a code with a space around it is ''not stated'' rather than read as the state it may mean, and
+      the label always agrees with the place key. Read from CDC''s postal code, an exact structural fact; it qualifies
+      the row and removes nothing. The six facts no longer carry it (issue 667).'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_level
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: place
+            matches: PR
+          then: territory
+        - when:
+            column: place
+            matches: AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY
+          then: state
+        otherwise: not stated
+        otherwiseWarns: true
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_arbonet_state_annual_place_level_declared
+        arguments:
+          values:
+          - '''territory'''
+          - '''state'''
+          - '''not stated'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_arbonet_state_annual_place_level_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: reported_cases
     data_type: bigint
     description: 'Human cases of the row''s disease and type reported to ArboNET for residents of the state in the
