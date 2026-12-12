@@ -6409,6 +6409,544 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_tb_age_group
+    description: 'Raw records of Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age
+      Group: United States, 1993-2024 as the adapter hands them on, every value as text: the file exactly as the
+      publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST pointer
+      names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_tb_age_group.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 0─4 | (%)
+      - 0─4 | No.
+      - 0─4 | Rate
+      - 15─24 | (%)
+      - 15─24 | No.
+      - 15─24 | Rate
+      - 25─44 | (%)
+      - 25─44 | No.
+      - 25─44 | Rate
+      - 45─64 | (%)
+      - 45─64 | No.
+      - 45─64 | Rate
+      - 5─14 | (%)
+      - 5─14 | No.
+      - 5─14 | Rate
+      - Total cases
+      - Unknown or missing | (%)
+      - Unknown or missing | No.
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - ≥65 | (%)
+      - ≥65 | No.
+      - ≥65 | Rate
+      live_only: false
+    columns:
+    - name: 0─4 | (%)
+      data_type: varchar
+      description: 'Publisher field 0─4 | (%), as text: the (%) of Age group = 0─4, made into one row per Age group
+        in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age group
+        (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s note:
+        ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which prints
+        no percentage.)'
+    - name: 0─4 | No.
+      data_type: varchar
+      description: 'Publisher field 0─4 | No., as text: the No. of Age group = 0─4, made into one row per Age group
+        in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United States
+        that year in the age group (column ''No.'' under the group), or in all ages (column ''Total cases''), as
+        printed. Noncountable cases are not included (technical notes). The table prints no suppression code.)'
+    - name: 0─4 | Rate
+      data_type: varchar
+      description: 'Publisher field 0─4 | Rate, as text: the Rate of Age group = 0─4, made into one row per Age
+        group in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the age group: cases
+        that year per 100,000 persons in the age group (column ''Rate'' under the group; technical notes: ''Rates
+        are expressed as the number of cases reported each calendar year per 100,000 persons''), printed to one
+        decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by single year of age and sex,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude within the
+        age band. Empty on the ''Total cases'' and ''Unknown or missing'' rows, which print no rate.)'
+    - name: 15─24 | (%)
+      data_type: varchar
+      description: 'Publisher field 15─24 | (%), as text: the (%) of Age group = 15─24, made into one row per Age
+        group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
+        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
+        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
+        prints no percentage.)'
+    - name: 15─24 | No.
+      data_type: varchar
+      description: 'Publisher field 15─24 | No., as text: the No. of Age group = 15─24, made into one row per Age
+        group in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United
+        States that year in the age group (column ''No.'' under the group), or in all ages (column ''Total cases''),
+        as printed. Noncountable cases are not included (technical notes). The table prints no suppression code.)'
+    - name: 15─24 | Rate
+      data_type: varchar
+      description: 'Publisher field 15─24 | Rate, as text: the Rate of Age group = 15─24, made into one row per
+        Age group in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the age group: cases
+        that year per 100,000 persons in the age group (column ''Rate'' under the group; technical notes: ''Rates
+        are expressed as the number of cases reported each calendar year per 100,000 persons''), printed to one
+        decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by single year of age and sex,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude within the
+        age band. Empty on the ''Total cases'' and ''Unknown or missing'' rows, which print no rate.)'
+    - name: 25─44 | (%)
+      data_type: varchar
+      description: 'Publisher field 25─44 | (%), as text: the (%) of Age group = 25─44, made into one row per Age
+        group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
+        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
+        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
+        prints no percentage.)'
+    - name: 25─44 | No.
+      data_type: varchar
+      description: 'Publisher field 25─44 | No., as text: the No. of Age group = 25─44, made into one row per Age
+        group in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United
+        States that year in the age group (column ''No.'' under the group), or in all ages (column ''Total cases''),
+        as printed. Noncountable cases are not included (technical notes). The table prints no suppression code.)'
+    - name: 25─44 | Rate
+      data_type: varchar
+      description: 'Publisher field 25─44 | Rate, as text: the Rate of Age group = 25─44, made into one row per
+        Age group in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the age group: cases
+        that year per 100,000 persons in the age group (column ''Rate'' under the group; technical notes: ''Rates
+        are expressed as the number of cases reported each calendar year per 100,000 persons''), printed to one
+        decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by single year of age and sex,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude within the
+        age band. Empty on the ''Total cases'' and ''Unknown or missing'' rows, which print no rate.)'
+    - name: 45─64 | (%)
+      data_type: varchar
+      description: 'Publisher field 45─64 | (%), as text: the (%) of Age group = 45─64, made into one row per Age
+        group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
+        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
+        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
+        prints no percentage.)'
+    - name: 45─64 | No.
+      data_type: varchar
+      description: 'Publisher field 45─64 | No., as text: the No. of Age group = 45─64, made into one row per Age
+        group in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United
+        States that year in the age group (column ''No.'' under the group), or in all ages (column ''Total cases''),
+        as printed. Noncountable cases are not included (technical notes). The table prints no suppression code.)'
+    - name: 45─64 | Rate
+      data_type: varchar
+      description: 'Publisher field 45─64 | Rate, as text: the Rate of Age group = 45─64, made into one row per
+        Age group in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the age group: cases
+        that year per 100,000 persons in the age group (column ''Rate'' under the group; technical notes: ''Rates
+        are expressed as the number of cases reported each calendar year per 100,000 persons''), printed to one
+        decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by single year of age and sex,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude within the
+        age band. Empty on the ''Total cases'' and ''Unknown or missing'' rows, which print no rate.)'
+    - name: 5─14 | (%)
+      data_type: varchar
+      description: 'Publisher field 5─14 | (%), as text: the (%) of Age group = 5─14, made into one row per Age
+        group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
+        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
+        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
+        prints no percentage.)'
+    - name: 5─14 | No.
+      data_type: varchar
+      description: 'Publisher field 5─14 | No., as text: the No. of Age group = 5─14, made into one row per Age
+        group in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United
+        States that year in the age group (column ''No.'' under the group), or in all ages (column ''Total cases''),
+        as printed. Noncountable cases are not included (technical notes). The table prints no suppression code.)'
+    - name: 5─14 | Rate
+      data_type: varchar
+      description: 'Publisher field 5─14 | Rate, as text: the Rate of Age group = 5─14, made into one row per Age
+        group in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the age group: cases
+        that year per 100,000 persons in the age group (column ''Rate'' under the group; technical notes: ''Rates
+        are expressed as the number of cases reported each calendar year per 100,000 persons''), printed to one
+        decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by single year of age and sex,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude within the
+        age band. Empty on the ''Total cases'' and ''Unknown or missing'' rows, which print no rate.)'
+    - name: Total cases
+      data_type: varchar
+      description: 'Publisher field Total cases, as text: the No. of Age group = Total cases, made into one row
+        per Age group in staging (column_groups), into cases (Number of verified cases of TB disease counted in
+        the United States that year in the age group (column ''No.'' under the group), or in all ages (column ''Total
+        cases''), as printed. Noncountable cases are not included (technical notes). The table prints no suppression
+        code.)'
+    - name: Unknown or missing | (%)
+      data_type: varchar
+      description: 'Publisher field Unknown or missing | (%), as text: the (%) of Age group = Unknown or missing,
+        made into one row per Age group in staging (column_groups), into percent_of_cases (CDC''s percentage of
+        the year''s cases in the age group (column ''(%)'' under the group), kept as printed, parentheses included
+        (''(2.6)''). The table''s note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on
+        the ''Total cases'' row, which prints no percentage.)'
+    - name: Unknown or missing | No.
+      data_type: varchar
+      description: 'Publisher field Unknown or missing | No., as text: the No. of Age group = Unknown or missing,
+        made into one row per Age group in staging (column_groups), into cases (Number of verified cases of TB disease
+        counted in the United States that year in the age group (column ''No.'' under the group), or in all ages
+        (column ''Total cases''), as printed. Noncountable cases are not included (technical notes). The table prints
+        no suppression code.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year a reporting area verified and counted
+        the cases (technical notes: ''TB cases are tabulated by year in which a reporting area verified a TB case
+        and included it in its official annual TB case count''): 1993 to 2024, as printed in the table''s Year column.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page''s bytes as CDC sent them (metadata
+        the adapter adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: ≥65 | (%)
+      data_type: varchar
+      description: 'Publisher field ≥65 | (%), as text: the (%) of Age group = ≥65, made into one row per Age group
+        in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age group
+        (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s note:
+        ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which prints
+        no percentage.)'
+    - name: ≥65 | No.
+      data_type: varchar
+      description: 'Publisher field ≥65 | No., as text: the No. of Age group = ≥65, made into one row per Age group
+        in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United States
+        that year in the age group (column ''No.'' under the group), or in all ages (column ''Total cases''), as
+        printed. Noncountable cases are not included (technical notes). The table prints no suppression code.)'
+    - name: ≥65 | Rate
+      data_type: varchar
+      description: 'Publisher field ≥65 | Rate, as text: the Rate of Age group = ≥65, made into one row per Age
+        group in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the age group: cases
+        that year per 100,000 persons in the age group (column ''Rate'' under the group; technical notes: ''Rates
+        are expressed as the number of cases reported each calendar year per 100,000 persons''), printed to one
+        decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by single year of age and sex,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude within the
+        age band. Empty on the ''Total cases'' and ''Unknown or missing'' rows, which print no rate.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_tb_race_ethnicity
+    description: 'Raw records of Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race
+      and Ethnicity: United States, 1993-2024 as the adapter hands them on, every value as text: the file exactly
+      as the publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST
+      pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Hispanic or Latino | (%)
+      - Hispanic or Latino | No.
+      - Hispanic or Latino | Rate
+      - Non-Hispanic | American Indian or Alaska Native | (%)
+      - Non-Hispanic | American Indian or Alaska Native | No.
+      - Non-Hispanic | American Indian or Alaska Native | Rate
+      - Non-Hispanic | Asian2 | (%)
+      - Non-Hispanic | Asian2 | No.
+      - Non-Hispanic | Asian2 | Rate
+      - Non-Hispanic | Black or African American | (%)
+      - Non-Hispanic | Black or African American | No.
+      - Non-Hispanic | Black or African American | Rate
+      - Non-Hispanic | Multiple race | (%)
+      - Non-Hispanic | Multiple race | No.
+      - Non-Hispanic | Multiple race | Rate
+      - Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | (%)
+      - Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | No.
+      - Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | Rate
+      - Non-Hispanic | Other race4 | (%)
+      - Non-Hispanic | Other race4 | No.
+      - Non-Hispanic | White | (%)
+      - Non-Hispanic | White | No.
+      - Non-Hispanic | White | Rate
+      - Total cases
+      - Unknown or missing | (%)
+      - Unknown or missing | No.
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Hispanic or Latino | (%)
+      data_type: varchar
+      description: 'Publisher field Hispanic or Latino | (%), as text: the (%) of Race and ethnicity = Hispanic
+        or Latino, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
+        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
+        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
+        no percentage.)'
+    - name: Hispanic or Latino | No.
+      data_type: varchar
+      description: 'Publisher field Hispanic or Latino | No., as text: the No. of Race and ethnicity = Hispanic
+        or Latino, made into one row per Race and ethnicity in staging (column_groups), into cases (Number of verified
+        cases of TB disease counted in the United States that year in the group (column ''No.'' under the group),
+        or in all (column ''Total cases''), as printed. Noncountable cases are not included (technical notes). Empty
+        where CDC printed ''--'' (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s
+        code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any
+        text in the ''No.'' column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Hispanic or Latino | Rate
+      data_type: varchar
+      description: 'Publisher field Hispanic or Latino | Rate, as text: the Rate of Race and ethnicity = Hispanic
+        or Latino, made into one row per Race and ethnicity in staging (column_groups), into incidence_rate (CDC''s
+        TB incidence rate for the group: cases that year per 100,000 persons in the group (column ''Rate'' under
+        the group; technical notes: ''Rates are expressed as the number of cases reported each calendar year per
+        100,000 persons''), printed to one decimal. Denominators (the table''s notes): U.S. Census Bureau estimates
+        by race and Hispanic origin, from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and
+        2020-2024. Crude, not age-adjusted. Empty where CDC printed ''--'' (see rate_flag), and on the ''Total cases'',
+        Other race and ''Unknown or missing'' rows, which print no rate.); rate_flag (CDC''s code where it printed
+        no rate, as written (surrounding spaces trimmed); empty beside a printed rate and on the rows with no rate
+        column. Any text in the ''Rate'' column that isn''t a plain number is kept here, so a new code is reported,
+        never lost.)'
+    - name: Non-Hispanic | American Indian or Alaska Native | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | American Indian or Alaska Native | (%), as text: the (%) of Race
+        and ethnicity = Non-Hispanic | American Indian or Alaska Native, made into one row per Race and ethnicity
+        in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the group (column
+        ''(%)'' under the group), kept as printed, parentheses included (''(37.4)''), or ''--'' where data are not
+        available. Empty on the ''Total cases'' row, which prints no percentage.)'
+    - name: Non-Hispanic | American Indian or Alaska Native | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | American Indian or Alaska Native | No., as text: the No. of Race
+        and ethnicity = Non-Hispanic | American Indian or Alaska Native, made into one row per Race and ethnicity
+        in staging (column_groups), into cases (Number of verified cases of TB disease counted in the United States
+        that year in the group (column ''No.'' under the group), or in all (column ''Total cases''), as printed.
+        Noncountable cases are not included (technical notes). Empty where CDC printed ''--'' (see cases_flag):
+        ''data are not available'', never zero.); cases_flag (CDC''s code where it printed no count, as written
+        (surrounding spaces trimmed); empty beside a printed count. Any text in the ''No.'' column that isn''t a
+        plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | American Indian or Alaska Native | Rate
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | American Indian or Alaska Native | Rate, as text: the Rate of
+        Race and ethnicity = Non-Hispanic | American Indian or Alaska Native, made into one row per Race and ethnicity
+        in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the group: cases that year
+        per 100,000 persons in the group (column ''Rate'' under the group; technical notes: ''Rates are expressed
+        as the number of cases reported each calendar year per 100,000 persons''), printed to one decimal. Denominators
+        (the table''s notes): U.S. Census Bureau estimates by race and Hispanic origin, from the series named for
+        1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude, not age-adjusted. Empty where CDC
+        printed ''--'' (see rate_flag), and on the ''Total cases'', Other race and ''Unknown or missing'' rows,
+        which print no rate.); rate_flag (CDC''s code where it printed no rate, as written (surrounding spaces trimmed);
+        empty beside a printed rate and on the rows with no rate column. Any text in the ''Rate'' column that isn''t
+        a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Asian2 | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Asian2 | (%), as text: the (%) of Race and ethnicity = Non-Hispanic
+        | Asian2, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
+        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
+        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
+        no percentage.)'
+    - name: Non-Hispanic | Asian2 | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Asian2 | No., as text: the No. of Race and ethnicity = Non-Hispanic
+        | Asian2, made into one row per Race and ethnicity in staging (column_groups), into cases (Number of verified
+        cases of TB disease counted in the United States that year in the group (column ''No.'' under the group),
+        or in all (column ''Total cases''), as printed. Noncountable cases are not included (technical notes). Empty
+        where CDC printed ''--'' (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s
+        code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any
+        text in the ''No.'' column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Asian2 | Rate
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Asian2 | Rate, as text: the Rate of Race and ethnicity = Non-Hispanic
+        | Asian2, made into one row per Race and ethnicity in staging (column_groups), into incidence_rate (CDC''s
+        TB incidence rate for the group: cases that year per 100,000 persons in the group (column ''Rate'' under
+        the group; technical notes: ''Rates are expressed as the number of cases reported each calendar year per
+        100,000 persons''), printed to one decimal. Denominators (the table''s notes): U.S. Census Bureau estimates
+        by race and Hispanic origin, from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and
+        2020-2024. Crude, not age-adjusted. Empty where CDC printed ''--'' (see rate_flag), and on the ''Total cases'',
+        Other race and ''Unknown or missing'' rows, which print no rate.); rate_flag (CDC''s code where it printed
+        no rate, as written (surrounding spaces trimmed); empty beside a printed rate and on the rows with no rate
+        column. Any text in the ''Rate'' column that isn''t a plain number is kept here, so a new code is reported,
+        never lost.)'
+    - name: Non-Hispanic | Black or African American | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Black or African American | (%), as text: the (%) of Race and
+        ethnicity = Non-Hispanic | Black or African American, made into one row per Race and ethnicity in staging
+        (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the group (column ''(%)''
+        under the group), kept as printed, parentheses included (''(37.4)''), or ''--'' where data are not available.
+        Empty on the ''Total cases'' row, which prints no percentage.)'
+    - name: Non-Hispanic | Black or African American | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Black or African American | No., as text: the No. of Race and
+        ethnicity = Non-Hispanic | Black or African American, made into one row per Race and ethnicity in staging
+        (column_groups), into cases (Number of verified cases of TB disease counted in the United States that year
+        in the group (column ''No.'' under the group), or in all (column ''Total cases''), as printed. Noncountable
+        cases are not included (technical notes). Empty where CDC printed ''--'' (see cases_flag): ''data are not
+        available'', never zero.); cases_flag (CDC''s code where it printed no count, as written (surrounding spaces
+        trimmed); empty beside a printed count. Any text in the ''No.'' column that isn''t a plain number is kept
+        here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Black or African American | Rate
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Black or African American | Rate, as text: the Rate of Race and
+        ethnicity = Non-Hispanic | Black or African American, made into one row per Race and ethnicity in staging
+        (column_groups), into incidence_rate (CDC''s TB incidence rate for the group: cases that year per 100,000
+        persons in the group (column ''Rate'' under the group; technical notes: ''Rates are expressed as the number
+        of cases reported each calendar year per 100,000 persons''), printed to one decimal. Denominators (the table''s
+        notes): U.S. Census Bureau estimates by race and Hispanic origin, from the series named for 1993-1999 (updated
+        rates), 2000-2009, 2010-2019 and 2020-2024. Crude, not age-adjusted. Empty where CDC printed ''--'' (see
+        rate_flag), and on the ''Total cases'', Other race and ''Unknown or missing'' rows, which print no rate.);
+        rate_flag (CDC''s code where it printed no rate, as written (surrounding spaces trimmed); empty beside a
+        printed rate and on the rows with no rate column. Any text in the ''Rate'' column that isn''t a plain number
+        is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Multiple race | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Multiple race | (%), as text: the (%) of Race and ethnicity =
+        Non-Hispanic | Multiple race, made into one row per Race and ethnicity in staging (column_groups), into
+        percent_of_cases (CDC''s percentage of the year''s cases in the group (column ''(%)'' under the group),
+        kept as printed, parentheses included (''(37.4)''), or ''--'' where data are not available. Empty on the
+        ''Total cases'' row, which prints no percentage.)'
+    - name: Non-Hispanic | Multiple race | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Multiple race | No., as text: the No. of Race and ethnicity =
+        Non-Hispanic | Multiple race, made into one row per Race and ethnicity in staging (column_groups), into
+        cases (Number of verified cases of TB disease counted in the United States that year in the group (column
+        ''No.'' under the group), or in all (column ''Total cases''), as printed. Noncountable cases are not included
+        (technical notes). Empty where CDC printed ''--'' (see cases_flag): ''data are not available'', never zero.);
+        cases_flag (CDC''s code where it printed no count, as written (surrounding spaces trimmed); empty beside
+        a printed count. Any text in the ''No.'' column that isn''t a plain number is kept here, so a new code is
+        reported, never lost.)'
+    - name: Non-Hispanic | Multiple race | Rate
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Multiple race | Rate, as text: the Rate of Race and ethnicity
+        = Non-Hispanic | Multiple race, made into one row per Race and ethnicity in staging (column_groups), into
+        incidence_rate (CDC''s TB incidence rate for the group: cases that year per 100,000 persons in the group
+        (column ''Rate'' under the group; technical notes: ''Rates are expressed as the number of cases reported
+        each calendar year per 100,000 persons''), printed to one decimal. Denominators (the table''s notes): U.S.
+        Census Bureau estimates by race and Hispanic origin, from the series named for 1993-1999 (updated rates),
+        2000-2009, 2010-2019 and 2020-2024. Crude, not age-adjusted. Empty where CDC printed ''--'' (see rate_flag),
+        and on the ''Total cases'', Other race and ''Unknown or missing'' rows, which print no rate.); rate_flag
+        (CDC''s code where it printed no rate, as written (surrounding spaces trimmed); empty beside a printed rate
+        and on the rows with no rate column. Any text in the ''Rate'' column that isn''t a plain number is kept
+        here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | (%), as text: the
+        (%) of Race and ethnicity = Non-Hispanic | Native Hawaiian or Other Pacific Islander3, made into one row
+        per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s
+        cases in the group (column ''(%)'' under the group), kept as printed, parentheses included (''(37.4)''),
+        or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints no percentage.)'
+    - name: Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | No., as text: the
+        No. of Race and ethnicity = Non-Hispanic | Native Hawaiian or Other Pacific Islander3, made into one row
+        per Race and ethnicity in staging (column_groups), into cases (Number of verified cases of TB disease counted
+        in the United States that year in the group (column ''No.'' under the group), or in all (column ''Total
+        cases''), as printed. Noncountable cases are not included (technical notes). Empty where CDC printed ''--''
+        (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s code where it printed no
+        count, as written (surrounding spaces trimmed); empty beside a printed count. Any text in the ''No.'' column
+        that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | Rate
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | Rate, as text: the
+        Rate of Race and ethnicity = Non-Hispanic | Native Hawaiian or Other Pacific Islander3, made into one row
+        per Race and ethnicity in staging (column_groups), into incidence_rate (CDC''s TB incidence rate for the
+        group: cases that year per 100,000 persons in the group (column ''Rate'' under the group; technical notes:
+        ''Rates are expressed as the number of cases reported each calendar year per 100,000 persons''), printed
+        to one decimal. Denominators (the table''s notes): U.S. Census Bureau estimates by race and Hispanic origin,
+        from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and 2020-2024. Crude, not age-adjusted.
+        Empty where CDC printed ''--'' (see rate_flag), and on the ''Total cases'', Other race and ''Unknown or
+        missing'' rows, which print no rate.); rate_flag (CDC''s code where it printed no rate, as written (surrounding
+        spaces trimmed); empty beside a printed rate and on the rows with no rate column. Any text in the ''Rate''
+        column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | Other race4 | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Other race4 | (%), as text: the (%) of Race and ethnicity = Non-Hispanic
+        | Other race4, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases
+        (CDC''s percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed,
+        parentheses included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases''
+        row, which prints no percentage.)'
+    - name: Non-Hispanic | Other race4 | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | Other race4 | No., as text: the No. of Race and ethnicity = Non-Hispanic
+        | Other race4, made into one row per Race and ethnicity in staging (column_groups), into cases (Number of
+        verified cases of TB disease counted in the United States that year in the group (column ''No.'' under the
+        group), or in all (column ''Total cases''), as printed. Noncountable cases are not included (technical notes).
+        Empty where CDC printed ''--'' (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s
+        code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any
+        text in the ''No.'' column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | White | (%)
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | White | (%), as text: the (%) of Race and ethnicity = Non-Hispanic
+        | White, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
+        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
+        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
+        no percentage.)'
+    - name: Non-Hispanic | White | No.
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | White | No., as text: the No. of Race and ethnicity = Non-Hispanic
+        | White, made into one row per Race and ethnicity in staging (column_groups), into cases (Number of verified
+        cases of TB disease counted in the United States that year in the group (column ''No.'' under the group),
+        or in all (column ''Total cases''), as printed. Noncountable cases are not included (technical notes). Empty
+        where CDC printed ''--'' (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s
+        code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any
+        text in the ''No.'' column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Non-Hispanic | White | Rate
+      data_type: varchar
+      description: 'Publisher field Non-Hispanic | White | Rate, as text: the Rate of Race and ethnicity = Non-Hispanic
+        | White, made into one row per Race and ethnicity in staging (column_groups), into incidence_rate (CDC''s
+        TB incidence rate for the group: cases that year per 100,000 persons in the group (column ''Rate'' under
+        the group; technical notes: ''Rates are expressed as the number of cases reported each calendar year per
+        100,000 persons''), printed to one decimal. Denominators (the table''s notes): U.S. Census Bureau estimates
+        by race and Hispanic origin, from the series named for 1993-1999 (updated rates), 2000-2009, 2010-2019 and
+        2020-2024. Crude, not age-adjusted. Empty where CDC printed ''--'' (see rate_flag), and on the ''Total cases'',
+        Other race and ''Unknown or missing'' rows, which print no rate.); rate_flag (CDC''s code where it printed
+        no rate, as written (surrounding spaces trimmed); empty beside a printed rate and on the rows with no rate
+        column. Any text in the ''Rate'' column that isn''t a plain number is kept here, so a new code is reported,
+        never lost.)'
+    - name: Total cases
+      data_type: varchar
+      description: 'Publisher field Total cases, as text: the No. of Race and ethnicity = Total cases, made into
+        one row per Race and ethnicity in staging (column_groups), into cases (Number of verified cases of TB disease
+        counted in the United States that year in the group (column ''No.'' under the group), or in all (column
+        ''Total cases''), as printed. Noncountable cases are not included (technical notes). Empty where CDC printed
+        ''--'' (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s code where it printed
+        no count, as written (surrounding spaces trimmed); empty beside a printed count. Any text in the ''No.''
+        column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Unknown or missing | (%)
+      data_type: varchar
+      description: 'Publisher field Unknown or missing | (%), as text: the (%) of Race and ethnicity = Unknown or
+        missing, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
+        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
+        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
+        no percentage.)'
+    - name: Unknown or missing | No.
+      data_type: varchar
+      description: 'Publisher field Unknown or missing | No., as text: the No. of Race and ethnicity = Unknown or
+        missing, made into one row per Race and ethnicity in staging (column_groups), into cases (Number of verified
+        cases of TB disease counted in the United States that year in the group (column ''No.'' under the group),
+        or in all (column ''Total cases''), as printed. Noncountable cases are not included (technical notes). Empty
+        where CDC printed ''--'' (see cases_flag): ''data are not available'', never zero.); cases_flag (CDC''s
+        code where it printed no count, as written (surrounding spaces trimmed); empty beside a printed count. Any
+        text in the ''No.'' column that isn''t a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year a reporting area verified and counted
+        the cases (technical notes: ''TB cases are tabulated by year in which a reporting area verified a TB case
+        and included it in its official annual TB case count''): 1993 to 2024, as printed in the table''s Year column.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page''s bytes as CDC sent them (metadata
+        the adapter adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_tb_reporting_areas
     description: 'Raw records of Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas,
       2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it

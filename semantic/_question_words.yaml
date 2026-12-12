@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.4.0
+version: 0.5.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -39,6 +39,34 @@ subgroup_words:
     # CDC's own gender identity categories (cdc_atlasplus_hiv_historic), matched only when asked in these words.
     transgender woman: [transgender women, trans woman, trans women]
     transgender man: [transgender men, trans man, trans men]
+  # Race and ethnicity: only other spellings of one and the same group, never a wider or narrower one. Each source
+  # keeps its own labels and groups (hard rule 1): "Black" is not "Black, NH" (one counts Hispanic Black people,
+  # the other doesn't), "White" is not "White, NH", and "Black only, non-Hispanic" (one race alone) is not
+  # "Non-Hispanic Black" unless the publisher says so; such a question is answered with the labels the source has.
+  race_ethnicity:
+    # NCHS writes Hispanic people of any race as "All races, Hispanic" (NHANES): the same group, said in full.
+    # Its "All races, Hispanic, Mexican" is a narrower group, so it is not here.
+    hispanic: [hispanic, "hispanic or latino", "hispanic or latina", "hispanic/latino", "latino or hispanic", latino,
+               latina, latinx, latine, "all races, hispanic"]
+    black: [black, "black or african american", "african american"]
+    "american indian or alaska native": ["american indian or alaska native", "american indian/alaska native",
+                                         "ai/an"]
+    "native hawaiian or other pacific islander": ["native hawaiian or other pacific islander",
+                                                  "native hawaiian/other pacific islander", "nh/opi"]
+    "non-hispanic black": ["non-hispanic black", "black, non-hispanic", "black non-hispanic", "black, nh",
+                           "nh black", "non-hispanic black or african american",
+                           "black or african american, non-hispanic"]
+    "non-hispanic white": ["non-hispanic white", "white, non-hispanic", "white non-hispanic", "white, nh",
+                           "nh white"]
+    "non-hispanic asian": ["non-hispanic asian", "asian, non-hispanic", "asian non-hispanic", "asian, nh",
+                           "nh asian"]
+    "non-hispanic american indian or alaska native": [
+      "non-hispanic american indian or alaska native", "american indian or alaska native, non-hispanic",
+      "american indian/alaska native, non-hispanic", "ai/an, nh", "nh ai/an", "non-hispanic ai/an"]
+    "non-hispanic native hawaiian or other pacific islander": [
+      "non-hispanic native hawaiian or other pacific islander",
+      "native hawaiian or other pacific islander, non-hispanic",
+      "native hawaiian/other pacific islander, non-hispanic", "nh/opi, nh", "non-hispanic nh/opi"]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.
@@ -47,7 +75,8 @@ question_words: [
   current, daily, data, dataset, datasets, department, different, during, each, emergency, ethnicity, give, gives,
   group, groups, high, higher, hospital, hospitalisation, hospitalisations, hospitalization, hospitalizations,
   hospitals, how, kids, last, latest, level, levels, low, lower, many, men, month, monthly, most, much, nationwide,
-  new, now, our, over, past, people, per, race, recent, recently, report, reports, season, seasonal, sex, so, state,
+  new, now, our, over, past, people, per, race, races, racial, ethnic, hispanic, latino, latina, recent, recently,
+  report, reports, season, seasonal, sex, so, state,
   states, surveillance, teen, teens, there, these, this, time, today, top, under, up, us, visits, we, week, weekly,
   women, year, years, ytd, according, gbd, ihme, transgender, trans
 ]
@@ -93,6 +122,15 @@ subgroup_question_words:
   sex: [sex, female, females, woman, women, male, males, man, men, girl, girls, boy, boys]
   # Only words that ask for an age split; "children" or "infants" may name a condition (pediatric mortality).
   age_group: [age, ages, "age group", "age groups"]
+  # "black" and "white" are not here: they name other things in a question (white blood cells, black fly).
+  race_ethnicity: [race, races, racial, ethnicity, ethnicities, ethnic, "race and ethnicity", "hispanic origin",
+                   hispanic, latino, latina]
+
+# Words that ask for no subgroup of one kind, beside the ones every kind shares (tools.NO_SUBGROUP: "all", "total"):
+# get_series returns the rows for everyone, as without the argument.
+no_subgroup_words:
+  race_ethnicity: ["all races", "all ethnicities", "all races and ethnicities", "all race and ethnicity groups",
+                   "all races and hispanic origins"]
 
 # Phrases that ask GBD to rank causes, which only its model does: handed to the IHME GBD connector's get_top_causes
 # (in the measure the question names, deaths when it names none).

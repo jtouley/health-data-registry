@@ -144,6 +144,7 @@ def resolved(uses: Sequence[ExtensionUse], hook: str) -> list[tuple[Extension, A
 def _load() -> None:
     """Import every extension module once, so each registers itself."""
     from health_data_registry.adapters.extensions import (
+        column_groups,
         header_row_finder,
         metastore_url,
         mmwr_week_ending,
@@ -152,6 +153,7 @@ def _load() -> None:
     )
 
     del (
+        column_groups,
         header_row_finder,
         metastore_url,
         mmwr_week_ending,
