@@ -12,8 +12,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
   Space waking from sleep never breaks a client. The server still hands out an opaque MCP-Session-Id on
   initialize (the specification allows it, and clients send it back), signed with the server's key
   (HDR_SIGNING_KEY, else a per-process key); it is used only as the key for the per-session rate limit and is
-  never stored with anything else or logged. A call without a session id the server signed shares one bucket
-  with every other such call.
+  never stored with anything else or logged. Calls without a session id the server signed share one bucket of
+  their own (HDR_RATE_SESSIONLESS), since nothing tells those callers apart.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
 - Bound to 127.0.0.1 unless told otherwise; the Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
@@ -26,11 +26,14 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page. HDR_MAX_RESULT_CHARS (default 140,000, under claude.ai's ~150,000) stays as a
-  backstop only: a result over it (one row alone too long for a page) is replaced by a plain message.
-- Rate limits per MCP session and overall (HDR_RATE_PER_SESSION, HDR_RATE_GLOBAL, tool calls per minute),
-  never per IP address: every claude.ai user arrives from the same Anthropic address range. Over the limit,
-  HTTP 429 with a plain-words JSON-RPC error and Retry-After.
+  exact call for the next page. Every answer is served whole, whatever its length, never refused for it (the
+  maintainer's decision on #780). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per result:
+  HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
+- Rate limits per MCP session, for calls without a session, and overall (HDR_RATE_PER_SESSION,
+  HDR_RATE_SESSIONLESS, HDR_RATE_GLOBAL, tool calls per minute), never per IP address: every claude.ai user
+  arrives from the same Anthropic address range. The limiter keeps at most HDR_RATE_KEYS buckets (least recently
+  used dropped). Over a limit, HTTP 429 with a plain-words JSON-RPC error and Retry-After. These limit how often
+  calls come, never how much an answer holds.
 - Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
   addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
   HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy itself allows only the catalogued publisher hosts on
@@ -38,8 +41,10 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - Privacy: no request body, tool argument, query string, prompt, session id or IP address is ever logged.
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
-  summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket, each
-  label from an enumeration in code (Metrics). They stay on the server; nothing is sent anywhere (no telemetry).
+  summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket; and,
+  for each catalog source a call read, its rows bucket and the answer's size bucket (the maintainer's decision of
+  12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
+  anywhere (no telemetry). `caps-report` reads them back from the log.
 """
 
 from __future__ import annotations
@@ -56,7 +61,7 @@ import sys
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -67,13 +72,13 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, tools
+from health_data_registry import __version__, limits, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign, wire_size
-from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS
+from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
@@ -82,12 +87,13 @@ MCP_PATH = "/mcp"
 SESSION_HEADER = "mcp-session-id"
 METRICS_LOGGER = "health_data_registry.hosted.metrics"
 GRACE_S = 10.0  # after the deadline, how long the guard waits for a fetch to notice before answering anyway
-_MAX_KEYS = 10_000  # rate-limit buckets kept (least recently used dropped), so memory stays bounded
 MAX_BODY_BYTES = (
     1024 * 1024
 )  # a tools/call body is a few KB; anything far larger is refused before it is read
 MAX_WAITING = 8  # tool calls that may queue for the engine at once; more get BUSY at once, holding no thread
 ANONYMOUS = "anonymous"  # the one rate-limit bucket for calls without a session id this server signed
+SHARED_BUCKETS = frozenset({"*", ANONYMOUS})  # the overall bucket and the sessionless one, never trimmed
+RateLimit = Literal["session", "sessionless", "overall"]  # which bucket refused a call
 PUBLIC_BINDS = frozenset({"0.0.0.0", "::"})  # noqa: S104 - the explicitly public addresses (the Space)
 
 log = logging.getLogger(METRICS_LOGGER)
@@ -125,13 +131,25 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def check_limits(cfg: HostedConfig) -> None:
-    """Refuse to start when a page could never fit under the result cap (every long answer would be dropped)."""
+    """Refuse to start when a page would be over HDR_MAX_RESULT_CHARS, about what claude.ai takes per result (every
+    long answer would then come in pages too large for it), or when one caller's rate would reach the overall one
+    (sessionless calls, or one conversation, could then use it all and every other conversation would be refused).
+    These refuse a setting, never an answer."""
     budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
     if budget > cfg.max_result_chars:
         raise ValueError(
-            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so long "
-            "answers would be refused instead of paged. Set HDR_PAGE_CHARS below the cap, or unset both."
+            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so every page "
+            "of a long answer would be larger than claude.ai takes per result. Set HDR_PAGE_CHARS below "
+            "HDR_MAX_RESULT_CHARS, or unset both."
         )
+    rates = (("HDR_RATE_SESSIONLESS", cfg.rate_sessionless), ("HDR_RATE_PER_SESSION", cfg.rate_per_session))
+    for name, rate in rates:
+        if rate >= cfg.rate_global:
+            raise ValueError(
+                f"{name} ({rate:g} a minute) is not below HDR_RATE_GLOBAL ({cfg.rate_global:g} a minute), so those "
+                f"calls alone could use up the limit every conversation shares. Set {name} below HDR_RATE_GLOBAL, "
+                "or unset both."
+            )
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -223,8 +241,27 @@ class HostedConfig:
     max_result_chars: int = field(
         default_factory=lambda: _env_int("HDR_MAX_RESULT_CHARS", 140_000, minimum=MIN_PAGE_CHARS)
     )
-    rate_per_session: float = field(default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", 30))
-    rate_global: float = field(default_factory=lambda: _env_float("HDR_RATE_GLOBAL", 300))
+    # The rate limits' values are control-plane config (control_plane/limits.yaml, hard rule 16, read by
+    # limits.rate_limits); each environment variable overrides one on this server only. Every call without a
+    # session id this server signed shares the sessionless bucket; check_limits keeps it, and the per-session
+    # rate, below the overall one, so neither alone can use up what the conversations share.
+    rate_per_session: float = field(
+        default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", limits.rate_limits().per_session)
+    )
+    rate_sessionless: float = field(
+        default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", limits.rate_limits().sessionless)
+    )
+    rate_global: float = field(
+        default_factory=lambda: _env_float("HDR_RATE_GLOBAL", limits.rate_limits().overall)
+    )
+    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded; at least the
+    # config's min_keys, since with far fewer a client switching between a few ids would push out the bucket it
+    # just spent.
+    rate_keys: int = field(
+        default_factory=lambda: _env_int(
+            "HDR_RATE_KEYS", limits.rate_limits().max_keys, minimum=limits.rate_limits().min_keys
+        )
+    )
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
 
@@ -246,7 +283,7 @@ FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a
 # engine failing (a query process that didn't start, crashed or gave an unreadable reply). They count as failures.
 FAULT_CODES = {"too_slow": "timeout", "engine_failed": "error"}
 # What the guard and the middleware decline themselves.
-GUARD_KINDS = frozenset({"busy", "poisoned", "too_large", "rate_limited"})
+GUARD_KINDS = frozenset({"busy", "poisoned", "rate_limited"})
 # The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
@@ -254,12 +291,12 @@ TOOL_KINDS = frozenset({
     "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "damaged", "dns_failed", "dormant", "duplicate_key",
     "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
-    "hub_not_private", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
+    "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
     "not_as_sent", "not_live", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
-    "place_not_covered",
+    "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "question_too_long", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
     "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
@@ -274,6 +311,45 @@ REFUSAL_KINDS = (
     - FAILURE_KINDS
     - FAULT_CODES.keys()
 )
+
+
+# What one call's answer looked like (the maintainer's decision of 12 Dec 2026): "If we're hitting 5000 rows, that
+# means our marts need aggregating more and deeper cuts", and "if we need to give 5000 rows to give an answer then
+# we need to optimize". No limit stops an answer: every row is returned. A read of MANY_ROWS rows or more, or an
+# answer over HDR_MAX_RESULT_CHARS, is counted instead, per tool and catalog source_id, as the signal for a mart
+# that needs more aggregation. A source_id is the catalog's id, only from the registry's own list; never the
+# clinician's words, an argument, a value or SQL.
+# The two source labels that aren't catalog ids, in brackets so no catalog id can ever be spelled the same.
+NO_SOURCE = (
+    "(none)"  # no source's rows read for the answer (list_sources, search_datasets, a decline before a read)
+)
+OTHER_SOURCE = "(other)"  # a source id outside the registry's own list
+MANY_ROWS = 5000  # the maintainer's figure: a read this large means its mart needs more aggregation
+MANY = f"{MANY_ROWS}+"  # the rows bucket at or over MANY_ROWS
+VERY_LARGE = "very_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS (served whole)
+SHAPE_LOG = "answer shapes in the hour from"
+CALLS_LOG = "tool calls in the hour from"
+
+
+def rows_bucket(rows: int) -> str:
+    """0, 1-50, 51-500, 501-4999 or 5000+: the rows a call read from one source."""
+    if rows >= MANY_ROWS:
+        return MANY
+    for limit, name in ((1, "0"), (51, "1-50"), (501, "51-500")):
+        if rows < limit:
+            return name
+    return f"501-{MANY_ROWS - 1}"
+
+
+def size_bucket(chars: int, limit: int) -> str:
+    """The answer's size on the wire (paging.wire_size), or very_large when it is over `limit`
+    (HDR_MAX_RESULT_CHARS)."""
+    if chars > limit:
+        return VERY_LARGE
+    for top, name in ((1_000, "<1k"), (10_000, "1k-10k"), (50_000, "10k-50k")):
+        if chars < top:
+            return name
+    return "50k+"
 
 
 def latency_bucket(seconds: float) -> str:
@@ -318,18 +394,38 @@ def outcome_of_exception(e: Exception) -> tuple[Outcome, str]:
 
 
 class Metrics:
-    """Content-free counters only: (tool, outcome, latency bucket) -> count, in memory, summarised hourly to the log.
+    """Content-free counters only, in memory, summarised hourly to the log: (tool, outcome, latency bucket) ->
+    count, and (tool, source_id, rows bucket, size bucket) -> count, one per source a call read.
 
-    A tool name outside `tool_names` (the server's own list, set once the server is built) is counted as "other".
+    A tool name outside `tool_names` (the server's own list, set once the server is built) is counted as "other",
+    and a source_id outside `source_ids` (the registry's own ids) as "(other)".
     """
 
     def __init__(
-        self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time
-    ) -> None:
+        self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time,
+        source_ids: frozenset[str] = frozenset(),
+    ) -> None:  # fmt: skip
         self.counts: Counter[tuple[str, str, str]] = Counter()
+        self.shapes: Counter[tuple[str, str, str, str]] = Counter()
         self.tool_names = tool_names
+        self.source_ids = source_ids
         self._clock = clock
         self._lock = threading.Lock()
+
+    def record_shape(self, tool: str, reads: list[Read], size: int, limit: int) -> None:
+        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source and
+        the whole answer's size. Reads only counts and catalog ids."""
+        name = tool if tool in self.tool_names else OTHER
+        per: dict[str, int] = {}
+        for r in reads:
+            for src in r.sources:
+                known = src if src in self.source_ids else OTHER_SOURCE
+                per[known] = per.get(known, 0) + r.rows
+        sized = size_bucket(size, limit)
+        keys = [(name, src, rows_bucket(rows), sized) for src, rows in per.items()]
+        with self._lock:
+            for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized)]:
+                self.shapes[shape] += 1
 
     def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
         key = (
@@ -346,16 +442,25 @@ class Metrics:
         with self._lock:
             return {"|".join(k): v for k, v in sorted(self.counts.items())}
 
+    def _shapes(self) -> dict[str, int]:
+        """The live answer shapes so far, as `tool|source_id|rows|size: count`. For tests only, like _summary."""
+        with self._lock:
+            return {"|".join(k): v for k, v in sorted(self.shapes.items())}
+
     def flush(self, hour: float | None = None) -> None:
         """Write the summary for the hour starting at `hour` (epoch seconds; by default the current hour, for a
         flush at shutdown) and start counting afresh. Nothing is written when nothing was counted."""
         start = self._clock() // SUMMARY_EVERY_S * SUMMARY_EVERY_S if hour is None else hour
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
+            shapes = {"|".join(k): v for k, v in sorted(self.shapes.items())}
             self.counts.clear()
+            self.shapes.clear()
+        label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
         if summary:
-            label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
-            log.info("tool calls in the hour from %s: %s", label, json.dumps(summary))
+            log.info("%s %s: %s", CALLS_LOG, label, json.dumps(summary))
+        if shapes:
+            log.info("%s %s: %s", SHAPE_LOG, label, json.dumps(shapes))
 
     def next_summary_at(self) -> float:
         """The next whole clock hour (UTC), or the one after when the next is under MIN_WINDOW_S away, so a
@@ -381,15 +486,65 @@ class Metrics:
             at = self.next_summary_at()
 
 
+@dataclass
+class CapHits:
+    """One tool and source_id across the hourly summaries caps_report read."""
+
+    tool: str
+    source: str
+    calls: int = 0
+    many_rows: int = 0  # calls that read MANY_ROWS rows or more from this source
+    very_large: int = 0  # calls whose answer was over HDR_MAX_RESULT_CHARS
+
+    @property
+    def hits(self) -> int:
+        return self.many_rows + self.very_large
+
+
+def caps_report(lines: Iterable[str]) -> list[CapHits]:
+    """Per tool and source_id, how often a call read MANY_ROWS rows or more and how often its answer was very
+    large, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
+    hits first, then most calls.
+
+    A source near the top needs its marts aggregated further, so no answer needs that many rows.
+    """
+    found: dict[tuple[str, str], CapHits] = {}
+    for line in lines:
+        at = line.find(SHAPE_LOG)
+        if at < 0:
+            continue
+        try:
+            counts = json.loads(line[at:].split(": ", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if not isinstance(counts, dict):
+            continue
+        for key, n in counts.items():
+            parts = str(key).split("|")
+            if len(parts) != 4 or not isinstance(n, int):
+                continue
+            tool, source, rows, size = parts
+            hit = found.setdefault((tool, source), CapHits(tool, source))
+            hit.calls += n
+            hit.many_rows += n if rows == MANY else 0
+            hit.very_large += n if size == VERY_LARGE else 0
+    return sorted(found.values(), key=lambda h: (-h.hits, -h.calls, h.tool, h.source))
+
+
 # ------------------------------------------------------------------------------------------- the guard
 
 
-def too_large_message(size: int, limit: int) -> str:
-    return (
-        f"One row of this answer is too long to send in a reply (about {size:,} characters; the limit is "
-        f"{limit:,}), so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to "
-        "see which columns hold long text."
-    )
+def notes_first(out: Out) -> Out:
+    """The same answer with its notes before its rows: every key but columns and rows first in JSON, and in CSV the
+    closing block of '# ' note lines moved to the top (as a page's '# Page' line leads). Nothing is added or
+    dropped. An answer with no notes is returned as it is."""
+    if isinstance(out, dict):
+        grid: dict[str, Any] = {k: out[k] for k in ("columns", "rows") if k in out}
+        return {**{k: v for k, v in out.items() if k not in grid}, **grid}
+    rows, sep, notes = out.rpartition("\n\n# ")
+    if not sep:
+        return out
+    return f"# {notes}\n{rows}\n"
 
 
 BUSY = (
@@ -522,12 +677,14 @@ class CallGuard:
         budget = self.cfg.tool_timeout_s
         # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
         # which the counters keep only when it is in REFUSAL_KINDS.
-        box: dict[str, Any] = {"status": ("failed", "error")}
+        box: dict[str, Any] = {"status": ("failed", "error"), "reads": []}
         owner = object()
 
         if self.poisoned():  # refused before any thread or lock: the earlier work may still be running
+            refused = tools.message(POISONED, fmt, refused="busy")
+            self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
             self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
-            return tools.message(POISONED, fmt, refused="busy")
+            return refused
 
         def work() -> None:
             if not self._acquire(owner, budget - (time.monotonic() - start)):
@@ -539,7 +696,8 @@ class CallGuard:
                     box["out"] = tools.message(POISONED, fmt, refused="busy")
                     return
                 left = budget - (time.monotonic() - start)
-                with call_deadline(left):
+                with call_deadline(left), reads_in_call() as reads:
+                    box["reads"] = reads  # the same list, so reads made before a failure still count
                     box["out"] = fn()
                 # Read here, in the tool's own context, where its decline (if any) was built.
                 box["status"] = outcome_of(box["out"])
@@ -563,10 +721,12 @@ class CallGuard:
             box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
         out: Out = box["out"]
         outcome, kind = box["status"]
+        # Served whole, whatever its length (#780): no answer is refused for its size. One over the mark puts its
+        # notes first, so a client that cuts a long result keeps the licence, provenance and caveats.
         size = wire_size(out)
+        self.metrics.record_shape(tool, list(box["reads"]), size, self.cfg.max_result_chars)
         if size > self.cfg.max_result_chars:
-            outcome, kind = "refused", "too_large"
-            out = tools.message(too_large_message(size, self.cfg.max_result_chars), fmt, refused="too_large")
+            out = notes_first(out)
         self.metrics.record(tool, outcome, kind, time.monotonic() - start)
         return out
 
@@ -575,18 +735,38 @@ class CallGuard:
 
 
 class RateLimiter:
-    """Token buckets: one per MCP session and one overall, in tool calls per minute (bursts up to that many).
+    """Token buckets in tool calls per minute (bursts up to that many): one per MCP session, one shared by every
+    call without a session id this server signed (ANONYMOUS, at its own `sessionless` rate), and one overall.
 
-    A call is checked against both buckets before a token is taken from either, so a refused call costs nothing
-    and writes nothing; the map is trimmed on every check, so it stays under _MAX_KEYS however many session ids
-    arrive. Calls without a session id the server signed share one bucket (ANONYMOUS).
+    A call is checked against its own bucket and the overall one before a token is taken from either, so a refused
+    call costs nothing and writes nothing; the map is trimmed on every check, so it never holds more than
+    `max_keys` buckets however many session ids arrive. The overall and sessionless buckets are never the ones
+    dropped. Nothing here identifies a person: a session id is a random nonce the server signed, and calls
+    without one are not told apart at all.
     """
 
     def __init__(
-        self, per_session: float, overall: float, clock: Callable[[], float] = time.monotonic
+        self,
+        per_session: float,
+        overall: float,
+        clock: Callable[[], float] = time.monotonic,
+        *,
+        sessionless: float | None = None,
+        max_keys: int | None = None,
     ) -> None:
+        if max_keys is None:
+            max_keys = limits.rate_limits().max_keys  # the config's, as HostedConfig reads it
+        if max_keys < len(SHARED_BUCKETS) + 1:
+            raise ValueError(
+                f"max_keys must be at least {len(SHARED_BUCKETS) + 1}: the shared buckets and one more"
+            )
+        rates = (per_session, overall, per_session if sessionless is None else sessionless)
+        if not all(math.isfinite(r) and r > 0 for r in rates):
+            raise ValueError(f"every rate must be a positive number of calls a minute; got {rates}")
         self.per_session = per_session
+        self.sessionless = per_session if sessionless is None else sessionless
         self.overall = overall
+        self.max_keys = max_keys
         self._clock = clock
         self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
         self._lock = threading.Lock()
@@ -595,15 +775,20 @@ class RateLimiter:
         tokens, then = self._buckets.get(key, (per_min, now))
         return min(per_min, tokens + (now - then) * per_min / 60)
 
-    def check(self, session: str | None) -> tuple[str, float] | None:
-        """None if the call may go ahead; else (which limit, seconds to wait)."""
+    def check(self, session: str | None) -> tuple[RateLimit, float] | None:
+        """None if the call may go ahead; else (which limit: session, sessionless or overall; seconds to wait)."""
         with self._lock:
             try:
                 now = self._clock()
-                key = "s:" + session if session is not None else ANONYMOUS
-                mine = self._level(key, self.per_session, now)
+                which: RateLimit
+                key, which, rate = (
+                    ("s:" + session, "session", self.per_session)
+                    if session is not None
+                    else (ANONYMOUS, "sessionless", self.sessionless)
+                )
+                mine = self._level(key, rate, now)
                 if mine < 1:
-                    return "session", (1 - mine) * 60 / self.per_session
+                    return which, (1 - mine) * 60 / rate
                 everyone = self._level("*", self.overall, now)
                 if everyone < 1:
                     return "overall", (1 - everyone) * 60 / self.overall
@@ -612,15 +797,34 @@ class RateLimiter:
                 self._buckets.move_to_end(key)
                 return None
             finally:
-                while len(self._buckets) > _MAX_KEYS:
-                    self._buckets.popitem(last=False)
+                self._trim()
+
+    def _trim(self) -> None:
+        """Drop the least recently used session buckets until at most max_keys remain. The overall and sessionless
+        buckets are shared by many callers, so they stay: dropping one would hand out a fresh burst to everyone."""
+        while len(self._buckets) > self.max_keys:
+            oldest = next(iter(self._buckets))
+            if oldest in SHARED_BUCKETS:
+                self._buckets.move_to_end(oldest)
+            else:
+                del self._buckets[oldest]
 
 
-def rate_limited_message(which: str, wait: float) -> str:
+def rate_limited_message(which: RateLimit, wait: float) -> str:
+    """The 429 message, naming whose limit was reached. Calls without a session are not told apart, so for them it
+    is every such caller's, never "this conversation"; a real conversation can land there too (after a restart
+    with a new signing key), so its next step is one a clinician can take."""
+    seconds = max(1, round(wait))
+    if which == "sessionless":
+        return (
+            "Too many questions reached the hosted server in the last minute without a conversation id, so this one "
+            f"wasn't run. Wait about {seconds} seconds and ask again; nothing was lost. If it keeps happening, "
+            "start a new chat."
+        )
     who = "this conversation" if which == "session" else "everyone using the hosted server right now"
     return (
         f"Too many questions from {who} in the last minute, so this one wasn't run. Wait about "
-        f"{max(1, round(wait))} seconds and ask again; nothing was lost."
+        f"{seconds} seconds and ask again; nothing was lost."
     )
 
 
@@ -755,7 +959,7 @@ def _request_too_large() -> Response:
     return JSONResponse(body, status_code=413)
 
 
-def _too_many(request_id: Any, which: str, wait: float) -> Response:
+def _too_many(request_id: Any, which: RateLimit, wait: float) -> Response:
     body = {
         "jsonrpc": "2.0",
         "id": request_id if isinstance(request_id, str | int) else None,
@@ -842,7 +1046,9 @@ class Hosted:
     guard: CallGuard
     limiter: RateLimiter
     metrics: Metrics
-    warm: dict[str, Any] = field(default_factory=lambda: {"done": False, "release": None})
+    warm: dict[str, Any] = field(
+        default_factory=lambda: {"done": False, "release": None, "private_stores": {}}
+    )
 
     def warm_up(self) -> None:
         """Resolve the hub release and read its manifest, so the first question needn't wait for it."""
@@ -860,6 +1066,48 @@ class Hosted:
                 with contextlib.suppress(Exception):
                     isolation.measure()
             self.warm["done"] = True
+        self.check_private_stores()  # after "done": a slow hub delays only this line, never the warm start
+
+    def check_private_stores(self) -> None:
+        """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).
+
+        It reports and never blocks; the server serves either way. The line names sources and states only, never a
+        token, a repo name or a question (it goes through the counters' logger, which the privacy filter passes).
+        """
+        try:
+            states = self._private_store_states()
+            self.warm["private_stores"] = states
+            if states:
+                log.log(*private_stores_line(states))
+        except Exception as e:  # the check itself must never stop a start
+            log.warning(
+                "private store check at start-up did not run (%s): each private store's state is unknown, and the "
+                "server serves anyway; restart it to check again",
+                e.__class__.__name__,
+            )
+
+    def _private_store_states(self) -> dict[str, private.HubState]:
+        if self.registry is None:
+            return {}
+        served = [d.id for d in self.registry if d.entry.private_store and d.golive.served_hosted]
+        return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
+
+
+PRIVATE_STORES_LINE = "private stores at start-up: "
+
+
+def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, str]:
+    """The start-up line and its level: info when every store is visible, else a warning that says what questions
+    get. Built from catalog source ids and HubState values only."""
+    line = PRIVATE_STORES_LINE + json.dumps(dict(states), sort_keys=True)
+    if all(v == "visible" for v in states.values()):
+        return logging.INFO, line
+    return logging.WARNING, (
+        line
+        + "; a store that is token_refused or not_private refuses every question, and any other store not "
+        "visible is read live from the publisher for a question that names places and refuses the rest. "
+        "docs/dev/hosting.md gives the fix for each state"
+    )
 
 
 def build_hosted(
@@ -900,7 +1148,13 @@ def build_hosted(
     engine.require_live = True
     metrics = Metrics()  # its tool names are set below, from the server's own tool list
     guard = CallGuard(cfg, metrics, engine)
-    limiter = RateLimiter(cfg.rate_per_session, cfg.rate_global, clock=clock)
+    limiter = RateLimiter(
+        cfg.rate_per_session,
+        cfg.rate_global,
+        clock=clock,
+        sessionless=cfg.rate_sessionless,
+        max_keys=cfg.rate_keys,
+    )
     state = Hosted(cfg, reg, engine, guard, limiter, metrics)
     mcp = build_server(reg, engine, guard=guard)
 
@@ -938,6 +1192,7 @@ def build_hosted(
     app.add_route("/", index, methods=["GET"])
     names = {t.name for t in mcp._tool_manager.list_tools()}
     metrics.tool_names = frozenset(names)
+    metrics.source_ids = frozenset(reg.datasets)
     return HostedMiddleware(app, limiter, metrics, names), state
 
 

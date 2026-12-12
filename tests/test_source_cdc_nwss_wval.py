@@ -142,11 +142,12 @@ def test_get_series_reads_each_site_level_as_published_and_never_adds(
 
 
 def test_cdc_s_own_names_reach_its_labels() -> None:
-    """Aliases from CDC's own WVAL page and dataset tags (catalog conditions.aliases)."""
-    ds = _registry().get(DS)
-    assert ds.labels_for("COVID-19") == ["SARS-CoV-2"]
-    assert ds.labels_for("influenza A") == ["Influenza A virus"]
-    assert ds.labels_for("respiratory syncytial virus") == ["RSV"]
+    """Synonyms from CDC's own WVAL page and dataset tags (the semantic model's condition_synonyms)."""
+    reg = _registry()
+    ds = reg.get(DS)
+    assert tools.catalogued_labels(reg, ds, "COVID-19") == ["SARS-CoV-2"]
+    assert tools.catalogued_labels(reg, ds, "influenza A") == ["Influenza A virus"]
+    assert tools.catalogued_labels(reg, ds, "respiratory syncytial virus") == ["RSV"]
 
 
 def test_a_state_question_is_told_the_table_is_by_sampling_site() -> None:

@@ -48,7 +48,6 @@ conditions:
   source: "WHO's own name for its one measure here, estimated new HIV infections per 1000 uninfected population, exactly as published in the Global Health Observatory (checked 25 Nov 2026)."
   labels:
     - "New HIV infections (per 1000 uninfected population)"
-  aliases: []
 contract: contracts/who_gho_hiv_incidence.odcs.yaml
 semantic_model: semantic/who_gho_hiv_incidence.yaml
 status: draft

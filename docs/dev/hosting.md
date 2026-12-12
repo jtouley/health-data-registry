@@ -35,13 +35,21 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 ## Limits
 
+The rate limits' values are control-plane config, in [control_plane/limits.yaml](../../control_plane/limits.yaml)
+(hard rule 16), changed only in a pull request of their own; each environment variable below overrides one value
+on a single server, but never stands in for the file: a missing, unreadable or invalid file stops the server.
+The file is read from the registry root (`HDR_REGISTRY` moves it with the catalog, as it moves
+`control_plane/golive.yaml`; `HDR_CONTROL_PLANE` does not). The defaults shown are that file's.
+
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
-| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
-| One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
+| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
+| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
+| Tool calls without a session id | `HDR_RATE_SESSIONLESS` (30 a minute) | every such call shares one bucket, since nothing tells those callers apart; must be below the overall rate, so they alone can't use it all |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
+| Rate-limit buckets kept | `HDR_RATE_KEYS` (10,000, at least 1,000) | memory stays bounded however many session ids arrive |
 | Request body | 4 MiB (the SDK's default) | |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
 | Reply of one query | `HDR_QUERY_RESULT_MB` (64 MiB) | a child can't fill the server's memory with its reply |
@@ -49,8 +57,8 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 Every limit must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no limit", and
 the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number of
-at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every long
-answer would then be dropped instead of paged.
+at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every page
+of a long answer would then be larger than claude.ai takes per result. That refuses a setting, never an answer.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
@@ -93,11 +101,21 @@ answer would then be dropped instead of paged.
   sends both). Paging is in the tools layer (`paging.py`), so stdio, HTTP and the CLI page alike: an answer over
   `HDR_PAGE_CHARS` comes back as page 1 with real rows, a `Page 1 of N: rows 1–k of T` header, a Next line with
   the exact call for page 2 (same arguments plus `page` and `pin`), the guidance to fetch every page and save
-  the rows to a CSV file or artifact, and provenance on every page. `HDR_PAGE_CHARS` must not be above
-  `HDR_MAX_RESULT_CHARS` (checked at start). Pages are cut from estimated row sizes, then every page is measured
-  and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long for any page is
-  refused with "One row of this answer is too long to send in a reply…". The cap stays as a backstop only.
-  `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000.
+  the rows to a CSV file or artifact, and provenance on every page. Pages are cut from estimated row sizes, then
+  every page is measured and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long
+  for any page is refused with "One row of this answer is too long to send in a reply…".
+- **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
+  for its length: one over `HDR_MAX_RESULT_CHARS` is sent with its notes (licence, provenance, caveats) moved before
+  its rows, so a client that cuts a long result keeps them, and its call is counted with its own outcome like any
+  other. `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000. Whether claude.ai cuts, drops or shows such an
+  answer is not yet checked end to end (#835).
+- **The accepted bound on one answer.** No size cap: how long one reply can be is bounded by what it reads. The
+  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `find_prior_work`, `query_sql` and the five
+  analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
+  (`list_sources`, `list_caveats`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
+  from the catalog, so their length grows with what is catalogued, not with what a caller asks; paging them is
+  #801. A query's reply from its engine process stays under `HDR_QUERY_RESULT_MB` (64 MiB). How often a caller can
+  ask is the rate limits above.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
@@ -120,9 +138,14 @@ answer would then be dropped instead of paged.
   outbound range. The server hands out an opaque `MCP-Session-Id` on `initialize` (the spec allows a server
   to; clients must send it back): a random nonce and its HMAC signature (`HDR_SIGNING_KEY`, else a per-process
   key), and keys the per-session limit on it. Requests without a session id the server signed (the sessionless
-  2026-07-28 protocol, or a made-up id) share one bucket at the per-session rate, so a client can't skip the
-  limit by leaving the header out or changing it. Both buckets are checked before either is spent, a refused
-  call stores nothing, and the bucket map never holds more than 10,000 keys. Over a limit: HTTP 429,
+  2026-07-28 protocol, or a made-up id) share one bucket of their own (`HDR_RATE_SESSIONLESS`), so a client
+  can't skip the limit by leaving the header out or changing it, and those calls alone can't use up the overall
+  limit the conversations share (the server refuses to start when `HDR_RATE_SESSIONLESS` or
+  `HDR_RATE_PER_SESSION` is not below `HDR_RATE_GLOBAL`). `initialize` itself is not rate limited, so a client
+  that keeps asking for new session ids still meets only the overall limit. Both buckets a call meets are checked before either is spent, a refused call
+  stores nothing, and the bucket map never holds more than `HDR_RATE_KEYS` keys: the least recently used
+  session buckets go first, and the overall and sessionless buckets are never dropped (dropping one would hand
+  every caller a fresh burst). These limit how often calls come, never how much an answer holds. Over a limit: HTTP 429,
   `Retry-After`, and a JSON-RPC error whose message is plain words.
 - **Request bodies** over 1 MiB are refused with HTTP 413 and a plain JSON-RPC error, from `Content-Length`
   when it is sent and otherwise as soon as the bytes read pass the cap; nothing past it is held in memory.
@@ -171,19 +194,53 @@ From day one, and tested (`tests/test_hosted.py`):
   hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
   - **Tool:** a name from the server's own tool list; any other name counts as `other`.
   - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
-    `rate_limited`, `busy`, `too_large` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
-    that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
-    or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
-    engine stopped at its deadline, code `too_slow`).
+    `rate_limited`, `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on that list; or
+    `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing or giving an
+    unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the engine
+    stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
 
-  Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP
-  addresses, user agents and tokens; the counters time nothing finer than the hour. Every label comes from a
-  fixed list in the code, so no argument can become a label and the number of labels stays small. The hourly
-  summary is written on a timer, never by a call, so its time says nothing about when a question came, and it
-  names the hour it covers. A test calls every tool with marked
-  arguments and checks that no mark reaches the counters or the log (`tests/test_hosted.py`). The counters stay on
-  the server; a call the MCP SDK rejects before the tool runs (an argument of the wrong type) is not counted.
+  A second line, `answer shapes in the hour from <hour>: {...}`, counts what each call's answer looked like (the
+  maintainer's decisions of 12 Dec 2026: "If we're hitting 5000 rows, that means our marts need aggregating more
+  and deeper cuts", and "if we need to give 5000 rows to give an answer then we need to optimize"). No row limit
+  stops an answer: `query_metric` and `query_sql` return every row (a `LIMIT` the clinician wrote is kept as
+  written). A read of 5,000 rows or more, or a very large answer, is counted instead, as the signal that a
+  source's marts need more aggregation. The keys are `tool|source_id|rows|size`, one count per source a call
+  read, for example
+  `answer shapes in the hour from 2026-12-12T07:00Z: {"get_series|cdc_nndss_weekly|51-500|10k-50k": 9}`.
+  - **Tool:** as above.
+  - **source_id:** the catalog id of a source whose rows the call read for its answer, only from the registry's
+    own list. A call's arguments can name a source, but only an id the registry resolved is noted, and any other
+    id counts as `(other)`. `(none)` means the call read no source's rows for its answer (`list_sources`,
+    `search_datasets`, a decline before any read, or only a lookup of a column's values). The brackets mean no
+    catalog id can be spelled the same. A query across two sources counts once for each.
+  - **Rows:** the rows the call read from that source (`query.Read`, noted by `Engine.query_metric`,
+    `Engine.select` and `Engine.query_sql`, never by a lookup of a column's values), added up over its reads: one
+    of `0`, `1-50`, `51-500`, `501-4999` or `5000+`.
+  - **Size:** the answer's size on the wire (`paging.wire_size`, the text and its structured copy): one of `<1k`,
+    `1k-10k`, `10k-50k`, `50k+`, or `very_large` for an answer over `HDR_MAX_RESULT_CHARS`.
+
+  The source_id, rows and size are what the counters keep beyond tool, outcome and latency. A source_id is the
+  catalog's id, never the clinician's words, but it can say what was asked about: a source that covers one
+  condition or one place (`cdc_lyme_county`, `mdhhs_measles_county`) names that condition or place, and for
+  `describe_dataset` or `get_provenance` the source read is the source asked about. In an hour with one or two
+  calls, the line shows which source those calls used.
+
+  `health-data-registry caps-report <log file>` (or the log on standard input) reads a saved copy of the Space's
+  log. It lists, per tool and source_id, the calls, how many read 5,000 rows or more and how many answers were
+  `very_large`, most first. A source near the top needs its marts aggregated further. A call the rate limit
+  refuses never reaches a tool, so it is on the first line only.
+
+  Never counted or logged: argument values (conditions, places, years, SQL), question text, the values in an
+  answer, session ids, IP addresses, user agents and tokens; the counters time nothing finer than the hour. Every
+  label comes from a fixed list in the code, so no argument can become a label. The number of keys is bounded by
+  tools × outcomes × latency buckets on the first line and tools × sources × rows × size buckets on the second,
+  and a line holds only the keys that hour saw. The hourly summary is written on a timer, never by a call, so its
+  time says nothing about when a question came, and it names the hour it covers. A test calls every tool with
+  marked arguments and checks that no mark reaches the counters or the log, and another does the same for the
+  answer shapes, with calls that read a source and values from their answers as marks too
+  (`tests/test_hosted.py`). The counters stay on the server; a call the MCP SDK rejects before the tool runs (an
+  argument of the wrong type) is not counted.
 - No analytics or telemetry: nothing is sent off the server. `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1`
   in the image.
 - Hugging Face, which runs the proxy in front of the Space, records visit information such as IP addresses (its
@@ -215,15 +272,33 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
    `python -c "import secrets; print(secrets.token_hex(32))"`), so pins and session ids survive a restart;
-   `HDR_HUB` only to pin a release; the secret `HDR_PRIVATE_HF_TOKEN` (read-only) once the private tier ships.
-   Never put a token or key in a file.
+   `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
+   (read-only) once the private tier ships. Never put a token or key in a file.
+
+   When the server serves a private store, the warm start logs one line after it is done:
+   `private stores at start-up: {"<source id>": "<state>", ...}`. It is info when every store is `visible`, and a
+   warning otherwise. The server serves either way. What a question gets, and the fix, for each state:
+
+   | State | What a question gets | Fix |
+   |---|---|---|
+   | `visible` | The store | Nothing |
+   | `token_refused` | A refusal; nothing is read | Renew `HDR_PRIVATE_HF_TOKEN`, or give it read access |
+   | `not_private` | A refusal; nothing is read | Make the dataset private on the hub |
+   | `not_visible` | A live read from the publisher for a question that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
+   | `disabled` | As `not_visible` | Re-enable the dataset on the hub |
+   | `not_configured` | As `not_visible` | Set both `HDR_PRIVATE_HF_OWNER` (a valid owner name) and `HDR_PRIVATE_HF_TOKEN` |
+   | `not_reached` | As `not_visible`, or the store once the hub answers | The hub didn't answer in time; restart the Space to check again. Every store `not_reached` means the hub, not the stores |
+
+   If the check itself fails, the line says it did not run and the states are unknown; restart to check again.
 5. Add `https://jtouley-health-data-registry-mcp.hf.space/mcp` as a custom connector in Claude and run one real
    call. `HDR_PUBLIC_URL` in `pyproject.toml` already names it, so the plugin points at it; if the Space moves,
    change it there and run `make docs`.
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
 running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then
-Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits. A free Space
+Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits; save the log
+and run `health-data-registry caps-report` on it to see which sources gave 5,000 rows or more or very large
+answers. A free Space
 sleeps after 48 hours without traffic and wakes on the next request; the first request after waking waits for the
 container to start.
 

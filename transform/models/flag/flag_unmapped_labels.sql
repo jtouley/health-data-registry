@@ -76,6 +76,11 @@ from {{ ref('int_cdc_nhsn_ar_hai') }}
 where "phenotype" is not null and "phenotype" not in ('Aminoglycoside-resistant Pseudomonas aeruginosa', 'Carbapenem-resistant Acinetobacter', 'Carbapenem-resistant E.coli', 'Carbapenem-resistant Enterobacter', 'Carbapenem-resistant Enterobacterales', 'Carbapenem-resistant Klebsiella', 'Carbapenem-resistant Pseudomonas aeruginosa', 'Cefepime-resistant Enterobacter', 'Cephalosporin-resistant E.coli', 'Cephalosporin-resistant Klebsiella', 'Cephalosporin-resistant Pseudomonas aeruginosa', 'Daptomycin-resistant Enterococcus faecalis', 'Daptomycin-resistant Enterococcus faecium', 'Daptomycin-resistant MRSA', 'Fluoroquinolone-resistant E.coli', 'Fluoroquinolone-resistant MRSA', 'Fluoroquinolone-resistant Pseudomonas aeruginosa', 'Linezolid-resistant MRSA', 'MDR Acinetobacter', 'MDR E.coli', 'MDR Enterobacter', 'MDR Klebsiella', 'MDR Pseudomonas aeruginosa', 'Methicillin-resistant Staphylococcus aureus', 'Pip/Tazobactam-resistant Pseudomonas aeruginosa', 'Vancomycin-resistant coagulase-negative Staphylococci', 'Vancomycin-resistant Enterococcus faecalis', 'Vancomycin-resistant Enterococcus faecium', 'Vancomycin-resistant MRSA')
 group by "phenotype"
 union all
+select 'cdc_nis_child_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_nis_child_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Combined 7 Series', 'DTaP', 'Hep A', 'Hep B', 'Hib', 'Influenza', 'PCV', 'Polio', 'Rotavirus', '≥1 Dose MMR', '≥1 Dose Varicella')
+group by "vaccine"
+union all
 select 'cdc_nis_teen_coverage' as dataset, "vaccine" as label, count(*) as row_count
 from {{ ref('int_cdc_nis_teen_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('≥1 Dose MenACWY', '≥2 Doses Hep A', '≥2 Doses MMR', '≥3 Doses HepB', 'HPV', 'Tetanus', 'Varicella')
@@ -125,6 +130,11 @@ select 'cdc_sti_annual' as dataset, "sti" as label, count(*) as row_count
 from {{ ref('int_cdc_sti_annual') }}
 where "sti" is not null and "sti" not in ('Chlamydia', 'Gonorrhea', 'Total syphilis')
 group by "sti"
+union all
+select 'cdc_sti_state_rates' as dataset, "condition" as label, count(*) as row_count
+from {{ ref('int_cdc_sti_state_rates') }}
+where "condition" is not null and "condition" not in ('Chlamydia', 'Gonorrhea', 'Primary and secondary syphilis', 'Congenital syphilis')
+group by "condition"
 union all
 select 'cms_hai_national' as dataset, "measure_name" as label, count(*) as row_count
 from {{ ref('int_cms_hai_national') }}

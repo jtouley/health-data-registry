@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -297,6 +298,55 @@ def test_sepsis_and_influenza_need_whole_words() -> None:
     assert cond("Parainfluenza in children") == "" and cond("Influenza vaccine uptake") == "influenza"
 
 
+def test_everyday_words_are_not_read_as_acronyms() -> None:
+    def cond(title: str) -> str:
+        return research_tags.tag_record(title, None)["condition_tags"]
+
+    assert cond("State of the art in infection prevention") == ""
+    assert cond("Bowel prep before colorectal surgery") == ""
+    assert cond("A pep talk for hand hygiene champions") == ""
+    assert cond("Tb of storage for the surveillance archive") == ""
+    assert cond("Sti and other words") == ""
+    # A number before TB is a size; a title set in capitals can't tell an acronym from a word.
+    assert cond("Storing 40 TB of NHSN surveillance data") == cond("A 2TB archive") == ""
+    assert cond("BOWEL PREP AND SURGICAL SITE INFECTION") == "ssi"
+    assert cond("STATE OF THE ART IN HAND HYGIENE") == ""
+    assert (
+        research_tags.tag_record("TB IN PRISONS", "TB screening reached 80%.")["condition_tags"]
+        == "tuberculosis"
+    )
+
+
+def test_acronyms_in_capitals_are_tagged() -> None:
+    def cond(title: str) -> str:
+        return research_tags.tag_record(title, None)["condition_tags"]
+
+    assert cond("Early ART after diagnosis") == "hiv"
+    assert (
+        cond("PrEP uptake in clinics")
+        == cond("PREP persistence")
+        == cond("PEP after exposure")
+        == ("hiv_prevention")
+    )
+    assert (
+        cond("TB screening in prisons")
+        == cond("Latent TB in contacts")
+        == cond("(TB) care")
+        == "tuberculosis"
+    )
+    assert cond("STI testing in emergency departments") == cond("STIs among adolescents") == "stis"
+
+
+def test_a_search_word_names_an_acronym_tag_in_any_case() -> None:
+    assert research_tags.any_case(r"(?-i:\bART\b)") == r"(?:\bART\b)"
+    assert research_tags.any_case(r"\bhiv\b") == r"\bhiv\b"
+    two = research_tags.any_case(r"(?-i:\bART\b)|(?-i:\bcART\b)")
+    assert two == r"(?:\bART\b)|(?:\bcART\b)" and re.fullmatch(two, "cart", re.I)
+    for term, tag in (("art", "hiv"), ("prep", "hiv_prevention"), ("Pep", "hiv_prevention"),
+                      ("tb", "tuberculosis"), ("sti", "stis"), ("STIs", "stis")):  # fmt: skip
+        assert tag in {t for _c, t, _p, _s in research_tags.rules_for(term)}, term
+
+
 # ------------------------------------------------------------------------------------------------ read path
 
 
@@ -325,7 +375,7 @@ def test_the_read_path_serves_private_sources_from_their_store(reg: Registry, tm
     out = eng.query_sql(f"SELECT doi, year FROM {ds.id}")
     assert out["rows"] == [[DOI_A, "2025"]] or out["rows"] == [[DOI_A, 2025]]
     assert any("Licence:" in c for c in out["caveats"])
-    assert eng.provenance(ds.id)["data_from"].startswith("the source's private store, version private-")
+    assert eng.provenance(ds.id)["data_from"].startswith("the source's private store, copy private-")
 
 
 def _store(reg: Registry, lake: Path, source: str = "idweek_abstracts", n: int = 3) -> Engine:
@@ -576,3 +626,255 @@ def test_purge_deletes_every_private_copy(
         "the private hub dataset org/health-data-registry-private-idweek-abstracts was not deleted: set HF_TOKEN "
         "to a write token and rerun"
     ]
+
+
+def _hub_error(status: int, **headers: str) -> Exception:
+    """The error huggingface_hub itself raises for a hub response (hf_raise_for_status), built offline."""
+    import httpx2
+    from huggingface_hub.errors import HfHubHTTPError
+    from huggingface_hub.utils import hf_raise_for_status
+
+    request = httpx2.Request("GET", "https://huggingface.co/api/datasets/org/health-data-registry-private-x")
+    try:
+        hf_raise_for_status(httpx2.Response(status, headers=headers, request=request))
+    except HfHubHTTPError as e:  # the library's own error is what the test is about
+        return e
+    raise AssertionError(f"{status} raised nothing")
+
+
+INVALID = {"X-Error-Message": "Invalid credentials in Authorization header"}
+
+
+def _hub_read(monkeypatch: pytest.MonkeyPatch, value: str = "secret") -> None:
+    """Set the owner and a read token (`value`), and forget every earlier hub read and refusal."""
+    monkeypatch.setenv(naming.OWNER_ENV, "org")
+    monkeypatch.setenv(private.HF_TOKEN_ENV, value)
+    private._hub_read_at.clear()
+    private._hub_refused.clear()
+
+
+@pytest.mark.parametrize(("status", "headers"), [(401, INVALID), (403, {})])
+def test_a_token_the_hub_refuses_is_refused_not_read_as_unreachable(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int, headers: dict[str, str]
+) -> None:
+    """#769: a wrong, expired or unpermitted read token is refused in plain words, so the maintainer hears of it,
+    rather than looking like a store not reached, which would quietly send every question to the publisher."""
+    ds = reg.get("idweek_abstracts")
+    _hub_read(monkeypatch, "expired")
+    error = _hub_error(status, **headers)
+
+    def refused(repo: str, token: str, local: Path) -> str:
+        raise RuntimeError("the hub client's own wrapper") from error  # found through the chain of causes
+
+    with pytest.raises(private.PrivateRefused) as e:
+        private.read_rows(tmp_path, ds, downloader=refused)
+    assert e.value.code == "hub_token_refused" and private.HF_TOKEN_ENV in str(e.value)
+    assert "expired" not in str(e.value)  # the token itself is never shown
+    # Kept for the hub TTL: the next question is refused without sending the bad token again.
+    asked: list[str] = []
+
+    def again(repo: str, token: str, local: Path) -> str:
+        asked.append(repo)
+        raise error
+
+    with pytest.raises(private.PrivateRefused):
+        private.read_rows(tmp_path, ds, downloader=again)
+    assert asked == []
+    # A renewed token is tried at once: the cache is keyed by a digest of the token, never the token itself.
+    monkeypatch.setenv(private.HF_TOKEN_ENV, "renewed")
+    assert all("expired" not in k[1] for k in private._hub_refused)
+    with pytest.raises(private.PrivateRefused):
+        private.read_rows(tmp_path, ds, downloader=again)
+    assert len(asked) == 1
+    _hub_read(monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _hub_error(401, **{"X-Error-Code": "RepoNotFound"}),  # the hub's answer for a dataset not created yet
+        _hub_error(404, **{"X-Error-Code": "RepoNotFound"}),  # ...or one this token can't see
+        _hub_error(401),  # a repo URL refused without "Invalid credentials": RepositoryNotFoundError too
+        _hub_error(403, **{"X-Error-Message": "Access to this resource is disabled."}),
+        _hub_error(500),
+        OSError("no route"),
+    ],
+)
+def test_a_dataset_not_there_yet_or_a_hub_down_is_still_unreachable(
+    reg: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ds = reg.get("idweek_abstracts")
+    _hub_read(monkeypatch)
+
+    def failing(repo: str, token: str, local: Path) -> str:
+        raise error
+
+    assert private.read_rows(tmp_path, ds, downloader=failing) is None
+    assert "couldn't be read" in caplog.text  # never passes unseen
+    _hub_read(monkeypatch)
+
+
+def test_a_refusal_suppressed_earlier_in_the_chain_is_not_taken_for_the_token(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`raise ... from None` hides the context: an earlier 401 handled on the way doesn't make a later network error
+    read as a refused token."""
+    ds = reg.get("idweek_abstracts")
+    _hub_read(monkeypatch)
+
+    def failing(repo: str, token: str, local: Path) -> str:
+        from huggingface_hub.errors import HfHubHTTPError
+
+        try:
+            raise _hub_error(401, **INVALID)
+        except HfHubHTTPError:  # handled, then a different failure
+            raise OSError("no route") from None
+
+    assert private.read_rows(tmp_path, ds, downloader=failing) is None
+    _hub_read(monkeypatch)
+
+
+def test_a_refused_token_never_sends_a_question_to_the_publisher_instead(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """For a store whose places can be read live as a fallback, a refused token is still a refusal, under its own code
+    so the hosted counters show it: the answer says the store isn't set up safely and names the publisher's page, and
+    no page is fetched."""
+    from health_data_registry import hosted
+    from tests.adapters.helpers import Site
+    from tests.mdhhs_sti_pages import site_pages
+
+    _hub_read(monkeypatch, "expired")
+    error = _hub_error(401, **INVALID)
+
+    def refused(*_a: Any) -> str:
+        raise error
+
+    monkeypatch.setattr(private, "_hf_download", refused)
+    site = Site(site_pages())
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=True, getter=site)
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("mdhhs_sti_county")
+    assert e.value.code == "private_store_token_refused" and "https://www.michigan.gov/HIVSTI" in str(e.value)
+    assert hosted.outcome_of_exception(e.value) == ("refused", "private_store_token_refused")
+    assert site.calls == []
+    _hub_read(monkeypatch)
+
+
+# ----------------------------------------------------------------- start-up visibility check (#812)
+
+
+class _Api:
+    """A stand-in HfApi: `whoami` raises `who` when set; `repo_info` answers each repo from `repos` (an error to
+    raise, or the `private` flag of the dataset it finds). Records each call."""
+
+    def __init__(self, repos: dict[str, Any], who: Exception | None = None) -> None:
+        self.repos, self.who = repos, who
+        self.calls: list[str] = []
+
+    def whoami(self) -> dict[str, str]:
+        self.calls.append("whoami")
+        if self.who is not None:
+            raise self.who
+        return {"name": "reader"}
+
+    def repo_info(self, repo_id: str, repo_type: str) -> SimpleNamespace:
+        self.calls.append(repo_id)
+        assert repo_type == "dataset"
+        found = self.repos[repo_id]
+        if isinstance(found, Exception):
+            raise found
+        return SimpleNamespace(private=found, sha="abc")
+
+
+def _repo(source_id: str) -> str:
+    return naming.private_dataset(source_id, "org")
+
+
+def test_the_start_up_check_names_each_store_s_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({
+        _repo("seen"): True,
+        _repo("unseen"): _hub_error(404, **{"X-Error-Code": "RepoNotFound"}),
+        _repo("public"): False,
+        _repo("off"): _hub_error(403, **{"X-Error-Message": "Access to this resource is disabled."}),
+        _repo("down"): _hub_error(500),
+        _repo("refused"): _hub_error(403),
+        _repo("cut"): OSError("connection reset"),
+    })  # fmt: skip
+    got = private.hub_visibility(
+        ["unseen", "seen", "public", "off", "down", "refused", "cut"], api=api, timeout_s=5
+    )
+    assert got == {
+        "seen": "visible", "unseen": "not_visible", "public": "not_private", "off": "disabled",
+        "down": "not_reached", "refused": "token_refused", "cut": "not_reached",
+    }  # fmt: skip
+    assert api.calls[0] == "whoami" and len(api.calls) == 8
+
+
+def test_a_refused_token_is_told_apart_before_any_dataset_is_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({}, who=_hub_error(401, **INVALID))
+    got = private.hub_visibility(["a_source", "b_source"], api=api, timeout_s=5)
+    assert got == {"a_source": "token_refused", "b_source": "token_refused"}
+    assert api.calls == ["whoami"]  # the datasets are never asked: their answer would hide the refusal
+
+
+@pytest.mark.parametrize("who", [_hub_error(429), _hub_error(500), OSError("x")])
+def test_whoami_failing_otherwise_still_asks_each_dataset(
+    monkeypatch: pytest.MonkeyPatch, who: Exception
+) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({_repo("a_source"): True}, who=who)  # e.g. whoami's own strict rate limit after a few restarts
+    assert private.hub_visibility(["a_source"], api=api, timeout_s=5) == {"a_source": "visible"}
+    assert api.calls == ["whoami", _repo("a_source")]
+
+
+def test_a_hub_that_never_answers_is_cut_off_as_not_reached(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    _hub_read(monkeypatch)
+    release = threading.Event()
+
+    class Stalled(_Api):
+        def whoami(self) -> dict[str, str]:
+            release.wait(
+                30
+            )  # takes the connection and never answers (huggingface_hub's client has no timeout)
+            return {"name": "reader"}
+
+        def repo_info(self, repo_id: str, repo_type: str) -> SimpleNamespace:
+            release.wait(30)
+            return super().repo_info(repo_id, repo_type)
+
+    try:
+        got = private.hub_visibility(["a_source"], api=Stalled({_repo("a_source"): True}), timeout_s=0.05)
+    finally:
+        release.set()
+    assert got == {"a_source": "not_reached"}
+
+
+def test_no_source_to_check_is_silent(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hub_read(monkeypatch)
+    api = _Api({})
+    assert private.hub_visibility([], api=api, timeout_s=5) == {}
+    assert api.calls == []
+
+
+@pytest.mark.parametrize(
+    ("owner", "token"), [("", ""), ("org", ""), ("", "secret"), ("not a name!", "secret")]
+)
+def test_a_missing_or_half_setup_is_reported_as_not_configured(
+    monkeypatch: pytest.MonkeyPatch, owner: str, token: str
+) -> None:
+    # A served private store with no setup at all is the easiest mistake to make, so it is reported too: its
+    # questions are read live, and nothing else says so.
+    monkeypatch.setenv(naming.OWNER_ENV, owner)
+    monkeypatch.setenv(private.HF_TOKEN_ENV, token)
+    api = _Api({})
+    assert private.hub_visibility(["a_source"], api=api, timeout_s=5) == {"a_source": "not_configured"}
+    assert api.calls == []

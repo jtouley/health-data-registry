@@ -51,25 +51,6 @@ conditions:
   source: "This source covers one condition only: Clostridioides difficile infection."
   labels:
     - "Clostridioides difficile infection"
-  # CDC's own names for the condition, from its pages. 'C diff' and other spellings match through punctuation-blind
-  # label matching (registry.norm_label).
-  aliases:
-    - alias: "CDI"
-      label: "Clostridioides difficile infection"
-      source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/cdiff.html (The Clostridioides difficile infection (CDI) Surveillance Program; read 2026-12-02)"
-      review: publisher_codebook
-    - alias: "C. diff"
-      label: "Clostridioides difficile infection"
-      source: "https://www.cdc.gov/c-diff/about/index.html (Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff; read 2026-12-02)"
-      review: publisher_codebook
-    - alias: "C. difficile"
-      label: "Clostridioides difficile infection"
-      source: "https://www.cdc.gov/c-diff/about/index.html (Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff; read 2026-12-02)"
-      review: publisher_codebook
-    - alias: "Clostridium difficile"
-      label: "Clostridioides difficile infection"
-      source: "https://www.cdc.gov/c-diff/about/index.html (Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff; read 2026-12-02)"
-      review: publisher_codebook
 contract: contracts/cdc_haicviz_cdi.odcs.yaml
 semantic_model: semantic/cdc_haicviz_cdi.yaml
 status: draft

@@ -10,16 +10,19 @@ import asyncio
 import io
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast, get_args
 
 import pytest
 
-from health_data_registry import hosted, sql_guard
+from health_data_registry import hosted, limits, private, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
+    ANONYMOUS,
     BUSY,
     MCP_PATH,
     SESSION_HEADER,
@@ -226,16 +229,93 @@ def test_token_buckets_refill_at_the_rate_and_cap_at_the_burst() -> None:
     assert rl.check("s") is None
     now[0] = 10_000.0  # a long pause refills only up to the burst
     assert all(rl.check("s") is None for _ in range(6)) and rl.check("s") is not None
-    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate
-    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "session"
+    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate unless told
+    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "sessionless"
 
 
-def test_rate_limit_buckets_stay_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "_MAX_KEYS", 3)
-    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0)
+def test_calls_without_a_session_have_their_own_rate() -> None:
+    now = [0.0]
+    rl = RateLimiter(per_session=2, overall=1000, clock=lambda: now[0], sessionless=4)
+    assert all(rl.check(None) is None for _ in range(4))
+    assert rl.check(None) == ("sessionless", pytest.approx(15.0))  # 4 a minute: one every 15 s
+    assert rl.check("a") is None and rl.check("a") is None  # a session's own bucket is untouched by them
+    assert rl.check("a") == ("session", pytest.approx(30.0))
+    now[0] = 15.0
+    assert rl.check(None) is None and rl.check(None) is not None
+
+
+def test_rate_limit_buckets_stay_bounded() -> None:
+    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, max_keys=4)
+    rl.check(None)  # the sessionless bucket, oldest of all
     for s in "abcde":
         rl.check(s)
-    assert len(rl._buckets) == 3 and "*" in rl._buckets and "s:e" in rl._buckets and "s:a" not in rl._buckets
+    assert list(rl._buckets) == ["*", ANONYMOUS, "s:d", "s:e"]  # least recently used sessions dropped first
+
+
+def test_the_shared_buckets_are_never_trimmed() -> None:
+    """Dropping the overall or sessionless bucket would hand every caller a fresh burst: they always stay."""
+    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, sessionless=1, max_keys=3)
+    assert rl.check(None) is None
+    for s in range(50):
+        assert rl.check(f"id{s}") is None
+        assert len(rl._buckets) <= 3 and set(rl._buckets) >= {"*", ANONYMOUS}
+    assert rl.check(None) == ("sessionless", pytest.approx(60.0))  # its spent token was kept
+
+
+def test_the_new_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HDR_RATE_SESSIONLESS", raising=False)
+    monkeypatch.delenv("HDR_RATE_KEYS", raising=False)
+    config = limits.rate_limits()
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (
+        config.sessionless,
+        config.max_keys,
+    )
+    monkeypatch.setenv("HDR_RATE_SESSIONLESS", "12.5")
+    monkeypatch.setenv("HDR_RATE_KEYS", str(config.min_keys))
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, config.min_keys)
+    below = str(config.min_keys - 1)
+    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", below), ("HDR_RATE_KEYS", "many")):
+        monkeypatch.setenv(name, raw)
+        with pytest.raises(ValueError, match=f"^{name} must be"):
+            HostedConfig()
+        monkeypatch.delenv(name)
+
+
+@pytest.mark.parametrize(
+    ("env", "names"),
+    [
+        ({"HDR_RATE_SESSIONLESS": "300"}, "HDR_RATE_SESSIONLESS"),
+        ({"HDR_RATE_SESSIONLESS": "10", "HDR_RATE_GLOBAL": "5"}, "HDR_RATE_SESSIONLESS"),
+        ({"HDR_RATE_PER_SESSION": "300"}, "HDR_RATE_PER_SESSION"),
+    ],
+)
+def test_one_callers_rate_must_stay_below_the_overall_one(
+    env: dict[str, str], names: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """sharp-edges: sessionless calls (or one conversation) at the overall rate could use it all up."""
+    monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
+    for k in ("HDR_RATE_SESSIONLESS", "HDR_RATE_PER_SESSION", "HDR_RATE_GLOBAL"):
+        monkeypatch.delenv(k, raising=False)
+    hosted.check_limits(HostedConfig(cache=tmp_path))  # the defaults pass
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    with pytest.raises(ValueError, match=f"^{names} .* is not below HDR_RATE_GLOBAL"):
+        hosted.check_limits(HostedConfig(cache=tmp_path))
+
+
+@pytest.mark.parametrize(
+    "rates", [(0, 10, None), (5, 0, None), (5, 10, 0), (5, 10, math.inf), (5, math.nan, 1)]
+)
+def test_a_rate_that_is_not_positive_is_refused(rates: tuple[float, float, float | None]) -> None:
+    per_session, overall, sessionless = rates
+    with pytest.raises(ValueError, match="positive number"):
+        RateLimiter(per_session, overall, sessionless=sessionless)
+
+
+@pytest.mark.parametrize("keys", [0, 1, 2])
+def test_too_few_keys_is_refused(keys: int) -> None:
+    with pytest.raises(ValueError, match="at least 3"):
+        RateLimiter(per_session=5, overall=10, max_keys=keys)
 
 
 def test_limit_words() -> None:
@@ -244,12 +324,9 @@ def test_limit_words() -> None:
         "seconds and ask again; nothing was lost."
     )
     assert "from everyone using the hosted server right now" in hosted.rate_limited_message("overall", 12.6)
+    sessionless = hosted.rate_limited_message("sessionless", 3)
+    assert "this conversation" not in sessionless and "without a conversation id" in sessionless
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
-    assert hosted.too_large_message(150_000, 140_000) == (
-        "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
-        "so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to see which "
-        "columns hold long text."
-    )
 
 
 @pytest.mark.parametrize(
@@ -349,17 +426,13 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
         ("get_trend", "failed:timeout", "<1s"): 1,
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
-    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the cap
-    too = small("x", lambda: "123456", "json")
-    assert too == {
-        "message": hosted.too_large_message(12, 10),
-        "refused": "too_large",
-        "next_step": hosted.tools.next_step_for("too_large"),
-    }
-    assert (
-        metrics.counts[("x", "refused:too_large", "<1s")] == 1
-        and metrics.counts[("x", "answered", "<1s")] == 1
-    )
+    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the mark
+    # Over the mark, the answer is served whole all the same (#780).
+    assert small("x", lambda: "123456", "csv") == "123456"
+    assert small("x", lambda: {"rows": ["123456"]}, "json") == {"rows": ["123456"]}
+    # The call's outcome is counted as ever; no outcome label says anything about its size.
+    assert metrics.counts[("x", "answered", "<1s")] == 3
+    assert not any(label.startswith("refused:too_large") for _t, label, _b in metrics.counts)
 
 
 def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) -> None:
@@ -646,9 +719,8 @@ def test_a_refused_call_spends_no_token_and_writes_no_bucket() -> None:
     assert rl.check("a") == ("overall", pytest.approx(60.0))
 
 
-def test_buckets_stay_bounded_while_everyone_is_limited(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "_MAX_KEYS", 3)
-    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0)
+def test_buckets_stay_bounded_while_everyone_is_limited() -> None:
+    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0, max_keys=3)
     assert rl.check("first") is None
     for s in range(50):  # a flood of new ids while the overall limit is hit
         assert rl.check(f"id{s}") is not None
@@ -663,6 +735,18 @@ def test_calls_without_a_signed_session_share_one_bucket() -> None:
     assert (
         call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
     )  # an issued id has its own
+
+
+def test_sessionless_calls_are_limited_at_their_own_rate_and_told_so() -> None:
+    inner = Inner()
+    m = Metrics(frozenset({"get_series"}))
+    mw = HostedMiddleware(inner, RateLimiter(5, 100, sessionless=1), m, {"get_series"})
+    assert call(mw, scope(), tool_call())[0]["status"] == 200
+    sent = call(mw, scope(session="made-up"), tool_call())
+    assert sent[0]["status"] == 429
+    message = json.loads(sent[1]["body"])["error"]["message"]
+    assert "without a conversation id" in message and "this conversation" not in message
+    assert call(mw, scope(session=issued("real")), tool_call())[0]["status"] == 200
 
 
 def test_a_stuck_worker_poisons_the_engine_until_it_ends(
@@ -882,3 +966,230 @@ def test_a_result_cap_below_one_page_stops_the_server(raw: str, monkeypatch: pyt
         HostedConfig()
     monkeypatch.setenv("HDR_MAX_RESULT_CHARS", "2000")
     assert HostedConfig().max_result_chars == 2000
+
+
+# ------------------------------------------------------------------ answer shapes (12 Dec 2026)
+
+
+@pytest.mark.parametrize(
+    ("rows", "bucket"),
+    [(0, "0"), (1, "1-50"), (50, "1-50"), (51, "51-500"), (500, "51-500"), (501, "501-4999"),
+     (4999, "501-4999"), (5000, "5000+"), (250_000, "5000+")],
+)  # fmt: skip
+def test_rows_bucket(rows: int, bucket: str) -> None:
+    assert hosted.rows_bucket(rows) == bucket
+
+
+@pytest.mark.parametrize(
+    ("chars", "bucket"),
+    [(0, "<1k"), (999, "<1k"), (1000, "1k-10k"), (9999, "1k-10k"), (10_000, "10k-50k"), (49_999, "10k-50k"),
+     (50_000, "50k+"), (140_000, "50k+"), (140_001, "very_large")],
+)  # fmt: skip
+def test_size_bucket(chars: int, bucket: str) -> None:
+    assert hosted.size_bucket(chars, 140_000) == bucket
+
+
+def _read(*sources: str, rows: int = 1) -> Any:
+    from health_data_registry.query import Read
+
+    return Read(tuple(sources), rows)
+
+
+def test_record_shape_counts_one_per_source_with_only_known_labels() -> None:
+    m = Metrics(frozenset({"get_series", "query_sql"}), source_ids=frozenset({"a", "b", "none", "other"}))
+    m.record_shape(
+        "get_series", [_read("a", rows=30), _read("a", rows=30)], 500, 140_000
+    )  # rows add up per source
+    m.record_shape("query_sql", [_read("a", "b", rows=5000)], 60_000, 140_000)  # a join: both sources
+    m.record_shape(
+        "query_sql", [_read("zz-not-a-source", rows=2)], 200_000, 140_000
+    )  # very large, unknown source
+    m.record_shape("query_sql", [_read("none", rows=2)], 10, 140_000)  # a catalog id spelled like a label
+    m.record_shape("zz-not-a-tool", [], 10, 140_000)  # no read
+    assert m._shapes() == {
+        "get_series|a|51-500|<1k": 1,
+        "query_sql|a|5000+|50k+": 1,
+        "query_sql|b|5000+|50k+": 1,
+        "query_sql|(other)|1-50|very_large": 1,
+        "query_sql|none|1-50|<1k": 1,
+        "other|(none)|0|<1k": 1,
+    }
+
+
+def test_guard_counts_the_reads_of_a_call_and_a_very_large_answer(tmp_path: Path) -> None:
+    from health_data_registry.query import _note_read
+
+    metrics = Metrics(frozenset({"get_series", "x"}), source_ids=frozenset({"a"}))
+    guard = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
+
+    def reads(text: str, rows: int = 7) -> Any:
+        def body() -> str:
+            _note_read(("a",), rows)
+            return text
+
+        return body
+
+    guard("get_series", reads("1234"), "csv")
+    guard("x", reads("123456", rows=6000), "csv")  # 12 characters on the wire: over HDR_MAX_RESULT_CHARS
+    _note_read(("a",), 99)  # outside a call: never counted
+    assert metrics._shapes() == {"get_series|a|1-50|<1k": 1, "x|a|5000+|very_large": 1}
+
+
+def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> None:
+    from health_data_registry import query
+    from health_data_registry.registry import load_registry
+    from tests.test_publish import make_lake, write_hub_registry
+
+    reg = load_registry(write_hub_registry(tmp_path / "reg"))
+    lake = make_lake(tmp_path / "lake", reg, tmp_path)
+    eng = query.Engine(registry=reg, lake=lake)
+    with query.reads_in_call() as reads:
+        metric = eng.query_metric("toy_cases", "case_count", group_by=["state", "year", "condition"])
+        sql = eng.query_sql("SELECT year FROM toy_cases")
+        limited = eng.query_sql("SELECT year FROM toy_cases LIMIT 1")  # the clinician's own LIMIT is kept
+    assert [(r.sources, r.rows) for r in reads] == [
+        (("toy_cases",), len(metric["rows"])), (("toy_cases",), len(sql["rows"])), (("toy_cases",), 1),
+    ]  # fmt: skip
+    assert len(metric["rows"]) > 1 and len(sql["rows"]) > 1 and limited["rows"] == sql["rows"][:1]
+
+
+def _log(hour: str, shapes: dict[str, int]) -> str:
+    return (
+        f"2026-12-12T{hour}:00Z INFO {hosted.METRICS_LOGGER} {hosted.SHAPE_LOG} 2026-12-12T{hour}:00Z: "
+        + (json.dumps(shapes))
+    )
+
+
+def test_caps_report_sums_the_hours_per_tool_and_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import cli
+
+    lines = [
+        _log("07", {"query_sql|a|5000+|50k+": 2, "get_series|a|1-50|<1k": 5}),
+        '2026-12-12T07:00Z INFO x tool calls in the hour from 2026-12-12T07:00Z: {"get_series|answered|<1s": 5}',
+        _log("08", {"query_sql|a|501-4999|very_large": 1, "get_series|b|5000+|10k-50k": 1}),
+        f"{hosted.SHAPE_LOG} broken: not json",
+        _log("09", {"bad-key": 3, "get_series|a|1-50|<1k": "3", "old|a|cap|50k+|cut": 4}),
+    ]
+    hits = hosted.caps_report(lines)
+    assert [(h.tool, h.source, h.calls, h.many_rows, h.very_large) for h in hits] == [
+        ("query_sql", "a", 3, 2, 1), ("get_series", "b", 1, 1, 0), ("get_series", "a", 5, 0, 0),
+    ]  # fmt: skip
+    log = tmp_path / "space.log"
+    log.write_text("\n".join(lines) + "\n")
+    assert cli.main(["caps-report", str(log)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers", "query_sql,a,3,2,1",
+        "get_series,b,1,1,0", "get_series,a,5,0,0",
+    ]  # fmt: skip
+    log.write_text("nothing here\n")
+    assert cli.main(["caps-report", str(log)]) == 1
+    assert "nothing to report" in capsys.readouterr().err
+    assert cli.main(["caps-report", str(tmp_path / "missing.log")]) == 1
+    assert "Check the path" in capsys.readouterr().err
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines)))
+    assert cli.main(["caps-report"]) == 0 and "query_sql,a,3,2,1" in capsys.readouterr().out
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.setattr("sys.stdin", Terminal())
+    assert cli.main(["caps-report"]) == 1  # never waits silently on a terminal
+    assert "caps-report <log file>" in capsys.readouterr().err
+
+
+def _private_reg(*served: bool) -> list[SimpleNamespace]:
+    return [
+        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store=True), golive=SimpleNamespace(served_hosted=s))
+        for i, s in enumerate(served)
+    ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=False),
+                         golive=SimpleNamespace(served_hosted=True))]  # fmt: skip
+
+
+class _WarmEng:
+    hub = None
+    isolation = None
+
+    def connect(self) -> None:
+        pass
+
+
+def _warm_state(tmp_path: Path, reg: Any) -> hosted.Hosted:
+    return hosted.Hosted(
+        cfg(tmp_path), cast(Any, reg), _WarmEng(), cast(Any, None), cast(Any, None), Metrics()
+    )
+
+
+@pytest.mark.parametrize(
+    ("states", "level"),
+    [({"s0": "visible"}, logging.INFO), ({"s0": "not_visible"}, logging.WARNING)],
+)
+def test_the_warm_start_reports_each_served_private_store_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    states: dict[str, str], level: int,
+) -> None:  # fmt: skip
+    asked: list[tuple[list[str], float]] = []
+    state = _warm_state(tmp_path, _private_reg(True, False))
+
+    def visibility(ids: list[str], *, timeout_s: float) -> dict[str, str]:
+        assert (
+            state.warm["done"] is True
+        )  # the check runs after the warm start is done: a slow hub can't hold it
+        asked.append((list(ids), timeout_s))
+        return states
+
+    monkeypatch.setattr(private, "hub_visibility", visibility)
+    with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
+        state.warm_up()
+    assert asked == [(["s0"], state.cfg.tool_timeout_s)]  # only private stores the hosted server serves
+    assert state.warm["private_stores"] == states and state.warm["done"] is True
+    lines = [r for r in caplog.records if r.getMessage().startswith(hosted.PRIVATE_STORES_LINE)]
+    assert [r.levelno for r in lines] == [level]
+    assert (
+        hosted.PrivacyFilter().filter(lines[0]) and "s0" in lines[0].getMessage()
+    )  # passes the filter whole
+
+
+def test_the_start_up_line_holds_source_ids_and_states_only() -> None:
+    # The line goes through the one logger the privacy filter passes whole, so its shape is pinned here: the fixed
+    # prefix, a JSON object of source id -> HubState and, for a warning, one fixed sentence. No token, repo or reply.
+    states: dict[str, private.HubState] = {"mdhhs_sti_county": "token_refused", "s1": "visible"}
+    level, line = hosted.private_stores_line(states)
+    assert level == logging.WARNING and line.startswith(hosted.PRIVATE_STORES_LINE)
+    body = line.removeprefix(hosted.PRIVATE_STORES_LINE)
+    decoded, end = json.JSONDecoder().raw_decode(body)
+    assert decoded == states and set(decoded.values()) <= set(get_args(private.HubState))
+    assert body[end:] == (
+        "; a store that is token_refused or not_private refuses every question, and any other store not visible is "
+        "read live from the publisher for a question that names places and refuses the rest. docs/dev/hosting.md "
+        "gives the fix for each state"
+    )
+    assert hosted.private_stores_line({"s1": "visible"}) == (
+        logging.INFO,
+        hosted.PRIVATE_STORES_LINE + '{"s1": "visible"}',
+    )
+
+
+@pytest.mark.parametrize("fault", ["check", "registry"])
+def test_a_failed_start_up_check_never_stops_the_warm_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fault: str
+) -> None:
+    def broken(ids: list[str], *, timeout_s: float) -> dict[str, str]:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(private, "hub_visibility", broken)
+    reg = (
+        _private_reg(True) if fault == "check" else [SimpleNamespace(id="x")]
+    )  # no entry: going through it fails
+    state = _warm_state(tmp_path, reg)
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        state.warm_up()
+    assert state.warm["done"] is True and state.warm["private_stores"] == {}
+    kind = "RuntimeError" if fault == "check" else "AttributeError"
+    assert [r.getMessage() for r in caplog.records] == [
+        f"private store check at start-up did not run ({kind}): each private store's state is unknown, and the "
+        "server serves anyway; restart it to check again"
+    ]
+    assert "secret detail" not in caplog.text

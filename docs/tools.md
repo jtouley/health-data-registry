@@ -36,9 +36,9 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether the project's maintainer has reviewed how its figures are read. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
-| `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
+| `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
@@ -47,7 +47,7 @@ The same list, as the server itself describes each tool to Claude:
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
-| `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
+| `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
@@ -261,7 +261,10 @@ year end (`year_end_ytd`) and the publisher's figure for the same year in next y
 (`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
 likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
 deaths or hospitalized patients has a note saying what its rate is (a crude death rate, or a crude rate of
-hospitalized patients), not a case rate.
+hospitalized patients), not a case rate. A count of some ages only (CDC's HIV counts are of people aged 13 and over)
+is divided by the Census population of those ages, where one is loaded for the place and year (the 50 states,
+DC and the nation, 2020 on). Otherwise the rate is still given, divided by the whole population, and its `flags`
+say so, and that the rate is lower than the rate among those ages.
 
 **Returns, for a publisher's own rate, percent or estimate:** `location`, `period` (a week with its MMWR week, a
 year, a season or a survey cycle), `condition`, `value`, `unit`, `lower_95` and `upper_95` (the publisher's own
@@ -309,9 +312,9 @@ the contract is still a draft, and the place traps that apply everywhere.
 | Parameter | Required | What it does |
 |---|---|---|
 | `source_id` | no | Only this source |
-| `condition` | no | Only sources that report this condition |
+| `condition` | no | Only sources that report this condition, with their general caveats and those about this condition; caveats about the source's other conditions are named in one `other conditions` row, and listed in full when no condition is given |
 
-**Returns:** `source_id`, `kind` (`caveat`, `not yet confirmed`, `review` or `geography`), `caveat`.
+**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `not yet confirmed`, `unreliable values`, `data checks`, `review`, `go-live` or `geography`), `caveat`.
 
 **Try:** "What are the caveats for C. auris data?"
 
@@ -412,7 +415,10 @@ difference and percent change of the two published figures.
 ratio uses an exact conditional interval and the difference has none. A note says if the case definition changed
 between the two years. When either side gets no rate (for the reasons under [`get_rate`](#get_rate)), it refuses
 and says which side and why; when both sides have a rate but of different kinds (a year-end running total on one
-side, next year's restatement on the other), it says so and compares neither.
+side, next year's restatement on the other), it says so and compares neither. A note says when the two rates
+were divided by different populations (one by the population of the ages the count covers, one by the whole
+population, as under [`get_rate`](#get_rate)), and the same comparison with both counts over the whole population
+is given beside it, in rows marked "both on the whole population".
 
 **Returns, for a publisher's own figures:** `what` (each side, then the ratio, the difference and the percent
 change), `condition`, `figure` (which published figure: crude, age-adjusted, or the publisher's rate, percent or
@@ -446,7 +452,9 @@ are never joined. When the contract says a change of case definition is not yet 
 open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
 change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
-(Student's t replaces the normal there), so read the `dispersion` column beside it.
+(Student's t replaces the normal there), so read the `dispersion` column beside it. A count of some ages only
+(as under [`get_rate`](#get_rate)) is fitted on the population of those ages when every year fitted has one;
+otherwise on the whole population for every year, and a note says so. One fit never mixes the two.
 
 **Returns, for a publisher's own figures:** `location`, `condition`, `period` (the first and last period fitted),
 `points_used`, `change`, `lower_95`, `upper_95`, `change_is` (what `change` measures: percent change per week or
@@ -467,17 +475,17 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `year` | yes | One year |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases` (the count: cases, deaths or hospitalized
-patients), `population`, `standard`, `case_source`, `population_source`, `computed`. The first row is "All ages":
-the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is one age group: its cases,
-its population and its crude rate with an exact Poisson 95% interval (the adjusted-rate columns are empty there).
-The all-ages row already counts every group, so never add up `cases` or `population` down the column. For a series
-of deaths or hospitalized patients, a note says both rates, age-adjusted and crude, are death rates or rates of
-hospitalized patients, not case rates. The population by age comes from the Census Bureau's state estimates by
-single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when an age
-group's count is suppressed, when the groups don't match the standard, or when no population by age is loaded for
-that place or year. Never compare it with GBD's age-standardised rates (a different standard population).
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients),
+`age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`, `crude_rate_per_100k`, `crude_lower_95`,
+`crude_upper_95`, `cases` (the count), `population`, `standard`, `case_source`, `population_source`, `computed`. The
+first row is "All ages": the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is
+one age group: its count, its population and its crude rate with an exact Poisson 95% interval (the adjusted-rate
+columns are empty there). The all-ages row already counts every group, so never add up `cases` or `population` down
+the column. For a series of deaths or hospitalized patients, a note says both rates, age-adjusted and crude, are
+death rates or rates of hospitalized patients, not case rates. The population by age comes from the Census Bureau's
+state estimates by single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses
+when an age group's count is suppressed, when the groups don't match the standard, or when no population by age is
+loaded for that place or year. Never compare it with GBD's age-standardised rates (a different standard population).
 
 **Returns, for a publisher's own figures:** `location`, `period`, `condition`, `group`, `figure`, `value`, `unit`,
 `interval`, `flags`, `source_id` and `computed`. Where the publisher publishes its own age-adjusted rate (RESP-NET,
@@ -526,8 +534,9 @@ sources; each table is named by its `source_id`.
 
 **Returns:** the table, then the query that ran, the method, one provenance line for every source the query read
 (a query over two tables lists both), and each source's caveats and review status.
-Results are capped at 5,000 rows, in pages when they are long (see [pages](#long-answers-pages)); a query without
-`ORDER BY` is run with `ORDER BY ALL`, so its rows and pages come in a fixed order.
+Every row the query returns comes back, in pages when the answer is long (see [pages](#long-answers-pages)); a
+`LIMIT` you write is kept as written. A query without `ORDER BY` is run with `ORDER BY ALL`, so its rows and pages
+come in a fixed order.
 
 It refuses anything but a careful read: more than one statement, anything that writes or reads files, functions
 not on its allowlist, joins between tables that aren't declared, and queries that run too long. A sum follows

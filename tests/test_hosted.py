@@ -206,6 +206,60 @@ def test_no_argument_value_reaches_the_counters_or_the_log(
         assert line[:17].endswith(":00Z"), line
 
 
+async def _marked_reads(url: str) -> None:
+    """Calls that read a source, each carrying the marker where an argument allows one, and a few that answer."""
+    async with streamable_http_client(url + "/mcp") as (read, write), ClientSession(read, write) as s:
+        await s.initialize()
+        await s.call_tool("get_series", {"condition": "legionellosis", "locations": ["Michigan"]})
+        await s.call_tool("get_series", {"condition": "legionellosis", "locations": ["Michigan", SECRET]})
+        await s.call_tool(
+            "query_sql", {"sql": f"SELECT year FROM toy_cases WHERE reporting_area = '{SECRET}'"}
+        )
+        await s.call_tool("query_sql", {"sql": "SELECT year, cases FROM toy_cases WHERE year = 1987"})
+        await s.call_tool("describe_dataset", {"source_id": SECRET})
+
+
+def test_no_argument_question_or_value_reaches_the_answer_shapes(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
+) -> None:
+    """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
+    argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
+    app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
+    with Running(app) as srv:
+        answers = asyncio.run(_sentinel_calls(srv.url))
+        asyncio.run(_marked_reads(srv.url))
+        shapes = state.metrics._shapes()
+        state.metrics.flush()
+    assert sum(shapes.values()) >= len(answers) + 5  # every call counted, once per source it read
+    logged = log_stream.getvalue()
+    assert hosted.SHAPE_LOG in logged
+    for text in (json.dumps(shapes), logged):
+        # the marker, a year that is only an argument, and values the answers held (place labels, case counts)
+        for mark in (
+            SECRET,
+            "1987",
+            "MICHIGAN",
+            "Michigan",
+            "legionellosis",
+            "reporting_area",
+            "SELECT",
+            "310",
+        ):
+            assert mark not in text, mark
+    rows = {"0", "1-50", "51-500", f"501-{hosted.MANY_ROWS - 1}", hosted.MANY}
+    sizes = {"<1k", "1k-10k", "10k-50k", "50k+", hosted.VERY_LARGE}
+    for key in shapes:
+        tool, source, row, size = key.split("|")
+        assert tool in state.metrics.tool_names, key
+        assert source in set(reg.datasets) | {hosted.NO_SOURCE, hosted.OTHER_SOURCE}, key
+        assert row in rows and size in sizes, key
+    assert any(k.startswith("get_series|toy_cases|1-50|") for k in shapes)  # the source a real answer read
+    assert any(k.startswith("query_sql|toy_cases|0|") for k in shapes)  # a read that matched no row
+    assert any(
+        k.startswith("describe_dataset|(none)|") for k in shapes
+    )  # an unknown source_id is never a label
+
+
 def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
@@ -307,14 +361,30 @@ def test_rate_limiter_per_session_and_overall() -> None:
     assert "everyone using the hosted server" in hosted.rate_limited_message("overall", 12.2)
 
 
-def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) -> None:
+def test_a_long_answer_is_served_whole(tmp_path: Path) -> None:
+    # No answer is refused for its length (#780): one over the mark is sent as it is.
     guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
-    out = guard("get_series", lambda: "x" * 600, "csv")
-    assert isinstance(out, str) and "too long to send" in out and "fewer columns" in out
-    j = guard("get_series", lambda: {"rows": ["x" * 600]}, "json")
-    assert isinstance(j, dict) and j["refused"] == "too_large"
+    long = "x" * 600
+    assert guard("get_series", lambda: long, "csv") == long
+    assert guard("get_series", lambda: {"rows": [long]}, "json") == {"rows": [long]}
     assert guard("get_series", lambda: "short", "csv") == "short"
-    assert ("other", "refused:too_large", "<1s") in guard.metrics.counts
+    assert guard.metrics.counts[("other", "answered", "<1s")] == 3
+
+
+def test_a_long_answer_leads_with_its_notes(tmp_path: Path) -> None:
+    # Over the mark (#780), a client that cuts a long result keeps the notes: licence, provenance, caveats.
+    guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
+    rows = "a,b\n" + "1,2\n" * 300
+    csv_out = guard(
+        "get_series", lambda: rows + "\n# Licence of every source listed: x.\n# Source: y.\n", "csv"
+    )
+    assert csv_out == "# Licence of every source listed: x.\n# Source: y.\n\n" + rows
+    json_out = guard("get_series", lambda: {"columns": ["a"], "rows": [["1" * 600]], "notes": ["n"]}, "json")
+    assert isinstance(json_out, dict) and list(json_out) == ["notes", "columns", "rows"]
+    # Under the mark, the answer is as the tool gave it.
+    short = "a,b\n1,2\n\n# n\n"
+    assert guard("get_series", lambda: short, "csv") == short
+    assert hosted.notes_first("a,b\n1,2\n") == "a,b\n1,2\n"  # no notes: nothing to move
 
 
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
