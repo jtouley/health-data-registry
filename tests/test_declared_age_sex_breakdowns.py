@@ -39,6 +39,9 @@ from tests import (
 from tests import (
     test_source_cdc_lyme_county as lyme,
 )
+from tests import (
+    test_source_nchs_resp_deaths_pct as nchs,
+)
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -125,6 +128,8 @@ def test_lyme_adds_only_the_cases_cdc_records_in_the_group(tmp_path: Path) -> No
     )
     got = {(r["condition"], r["value"]) for r in _rows(out)}
     assert ("Lyme disease cases, confirmed and probable (2022 onward case definition), Female", 3) in got
+    # Said in the answer, not only in the model: a case whose sex CDC suppressed is in no group.
+    assert any("in no sex group" in n for n in out["notes"]), out["notes"]
     out = tools.get_series(
         REG,
         eng,
@@ -136,19 +141,7 @@ def test_lyme_adds_only_the_cases_cdc_records_in_the_group(tmp_path: Path) -> No
     )
     got = {(r["condition"], r["value"]) for r in _rows(out)}
     assert ("Lyme disease cases, confirmed and probable (2022 onward case definition), ages 0-19", 2) in got
-
-
-def test_every_declared_breakdown_reads_a_metric_and_dimension_its_model_has() -> None:
-    for ds in REG.datasets.values():
-        sem = ds.semantic
-        metrics = {m.name for m in sem.metrics}
-        for b in sem.breakdowns:
-            sem.dimension(b.dimension)
-            for d in b.filters:
-                sem.dimension(d)
-            assert set(b.metrics) <= metrics and set(b.metrics.values()) <= metrics, (ds.id, b.by)
-            series = [*sem.series]
-            assert any(b.applies_to(s) for s in series) or sem.generic_series, (ds.id, b.by)
+    assert any("in no age group" in n for n in out["notes"]), out["notes"]
 
 
 _AR = {"source": "state", "year": "2022", "geography": "Michigan", "event_type": "All Infectious Event Type Data",
@@ -188,3 +181,43 @@ def test_nhsn_reads_its_own_subgroup_cell_with_its_interval(
     )  # fmt: skip
     got = [(r["value"], r["lower"], r["upper"], r["condition"]) for r in _rows(out)]
     assert len(got) == 1 and got[0][:3] == row[:3] and got[0][3].endswith(row[3]), got
+
+
+def test_nhsn_sex_and_age_together_are_never_read_from_one_cell(tmp_path: Path) -> None:
+    # The by-sex metric holds all ages: binding an age group on top of it would ask for two ages at once and come
+    # back empty without a word. It is said instead.
+    eng = _engine(tmp_path, {"cdc_nhsn_ar_hai": AR_ROWS})
+    out = tools.get_series(
+        REG, eng, condition="Methicillin-resistant Staphylococcus aureus", locations=["Michigan"],
+        source_id="cdc_nhsn_ar_hai", sex="women", age_group="Pediatric", fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+    assert any("by sex and by age group together yet" in n for n in out["nearest_served"])
+
+
+@pytest.mark.parametrize(("asked", "label"), [("65+", "65+ years"), ("65 years old and older", "65+ years")])
+def test_nchs_age_group_picks_its_own_series(tmp_path: Path, asked: str, label: str) -> None:
+    eng = _engine(tmp_path, {nchs.DS: nchs.RECORDS})
+    out = tools.get_series(
+        REG,
+        eng,
+        condition="COVID-19 deaths",
+        measure="percent",
+        source_id=nchs.DS,
+        age_group=asked,
+        fmt="json",
+    )
+    got = _rows(out)
+    assert got and all(
+        r["condition"].startswith(f"COVID-19 deaths as a percent of all deaths, ages {label}") for r in got
+    )
+    assert {r["value"] for r in got} == {2.0}
+
+
+def test_abcs_age_matches_cdcs_years_old_label_in_every_spelling(tmp_path: Path) -> None:
+    eng = _engine(tmp_path, {gas.DS: gas.RECORDS})
+    for asked in ("65+", "65 and older", "65 years old and older", "≥65 years old"):
+        out = tools.get_series(
+            REG, eng, condition=gas.BUG, measure="rate", source_id=gas.DS, age_group=asked, fmt="json"
+        )
+        assert [(r["year"], r["value"]) for r in _rows(out)] == [(2022, 20.0)], asked

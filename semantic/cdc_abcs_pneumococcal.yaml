@@ -57,7 +57,7 @@ metrics:
     measure: ipd_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case Rates'", "viewby = 'Age'"]
+    filters: ["topic = 'Case Rates'", "viewby = 'Age'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: ipd_case_rate_by_race
@@ -65,7 +65,7 @@ metrics:
     measure: ipd_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case Rates'", "viewby = 'Race'"]
+    filters: ["topic = 'Case Rates'", "viewby = 'Race'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: ipd_death_rate

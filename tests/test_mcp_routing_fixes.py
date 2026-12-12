@@ -596,7 +596,9 @@ def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series
     # hold a split get_series can't pick; it stays "unknown" only for its undeclared place coverage.
     can, why = _why(reg, "share of deaths involving influenza in the US by age group")["nchs_resp_deaths_pct"]
     assert can == "unknown"
-    assert "age_group argument can't pick one yet" not in why and "by age group" not in why
+    assert why == (
+        "this source doesn't declare which places it covers yet, so it isn't known whether it covers United States"
+    )
 
 
 def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:

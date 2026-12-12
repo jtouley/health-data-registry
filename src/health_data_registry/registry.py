@@ -1818,6 +1818,9 @@ class Breakdown(_Strict):
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
+    # Said beside every answer that reads this breakdown, in plain words: what its groups leave out (e.g. cases whose
+    # sex the publisher suppressed are in no group), so a group's figure is never read as more than it is (hard rule 2).
+    note: str | None = None
 
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):

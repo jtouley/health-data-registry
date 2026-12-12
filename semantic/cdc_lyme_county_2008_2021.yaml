@@ -71,8 +71,10 @@ breakdowns:
     metrics: {lyme_cases_all: lyme_cases_all, lyme_cases_confirmed: lyme_cases_confirmed}
     label: "{label}, {value}"
     source: "the contract's sex column (Female, Male; Unknown and Suppressed are kept as CDC labels them)"
+    note: "CDC records some cases' sex as Unknown or Suppressed. Those cases are in no sex group, so the counts for women and men can add up to less than all cases; ask without sex for every case."
   - by: age_group
     dimension: age_group
     metrics: {lyme_cases_all: lyme_cases_all, lyme_cases_confirmed: lyme_cases_confirmed}
     label: "{label}, ages {value}"
     source: "the contract's age_cat_yrs column (0-19, 20+; Unknown and Suppressed are kept as CDC labels them)"
+    note: "CDC records some cases' age group as Unknown or Suppressed. Those cases are in no age group, so the counts for 0-19 and 20+ can add up to less than all cases; ask without age_group for every case."

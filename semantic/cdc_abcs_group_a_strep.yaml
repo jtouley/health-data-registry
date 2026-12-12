@@ -57,7 +57,7 @@ metrics:
     measure: igas_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case rates'", "viewby = 'Age'"]
+    filters: ["topic = 'Case rates'", "viewby = 'Age'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: igas_case_rate_by_race
@@ -65,7 +65,7 @@ metrics:
     measure: igas_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case rates'", "viewby = 'Race'"]
+    filters: ["topic = 'Case rates'", "viewby = 'Race'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: igas_case_rate_by_sex
@@ -73,7 +73,7 @@ metrics:
     measure: igas_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case rates'", "viewby = 'Sex'"]
+    filters: ["topic = 'Case rates'", "viewby = 'Sex'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: igas_death_rate
