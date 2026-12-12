@@ -1735,6 +1735,48 @@ def _check_asked_with(words: list[str]) -> list[str]:
 
 SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "estimate", "population"]
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
+# The series measures that are counts of people (or the population they are counted in): the ones whose metric must
+# read a count, and the only ones that may declare `ages`.
+COUNT_OR_POPULATION: tuple[str, ...] = ("cases", "deaths", "hospitalized", "population")
+
+
+class AgeBand(_Strict):
+    """The ages a series' count or population covers, in completed years: `min` to `max`, both included; `max`
+    None means "and over". A series with no `ages` covers people of every age. The rate tools divide a count by the
+    population series of the same ages, so a count of people aged 13 and over is never set against everyone."""
+
+    min: int = Field(ge=0)
+    max: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> AgeBand:
+        if self.max is not None and self.max < self.min:
+            raise ValueError(f"ages: max {self.max} is below min {self.min}")
+        return self
+
+    @property
+    def key(self) -> tuple[int, int | None]:
+        return (self.min, self.max)
+
+    def words(self) -> str:
+        """The ages in plain words: "people aged 13 and over", "people aged 13 to 64", "people aged under 5"."""
+        if self.max is None:
+            return f"people aged {self.min} and over"
+        if self.min == 0:
+            return f"people aged under {self.max + 1}"
+        return f"people aged {self.min} to {self.max}"
+
+
+def _bounds_ages(filters: Sequence[str], dims: Mapping[str, Any], ages: AgeBand) -> bool:
+    """Whether a population metric's filters bound one dimension's column to exactly `ages`: `<column> >= min`, and
+    `<column> <= max` when there is a max, and no other filter on that column. The band a population series declares
+    (`ages`) and the SQL that reads it are written apart, so this keeps the two from drifting."""
+    for column in dict.fromkeys(d.column for d in dims.values()):
+        want = {f"{column} >= {ages.min}"} | ({f"{column} <= {ages.max}"} if ages.max is not None else set())
+        on_column = {f.strip() for f in filters if re.search(rf"\b{re.escape(column)}\b", f)}
+        if on_column == want:
+            return True
+    return False
 
 
 class PublisherAgeAdjusted(_Strict):
@@ -1774,6 +1816,10 @@ class Series(_Strict):
     week_dimension: str | None = None
     # An age-specific series (age_adjust): counts or populations split by this age-group dimension.
     age_dimension: str | None = None
+    # The ages the series' count or population covers, where it is not everyone (CDC's HIV counts are of people
+    # aged 13 and over). The rate tools divide such a count by the population series of the same ages, and say so
+    # when none is loaded for the place and year asked. None: every age.
+    ages: AgeBand | None = None
     # Words of which a question must use at least one for this series to answer it, e.g. "vaccination" and
     # "coverage" for a vaccination coverage series, or "deaths" for a percent of deaths. Such a figure names a
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
@@ -1888,6 +1934,7 @@ class GenericSeries(_Strict):
     case_definition: str | None = None
     week_dimension: str | None = None
     age_dimension: str | None = None
+    ages: AgeBand | None = None  # as on Series
     asked_with: list[str] = Field(default_factory=list)  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
     # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
@@ -1950,6 +1997,12 @@ class Breakdown(_Strict):
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
+    # What group a publisher label is, where the label alone would read as a wider group: a key of
+    # _question_words.yaml subgroup_words for this kind, from the publisher's own codebook (AtlasPlus: "each race
+    # category is non-Hispanic", so its "White" is non-Hispanic White). A listed label is matched by its group's
+    # words, and by the label as written only when those words name no other group. Labels not listed are matched
+    # as before.
+    label_groups: dict[str, str] = Field(default_factory=dict)
 
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
@@ -2195,7 +2248,31 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
-            if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
+            if ser.ages is not None and ser.measure not in COUNT_OR_POPULATION:
+                raise ValueError(
+                    f"series {ser.condition}: ages is for a count or a population, not a {ser.measure}"
+                )
+            if ser.ages is not None and ser.age_dimension is not None:
+                raise ValueError(
+                    f"series {ser.condition}: ages names the ages one figure covers; an age_dimension series splits "
+                    "them into groups instead"
+                )
+            if (
+                ser.ages is not None
+                and ser.measure == "population"
+                and not _bounds_ages(met.filters, dims, ser.ages)
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: it declares {ser.ages.words()}, but its metric {met.name} doesn't "
+                    f"bound one age column to exactly those ages (a filter '<column> >= {ser.ages.min}'"
+                    + (
+                        f" and '<column> <= {ser.ages.max}'"
+                        if ser.ages.max is not None
+                        else ", and no upper bound"
+                    )
+                    + "), so the population it reads may not be of the ages it says"
+                )
+            if ser.measure in COUNT_OR_POPULATION and kind not in (
                 "count",
                 "running_count",
             ):
@@ -3001,6 +3078,7 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
+    _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
     state = golive.load_state(root)
     ready = {k: golive.assess(ds, state) for k, ds in datasets.items()}
@@ -3020,6 +3098,24 @@ def load_registry(root: Path | None = None) -> Registry:
         decision_problems=tuple(problems),
         golive_problems=state.problems,
     )
+
+
+def _check_label_groups(root: Path, datasets: Iterable[Dataset]) -> None:
+    """Every label a breakdown declares a group for names a group _question_words.yaml declares for its kind, so a
+    label is never matched by words nobody declared."""
+    words: QuestionWords | None = None
+    for ds in datasets:
+        for b in ds.semantic.breakdowns:
+            if not b.label_groups:
+                continue
+            words = words or load_question_words(root)
+            known = words.subgroup_words.get(b.by, {})
+            unknown = sorted(g for g in b.label_groups.values() if g not in known)
+            if unknown:
+                raise RegistryError(
+                    f"{ds.id}: breakdown by {b.by} declares label group {unknown[0]!r}, which "
+                    f"{QUESTION_WORDS} does not declare under subgroup_words.{b.by}"
+                )
 
 
 logger = logging.getLogger(__name__)
