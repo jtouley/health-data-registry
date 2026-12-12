@@ -188,6 +188,16 @@ def validate(registry: Registry, lake: Path) -> int:
     except RubricError as e:
         failed += 1
         print(f"FAIL format rubric: {e}", file=sys.stderr)
+    from health_data_registry import research_tags
+
+    try:
+        tag_rules = research_tags.tables()
+        print(
+            f"ok   research index tag rules ({research_tags.CONFIG_PATH}): {len(tag_rules['PLACE_NAMES'])} places"
+        )
+    except research_tags.ResearchTagsError as e:
+        failed += 1
+        print(f"FAIL research index tag rules: {e.detail}", file=sys.stderr)
     for ds_id, extra in unlisted_condition_labels(registry, engine).items():
         if extra is None:
             print(f"skip {ds_id}: no local snapshot, so its condition labels weren't checked")

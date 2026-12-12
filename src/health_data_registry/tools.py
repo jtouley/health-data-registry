@@ -3645,7 +3645,6 @@ def list_caveats(
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 
-PRIOR_WORK_AREA = "research_landscape"  # the catalog research area of every abstract source in the index
 PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")
 _TAG_KINDS = (
     ("condition", "condition_tags"),
@@ -3754,7 +3753,11 @@ def find_prior_work(
     from its own private store), found by condition or topic or tag, the data set used, place, conference and
     years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
     always with its authors, journal and licence."""
-    sources = [ds for ds in registry if PRIOR_WORK_AREA in ds.entry.research_areas]
+    from health_data_registry import research_tags
+
+    # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
+    area = research_tags.tables()["PRIOR_WORK_AREA"]
+    sources = [ds for ds in registry if area in ds.entry.research_areas]
     asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))
              if v and v.strip()]  # fmt: skip
     given = dict(asked)

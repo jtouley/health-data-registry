@@ -4,8 +4,11 @@ The research index (CROI and the DOI-published conferences: IDWeek, SHEA Spring,
 abstract the same way, from its title and, where we hold it, its text. A tag is a hint for finding prior work,
 not a fact about the study: a missing tag doesn't mean the topic is absent (ADR 0006: no model output is stored).
 
-The condition, design, data-source and geography rules are the CROI adapter's (wip/croi-index), with conditions
-for healthcare-associated infection and stewardship added for the infection-prevention meetings.
+The rules themselves are control-plane config, control_plane/research_tags.yaml (hard rule 16, #723): this module
+reads it strictly the first time a rule is needed, and a file it can't use stops with a plain message rather than tagging
+with a guess. A rule changes in a pull request that changes only that file (contract_check.isolation), for the
+maintainer to approve. The condition, design, data-source and geography rules began as the CROI adapter's, with
+conditions for healthcare-associated infection and stewardship added for the infection-prevention meetings.
 
 Rules match in any case, except the short acronyms that are everyday words in lower case ("state of the art",
 "bowel prep", "a pep talk"): those are written `(?-i:...)`, so only ART, PrEP, PEP, TB and STI(s) in capitals tag an
@@ -17,103 +20,175 @@ own search words still name them in any case (rules_for).
 
 from __future__ import annotations
 
+import functools
 import re
+from pathlib import Path
+from typing import Any
 
-CONDITION_RULES: dict[str, tuple[str, ...]] = {
-    "hiv": (r"\bhiv\b", r"\bpwh\b", r"\bplwh\b", r"antiretroviral", r"(?-i:\bART\b)"),
-    "hiv_prevention": (
-        r"(?-i:\bP[Rr][Ee]P\b)",
-        r"pre-exposure prophylaxis",
-        r"(?-i:\bPEP\b)",
-        r"lenacapavir",
-        r"cab-la",
-    ),
-    "hepatitis_b": (r"hepatitis b", r"\bhbv\b"),
-    "hepatitis_c": (r"hepatitis c", r"\bhcv\b"),
-    "tuberculosis": (r"tuberculosis", r"(?-i:(?:^|[^0-9\s]|[^0-9]\s)\bTB\b)", r"mycobacterium"),
-    "covid19": (r"covid", r"sars-cov-2"),
-    "mpox": (r"\bmpox\b", r"monkeypox"),
-    "syphilis": (r"syphilis",),
-    "stis": (r"gonorr", r"chlamydia", r"sexually transmitted", r"(?-i:\bSTIs?\b)"),
-    "cryptococcal": (r"cryptococ",),
-    "hpv": (r"\bhpv\b", r"papillomavirus", r"anal cancer", r"cervical cancer"),
-    "cmv": (r"\bcmv\b", r"cytomegalovirus"),
-    "influenza": (r"\binfluenza",),  # not parainfluenza
-    "rsv": (r"\brsv\b", r"respiratory syncytial"),
-    "measles": (r"measles",),
-    "c_difficile": (r"difficile", r"\bcdi\b"),
-    "mrsa": (r"\bmrsa\b", r"methicillin-resistant"),
-    "candida_auris": (r"candida auris", r"\bc\.? auris\b"),
-    "cre": (r"\bcre\b", r"carbapenem-resistant", r"carbapenemase"),
-    "clabsi": (r"\bclabsi\b", r"central line", r"\bcabsi\b"),
-    "cauti": (r"\bcauti\b", r"catheter-associated urinary"),
-    "ssi": (r"\bssi\b", r"surgical site infection"),
-    "pneumonia": (r"pneumonia", r"\bvap\b", r"\bnv-hap\b"),
-    # Word boundaries: "antiseptic", "aseptic" and "antisepsis" are not sepsis.
-    "sepsis": (r"\bsepsis\b", r"\bseptic\b", r"bacteremia", r"bloodstream infection"),
-}
-DESIGN_RULES: dict[str, tuple[str, ...]] = {
-    "randomized_trial": (r"randomi[sz]ed", r"\brct\b", r"placebo"),
-    "cohort": (r"\bcohort\b", r"prospective", r"retrospective"),
-    "cross_sectional": (r"cross-sectional",),
-    "case_control": (r"case-control",),
-    "modelling": (r"\bmodel(l)?ing\b", r"mathematical model", r"cost-effective"),
-    "qualitative": (r"qualitative", r"in-depth interview", r"focus group"),
-    "systematic_review": (r"systematic review", r"meta-analys"),
-    "phylogenetic": (r"phylogen", r"whole-genome sequencing", r"\bwgs\b"),
-    "quality_improvement": (r"quality improvement", r"\bpdsa\b"),
-    "outbreak_investigation": (r"outbreak",),
-}
-DATA_SOURCE_RULES: dict[str, tuple[str, ...]] = {
-    "surveillance": (r"surveillance", r"\bnndss\b", r"notifiable", r"\bnhsn\b"),
-    "ehr": (r"electronic health record", r"\behr\b", r"medical records"),
-    "claims": (r"\bclaims\b", r"medicaid", r"medicare", r"marketscan"),
-    "registry": (r"\bregistry\b",),
-    "national_survey": (r"\bnhanes\b", r"\bphia\b", r"demographic and health survey", r"\bdhs\b"),
-    "cohort_consortium": (
-        r"na-accord",
-        r"\bcnics\b",
-        r"\bieDEA\b",
-        r"\bmacs\b",
-        r"\bwihs\b",
-        r"\breprieve\b",
-    ),
-}
-_PLACES = (
-    "United States", "USA", "Canada", "Mexico", "Brazil", "Peru", "Argentina", "Colombia", "Haiti",
-    "United Kingdom", "UK", "France", "Spain", "Italy", "Germany", "Netherlands", "Switzerland", "Denmark",
-    "Russia", "Ukraine", "China", "India", "Thailand", "Vietnam", "Cambodia", "Indonesia", "Japan", "Australia",
-    "South Africa", "Kenya", "Uganda", "Tanzania", "Zambia", "Zimbabwe", "Malawi", "Mozambique", "Botswana",
-    "Eswatini", "Lesotho", "Nigeria", "Ghana", "Cameroon", "Rwanda", "Ethiopia", "Côte d'Ivoire",
-    "sub-Saharan Africa", "Europe", "Latin America", "Asia", "Malaysia", "Pakistan", "Bangladesh",
-)  # fmt: skip
-# The places outside the United States a question or an abstract can name (read by suggest_datasets too).
-PLACE_NAMES: tuple[str, ...] = _PLACES
-GEOGRAPHY_RULES: dict[str, tuple[str, ...]] = {
-    p.lower().replace(" ", "_").replace("'", ""): (rf"\b{re.escape(p)}\b",) for p in _PLACES
-}
-_CASE_SENSITIVE_PLACES = frozenset({"usa", "uk"})
-# Named data sets a question about prior work can ask for ("abstracts that used GBD data"). Read at search time
-# only (find_prior_work matches them in the title and held text); they are not stored as tags, so a harvest's
-# stored columns don't change.
-NAMED_DATA_RULES: dict[str, tuple[str, ...]] = {
-    "gbd": (r"global burden of disease", r"\bgbd\b", r"\bihme\b", r"institute for health metrics"),
-    "nhsn": (r"\bnhsn\b", r"national healthcare safety network"),
-    "nndss": (r"\bnndss\b", r"notifiable diseases? surveillance system"),
-    "who_gho": (r"global health observatory",),
-    "cdc_wonder": (r"cdc wonder",),
-    "nhanes": (r"\bnhanes\b", r"national health and nutrition examination"),
-    "brfss": (r"\bbrfss\b", r"behavioral risk factor surveillance"),
-    "marketscan": (r"marketscan",),
-}
-# Which stored tag column each rule set fills (None: matched at search time only).
-RULE_SETS: tuple[tuple[str | None, dict[str, tuple[str, ...]]], ...] = (
-    ("condition_tags", CONDITION_RULES),
-    ("design_tags", DESIGN_RULES),
-    ("data_source_tags", DATA_SOURCE_RULES),
-    ("geography_tags", GEOGRAPHY_RULES),
-    (None, NAMED_DATA_RULES),
-)
+# The rule tables are control-plane config (hard rule 16, #723): this module reads them, strictly, and holds none.
+CONFIG_PATH = Path("control_plane/research_tags.yaml")
+TAG_COLUMNS = ("condition_tags", "design_tags", "data_source_tags")
+_KEYS = {"version", "prior_work_area", "tag_rules", "geography", "named_data_sets"}
+
+
+class ResearchTagsError(ValueError):
+    """control_plane/research_tags.yaml can't be used. The message is in plain words for whoever asked; `detail`
+    says what to fix in the file, for `validate` and the maintainer."""
+
+    code = "tag_rules_unavailable"
+    next_step = (
+        "Prior-work search needs the maintainer's attention; every other tool still works. Run the Something's "
+        "wrong helper and mention this message."
+    )
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(
+            "The word rules that prior-work search uses to tag and find conference abstracts can't be used right "
+            "now, so it can't search."
+        )
+        self.detail = detail
+
+
+def _rules(where: str, got: Any) -> dict[str, tuple[str, ...]]:
+    """tag -> its patterns: each tag a snake_case name with at least one pattern, each pattern a regular expression
+    that compiles."""
+    if not isinstance(got, dict) or not got:
+        raise ResearchTagsError(f"{CONFIG_PATH}: {where} must map each tag to its patterns.")
+    out: dict[str, tuple[str, ...]] = {}
+    for tag, patterns in got.items():
+        if not (isinstance(tag, str) and re.fullmatch(r"[a-z0-9_]+", tag)):
+            raise ResearchTagsError(
+                f"{CONFIG_PATH}: {where} has a tag {tag!r} that is not a snake_case name."
+            )
+        if not (isinstance(patterns, list) and patterns and all(isinstance(x, str) and x for x in patterns)):
+            raise ResearchTagsError(f"{CONFIG_PATH}: {where}.{tag} must be a list of one or more patterns.")
+        for x in patterns:
+            try:
+                re.compile(x)
+            except re.error as e:
+                raise ResearchTagsError(
+                    f"{CONFIG_PATH}: {where}.{tag} has a pattern that is not valid ({e})."
+                ) from e
+        out[tag] = tuple(patterns)
+    return out
+
+
+def place_tag(place: str) -> str:
+    """A place's geography tag: its name in lower case, spaces as _ and apostrophes dropped."""
+    return place.lower().replace(" ", "_").replace("'", "")
+
+
+@functools.cache
+def _config(root: Path) -> dict[str, Any]:
+    import yaml
+
+    from health_data_registry.registry import load_yaml  # registry imports widely; read it only when needed
+
+    try:
+        doc = load_yaml((root / CONFIG_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        raise ResearchTagsError(
+            f"{CONFIG_PATH} can't be read ({type(e).__name__}); restore it from main."
+        ) from e
+    version = doc.get("version") if isinstance(doc, dict) else None
+    if not isinstance(doc, dict) or type(version) is not int or version != 1 or set(doc) != _KEYS:
+        raise ResearchTagsError(
+            f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}; restore it from main."
+        )
+    area = doc["prior_work_area"]
+    if not (isinstance(area, str) and area.strip()):
+        raise ResearchTagsError(f"{CONFIG_PATH}: prior_work_area must name a catalog research area.")
+    tag_rules = doc["tag_rules"]
+    if not isinstance(tag_rules, dict) or set(tag_rules) != set(TAG_COLUMNS):
+        raise ResearchTagsError(f"{CONFIG_PATH}: tag_rules must have exactly {', '.join(TAG_COLUMNS)}.")
+    geo = doc["geography"]
+    if not isinstance(geo, dict) or set(geo) != {"places", "case_sensitive"}:
+        raise ResearchTagsError(f"{CONFIG_PATH}: geography must have exactly places and case_sensitive.")
+    places = geo["places"]
+    if not (isinstance(places, list) and places and all(isinstance(x, str) and x.strip() for x in places)):
+        raise ResearchTagsError(f"{CONFIG_PATH}: geography.places must be a list of place names.")
+    tags = [place_tag(x) for x in places]
+    if len(set(tags)) != len(tags):
+        raise ResearchTagsError(f"{CONFIG_PATH}: geography.places names one place twice.")
+    sensitive = geo["case_sensitive"]
+    if not (
+        isinstance(sensitive, list)
+        and all(isinstance(x, str) for x in sensitive)
+        and set(sensitive) <= set(tags)
+    ):
+        raise ResearchTagsError(
+            f"{CONFIG_PATH}: geography.case_sensitive must list tags of geography.places."
+        )
+    return {
+        "prior_work_area": area,
+        **{col: _rules(f"tag_rules.{col}", tag_rules[col]) for col in TAG_COLUMNS},
+        "places": tuple(places),
+        "case_sensitive": frozenset(sensitive),
+        "named_data_sets": _rules("named_data_sets", doc["named_data_sets"]),
+    }
+
+
+def _root(root: Path | None) -> Path:
+    """The registry root to read from, resolved on every call (registry.default_root: HDR_REGISTRY, else the
+    checkout), so the caches below are keyed by the root actually in use, never by the first caller's."""
+    from health_data_registry.registry import default_root
+
+    return (root or default_root()).resolve()
+
+
+def load(root: Path | None = None) -> dict[str, Any]:
+    """The rule tables, read from the registry root's control_plane/research_tags.yaml."""
+    return _config(_root(root))
+
+
+def tables(root: Path | None = None) -> dict[str, Any]:
+    """Every rule table, built from the config the first time one is asked for (so importing this module reads no
+    file): the names in TABLE_NAMES, also readable as this module's attributes (research_tags.CONDITION_RULES).
+    Read once per registry root and process: a changed file takes effect when the server restarts."""
+    return _tables(_root(root))
+
+
+@functools.cache
+def _tables(root: Path) -> dict[str, Any]:
+    got = _config(root)
+    places: tuple[str, ...] = got["places"]
+    geography = {place_tag(p): (rf"\b{re.escape(p)}\b",) for p in places}
+    return {
+        # The catalog research area of every abstract source in the research index (find_prior_work).
+        "PRIOR_WORK_AREA": got["prior_work_area"],
+        "CONDITION_RULES": got["condition_tags"],
+        "DESIGN_RULES": got["design_tags"],
+        "DATA_SOURCE_RULES": got["data_source_tags"],
+        # The places, the United States among them, a question or an abstract can name (suggest_datasets too).
+        "PLACE_NAMES": places,
+        "GEOGRAPHY_RULES": geography,
+        "_CASE_SENSITIVE_PLACES": got["case_sensitive"],
+        # Named data sets a question about prior work can ask for ("abstracts that used GBD data"). Read at search
+        # time only (find_prior_work matches them in the title and held text); never stored as tags.
+        "NAMED_DATA_RULES": got["named_data_sets"],
+        # Which stored tag column each rule set fills (None: matched at search time only).
+        "RULE_SETS": (
+            ("condition_tags", got["condition_tags"]),
+            ("design_tags", got["design_tags"]),
+            ("data_source_tags", got["data_source_tags"]),
+            ("geography_tags", geography),
+            (None, got["named_data_sets"]),
+        ),
+    }
+
+
+TABLE_NAMES = frozenset({
+    "PRIOR_WORK_AREA", "CONDITION_RULES", "DESIGN_RULES", "DATA_SOURCE_RULES", "PLACE_NAMES", "GEOGRAPHY_RULES",
+    "_CASE_SENSITIVE_PLACES", "NAMED_DATA_RULES", "RULE_SETS",
+})  # fmt: skip
+
+
+def __getattr__(name: str) -> Any:
+    # Any other name is not a table, and is refused without reading the file (hasattr, inspect and mock probe
+    # modules for attributes they may lack).
+    if name not in TABLE_NAMES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return tables()[name]
 
 
 _CASE_ONLY = "(?-i:"
@@ -141,10 +216,11 @@ def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
     rules read over its title and text (ADR 0006: rules, never a model)."""
     words = term.strip()
     name = words.lower().replace(" ", "_").replace("-", "_")
+    t = tables()
     out = []
-    for column, rules in RULE_SETS:
+    for column, rules in t["RULE_SETS"]:
         for tag, patterns in rules.items():
-            sensitive = column == "geography_tags" and tag in _CASE_SENSITIVE_PLACES
+            sensitive = column == "geography_tags" and tag in t["_CASE_SENSITIVE_PLACES"]
             flags = 0 if sensitive else re.I
             # The search words themselves match in any case: "art" or "tb" in a question names the tag.
             if tag == name or any(re.fullmatch(any_case(p), words, flags) for p in patterns):
@@ -170,9 +246,10 @@ def tags(
 def tag_record(title: str, text: str | None) -> dict[str, str]:
     """The four tag columns of the research index for one abstract."""
     words = f"{title}\n{text or ''}"
+    t = tables()
     return {
-        "condition_tags": tags(CONDITION_RULES, words),
-        "design_tags": tags(DESIGN_RULES, words),
-        "data_source_tags": tags(DATA_SOURCE_RULES, words),
-        "geography_tags": tags(GEOGRAPHY_RULES, words, case_sensitive=_CASE_SENSITIVE_PLACES),
+        "condition_tags": tags(t["CONDITION_RULES"], words),
+        "design_tags": tags(t["DESIGN_RULES"], words),
+        "data_source_tags": tags(t["DATA_SOURCE_RULES"], words),
+        "geography_tags": tags(t["GEOGRAPHY_RULES"], words, case_sensitive=t["_CASE_SENSITIVE_PLACES"]),
     }
