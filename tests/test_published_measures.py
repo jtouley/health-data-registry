@@ -375,7 +375,7 @@ def test_either_keeps_a_count_answer_and_names_the_published_series(real: tuple[
     declined = published.either(
         "csv", "x", pub, lambda f: message("too few weeks", f, refused="too_few_points"), lambda p: p
     )
-    assert declined == ["Case counts for 'x': too few weeks"]
+    assert declined == ["Counts for 'x': too few weeks"]
     none = published.either(
         "csv", "x", pub, lambda f: message("no", f, refused="unknown_condition"), lambda p: p
     )
@@ -417,6 +417,25 @@ def test_compare_rates_between_two_groups_gives_crude_and_age_adjusted_ratios(
     bad = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
                                  group_by="colour", group="a", other_group="b")  # fmt: skip
     assert "no group dimension 'colour'" in _text(bad) and "race_ethnicity" in _text(bad)
+
+
+def test_compare_rates_says_whether_the_published_intervals_overlap_and_that_it_is_not_a_test(
+    real: tuple[Registry, Engine],
+) -> None:
+    reg, eng = real
+    out = analysis.compare_rates(
+        reg, eng, condition="HSV-2", location="United States", year=2017, other_year=2011
+    )
+    rows = {r["what"].split(" (")[0]: r for r in _rows(out)}
+    # 11-15 and 14-18 overlap, yet the difference's own interval (-5.8 to -0.17) leaves out 0.
+    assert rows["95% intervals overlap"]["estimate"] == "yes"
+    assert rows["95% intervals overlap"]["flags"].startswith("not a significance test")
+    assert float(rows["difference"]["upper_95"]) < 0
+    # Figures without a published interval get no overlap row.
+    weekly = analysis.compare_rates(
+        reg, eng, condition="FluSurv-NET", location="Overall", year=2025, other_year=2024
+    )
+    assert not any(r["what"].startswith("95% intervals overlap") for r in _rows(weekly))
 
 
 def test_a_published_trend_is_split_where_the_case_definition_changed() -> None:

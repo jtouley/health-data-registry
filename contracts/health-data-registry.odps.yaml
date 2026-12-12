@@ -214,6 +214,13 @@ outputPorts:
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_atlasplus_hiv_historic
+    description: National HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age group, race/ethnicity and transmission category, from CDC's AtlasPlus Historical Data Extract (as of January 20, 2025; no longer updated).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_atlasplus_hiv_historic
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
@@ -275,6 +282,13 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_nndss_annual_tables
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nis_teen_coverage
+    description: NIS-Teen vaccination coverage among adolescents 13-17 years, by vaccine, place and survey year.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nis_teen_coverage
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nssp_ed_trajectories
@@ -347,6 +361,20 @@ outputPorts:
     contractId: cdc_tb_reporting_areas
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_tb_age_group
+    description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_age_group
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_tb_race_ethnicity
+    description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_race_ethnicity
+    customProperties:
+      - {property: hosted, value: true}
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
@@ -394,6 +422,13 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_sti_annual
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_sti_state_rates
+    description: CDC STI Surveillance 2023 rates of chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis, by state and territory and year, 2014-2023.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_sti_state_rates
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_svi_county

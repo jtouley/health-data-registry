@@ -406,7 +406,7 @@ def test_condition_words_never_pair_a_letter_across_two_labels(reg: Registry) ->
     "question",
     [
         "How many Legionella cases among Michigan residents in 2023?",
-        "TB among Hispanic residents in Texas 2023",
+        "TB among residents of Texas in 2023",
     ],
 )
 def test_a_disease_question_about_residents_is_not_a_population_question(

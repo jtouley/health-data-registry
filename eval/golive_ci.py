@@ -280,29 +280,40 @@ def judge_set(
 
 
 def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str, str]]:
-    """The datasets to run now, and why each other unready one is not run."""
+    """The datasets to run now, and why each other one is not run: every unready one, and every one named in
+    ci.priority or asked for that is not run. The config's ci.priority datasets come first, in its order, then every
+    other eligible one in registry order; the cap applies to that order."""
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
-    run: list[str] = []
+    priority = [i for i in limits.priority if not asked or i in asked]
+    eligible: list[str] = []
     skipped: dict[str, str] = {}
+
+    def skip(ds_id: str, why: str) -> None:
+        skipped[ds_id] = f"in ci.priority, but {why}" if ds_id in priority else why
+
     for ds in registry:
         if asked and ds.id not in asked:
             continue
         if ds.golive.ready:
+            if ds.id in priority or ds.id in asked:
+                skip(ds.id, "it has already passed the go-live gate")
             continue
         if not ds.entry.hosted:
-            skipped[ds.id] = "not `hosting: public`: its lake copy can't be built in CI"
+            skip(ds.id, "not `hosting: public`: its lake copy can't be built in CI")
             continue
         if bad := golive.missing_models(ds, registry.root, cfg):
-            skipped[ds.id] = "; ".join(bad)
+            skip(ds.id, "; ".join(bad))
             continue
-        if len(run) >= limits.max_datasets_per_run:
-            skipped[ds.id] = f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)"
-            continue
-        run.append(ds.id)
-    for name in asked:
+        eligible.append(ds.id)
+    first = [i for i in priority if i in eligible]
+    ordered = first + [i for i in eligible if i not in first]
+    run = ordered[: limits.max_datasets_per_run]
+    for ds_id in ordered[limits.max_datasets_per_run :]:
+        skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)")
+    for name in dict.fromkeys([*priority, *asked]):
         if name not in registry.datasets:
-            skipped[name] = "not a catalogued dataset"
+            skip(name, "not a catalogued dataset")
     return run, skipped
 
 

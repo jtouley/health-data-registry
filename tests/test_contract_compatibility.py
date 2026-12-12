@@ -979,6 +979,26 @@ def test_the_check_uses_the_stricter_config_and_the_config_lands_alone(tmp_path:
     assert any("change-class config" in f and "pull request of its own" in f for f in found)
 
 
+def test_the_limits_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16: control_plane/limits.yaml changes only in a pull request that changes nothing else."""
+    from health_data_registry import limits
+
+    root, base = _repo(tmp_path)
+    path = root / limits.CONFIG_PATH
+    if not path.exists():  # the registry copy may leave control_plane/ out
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((REPO / limits.CONFIG_PATH).read_text())
+        base = _commit(root, "the limits config")
+    path.write_text(path.read_text().replace("overall: 300", "overall: 600"))
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("limits config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the limits config" in f and "pull request of its own" in f for f in found)
+
+
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     ds_id = HOSTED[0]

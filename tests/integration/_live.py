@@ -70,6 +70,12 @@ def check_structure(con: Mapping[str, Any], rows: list[dict[str, Any]], served_f
     contract declares) or missingCodes."""
     assert rows, "publisher returned no rows for the test slice"
     served = set(served_fields)
+    # The codes a flag column keeps in place of its measure's number (inlineCodes): declared, so allowed there.
+    inline: dict[str, set[str]] = {}
+    for p in properties(con):
+        cp = custom(p)
+        if cp.get("inlineCodes") and cp.get("flagFor"):
+            inline.setdefault(str(cp["flagFor"]), set()).update(str(c) for c in cp.get("flagCodes") or {})
     for p in properties(con):
         cp = custom(p)
         src = cp["sourceField"]
@@ -78,7 +84,7 @@ def check_structure(con: Mapping[str, Any], rows: list[dict[str, Any]], served_f
             empty = [r for r in rows if r.get(src) in (None, "")]
             assert not empty, f"{p['name']}: required field empty in {len(empty)} rows"
         if cp["role"] == "measure":
-            allowed = {str(c) for c in cp.get("missingCodes") or []}
+            allowed = {str(c) for c in cp.get("missingCodes") or []} | inline.get(p["name"], set())
             sep = cp.get("thousandsSeparator")
             for r in rows:
                 v = r.get(src)
