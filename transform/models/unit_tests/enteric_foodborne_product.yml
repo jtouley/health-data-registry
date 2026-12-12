@@ -1,0 +1,39 @@
+# Hand-written dbt unit tests for the enteric and foodborne data product's views
+# (contracts/products/enteric_foodborne.odps.yaml).
+# enteric_nndss_weekly keeps exactly the rows of fct_cdc_nndss_weekly whose condition is one of its 20 declared NNDSS
+# labels, compared exactly as CDC wrote them: a condition of another product (Legionellosis; Hepatitis A, Confirmed),
+# a catalogued label the view leaves out (Botulism, Infant), a label in other letter case and a label with a trailing
+# space are not kept. Confirmed and probable labels, both of CDC's
+# spellings of Salmonella Paratyphi infection, and HUS beside STEC stay separate rows, never added. Each kept row
+# passes through unchanged: a count CDC flagged '-' stays empty with its flag and status, never a zero; a total row
+# stays marked as one; the snapshot stays on the row. Every row names its source.
+version: 2
+unit_tests:
+- name: enteric_nndss_weekly_keeps_only_the_declared_enteric_labels_exactly_and_changes_nothing
+  model: enteric_nndss_weekly
+  given:
+  - input: ref('fct_cdc_nndss_weekly')
+    rows:
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Shigellosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 6, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Shiga toxin-producing Escherichia coli (STEC)", is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 4, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Hemolytic uremic syndrome post-diarrheal, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {reporting_area: US RESIDENTS, place_key: US RESIDENTS, condition: "Listeriosis, Confirmed", is_total_row: true, mmwr_year: 2025, mmwr_week: 30, week_cases: 15, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: US RESIDENTS, place_key: US RESIDENTS, condition: "Listeriosis, Probable", is_total_row: true, mmwr_year: 2025, mmwr_week: 30, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: Salmonella Paratyphi infection, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: SalmonellaParatyphi infection, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Legionellosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 7, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Hepatitis A, Confirmed", is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Botulism, Infant", is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: campylobacteriosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 12, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: "Giardiasis ", is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 3, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: Cholera, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}
+  expect:
+    rows:
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Shigellosis, is_total_row: false, week_cases: 6, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Shiga toxin-producing Escherichia coli (STEC)", is_total_row: false, week_cases: 4, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Hemolytic uremic syndrome post-diarrheal, is_total_row: false, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: "Listeriosis, Confirmed", is_total_row: true, week_cases: 15, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: "Listeriosis, Probable", is_total_row: true, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Salmonella Paratyphi infection, is_total_row: false, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: SalmonellaParatyphi infection, is_total_row: false, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Cholera, is_total_row: false, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}

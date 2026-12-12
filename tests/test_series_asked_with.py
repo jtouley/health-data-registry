@@ -178,7 +178,15 @@ def test_every_gated_series_says_what_its_figure_is_and_is_not() -> None:
 
 def test_a_vaccine_named_like_a_disease_pinned_to_coverage_says_it_is_not_the_disease() -> None:
     reg = _catalog()
-    sid = next(ds.id for ds in reg if ds.semantic.generic_series and ds.semantic.generic_series[0].asked_with)
+    # A gated source that lists a vaccine named like the disease (SchoolVaxView's Hepatitis B), not just the first
+    # gated source: another (variant shares) has gated generic series too, and no hepatitis B label.
+    sid = next(
+        ds.id
+        for ds in reg
+        if ds.semantic.generic_series
+        and ds.semantic.generic_series[0].asked_with
+        and "Hepatitis B" in ds.entry.conditions.labels
+    )
     pinned = series_for(reg, "hepatitis B", source_id=sid)
     assert pinned and all(s.asked_with for _, s in pinned)
     assert all(ds.id != sid for ds, _ in series_for(reg, "hepatitis B"))  # unpinned: never the coverage
