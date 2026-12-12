@@ -35,6 +35,8 @@ from health_data_registry.tools import (
     not_listed_words,
     provenance_note,
     series_for,
+    split_unconfirmed,
+    unconfirmed_clause,
 )
 
 # The series measures a publisher computes itself (registry.SeriesMeasure): the ones this module answers.
@@ -213,7 +215,12 @@ def read(
         other = [p for p in locations if geo.place(p) is not None and _place_key(p) != area]
         if other:
             return [], [
-                f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, not for {p})"
+                f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "
+                + (
+                    f"so {unconfirmed_clause(maybe)})"
+                    if (maybe := split_unconfirmed([s], [p])[1])
+                    else f"not for {p})"
+                )
                 for p in other
             ]
     if by:

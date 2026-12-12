@@ -35,6 +35,8 @@ from health_data_registry.tools import (
     refusal,
     series_for,
     spelling_notes,
+    split_unconfirmed,
+    unconfirmed_clause,
     unknown_condition,
 )
 
@@ -637,9 +639,14 @@ def _whole_area_notes(matches: Sequence[tuple[Dataset, Series]], missing: Sequen
     return list(
         dict.fromkeys(
             f"{ds.id}: '{s.label}' is published as one figure for {s.place_coverage or "the publisher's whole area"}, "
-            f"which this server doesn't yet treat as {', '.join(missing)}, so it is not used for "
-            f"{'it' if len(missing) == 1 else 'them'}. get_series shows that figure as published, and list_caveats "
-            "says what is not yet confirmed about it."
+            + (
+                # The figure may be the nation's, but the publisher doesn't say so: say only that it isn't used as it.
+                f"so {unconfirmed_clause(maybe, 'used')}. "
+                if (maybe := split_unconfirmed([s], missing)[1])
+                else f"which this server doesn't yet treat as {', '.join(missing)}, so it is not used for "
+                f"{'it' if len(missing) == 1 else 'them'}. "
+            )
+            + "get_series shows that figure as published, and list_caveats says what is not yet confirmed about it."
             for ds, s in matches
             if s.location_dimension is None
         )

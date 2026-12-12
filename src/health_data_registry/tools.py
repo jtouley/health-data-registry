@@ -2099,6 +2099,36 @@ def not_listed_words(agency: str, release: Any) -> str:
     )
 
 
+def unconfirmed_places(s: Series, locations: Sequence[str]) -> list[str]:
+    """The places asked for that the series' one figure may be for but whose publisher doesn't say it is
+    (place_unconfirmed), in the words they were asked in."""
+    declared = {p.name for name in s.place_unconfirmed if (p := geo.place(name)) is not None}
+    return [loc for loc in locations if (p := geo.place(loc)) is not None and p.name in declared]
+
+
+def split_unconfirmed(series: Sequence[Series], locations: Sequence[str]) -> tuple[list[str], list[str]]:
+    """The places asked for, each once whatever its spelling, as a sentence names them (the nation as "the United
+    States", any other place in the words it was asked in): (those to tell "nothing is shown for"; those every one
+    of the series declares unconfirmed, for unconfirmed_clause). A place one of the series is known not to cover
+    stays with the first, so no series is said to be unconfirmed for it."""
+    asked: dict[str, str] = {}
+    for loc in locations:
+        asked.setdefault(p.name if (p := geo.place(loc)) is not None else loc, loc)
+    maybe = [loc for loc in asked.values() if series and all(unconfirmed_places(s, [loc]) for s in series)]
+
+    def named(loc: str) -> str:
+        p = geo.place(loc)
+        return f"the {p.name}" if p is not None and p.level == "nation" else loc
+
+    return [named(loc) for loc in asked.values() if loc not in maybe], [named(loc) for loc in maybe]
+
+
+def unconfirmed_clause(named: Sequence[str], done: str = "shown") -> str:
+    """The one wording for a figure that may be for these places though its publisher doesn't say it is: never
+    "not for" them (#747)."""
+    return f"it is not {done} as the figure for {_listed(named, 'or')}, since the publisher does not say that it is"
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -2108,12 +2138,20 @@ def series_rows(
     year_end: int | None,
 ) -> tuple[list[SeriesRow], list[str], str]:
     if s.location_dimension is None and locations:
+        others, maybe = split_unconfirmed([s], locations)
+        said = [f"nothing is shown for {_listed(others, 'or')}"] if others else []
+        if maybe:
+            said.append(unconfirmed_clause(maybe))
         raise QueryRefused(
             "no_place_breakdown",
             f"{s.label} from this source is one figure for "
-            f"{s.place_coverage or 'the publisher areas combined, not by state'}, so nothing is shown for "
-            f"{', '.join(locations)}. Ask again without "
-            "places to see the combined figures, or use list_sources to find a source with state values.",
+            f"{s.place_coverage or 'the publisher areas combined, not by state'}, so {', and '.join(said)}. "
+            + (
+                "Ask again without places to see the combined figures, or use list_sources to find a source with "
+                "state values."
+                if others
+                else "Ask again without places to see the figure as the publisher gives it."
+            ),
         )
     places: dict[Any, str] = {}
     unmatched: list[str] = []
@@ -2596,9 +2634,17 @@ def get_series(
             notes += _dataset_notes(ds, m, method, got)
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
+        # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
+        # "nothing is shown for" it, as if the figure were known not to be its.
+        # Only when every series matched declares it: one known not to cover the place (e.g. a rate for the
+        # surveillance areas alone) keeps "nothing is shown for" it.
+        others, maybe = split_unconfirmed([s for _, s in placeless], locations)
+        clauses = [f"nothing is shown for {_listed(others, 'or')}"] if others else []
+        if maybe:
+            clauses.append(unconfirmed_clause(maybe))
         return message(
             f"'{condition}' is served here only as one figure for the publisher's whole area, not by place, so "
-            f"nothing is shown for {_listed(list(locations), 'or')}.",
+            f"{', and '.join(clauses)}.",
             fmt,
             refused="no_place_breakdown",
             next_step="Ask again without places to see the whole-area figure.",
