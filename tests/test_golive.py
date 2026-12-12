@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -682,3 +683,57 @@ def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: P
         "runs of new physicians' questions have passed for how this source's figures are read now" in m
         for m in ds.golive.missing
     )
+
+
+def test_hosted_discovery_applies_the_hub_releases_own_go_live_check(tmp_path: Path) -> None:
+    """#814: a source the go-live state lets the hosted server serve, whose hub release fails the release's own
+    go-live check (here: published before it passed), was shown as fitting by search_datasets and suggest_datasets,
+    then refused as not live by get_series. Discovery now applies the same check, from the release manifest alone,
+    and marks it not yet live with its publisher's page; get_series still refuses it. A release stamped ready for
+    the current contract text is unchanged: shown as fitting."""
+    from health_data_registry import tools
+    from tests.test_contract_compatibility import _release
+
+    ds_id = "cdc_arbonet_wnv"
+    reg = _served(load_registry(REPO), {ds_id: True})
+    ds = reg.get(ds_id)
+    page = ds.entry.source.landing_url
+    release = _release(tmp_path / "release", ds_id, ds.contract.version, ds.contract_sha256)
+
+    def engine(at: Path, cache: str) -> Engine:
+        hub = Hub(url=str(at), cache=tmp_path / cache)
+        return Engine(
+            registry=reg, lake=tmp_path / "none", hub=hub, fetch_at_run_time=False, require_live=True
+        )
+
+    eng = engine(release, "c1")
+    why = eng.not_live_reason(ds)
+    assert why == "the release it is in was published before it passed the go-live checks", why
+    found = tools.search_datasets(reg, topic="West Nile virus", engine=eng, fmt="json")
+    assert isinstance(found, dict)
+    reason = next(r for r in found["rows"] if r[0] == ds_id)[5]
+    assert reason.startswith(tools.NOT_LIVE_HERE) and reason.endswith(page), reason
+    asked = tools.suggest_datasets(reg, "West Nile virus cases in Michigan by year", engine=eng, fmt="json")
+    assert isinstance(asked, dict)
+    row = next(r for r in asked["rows"] if r[0] == ds_id)
+    assert row[1].startswith(tools.NOT_LIVE_HERE) and row[2].endswith(page), row
+    listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
+    assert isinstance(listed, dict)
+    live = next(r for r in listed["rows"] if r[0] == ds_id)[listed["columns"].index("live")]
+    assert why in live and live.endswith(page), live  # the release check's own reason, never "still needs: "
+    series = tools.get_series(reg, eng, condition="West Nile virus", locations=["Michigan"], fmt="json")
+    assert isinstance(series, dict) and not series.get("rows") and "not yet live" in json.dumps(series), (
+        series
+    )
+
+    # Stamped ready for this exact contract text: the release check passes, so discovery doesn't mark it.
+    manifest = json.loads((release / "manifest.json").read_text())
+    manifest["sources"][ds_id][golive.STAMP_KEY] = {"ready": True, "contract_sha256": ds.contract_sha256}
+    stamped = tmp_path / "stamped"
+    shutil.copytree(release, stamped)
+    (stamped / "manifest.json").write_text(json.dumps(manifest))
+    ok = engine(stamped, "c2")
+    assert ok.not_live_reason(ds) is None
+    found = tools.search_datasets(reg, topic="West Nile virus", engine=ok, fmt="json")
+    assert isinstance(found, dict)
+    assert not next(r for r in found["rows"] if r[0] == ds_id)[5].startswith(tools.NOT_LIVE_HERE)

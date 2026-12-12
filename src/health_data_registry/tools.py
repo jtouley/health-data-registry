@@ -353,10 +353,16 @@ NOT_LIVE_HERE = "not yet live"
 
 
 def not_live_here(ds: Dataset, engine: Engine | None) -> bool:
-    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate. Discovery
-    names it when it matches, with its publisher's own page, so the physician can get the primary data there; it
-    never gives a figure on this server (hard rule 17: the engine refuses every read of it)."""
-    return engine is not None and engine.require_live and not ds.golive.served_hosted
+    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate, or whose
+    hub release fails the release's own go-live check (Engine.not_live_reason, #814). Discovery names it when it
+    matches, with its publisher's own page, so the physician can get the primary data there; it never gives a figure
+    on this server (hard rule 17: the engine refuses every read of it)."""
+    return not_live_reason(ds, engine) is not None
+
+
+def not_live_reason(ds: Dataset, engine: Engine | None) -> str | None:
+    """Why a source isn't live on this server, in the go-live check's words, or None (Engine.not_live_reason)."""
+    return None if engine is None else engine.not_live_reason(ds)
 
 
 def not_live_here_words(ds: Dataset, *middle: str) -> str:
@@ -1040,8 +1046,8 @@ def list_sources(
         rows.append(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
              _freshness(engine, ds), e.status,
-             not_live_here_words(ds, "still needs: " + "; ".join(ds.golive.missing))
-             if not_live_here(ds, engine)
+             not_live_here_words(ds, why)
+             if (why := not_live_reason(ds, engine))
              else ds.golive.summary(),
              ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",

@@ -1665,6 +1665,26 @@ class Engine:
         if release_hub and hasattr(self.hub, "release_files"):
             self.hub.release_files()
 
+    def not_live_reason(self, ds: Dataset) -> str | None:
+        """On a server that serves only live sources (require_live), why this source isn't live here, in the go-live
+        check's own words, or None when it is: the go-live state first, then the hub release's own stamp check
+        (golive.stamp_problem, as Hub.snapshot applies it), from the release manifest alone, so a source discovery
+        shows as fitting is never refused as not live when its numbers are read (#814). A release that can't be read
+        at all is told when a figure is asked, not here."""
+        if not self.require_live:
+            return None
+        if not ds.golive.served_hosted:
+            return "still needs: " + "; ".join(ds.golive.missing)
+        if self.hub is None or ds.entry.tier == "private" or not ds.entry.licence.redistribution:
+            return None  # read from its private store or live from the publisher, never from a hub release
+        from health_data_registry.hub import HubError
+
+        try:
+            why = self.hub.why_unreadable(ds)
+        except (HubError, OSError, ValueError):
+            return None
+        return why.reason if why is not None and why.code == "not_live" else None
+
     def not_served_reason(self, dataset_id: str) -> str | None:
         """Why this server can't read a source at all, in plain words, or None when it can (or it can't tell
         without reading the publisher). Never downloads data: at most the hub release's manifest, which a hosted
