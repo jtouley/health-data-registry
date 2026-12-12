@@ -761,22 +761,43 @@ def _restatement_notes(observations: Sequence[str]) -> list[str]:
     ]
 
 
-def _deaths_notes(labels: Sequence[tuple[str, str]]) -> list[str]:
-    """For each (label, measure) in an answer whose series counts deaths or hospitalized patients: what its rate is,
-    said plainly, so a column or method line that says "cases" is never read as incidence for it."""
+def _not_cases_notes(
+    labels: Sequence[tuple[str, str]], figure: Literal["crude", "age-adjusted", "count"] = "crude"
+) -> list[str]:
+    """For each (label, measure) in an answer whose series counts deaths or hospitalized patients: what its figure
+    is, said plainly, so a column or method line that says "cases" is never read as incidence for it. figure is the
+    kind of figure the answer gives: "crude" (get_rate, compare_rates, get_trend), "age-adjusted" (age_adjust) or
+    "count" (check_signal, which compares counts and computes no rate)."""
     return list(
         dict.fromkeys(
-            _NOT_CASES[measure].format(label=label) for label, measure in labels if measure in _NOT_CASES
+            _NOT_CASES[figure][measure].format(label=label)
+            for label, measure in labels
+            if measure in _NOT_CASES[figure]
         )
     )
 
 
-# What a rate of each count series that is not of cases is, said plainly beside it (_deaths_notes).
+# What each count series that is not of cases gives, by the kind of figure an answer shows (_not_cases_notes).
 _NOT_CASES = {
-    "deaths": "'{label}' counts deaths, not cases, so its rate is a crude death rate (deaths per 100,000 people), "
-    "not a case rate.",
-    "hospitalized": "'{label}' counts only the patients who were hospitalized, so its rate is a crude rate of "
-    "hospitalized patients per 100,000 people, not a case rate or an admission rate.",
+    "crude": {
+        "deaths": "'{label}' counts deaths, not cases, so its rate is a crude death rate (deaths per 100,000 "
+        "people), not a case rate.",
+        "hospitalized": "'{label}' counts only the patients who were hospitalized, so its rate is a crude rate of "
+        "hospitalized patients per 100,000 people, not a case rate or an admission rate.",
+    },
+    "age-adjusted": {
+        "deaths": "'{label}' counts deaths, not cases, so both its rates, age-adjusted and crude, are death rates "
+        "(deaths per 100,000 people), not case rates.",
+        "hospitalized": "'{label}' counts only the patients who were hospitalized, so both its rates, age-adjusted "
+        "and crude, are rates of hospitalized patients per 100,000 people, not case rates or admission rates.",
+    },
+    "count": {
+        "deaths": "'{label}' counts deaths, not cases, so the reports a flag is about are deaths: more (or fewer) "
+        "deaths than usual for these weeks, not more (or fewer) cases.",
+        "hospitalized": "'{label}' counts only the patients who were hospitalized, so the reports a flag is about "
+        "are hospitalized patients: more (or fewer) hospitalized patients than usual for these weeks, not more (or "
+        "fewer) cases or admissions.",
+    },
 }
 
 
@@ -868,7 +889,7 @@ def _get_rate_counts(
         "estimate. " + _CANT_SAY_SURVEILLANCE + " " + CRUDE_WARNING,
         *_rule_notes([r.case_ds for r in rows]),
         *_restatement_notes([r.observation for r in rows]),
-        *_deaths_notes([(r.label, r.measure) for r in rows]),
+        *_not_cases_notes([(r.label, r.measure) for r in rows]),
         *dict.fromkeys(n for r in rows if (n := r.unit_note)),
     ]
     if unmatched:
@@ -992,7 +1013,7 @@ def _compare_rates_counts(
         "unlikely explanation, not that risk differs. " + _CANT_SAY_SURVEILLANCE + " " + CRUDE_WARNING,
         *_rule_notes([a.case_ds]),
         *_restatement_notes([x.observation for pair in pairs for x in pair]),
-        *_deaths_notes([(a.label, a.measure)]),
+        *_not_cases_notes([(a.label, a.measure)]),
         *(n for n in [a.unit_note] if n),
     ]
     if a.year != b.year:
@@ -1290,7 +1311,7 @@ def _get_trend_counts(
         out_notes.append("Not fitted (no population for every year): " + "; ".join(no_denominator) + ".")
     if skipped:
         out_notes.append("Not fitted on rates: " + "; ".join(skipped) + ".")
-    out_notes += _deaths_notes(
+    out_notes += _not_cases_notes(
         [(str(r[1]), s.measure) for ds, s in matches for r in table if r[1] == s.label]
     )
     out_notes += list(
@@ -1483,6 +1504,7 @@ def _age_adjust_counts(
         "Method: direct standardisation to the 2000 US standard population, with the gamma (Fay-Feuer) 95% "
         "interval that NCHS uses. The first row is all ages; each row after it is one age group's crude rate "
         "(its cases over its population) with an exact Poisson 95% interval.",
+        *_not_cases_notes([(cs.label, cs.measure)], "age-adjusted"),
         "What this can't say: an age-adjusted rate is a summary for comparing places or years with different age "
         "structures, not the rate anyone actually experienced; it does not adjust for anything but age. "
         + _CANT_SAY_SURVEILLANCE
@@ -1642,6 +1664,7 @@ def _check_signal_counts(
         "or stopping reporting) within the past 5 years makes the historical baseline a poor comparison. Check "
         "with the health department before acting on it.",
         "Weekly counts are provisional and can change as late reports arrive.",
+        *_not_cases_notes([(m.label, m.measure) for _, m in matches], "count"),
     ]
     if len(held) < HISTORY_YEARS:
         out_notes.insert(
