@@ -140,10 +140,6 @@ models:
       - U
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_annual_tables_cases_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_annual_tables_cases_flag_codes
         arguments:

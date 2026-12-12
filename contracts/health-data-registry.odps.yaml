@@ -469,13 +469,6 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_sti_county
-    description: MDHHS chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024. Listed, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.1.0
-    contractId: mdhhs_sti_county
-    customProperties:
-      - {property: hosted, value: false}
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
