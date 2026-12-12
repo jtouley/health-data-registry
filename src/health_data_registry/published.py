@@ -32,6 +32,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     message,
+    not_listed_words,
     plain,
     provenance_note,
     series_for,
@@ -129,6 +130,7 @@ class Point:
     status: str
     flag: Any = None
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
+    not_listed: str = ""  # the newest release (a date) that doesn't list this value on its own for the period
 
 
 def matches(
@@ -258,6 +260,7 @@ def read(
                 str(get(r, "period_status") or get(r, "period_mark") or ""),
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
+                str(get(r, "release"))[:10] if get(r, "not_listed") else "",
             )
         )
     points.sort(key=lambda p: (p.place, p.group, p.when.day or date.min, p.when.year or 0.0, p.when.label))
@@ -268,6 +271,8 @@ def read(
 
 
 def _no_value(p: Point, ds: Dataset) -> str:
+    if p.not_listed:
+        return f"no number: {not_listed_words(ds.entry.agency, p.not_listed)} (not zero)"
     code = "" if p.flag is None else str(p.flag)
     meaning = dict(pair for col in ds.contract.columns for pair in col.flag_codes).get(code) if code else None
     if meaning:

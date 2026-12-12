@@ -2070,6 +2070,15 @@ class SeriesRow(NamedTuple):
     partial: str | None = None  # the contract's note when the place label covers only part of that place
 
 
+def not_listed_words(agency: str, release: Any) -> str:
+    """Why a row from a table re-published in releases has no figure: the newest release for its period doesn't
+    list the value asked for on its own (query.newest_release_gaps_sql). The same words in every tool."""
+    return (
+        f"not listed on its own in {agency}'s newest release for this period ({str(release)[:10]}), "
+        "so there is no figure"
+    )
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -2145,13 +2154,12 @@ def series_rows(
                 + also
             )
         elif get(r, "not_listed"):
-            # The newest release for this period doesn't list it on its own (CDC folds a variant below its
-            # threshold into its parent or Other): a gap with its reason, never an older release's figure.
+            # The newest release for this period doesn't list it on its own: a gap with its reason, never an older
+            # release's figure. Why the publisher stopped listing it is the catalog's caveat, not said here.
             status = (
-                f"not listed on its own in {ds.entry.agency}'s newest release for this period "
-                f"({str(get(r, 'release'))[:10]}): counted under its parent or Other there, so there is no figure; "
-                "earlier releases' figures for this period are in the table (query_sql), under a different grouping"
-                + also
+                not_listed_words(ds.entry.agency, get(r, "release"))
+                + "; earlier releases' figures for this period are in the table (query_sql), under a different "
+                "grouping" + also
             )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).

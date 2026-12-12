@@ -427,14 +427,15 @@ def compile_metric(
             out_cols = [*out_cols, "release"]
         gaps, asked = (
             newest_release_gaps_sql(
-                metric, sem.dimensions, ds.id, where, select_dims, filters or {}, group_by
+                metric, sem.dimensions, ds.id, where, select_dims, mark_sel, filters or {}, group_by
             )
             if newest
             else ("", [])
         )
-        if gaps:
+        if newest and metric.newest_release_across:
             # A gap is data (hard rule 2): a cell whose newest release doesn't list the value asked for on its own
             # gets a row with no figure and not_listed, never a figure from an older release and never no row.
+            # The column is there whenever the metric picks its release across a dimension, gap rows or not.
             sel.append("false AS not_listed")
             out_cols = [*out_cols, "not_listed"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
@@ -461,6 +462,10 @@ def compile_metric(
                     f" A {' or '.join(metric.newest_release_across)} the newest release no longer lists on its own "
                     "for a period gets a row with no figure, not_published and not_listed true, naming that release: "
                     "it is never read from an older release, whose grouping differs."
+                    if gaps
+                    else f" A {' or '.join(metric.newest_release_across)} the newest release no longer lists on its "
+                    "own for a period has no row for that period: it is never read from an older release, whose "
+                    "grouping differs."
                     if metric.newest_release_across
                     else ""
                 )
@@ -611,6 +616,16 @@ def picks_newest_release(metric: Metric, group_by: Sequence[str], filters: Mappi
     return name is not None and name not in group_by and not is_single_value(filters.get(name))
 
 
+def release_cell(metric: Metric, dimensions: Sequence[Dimension]) -> tuple[str, list[str]]:
+    """The release column and the columns of a published cell, both quoted: every dimension's column but the
+    release's own and those of the dimensions the newest release is chosen across (newest_release_across). The one
+    definition newest_release_sql and newest_release_gaps_sql share, so the two always group the same cells."""
+    by = {d.name: d for d in dimensions}
+    rel = by[str(metric.newest_release)].column
+    skip = {str(metric.newest_release), *metric.newest_release_across}
+    return _q(rel), [_q(c) for c in sorted({d.column for d in dimensions if d.name not in skip} - {rel})]
+
+
 def newest_release_sql(metric: Metric, dimensions: Sequence[Dimension], late: Sequence[str]) -> str:
     """The QUALIFY clause that keeps each row only if it is from the newest release of its published cell, then
     applies the `late` filters (on the dimensions the release is chosen across).
@@ -622,12 +637,9 @@ def newest_release_sql(metric: Metric, dimensions: Sequence[Dimension], late: Se
     the duplicate-figure refusal fires rather than one figure being picked (fail closed); with nothing grouped,
     each period is still its own cell.
     """
-    by = {d.name: d for d in dimensions}
-    rel = by[str(metric.newest_release)].column
-    skip = {str(metric.newest_release), *metric.newest_release_across}
-    cell = sorted({d.column for d in dimensions if d.name not in skip} - {rel})
-    over = f"PARTITION BY {', '.join(_q(c) for c in cell)}" if cell else ""
-    return f" QUALIFY {_q(rel)} = max({_q(rel)}) OVER ({over})" + "".join(f" AND {f}" for f in late)
+    rel, cell = release_cell(metric, dimensions)
+    over = f"PARTITION BY {', '.join(cell)}" if cell else ""
+    return f" QUALIFY {rel} = max({rel}) OVER ({over})" + "".join(f" AND {f}" for f in late)
 
 
 def newest_release_gaps_sql(
@@ -636,46 +648,58 @@ def newest_release_gaps_sql(
     table: str,
     where: Sequence[str],
     select_dims: Sequence[str],
+    mark_sel: Sequence[str],
     filters: Mapping[str, FilterValue],
     group_by: Sequence[str],
 ) -> tuple[str, list[Any]]:
     """The query for cells whose newest release doesn't list the value asked for, and its values; ("", []) if none.
 
     Only when every dimension the newest release is chosen across (newest_release_across: CDC's variants) is held
-    to one value by the question and none is grouped by: then each cell (every other dimension, release aside) whose
-    newest release, over every value, has no row for the asked value, while an earlier release has one, gets one row,
-    with that release, no figure and not_listed true. Its parameters are those of `where`, then the values returned
-    here. Built with sqlglot from quoted contract identifiers and bound values, like the query it is joined to.
+    to one value by the question and none is grouped by: then each cell (release_cell) whose newest release, over
+    every value, has no row for the asked value, while an earlier release has one, gets one row, with that release,
+    no figure, not_listed true and the period's own mark (mark_sel, read from a row of that newest release).
+
+    Every row it reads is one `where` keeps (the metric's filters, total rows left out, the period asked), read
+    once in a CTE, so its parameters are those of `where`, then the values returned here. The contract's SQL in
+    `where` and `mark_sel` goes in as written, never re-rendered; the rest is built with sqlglot from quoted contract
+    identifiers and bound values, like the query it is joined to.
     """
     across = list(metric.newest_release_across)
     if not across or any(a in group_by or not is_single_value(filters.get(a)) for a in across):
         return "", []
     values = [_one(filters[a]) for a in across]
     by = {d.name: d for d in dimensions}
-    rel = _q(by[str(metric.newest_release)].column)
-    skip = {str(metric.newest_release), *across}
-    cell = [_q(c) for c in sorted({d.column for d in dimensions if d.name not in skip})]
+    rel, cell = release_cell(metric, dimensions)
     same_cell = [f"t.{c} IS NOT DISTINCT FROM n.{c}" for c in cell]
     asked = [f"t.{_q(by[a].column)} = ?" for a in across]
-    newest = sqlglot.select(*cell, f"max({rel}) AS {rel}").from_(_q(table))
+    base = sqlglot.select("*").from_(_q(table))
     if where:
-        newest = newest.where(*where, dialect="duckdb")
-    if cell:
-        newest = newest.group_by(*cell)
+        base = base.where(exp.Var(this=" AND ".join(where)))
+    # One row of each cell's newest release (any value of it): the cell, that release, and the columns the
+    # period's mark is read from.
+    over = (f"PARTITION BY {', '.join(cell)} " if cell else "") + f"ORDER BY {rel} DESC"
+    newest = sqlglot.select("*").from_("base").qualify(f"row_number() OVER ({over}) = 1", dialect="duckdb")
 
     def listed(release: str) -> exp.Exists:
         # A row of the same cell, in the release compared with n's, for the value asked for.
-        rows = sqlglot.select("1").from_(f"{_q(table)} AS t")
+        rows = sqlglot.select("1").from_("base AS t")
         return exp.Exists(this=rows.where(*same_cell, f"t.{rel} {release} n.{rel}", *asked, dialect="duckdb"))
 
     # Only a cell an earlier release did list the asked value for: a variant that never had a row for a period
     # (not yet named, or never above CDC's threshold there) gets no row.
     gaps = (
-        sqlglot.select(*select_dims, f"{rel} AS release", "true AS not_published", "true AS not_listed")
+        sqlglot.select(
+            *(exp.Var(this=c) for c in [*select_dims, *mark_sel]),
+            f"{rel} AS release",
+            "true AS not_published",
+            "true AS not_listed",
+            dialect="duckdb",
+        )
         .from_(newest.subquery("n"))
         .where(exp.not_(listed("=")), listed("<"), dialect="duckdb")
+        .with_("base", as_=base)
     )
-    return gaps.sql(dialect="duckdb"), [*values, *values]
+    return sqlglot.select("*").from_(gaps.subquery()).sql(dialect="duckdb"), [*values, *values]
 
 
 def _one(value: FilterValue) -> Any:
