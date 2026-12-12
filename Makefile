@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -31,6 +31,9 @@ typecheck: ## Type check with mypy (strict, settings in pyproject.toml)
 test: ## Offline tests with coverage, one worker per core (pytest-xdist; fails under COV_FLOOR, default 85%)
 	$(UV) run pytest -m "not network" -n auto --dist worksteal --cov --cov-report=term-missing --cov-fail-under=$(COV_FLOOR)
 
+cov-floor: ## Print the coverage floor (COV_FLOOR), which CI result applies to the combined test shards
+	@echo $(COV_FLOOR)
+
 test-network: ## Tests that hit live publishers (network marker)
 	$(UV) run pytest -m network
 
@@ -40,8 +43,15 @@ smoke: ## The C. auris in Michigan journey on a synthetic lake, scored with eval
 mutate: ## Mutation tests on the functions changed since BASE (default origin/main); fails under MUTATION_FLOOR
 	$(UV) run python scripts/mutate_changed.py --base $(BASE) --floor $(MUTATION_FLOOR)
 
-docs: ## Regenerate docs/helpers.md, the template's skills, the plugin and the tool lists (README, docs/tools.md, CLAUDE.md)
+docs: ## Regenerate docs/helpers.md, the template's skills, the plugin, the tool lists (README, docs/tools.md, CLAUDE.md) and the install steps (README, docs/setup.md)
 	$(UV) run python scripts/write_template.py
+
+changelog-preview: ## Print the unreleased changes, assembled from changelog.d/
+	$(UV) run python scripts/changelog.py preview
+
+changelog: ## Cut VERSION's section in CHANGELOG.md from changelog.d/ and delete the fragments (the release PR)
+	@test "$(origin VERSION)" = "command line" || { echo "Usage: make changelog VERSION=X.Y.Z (on the command line)"; exit 1; }
+	$(UV) run python scripts/changelog.py release "$(VERSION)"
 
 kit: ## Build the Claude Projects kit into KIT_DIR (default dist/projects-kit, not committed)
 	$(UV) run python scripts/write_template.py --kit $(KIT_DIR)

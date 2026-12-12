@@ -1,0 +1,67 @@
+id: cdc_abcs_group_a_strep
+title: Active Bacterial Core surveillance (ABCs) Group A Streptococcus
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Active Bacterial Core surveillance (ABCs)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hais_amr]
+years: {start: 1997, end: null}
+# ABCs surveillance areas: CDC's Emerging Infections Program sites for ABCs pooled into one figure, a catchment of
+# selected counties in some states, not a whole place: not the United States, not a state and not a GBD location.
+geography: [surveillance_sites]
+shape: rate_table
+grain: "One row is one year and one published figure for invasive group A Streptococcus disease from ABCs: a case or death rate per 100,000 (overall, by age group, by race or by sex), a rate per 100,000 for one syndrome, a number of cases, deaths or survivals, the share of typed isolates that are one emm type, or the share of isolates not susceptible to an antibiotic as CDC reports it (or the number of isolates tested)."
+refresh: annual
+licence:
+  # No licence field in the dataset's Socrata metadata (checked 2026-12-11). A CDC dataset on data.cdc.gov is a
+  # US federal work (17 USC 105); a maintainer confirms the wording on review (see the contract's open questions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Group A Streptococcus. https://data.cdc.gov/d/9y49-tura (accessed <retrieved_at>)."
+# The landing page is CDC's dashboard; the data set itself is the data.cdc.gov page the citation above names.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+  url: https://data.cdc.gov/d/9y49-tura
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 9y49-tura
+  landing_url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+  api_url: https://data.cdc.gov/resource/9y49-tura.json
+codebook_url: https://www.cdc.gov/abcs/methodology/index.html
+caveats:
+  - "Rates and percents are for the ABCs surveillance areas, a catchment of selected counties in some states. They are not figures for any one state and are not keyed to any GBD location."
+  - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
+  - "The numbers of cases, deaths and survivals are rounded (every one a multiple of 5, most of 100), unlike the numbers of isolates tested. Whether they are counts in the surveillance areas or CDC's estimates for the United States is not stated in the data, so they are never read as the surveillance areas' own counts (see the contract's open questions)."
+  - "Rows CDC labels Percent hold values between 0 and 1 (the emm type shares add to 1 in each year), so they read as fractions, not percents; whether 0.25 means 25% is not confirmed by CDC, and no value is rescaled (see the contract's open questions)."
+  - "Each topic is its own measure: case, death and syndrome rates per 100,000, counts of cases and deaths, emm type shares, and shares of isolates not susceptible to an antibiotic. They are never added to each other."
+  - "Rates are never added. Age, race and sex groups sit beside their Overall rows, and the emm type shares and the antibiotic shares are each their own figure, so none of them is added either."
+  - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
+  - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
+  - "Whether the rates are for the surveillance areas only or projected to the whole country is not yet confirmed (see the contract's open questions)."
+  - "Whether the antibiotic resistance shares count resistant isolates only or all nonsusceptible isolates (resistant plus intermediate) is not yet confirmed, so read them as not susceptible as CDC reports it."
+gbd:
+  # No GBD cause yet (hard rules 1 and 3). Invasive group A streptococcal disease spans GBD causes (cellulitis,
+  # lower respiratory infections, among others) and bacteremia, streptococcal toxic shock and necrotizing fasciitis,
+  # which are not one GBD cause, so no one cause covers a figure here. get_aligned_with_gbd says the mapping is
+  # missing until a maintainer reviews it (see the contract's open questions). No GBD location: location_column is
+  # null and every series names where its figures come from.
+  location_column: null
+  causes: []
+conditions:
+  dimension: bacterium
+  # Provenance: every distinct value of the bacteria column at https://data.cdc.gov/resource/9y49-tura.json, read
+  # 2026-12-11 (one bacterium written two ways: "Group A Streptococcus" on 168 rows of 2019 to 2022, "group A
+  # Streptococcus" on the other 1,535).
+  source: "CDC's name for the bacterium this ABCs table covers, as published on data.cdc.gov (checked 11 Dec 2026): invasive disease caused by group A Streptococcus, written two ways in different years."
+  labels:
+    - "group A Streptococcus"
+    - "Group A Streptococcus"
+  aliases: []
+contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
+semantic_model: semantic/cdc_abcs_group_a_strep.yaml
+status: draft
+hosting: public

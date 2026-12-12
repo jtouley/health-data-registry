@@ -5,7 +5,8 @@ chosen only from what the semantic model declares:
 
 - the series' measure (rate, percent, estimate) and its metric's measure kind and unit;
 - whether the metric declares the publisher's own interval (uncertainty bounds) or none, with the reason;
-- the grain the time dimension declares (Dimension.grain: week, year, season, school_year, survey_cycle); a week's
+- the grain the time dimension declares (Dimension.grain: week, year, season, school_year, survey_cycle,
+  period_end); a week's
   MMWR year and week come from its date by CDC's rule (stats.mmwr_week, tested against the dbt mmwr_calendar);
 - a series' publisher_age_adjusted, where the publisher publishes its own age-adjusted figure.
 
@@ -23,17 +24,18 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
-from health_data_registry.query import RUNNING_RATE_AS_PUBLISHED, RUNNING_TOTAL_SO_FAR, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty
+from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
+from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, Series, Uncertainty
 from health_data_registry.tools import (
     Fmt,
     Out,
     Result,
     _match_places,
     message,
-    plain,
     provenance_note,
     series_for,
+    split_unconfirmed,
+    unconfirmed_clause,
 )
 
 # The series measures a publisher computes itself (registry.SeriesMeasure): the ones this module answers.
@@ -91,6 +93,13 @@ def period(value: Any, grain: str | None) -> Period:
             return Period(text, day or date.fromisoformat(text[:10]), None)
         except ValueError:
             return Period(text, None, None)
+    if grain == "period_end":
+        # A reporting period named by its last day (CMS's 12-month window): read as the year it ends in.
+        try:
+            day = value.date() if isinstance(value, datetime) else value if isinstance(value, date) else None
+            return Period(text, None, float((day or date.fromisoformat(text[:10])).year))
+        except ValueError:
+            return Period(text, None, None)
     if grain == "year" and re.fullmatch(r"\d{4}", text):
         return Period(text, None, float(text))
     if grain in ("season", "school_year", "survey_cycle") and (m := _SPAN.match(text)):
@@ -110,7 +119,7 @@ def incomplete_period(status: str) -> str:
     or a comparison and shown on its own row with this reason, never treated as a whole period.
     """
     low = status.lower()
-    if low.startswith(("incomplete", "no number", RUNNING_TOTAL_SO_FAR, RUNNING_RATE_AS_PUBLISHED)):
+    if low.startswith(("incomplete", "no number", *PART_PERIODS)):
         return status
     return ""
 
@@ -130,10 +139,17 @@ class Point:
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
 
 
-def matches(registry: Registry, condition: str, source_id: str | None = None) -> list[tuple[Dataset, Series]]:
+def matches(
+    registry: Registry, condition: str, source_id: str | None = None, *, limits: bool = True
+) -> list[tuple[Dataset, Series]]:
     """Series of a measure the publisher computes itself whose name matches the words asked for (in one source,
-    when source_id names it)."""
-    return [(ds, s) for ds, s in series_for(registry, condition, None, source_id) if s.measure in PUBLISHED]
+    when source_id names it). `limits=False` leaves out series that are another figure's published confidence
+    limit (Series.limit_of): a comparison, trend or signal reads the figure, never its limits."""
+    return [
+        (ds, s)
+        for ds, s in series_for(registry, condition, None, source_id)
+        if s.measure in PUBLISHED and (limits or s.limit_of is None)
+    ]
 
 
 def _whole_area(ds: Dataset) -> str | None:
@@ -204,7 +220,12 @@ def read(
         other = [p for p in locations if geo.place(p) is not None and _place_key(p) != area]
         if other:
             return [], [
-                f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, not for {p})"
+                f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "
+                + (
+                    f"so {unconfirmed_clause(maybe)})"
+                    if (maybe := split_unconfirmed([s], [p])[1])
+                    else f"not for {p})"
+                )
                 for p in other
             ]
     if by:
@@ -285,11 +306,18 @@ def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
         notes.append(provenance_note(ds, m))
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats[:3]]
         if ds.entry.status != "reviewed":
-            notes.append(
-                f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
-            )
+            notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
+        if any(x.newest_release for x in ds.semantic.metrics):
+            # The figures worked out here may come from different releases of a table that restates every
+            # period in each release: say so, since the answer's points don't each name their release.
+            notes.append(
+                f"{ds.id}: {ds.entry.agency} publishes every earlier period again in each release, often revised. "
+                "Each period's figure here is read from the newest release that has that place and period, so "
+                "periods can come from different releases; get_series names each period's release, and the "
+                "earlier releases' figures are in the table (query_sql)."
+            )
     return notes
 
 
@@ -327,21 +355,36 @@ class _Run:
     def __init__(self) -> None:
         self.notes: list[str] = []
         self.used: list[Dataset] = []
+        self.first: QueryRefused | None = (
+            None  # the reason to give when no series answers (analysis.Unread.first)
+        )
+        self.saw_not_live = False
+
+    def refuse_if_none(self, rows: Sequence[Any]) -> None:
+        """When no series gave a row and a source left out isn't live on this server, the answer is a refusal (as
+        before not_live left sources out), never an empty answer that reads as if the publisher had no figures. A
+        reason that may clear on its own is given first (analysis.first_reason)."""
+        if not rows and self.first is not None and self.saw_not_live:
+            raise self.first
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
         end: int | None, **kw: Any,
     ) -> list[Point]:  # fmt: skip
-        from health_data_registry.analysis import SOURCE_UNAVAILABLE  # analysis imports this module
+        from health_data_registry.analysis import (  # analysis imports this module
+            SOURCE_UNAVAILABLE,
+            first_reason,
+            left_out_note,
+        )
 
         try:
             got, missing = read(engine, ds, s, locations, start, end, **kw)
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            self.notes.append(
-                f"'{s.label}' ({ds.id}) was left out of this answer because it couldn't be read just now: {plain(e)}"
-            )
+            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
+            self.first = first_reason(self.first, e)
+            self.saw_not_live = self.saw_not_live or e.code == "not_live"
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:
@@ -470,6 +513,7 @@ def get_rate(
             "are the publisher's own figures, one row per period it publishes, never added together; no Census "
             "population is applied here."
         )
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
     return _answer(
@@ -662,7 +706,7 @@ def compare_rates(
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
             dim = dims.get(str(group_by))
@@ -691,6 +735,18 @@ def compare_rates(
         got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
         rows += got
         notes += said
+        if got and year != year_b:
+            between = [
+                y
+                for y, _ in case_definition_years(ds, s.condition)
+                if min(year, year_b) < y <= max(year, year_b)
+            ]
+            if between:
+                notes.insert(
+                    0,
+                    f"'{s.label}' ({ds.id}): the case definition changed in {', '.join(map(str, between))}, between "
+                    "the two years compared: part of any difference may be the definition, not the disease.",
+                )
         adj = s.publisher_age_adjusted
         if adj is not None and dim is not None and adj.by in (None, dim.name):
             # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
@@ -699,6 +755,7 @@ def compare_rates(
             )
             rows += got
             notes += said
+    run.refuse_if_none(rows)
     if not rows:
         where = " and ".join(dict.fromkeys((location, loc_b)))
         when = " and ".join(dict.fromkeys(str(y) for y in (year, year_b)))
@@ -758,64 +815,44 @@ def get_trend(
     rows: list[list[Any]] = []
     notes: list[str] = []
     weekly_any = False
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year_start, year_end)
         if not pts:
             continue
         u = unit(ds, s)
         log_scale = scale_kind(ds, s) != "percent"
-        left: list[str] = []
+        changes = case_definition_years(ds, s.condition)
+        split_at: set[int] = set()
+        crossed: set[int] = set()
         for place in dict.fromkeys(p.place for p in pts):
-            mine = [p for p in pts if p.place == place]
-            weekly = all(p.when.weekly for p in mine)
+            every = [p for p in pts if p.place == place]
+            weekly = all(p.when.weekly for p in every)
             weekly_any = weekly_any or weekly
-            if weekly:
-                mine = mine[-span:]
-            use: list[Point] = []
-            for p in mine:
-                if p.value is None:
-                    left.append(f"{p.when.label}: {_no_value(p, ds)}")
-                elif (why := incomplete_period(p.status)) and not include_provisional:
-                    left.append(
-                        f"{p.when.label}: {why} (value {p.value:g}; include_provisional=true adds it)"
-                    )
-                elif log_scale and p.value <= 0:
-                    left.append(f"{p.when.label}: {p.value:g}, which has no logarithm")
-                elif not weekly and p.when.year is None:
-                    left.append(
-                        f"{p.when.label}: this period's date can't be read, so it is left out of the fit; "
-                        "get_series shows it as published"
-                    )
-                else:
-                    use.append(p)
-            first = use[0].when.day if use and weekly else None
-            times = [
-                ((p.when.day - first).days / 7.0) if first and p.when.day else float(p.when.year or 0.0)
-                for p in use
+            mine_all = every[-span:] if weekly else every
+            parts = _definition_parts(mine_all, changes, weekly=weekly)
+            # A week by its MMWR year; a year (or a span's middle) as _definition_parts reads it.
+            years = [
+                y for p in mine_all if (y := p.when.calendar_year if weekly else p.when.year) is not None
             ]
-            per = "week" if weekly else "year"
-            what = (
-                f"percent change per {per} in the figure (log-linear least squares)"
-                if log_scale
-                else f"change per {per} in {u} (linear least squares; a percent is a share, not a count)"
+            inside = {y for y, _ in changes if years and min(years) < y <= max(years)}
+            if len(parts) > 1:
+                split_at |= inside
+            else:
+                crossed |= inside
+            for mine in parts:
+                # Each fitted part lists only its own points left out, never another part's or place's.
+                rows.append(_published_trend_row(ds, s, place, mine, weekly, include_provisional, []))
+        if split_at:
+            notes.append(
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "
+                "split there and the parts are never joined."
             )
-            row: list[Any] = [place, s.label, f"{mine[0].when.label} to {mine[-1].when.label}" if mine else "",
-                              len(use), None, None, None, what, use[0].value if use else None,
-                              use[-1].value if use else None, u, "; ".join(left), ds.id]  # fmt: skip
-            with_ci = bool(use) and all(p.lower is not None and p.upper is not None for p in use)
-            if with_ci:
-                row[7] += "; weighted by each figure's published 95% interval"
-            try:
-                fit = stats.least_squares_trend(
-                    times,
-                    [float(p.value or 0) for p in use],
-                    log_scale=log_scale,
-                    intervals=[(float(p.lower or 0), float(p.upper or 0)) for p in use] if with_ci else None,
-                )
-                row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
-            except stats.StatsError as e:
-                row[7] = f"not fitted: {e}"
-            rows.append(row)
+        if crossed - split_at:
+            notes.append(
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(crossed - split_at)))}, "
+                "within these weeks; this weekly trend is one fit across the change, so part of it may be the "
+                "definition, not the disease."
+            )
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
             + (
@@ -853,6 +890,7 @@ def get_trend(
         "What this can't say: it assumes a steady change over the points fitted, it is fragile with few points, "
         "and it can't separate a real change from changes in testing, reporting or coverage."
     )
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
     return _answer(
@@ -861,6 +899,89 @@ def get_trend(
         [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
+
+
+def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
+    """The contract's dated case-definition changes for a condition (analysis.case_definition_years; imported
+    here when called, since analysis imports this module)."""
+    from health_data_registry.analysis import case_definition_years as years
+
+    return years(ds, condition)
+
+
+def _definition_parts(
+    points: Sequence[Point], changes: Sequence[tuple[int, str]], *, weekly: bool
+) -> list[list[Point]]:
+    """A yearly series split where the contract's caseDefinitions say the case definition changed, so no line is
+    fitted across a change (analysis._segments for counts); a weekly series (``weekly``, the caller's own test, so a
+    fit and its split never disagree), or one with no recorded change, whole. A point whose year can't be read stays
+    in the first part, where it is listed as left out."""
+    if not changes or weekly:
+        return [list(points)]
+    starts = [y for y, _ in changes]
+    parts: dict[int | None, list[Point]] = {}
+    for p in points:
+        y = p.when.year
+        eff = None if y is None else max((st for st in starts if st <= y), default=None)
+        parts.setdefault(eff, []).append(p)
+    return [parts[k] for k in sorted(parts, key=lambda k: -1 if k is None else k)]
+
+
+def _published_trend_row(
+    ds: Dataset,
+    s: Series,
+    place: str,
+    mine: Sequence[Point],
+    weekly: bool,
+    include_provisional: bool,
+    left: list[str],
+) -> list[Any]:
+    """One fitted row: the least-squares trend through one place's published figures (one definition's years);
+    ``left`` collects the points of this row left out of the fit."""
+    u = unit(ds, s)
+    log_scale = scale_kind(ds, s) != "percent"
+    use: list[Point] = []
+    for p in mine:
+        if p.value is None:
+            left.append(f"{p.when.label}: {_no_value(p, ds)}")
+        elif (why := incomplete_period(p.status)) and not include_provisional:
+            left.append(f"{p.when.label}: {why} (value {p.value:g}; include_provisional=true adds it)")
+        elif log_scale and p.value <= 0:
+            left.append(f"{p.when.label}: {p.value:g}, which has no logarithm")
+        elif not weekly and p.when.year is None:
+            left.append(
+                f"{p.when.label}: this period's date can't be read, so it is left out of the fit; "
+                "get_series shows it as published"
+            )
+        else:
+            use.append(p)
+    first = use[0].when.day if use and weekly else None
+    times = [
+        ((p.when.day - first).days / 7.0) if first and p.when.day else float(p.when.year or 0.0) for p in use
+    ]
+    per = "week" if weekly else "year"
+    what = (
+        f"percent change per {per} in the figure (log-linear least squares)"
+        if log_scale
+        else f"change per {per} in {u} (linear least squares; a percent is a share, not a count)"
+    )
+    row: list[Any] = [place, s.label, f"{mine[0].when.label} to {mine[-1].when.label}" if mine else "",
+                      len(use), None, None, None, what, use[0].value if use else None,
+                      use[-1].value if use else None, u, "; ".join(left), ds.id]  # fmt: skip
+    with_ci = bool(use) and all(p.lower is not None and p.upper is not None for p in use)
+    if with_ci:
+        row[7] += "; weighted by each figure's published 95% interval"
+    try:
+        fit = stats.least_squares_trend(
+            times,
+            [float(p.value or 0) for p in use],
+            log_scale=log_scale,
+            intervals=[(float(p.lower or 0), float(p.upper or 0)) for p in use] if with_ci else None,
+        )
+        row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
+    except stats.StatsError as e:
+        row[7] = f"not fitted: {e}"
+    return row
 
 
 # ---------------------------------------------------------------------------------- age_adjust
@@ -927,6 +1048,7 @@ def age_adjust(
                 else ""
             )
         )
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
     return _answer(
@@ -969,7 +1091,7 @@ def check_signal(
         "below": "below historical limits",
         "within": "within limits",
     }
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year - HISTORY_YEARS - 1, year)
         u = unit(ds, s)
         for place in dict.fromkeys(p.place for p in pts):
@@ -1037,6 +1159,7 @@ def check_signal(
         "outbreak; changes in testing, reporting, or the facilities and area covered within the past 5 years can "
         "cause one, and recent weeks are provisional. Check with the health department before acting on it.",
     ]
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")

@@ -1,0 +1,18 @@
+{
+  "dataset": "mdhhs_sti_county",
+  "snapshot_id": "20260108T000000Z-000000000549",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/mdhhs_sti_county.html"
+  ],
+  "raw_sha256": [
+    "5494549454945494549454945494549454945494549454945494549454945494"
+  ],
+  "row_count": 90,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}
