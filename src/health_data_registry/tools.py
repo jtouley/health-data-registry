@@ -3397,13 +3397,15 @@ def list_caveats(
     registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
 ) -> Out:
     rows: list[list[Any]] = []
-    # Pinned only when the question names a source (source_id), as get_series is: else a gated series' source is
-    # listed only for a question that uses its words.
-    # Each serving source's conditions the question matched: a question about one condition gets that condition's
-    # caveats and the general ones, never another condition's (#811).
+    # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
+    # question about one condition gets that condition's caveats and the general ones, never another condition's
+    # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
+    # source is listed only for a question that uses its words.
     serving: dict[str, set[str]] = {}
-    for d, s in series_for(registry, condition, None, source_id) if condition else ():
-        serving.setdefault(d.id, set()).add(s.condition)
+    kinds: tuple[Literal["plain", "weekly", "age"], ...] = ("plain", "weekly", "age")
+    for kind in kinds if condition else ():
+        for d, s in series_for(registry, str(condition), None, source_id, kind=kind):
+            serving.setdefault(d.id, set()).add(s.condition)
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
@@ -3424,9 +3426,8 @@ def list_caveats(
                 rows.append([
                     ds.id,
                     "other conditions",
-                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}, not shown here "
-                    "because the question is about another condition. list_caveats without a condition lists "
-                    "every one.",
+                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}. They aren't "
+                    "listed here; ask for this source's caveats without naming a condition to see every one.",
                 ])  # fmt: skip
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])

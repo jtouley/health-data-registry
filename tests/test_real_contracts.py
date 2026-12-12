@@ -464,7 +464,7 @@ def test_list_caveats_for_a_condition_keeps_to_that_condition() -> None:
     caveats, others = rows("Legionellosis")
     assert caveats == entry.caveats  # the general ones only
     assert len(others) == 1 and "'Candida auris, clinical' and 'Candida auris, screening'" in others[0]
-    assert "list_caveats without a condition" in others[0]
+    assert "without naming a condition" in others[0] and "list_caveats" not in others[0]  # plain words
     caveats, others = rows("C. auris (clinical cases)")
     assert caveats == [*entry.caveats, *(f"For 'Candida auris, clinical': {c}" for c in clinical)]
     assert others == []  # every screening caveat is also a clinical one, so nothing is left unshown
@@ -476,3 +476,15 @@ def test_list_caveats_for_a_condition_keeps_to_that_condition() -> None:
     assert isinstance(out, dict)
     assert [r[2] for r in out["rows"] if r[1] == "caveat"] == entry.labelled_caveats()
     assert not any(r[1] == "other conditions" for r in out["rows"])
+
+
+def test_list_caveats_matches_a_condition_answered_only_by_age_group_series(tmp_path: Path) -> None:
+    """#844 review: a condition whose only series is by age group (or weekly) still finds its source, so its
+    caveats are never dropped (hard rule 2)."""
+    from health_data_registry import tools
+    from tests import test_analysis as toy
+
+    reg, _ = toy.build(tmp_path)  # toy_age: salmonellosis has an age-group series and no yearly one
+    out = tools.list_caveats(reg, condition="salmonellosis", fmt="json")
+    assert isinstance(out, dict)
+    assert "toy_age" in {r[0] for r in out["rows"] if r[1] == "caveat"}

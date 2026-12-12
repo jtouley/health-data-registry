@@ -309,9 +309,9 @@ the contract is still a draft, and the place traps that apply everywhere.
 | Parameter | Required | What it does |
 |---|---|---|
 | `source_id` | no | Only this source |
-| `condition` | no | Only sources that report this condition |
+| `condition` | no | Only sources that report this condition, with their general caveats and those about this condition; caveats about the source's other conditions are named in one `other conditions` row, and listed in full when no condition is given |
 
-**Returns:** `source_id`, `kind` (`caveat`, `not yet confirmed`, `review` or `geography`), `caveat`.
+**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `not yet confirmed`, `unreliable values`, `data checks`, `review`, `go-live` or `geography`), `caveat`.
 
 **Try:** "What are the caveats for C. auris data?"
 
