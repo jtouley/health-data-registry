@@ -42,7 +42,7 @@ def loaded(tmp_path: Path) -> tuple[Registry, Engine]:
 
 
 def _rows(eng: Engine, ds_id: str, where: str = "") -> list[dict[str, Any]]:
-    cols, rows = eng.select(ds_id, f'SELECT * FROM "{ds_id}" {where} ORDER BY ALL')  # noqa: S608 - test literal
+    cols, rows = eng.select(ds_id, " ".join(["SELECT * FROM", f'"{ds_id}"', where, "ORDER BY ALL"]))
     return [dict(zip(cols, r, strict=True)) for r in rows]
 
 

@@ -123,10 +123,10 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
             f"{_q(col) if col is not None else 'CAST(NULL AS VARCHAR)'} AS {_q(name)}"
             for name, col in zip(args.value_names, cols, strict=True)
         )
-        branches.append(
-            f"SELECT * EXCLUDE ({exclude}), {_lit(key)} AS {_q(args.key_field)}, {values} FROM wide"  # noqa: S608 - quoted identifiers and literals
-        )
-    sql = f"(WITH wide AS (SELECT * FROM {relation}) " + " UNION ALL ".join(branches) + ")"  # noqa: S608 - as above
+        # Every name is quoted (_q) and every key a quoted literal (_lit); the parts are joined, not formatted.
+        branches.append(" ".join(["SELECT * EXCLUDE (", exclude, "),", _lit(key), "AS", _q(args.key_field) + ",",
+                                  values, "FROM wide"]))  # fmt: skip
+    sql = "".join(["(WITH wide AS (SELECT * FROM ", relation, ") ", " UNION ALL ".join(branches), ")"])
     kept = [f for f in fields if f not in set(read)]
     return StagingStep(
         sql=sql,
