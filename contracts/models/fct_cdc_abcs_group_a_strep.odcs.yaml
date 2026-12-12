@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_abcs_group_a_strep
 name: Fact - ABCs group A Streptococcus
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -98,6 +98,19 @@ schema:
         required: true
         description: "True for the rows CDC labels as totals (the source contract's totalRows): view Overall (all ages, races and sexes), stratum Overall inside the Age, Race and Sex views, and Total cases beside Number of deaths and Number of survivals. A total sits beside its parts and is never added to them."
         customProperties: [{property: role, value: attribute}]
+      - name: unit_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What is not yet confirmed about the row's unit, on every row: a figure labelled Percent is published from 0 to 1, so its scale is open; every other row's unit is as CDC labels it. It qualifies the row and changes no value (#692)."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "An exact structural fact: every figure labelled Percent is between 0 and 0.451 on the full table (737 rows, read 2026-12-11), so the label and the values disagree on the scale; the source contract's open question."
+            value:
+              cases:
+                - {when: {column: units, equals: Percent}, then: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed"}
+              otherwise: "as CDC labels it"
       - name: place
         physicalType: VARCHAR
         logicalType: string

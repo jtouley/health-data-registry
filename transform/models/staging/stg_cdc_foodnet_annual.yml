@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_foodnet_annual.odcs.yaml
     contract_id: cdc_foodnet_annual
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -256,6 +256,19 @@ models:
         name: stg_cdc_foodnet_annual_hospitalized_filled
         config:
           severity: warn
+    - dbt_expectations.expect_column_values_to_be_between:
+        name: cdc_foodnet_annual_hospitalized_not_negative
+        arguments:
+          min_value: 0
+          row_condition: '"hospitalized" is not null'
+        config:
+          severity: error
+          meta:
+            dimension: conformity
+            rule: hospitalized_not_negative
+            contract: contracts/cdc_foodnet_annual.odcs.yaml
+            check: values_between
+            checks: A count of hospitalized patients, so never below zero.
   - name: deaths
     data_type: bigint
     description: 'Case-count rows only: of the infections, the number of patients who died (CDC''s table: ''deaths'').
@@ -272,6 +285,19 @@ models:
         name: stg_cdc_foodnet_annual_deaths_filled
         config:
           severity: warn
+    - dbt_expectations.expect_column_values_to_be_between:
+        name: cdc_foodnet_annual_deaths_not_negative
+        arguments:
+          min_value: 0
+          row_condition: '"deaths" is not null'
+        config:
+          severity: error
+          meta:
+            dimension: conformity
+            rule: deaths_not_negative
+            contract: contracts/cdc_foodnet_annual.odcs.yaml
+            check: values_between
+            checks: A count of patients who died, so never below zero.
   - name: outbreak_associated
     data_type: bigint
     description: 'Case-count rows only: of the infections, the number associated with an outbreak (FoodNet Fast''s

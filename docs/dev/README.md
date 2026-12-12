@@ -39,10 +39,10 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make test-network` | Live publisher tests in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan reference journey on a synthetic lake (marker `smoke`; see [Smoke journey](#smoke-journey)) |
 | `make mutate` | Mutation tests on the functions changed since `BASE` (default `origin/main`); fails under 70% killed (`MUTATION_FLOOR`) |
-| `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py` |
+| `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py`, the tool lists from the server, and the one-click install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` in `pyproject.toml` |
 | `make refresh` | `health-data-registry refresh --all` into the local lake |
 | `make serve` | Run the MCP server on stdio |
-| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md)) |
+| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md); submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs, and that new owner decisions match git history ([below](#contract-versions-and-owner-decisions)) |
 | `make eval` | Verify the sealed blind sets; with `--run`, score a client run against them |
@@ -242,7 +242,7 @@ when the change:
 | required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only |
 | sealed sets | touches `eval/sealed/` | no |
 | hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables; removes a hook from `.pre-commit-config.yaml` | only prose in Markdown, and a removed hook |
-| allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/` and `CHANGELOG.md` | no |
+| allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
 | budgets | loosens `ci/budgets.yml`: raises a time budget, adds a key (a new budget is a new allowance), removes one, or deletes the file | no |
 | mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
 
@@ -307,8 +307,8 @@ bytes, hash-addressed → contract-driven normalise → snapshot + manifest → 
 The MCP surface (`server.py`):
 
 - **Tools** (all read-only): `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`,
-  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (returns
-  "index not built yet") and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
+  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (the
+  conference abstract index) and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
   structured output.
 - **Helpers** (MCP prompts): `start_here`, `research_story`, `scope_an_area`, `find_opportunities`,
   `refine_hypothesis`, `build_story`, `help_me_fix_it`, `walk_me_through_install`, `set_up_my_project`; the same
@@ -353,7 +353,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 5 to 6 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  its mutant numbers, to about 6 to 7 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
   for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
@@ -580,7 +580,10 @@ live-only sources included, whose models run in memory on each live read:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
   (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
   values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
-  entry as `{catalog: conditions.labels}`). A `concat` reads only columns the source contract declares required,
+  entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
+  never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
+  giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
+  takes it (the row is kept). A `concat` reads only columns the source contract declares required,
   since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
   each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
   and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the

@@ -5,7 +5,8 @@ chosen only from what the semantic model declares:
 
 - the series' measure (rate, percent, estimate) and its metric's measure kind and unit;
 - whether the metric declares the publisher's own interval (uncertainty bounds) or none, with the reason;
-- the grain the time dimension declares (Dimension.grain: week, year, season, school_year, survey_cycle); a week's
+- the grain the time dimension declares (Dimension.grain: week, year, season, school_year, survey_cycle,
+  period_end); a week's
   MMWR year and week come from its date by CDC's rule (stats.mmwr_week, tested against the dbt mmwr_calendar);
 - a series' publisher_age_adjusted, where the publisher publishes its own age-adjusted figure.
 
@@ -24,14 +25,13 @@ from typing import Any
 
 from health_data_registry import geo, stats
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty
+from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, Series, Uncertainty
 from health_data_registry.tools import (
     Fmt,
     Out,
     Result,
     _match_places,
     message,
-    plain,
     provenance_note,
     series_for,
 )
@@ -84,6 +84,13 @@ def period(value: Any, grain: str | None) -> Period:
             return Period(text, day or date.fromisoformat(text[:10]), None)
         except ValueError:
             return Period(text, None, None)
+    if grain == "period_end":
+        # A reporting period named by its last day (CMS's 12-month window): read as the year it ends in.
+        try:
+            day = value.date() if isinstance(value, datetime) else value if isinstance(value, date) else None
+            return Period(text, None, float((day or date.fromisoformat(text[:10])).year))
+        except ValueError:
+            return Period(text, None, None)
     if grain == "year" and re.fullmatch(r"\d{4}", text):
         return Period(text, None, float(text))
     if grain in ("season", "school_year", "survey_cycle") and (m := _SPAN.match(text)):
@@ -123,10 +130,17 @@ class Point:
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
 
 
-def matches(registry: Registry, condition: str, source_id: str | None = None) -> list[tuple[Dataset, Series]]:
+def matches(
+    registry: Registry, condition: str, source_id: str | None = None, *, limits: bool = True
+) -> list[tuple[Dataset, Series]]:
     """Series of a measure the publisher computes itself whose name matches the words asked for (in one source,
-    when source_id names it)."""
-    return [(ds, s) for ds, s in series_for(registry, condition, None, source_id) if s.measure in PUBLISHED]
+    when source_id names it). `limits=False` leaves out series that are another figure's published confidence
+    limit (Series.limit_of): a comparison, trend or signal reads the figure, never its limits."""
+    return [
+        (ds, s)
+        for ds, s in series_for(registry, condition, None, source_id)
+        if s.measure in PUBLISHED and (limits or s.limit_of is None)
+    ]
 
 
 def _whole_area(ds: Dataset) -> str | None:
@@ -278,11 +292,18 @@ def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
         notes.append(provenance_note(ds, m))
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats[:3]]
         if ds.entry.status != "reviewed":
-            notes.append(
-                f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
-            )
+            notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
+        if any(x.newest_release for x in ds.semantic.metrics):
+            # The figures worked out here may come from different releases of a table that restates every
+            # period in each release: say so, since the answer's points don't each name their release.
+            notes.append(
+                f"{ds.id}: {ds.entry.agency} publishes every earlier period again in each release, often revised. "
+                "Each period's figure here is read from the newest release that has that place and period, so "
+                "periods can come from different releases; get_series names each period's release, and the "
+                "earlier releases' figures are in the table (query_sql)."
+            )
     return notes
 
 
@@ -320,21 +341,36 @@ class _Run:
     def __init__(self) -> None:
         self.notes: list[str] = []
         self.used: list[Dataset] = []
+        self.first: QueryRefused | None = (
+            None  # the reason to give when no series answers (analysis.Unread.first)
+        )
+        self.saw_not_live = False
+
+    def refuse_if_none(self, rows: Sequence[Any]) -> None:
+        """When no series gave a row and a source left out isn't live on this server, the answer is a refusal (as
+        before not_live left sources out), never an empty answer that reads as if the publisher had no figures. A
+        reason that may clear on its own is given first (analysis.first_reason)."""
+        if not rows and self.first is not None and self.saw_not_live:
+            raise self.first
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
         end: int | None, **kw: Any,
     ) -> list[Point]:  # fmt: skip
-        from health_data_registry.analysis import SOURCE_UNAVAILABLE  # analysis imports this module
+        from health_data_registry.analysis import (  # analysis imports this module
+            SOURCE_UNAVAILABLE,
+            first_reason,
+            left_out_note,
+        )
 
         try:
             got, missing = read(engine, ds, s, locations, start, end, **kw)
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            self.notes.append(
-                f"'{s.label}' ({ds.id}) was left out of this answer because it couldn't be read just now: {plain(e)}"
-            )
+            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
+            self.first = first_reason(self.first, e)
+            self.saw_not_live = self.saw_not_live or e.code == "not_live"
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:
@@ -463,6 +499,7 @@ def get_rate(
             "are the publisher's own figures, one row per period it publishes, never added together; no Census "
             "population is applied here."
         )
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
     return _answer(
@@ -650,7 +687,7 @@ def compare_rates(
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
             dim = dims.get(str(group_by))
@@ -699,6 +736,7 @@ def compare_rates(
             )
             rows += got
             notes += said
+    run.refuse_if_none(rows)
     if not rows:
         where = " and ".join(dict.fromkeys((location, loc_b)))
         when = " and ".join(dict.fromkeys(str(y) for y in (year, year_b)))
@@ -758,7 +796,7 @@ def get_trend(
     rows: list[list[Any]] = []
     notes: list[str] = []
     weekly_any = False
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year_start, year_end)
         if not pts:
             continue
@@ -833,6 +871,7 @@ def get_trend(
         "What this can't say: it assumes a steady change over the points fitted, it is fragile with few points, "
         "and it can't separate a real change from changes in testing, reporting or coverage."
     )
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
     return _answer(
@@ -990,6 +1029,7 @@ def age_adjust(
                 else ""
             )
         )
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
     return _answer(
@@ -1032,7 +1072,7 @@ def check_signal(
         "below": "below historical limits",
         "within": "within limits",
     }
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year - HISTORY_YEARS - 1, year)
         u = unit(ds, s)
         for place in dict.fromkeys(p.place for p in pts):
@@ -1100,6 +1140,7 @@ def check_signal(
         "outbreak; changes in testing, reporting, or the facilities and area covered within the past 5 years can "
         "cause one, and recent weeks are provisional. Check with the health department before acting on it.",
     ]
+    run.refuse_if_none(rows)
     if not rows:
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")
