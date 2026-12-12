@@ -530,9 +530,13 @@ def test_the_hosted_engine_answers_from_a_live_source_beside_one_not_live(tmp_pa
     assert "just now" not in said[0] and "holds this" not in said[0]
     two = analysis.compare_rates(reg, eng, condition="C. auris (clinical cases)", location="Michigan", year=2024,
                                  other_year=2023, fmt="json")  # fmt: skip
-    # The fixture has no 2023 count, so compare_rates gives its own refusal, never not_live; beside a refusal the
-    # source not live is named without "left out of this answer" (there is no answer).
-    assert isinstance(two, dict) and two.get("refused") == "no_rate", two
+    # The fixture has no 2023 count, so compare_rates returns what each side holds and says why there is no ratio
+    # (ADR 0018), never not_live. Unread's own wording: beside a refusal, the source not live is named without "left
+    # out of this answer" (there is no answer).
+    assert isinstance(two, dict) and two.get("refused") is None, two
+    assert any(
+        n.startswith("No rate ratio or difference is worked out: Michigan in 2023") for n in two["notes"]
+    )
     unread = analysis.Unread()
     unread.add(reg.get("cdc_nndss_annual_tables"), QueryRefused("not_live", "n"))
     assert (

@@ -34,6 +34,7 @@ from health_data_registry.query import (
     Engine,
     QueryRefused,
     _q,
+    breakdown_notes,
     next_step_for,
 )
 from health_data_registry.registry import (
@@ -169,10 +170,11 @@ PRESENTATION_RULES = [
     "A total, change, ratio or difference is given only when a tool returned it (get_rate, compare_rates, get_trend "
     "and the others); when the doctor asks for one, call the tool that works it out, and quote it as returned, "
     "labelled as worked out here, with the notes that came with it.",
-    "Never add up rates, percents or estimates, and never add year-to-date (running) totals across weeks: a "
-    "year-to-date figure is read at one week.",
+    "Never add up rates, percents, estimates or year-to-date (running) totals yourself: ask a tool, which works out "
+    "a sum when asked and says in a note what it can't mean. A year-to-date figure is read at one week.",
     "Different condition labels (clinical and screening, confirmed and probable, or any two labels) are different "
-    "things: show them apart and never add them.",
+    "things: show them apart, and if a figure across them is asked for, give the tool's note with it (for C. auris "
+    "screening: screening detections, not incidence).",
     "Name the source of every number in plain words: the publisher and the data set, as the 'Name the source' line "
     "gives them, with the caveats that came with it. Give the finished citation (publisher, data set, URL and "
     "retrieved date) only when asked where the data came from or how to cite it. Never quote the audit record "
@@ -2526,7 +2528,8 @@ def series_rows(
     running = "period_status" in at
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    for r in out["rows"]:
+    told = breakdown_notes(out["rows"], out["columns"], n_keys)
+    for r, apart in zip(out["rows"], told, strict=True):
         label, partial = s.place_coverage or "as published", None
         if loc_col is not None:
             raw = str(r[0])
@@ -2540,10 +2543,15 @@ def series_rows(
         also = f"; {mark}" if mark else ""
         if get(r, "suppressed_rows"):
             n_empty = int(get(r, "suppressed_rows"))
+            why = " (the flag column says why)" if "flag" in at else ""
             status = (
-                f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
-                + also
-            )
+                f"sum of the reported values only: {n_empty} value{'s' if n_empty != 1 else ''} with no number "
+                f"in the source{why}, not counted (never as 0)"
+                if r[n_keys] is not None
+                else f"no total: its one value has no number in the source{why}"
+                if n_empty == 1
+                else f"no total: all {n_empty} values have no number in the source{why}"
+            ) + also
         elif get(r, "not_listed"):
             # The newest release for this period doesn't list it on its own: a gap with its reason, never an older
             # release's figure. Why the publisher stopped listing it is the catalog's caveat, not said here.
@@ -2553,7 +2561,7 @@ def series_rows(
                 "grouping" + also
             )
         elif get(r, "not_published"):
-            # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
+            # A published cell left empty is a gap, never a blank read as a value (hard rule 2, ADR 0018).
             status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
@@ -2563,6 +2571,7 @@ def series_rows(
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
                 "earlier releases' figures for it are in the table (query_sql)"
             )
+        status += apart  # which of two published figures for one place and year this is
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -2713,7 +2722,8 @@ def _dataset_notes(
             + (
                 f" '{zero}' is {who}'s 'no reported cases': the area did not submit any cases. It is read as not "
                 f"reported (the maintainer's declaration in the contract), so a count flagged '{zero}' has no number "
-                "and is never counted as 0: no total, rate or trend point is worked out from it."
+                "and is never counted as 0: a sum leaves it out and says how many had no number, and no rate or "
+                "trend point is worked out from it."
                 if zero
                 else ""
             )
@@ -3089,14 +3099,17 @@ def get_series(
     # Counted over the rows returned, never over series that matched but gave none (#112).
     if len({r[columns.index("measure")] for r in rows}) > 1:
         notes.insert(
-            0, "Rows mix measures (see the measure column); never compare or add them across measures."
+            0,
+            "Rows mix measures (see the measure column): a count, a rate and an estimate are different kinds of "
+            "number, so a sum or comparison across them is not a count, rate or estimate of anything.",
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
     if len({spelling_key(x) for x in labels}) > 1:
         notes.insert(
             0,
             f"Rows cover {len({spelling_key(x) for x in labels})} different condition labels (see the condition "
-            "column): they are different things, so never add them together.",
+            "column): they are different things, so a sum of them is not a count of any one of them (C. auris "
+            "screening counts screening detections, not incidence).",
         )
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
@@ -4018,7 +4031,7 @@ def query_sql(
     )  # fmt: skip
 
 
-_SUM_RULE_CODES = frozenset({"weekly_sum", "empty_in_sum", "sum_over_subquery"})
+_SUM_RULE_CODES = frozenset({"sum_over_subquery"})
 
 
 def _names_a_column(code: str, text: str) -> bool:

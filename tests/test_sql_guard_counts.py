@@ -133,37 +133,45 @@ def test_valid_intervals_and_other_words_are_unchanged(reg: Registry) -> None:
 
 def test_weekly_deaths_add_up_across_weeks_with_cause_and_group_pinned(reg: Registry) -> None:
     q = _guard(reg, f"SELECT SUM(total_deaths) AS all_deaths FROM {NCHS} WHERE {PIN} AND year = 2024")
-    assert q.sql.count("ERROR('hdr-empty-value-in-sum')") == 1  # an empty all-cause count still stops the sum
-    assert _run(q)[1] == [(3830,)]
+    # An empty all-cause count would be left out and counted beside the sum (ADR 0018); here none is empty.
+    assert "hdr-empty-value-in-sum" not in q.sql
+    assert _run(q) == (["all_deaths", "all_deaths_values_with_no_number"], [(3830, 0)])
 
 
 def test_a_sum_of_suppressed_deaths_is_a_lower_bound_with_the_rows_left_out_beside_it(reg: Registry) -> None:
     q = _guard(reg, f"SELECT year, SUM(deaths) d FROM {NCHS} WHERE {PIN} GROUP BY year")
     assert "deaths_suppressed_rows" in q.sql and "suppressed IS NULL" in q.sql
-    assert len(q.notes) == 1 and "lower bound" in q.notes[0] and "from 1 to 9" in q.notes[0]
+    (bound,) = [n for n in q.notes if "lower bound" in n]
+    assert "from 1 to 9" in bound and "deaths_suppressed_rows counts the rows left out" in bound
     cols, rows = _run(q)
-    assert cols == ["year", "d", "deaths_suppressed_rows"]
+    assert cols == ["year", "d", "d_values_with_no_number", "deaths_suppressed_rows"]
     assert rows == [
-        (2024, 35, 1)
+        (2024, 35, 1, 1)
     ]  # 10 + 0 + 25, and one suppressed week (1 to 9 more deaths), never read as 0
     # The sum's own FILTER applies to its count too.
     q = _guard(reg, f"SELECT SUM(deaths) FILTER (WHERE weekending_date < DATE '2024-01-20') AS early FROM {NCHS} "
                     f"WHERE {PIN}")  # fmt: skip
-    assert _run(q)[1] == [(10, 1)]
+    assert _run(q)[1] == [(10, 1, 1)]
 
 
 def test_a_suppressed_count_still_stops_any_other_kind_of_sum(reg: Registry) -> None:
-    # A window sum, or a sum inside an expression of more than the column, keeps the plain rule: it stops.
+    # A window sum, or a sum inside an expression of more than the column, runs (ADR 0018) with the lower-bound
+    # note and how to ask for the count, but no count of suppressed rows beside it.
     for sql in (
         f"SELECT SUM(deaths) OVER (ORDER BY weekending_date) FROM {NCHS} WHERE {PIN}",
         f"SELECT weekending_date, SUM(deaths + 0) FROM {NCHS} WHERE {PIN} GROUP BY weekending_date",
     ):
         q = _guard(reg, sql)
-        assert "ERROR('hdr-empty-value-in-sum')" in q.sql and "suppressed_rows" not in q.sql
-    # Dropping the suppressed rows first would hide them: refused, as for every count.
-    assert (
-        _refused(reg, f"SELECT SUM(deaths) FROM {NCHS} WHERE {PIN} AND deaths IS NOT NULL") == "empty_in_sum"
-    )
+        assert "hdr-empty-value-in-sum" not in q.sql and "suppressed_rows" not in q.sql
+        assert any(
+            "is a lower bound" in n and "Ask for sum(deaths) as an output column" in n for n in q.notes
+        )
+        _run(q)
+    # Dropping the suppressed rows first would hide them: the sum runs, says so, and counts nothing as 0.
+    q = _guard(reg, f"SELECT SUM(deaths) FROM {NCHS} WHERE {PIN} AND deaths IS NOT NULL")
+    assert "suppressed_rows" not in q.sql
+    assert any(n.startswith("This query's WHERE tests the count it adds up (deaths)") for n in q.notes)
+    assert _run(q)[1] == [(35, None)]
 
 
 @pytest.mark.parametrize(
@@ -201,12 +209,16 @@ def test_a_sum_that_rebuilds_a_value_through_tests_is_not_a_row_count(reg: Regis
 
 
 def test_a_sum_that_tests_a_count_stops_on_its_empty_value(reg: Registry) -> None:
-    # CASE WHEN deaths IS NULL THEN 0 would read a suppressed week as 0: the empty value stops the sum instead.
+    # CASE WHEN deaths IS NULL THEN 0 reads a suppressed week as 0: the sum runs as asked (ADR 0018), the note
+    # says the query does that, and the column beside it counts the week with no number.
     q = _guard(reg, f"SELECT weekending_date, SUM(CASE WHEN deaths IS NULL THEN 0 ELSE deaths END) FROM {NCHS} "
                     f"WHERE {PIN} GROUP BY weekending_date")  # fmt: skip
-    assert "ERROR('hdr-empty-value-in-sum')" in q.sql and "suppressed_rows" not in q.sql
-    with pytest.raises(duckdb.Error, match="hdr-empty-value-in-sum"):
-        _run(q)
+    assert "hdr-empty-value-in-sum" not in q.sql and "suppressed_rows" not in q.sql
+    assert any(
+        n.startswith("This query replaces a count with no number inside the sum (deaths") for n in q.notes
+    )
+    by_week = {r[0].isoformat(): r[1:] for r in _run(q)[1]}
+    assert by_week["2024-01-13"] == (0, 1)  # read as 0 by the query, and counted as a value with no number
 
 
 @pytest.mark.parametrize(
@@ -229,12 +241,14 @@ def test_a_sum_that_tests_a_count_stops_on_its_empty_value(reg: Registry) -> Non
     ],
 )
 def test_a_suppressed_count_stops_a_sum_that_is_not_a_whole_output_column(reg: Registry, sql: str) -> None:
+    """Such a sum runs (ADR 0018), with the lower-bound note and how to ask for the count of suppressed rows, but
+    never with that count beside it."""
     q = _guard(reg, sql)
-    assert "ERROR('hdr-empty-value-in-sum')" in q.sql
-    if "HAVING SUM" not in sql:  # there the HAVING sum stops; the output sum beside it is a lower bound
-        assert "suppressed_rows" not in q.sql and not q.notes
-    with pytest.raises(duckdb.Error, match="hdr-empty-value-in-sum"):
-        _run(q)
+    assert "hdr-empty-value-in-sum" not in q.sql
+    if "HAVING SUM" not in sql:  # there the output sum beside the HAVING one is a whole output column
+        assert "suppressed_rows" not in q.sql
+    assert any("is a lower bound" in n and "Ask for sum(deaths) as an output column" in n for n in q.notes)
+    _run(q)
 
 
 def test_an_empty_count_without_the_publishers_flag_still_stops_the_lower_bound_sum(reg: Registry) -> None:
@@ -246,8 +260,10 @@ def test_an_empty_count_without_the_publishers_flag_still_stops_the_lower_bound_
         "('COVID-19', 'Age Group', '65+ years', DATE '2024-01-13', NULL, NULL)"
         ") AS t(pathogen, demographic_type, demographic_values, weekending_date, deaths, suppressed)"
     )
-    with pytest.raises(duckdb.Error, match="hdr-empty-value-in-sum"):
-        con.execute(q.sql).fetchall()
+    # The unflagged empty value is no suppressed count: it is left out of the sum too, counted with the values
+    # that have no number, and not with the suppressed rows (ADR 0018).
+    assert con.execute(q.sql).fetchall() == [(10, 1, 0)]
+    assert any("An empty value without the flag is not a suppressed count" in n for n in q.notes)
 
 
 def test_the_suppressed_count_leaves_out_the_total_rows_its_sum_leaves_out() -> None:
@@ -267,8 +283,13 @@ def test_the_suppressed_count_leaves_out_the_total_rows_its_sum_leaves_out() -> 
         "CREATE TABLE t AS SELECT * FROM (VALUES (2024, 'A', 5, NULL), (2024, 'B', NULL, 'x'), "
         "(2024, 'All', NULL, 'x')) AS v(yr, area, n, flag)"
     )
-    # The total row is suppressed too, but the sum leaves it out, so its count does as well.
-    assert con.execute(q.sql).fetchall() == [(2024, 5, 1)]
+    # The total row stays in the sum (ADR 0018), with the sum without it beside; the suppressed rows the sum left
+    # out are counted under the same rows the sum covers, the total row's included.
+    cur = con.execute(q.sql)
+    assert [d[0] for d in cur.description] == [
+        "yr", "n", "n_without_total_rows", "n_values_with_no_number", "n_suppressed_rows"
+    ]  # fmt: skip
+    assert cur.fetchall() == [(2024, 5, 5, 2, 2)]
     assert any("lower bound" in note for note in q.notes)
 
 

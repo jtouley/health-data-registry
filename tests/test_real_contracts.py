@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -74,7 +74,7 @@ WEEK = {"condition": "Legionellosis", "mmwr_year": 2024, "mmwr_week": 52}
 
 def test_nndss_sum_of_non_total_rows_equals_the_total_row(real: tuple[Registry, Engine]) -> None:
     _, eng = real
-    # Every area with a number (DC's '-' is empty, so a sum that includes it has no total).
+    # Every area with a number (DC's '-' is empty: a sum that includes it adds the others and counts it apart).
     areas = {
         **WEEK,
         "reporting_area": ["MICHIGAN", "NEW YORK", "NEW YORK CITY", "PUERTO RICO", "Non-U.S. Residents"],
@@ -82,15 +82,20 @@ def test_nndss_sum_of_non_total_rows_equals_the_total_row(real: tuple[Registry, 
     assert one(eng, "weekly_cases", filters=areas) == 11  # = TOTAL: states, NYC, territories, non-US
     assert one(eng, "us_resident_weekly_cases", filters=WEEK) == 9  # the published US RESIDENTS row
     assert one(eng, "year_to_date_cases", filters=areas) == 110
-    # With DC's empty '-' value in the sum, there is no total at all, never a total that reads it as 0.
-    assert eng.query_metric("cdc_nndss_weekly", "weekly_cases", filters=WEEK)["rows"] == [[None, 1, "-"]]
+    # With DC's empty '-' value in the sum: the sum of the reported values, and DC counted apart with its flag,
+    # never read as 0 (ADR 0018; #186 had given no total at all).
+    assert eng.query_metric("cdc_nndss_weekly", "weekly_cases", filters=WEEK)["rows"] == [[11, 1, "-"]]
 
 
 def test_nndss_year_to_date_is_read_at_one_week(real: tuple[Registry, Engine]) -> None:
     _, eng = real
-    with pytest.raises(QueryRefused) as e:
-        eng.query_metric("cdc_nndss_weekly", "year_to_date_cases", filters={"condition": "Legionellosis"})
-    assert e.value.code == "needs_single_value"
+    # Not read at one week: added up across weeks with the note, and the running total at the last week beside
+    # it (was refused; ADR 0018). Here every row is week 52, so the two agree; DC's '-' has no year-to-date
+    # number at any week, so it is the one series counted apart from the figure beside the sum.
+    out = eng.query_metric("cdc_nndss_weekly", "year_to_date_cases", filters={"condition": "Legionellosis"})
+    assert (
+        out["rows"] == [[110, 1, "-", 110, "52", 1]] and "counted again in every later week" in out["method"]
+    )
 
 
 def test_nndss_no_reported_cases_stays_empty_with_its_flag(real: tuple[Registry, Engine]) -> None:
@@ -100,8 +105,10 @@ def test_nndss_no_reported_cases_stays_empty_with_its_flag(real: tuple[Registry,
     )
     assert out["rows"] == [[None, 1, "-"]]  # no number, one empty value, its flag: never read as 0 (#173)
     assert (
-        "flagged '-' (no reported cases, in the publisher's codebook) has no number and is never counted as 0"
-        in (out["method"])
+        "flagged '-' (no reported cases, in the publisher's codebook) is read as not reported (the maintainer's "
+        "declaration in the contract, noCasesCode)"
+        in out["method"]
+        and "never counted as 0" in out["method"]
     )
 
 
@@ -174,6 +181,12 @@ PRE_174_CASE_STATUS_QUESTION = (
 )
 
 
+PRE_226_NOT_INCIDENCE = (
+    "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population; "
+    "for C. auris, the clinical cases take a rate"
+)
+
+
 # 0.1.3's metadata edits, each as (0.1.3 text, 0.1.0 text, times it occurs): the end of two quality-rule
 # descriptions, and the spelling of colonisation in one open question.
 PRE_0_1_3 = [
@@ -211,18 +224,24 @@ def _pre_174(text: str) -> str:
 
 
 def _at_0_1_3(text: str) -> str:
-    """The 0.1.3 contract, rebuilt from the current text: #462's printedUnder (a later change, bumped to 0.2.0) and
-    the label crosswalk (later still, 0.3.0, a schema change of its own that no decision can make compatible) taken
-    out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone."""
+    """The 0.1.3 contract, rebuilt from the current text: #462's printedUnder (a later change, bumped to 0.2.0), the
+    label crosswalk (0.3.0 on main, a schema change of its own that no decision can make compatible) and #226's schema
+    properties (0.3.0 on its branch; the two together are 0.4.0) taken out, so this test still checks the metadata
+    changes from 0.1.0 to 0.1.3 alone."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.3.0"
+    assert doc["version"] == "0.4.0"
     doc["version"] = "0.1.3"
     (states,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "states"]
     states["customProperties"] = [p for p in states["customProperties"] if p["property"] != "printedUnder"]
+    # #226's schema changes (notIncidenceLabel, incidenceCounterpart and the notIncidence value) and the label
+    # crosswalk undone; #226's descriptions are kept (metadata only).
     (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
-    kept = [p for p in label["customProperties"] if p["property"] != "labelCrosswalk"]
-    assert len(kept) == len(label["customProperties"]) - 1
+    later = ("notIncidenceLabel", "incidenceCounterpart", "labelCrosswalk")
+    kept = [p for p in label["customProperties"] if p["property"] not in later]
+    assert len(kept) == len(label["customProperties"]) - len(later)
     label["customProperties"] = kept
+    (ni,) = [p for p in label["customProperties"] if p["property"] == "notIncidence"]
+    ni["value"] = {"Candida auris, screening": PRE_226_NOT_INCIDENCE}
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 

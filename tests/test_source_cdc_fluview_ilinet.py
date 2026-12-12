@@ -20,7 +20,7 @@ import pytest
 
 from health_data_registry import adapters, tools
 from health_data_registry.quality import QualityBlocked
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
@@ -376,9 +376,12 @@ def test_the_national_row_is_kept_with_cdcs_x_as_its_place(real: tuple[Registry,
 
 
 def test_weeks_are_never_added_into_one_figure(real: tuple[Registry, Engine, Path]) -> None:
+    """Asked with no week, each week's figure comes back on its own row with its week beside it (ADR 0018), never
+    added up into one."""
     _, eng, _ = real
-    with pytest.raises(QueryRefused):
-        eng.query_metric(DS, "weekly_ili_visits", filters={"place": "Michigan"})
+    out = eng.query_metric(DS, "weekly_ili_visits", filters={"place": "Michigan"})
+    assert sorted(r[0] for r in out["rows"]) == [80, 150]
+    assert "breakdown_week_ending" in out["columns"] and "never added up" in out["method"]
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

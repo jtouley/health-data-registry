@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -104,10 +104,10 @@ models:
     description: 'Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical;
       Syphilis, Primary and secondary). Some labels name a case status ('', Confirmed'', '', Probable'') or a total
       ('', Total'' or '', total''); each is its own series, and which labels sit beside which is in the table''s
-      idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Not new cases
-      of disease, so no rate per 100,000 people: ''Candida auris, screening'' counts people found to carry C. auris
-      on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical
-      cases take a rate.'
+      idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Labels whose
+      counts are not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on
+      screening swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from
+      them is labelled ''screening detections, not incidence'').'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -117,7 +117,11 @@ models:
       missing_codes: []
       not_incidence:
         Candida auris, screening: people found to carry C. auris on screening swabs (colonisation), not new cases
-          of disease in the population; for C. auris, the clinical cases take a rate
+          of disease in the population
+      not_incidence_label:
+        Candida auris, screening: screening detections, not incidence
+      incidence_counterpart:
+        Candida auris, screening: Candida auris, clinical
     constraints:
     - type: not_null
   - name: m1

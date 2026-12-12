@@ -72,10 +72,9 @@ The same list, as the server itself describes each tool to Claude:
   and what it means: empty cells, suppressed cells, total rows, catchment areas, screening counts. A figure you ask
   for is worked out, and where the source's contract or a data check says it may mislead, a note says so in plain
   words, names its source and, where there is one, puts the figure without that problem beside it. A copy of the
-  data whose checks never ran is never used. Today some tools still refuse, or leave total rows out of a sum,
-  instead (see [When a tool says no](#when-a-tool-says-no)), and a copy that failed a serious data check is held
-  back too, so you get the copy before it. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide)
-  has the rule and where today differs.
+  data whose checks never ran is never used. Today a copy that failed a serious data check is held back too, so
+  you get the copy before it. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide) has the
+  rule and where today differs.
 - **Every number is labelled.** The `measure` column says whether it is a count, rate, percent or estimate, and
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
@@ -211,7 +210,9 @@ fetch time and case definition.
 `measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`. Then notes: the method, the publisher's web
 address, the main caveats, whether how its figures are read is still a draft, and whether the local copy is a partial sample.
 `lower` and `upper` are filled only where the publisher gives bounds. Empty values are missing, suppressed or not
-reported (CDC's `-`, no reported cases), never zeros; `flag` says which.
+reported (CDC's `-`, no reported cases), never zeros; `flag` says which. A value the tool adds up from several of
+the source's rows, some of them empty, is the sum of the reported ones, and `period_status` says how many had no
+number.
 
 **Try:** "How many clinical C. auris cases did Michigan and Ohio report each year from 2022 to 2025?" The
 [README example](../README.md#example) charts CDC's figures for Michigan alone, each year-end count beside CDC's
@@ -253,8 +254,8 @@ with its own interval where it has one.
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients), `cases` (the
-count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
-from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
+count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, what a rate may mislead
+about, an unreliable-rate flag from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
 `computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
 For a source that publishes running totals (NNDSS), each year can have two rows: the year's own running total at
 year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
@@ -280,9 +281,18 @@ that list. A figure a source publishes for its whole area is used for the nation
 less (for example the Emerging Infections Program sites), never divided by the nation's population otherwise.
 
 The population is the Census Bureau's 1 July estimate (Vintage 2025) for states and the nation, 2020–2025. A count
-that is suppressed, has no number (CDC's `-`, read as not reported), covers only part of a place (for example New
-York State without New York City) or has no population gets no rate, and the `flags` column says why. Counts that
-are not new cases of disease (animal rabies; *C. auris* screening, which finds colonisation) get no rate either.
+that is suppressed, has no number (CDC's `-`, read as not reported) or has no population gets no rate, and the
+`flags` column says why: there is nothing to divide. Where a rate may mislead, it is worked out and `flags` says
+so, naming the contract rule behind it:
+
+- *C. auris* screening counts colonisation found on screening swabs: "screening detections, not incidence". The
+  clinical cases' rate comes back beside it, on its own row.
+- Animal rabies counts rabid animals: "not a rate of disease in people".
+- A count that covers only part of a place (New York State without New York City; a RESP-NET site's catchment
+  counties): "catchment area only", because the whole place's population overstates the denominator.
+- A count that the tool adds up from several of the source's rows, some of them empty: the rate is from the
+  reported ones only, so it may be too low. A population with a gap is named the same way: the rate may be too
+  high.
 
 **Try:** "What was the crude rate of reported legionellosis per 100,000 in Michigan in 2024?"
 
@@ -413,12 +423,15 @@ difference and percent change of the two published figures.
 **Returns:** a row per rate, then the rate ratio and the rate difference (`what`, `estimate`, `lower_95`,
 `upper_95`, `cases`, `population`, `period_status`, `flags`, `computed`). With fewer than 5 cases in a group, the
 ratio uses an exact conditional interval and the difference has none. A note says if the case definition changed
-between the two years. When either side gets no rate (for the reasons under [`get_rate`](#get_rate)), it refuses
-and says which side and why; when both sides have a rate but of different kinds (a year-end running total on one
-side, next year's restatement on the other), it says so and compares neither. A note says when the two rates
-were divided by different populations (one by the population of the ages the count covers, one by the whole
-population, as under [`get_rate`](#get_rate)), and the same comparison with both counts over the whole population
-is given beside it, in rows marked "both on the whole population".
+between the two years. A rate that may mislead (see [`get_rate`](#get_rate)) is compared all the same, with the
+same notes; for *C. auris* screening the clinical cases' rates for both sides come back beside the comparison.
+When either side has no rate at all (no count, or no population), or both sides have a rate but of different kinds
+(a year-end running total on one side, next year's restatement on the other), there is nothing to divide: it gives
+no ratio, returns what each side holds (count, population and why there is no rate) and suggests the question to
+ask next.
+A note says when the two rates were divided by different populations (one by the population of the ages the count
+covers, one by the whole population, as under [`get_rate`](#get_rate)), and the same comparison with both counts over
+the whole population is given beside it, in rows marked "both on the whole population".
 
 **Returns, for a publisher's own figures:** `what` (each side, then the ratio, the difference and the percent
 change), `condition`, `figure` (which published figure: crude, age-adjusted, or the publisher's rate, percent or
@@ -442,7 +455,7 @@ its percents, weighted by the published intervals where they exist.
 | `year_start`, `year_end` | no | The years to fit; all years by default |
 | `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly or yearly figures: `true` also fits a period still in progress, which is left out by default |
 | `weeks` | no | For a weekly series: how many of the latest weeks to fit (default 8, at least 3) |
-| `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other |
+| `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other. A trend in rates that may mislead (screening counts, animal counts, part of a place) is fitted with a note, as in [`get_rate`](#get_rate) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `years`, `points_used`, `annual_percent_change`, `lower_95`, `upper_95`,
@@ -509,11 +522,15 @@ uses those and says how many; a year missing between them is a gap, and it refus
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `year`, `weeks`, `current_4_week_total`, `historical_mean`, `historical_sd`,
-`ratio`, `lower_limit`, `upper_limit`, `signal` (above, below or within limits), `source_id`, `computed`. A
-week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead and
-says how many of the weeks read carry that flag.
-For rare conditions and small places most 4-week windows include a `-` week, so it often refuses there. A signal
-means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
+`ratio`, `lower_limit`, `upper_limit`, `signal` (above, below or within limits), `periods_used`, `source_id`,
+`computed`. A week with no number, CDC's `-` (read as not reported) included, is never counted as zero: a 4-week
+total adds up the weeks that have a number, and a note names the weeks that don't. When the current total misses
+a week, `signal` says it may be too low; when a current week isn't in the data yet, `signal` gives no verdict.
+A historical period with no week in the data is left out of the baseline, and the method says how many totals
+the limits use. When the current 4 weeks are
+complete, a second row gives the same check on the historical totals that have a number for every week. When
+none of the current 4 weeks has a number, it gives no signal and returns the weekly counts held for those weeks,
+with the question to ask next; so it does when the data holds no year before the one asked. A signal means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
 says the reports are deaths or hospitalized patients, not cases.
 
 **Returns, for a publisher's own weekly rate or percent:** `location`, `condition`, `year`, `weeks`,
@@ -539,29 +556,41 @@ Every row the query returns comes back, in pages when the answer is long (see [p
 come in a fixed order.
 
 It refuses anything but a careful read: more than one statement, anything that writes or reads files, functions
-not on its allowlist, joins between tables that aren't declared, and queries that run too long. A sum follows
-the contract's rules too: across places it leaves the publisher's total rows out of that sum (the method says
-so); it never adds weekly counts or year-to-date counts across weeks; an empty value (CDC's `-` included) stops
-it rather than counting as 0; and it refuses a filter on the count it adds up, which would drop the empty values
-unseen. These rules cover sums only, not other ways of combining values (an average, a product, a largest
-value). A sum that only counts matching rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no
-published number, so it is allowed wherever `count_if` is. It is still a sum, though: on a table with total
-rows it leaves them out and says so, while `count_if` counts them. Prefer the named tools: they apply every rule
-of the contract for you. This is changing, under the rule
-[show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide): these
-refusals and the dropped total rows will become sums with a note, and the figure without the problem beside
-them.
+not on its allowlist, joins between tables that aren't declared, and queries that run too long. A sum is worked
+out as written, and the method notes say what it may mislead about, naming the contract or semantic-model rule
+behind each note:
+
+- A sum across places that takes in the publisher's total rows says so, and a column beside it,
+  `…_without_total_rows`, gives the same sum without them.
+- A sum that meets a count with no number (CDC's `-` included) adds the reported values only, never counting the
+  empty ones as 0, and a column beside it, `…_values_with_no_number`, says how many there were. A filter on the
+  count it adds up, which can drop those values before the sum sees them, gets a note, and that column is left
+  empty rather than 0. A query that swaps an empty value for a number itself (`coalesce(m1, 0)`) is answered,
+  with a note that the query made that number.
+- A sum of weekly counts across weeks says that weekly counts undercount the year and names the year-to-date
+  column to read instead; a sum of year-to-date counts across weeks says that it counts each case again every
+  week.
+
+The columns beside a sum are named after the sum's own name (`AS n` gives `n_without_total_rows`), or, for an
+unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). They come only for a sum that is
+a whole item of the outer `SELECT`; for one inside an
+expression, a window or an inner query, the note says how to get the same figure. These notes cover sums only,
+not other ways of combining values (an average, a product, a largest value). A sum that only counts matching
+rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number, so it is allowed wherever
+`count_if` is. It is still a sum, though: on a table with total rows it takes them in, says so and puts the count
+without them beside it, while `count_if` counts them without a note. Prefer the named tools: they apply
+every rule of the contract for you.
 
 ## When a tool says no
 
 A tool never shows a stack trace or an error code to you. It says, in plain words, what happened and what to try.
 
 Under the rule [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide),
-a figure that may mislead comes back with a note instead of a refusal, and the only data problem that holds data
-back is a data check that never ran. Today some tools still refuse a sum, a running total asked the wrong way, or
-a rate for counts that are not new cases of disease: the rows marked "(today; this is changing)" below. Today a
-copy of the data that failed a serious data check is also held back. Neither case shows you a refusal: the tool
-answers from the copy before it, and the fetch time in the provenance line says how old that copy is. If the
+a figure that may mislead comes back with a note instead of a refusal. When the figure itself can't be worked out
+(nothing to divide, no week with a number), the tool returns the closest data it holds, says how it differs from
+what you asked, and suggests the next question. The only data problem that holds data back is a data check that
+never ran. Today a copy of the data that failed a serious data check is also held back. That case shows you no refusal: the tool answers from
+the copy before it, and the fetch time in the provenance line says how old that copy is. If the
 numbers look older than the publisher's page, run the [Something's wrong](helpers.md#somethings-wrong) helper.
 
 The common ones:
@@ -573,13 +602,7 @@ The common ones:
 | "No source that reports '…' publishes it for sex '…'" | The publisher gives no figures for that subgroup; the groups it does give are listed | Ask for a listed group, or without `sex` or `age_group` |
 | "'…' names N different conditions here, and the rows of each are below …" | A broad term ("hepatitis") matches several conditions; each one's rows are shown, labelled in the condition column | Read each condition on its own, or ask again with one of the names listed to see only that one |
 | "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
-| "Rates and estimates can't be added up …" | More than one published rate matches, and rates are never combined (today; this is changing) | Choose the breakdown it names |
-| "… is a running total, so it is read once per …" or "… is read at one …" | A running total asked for the wrong way (today; this is changing) | Ask by year, for one place at a time, or at one week |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |
-| "No rate per 100,000 people is given for '…'" | The counts are not new cases of disease in people (animal rabies; *C. auris* screening, which finds colonisation) (today; this is changing) | Use `get_series` for the counts, or, for *C. auris*, ask about the clinical cases |
-| "This would add up counts across several weeks …" | Adding up a year's weekly counts gives too few cases: late reports reach only the year-to-date count (today; this is changing) | Ask `get_series` for the year, or ask for one week |
-| "This sum includes a count that has no number …" or "This sum filters on the count it adds up …" | `query_sql` met a count with no number (CDC's `-`, unavailable or suppressed), which is never counted as 0 or left out unseen (today; this is changing) | Ask for the rows without adding them up, or use `get_series` |
-| "A rate for … can't be worked out …" | `compare_rates`: one side gets no rate (see [`get_rate`](#get_rate)) (today; this is changing) | Use `get_series` for the counts on that side |
 | "Population counts (Census) aren't loaded yet …" | `get_rate` has no denominator on this setup | Use `get_series`, or a published rate |
 | "… could not be reached to download …" | A restricted source (WHO) is fetched from the publisher, and the publisher's site didn't answer | Try again in a few minutes |
 | "The hub release … has no file …" or "… does not list …" | The hub release the server reads from is incomplete | Try again later, or [open an issue](https://github.com/jtouley/health-data-registry/issues) |

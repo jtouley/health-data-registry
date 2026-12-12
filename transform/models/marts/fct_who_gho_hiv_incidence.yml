@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_who_gho_hiv_incidence.odcs.yaml
     contract_id: fct_who_gho_hiv_incidence
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -239,8 +239,8 @@ models:
           severity: warn
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows), which are never added
-      to the rows they sum (hard rule 2).
+    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
+      adding one to the rows it totals counts those cases twice.
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

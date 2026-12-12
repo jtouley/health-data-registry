@@ -560,8 +560,11 @@ def test_outcome_labels_come_only_from_the_enumerations() -> None:
     assert hosted.outcome_of("a,b\n") == ("answered", None)
     assert hosted.outcome_of({"refused": "error", "message": "x"}) == ("failed", "error")
     assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
-    assert hosted.outcome_of({"refused": "no_rate"}) == ("refused", "no_rate")
-    assert hosted.outcome_of({"refused": ["no_rate"]}) == ("answered", None)  # not a code: never a label
+    assert hosted.outcome_of({"refused": "no_denominator"}) == ("refused", "no_denominator")
+    assert hosted.outcome_of({"refused": ["no_denominator"]}) == (
+        "answered",
+        None,
+    )  # not a code: never a label
     # The engine's own faults are failures, whatever the tool that met them called them.
     assert hosted.outcome_of({"refused": "too_slow"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "engine_failed"}) == ("failed", "error")
@@ -580,13 +583,13 @@ def test_an_exception_escaping_a_tool_counts_by_its_code_never_its_answer(tmp_pa
         code = "ECONNRESET"
 
     class Declined(Exception):
-        code = "no_rate"
+        code = "no_denominator"
 
     class Slow(Exception):
         code = "too_slow"
 
     cases = [(Status(), "failed:error"), (Odd(), "failed:error"), (ValueError(), "failed:error"),
-             (Declined(), "refused:no_rate"), (Slow(), "failed:timeout")]  # fmt: skip
+             (Declined(), "refused:no_denominator"), (Slow(), "failed:timeout")]  # fmt: skip
     for exc, label in cases:
         metrics = Metrics(frozenset({"q"}))
 
@@ -608,17 +611,17 @@ def test_a_decline_counts_as_one_only_when_it_is_the_answer(tmp_path: Path) -> N
     assert tools.declined(tools.message("plain note", "csv")) is None
 
     def inner_decline_then_rows() -> str:
-        tools.message("one source declined", "csv", refused="no_rate")  # kept as a note by the tool
+        tools.message("one source declined", "csv", refused="no_denominator")  # kept as a note by the tool
         return "location,year,value\nMichigan,2024,3\n"
 
     metrics = Metrics(frozenset({"get_rate"}))
     guard = CallGuard(cfg(tmp_path), metrics)
     guard("get_rate", inner_decline_then_rows, "csv")
-    guard("get_rate", lambda: tools.message("No rate.", "csv", refused="no_rate"), "csv")
-    guard("get_rate", lambda: tools.message("No rate.", "json", refused="no_rate"), "json")
+    guard("get_rate", lambda: tools.message("No population.", "csv", refused="no_denominator"), "csv")
+    guard("get_rate", lambda: tools.message("No population.", "json", refused="no_denominator"), "json")
     guard("get_rate", lambda: (_ for _ in ()).throw(RuntimeError("Michigan 2024")), "csv")
     assert dict(metrics.counts) == {
-        ("get_rate", "answered", "<1s"): 1, ("get_rate", "refused:no_rate", "<1s"): 2,
+        ("get_rate", "answered", "<1s"): 1, ("get_rate", "refused:no_denominator", "<1s"): 2,
         ("get_rate", "failed:error", "<1s"): 1,
     }  # fmt: skip
 
