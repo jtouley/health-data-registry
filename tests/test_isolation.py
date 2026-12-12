@@ -263,18 +263,24 @@ def test_a_large_reply_is_read_whole(lake: Path) -> None:
         def poll(self, _: float) -> bool:
             return self.ready
 
-        def recv_bytes(self) -> bytes:
+        def recv_bytes(self, maxlength: int) -> bytes:
+            assert maxlength == iso.memory_mb * isolation.MIB  # read at most the child's own memory limit
             raise OSError(self.error)
 
+    cap = iso.memory_mb * isolation.MIB
     # Killed part-way through a reply, or died mid-reply: no reply; _why says which it was.
     killed = isolation.threading.Event()
-    assert iso._read(Pipe("got end of file during message"), 1.0, killed) is None
+    assert iso._read(Pipe("got end of file during message"), 1.0, killed, cap) is None
     assert not killed.is_set()
     killed.set()
-    assert iso._read(Pipe(), 1.0, killed) is None
+    assert iso._read(Pipe(), 1.0, killed, cap) is None
+    # A reply over the child's own memory limit (no honest one is) or a read fault: an engine fault, never a cut.
+    with pytest.raises(IsolationRefused) as e:
+        iso._read(Pipe(), 1.0, isolation.threading.Event(), cap)
+    assert (e.value.code, e.value.message) == ("engine_failed", isolation.UNREADABLE)
     # A wait that runs out is a timeout before any cleanup kill happens.
     late = isolation.threading.Event()
-    assert iso._read(Pipe(ready=False), 1.0, late) is None and late.is_set()
+    assert iso._read(Pipe(ready=False), 1.0, late, cap) is None and late.is_set()
 
 
 def test_many_rows_come_back_whole(lake: Path) -> None:

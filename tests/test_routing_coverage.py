@@ -154,15 +154,36 @@ def test_a_hepatitis_b_label_is_no_hit_for_hepatitis_c() -> None:
 
 
 def test_a_long_question_is_read_in_linear_time(reg: Registry) -> None:
-    """No question is refused for its length (the maintainer's decision of 12 Dec 2026); its patterns stay linear,
-    so even a very long one is answered quickly."""
+    """No question is refused for its length (the maintainer's decision of 12 Dec 2026), so its patterns must stay
+    linear: every earlier attack shape, at 50,000 and at 200,000 characters, takes about 4 times as long, never the
+    16 times a quadratic pattern would (the "A'" shape took 37 s at 100,000 before coverage.words was anchored)."""
     import time
 
-    for attack in ("in A'" * 20_000, "abstract " + "became " * 15_000):
+    def seconds(q: str) -> float:
         t = time.perf_counter()
-        out = _json(tools.suggest_datasets(reg, attack, fmt="json"))
-        assert "refused" not in out or out["refused"] != "question_too_long"
-        assert time.perf_counter() - t < 10
+        out = _json(tools.suggest_datasets(reg, q, fmt="json"))
+        assert out.get("refused") != "question_too_long"
+        return time.perf_counter() - t
+
+    for unit in ("A'", "in A'", "abstract became ", "a-", "-"):
+        short, long = ((unit * (n // len(unit) + 1))[:n] for n in (50_000, 200_000))
+        small, big = seconds(short), seconds(long)
+        assert big < 10 and big < max(8 * small, 0.5), (unit, small, big)
+
+
+def test_word_pairs_are_the_same_as_before_the_anchor() -> None:
+    """coverage.words' "hepatitis b" pattern now starts only where a run of letters and hyphens starts; its pairs are unchanged."""
+    import itertools
+    import re as re_mod
+
+    old = re_mod.compile(r"([a-z][a-z\-]*)\s+([b-hj-z])(?![a-z0-9\-])")
+    new = re_mod.compile(r"(?<![a-z\-])-*([a-z][a-z\-]*)\s+([b-hj-z])(?![a-z0-9\-])")
+    for n in range(7):  # every text of up to 6 characters over letters, a hyphen, a digit and a space
+        for chars in itertools.product("ab-1 z", repeat=n):
+            text = "".join(chars)
+            assert old.findall(text) == new.findall(text), text
+    assert coverage.words("Hepatitis B, acute") >= {"hepatitis b"}
+    assert coverage.words("x-ray b") >= {"x-ray b"}
 
 
 def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:

@@ -30,7 +30,9 @@ every allocation, and a worker the server gave up on could keep running after th
 - **A whole reply.** The child sends one message over a one-way pipe: JSON with tagged dates, decimals and the
   like (never pickle, so a child can't make the server run code), with every row the query returned. There is no
   cap on its size (the maintainer's decision of 12 Dec 2026: an answer is never cut or refused for its size). The
-  child builds the whole reply inside its own memory limit, so no reply can be larger than that limit allows.
+  child builds the whole reply inside its own memory limit, so no honest reply is larger than that limit
+  (HDR_QUERY_MEMORY_MB). The server reads at most that much (recv_bytes' maxlength), so a broken child can't make
+  the server itself run out of memory; a reply over it is an engine fault, never a cut answer.
 - **Poisoned until reaped.** A child that doesn't exit after SIGKILL (stuck in the kernel) is kept on a list, and
   while any is alive the engine is poisoned: `poisoned()` is true, new queries are refused, and hosted.py says so in
   the BUSY refusal and on /healthz.
@@ -469,7 +471,7 @@ class Isolation:
         killer.daemon = True
         killer.start()
         try:
-            data = self._read(reader, wait, killed)
+            data = self._read(reader, wait, killed, self.memory_mb * MIB)
         finally:
             with state:
                 done = True
@@ -520,14 +522,22 @@ class Isolation:
         return "engine_failed", STOPPED  # a crash (SIGSEGV and the like), an exit without a reply
 
     @staticmethod
-    def _read(reader: Any, wait: float, killed: threading.Event) -> bytes | None:
+    def _read(reader: Any, wait: float, killed: threading.Event, max_bytes: int) -> bytes | None:
         try:
             if not reader.poll(wait):
                 killed.set()  # out of time: a timeout, whatever the cleanup kill makes the exit code
                 return None
-            data: bytes = reader.recv_bytes()  # the whole reply, however large: no answer is cut for its size
-        except (EOFError, OSError):
-            return None  # the child exited, was killed or died part-way through its reply: _why says which
+            # The whole reply. No honest reply is larger than the child's own memory limit, so reading at most that
+            # much never cuts an answer; it only keeps a broken child from exhausting the server's memory.
+            data: bytes = reader.recv_bytes(max_bytes)
+        except EOFError:
+            return None  # the child exited (or was killed) without replying: _why says which
+        except OSError as e:
+            if killed.is_set() or "end of file" in str(e):
+                return None  # killed or died part-way through its reply: _why says which
+            raise IsolationRefused(
+                "engine_failed", UNREADABLE
+            ) from None  # over the child's own limit, or a fault
         return data
 
     def _reap(self, proc: Any, target: Any = None) -> tuple[int | None, bool]:

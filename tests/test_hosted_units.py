@@ -167,6 +167,17 @@ def test_initialize_gets_no_session_id() -> None:
     assert call(own, scope(), init)[0]["headers"] == [(b"Mcp-Session-Id", b"from-app")]
 
 
+def test_a_retired_setting_still_set_is_named_in_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    """sharp-edges: an operator who still sets a removed limit's variable is told it does nothing."""
+    with caplog.at_level("WARNING", logger=hosted.METRICS_LOGGER):
+        assert hosted.warn_retired({"HDR_RATE_GLOBAL": "300", "HDR_QUERY_RESULT_MB": "64", "HDR_PAGE_CHARS": "9"}) == [
+            "HDR_RATE_GLOBAL", "HDR_QUERY_RESULT_MB"
+        ]  # fmt: skip
+    said = [r.getMessage() for r in caplog.records]
+    assert any("HDR_RATE_GLOBAL is set but no longer read" in m for m in said)
+    assert hosted.warn_retired({}) == []
+
+
 def test_no_rate_setting_is_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The old HDR_RATE_* settings are gone: even junk in them changes nothing, and the server still starts."""
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)

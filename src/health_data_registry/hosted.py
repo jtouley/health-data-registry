@@ -75,7 +75,6 @@ from health_data_registry.server import Fmt, Out
 # The project's open data hub. The hosted server reads only its tagged releases.
 HOSTED_HUB = "hf://datasets/jtouley/health-data-registry"
 MCP_PATH = "/mcp"
-SESSION_HEADER = "mcp-session-id"
 METRICS_LOGGER = "health_data_registry.hosted.metrics"
 GRACE_S = 10.0  # after the deadline, how long the guard waits for a fetch to notice before answering anyway
 MAX_BODY_BYTES = (
@@ -120,6 +119,23 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 def check_limits(cfg: HostedConfig) -> None:
     """Refuse to start on a page budget that isn't a whole number of at least MIN_PAGE_CHARS (paging.page_budget)."""
     page_budget()  # raises on a bad HDR_PAGE_CHARS
+
+
+# Settings the maintainer's decision of 12 Dec 2026 retired with the limits they set; no longer read.
+RETIRED_SETTINGS = ("HDR_RATE_PER_SESSION", "HDR_RATE_SESSIONLESS", "HDR_RATE_GLOBAL", "HDR_RATE_KEYS",
+                    "HDR_QUERY_RESULT_MB")  # fmt: skip
+
+
+def warn_retired(environ: Mapping[str, str] | None = None) -> list[str]:
+    """Log one plain warning per retired setting still set, so no operator thinks a limit is in force."""
+    env = os.environ if environ is None else environ
+    found = [name for name in RETIRED_SETTINGS if env.get(name)]
+    for name in found:
+        log.warning(
+            "%s is set but no longer read: there is no such limit any more (docs/dev/hosting.md); unset it",
+            name,
+        )
+    return found
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -961,6 +977,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     try:
         cfg = HostedConfig()
         check_limits(cfg)
+        warn_retired()
     except ValueError as e:  # a bad setting: the same plain refusal, never a traceback
         raise StartRefused(f"The hosted server did not start: {e}") from e
     app, state = build_hosted(cfg, host=host, egress_checked=True)
