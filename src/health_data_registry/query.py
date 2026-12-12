@@ -16,6 +16,7 @@ from typing import Any
 
 import duckdb
 import sqlglot
+from sqlglot import exp
 
 from health_data_registry import deadline
 from health_data_registry.registry import (
@@ -424,7 +425,22 @@ def compile_metric(
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]
+        gaps, asked = (
+            newest_release_gaps_sql(
+                metric, sem.dimensions, ds.id, where, select_dims, filters or {}, group_by
+            )
+            if newest
+            else ("", [])
+        )
+        if gaps:
+            # A gap is data (hard rule 2): a cell whose newest release doesn't list the value asked for on its own
+            # gets a row with no figure and not_listed, never a figure from an older release and never no row.
+            sel.append("false AS not_listed")
+            out_cols = [*out_cols, "not_listed"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
+        if gaps:
+            sql += " UNION ALL BY NAME " + gaps
+            params = [*params, *params[: len(params) - len(late_params)], *asked]
         if group_cols:
             sql += " ORDER BY ALL"
         method = (
@@ -443,8 +459,8 @@ def compile_metric(
                 + "; the earlier releases' figures for the same period stay in the table, never combined with it."
                 + (
                     f" A {' or '.join(metric.newest_release_across)} the newest release no longer lists on its own "
-                    "for a period has no row for that period: it is never read from an older release, whose "
-                    "grouping differs."
+                    "for a period gets a row with no figure, not_published and not_listed true, naming that release: "
+                    "it is never read from an older release, whose grouping differs."
                     if metric.newest_release_across
                     else ""
                 )
@@ -612,6 +628,59 @@ def newest_release_sql(metric: Metric, dimensions: Sequence[Dimension], late: Se
     cell = sorted({d.column for d in dimensions if d.name not in skip} - {rel})
     over = f"PARTITION BY {', '.join(_q(c) for c in cell)}" if cell else ""
     return f" QUALIFY {_q(rel)} = max({_q(rel)}) OVER ({over})" + "".join(f" AND {f}" for f in late)
+
+
+def newest_release_gaps_sql(
+    metric: Metric,
+    dimensions: Sequence[Dimension],
+    table: str,
+    where: Sequence[str],
+    select_dims: Sequence[str],
+    filters: Mapping[str, FilterValue],
+    group_by: Sequence[str],
+) -> tuple[str, list[Any]]:
+    """The query for cells whose newest release doesn't list the value asked for, and its values; ("", []) if none.
+
+    Only when every dimension the newest release is chosen across (newest_release_across: CDC's variants) is held
+    to one value by the question and none is grouped by: then each cell (every other dimension, release aside) whose
+    newest release, over every value, has no row for the asked value, while an earlier release has one, gets one row,
+    with that release, no figure and not_listed true. Its parameters are those of `where`, then the values returned
+    here. Built with sqlglot from quoted contract identifiers and bound values, like the query it is joined to.
+    """
+    across = list(metric.newest_release_across)
+    if not across or any(a in group_by or not is_single_value(filters.get(a)) for a in across):
+        return "", []
+    values = [_one(filters[a]) for a in across]
+    by = {d.name: d for d in dimensions}
+    rel = _q(by[str(metric.newest_release)].column)
+    skip = {str(metric.newest_release), *across}
+    cell = [_q(c) for c in sorted({d.column for d in dimensions if d.name not in skip})]
+    same_cell = [f"t.{c} IS NOT DISTINCT FROM n.{c}" for c in cell]
+    asked = [f"t.{_q(by[a].column)} = ?" for a in across]
+    newest = sqlglot.select(*cell, f"max({rel}) AS {rel}").from_(_q(table))
+    if where:
+        newest = newest.where(*where, dialect="duckdb")
+    if cell:
+        newest = newest.group_by(*cell)
+
+    def listed(release: str) -> exp.Exists:
+        # A row of the same cell, in the release compared with n's, for the value asked for.
+        rows = sqlglot.select("1").from_(f"{_q(table)} AS t")
+        return exp.Exists(this=rows.where(*same_cell, f"t.{rel} {release} n.{rel}", *asked, dialect="duckdb"))
+
+    # Only a cell an earlier release did list the asked value for: a variant that never had a row for a period
+    # (not yet named, or never above CDC's threshold there) gets no row.
+    gaps = (
+        sqlglot.select(*select_dims, f"{rel} AS release", "true AS not_published", "true AS not_listed")
+        .from_(newest.subquery("n"))
+        .where(exp.not_(listed("=")), listed("<"), dialect="duckdb")
+    )
+    return gaps.sql(dialect="duckdb"), [*values, *values]
+
+
+def _one(value: FilterValue) -> Any:
+    """The one value a single-value filter holds, whether it came alone or as a one-item list."""
+    return value[0] if isinstance(value, list | tuple) else value
 
 
 def _compile_cumulative(

@@ -2144,12 +2144,21 @@ def series_rows(
                 f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
                 + also
             )
+        elif get(r, "not_listed"):
+            # The newest release for this period doesn't list it on its own (CDC folds a variant below its
+            # threshold into its parent or Other): a gap with its reason, never an older release's figure.
+            status = (
+                f"not listed on its own in {ds.entry.agency}'s newest release for this period "
+                f"({str(get(r, 'release'))[:10]}): counted under its parent or Other there, so there is no figure; "
+                "earlier releases' figures for this period are in the table (query_sql), under a different grouping"
+                + also
+            )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
             status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
-        if get(r, "release") is not None:
+        if get(r, "release") is not None and not get(r, "not_listed"):
             # A table that publishes every period again in each release: say which release this figure is from.
             status += (
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
