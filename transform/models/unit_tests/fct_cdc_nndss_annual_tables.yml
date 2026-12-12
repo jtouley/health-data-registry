@@ -1,0 +1,25 @@
+# Hand-written dbt unit test for the generated fact fct_cdc_nndss_annual_tables (contracts/models/
+# fct_cdc_nndss_annual_tables.odcs.yaml): one row per branch of finalized_cases_status, in the order the contract's
+# derivedBy declares them, so a branch that writes CDC's code or its meaning runs only after one showing it is there.
+# Every row is kept with its value as printed, and a failed check of CDC's own printed totals is carried through.
+version: 2
+unit_tests:
+- name: fct_cdc_nndss_annual_tables_says_why_each_count_is_or_is_not_printed
+  model: fct_cdc_nndss_annual_tables
+  given:
+  - input: ref('int_cdc_nndss_annual_tables')
+    rows:
+    - {reporting_area: Maine, reporting_area_key: MAINE, condition: Legionellosis, table_year: 2023, cases: 9, cases_flag: null, cases_flag_meaning: null, cases_flag_not_reported: false, is_total_row: false, failed_checks: '[]'}
+    - {reporting_area: Vermont, reporting_area_key: VERMONT, condition: Legionellosis, table_year: 2023, cases: null, cases_flag: ' ', cases_flag_meaning: null, cases_flag_not_reported: false, is_total_row: false, failed_checks: '[]'}
+    - {reporting_area: Ohio, reporting_area_key: OHIO, condition: Legionellosis, table_year: 2023, cases: null, cases_flag: X, cases_flag_meaning: null, cases_flag_not_reported: false, is_total_row: false, failed_checks: '[]'}
+    - {reporting_area: Iowa, reporting_area_key: IOWA, condition: Legionellosis, table_year: 2023, cases: null, cases_flag: '—', cases_flag_meaning: 'no reported cases — the reporting jurisdiction did not submit any cases to CDC', cases_flag_not_reported: true, is_total_row: false, failed_checks: '[]'}
+    - {reporting_area: Utah, reporting_area_key: UTAH, condition: Legionellosis, table_year: 2023, cases: null, cases_flag: N, cases_flag_meaning: 'not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction', cases_flag_not_reported: false, is_total_row: false, failed_checks: '[]'}
+    - {reporting_area: Middle Atlantic, reporting_area_key: MIDDLE ATLANTIC, condition: Legionellosis, table_year: 2023, cases: 6, cases_flag: null, cases_flag_meaning: null, cases_flag_not_reported: false, is_total_row: true, failed_checks: '["Middle Atlantic: Legionellosis is 6, but the 1 rows it totals sum to 5"]'}
+  expect:
+    rows:
+    - {place_key: MAINE, finalized_cases: 9, finalized_cases_status: published, is_total_row: false, failed_checks: '[]'}
+    - {place_key: VERMONT, finalized_cases: null, finalized_cases_status: "not published: the publisher's cell is empty, with no code", is_total_row: false, failed_checks: '[]'}
+    - {place_key: OHIO, finalized_cases: null, finalized_cases_status: "not published: the publisher wrote 'X', a code its contract does not list", is_total_row: false, failed_checks: '[]'}
+    - {place_key: IOWA, finalized_cases: null, finalized_cases_status: "not reported (no reported cases — the reporting jurisdiction did not submit any cases to CDC, the publisher's '—'), no count printed", is_total_row: false, failed_checks: '[]'}
+    - {place_key: UTAH, finalized_cases: null, finalized_cases_status: "not published: not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction", is_total_row: false, failed_checks: '[]'}
+    - {place_key: MIDDLE ATLANTIC, finalized_cases: 6, finalized_cases_status: published, is_total_row: true, failed_checks: '["Middle Atlantic: Legionellosis is 6, but the 1 rows it totals sum to 5"]'}

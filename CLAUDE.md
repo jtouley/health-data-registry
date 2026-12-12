@@ -22,7 +22,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make mutate` | Mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); CI runs them nightly on main |
-| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, and the tool lists in README.md, docs/tools.md and this file from the server |
+| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, and the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
@@ -46,15 +46,20 @@ A change goes straight to its PR branch, and the PR's own CI is the gate (the ma
 9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
 
 1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout), on a branch from main.
-2. **Merge `origin/main` in** before each push. A PR's CI tests the branch merged with main, so a branch that
-   already contains main is tested as it will merge.
+2. **Merge `origin/main` in only when the branch conflicts with it.** A PR's CI tests the branch merged with main
+   as main stood when that run started. A conflicting branch can't be merged that way, so it merges main in first.
+   A branch without conflicts is not tested against later main commits; step 7's local check covers those.
 3. **Push to the PR branch** and open the PR, as a draft while it is unfinished, if that helps.
 4. **The PR's CI is the gate.** "CI result" is the one required CI check; a red run is fixed with a new commit on
    the same branch.
 5. **One review round is posted** on the PR ([below](#review-round)).
 6. **One fix round answers every posted finding** ([below](#fix-round)).
-7. **Merge only on a green "CI result"** for the PR's head commit. Main's ruleset doesn't require a branch to be
-   up to date, so if main moved since that run, merge main in again and wait for a new green run first.
+7. **Merge only on a green "CI result"** for the PR's head commit. The head may be behind main (the maintainer's
+   decision of 11 Dec 2026) if the PR doesn't conflict with main and whoever merges it (never its builder or
+   fix-round agent) first runs the local check of the merged tree in
+   [the PR gate](docs/dev/README.md#the-pr-gate), step 4, against the main it will merge into. If the check fails,
+   merge main into the branch and wait for a new green "CI result" first. The check is narrower than CI, so main's
+   own CI run after the merge is what catches the rest.
 
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
@@ -62,11 +67,13 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files). There is no push hook. The tests, dbt (`make transform`) and the Projects
-kit (`make kit`) run only in CI, so a clean commit can still go red there. A merge commit runs no commit hooks, so
-after merging main, `make docs`, `make contracts` and `make contract-versions` save a red run. `make precheck`, the
-full CI run locally, is optional and slow on a 4-core machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers
-the rest: CodeQL, the required check, and the narrowed CI runs that apply only while main has a merge queue.
+contract versions and generated files), refuse a commit on main, and run the two quick tests that new modules and new
+sources most often failed in CI (the mutation shard headroom and model completeness). There is no push hook. The rest
+of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
+red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
+`make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
+machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL, the required check, and the narrowed
+CI runs that apply only while main has a merge queue.
 
 ### Review round
 
@@ -110,7 +117,9 @@ These hold for every change:
 - **Every change lands through a PR,** the maintainer's included; nothing is pushed straight to main.
 - **Commits go through the hooks; never `--no-verify`.** The hooks are CI's local twin, and skipping them moves a
   failure onto the PR or main. Unfinished work stays uncommitted or on a `wip/` branch until it passes them.
-  Every commit carries the required trailers.
+  Every commit carries the required trailers. One exception: the go-live eval's bot
+  (`.github/workflows/golive-eval.yml`) commits the readiness export alone to a `bot/golive-runs-*` branch without
+  trailers or hooks, and its PR's CI is its gate ([docs/dev/automation.md](docs/dev/automation.md)).
 - **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
@@ -225,6 +234,8 @@ contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, m
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
                   and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
                   bump each needs
+contracts/products/  one ODPS file per topic data product (e.g. sti.odps.yaml): its output ports are data product
+                  views (transform_gen.VIEW), each generated over one mart from its contract in contracts/models/
 control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
                   maintainer's `decide` and committed through a PR that changes nothing else; $HDR_CONTROL_PLANE (an
                   absolute path) overrides the folder
@@ -250,20 +261,20 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether the project's maintainer has reviewed how its figures are read. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
-| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
-| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and estimates. |
-| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
-| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups. |
+| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
+| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
+| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
+| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
-| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
+| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -296,6 +307,13 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
      finding says it may mislead, the answer says so in plain words, cites that source
      ([#225](https://github.com/jtouley/health-data-registry/issues/225)) and, where there is one, puts the figure
      without that problem beside it, described by what it is, never as the safer or right one (ADR 0004).
+   - How current the data is, the one narrowing (the maintainer's decision of 12 Dec 2026,
+     [ADR 0022](docs/adr/0022-data-currency-declared-observed-derived.md) section 4): an answer never volunteers
+     that a copy is overdue, wasn't refreshed or failed to update. Asked how current the data is or when the latest
+     data is out, it says "the registry's copy runs through <period>; <publisher> has published data through
+     <period>", the second date only where the publisher's own page, listing or API metadata states it, never
+     guessed, and nothing about fetch failures or check names; those details are in `describe_dataset` and
+     `get_provenance`.
    - One thing still blocks: a data check that never ran
      ([#222](https://github.com/jtouley/health-data-registry/issues/222)). That is about our own honesty, not
      deciding for physicians.
@@ -340,9 +358,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
     `make docs` (a test fails if `docs/helpers.md` drifts). The main path in the README never needs a terminal.
-13. **Mutation tests run nightly on everything changed on main**; survivors are killed with a test or explained in
-    an issue before the next release; floor 70%. (`.github/workflows/mutation.yml`; the maintainer's decision of
-    25 Nov 2026. A release waits for the gate in `scripts/mutation_nightly.py`.)
+13. **Mutation tests run nightly on everything changed on main, and block nothing**; floor 70%. Every survivor is
+    filed as an issue (label `mutation-survivors`): kill it with a test or explain it there. No data refresh, hub
+    publish, tag, release or Space deploy waits for a mutation run (`.github/workflows/mutation.yml`; the
+    maintainer's decisions of 25 Nov 2026 and 2 Dec 2026: "Mutation shouldn't block pulling data", and "If you're
+    going to block on mutation then PRs need to be opened. If not then issues is fine."; issues were chosen).
 14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, and never change prompts, contracts or
     metrics because of a held-out result.
 15. **ELT, not ETL** ([ADR 0015](docs/adr/0015-elt-raw-data-stored-as-sent.md), proposed; audit in
@@ -363,7 +383,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md)). Every new or changed contract gets 3 newly written question sets: a Sonnet
+17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
+    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
     writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
     fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
     live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,

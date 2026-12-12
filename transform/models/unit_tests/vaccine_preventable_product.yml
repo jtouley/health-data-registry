@@ -1,0 +1,34 @@
+# Hand-written dbt unit tests for the vaccine-preventable diseases data product's views
+# (contracts/products/vaccine_preventable.odps.yaml).
+# vpd_nndss_weekly keeps exactly the rows of fct_cdc_nndss_weekly whose condition is one of its 25 declared NNDSS
+# labels, compared exactly as CDC wrote them: a condition the view does not declare (Legionellosis, and CDC's
+# 'Hepatitis, A, acute', a vaccine-preventable label the view leaves out), a label in other letter case and a label
+# with a trailing space are not kept. Labels of one disease stay separate rows (imported
+# and indigenous measles, all serogroups beside one serogroup), never added. Each kept row passes through unchanged: a
+# count CDC flagged '-' stays empty with its flag and status, never a zero; a total row stays marked as one; the
+# snapshot stays on the row. Every row names its source.
+version: 2
+unit_tests:
+- name: vpd_nndss_weekly_keeps_only_the_declared_vpd_labels_exactly_and_changes_nothing
+  model: vpd_nndss_weekly
+  given:
+  - input: ref('fct_cdc_nndss_weekly')
+    rows:
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Measles, Imported", is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Measles, Indigenous", is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 5, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Pertussis, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {reporting_area: US RESIDENTS, place_key: US RESIDENTS, condition: "Meningococcal disease, All serogroups", is_total_row: true, mmwr_year: 2025, mmwr_week: 10, week_cases: 9, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: US RESIDENTS, place_key: US RESIDENTS, condition: "Meningococcal disease, Serogroup B", is_total_row: true, mmwr_year: 2025, mmwr_week: 10, week_cases: 3, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Legionellosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 7, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Hepatitis, A, acute", is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: pertussis, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 4, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: "Mumps ", is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 1, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: Tetanus, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}
+  expect:
+    rows:
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Measles, Imported", is_total_row: false, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Measles, Indigenous", is_total_row: false, week_cases: 5, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Pertussis, is_total_row: false, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: "Meningococcal disease, All serogroups", is_total_row: true, week_cases: 9, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: "Meningococcal disease, Serogroup B", is_total_row: true, week_cases: 3, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Tetanus, is_total_row: false, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}

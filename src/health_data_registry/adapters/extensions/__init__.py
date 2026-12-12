@@ -11,6 +11,11 @@ refuses is refused when the catalog loads (``health-data-registry validate``).
 
 The hooks and their fixed signatures (``args`` is the validated argument model):
 
+    resolve   (args, content, url) -> str                  the one link to read, from metadata the core fetched at
+                                                           the catalog's api_url (``content`` its bytes, ``url``
+                                                           where they came from); never fetched here, and the core
+                                                           holds it and every redirect from it to the entry's own
+                                                           hosts and scope_paths (matched whole) before each request
     locate    (args, grid) -> Location                     where the data sit in a grid of cell text (a header
                                                            row); never changes a value
     parse     (args, content, url) -> list[dict[str, str]] records keyed by the publisher's own labels, every value
@@ -37,7 +42,7 @@ from health_data_registry.source_config import TYPE_HOOKS, ExtensionUse, Strict
 
 # Hooks a type runs once: a second extension at one of them would be ignored or would read the first one's
 # output as if it were the publisher's, so the catalog may name only one.
-ONE_PER_SOURCE: frozenset[str] = frozenset({"locate", "staging"})
+ONE_PER_SOURCE: frozenset[str] = frozenset({"resolve", "locate", "staging"})
 
 
 class ExtensionRefused(ValueError):
@@ -138,6 +143,18 @@ def resolved(uses: Sequence[ExtensionUse], hook: str) -> list[tuple[Extension, A
 
 def _load() -> None:
     """Import every extension module once, so each registers itself."""
-    from health_data_registry.adapters.extensions import header_row_finder, wide_to_long
+    from health_data_registry.adapters.extensions import (
+        header_row_finder,
+        metastore_url,
+        mmwr_week_ending,
+        printed_line,
+        wide_to_long,
+    )
 
-    del header_row_finder, wide_to_long  # imported only so each registers itself
+    del (
+        header_row_finder,
+        metastore_url,
+        mmwr_week_ending,
+        printed_line,
+        wide_to_long,
+    )  # imported only so each registers itself

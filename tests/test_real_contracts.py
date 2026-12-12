@@ -174,9 +174,26 @@ PRE_174_CASE_STATUS_QUESTION = (
 )
 
 
+# 0.1.3's metadata edits, each as (0.1.3 text, 0.1.0 text, times it occurs): the end of two quality-rule
+# descriptions, and the spelling of colonisation in one open question.
+PRE_0_1_3 = [
+    (
+        ". The marts keep every row too, and each mart has its own row-count test against the intermediate model.",
+        "; it becomes a reconciliation of the data once a mart can change the grain (#131).",
+        2,
+    ),
+    ("screening (colonisation) to GBD", "screening (colonization) to GBD", 1),
+    ("coarse pairing; colonisation is not disease", "coarse pairing; colonization is not disease", 1),
+]
+
+
 def _pre_174(text: str) -> str:
     """The 0.1.0 contract rebuilt from the current text: the version and every #174 edit put back, so `decide`
-    classifies the real change rather than a version line alone."""
+    classifies the real change rather than a version line alone. 0.1.3's edits are put back too, so `decide` also
+    classifies those paths."""
+    for new, old, times in PRE_0_1_3:
+        assert text.count(new) == times, new
+        text = text.replace(new, old)
     doc = yaml.safe_load(text)
     doc["version"] = "0.1.0"
     table = doc["schema"][0]
@@ -193,13 +210,24 @@ def _pre_174(text: str) -> str:
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 
+def _at_0_1_3(text: str) -> str:
+    """The 0.1.3 contract, rebuilt from the current text: #462's printedUnder (a later change, bumped to 0.2.0)
+    taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone."""
+    doc = yaml.safe_load(text)
+    doc["version"] = "0.1.3"
+    (states,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "states"]
+    states["customProperties"] = [p for p in states["customProperties"] if p["property"] != "printedUnder"]
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
+
+
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2). The hosted
-    server reads the NNDSS release built with 0.1.0 only once the maintainer records that with `decide`, in a pull
-    request of its own after this one. The decision here is a synthetic fixture in a copy of the registry, and the
-    0.1.0 text is the pre-#174 contract, so `decide` classifies every path this change touches."""
+    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2), and 0.1.3
+    rewords two quality-rule descriptions and an open question, metadata too. The hosted server reads the NNDSS
+    release built with 0.1.0 only once the maintainer records that with `decide`, in a pull request of its own. The
+    decision here is a synthetic fixture in a copy of the registry, and the 0.1.0 text is the pre-#174 contract with
+    0.1.3's wording put back, so `decide` classifies every path from 0.1.0 to 0.1.3."""
     import hashlib
 
     from health_data_registry.hub import Hub, HubError
@@ -207,8 +235,8 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
-    text = contract.read_text(encoding="utf-8")
-    assert "\nversion: 0.1.2\n" in text
+    text = _at_0_1_3(contract.read_text(encoding="utf-8"))
+    assert "\nversion: 0.1.3\n" in text
     # History as the decide command reads it: the text the hub release was built with, then this one.
     old_text = _pre_174(text)
     contract.write_text(old_text, encoding="utf-8")
@@ -220,8 +248,88 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     with pytest.raises(HubError) as refused:  # before the maintainer's decision: fail closed
         Hub(url=str(released), cache=tmp_path / "c1").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert refused.value.code == "contract_mismatch"
-    reason = "Case-status wording and open questions only (#174); the stored rows are the same."
-    args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.2", "--class", "metadata"]
+    reason = (
+        "Case-status wording, open questions (#174) and quality-rule wording; the stored rows are the same."
+    )
+    args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.3", "--class", "metadata"]
     assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0
     _, m = Hub(url=str(released), cache=tmp_path / "c2").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert m.release_contract_version == "0.1.0"
+
+
+def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Registry, Engine]) -> None:
+    """A physician read the 2023 table's C. auris figure for 2022 (US 1,001) against 2022's own year-end figure (1,319)
+    as an unexplained restatement. get_series must carry, beside the figures, that CDC doesn't say whether the two count
+    the same cases, and must state neither the cause nor the definition's effective year as fact (hard rules 1, 2)."""
+    from health_data_registry import tools
+
+    reg, eng = real
+    entry = reg.get("cdc_nndss_weekly").entry
+    said = [
+        c for c in entry.condition_caveats["Candida auris, clinical"] if c.startswith("C. auris, clinical:")
+    ]
+    assert len(said) == 1
+    caveat = said[0]
+    assert "doesn't say whether the two figures count the same cases" in caveat
+    assert (
+        "late reports, a change in how cases are counted, or something else" in caveat
+    )  # no cause ruled out
+    assert "isn't confirmed" in caveat and "changed for 2023" not in caveat and "Don't read" not in caveat
+    assert caveat in entry.caveats_for(["Candida auris, clinical"]) and caveat in entry.caveats_for()
+    # #727: it is about C. auris, so a legionellosis answer no longer carries it; the general caveats still come.
+    out = tools.get_series(reg, eng, condition="Legionellosis", locations=["Michigan"], fmt="json")
+    scoped = {c for cs in entry.condition_caveats.values() for c in cs}
+    assert isinstance(out, dict) and not any(c in n for n in out["notes"] for c in scoped)
+    assert any("Year-to-date counts are cumulative" in n for n in out["notes"])
+    listed = tools.list_caveats(reg, source_id="cdc_nndss_weekly", fmt="json")
+    assert isinstance(listed, dict) and any(
+        caveat in str(r) for r in listed["rows"]
+    )  # list_caveats lists every one
+    from health_data_registry import analysis
+
+    for text in [caveat, *analysis._restatement_notes(["year_end_ytd", "subsequent_year_restatement"])]:
+        assert "likely late reports" not in text and "takes in reports that arrived later" not in text
+
+
+def test_condition_caveats_reach_their_own_answers_and_only_those(tmp_path: Path) -> None:
+    """#727 and its reviews: a C. auris clinical answer carries its three caveats, a screening one the two filed under
+    it (the restatement caveat is about the clinical figures), and the kit's dataset card lists every one."""
+    import shutil
+
+    from health_data_registry import distribution, tools
+    from health_data_registry.registry import RegistryError
+    from tests.smoke.fixtures import build_journey
+
+    j = build_journey(tmp_path)
+    entry = j.registry.get("cdc_nndss_weekly").entry
+    clinical, screening = (
+        entry.condition_caveats[k] for k in ("Candida auris, clinical", "Candida auris, screening")
+    )
+    assert set(screening) < set(clinical) and screening[0] == clinical[0]  # one text, by YAML alias
+    for label, own in (
+        ("C. auris (clinical cases)", clinical),
+        ("C. auris (screening, colonisation)", screening),
+    ):
+        out = tools.get_series(j.registry, j.engine, condition=label, locations=["Michigan"], fmt="json")
+        assert isinstance(out, dict) and out["rows"], out
+        notes = " ".join(out["notes"])
+        assert all(c in notes for c in own), label
+        assert all(c not in notes for c in set(clinical) - set(own)), label
+    raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
+    card = distribution.dataset_card(raw)
+    assert all(c in card for c in clinical)
+    # A key no series answers would pass and reach no answer: the registry refuses it on load.
+    root = tmp_path / "repo"
+    for d in ("catalog", "contracts", "semantic", "control_plane", "transform"):
+        shutil.copytree(ROOT / d, root / d, dirs_exist_ok=True)
+    (root / "catalog" / "cdc_nndss_weekly.yaml").write_text(
+        yaml.safe_dump({**raw, "condition_caveats": {"Candida aurus": ["x"]}}), encoding="utf-8"
+    )
+    with pytest.raises(RegistryError, match="which no series answers"):
+        load_registry(root)
+
+
+def test_caveats_for_gives_each_caveat_once() -> None:
+    entry = load_registry(ROOT).get("cdc_nndss_weekly").entry
+    assert entry.caveats_for([]) == entry.caveats  # an answer about no condition carries the general ones
+    assert len(entry.caveats_for()) == len(set(entry.caveats_for()))  # a caveat under two keys is said once

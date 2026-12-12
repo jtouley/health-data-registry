@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -160,10 +160,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m1_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m1_flag_codes
         arguments:
@@ -212,10 +208,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m2_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m2_flag_codes
         arguments:
@@ -267,10 +259,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m3_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m3_flag_codes
         arguments:
@@ -322,10 +310,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m4_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m4_flag_codes
         arguments:

@@ -1,0 +1,289 @@
+id: mdhhs_sti_county
+title: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS), Bureau of HIV and STI Programs (Michigan Disease Surveillance System)
+level: state
+country: US
+research_areas: [infectious_disease]
+id_areas: [stis]
+years: {start: 2001, end: 2024}
+geography: [county, state]
+shape: frequency_table
+grain: "One row is one place (Michigan, or one of its 83 counties), one statistic (cases, or the rate per 100,000), one infection (chlamydia, gonorrhea, primary and secondary syphilis, or all syphilis), one sex group (total, male, female, or on the case pages the female-to-male ratio) and one year from 2001 to 2024, as MDHHS prints it in its interactive STI trend tables."
+refresh: annual
+licence:
+  # michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11): "All content on
+  # Michigan.gov is the property of the State or its content suppliers ... You may not modify, copy, distribute,
+  # display, reproduce, publish ... unless the law otherwise provides or the State gives you prior written
+  # permission." The STI tables carry "Copyright (c) 2026 State of Michigan" and link those policies. The maintainer
+  # decided on 11 Dec 2026 (#549), knowing these terms forbid copies, to keep the tables in this source's own private
+  # store anyway (private_store below): never in the public lake, a public release or git, and the terms shown with
+  # every answer (ADR 0009, hard rule 10).
+  id: michigan-gov-policies
+  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, by the maintainer's decision, and never published"
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: "Michigan Department of Health and Human Services. Sexually Transmitted Infection (STI) interactive data tables: chlamydia, gonorrhea and syphilis cases and rates by sex, 2001-2024. Michigan Disease Surveillance System, Bureau of HIV and STI Programs. https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp (accessed <retrieved_at>)."
+apa:
+  author: "Michigan Department of Health and Human Services"
+  publisher: "Michigan Department of Health and Human Services"
+source:
+  type: html_table
+  host: vitalstats.michigan.gov
+  dataset: osr-std-master-trends
+  landing_url: https://www.michigan.gov/HIVSTI
+  api_url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp
+  # A state government host: the maintainer's government-host access policy applies (10 s between pages). robots.txt
+  # (read 2026-12-11) disallows only /osr/css, /osr/CHI and /osr/jquery; these pages are under /osr/std/.
+  government_host: true
+  # The pace for every request to MDHHS, the batch fill's included (config; it can only slow the 10 s floor).
+  min_interval_s: 10
+  html_table:
+    shape: table
+    table_selector: "table#TC"
+    # One page per place and statistic. AreaType S with AreaCode 0 is Michigan; AreaType C with AreaCode 1 to 83 is a
+    # county, in MDHHS's alphabetical order (the order of the counties' FIPS codes, 26001 to 26165). The place each
+    # row belongs to is read from the page's own heading (area_heading), never from this list: a code naming
+    # another county than listed here gives that county's rows under its own name, and a quality rule names it in a
+    # caveat beside the answer (a failed rule on a live read qualifies the answer; it doesn't hold it back).
+    # Stat N is the number of cases, R the rate per 100,000.
+    pages:
+      url_template: "https://{host}/osr/std/STDMasterTrends.asp?AreaCode={area_code}&AreaType={area_type}&ActiveGender=T&Stat={statistic}"
+      parameters:
+        - fields: [area_type, area_code]
+          values:
+          - ["S", "0"]  # Michigan
+          - ["C", "1"]  # Alcona
+          - ["C", "2"]  # Alger
+          - ["C", "3"]  # Allegan
+          - ["C", "4"]  # Alpena
+          - ["C", "5"]  # Antrim
+          - ["C", "6"]  # Arenac
+          - ["C", "7"]  # Baraga
+          - ["C", "8"]  # Barry
+          - ["C", "9"]  # Bay
+          - ["C", "10"]  # Benzie
+          - ["C", "11"]  # Berrien
+          - ["C", "12"]  # Branch
+          - ["C", "13"]  # Calhoun
+          - ["C", "14"]  # Cass
+          - ["C", "15"]  # Charlevoix
+          - ["C", "16"]  # Cheboygan
+          - ["C", "17"]  # Chippewa
+          - ["C", "18"]  # Clare
+          - ["C", "19"]  # Clinton
+          - ["C", "20"]  # Crawford
+          - ["C", "21"]  # Delta
+          - ["C", "22"]  # Dickinson
+          - ["C", "23"]  # Eaton
+          - ["C", "24"]  # Emmet
+          - ["C", "25"]  # Genesee
+          - ["C", "26"]  # Gladwin
+          - ["C", "27"]  # Gogebic
+          - ["C", "28"]  # Grand Traverse
+          - ["C", "29"]  # Gratiot
+          - ["C", "30"]  # Hillsdale
+          - ["C", "31"]  # Houghton
+          - ["C", "32"]  # Huron
+          - ["C", "33"]  # Ingham
+          - ["C", "34"]  # Ionia
+          - ["C", "35"]  # Iosco
+          - ["C", "36"]  # Iron
+          - ["C", "37"]  # Isabella
+          - ["C", "38"]  # Jackson
+          - ["C", "39"]  # Kalamazoo
+          - ["C", "40"]  # Kalkaska
+          - ["C", "41"]  # Kent
+          - ["C", "42"]  # Keweenaw
+          - ["C", "43"]  # Lake
+          - ["C", "44"]  # Lapeer
+          - ["C", "45"]  # Leelanau
+          - ["C", "46"]  # Lenawee
+          - ["C", "47"]  # Livingston
+          - ["C", "48"]  # Luce
+          - ["C", "49"]  # Mackinac
+          - ["C", "50"]  # Macomb
+          - ["C", "51"]  # Manistee
+          - ["C", "52"]  # Marquette
+          - ["C", "53"]  # Mason
+          - ["C", "54"]  # Mecosta
+          - ["C", "55"]  # Menominee
+          - ["C", "56"]  # Midland
+          - ["C", "57"]  # Missaukee
+          - ["C", "58"]  # Monroe
+          - ["C", "59"]  # Montcalm
+          - ["C", "60"]  # Montmorency
+          - ["C", "61"]  # Muskegon
+          - ["C", "62"]  # Newaygo
+          - ["C", "63"]  # Oakland
+          - ["C", "64"]  # Oceana
+          - ["C", "65"]  # Ogemaw
+          - ["C", "66"]  # Ontonagon
+          - ["C", "67"]  # Osceola
+          - ["C", "68"]  # Oscoda
+          - ["C", "69"]  # Otsego
+          - ["C", "70"]  # Ottawa
+          - ["C", "71"]  # Presque Isle
+          - ["C", "72"]  # Roscommon
+          - ["C", "73"]  # Saginaw
+          - ["C", "74"]  # St. Clair
+          - ["C", "75"]  # St. Joseph
+          - ["C", "76"]  # Sanilac
+          - ["C", "77"]  # Schoolcraft
+          - ["C", "78"]  # Shiawassee
+          - ["C", "79"]  # Tuscola
+          - ["C", "80"]  # Van Buren
+          - ["C", "81"]  # Washtenaw
+          - ["C", "82"]  # Wayne
+          - ["C", "83"]  # Wexford
+          # The place each page holds, as its own heading names it (the contract checks each page against it), in
+          # the order of the values above: a question reads only the pages of the places it asks about.
+          places:
+            - "Michigan"
+            - "Alcona County, Michigan"
+            - "Alger County, Michigan"
+            - "Allegan County, Michigan"
+            - "Alpena County, Michigan"
+            - "Antrim County, Michigan"
+            - "Arenac County, Michigan"
+            - "Baraga County, Michigan"
+            - "Barry County, Michigan"
+            - "Bay County, Michigan"
+            - "Benzie County, Michigan"
+            - "Berrien County, Michigan"
+            - "Branch County, Michigan"
+            - "Calhoun County, Michigan"
+            - "Cass County, Michigan"
+            - "Charlevoix County, Michigan"
+            - "Cheboygan County, Michigan"
+            - "Chippewa County, Michigan"
+            - "Clare County, Michigan"
+            - "Clinton County, Michigan"
+            - "Crawford County, Michigan"
+            - "Delta County, Michigan"
+            - "Dickinson County, Michigan"
+            - "Eaton County, Michigan"
+            - "Emmet County, Michigan"
+            - "Genesee County, Michigan"
+            - "Gladwin County, Michigan"
+            - "Gogebic County, Michigan"
+            - "Grand Traverse County, Michigan"
+            - "Gratiot County, Michigan"
+            - "Hillsdale County, Michigan"
+            - "Houghton County, Michigan"
+            - "Huron County, Michigan"
+            - "Ingham County, Michigan"
+            - "Ionia County, Michigan"
+            - "Iosco County, Michigan"
+            - "Iron County, Michigan"
+            - "Isabella County, Michigan"
+            - "Jackson County, Michigan"
+            - "Kalamazoo County, Michigan"
+            - "Kalkaska County, Michigan"
+            - "Kent County, Michigan"
+            - "Keweenaw County, Michigan"
+            - "Lake County, Michigan"
+            - "Lapeer County, Michigan"
+            - "Leelanau County, Michigan"
+            - "Lenawee County, Michigan"
+            - "Livingston County, Michigan"
+            - "Luce County, Michigan"
+            - "Mackinac County, Michigan"
+            - "Macomb County, Michigan"
+            - "Manistee County, Michigan"
+            - "Marquette County, Michigan"
+            - "Mason County, Michigan"
+            - "Mecosta County, Michigan"
+            - "Menominee County, Michigan"
+            - "Midland County, Michigan"
+            - "Missaukee County, Michigan"
+            - "Monroe County, Michigan"
+            - "Montcalm County, Michigan"
+            - "Montmorency County, Michigan"
+            - "Muskegon County, Michigan"
+            - "Newaygo County, Michigan"
+            - "Oakland County, Michigan"
+            - "Oceana County, Michigan"
+            - "Ogemaw County, Michigan"
+            - "Ontonagon County, Michigan"
+            - "Osceola County, Michigan"
+            - "Oscoda County, Michigan"
+            - "Otsego County, Michigan"
+            - "Ottawa County, Michigan"
+            - "Presque Isle County, Michigan"
+            - "Roscommon County, Michigan"
+            - "Saginaw County, Michigan"
+            - "St. Clair County, Michigan"
+            - "St. Joseph County, Michigan"
+            - "Sanilac County, Michigan"
+            - "Schoolcraft County, Michigan"
+            - "Shiawassee County, Michigan"
+            - "Tuscola County, Michigan"
+            - "Van Buren County, Michigan"
+            - "Washtenaw County, Michigan"
+            - "Wayne County, Michigan"
+            - "Wexford County, Michigan"
+          # Michigan's own pages are read with every county, so a county is always shown beside the state.
+          always: ["Michigan"]
+        - fields: [statistic]
+          values:
+            - ["N"]  # number of cases
+            - ["R"]  # rate per 100,000
+      max_pages: 168
+      # One answer on the hosted server has 200 s; at 10 s a page plus the read, 12 pages fit (six places, both
+      # statistics). Wayne County and Michigan, cases and rates, is 4 pages.
+      live_max_pages: 12
+    # Each infection's rows sit under a row whose one cell spans the table: "Number of Chlamydia Cases (Numbers by
+    # Age)" on the case pages, "Rate of ... (Rates by Age)" on the rate pages, as printed on 2026-12-11.
+    section_rows:
+      field: section
+      pattern: "(Number|Rate) of (Chlamydia|Gonorrhea|Primary & Secondary Syphilis|All Syphilis) Cases \\((Numbers|Rates) by Age\\)"
+    # The page's heading names the place and statistic: "Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex
+    # Wayne County, Michigan Residents, 2001-2024".
+    # Each body row's position on its page, as metadata: it keeps apart the rows MDHHS prints alike (the footer row).
+    row_field: table_row
+    page_fields:
+      area_heading: {selector: "h2"}
+      # The place as the heading prints it, before " Residents": "Wayne County, Michigan" or "Michigan".
+      area_name: {selector: "h2", pattern: ".* by Sex (.+) Residents, \\d{4}-\\d{4}"}
+  extensions:
+    - name: wide_to_long
+      hook: staging
+      args:
+        keep: ["Gender", "section", "area_heading", "area_name", "area_type", "area_code", "statistic", "table_row"]
+        # The year columns are headed by the bare year (' 2001 ' to ' 2024 ', read as 2001 to 2024).
+        stubs: [""]
+        value_names: ["cell"]
+        key_field: "Year"
+        key_pattern: "\\d{4}"
+        expected_keys: ["2001", "2002", "2003", "2004", "2005", "2006", "2007", "2008", "2009", "2010", "2011", "2012", "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024"]
+        # A rate cell prints the rate, then a margin in a separate span after a character MDHHS's server sends as
+        # the Unicode replacement character U+FFFD (it shows as a question mark where '±' was meant): '618.2' U+FFFD
+        # '10.7'. Cut there, both parts as printed.
+        split: {value: "cell", separator: "�", into: ["cell", "cell_margin"]}
+codebook_url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=0&AreaType=S&ActiveGender=T&Stat=R
+caveats:
+  - "Rates are per 100,000 population of the given sex in the place (MDHHS's notes on every table: 'Rates are per 100,000 population for the specified age and sex group in the geographic area'). They are MDHHS's rates as printed, never computed here."
+  - "An asterisk (*) means the figure does not meet MDHHS's standards of reliability or precision; the figure is not printed and stays marked, never read as zero."
+  - "A dash (-) means a quantity of zero, as MDHHS's notes say; it is kept as MDHHS printed it, with that meaning, beside the empty number."
+  - "Total (both sexes) includes cases of unknown sex, so it can be more than male plus female; it is never re-added from them."
+  - "Cases are Michigan residents, including Michigan residents tested out of state (MDHHS's notes)."
+  - "Michigan's rows are MDHHS's own statewide figures, never summed from the counties."
+  - "Each rate is printed with a margin after it; MDHHS's notes don't say what it is (a confidence interval's half-width is likely but not stated), so it is kept as printed and not used as an interval."
+  - "Wayne County includes the City of Detroit, which has its own health department; MDHHS's county figures are by county of residence."
+  - "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11 Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published, never in a public release, and the terms are shown with every answer."
+  - "Answers read the private copy, filled once a month from MDHHS's pages at least 10 seconds apart, at night in US time; each answer says when its pages were read. A place the copy doesn't hold yet, or every place when the copy can't be reached, is read live from MDHHS for that answer only, the answer says so, and nothing is kept; with no live read possible, the answer says so and points to MDHHS's own tables."
+gbd:
+  location_column: place
+  causes:
+    - {condition: "Chlamydia", cause: "Chlamydial infection", pathogen: null}
+    - {condition: "Gonorrhea", cause: "Gonococcal infection", pathogen: null}
+    - {condition: "Primary and secondary syphilis", cause: "Syphilis", pathogen: null}
+    - {condition: "All syphilis", cause: "Syphilis", pathogen: null}
+# The maintainer's decision of 11 Dec 2026 (#549): kept in this source's own private store (private.py), filled by
+# fill-private and .github/workflows/fill-private.yml, never public. Its models run in memory over the stored pages.
+hosting: private
+private_store: true
+contract: contracts/mdhhs_sti_county.odcs.yaml
+semantic_model: semantic/mdhhs_sti_county.yaml
+status: draft

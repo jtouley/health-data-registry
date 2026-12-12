@@ -36,20 +36,20 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether the project's maintainer has reviewed how its figures are read. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
-| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
-| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and estimates. |
-| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
-| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups. |
+| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
+| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
+| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
+| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
-| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
+| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -133,7 +133,7 @@ as page 1, or refused.
 ### `list_sources`
 
 **What's loaded.** One row per source: who publishes it, its years and places, how often it updates, when it was
-last fetched, its licence, and whether its contract has been reviewed.
+last fetched, its licence, and whether the project's maintainer has reviewed how its figures are read.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -141,7 +141,8 @@ last fetched, its licence, and whether its contract has been reviewed.
 | `geography_level` | no | Only sources that go down to `nation`, `region`, `state`, `city`, `country` or `who_region` |
 
 **Returns:** `source_id`, `title`, `publisher`, `years`, `geography`, `updated`, `last_fetched`, `licence`,
-`review`. A note explains that `review = draft` means no maintainer has checked the contract yet.
+`review`. A note explains that `review = draft` means the project's maintainer hasn't yet checked how the source's
+figures are read from the publisher's files.
 
 **Try:** "Use health-data-registry: what data do you have on tuberculosis?"
 
@@ -208,7 +209,7 @@ fetch time and case definition.
 
 **Returns:** `location`, `year`, `value`, `lower`, `upper`, `observation_type`, `period_status`, `flag`,
 `measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`. Then notes: the method, the publisher's web
-address, the main caveats, whether the contract is still a draft, and whether the local copy is a partial sample.
+address, the main caveats, whether how its figures are read is still a draft, and whether the local copy is a partial sample.
 `lower` and `upper` are filled only where the publisher gives bounds. Empty values are missing, suppressed or not
 reported (CDC's `-`, no reported cases), never zeros; `flag` says which.
 
@@ -239,7 +240,7 @@ suggests."
 
 ### `get_rate`
 
-**A crude rate per 100,000** from counts of cases or deaths and Census population, labelled as computed here and
+**A crude rate per 100,000** from counts of cases, deaths or hospitalized patients and Census population, labelled as computed here and
 never age-standardised. For a source that publishes its own rate, percent or estimate, that figure as published,
 with its own interval where it has one.
 
@@ -251,7 +252,7 @@ with its own interval where it has one.
 | `locations` | no | As for `get_series` |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases or deaths), `cases` (the
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients), `cases` (the
 count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
 from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
 `computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
@@ -259,7 +260,8 @@ For a source that publishes running totals (NNDSS), each year can have two rows:
 year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
 (`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
 likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
-deaths has a note saying its rate is a crude death rate, not a case rate.
+deaths or hospitalized patients has a note saying what its rate is (a crude death rate, or a crude rate of
+hospitalized patients), not a case rate.
 
 **Returns, for a publisher's own rate, percent or estimate:** `location`, `period` (a week with its MMWR week, a
 year, a season or a survey cycle), `condition`, `value`, `unit`, `lower_95` and `upper_95` (the publisher's own
@@ -315,16 +317,28 @@ the contract is still a draft, and the place traps that apply everywhere.
 
 ### `find_prior_work`
 
-**Conference abstracts, case reports and health department reports** on a condition, with the datasets each used.
+**Conference abstracts already presented** at IDWeek, the SHEA Spring Conference, the APIC Annual Conference and
+ICID, from their journal supplements: title, conference, year, DOI link and our word-rule tags, one row per abstract, each
+with where its record came from. Ask "IDWeek abstracts from 2023 to 2025 that used GBD data", or "how many each
+year?".
 
 | Parameter | Required | What it does |
 |---|---|---|
-| `condition` | yes | The condition |
-| `geography`, `years`, `dataset` | no | Narrow the search |
+| `condition` | no | A condition, topic or word-rule tag, e.g. "C. auris" or "sepsis" |
+| `dataset` | no | A data set the abstract used, e.g. "GBD", "NHSN" or "NHANES" |
+| `geography` | no | A place named in the abstract, e.g. "Michigan" |
+| `years` | no | A year or a span, e.g. "2023-2025" |
+| `conference` | no | IDWeek, SHEA, APIC or ICID |
+| `count_by` | no | Count instead of list: by conference, year or tag (or several) |
+| `with_text` | no | Add each abstract's text, with its authors, journal and licence, only where its licence (CC BY or CC0) allows; others are read at their link |
 
-Coming: the index isn't built yet. Today the tool says so, returns nothing rather than a partial list, and suggests
-searching PubMed (and OpenEvidence if you use it) and the IDWeek abstracts in the Open Forum Infectious Diseases
-supplements.
+The filters you give are all applied. A term that names one of our word rules (e.g. "GBD", "C. auris") matches the
+abstract's word-rule tags and the same rule read over its title and the text we hold; any other term matches as the
+words you typed. Word-rule tags come from fixed word rules, never a model, so a missing tag doesn't mean the topic
+is absent. A year the index holds with no match counts 0. If you ask for years the index doesn't hold, the answer
+says so and never counts them as zero. CROI isn't in the index yet. Each conference's abstracts sit in their own private store, because their
+terms don't allow a public copy. When a store can't be reached, the answer names it and gives that conference's
+own page.
 
 ### `get_publication_outlook`
 
@@ -410,7 +424,7 @@ given. Where the publisher gives an age-adjusted figure for the groups compared,
 
 ### `get_trend`
 
-**Is it rising?** For case counts, the annual percent change from a log-linear Poisson regression on year, with a
+**Is it rising?** For counts (cases, deaths or hospitalized patients), the annual percent change from a log-linear Poisson regression on year, with a
 95% interval widened for overdispersion. For a publisher's own figures, the percent change per year (per week for a
 weekly series) from a least-squares line through its rates and estimates, or the change in percentage points for
 its percents, weighted by the published intervals where they exist.
@@ -453,11 +467,17 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `year` | yes | One year |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `cases`, `population`, `standard`, `case_source`, `population_source`, `computed`. It
-refuses when an age group's count is suppressed or the groups don't match the standard. Never compare it with
-GBD's age-standardised rates (a different standard population). No loaded source has age-specific counts yet, so
-today it says so.
+**Returns:** `location`, `year`, `condition`, `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
+`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases` (the count: cases, deaths or hospitalized
+patients), `population`, `standard`, `case_source`, `population_source`, `computed`. The first row is "All ages":
+the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is one age group: its cases,
+its population and its crude rate with an exact Poisson 95% interval (the adjusted-rate columns are empty there).
+The all-ages row already counts every group, so never add up `cases` or `population` down the column. For a series
+of deaths or hospitalized patients, a note says both rates, age-adjusted and crude, are death rates or rates of
+hospitalized patients, not case rates. The population by age comes from the Census Bureau's state estimates by
+single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when an age
+group's count is suppressed, when the groups don't match the standard, or when no population by age is loaded for
+that place or year. Never compare it with GBD's age-standardised rates (a different standard population).
 
 **Returns, for a publisher's own figures:** `location`, `period`, `condition`, `group`, `figure`, `value`, `unit`,
 `interval`, `flags`, `source_id` and `computed`. Where the publisher publishes its own age-adjusted rate (RESP-NET,
@@ -468,8 +488,8 @@ otherwise the publisher's own figures, with a note that they are not age-adjuste
 
 ### `check_signal`
 
-**Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' cases against
-the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
+**Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' counts (cases,
+deaths or hospitalized patients) against the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
 uses those and says how many; a year missing between them is a gap, and it refuses rather than skip it.
 
 | Parameter | Required | What it does |
@@ -485,7 +505,8 @@ uses those and says how many; a year missing between them is a gap, and it refus
 week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead and
 says how many of the weeks read carry that flag.
 For rare conditions and small places most 4-week windows include a `-` week, so it often refuses there. A signal
-means more or fewer reports than usual, not an outbreak.
+means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
+says the reports are deaths or hospitalized patients, not cases.
 
 **Returns, for a publisher's own weekly rate or percent:** `location`, `condition`, `year`, `weeks`,
 `current_4_week_mean` (the mean of the 4 published figures), `historical_mean`, `historical_sd`, `ratio`,
@@ -514,7 +535,10 @@ the contract's rules too: across places it leaves the publisher's total rows out
 so); it never adds weekly counts or year-to-date counts across weeks; an empty value (CDC's `-` included) stops
 it rather than counting as 0; and it refuses a filter on the count it adds up, which would drop the empty values
 unseen. These rules cover sums only, not other ways of combining values (an average, a product, a largest
-value). Prefer the named tools: they apply every rule of the contract for you. This is changing, under the rule
+value). A sum that only counts matching rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no
+published number, so it is allowed wherever `count_if` is. It is still a sum, though: on a table with total
+rows it leaves them out and says so, while `count_if` counts them. Prefer the named tools: they apply every rule
+of the contract for you. This is changing, under the rule
 [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide): these
 refusals and the dropped total rows will become sums with a note, and the figure without the problem beside
 them.
@@ -550,7 +574,11 @@ The common ones:
 | "Population counts (Census) aren't loaded yet …" | `get_rate` has no denominator on this setup | Use `get_series`, or a published rate |
 | "… could not be reached to download …" | A restricted source (WHO) is fetched from the publisher, and the publisher's site didn't answer | Try again in a few minutes |
 | "The hub release … has no file …" or "… does not list …" | The hub release the server reads from is incomplete | Try again later, or [open an issue](https://github.com/jtouley/health-data-registry/issues) |
-| "The index … isn't built yet" | `find_prior_work` is coming | Search PubMed |
+| "The abstract index doesn't hold …'s abstracts" | `find_prior_work`: that conference isn't indexed; the answer lists the ones that are | Ask for a conference listed, or search PubMed |
+| "The abstract index holds no abstracts for …" or "… holds no abstracts yet" | `find_prior_work`: those years aren't indexed, or the conference's store is empty; the answer lists the years it holds | Ask for years listed, or search PubMed |
+| "'…' isn't a year or a span of years" | `find_prior_work` couldn't read `years` | Ask with a year (2024) or a span (2023-2025) |
+| "No conference abstracts could be read …" | `find_prior_work`: no conference's private store could be reached on this setup | Open the conference pages listed, or search PubMed |
+| "Prior work isn't searched here yet …" | This setup holds no conference abstract index | Search PubMed |
 | "The open data hub … could not be reached …" | The hub didn't answer just then (a passing outage or no internet) | Check the connection and try again in a few minutes |
 | "The open data hub … has no published release yet" | The hub this setup reads has never published a data release, so retrying won't help | Run the [Something's wrong](helpers.md#somethings-wrong) helper; nothing was guessed |
 | "This setup has reading data turned off for …" | This installation reads neither the hub (`HDR_HUB=off`) nor the publisher live (`HDR_FETCH_AT_RUN_TIME=0`), and has no local copy | Run the [Something's wrong](helpers.md#somethings-wrong) helper; whoever installed it removes whichever of the two settings is there |

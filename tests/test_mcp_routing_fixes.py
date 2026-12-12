@@ -363,10 +363,11 @@ def test_list_caveats_for_one_source_has_no_other_sources_caveats(reg: Registry)
 
 
 def test_prior_work_and_query_sql_agree_about_the_abstracts(reg: Registry, tmp_path: Path) -> None:
-    pw = tools.find_prior_work(reg, condition="HSV-2", fmt="json")
-    assert isinstance(pw, dict) and any("idweek_abstracts" in x for x in pw["served_elsewhere"])
-    assert "private store" in pw["message"]
     eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
+    pw = tools.find_prior_work(reg, eng, condition="HSV-2", fmt="json")
+    assert isinstance(pw, dict) and pw["refused"] == "private_store_unavailable"
+    assert any(x.startswith("IDWeek: https://academic.oup.com/ofid") for x in pw["served_elsewhere"])
+    assert "private store" in pw["message"]
     sql = tools.query_sql(eng, "SELECT doi FROM idweek_abstracts", fmt="json")
     assert isinstance(sql, dict) and sql["refused"] == "private_store_unavailable"
     assert "get_series" not in sql["message"] and "get_series" not in sql["next_step"]
@@ -553,7 +554,10 @@ def test_an_analysis_decline_keeps_to_the_source_asked_for(reg: Registry, eng: E
     # count series is never called "not counts".
     assert out["message"].startswith("cdc_nrevss_positivity doesn't report 'legionellosis'")
     assert "cases figures" not in out["message"]
-    assert out["served_elsewhere"] == ["Legionellosis (cdc_nndss_weekly)"]
+    assert out["served_elsewhere"] == [
+        "Legionellosis (cdc_nndss_annual_tables)",
+        "Legionellosis (cdc_nndss_weekly)",
+    ]
 
 
 def test_the_close_column_hint_names_only_the_querys_tables() -> None:
@@ -566,7 +570,10 @@ def test_the_close_column_hint_names_only_the_querys_tables() -> None:
 
 
 def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(reg: Registry) -> None:
-    assert {ds.id for ds, _ in tools.series_for(reg, "varicella")} == {"cdc_nndss_weekly"}
+    assert {ds.id for ds, _ in tools.series_for(reg, "varicella")} == {
+        "cdc_nndss_weekly",
+        "cdc_nndss_annual_tables",
+    }
     # A vaccination question gets every catalogued varicella coverage series (kindergarten, young children), and
     # only gated coverage series: never the disease's case counts.
     asked = tools.series_for(reg, "varicella vaccination coverage")

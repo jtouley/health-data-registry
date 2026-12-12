@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
     contract_id: cdc_nhsn_ar_hai
-    contract_version: 0.1.1
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: []
   data_tests:
@@ -276,11 +276,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_suppressed_filled
-        config:
-          severity: warn
   - name: display_tested
     data_type: varchar
     description: Publisher's indicator of whether data are sufficient to display; empty in every row observed.

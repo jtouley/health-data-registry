@@ -43,6 +43,13 @@ models:
       name: fct_cdc_heptracker_rows_match_int_cdc_heptracker
       arguments:
         compare_model: ref('int_cdc_heptracker')
+  - one_level_per_place:
+      name: fct_cdc_heptracker_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
+      config:
+        severity: warn
   columns:
   - name: condition
     data_type: varchar
@@ -218,11 +225,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_heptracker_count_flag_filled
-        config:
-          severity: warn
   - name: count_status
     data_type: varchar
     description: 'Whether the count was published: ''published''; ''not published: '' and what CDC''s code means;
@@ -291,11 +293,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_heptracker_rate_flag_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether the rate was published: ''published''; ''not published: '' and what CDC''s code means;

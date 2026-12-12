@@ -1,0 +1,296 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_covid_variants
+name: SARS-CoV-2 Variant Proportions
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CDC's estimated share of each SARS-CoV-2 variant among sequenced specimens, for the United States and each HHS region, by period (1, 2 or 4 weeks ending on a Saturday), as unweighted empiric, weighted or Nowcast (model-projected) estimates, with CDC's 95% interval and reliability flag, in every release CDC has published since May 2021 (dataset description and column descriptions, https://data.cdc.gov/api/views/jr58-6ysp.json)."
+  usage: "Read one variant's share for one place, period, kind of estimate and release, with its interval and flag. Keep the kinds of estimate apart (model_type and time_interval), read one release at a time (a series reads each period from the newest release that has it), and never add shares across releases, kinds of estimate, periods or places. Shares of different variants in one place, period, kind and release are the parts of one whole and are never read as case counts."
+  limitations: "A share of sequenced specimens, not of cases or people; sequencing volume and the labs contributing vary over time and place; recent regional estimates rest on few sequences; variant names change as sub-lineages are split out; CDC changed its method in 2025 (weighted estimates end with the release of 20 June 2025, unweighted 4-week empiric estimates begin with the release of 29 August 2025); every release restates earlier periods."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/jr58-6ysp", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jr58-6ysp.json", description: "Socrata metadata: dataset description, column descriptions, licence and suggested citation, read 2026-12-11"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/covid/php/variants/variants-and-genomic-surveillance.html", description: "CDC's Variants and Genomic Surveillance page (28 Aug 2025): 4-week periods, empiric and Nowcast estimates, the 1% rule for listing a lineage on its own, read 2026-12-11"}
+    - {type: businessDefinition, url: "https://github.com/CDCgov/SARS-CoV-2_Genomic_Surveillance", description: "CDC's analytical methods reference named in the dataset metadata (custom_fields 'Analytical Methods Reference')"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/jr58-6ysp.json
+    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema."
+schema:
+  - name: cdc_covid_variants
+    physicalName: cdc_covid_variants
+    physicalType: table
+    logicalType: object
+    description: "Long table: one estimated variant share per place x period end x variant x kind of estimate x period length x release, with CDC's interval and reliability flag. Each release publishes earlier periods again, so the table holds a period once per release that covers it."
+    dataGranularityDescription: "region x week_ending x variant x model_type x time_interval x release_date (the primary key: unique over the full table, 4,543,761 rows, on 2026-12-11)"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jr58-6ysp.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "Nothing in this table is ever added up: every metric reads one published share (aggregation none), so no row is excluded as a total. The USA rows are CDC's own national estimates beside the regions, never their sum; 'Other' is CDC's own label for the variants it doesn't list."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: variant
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: week_ending
+          provisionalFlag: null
+        description: "The variant column names the SARS-CoV-2 variant (column description). Period is the period ending on week_ending, its length in time_interval. No case definition or case status: these are shares of sequenced specimens, not cases. No provisional flag is published; the release date (release_date) says which release a figure is from."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the cadence in slaProperties frequency (CDC updates every four weeks: metadata 'Update Frequency: Four Weeks'). It times our copy, not CDC's last release; a warning, never a hold."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one estimate per place, period end, variant, kind of estimate, period length and release (an exact structural fact of the full table, 4,543,761 rows, on 2026-12-11). A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT region, week_ending, variant, model_type, time_interval, release_date FROM {object} GROUP BY region, week_ending, variant, model_type, time_interval, release_date HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: shares_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check: at least one share is published (every one of the 4,543,761 rows had one on 2026-12-11). If the share field were renamed or its format changed, every value would load empty and only warnings would fire, so this is an error."
+        query: "SELECT COUNT(*) FROM {object} WHERE share IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: period_ends_on_a_saturday
+        dimension: conformity
+        severity: warn
+        type: sql
+        description: "CDC's column description: week_ending is the last day (Saturday) of the period the estimate is for. Every value published on 2026-12-11 was a Saturday; another weekday would break the join to the MMWR calendar, so it is reported for review."
+        query: "SELECT COUNT(*) FROM {object} WHERE dayofweek(week_ending) <> 6"
+        mustBe: 0
+    properties:
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The place the estimate is for, as CDC writes it (column usa_or_hhsregion: 'either national (“USA”), or HHS regions 1 – 10'): USA for the United States, or the HHS region's number, 1 to 10. Answers show a region as Region 1 to Region 10, the name other CDC tables give it (renamedLabels). Which states make up each region is not in this table."
+        examples: ["USA", "5", "10"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: usa_or_hhsregion}
+          - property: renamedLabels
+            value: {"1": "Region 1", "2": "Region 2", "3": "Region 3", "4": "Region 4", "5": "Region 5", "6": "Region 6", "7": "Region 7", "8": "Region 8", "9": "Region 9", "10": "Region 10"}
+            description: "CDC's column description says the numbers are HHS regions 1 to 10; other CDC tables (NHSN Hospital Respiratory Data, FluVaxView) name the same regions 'Region 1' to 'Region 10'. So a question naming 'Region 5' reads the rows CDC writes as 5, and answers show them as Region 5. The raw value stays as CDC sent it."
+        quality:
+          - id: places_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["USA", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]}
+            mustBe: 0
+            description: "The eleven places the column description names (USA and HHS regions 1 to 10), every value published on 2026-12-11. Another value is a place to review before a question can read it."
+      - name: week_ending
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The last day (Saturday) of the period the estimate is for (column description); the period's length is in time_interval (1, 2 or 4 weeks ending on this day). CDC sends it as text with a midnight time ('2026-10-24 00:00:00'); staging reads the date."
+        examples: ["2026-10-24", "2025-05-24"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: week_ending}
+      - name: variant
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
+        examples: ["XFG", "JN.1", "PJ.2.1", "Other"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: variant}
+      - name: model_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The kind of estimate (column modeltype: 'Estimate is based on unweighted empiric (\"empiric\") or weighted data (\"weighted\"), or Nowcast projected data (\"smoothed\")'). empiric: the unweighted share of sequenced specimens, CDC's current method; weighted: the share weighted by CDC; smoothed: CDC's Nowcast, a model-based projection made before the empiric estimates are available (CDC's variants page). The three are never mixed in one series."
+        examples: ["empiric", "weighted", "smoothed"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: modeltype}
+        quality:
+          - id: model_types_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["empiric", "weighted", "smoothed"]}
+            mustBe: 0
+            description: "The three kinds the column description names, every value published on 2026-12-11. A new kind is a new method to review before any series reads it."
+      - name: time_interval
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The length of the period (column description: 'four week (\"4_week\") intervals or historical one week (\"weekly\") or two week (\"biweekly\") intervals'), ending on week_ending."
+        examples: ["4_week", "biweekly", "weekly"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: time_interval}
+        quality:
+          - id: period_lengths_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["4_week", "biweekly", "weekly"]}
+            mustBe: 0
+            description: "The three period lengths the column description names, every value published on 2026-12-11."
+      - name: release_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "The date CDC published this set of estimates (column creation_date: 'Date that this set was published to this repository'). Each release publishes the earlier periods again, often revised; 177 releases from 4 May 2021 to 20 November 2026 were in the table on 2026-12-11. Sent as text with a midnight time; staging reads the date."
+        examples: ["2026-11-20", "2025-06-20"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: creation_date}
+      - name: share
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The variant's estimated share of sequenced SARS-CoV-2 specimens in the place and period, as a proportion from 0 to 1 (column description: 'The proportion of the variant'), as CDC published it: 0.25 means a quarter of the sequenced virus was this variant. Kept as published, so some values carry float noise (two weighted rows read -2.22e-16)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: share}
+          - {property: unit, value: "proportion of sequenced specimens"}
+          - property: measureMeaning
+            value:
+              is: "CDC's estimated share (0 to 1) of sequenced SARS-CoV-2 specimens in the place and period that were this variant, by the kind of estimate named in model_type (unweighted empiric, weighted, or a Nowcast model projection), from one CDC release."
+              isNot: "Not a count of COVID-19 cases, infections, hospitalisations or deaths, and not an incidence or a rate in the population: it says which variants make up the virus CDC sequenced, not how much COVID-19 there is. Never added across releases, kinds of estimate, periods or places."
+            description: "From this column's description ('The proportion of the variant'), the dataset description (variant proportions estimated from sequenced specimens) and the modeltype column's description. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
+        quality:
+          - id: shares_between_0_and_1
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11 read -2.22e-16, float noise around 0 as CDC sent it, so the check allows 1e-9 either side and passes on them: a warning means a value really outside 0 to 1, for example a change of scale to percent. It warns rather than holding the build."
+            query: "SELECT COUNT(*) FROM {object} WHERE share < -1e-9 OR share > 1 + 1e-9"
+            mustBe: 0
+      - name: share_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% interval for the share (column share_lo: 'The lower bound of the 95% confidence interval for the estimated variant share (prediction intervals for smoothed estimates)'): a confidence interval for empiric and weighted estimates, a prediction interval for a Nowcast. Empty where CDC published none (mostly flagged estimates; open question 'Missing intervals')."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: share_lo}
+          - {property: unit, value: "proportion of sequenced specimens"}
+      - name: share_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% interval for the share (column share_hi: 'The upper bound of the 95% confidence interval for the estimated variant share (prediction intervals for smoothed estimates)'). Empty where CDC published none."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: share_hi}
+          - {property: unit, value: "proportion of sequenced specimens"}
+        quality:
+          - id: interval_holds_the_share
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "An interval around an estimate holds it: share_lower <= share <= share_upper where both ends are published. An interval of 0 to 0 is counted by zero_intervals_around_a_share instead, so a warning here means a new kind of mismatch."
+            query: "SELECT COUNT(*) FROM {object} WHERE share_lower IS NOT NULL AND share_upper IS NOT NULL AND NOT (share_lower = 0 AND share_upper = 0) AND (share < share_lower OR share > share_upper)"
+            mustBe: 0
+          - id: zero_intervals_around_a_share
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "Three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0, as CDC published them (open question 'Interval ends'; read 2026-12-11). Those three pass; a fourth such row warns."
+            query: "SELECT COUNT(*) FROM {object} WHERE share_lower = 0 AND share_upper = 0 AND share > 0"
+            mustBeLessOrEqualTo: 3
+          - id: intervals_come_in_pairs
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "CDC publishes both ends of an interval or neither (every row on 2026-12-11). One end alone is reported for review."
+            query: "SELECT COUNT(*) FROM {object} WHERE (share_lower IS NULL) <> (share_upper IS NULL)"
+            mustBe: 0
+      - name: reliability_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's reliability flag for the estimate, as written (column count_lt10: 'True if estimate is based on fewer than 10 sequences or any of the following items is identified as unreliable by NCHS standards: degrees of freedom, effective sample size, denominator count, absolute confidence interval width, or relative confidence interval width'). CDC writes 1 or 1.0, 0 or 0.0, and on every Nowcast row and some weighted rows the text NULL. Kept as written; the flag never removes the estimate."
+        examples: ["1.0", "0", "NULL"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: count_lt10}
+          - {property: flagFor, value: share}
+          - property: flagCodes
+            value:
+              "1": "CDC flags the estimate: based on fewer than 10 sequences, or unreliable by an NCHS standard (column count_lt10's description; 1 read as true, open question 'Flag codes')"
+              "1.0": "CDC flags the estimate: based on fewer than 10 sequences, or unreliable by an NCHS standard (column count_lt10's description; 1.0 read as true, open question 'Flag codes')"
+              "0": "CDC does not flag the estimate (column count_lt10's description; 0 read as false, open question 'Flag codes')"
+              "0.0": "CDC does not flag the estimate (column count_lt10's description; 0.0 read as false, open question 'Flag codes')"
+              "NULL": "CDC wrote the text NULL: no reliability flag is given for this estimate (every Nowcast row, and 8,397 weighted rows, on 2026-12-11)"
+slaProperties:
+  - {property: frequency, value: 5, unit: w, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "Socrata metadata: license 'Public Domain U.S. Government', https://www.usa.gov/government-works (https://data.cdc.gov/api/views/jr58-6ysp.json, read 2026-12-11)."}
+  - {property: citation, value: "Centers for Disease Control and Prevention. (2026). SARS-CoV-2 variant proportions [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/jr58-6ysp"}
+  - {property: refresh, value: monthly}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load. CDC's table already holds every release since May 2021 (release_date), so one load carries the history of revisions; a full load is about 4.5 million rows in 91 Socrata pages of 50,000."
+  - {property: geographyBasis, value: "specimen: estimates by the place the sequenced specimen is attributed to, nationally and by HHS region (dataset description: proportions estimated nationally, by HHS region, and by jurisdiction; only national and HHS region rows are in this table). Whether that is the patient's residence or the testing site is not stated."}
+  - {property: rateDenominator, value: "not a rate: a share of sequenced SARS-CoV-2 specimens (column share), from 0 to 1"}
+  - {property: unreliableRule, value: {kind: none, description: "CDC applies its own rule and flags the result (count_lt10): fewer than 10 sequences, or unreliable by NCHS standards for degrees of freedom, effective sample size, denominator count, or absolute or relative confidence interval width (column description; NCHS Data Presentation Standards for Proportions, https://www.cdc.gov/nchs/data/series/sr_02/sr02_175.pdf). Nothing is computed here; each row keeps CDC's flag and its estimate."}}
+  - property: gbdCauseProposals
+    value:
+      review: pending_maintainer_review
+      source: "Drafted 11 Dec 2026: every row is a variant of SARS-CoV-2, the virus that causes COVID-19 (dataset description); not yet checked against the GBD 2023 hierarchy with the IHME connector. Proposals only; nothing is keyed to GBD until a maintainer reviews them (hard rule 1)."
+      proposals:
+        - {variant: "every variant, including Other", causes: ["COVID-19"], note: "A share of sequenced virus is not a GBD measure; this would key a row to the cause only, never compare a share with GBD's incidence or deaths (ADR 0004). GBD has no HHS regions: only the USA rows have a GBD location (United States)."}
+  - property: openQuestions
+    value:
+      - "Flag codes: CDC's column description calls count_lt10 'True if...' but the table holds 1, 1.0, 0, 0.0 and the text NULL (1,277,690, 2,728,188, 150,946, 330,626 and 56,311 rows on 2026-12-11). This contract reads 1 and 1.0 as true and 0 and 0.0 as false, the usual coding of a true/false column; why some rows carry 1.0 and others 1 (and 0.0 and 0) is not stated. A maintainer confirms it with CDC (respvirus@cdc.gov, the dataset's contact)."
+      - "NULL flag: every Nowcast row (47,914) and 8,397 weighted rows carry the text NULL in count_lt10. Is it 'not assessed', or a gap? Kept as written; a maintainer confirms."
+      - "Missing intervals: 3,279,613 rows have no interval; 3,277,259 of them are weighted estimates CDC flags (count_lt10 1 or 1.0), the rest 2 unflagged weighted rows, 2,341 weighted rows flagged NULL and 11 Nowcast rows (read 2026-12-11). Whether CDC withholds the interval of a flagged estimate on purpose is not stated; until CDC says so, the series say 'the publisher gives no uncertainty interval for this row' and nothing is inferred."
+      - "Releases: each release publishes earlier periods again (the latest, 20 November 2026, covers periods from May 2021). A series reads each period from the newest release that has that place and period, whichever variants it lists (the semantic model's newest_release and newest_release_across); is that the reading CDC intends for past periods, or should a period be read from the first release that published it (as a clinician saw it at the time)? Both are in the table."
+      - "Kinds of estimate across CDC's 2025 change: weighted estimates (2-week periods; 1-week periods to the release of 5 May 2023) end with the release of 20 June 2025, unweighted empiric 4-week estimates begin with the release of 29 August 2025 (and are published back to May 2021), and Nowcasts end with the release of 10 April 2026. Whether the empiric and weighted shares may be read as one series across the change is for CDC to say; they are kept as separate series."
+      - "NA variant: 34 Nowcast rows (releases of 27 September 2024 to 13 February 2026; 2-week periods in 2024 and 4-week periods for the USA from November 2025) carry the variant label NA, each with a share of 0 and an interval of 0 to 0 (read 2026-12-11). CDC doesn't say whether NA is a lineage name or 'not available'. The rows are kept as published; the catalog doesn't offer NA as a variant, so the unmapped-labels queue holds them until a maintainer confirms with CDC."
+      - "Place basis: the dataset doesn't say whether a specimen is placed by the patient's residence or by where it was collected or tested."
+      - "Interval ends: three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0. Kept as published."
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the cadence, not CDC's latest release. release_date in the data gives CDC's latest release."
+      - "Licence: public domain per the Socrata metadata (licence field); a maintainer confirms the wording before the first public release."
+      - "GBD mapping: review the GBD cause proposal in gbdCauseProposals. None is asserted until a maintainer approves it."

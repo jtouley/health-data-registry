@@ -407,3 +407,398 @@ def test_skipped_footer_rows_are_recorded() -> None:
     e = entry("https_file", {"format": "csv", "skip_footer_rows": 1})
     got = list(pages(e, Site({URL: CSV})))
     assert got[0].provenance["skipped_footer_rows"] == "1" and len(got[0].records) == 1
+
+
+# ------------------------------------------------------------------------------------------------ format json
+
+JSON_BLOCK: dict[str, Any] = {
+    "format": "json",
+    "json_records": {
+        "arrays": ["Totals", "BySite"],
+        "array_field": "summary_table",
+        "document_fields": ["Year"],
+    },
+}
+DOC = b'{"Year": 2024, "Totals": [{"Pathogen": "<i>X</i>", "Cases": 10, "Rate": 8.30, "Flag": null, "Ok": true}], "BySite": [{"Pathogen": "<i>X</i>", "Site": "CA", "Cases": 4}], "Other": [{"a": 1}]}'
+
+
+def test_json_records_keep_each_number_as_the_document_writes_it() -> None:
+    got = list(pages(entry("https_file", JSON_BLOCK), Site({URL: DOC})))
+    assert len(got) == 1 and got[0].fetch.content == DOC
+    assert published(got[0]) == [
+        # 8.30 stays "8.30" (never re-read through a float); null stays empty; the arrays not named are not read
+        {"Pathogen": "<i>X</i>", "Cases": "10", "Rate": "8.30", "Flag": None, "Ok": "true", "Year": "2024",
+         "summary_table": "Totals"},
+        {"Pathogen": "<i>X</i>", "Site": "CA", "Cases": "4", "Year": "2024", "summary_table": "BySite"},
+    ]  # fmt: skip
+
+
+def test_query_years_reads_one_document_per_year_and_checks_its_year() -> None:
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    doc = '{{"Year": {y}, "Totals": [{{"Pathogen": "X", "Cases": 1}}], "BySite": [{{"Site": "CA"}}]}}'
+    site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
+    got = list(pages(entry("https_file", block), site))
+    assert site.calls == [f"{URL}?year=2023", f"{URL}?year=2024"]
+    assert [r["Year"] for p in got for r in published(p)] == ["2023", "2023", "2024", "2024"]
+    # each year is its own raw fetch, with its own provenance on its rows
+    assert [p.fetch.url for p in got] == site.calls
+    # a publisher that answers an unasked year with another year's document is refused
+    wrong = Site(
+        {f"{URL}?year=2023": doc.format(y=2024).encode(), f"{URL}?year=2024": doc.format(y=2024).encode()}
+    )
+    with pytest.raises(LayoutError, match="asked for 2023"):
+        list(pages(entry("https_file", block), wrong))
+    # max_rows stops before the next year is fetched
+    one = Site({f"{URL}?year=2023": doc.format(y=2023).encode()})
+    assert sum(len(p.records) for p in pages(entry("https_file", block), one, max_rows=1)) == 1
+    assert one.calls == [f"{URL}?year=2023"]
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        (b"\xff\xfe", "UTF-8 JSON"),
+        (b"[1, 2]", "not a JSON object"),
+        (b'{"Year": 1, "Totals": [], "BySite": [], "x": NaN}', "UTF-8 JSON"),
+        (b'{"Totals": [], "BySite": []}', "top-level value 'Year'"),
+        (b'{"Year": [1], "Totals": [], "BySite": []}', "top-level value 'Year'"),
+        (b'{"Year": 1, "Totals": [{"a": 1}]}', "no array 'BySite'"),
+        (b'{"Year": 1, "Totals": [{"a": 1}], "BySite": []}', "array 'BySite' is empty"),
+        (b'{"Year": 1, "Totals": [{"a": 1, "a": 2}], "BySite": [{"a": 1}]}', "'a' appears more than once"),
+        (
+            b'{"Year": 1, "Year": 2, "Totals": [{"a": 1}], "BySite": [{"a": 1}]}',
+            "'Year' appears more than once",
+        ),
+        (
+            b'{"Year": 1, "Totals": [{"a": 1}], "Totals": [{"a": 2}], "BySite": [{"a": 1}]}',
+            "'Totals' appears",
+        ),
+        (b'{"Year": 1, "Totals": [{"": 1}], "BySite": [{"a": 1}]}', "empty or blank key"),
+        (b'{"Year": 1, "Totals": [{" ": 1}], "BySite": [{"a": 1}]}', "empty or blank key"),
+        (b'{"Year": 1, "Totals": {"a": 1}, "BySite": []}', "no array 'Totals'"),
+        (b'{"Year": 1, "Totals": [1], "BySite": []}', "other than records"),
+        (b'{"Year": 1, "Totals": [{"a": {"b": 1}}], "BySite": []}', "object or a list"),
+        (b'{"Year": 1, "Totals": [{"summary_table": "x"}], "BySite": []}', "a name the adapter adds"),
+        (b'{"Year": 1, "Totals": [{"Year": 2}], "BySite": []}', "a name the adapter adds"),
+        (b'{"Year": 1, "Totals": [{"document_url": "x"}], "BySite": []}', "a name the adapter adds"),
+        (b"[" * 100_000 + b"]" * 100_000, "UTF-8 JSON"),
+    ],
+)
+def test_json_layout_refusals(content: bytes, match: str) -> None:
+    with pytest.raises(LayoutError, match=match):
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: content})))
+
+
+def test_json_caps_bytes_and_records() -> None:
+    big = entry("https_file", {**JSON_BLOCK, "max_document_bytes": 10})
+    with pytest.raises(LayoutError, match="larger than"):
+        list(pages(big, Site({URL: DOC})))
+    few = entry("https_file", {**JSON_BLOCK, "max_rows": 1})
+    with pytest.raises(LayoutError, match="more than 1 records"):
+        list(pages(few, Site({URL: DOC})))
+
+
+def test_json_row_level_records_are_refused_by_the_core_guard() -> None:
+    doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": [{"Site": "CA"}]}'
+    with pytest.raises(RowLevelRefused):
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
+
+
+def test_json_publisher_fields_read_the_newest_year() -> None:
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    site = Site({f"{URL}?year=2024": DOC})
+    fields = publisher_fields(entry("https_file", block), site)
+    assert site.calls == [f"{URL}?year=2024"]
+    assert fields == {
+        "Pathogen",
+        "Cases",
+        "Rate",
+        "Flag",
+        "Ok",
+        "Site",
+        "Year",
+        "summary_table",
+        *DOCUMENT_FIELDS,
+    }
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"format": "json"}, "json_records"),
+        ({"format": "csv", "json_records": JSON_BLOCK["json_records"]}, "json_records"),
+        ({**JSON_BLOCK, "zip_member": "a.json"}, "csv and xlsx only"),
+        ({**JSON_BLOCK, "header_row": 2}, "csv and xlsx only"),
+        (
+            {
+                "format": "csv",
+                "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Year"},
+            },
+            "json document only",
+        ),
+        (
+            {
+                **JSON_BLOCK,
+                "expected_sha256": "0" * 64,
+                "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Year"},
+            },
+            "one pin",
+        ),
+        (
+            {**JSON_BLOCK, "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Other"}},
+            "echo_field",
+        ),
+        (
+            {**JSON_BLOCK, "query_years": {"param": "y", "first": 2021, "last": 2020, "echo_field": "Year"}},
+            "at most 60",
+        ),
+        ({"format": "json", "json_records": {"arrays": ["a b"], "array_field": "tab"}}, "plain top-level"),
+        ({"format": "json", "json_records": {"arrays": [], "array_field": "tab"}}, "at least 1"),
+        (
+            {
+                "format": "json",
+                "json_records": {"arrays": ["A"], "array_field": "tab", "document_fields": ["A"]},
+            },
+            "not both",
+        ),
+        ({**JSON_BLOCK, "max_document_bytes": 0}, "greater than or equal"),
+        (
+            {**JSON_BLOCK, "request": {"method": "POST", "encoding": "json", "bodies": [{"a": "b"}]}},
+            "applies to csv and xlsx",
+        ),
+        ({**JSON_BLOCK, "max_document_bytes": 50_000_001}, "less than or equal"),
+        (
+            {
+                "format": "json",
+                "json_records": {"arrays": ["A"], "array_field": "tab", "document_fields": ["tab"]},
+            },
+            "array_field",
+        ),
+    ],
+)
+def test_json_config_refusals(block: dict[str, Any], match: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match=match):
+        entry("https_file", block)
+
+
+def test_json_max_rows_caps_every_year_together() -> None:
+    """max_rows caps the whole load, as it caps one csv or xlsx file: never once per yearly document."""
+    block = {
+        **JSON_BLOCK,
+        "max_rows": 3,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    doc = '{{"Year": {y}, "Totals": [{{"Cases": 1}}], "BySite": [{{"Cases": 2}}]}}'
+    site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
+    with pytest.raises(LayoutError, match="more than 3 records together"):
+        list(pages(entry("https_file", block), site))
+
+
+def test_query_years_builds_each_url_with_its_own_query() -> None:
+    from health_data_registry.adapters.https_file import json_documents
+
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    e = entry("https_file", block)
+    with_query = e.model_copy(
+        update={"source": e.source.model_copy(update={"api_url": f"{URL}?format=json"})}
+    )
+    assert [u for u, _ in json_documents(with_query, with_query.source.config())] == [
+        f"{URL}?format=json&year=2023",
+        f"{URL}?format=json&year=2024",
+    ]
+    for bad in (f"{URL}#frag", f"{URL}?year=1999"):
+        odd = e.model_copy(update={"source": e.source.model_copy(update={"api_url": bad})})
+        with pytest.raises(LayoutError, match="would not be the one sent"):
+            json_documents(odd, odd.source.config())
+
+
+def test_json_publisher_fields_keep_the_pin() -> None:
+    pinned = entry("https_file", {**JSON_BLOCK, "expected_sha256": "0" * 64})
+    with pytest.raises(LayoutError, match="document changed"):
+        publisher_fields(pinned, Site({URL: DOC}))
+
+
+# A header printed over three rows, as CDC's HIV surveillance tables print it: a merged group label over a merged
+# age label over 'No.' and 'Rate', and two rows printed alike ('Subtotal') that only their position tells apart.
+HEADED = xlsx_bytes(
+    [
+        [("str", "Table 16. Toy title", 0)],
+        [None, ("str", "Diagnosis, 2024", 0), None, None, None],
+        [None, ("str", "Aged 13+", 0), None, ("str", "Total", 0), None],
+        [("str", "Area", 0), ("str", "No.", 0), ("str", "Rate", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+        [("str", "Alabama", 0), ("n", "688", 0), ("n", "15.8", 0), ("n", "691", 0), ("n", "13.4", 0)],
+        [("str", "Subtotal", 0), ("n", "700", 0), ("n", "15", 0), ("n", "703", 0), ("n", "13", 0)],
+        [("str", "Subtotal", 0), ("n", "9", 0), ("n", "11", 0), ("n", "9", 0), ("n", "10", 0)],
+    ],
+    sheet="Table 16",
+    merged=["A1:E1", "B2:E2", "B3:C3", "D3:E3"],
+)
+HEADED_BLOCK = {"format": "xlsx", "sheet": "Table 16", "header_row": 4, "header_rows_above": 2}
+
+
+def test_a_header_over_several_rows_reads_one_label_per_column() -> None:
+    got = list(pages(entry("https_file", HEADED_BLOCK), Site({URL: HEADED})))
+    first = got[0].records[0]
+    assert first["Area"] == "Alabama"
+    assert first["Diagnosis, 2024 | Aged 13+ | No."] == "688"  # merged cells give their text to every column
+    assert first["Diagnosis, 2024 | Total | Rate"] == "13.4"
+    assert len(got[0].records) == 3
+
+
+def test_the_header_row_alone_repeats_labels_and_is_refused() -> None:
+    with pytest.raises(LayoutError, match="repeats a label"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "header_rows_above": 0}), Site({URL: HEADED})))
+
+
+def test_rows_above_the_first_row_are_refused() -> None:
+    with pytest.raises(LayoutError, match="no 5 rows above its header row"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "header_rows_above": 5}), Site({URL: HEADED})))
+
+
+def test_row_field_keeps_rows_printed_alike_apart() -> None:
+    got = list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "sheet_row"}), Site({URL: HEADED})))
+    subtotals = [r["sheet_row"] for r in got[0].records if r["Area"] == "Subtotal"]
+    assert subtotals == ["6", "7"]  # the sheet's own 1-based rows, metadata beside the values as sent
+
+
+def test_row_field_never_shadows_a_column_of_the_file() -> None:
+    with pytest.raises(LayoutError, match="already a column"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "area"}), Site({URL: HEADED})))
+
+
+def test_a_header_separator_with_no_visible_character_is_refused() -> None:
+    with pytest.raises(ValueError, match="visible character"):
+        entry("https_file", {**HEADED_BLOCK, "header_separator": "   "})
+
+
+def test_a_value_printed_above_the_header_is_carried_on_every_record() -> None:
+    block = {
+        **HEADED_BLOCK,
+        "printed_fields": [{"field": "table_no", "row": 1, "pattern": r"Table ([0-9]+)\. Toy title"}],
+    }
+    got = list(pages(entry("https_file", block), Site({URL: HEADED})))
+    assert {r["table_no"] for r in got[0].records} == {"16"}
+
+
+def test_a_printed_value_that_does_not_match_is_refused_never_guessed() -> None:
+    block = {
+        **HEADED_BLOCK,
+        "printed_fields": [{"field": "table_no", "row": 1, "pattern": r"Table ([0-9]+)\. Other"}],
+    }
+    with pytest.raises(LayoutError, match="does not read as its catalogued pattern"):
+        list(pages(entry("https_file", block), Site({URL: HEADED})))
+
+
+def test_a_printed_row_must_sit_above_the_header() -> None:
+    block = {**HEADED_BLOCK, "printed_fields": [{"field": "area_no", "row": 5, "pattern": r"(Alabama)"}]}
+    with pytest.raises(LayoutError, match="not above the header row"):
+        list(pages(entry("https_file", block), Site({URL: HEADED})))
+
+
+def test_a_printed_pattern_has_exactly_one_group() -> None:
+    with pytest.raises(ValueError, match="exactly 1 group"):
+        entry(
+            "https_file",
+            {**HEADED_BLOCK, "printed_fields": [{"field": "t", "row": 1, "pattern": "Table 16"}]},
+        )
+
+
+def _headed(rows: list[list[Any]], merged: list[str]) -> bytes:
+    return xlsx_bytes(rows, sheet="Table 16", merged=merged)
+
+
+_BODY = [("str", "Alabama", 0), ("n", "688", 0), ("n", "15.8", 0)]
+
+
+def test_a_column_with_no_header_row_cell_is_refused_not_named_by_the_rows_above() -> None:
+    blank_under_group = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Area", 0), None, ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "B3:C3"],
+    )
+    with pytest.raises(LayoutError, match="empty label"):
+        list(pages(entry("https_file", HEADED_BLOCK), Site({URL: blank_under_group})))
+
+
+def test_a_merged_cell_gives_its_text_once_and_never_from_above_the_named_rows() -> None:
+    content = _headed(
+        [
+            [("str", "Table 16. Toy title", 0)],
+            [("str", "Area of residence", 0), ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Code", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["A1:C1", "A2:A3", "B2:C2", "B3:C3"],  # a title over row 1, a label over rows 2 and 3
+    )
+    got = list(pages(entry("https_file", HEADED_BLOCK), Site({URL: content})))
+    labels = [k for k in got[0].records[0] if not k.endswith(" (number format)")][:3]
+    d = "Diagnosis, 2024 | Aged 13+"
+    assert labels == ["Area of residence | Code", f"{d} | No.", f"{d} | Rate"]  # never 'Area ... | Area ...'
+    block = {**HEADED_BLOCK, "header_rows_above": 1}
+    one_row_above = list(pages(entry("https_file", block), Site({URL: content})))
+    assert "Code" in one_row_above[0].records[0]  # A2:A3 starts above row 3, so it names nothing there
+
+
+def test_two_merged_ranges_over_one_cell_are_refused() -> None:
+    content = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Area", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "C2:C3"],
+    )
+    with pytest.raises(XlsxRefused, match="two merged ranges"):
+        list(pages(entry("https_file", HEADED_BLOCK), Site({URL: content})))
+
+
+def test_an_added_field_never_shadows_a_column_whatever_its_case() -> None:
+    content = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Sheet_Row", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "B3:C3"],
+    )
+    with pytest.raises(LayoutError, match="already a column"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "sheet_row"}), Site({URL: content})))
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"row_field": "year", "printed_fields": [{"field": "year", "row": 1, "pattern": "(T)"}]}, "twice"),
+        ({"printed_fields": [{"field": "t", "row": 1, "pattern": "(T)"}] * 2}, "twice"),
+        ({"row_field": "document_url"}, "adapter itself adds"),
+        ({"printed_fields": [{"field": "failed_checks", "row": 1, "pattern": "(T)"}]}, "adapter itself adds"),
+        ({"header_separator": "\x00|"}, "header_separator"),
+        ({"header_separator": " |\n"}, "header_separator"),
+    ],
+)
+def test_added_fields_and_the_separator_are_checked_when_the_catalog_loads(
+    block: dict[str, Any], match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        entry("https_file", {**HEADED_BLOCK, **block})

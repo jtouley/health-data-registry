@@ -1,4 +1,4 @@
-"""Command line: serve [--http], refresh, fetch, export-public, check-contracts, validate, eval,
+"""Command line: serve [--http], refresh, fetch, fill-private, export-public, check-contracts, validate, eval,
 publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, and the analysis
 tools."""
 
@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -49,6 +49,34 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
     return 1 if failed else 0
 
 
+def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path) -> int:
+    """Read a private-store source's pages into its own private store, a partition at a time (private_fill)."""
+    from health_data_registry.access import CrawlStopped
+    from health_data_registry.private import PrivateRefused
+    from health_data_registry.private_fill import fill
+
+    try:
+        ds = registry.get(dataset_id)
+        summary = fill(lake, ds, _fetcher(registry, FetchLog(lake, ds.id)), only=only or None)
+    except (PrivateRefused, CrawlStopped, ValueError) as e:  # CrawlStopped: another crawler holds the host
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: {len(summary.written)} partitions stored, {summary.rows} records")
+    if only:  # private.read_rows reads a local store before the hub's, whatever it holds
+        print(
+            f"note {dataset_id}: this lake's private store now holds only the partitions filled here, and a server "
+            "on this lake reads it instead of the private hub copy; delete it to read the hub copy again"
+        )
+    if summary.failed is not None:
+        print(
+            f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
+            "are stored, and the next run reads it again",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def validate(registry: Registry, lake: Path) -> int:
     """Every entry loaded and cross-checked (load_registry did that); then each local snapshot's condition labels
     against the catalog's list. A label the catalog doesn't list fails: add it from the publisher's codebook."""
@@ -80,6 +108,31 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     for path, contract in models:
         print(f"ok   {contract.id}: model contract {contract.version} ({path})")
+    # Topic data products (contracts/products/): each port against the model contracts.
+    from health_data_registry.product import load_products, product_problems
+    from health_data_registry.transform_gen import mart_view, view_mart
+
+    try:
+        products = load_products(registry.root)
+        bad = product_problems(
+            products,
+            {c.id: (c.version, (mart_view(c) or {}).get("model")) for _p, c in models},
+        )
+    except ValueError as e:
+        bad = [str(e)]
+    # Each view against its mart, as `make contracts` checks it: labels, columns, source_id, conformed dimensions.
+    by_id = {c.id: c for _p, c in models}
+    for _p, contract in models:
+        if mart_view(contract) is not None:
+            try:
+                view_mart(contract, by_id, registry)
+            except ValueError as e:
+                bad.append(str(e))
+    if bad:
+        for why in bad:
+            print(f"FAIL data products: {why}", file=sys.stderr)
+        return 1
+    print(f"ok   data products: {len(products)} checked")
     # The server reads no decisions from a damaged export, and shows a catalog review no decision records as a
     # draft; validate fails on either (decisions.py, registry.decision_problems).
     from health_data_registry.decisions import DecisionError, export_dir
@@ -606,8 +659,6 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     and nothing is written."""
     from datetime import UTC, datetime
 
-    import yaml
-
     from health_data_registry import decisions
     from health_data_registry.contract_changes import classify, load_config, most_severe
 
@@ -633,7 +684,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     try:
         export = a.export or decisions.export_dir(root)
         export_version = str(
-            (yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
+            (load_yaml((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
                 "version", ""
             )
         )
@@ -662,7 +713,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 f"{path} has changes that aren't committed; commit the contract first, so the decision names the "
                 "exact text the repository holds"
             )
-        current = str((yaml.safe_load((root / path).read_text(encoding="utf-8")) or {}).get("version"))
+        current = str((load_yaml((root / path).read_text(encoding="utf-8")) or {}).get("version"))
         fields: dict[str, Any] = {"contract_id": a.contract, "reason": a.reason, "actor": a.by}
         if a.decide_cmd == "review":
             version = a.version or current
@@ -687,7 +738,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 "state": "withdrawn" if a.withdraw else "compatible",
             }
             if not a.withdraw:
-                change = classify(yaml.safe_load(old) or {}, yaml.safe_load(new) or {}, config)
+                change = classify(load_yaml(old) or {}, load_yaml(new) or {}, config)
                 worst = most_severe(change, config)
                 if worst is not None and not worst.compatible:
                     paths = ", ".join(p for p, c in change.paths.items() if c == worst.name)
@@ -759,6 +810,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     fe.add_argument(
         "--max-rows", type=int, default=None, help="development sample; marks the snapshot partial"
     )
+    fp = sub.add_parser(
+        "fill-private",
+        help="the maintainer's fill: read a private-store source's pages into its own private store (never public)",
+    )
+    fp.add_argument("dataset")
+    fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
     ex = sub.add_parser(
         "export-public",
         help="publish redistributable sources to the open data hub (hf://datasets/<org>/<name>) or a directory",
@@ -1042,6 +1099,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return export_public(
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
         )
+    if a.cmd == "fill-private":
+        return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
     if a.cmd == "fetch":
         return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)
