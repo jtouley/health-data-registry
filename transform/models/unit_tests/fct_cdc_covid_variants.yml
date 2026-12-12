@@ -1,0 +1,28 @@
+# Hand-written dbt unit test of the fact fct_cdc_covid_variants (contracts/models/fct_cdc_covid_variants.odcs.yaml):
+# every row is kept, one per release (a restated period is not collapsed), a Nowcast row is marked as one, the period
+# length is said in words, value_status reads CDC's reliability flag in each of the ways CDC writes it (edge spaces
+# trimmed, as the intermediate reads it), and a place label CDC doesn't use is 'not stated', never an HHS region.
+version: 2
+unit_tests:
+- name: fct_cdc_covid_variants_keeps_every_release_and_qualifies_each_row
+  model: fct_cdc_covid_variants
+  given:
+  - input: ref('int_cdc_covid_variants')
+    rows:
+    - {release_date: 2024-01-12, region: '5', week_ending: 2024-01-06, variant: JN.1, model_type: empiric, time_interval: 4_week, share: 0.4, share_lower: 0.3, share_upper: 0.5, reliability_flag: '1.0', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {release_date: 2024-02-09, region: '5', week_ending: 2024-01-06, variant: JN.1, model_type: empiric, time_interval: 4_week, share: 0.45, share_lower: 0.35, share_upper: 0.55, reliability_flag: '1', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {release_date: 2024-01-12, region: USA, week_ending: 2024-01-06, variant: Other, model_type: empiric, time_interval: 4_week, share: 0.0, share_lower: 0.0, share_upper: 0.01, reliability_flag: '0.0', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {release_date: 2024-01-12, region: '5', week_ending: 2024-01-13, variant: JN.1, model_type: smoothed, time_interval: biweekly, share: 0.5, share_lower: 0.2, share_upper: 0.8, reliability_flag: 'NULL', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {release_date: 2024-01-12, region: '5', week_ending: 2023-12-30, variant: JN.1, model_type: weighted, time_interval: weekly, share: null, share_lower: null, share_upper: null, reliability_flag: '1.0', is_total_row: false, _snapshot_id: s2, _raw_sha256: h2 h3}
+    - {release_date: 2024-01-12, region: '11', week_ending: 2024-01-06, variant: XBB, model_type: empiric, time_interval: 4_week, share: 0.1, share_lower: 0.05, share_upper: 0.2, reliability_flag: ' 1', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2024, mmwr_week: 1, week_start: '2023-12-31', week_end: '2024-01-06'}
+  expect:
+    rows:
+    - {release_date: 2024-01-12, region: '5', place_level: hhs_region, week_end: 2024-01-06, mmwr_year: 2024, mmwr_week: 1, period_grain: 4 weeks, is_nowcast: false, share: 0.4, share_lower: 0.3, share_upper: 0.5, value_status: 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards'}
+    - {release_date: 2024-02-09, region: '5', place_level: hhs_region, week_end: 2024-01-06, mmwr_year: 2024, mmwr_week: 1, period_grain: 4 weeks, is_nowcast: false, share: 0.45, share_lower: 0.35, share_upper: 0.55, value_status: 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards'}
+    - {release_date: 2024-01-12, region: USA, place_level: nation, week_end: 2024-01-06, mmwr_year: 2024, mmwr_week: 1, period_grain: 4 weeks, is_nowcast: false, share: 0.0, share_lower: 0.0, share_upper: 0.01, value_status: published}
+    - {release_date: 2024-01-12, region: '5', place_level: hhs_region, week_end: 2024-01-13, mmwr_year: null, mmwr_week: null, period_grain: 2 weeks, is_nowcast: true, share: 0.5, share_lower: 0.2, share_upper: 0.8, value_status: 'published; CDC gives no reliability flag'}
+    - {release_date: 2024-01-12, region: '5', place_level: hhs_region, week_end: 2023-12-30, mmwr_year: null, mmwr_week: null, period_grain: 1 week, is_nowcast: false, share: null, share_lower: null, share_upper: null, value_status: 'not published: the publisher''s cell is empty'}
+    - {release_date: 2024-01-12, region: '11', place_level: not stated, week_end: 2024-01-06, mmwr_year: 2024, mmwr_week: 1, period_grain: 4 weeks, is_nowcast: false, share: 0.1, share_lower: 0.05, share_upper: 0.2, value_status: 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards'}

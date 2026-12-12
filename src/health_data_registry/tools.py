@@ -36,6 +36,7 @@ from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
     BREAKDOWN_SEX,
     COVARIATE,
+    DRAFT_NOTE,
     Column,
     Dataset,
     Registry,
@@ -868,9 +869,10 @@ def list_sources(
         )  # fmt: skip
     notes = (
         [
-            "review = draft means no maintainer has checked this source's contract yet.",
+            "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
+            "the publisher's files.",
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
-            "are its review): 'live', 'live, not yet passed the gate' (served as it was until it "
+            "are its review): 'live', 'live, not yet passed the go-live checks' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
         ]
         if rows
@@ -1836,9 +1838,24 @@ def suggest_datasets(
         elif not named and not cov.nationwide:
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
-        if missing:
+        # A level word beside a name that can't be looked up ("Wayne County") names a place of its own; beside a
+        # place that can ("Michigan counties") it asks for a breakdown of that place, which a coarser source lacks.
+        # A place right after "County," or "County in" only says which county ("Lehigh County, Pennsylvania"): it
+        # is not a place asked of its own, so it never keeps a source that lacks counties (#681).
+        whole_question = question.lower()
+        own_places = [
+            k for n, k in named
+            if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
+        ]  # fmt: skip
+        partly_placed = bool(unplaced) and bool({_level(k) for k in own_places} & set(e.geography))
+        if missing and not partly_placed:
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
+            )
+        elif missing:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
+            unknown.append(
+                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
+                "answer for some of the places asked and not others"
             )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
@@ -2149,6 +2166,12 @@ def series_rows(
             status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
+        if get(r, "release") is not None:
+            # A table that publishes every period again in each release: say which release this figure is from.
+            status += (
+                f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
+                "earlier releases' figures for it are in the table (query_sql)"
+            )
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -2272,7 +2295,7 @@ def _dataset_notes(ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow]) -
         f"{ds.id}: {c}" for c in ds.entry.caveats
     ]  # every declared caveat, beside the rows it qualifies
     if ds.entry.status != "reviewed":
-        notes.append(f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet.")
+        notes.append(f"{ds.id}: {DRAFT_NOTE}")
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     if any(r.observation_type == "subsequent_year_restatement" for r in got):
@@ -2648,7 +2671,8 @@ def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out |
             next_step="Use list_sources to see each source's id, then ask again with one of them.",
         )
     ds = registry.get(source_id)
-    if ds.semantic.series:
+    # A generic series reads any catalogued condition label, so a source with only generic series has series too.
+    if ds.semantic.series or (ds.semantic.generic_series and ds.entry.conditions.labels):
         return None
     e = ds.entry
     if e.shape == "registry":
@@ -2850,11 +2874,12 @@ def get_aligned_with_gbd(
             if keyed and xw is not None and gbd_measure
             else ""
         )
-        if xw is not None and s.no_gbd_measure and got:
-            # The series says why its measure has no GBD match (a hospitalized-patient count is not incidence).
+        no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
+        if xw is not None and no_gbd and got:
+            # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
+            # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
             notes.append(
-                f"{ds.id}: '{s.label}': {s.no_gbd_measure} Its rows name the GBD cause ({xw.cause}) but suggest no "
-                "call. Choose the GBD measure that counts what this figure counts before you compare."
+                f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
             )
         elif keyed and xw is not None and not gbd_measure:
             # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
@@ -2923,27 +2948,40 @@ def get_aligned_with_gbd(
                 for m in gbd_measures
             )
         )
+        declared_none = registry.words.no_gbd_measure_for_series_measure
+        unmatched_measures = sorted({s.measure for _, s in matches if s.why_no_gbd_measure(declared_none)})
+        mapped = sorted(
+            {s.measure for _, s in matches if s.gbd_measure(registry.words.gbd_measure_for_series_measure)}
+        )
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
                 "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
                 "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
             )
+            if unmatched_measures:
+                notes.append(
+                    f"suggested_gbd_call matches only the rows whose measure is {_listed(mapped, 'or')}; the rows "
+                    f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
+                    "says why)."
+                )
         elif why_none:
             # The catalog records that GBD has no cause for this condition: no call is made up.
             notes += why_none
         elif topic:
-            undeclared = sorted({s.measure for _, s in matches if not s.no_gbd_measure})
-            why = (
-                f"the figures here are {_listed(undeclared)} figures, and which GBD measure matches them isn't "
-                "declared"
-                if undeclared
-                else "no GBD measure counts what these figures count (the note above says why)"
-            )
-            notes.append(
-                f"No suggested_gbd_call: {why}. Ask the IHME GBD connector about {_listed(topic)} in the measure "
-                "that counts what these figures count."
-            )
+            undeclared = sorted({s.measure for _, s in matches if not s.why_no_gbd_measure(declared_none)})
+            if undeclared:
+                notes.append(
+                    f"No suggested_gbd_call: the figures here are {_listed(undeclared)} figures, and which GBD "
+                    f"measure matches them isn't declared. Ask the IHME GBD connector about {_listed(topic)} in the "
+                    "measure that counts what these figures count."
+                )
+            else:
+                notes.append(
+                    "No suggested_gbd_call: no GBD measure counts what these figures count (the note above says "
+                    f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
+                    "measures, to read beside these rows, not against them."
+                )
     return Result(columns, rows, notes, extra=extra)
 
 
@@ -3086,7 +3124,7 @@ def list_caveats(
                 ]
             )
         if ds.entry.status != "reviewed":
-            rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
+            rows.append([ds.id, "review", DRAFT_NOTE])
         if not ds.golive.ready:
             rows.append([ds.id, "go-live", ds.golive.summary()])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)

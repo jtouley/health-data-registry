@@ -41,6 +41,11 @@ from {{ ref('int_cdc_covid_adult_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('COVID')
 group by "vaccine"
 union all
+select 'cdc_covid_variants' as dataset, "variant" as label, count(*) as row_count
+from {{ ref('int_cdc_covid_variants') }}
+where "variant" is not null and "variant" not in ('A.2.5', 'AY.1', 'AY.2', 'AY.3', 'B.1', 'B.1.1', 'B.1.1.194', 'B.1.1.519', 'B.1.1.529', 'B.1.1.7', 'B.1.2', 'B.1.234', 'B.1.243', 'B.1.351', 'B.1.427', 'B.1.429', 'B.1.525', 'B.1.526', 'B.1.526.1', 'B.1.526.2', 'B.1.596', 'B.1.617', 'B.1.617.1', 'B.1.617.2', 'B.1.617.3', 'B.1.621', 'B.1.621.1', 'B.1.626', 'B.1.628', 'B.1.637', 'BA.1.1', 'BA.2', 'BA.2.12.1', 'BA.2.75', 'BA.2.75.2', 'BA.2.86', 'BA.3.2', 'BA.4', 'BA.4.6', 'BA.5', 'BA.5.2.6', 'BF.11', 'BF.7', 'BN.1', 'BQ.1', 'BQ.1.1', 'CH.1.1', 'EG.5', 'EG.5.1.8', 'EG.6.1', 'EU.1.1', 'FD.1.1', 'FD.2', 'FE.1.1', 'FL.1.5.1', 'GE.1', 'GK.1.1', 'GK.2', 'HF.1', 'HK.3', 'HV.1', 'JD.1.1', 'JF.1', 'JG.3', 'JN.1', 'JN.1.11.1', 'JN.1.13', 'JN.1.13.1', 'JN.1.16', 'JN.1.16.1', 'JN.1.18', 'JN.1.18.6', 'JN.1.32', 'JN.1.4.3', 'JN.1.7', 'JN.1.8.1', 'KP.1.1', 'KP.1.1.3', 'KP.1.2', 'KP.2', 'KP.2.15', 'KP.2.3', 'KP.3', 'KP.3.1.1', 'KP.4.1', 'KQ.1', 'KS.1', 'KV.2', 'KW.1.1', 'LB.1', 'LB.1.3.1', 'LF.3.1', 'LF.7', 'LF.7.2.1', 'LF.7.7.1', 'LF.7.7.2', 'LF.7.9', 'LP.1', 'LP.8.1', 'MC.1', 'MC.10.1', 'MC.19', 'MC.28.1', 'NB.1.8.1', 'NW.1', 'Other', 'P.1', 'P.2', 'PA.1', 'PJ.2.1', 'PQ.17', 'PQ.17.11', 'PQ.2.1.6', 'PQ.2.8.1', 'R.1', 'RF.5.4', 'RK.1', 'RV.1', 'RW.1.1', 'SB.1.1', 'SW.2', 'TA.1', 'XBB', 'XBB.1.16', 'XBB.1.16.1', 'XBB.1.16.11', 'XBB.1.16.15', 'XBB.1.16.17', 'XBB.1.16.6', 'XBB.1.42.2', 'XBB.1.5', 'XBB.1.5.1', 'XBB.1.5.10', 'XBB.1.5.59', 'XBB.1.5.68', 'XBB.1.5.70', 'XBB.1.5.72', 'XBB.1.9.1', 'XBB.1.9.2', 'XBB.2.3', 'XBB.2.3.8', 'XDP', 'XDV.1', 'XEC', 'XEC.4', 'XEK', 'XEQ', 'XFC', 'XFG', 'XFG.1', 'XFG.10.4', 'XFG.1.1', 'XFG.14.1', 'XFG.23.1.3', 'XFG.2.5.1', 'XFG.6', 'XFJ', 'XFV', 'XFY', 'XFZ')
+group by "variant"
+union all
 select 'cdc_fluvaxview_coverage' as dataset, "vaccine" as label, count(*) as row_count
 from {{ ref('int_cdc_fluvaxview_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza', 'Influenza A (H1N1) 2009 Monovalent', 'Any Influenza Vaccination, Seasonal or H1N1')

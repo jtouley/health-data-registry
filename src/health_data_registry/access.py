@@ -109,23 +109,40 @@ def _under(path: str, base: str) -> bool:
     return path == base or path.startswith(base + "/") or (base == "" and path.startswith("/"))
 
 
-def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = ()) -> bool:
-    """May ``source`` fetch ``url``? Only on its own hosts, and only a catalogued URL, a path under one, a path its
-    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole."""
+def _own_host_path(source: Source, url: str) -> tuple[str, str] | None:
+    """``url``'s host and unquoted path once normalised, or None when it isn't a plain https URL on the source's own
+    hosts."""
     try:
         norm = urlsplit(normalise(url))
     except ScopeRefused:
+        return None
+    if norm.hostname is None or norm.hostname not in source.hosts:
+        return None
+    return norm.hostname, unquote(norm.path)
+
+
+def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = ()) -> bool:
+    """May ``source`` fetch ``url``? Only on its own hosts, and only a catalogued URL, a path under one, a path its
+    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole."""
+    found = _own_host_path(source, url)
+    if found is None:
         return False
-    if norm.hostname not in source.hosts:
-        return False
-    path = unquote(norm.path)
+    host, path = found
     for catalogued in (source.api_url, source.landing_url):
         c = urlsplit(normalise(catalogued))
-        if c.hostname == norm.hostname and _under(path, unquote(c.path)):
+        if c.hostname == host and _under(path, unquote(c.path)):
             return True
     if path in set(own_paths):
         return True
     return any(match_whole(p, path) for p in source.scope_paths)
+
+
+def in_declared_scope(source: Source, url: str) -> bool:
+    """May ``source`` fetch ``url`` when the URL is a link the publisher's metadata names (ADR 0016 section 4)? Only
+    on its own hosts and only a path one of its ``scope_paths`` matches whole: never a path under ``api_url`` or
+    ``landing_url``, nor one its type owns, as ``in_scope`` would allow."""
+    found = _own_host_path(source, url)
+    return found is not None and any(match_whole(p, found[1]) for p in source.scope_paths)
 
 
 def redact_url(url: str) -> str:

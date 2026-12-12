@@ -9,7 +9,8 @@ stored baseline numbers: both rankings are computed in the same run. No Claude A
 
 Two label sets:
 
-- **DEV** (`eval/dev/routing_dev.jsonl`): 60 questions from the GraphRAG lab (branch wip/graphrag-demo). They were
+- **DEV** (`eval/dev/routing_dev.jsonl`): 60 questions from the GraphRAG lab (branch wip/graphrag-demo), and one from a
+  physician's session (Detroit and Wayne County, 11 Dec 2026). They were
   committed in plaintext, so they are no longer held out: read them, tune against them, print them.
 - **The sealed set**: written fresh from catalog/ alone, encrypted with age to the same recipient as the TEST
   labels and kept in the private ops dataset, never in git. `SEALED` names it once it is registered here in a
@@ -71,7 +72,7 @@ PRIVATE_MODE = 0o600
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV_LABELS = ROOT / "eval" / "dev" / "routing_dev.jsonl"
-DEV_SHA256 = "1c4328af5321b3d5416b0b64fdf827de8e223427df880089dcae6e48e391d43b"
+DEV_SHA256 = "5716dd9ebd1fcf33b7696a68fbe41be80417f013d7c93a3c563cfe465701f4ea"
 
 Split = Literal["dev", "sealed"]
 Verdict = Literal["worse", "same", "better"]

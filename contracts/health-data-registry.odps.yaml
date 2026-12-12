@@ -151,6 +151,13 @@ outputPorts:
     contractId: cdc_arln_cauris
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_covid_variants
+    description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_covid_variants
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
@@ -168,7 +175,7 @@ outputPorts:
   - name: cdc_foodnet_annual
     description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, with the patients among them who were hospitalized or died (all sites together), from FoodNet Fast's annual summaries (sites only, never a state or the nation).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_foodnet_annual
     customProperties:
       - {property: hosted, value: true}
@@ -461,6 +468,41 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_arbonet_wnv
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_eee
+    description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_eee
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_jcv
+    description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_jcv
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_lac
+    description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_lac
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_pow
+    description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_pow
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_sle
+    description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_sle
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_beam_report
