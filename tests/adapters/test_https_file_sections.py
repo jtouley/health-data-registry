@@ -362,3 +362,13 @@ def test_key_part_gives_each_year_its_digits_and_keeps_the_key_as_printed() -> N
 def test_key_part_is_checked_when_the_catalog_loads(part: dict[str, str], match: str) -> None:
     with pytest.raises(ValueError, match=match):
         wtl.Args.model_validate({**ARGS, "key_part": part})
+
+
+def test_key_part_never_takes_the_name_of_a_column_the_file_has() -> None:
+    with pytest.raises(ExtensionRefused, match="already has a column 'year_no'"):
+        wtl.staging(wtl.Args.model_validate(PART), "raw", [*FIELDS, "year_no"])
+
+
+def test_key_field_never_takes_the_name_of_a_column_the_file_has() -> None:
+    with pytest.raises(ExtensionRefused, match="already has a column 'year', the name key_field"):
+        wtl.staging(wtl.Args.model_validate(ARGS), "raw", [*FIELDS, "year"])

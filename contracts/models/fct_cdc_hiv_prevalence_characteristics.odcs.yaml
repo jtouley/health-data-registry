@@ -112,6 +112,18 @@ schema:
             value:
               cases: [{when: {column: persons_living_with_hiv, below: 12}, then: "fewer than 12, interpret with caution (CDC)"}]
               otherwise: "as published"
+      - name: prevalence_rate_caution
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's caution on the rate (prevalence_rate), read from the count it is built on (persons_living_with_hiv): 'fewer than 12, interpret with caution (CDC)' when that count is below 12, else 'as published' (also on the transmission categories, which have no rate). CDC's note names rates as well as numbers. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "Table 12a's note: 'Numbers less than 12, and rates and trends based on these numbers, should be interpreted with caution.' (read 2026-12-12)."
+            value:
+              cases: [{when: {column: persons_living_with_hiv, below: 12}, then: "fewer than 12, interpret with caution (CDC)"}]
+              otherwise: "as published"
       - name: is_total_row
         physicalType: BOOLEAN
         logicalType: boolean

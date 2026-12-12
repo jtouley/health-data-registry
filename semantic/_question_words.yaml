@@ -48,7 +48,8 @@ subgroup_words:
     # Its "All races, Hispanic, Mexican" is a narrower group, so it is not here.
     hispanic: [hispanic, "hispanic or latino", "hispanic or latina", "hispanic/latino", "latino or hispanic", latino,
                latina, latinx, latine, "all races, hispanic"]
-    black: [black, "black or african american", "african american"]
+    # CDC's NHSS tables write the same OMB group with a slash: "Black/African American".
+    black: [black, "black or african american", "african american", "black/african american"]
     "american indian or alaska native": ["american indian or alaska native", "american indian/alaska native",
                                          "ai/an"]
     "native hawaiian or other pacific islander": ["native hawaiian or other pacific islander",

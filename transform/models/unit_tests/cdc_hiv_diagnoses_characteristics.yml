@@ -50,11 +50,15 @@ unit_tests:
     rows:
     - {area: United States, year: 2024, year_label: "2024", characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 300, diagnosis_rate: 18.2, sheet_row: 5, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
     - {area: United States, year: 2024, year_label: "2024", characteristic: "     Otheri", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 4, diagnosis_rate: null, sheet_row: 44, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "Asian", characteristic_group: Race/ethnicityc, transmission_group: null, diagnoses: 11, diagnosis_rate: 0.9, sheet_row: 25, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "Multiracial", characteristic_group: Race/ethnicityc, transmission_group: null, diagnoses: 12, diagnosis_rate: 1.1, sheet_row: 30, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
     - {area: United States, year: 2024, year_label: "2024", characteristic: "     Subtotal", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 304, diagnosis_rate: 21.6, sheet_row: 45, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
     - {area: United States, year: 2024, year_label: "2024", characteristic: "Total", characteristic_group: Region of residencej, transmission_group: null, diagnoses: 385, diagnosis_rate: 11.3, sheet_row: 55, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
     - {sheet_row: 5, condition: HIV, row_level: group, diagnoses: 300, diagnoses_caution: "as published", is_total_row: false}
-    - {sheet_row: 44, condition: HIV, row_level: group, diagnoses: 4, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 44, condition: HIV, row_level: group, diagnoses: 4, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 25, condition: HIV, row_level: group, diagnoses: 11, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 30, condition: HIV, row_level: group, diagnoses: 12, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
     - {sheet_row: 45, condition: HIV, row_level: "transmission subtotal", diagnoses: 304, diagnoses_caution: "as published", is_total_row: true}
     - {sheet_row: 55, condition: HIV, row_level: "all persons, United States", diagnoses: 385, diagnoses_caution: "as published", is_total_row: true}

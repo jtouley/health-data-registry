@@ -68,6 +68,13 @@ schema:
         description: "The 'Total' row is printed once, as the table's last row, after the regions (read 2026-12-12). It carries the Region of residencej heading only because it is printed under it: a 'Total' row anywhere else means the layout changed, and a section read could take the national total for one of its groups (#796)."
         query: "SELECT COUNT(*) FROM {object} WHERE trim(characteristic) = 'Total' AND sheet_row <> (SELECT max(sheet_row) FROM {object})"
         mustBe: 0
+      - id: one_total_and_three_subtotals_each_year
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Each year has exactly one 'Total' row and exactly three '     Subtotal' rows (males and females aged 13 and older, children under 13), as the sheet prints them (read 2026-12-12). A missing or relabelled total would otherwise load as an ordinary group under the Region heading (#796) and pass every other rule; a partial load (--max-rows) cuts the Total and fails here, as it should."
+        query: "SELECT COUNT(*) FROM (SELECT year_label, sum(CASE WHEN trim(characteristic) = 'Total' THEN 1 ELSE 0 END) AS totals, sum(CASE WHEN trim(characteristic) = 'Subtotal' THEN 1 ELSE 0 END) AS subtotals FROM {object} GROUP BY year_label) WHERE totals <> 1 OR subtotals <> 3"
+        mustBe: 0
       - id: regions_add_up_to_the_total
         dimension: consistency
         severity: warn
@@ -224,7 +231,7 @@ customProperties:
       - "Licence: the workbook and page state no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
       - "Next release: the 2025 data release will be a new workbook at a new address. Its years (expected_keys), title pattern, headings and footer rows are a maintainer's update; the adapter refuses a title, heading or year it doesn't recognise."
       - "Which Subtotal is which: read from the heading above it (transmission_group), not from a label of its own."
-      - "Race/ethnicity breakdown: the rows are loaded and readable now (characteristic_group 'Race/ethnicityc'); get_series' race_ethnicity argument comes with the shared breakdown kind in a follow-up."
+      - "Race/ethnicity groups are CDC's own seven, as CDC labels them (persons who did not report Hispanic or Latino ethnicity were categorized by race; Hispanic/Latino persons can be of any race, footnote c); they are matched to a question's words only through the declared synonyms in semantic/_question_words.yaml, never re-grouped."
       - "Territories (Table 1b) and sex by characteristic (Table 3a) are not read here; each needs its own catalog entry and contract."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
       - "Proposed GBD key (catalog gbd.causes): HIV to 'HIV/AIDS'. Maintainer to confirm."

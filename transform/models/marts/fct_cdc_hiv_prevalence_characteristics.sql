@@ -13,6 +13,7 @@ select
   "persons_living_with_hiv" as "persons_living_with_hiv",
   "prevalence_rate" as "prevalence_rate",
   case when "persons_living_with_hiv" < 12 then 'fewer than 12, interpret with caution (CDC)' else 'as published' end as "persons_living_with_hiv_caution",
+  case when "persons_living_with_hiv" < 12 then 'fewer than 12, interpret with caution (CDC)' else 'as published' end as "prevalence_rate_caution",
   "is_total_row" as "is_total_row",
   "sheet_row" as "sheet_row",
   "_snapshot_id" as "snapshot_id",

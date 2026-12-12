@@ -61,6 +61,23 @@ models:
             else means the layout changed, and a section read could take the national total for one of its groups
             (#796).'
   - odcs_check:
+      name: cdc_hiv_prevalence_characteristics_one_total_and_three_subtotals_each_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year_label, sum(CASE WHEN trim(characteristic) = 'Totalk' THEN
+          1 ELSE 0 END) AS totals, sum(CASE WHEN trim(characteristic) = 'Subtotal' THEN 1 ELSE 0 END) AS subtotals
+          FROM {object} GROUP BY year_label) WHERE totals <> 1 OR subtotals <> 3
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: one_total_and_three_subtotals_each_year
+          contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
+          checks: Each year has exactly one 'Totalk' row and exactly three '     Subtotal' rows (males and females
+            aged 13 and older, children under 13), as the sheet prints them (read 2026-12-12). A missing or relabelled
+            total would otherwise load as an ordinary group under the Region heading (#796) and pass every other
+            rule; a partial load (--max-rows) cuts the Total and fails here, as it should.
+  - odcs_check:
       name: cdc_hiv_prevalence_characteristics_regions_add_up_to_the_total
       arguments:
         measure_sql: SELECT COUNT(*) FROM (SELECT year_label, sum(CASE WHEN characteristic_group = 'Region of residencej'

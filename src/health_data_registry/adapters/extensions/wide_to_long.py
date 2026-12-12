@@ -108,6 +108,10 @@ class Args(Strict):
             return field[: len(field) - len(stub)] if field.endswith(stub) else None
         return field[len(stub) :] if field.startswith(stub) else None
 
+    def part_fields(self) -> list[str]:
+        """The column ``key_part`` adds, if any: last, after the value columns."""
+        return [self.key_part.field] if self.key_part is not None else []
+
     def names(self) -> list[str]:
         """The column each stub's values land in."""
         return list(self.value_names) if self.value_names is not None else list(self.stubs)
@@ -166,8 +170,7 @@ class Args(Strict):
                 f"split names {self.split.value!r}, which is not a value column ({self.names()})"
             )
         self.key_parts()  # every key has its part
-        added = [self.key_part.field] if self.key_part is not None else []
-        out = [*self.keep, self.key_field, *added, *self.out_values()]
+        out = [*self.keep, self.key_field, *self.out_values(), *self.part_fields()]
         if len(set(out)) != len(out):
             raise ValueError("the kept columns, key_field and the value columns each need their own name")
         return self
@@ -234,18 +237,31 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     )
     if args.split is not None:
         sql = _split_sql(args.split, sql)
-    if args.key_part is not None:
-        cases = " ".join(f"WHEN {_lit(k)} THEN {_lit(v)}" for k, v in args.key_parts().items())
-        sql = f"(FROM {sql} SELECT *, CASE {_q(args.key_field)} {cases} END AS {_q(args.key_part.field)})"
     wide = {args.column(s, k) for k in args.expected_keys for s in args.stubs}
     kept = [f for f in fields if f not in wide]
+    taken = {f.casefold() for f in kept}
+    if args.key_field.casefold() in taken:
+        raise ExtensionLayoutRefused(
+            f"the file already has a column {args.key_field!r}, the name key_field gives each key; name it something else"
+        )
+    if args.key_part is not None:
+        name = args.key_part.field
+        if name.casefold() in taken:
+            # DuckDB would rename the added column (year_1) and the publisher's own column would be read in its place.
+            raise ExtensionLayoutRefused(
+                f"the file already has a column {name!r}, the name key_part gives the part of each key; name it "
+                "something else"
+            )
+        cases = " ".join(f"WHEN {_lit(k)} THEN {_lit(v)}" for k, v in args.key_parts().items())
+        unknown = _lit(f"a {args.key_field} has no key_part (it is not one of expected_keys)")
+        sql = f"(FROM {sql} SELECT *, CASE {_q(args.key_field)} {cases} ELSE error({unknown}) END AS {_q(name)})"
     return StagingStep(
         sql=sql,
         fields=(
             *kept,
             args.key_field,
             *args.out_values(),
-            *([args.key_part.field] if args.key_part is not None else []),
+            *args.part_fields(),
         ),
         rows_per_row=len(args.expected_keys),
         key_fields=(args.key_field,),

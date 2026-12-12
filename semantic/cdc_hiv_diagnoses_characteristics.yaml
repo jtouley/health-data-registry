@@ -1,8 +1,8 @@
 dataset: cdc_hiv_diagnoses_characteristics
 # 0.1.0: first draft. Five years (2020-2024) of NHSS Table 1a, United States, by sex, age, race/ethnicity, transmission category and region. Every figure is read from its one published cell; CDC's subtotals and Total are
 # never added to the groups beside them, and no section is added to another. The plain series read the United States
-# Total row for each year (five years, so get_trend has a trend to fit); the sex and age breakdowns read CDC's own
-# rows under its 'Sex' and 'Age at diagnosis (yr)' headings. CDC's own rates are series of their own (measure rate).
+# Total row for each year (five years, so get_trend has a trend to fit); the sex, race/ethnicity and age breakdowns read CDC's own
+# rows under its 'Sex', 'Race/ethnicityc' and 'Age at diagnosis (yr)' headings. CDC's own rates are series of their own (measure rate).
 version: 0.1.0
 dimensions:
   - {name: area, column: area, type: categorical, non_additive: true, non_additive_reason: "one place, the United States, read from the table's title", description: "The United States (the 50 states and DC), as the table's title prints it."}
@@ -72,3 +72,9 @@ breakdowns:
     metrics: {hiv_diagnoses_all: hiv_diagnoses_by_group, hiv_diagnoses_rate_all: hiv_diagnoses_rate_by_group}
     label: "HIV diagnoses, ages {value}, United States (CDC NHSS, 2020-2024)"
     source: "the contract's characteristic_group column (CDC's heading Age at diagnosis (yr)) and characteristic column (CDC's fifteen age groups, under 13 to 75 and older)"
+  - by: race_ethnicity
+    dimension: characteristic
+    filters: {characteristic_group: "Race/ethnicityc"}
+    metrics: {hiv_diagnoses_all: hiv_diagnoses_by_group, hiv_diagnoses_rate_all: hiv_diagnoses_rate_by_group}
+    label: "{label}, {value}"
+    source: "the contract's characteristic_group column (CDC's heading Race/ethnicityc) and characteristic column (CDC's seven groups as CDC labels them: American Indian/Alaska Native, Asian, Black/African American, Hispanic/Latino, Native Hawaiian/other Pacific Islander, White, Multiracial; Hispanic/Latino persons can be of any race, footnote c)"

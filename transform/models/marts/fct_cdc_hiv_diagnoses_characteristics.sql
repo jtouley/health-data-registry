@@ -13,6 +13,7 @@ select
   "diagnoses" as "diagnoses",
   "diagnosis_rate" as "diagnosis_rate",
   case when "diagnoses" < 12 then 'fewer than 12, interpret with caution (CDC)' else 'as published' end as "diagnoses_caution",
+  case when "diagnoses" < 12 then 'fewer than 12, interpret with caution (CDC)' else 'as published' end as "diagnosis_rate_caution",
   "is_total_row" as "is_total_row",
   "sheet_row" as "sheet_row",
   "_snapshot_id" as "snapshot_id",

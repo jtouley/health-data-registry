@@ -36,12 +36,28 @@ def _row(
             "document_retrieved_at": "2026-12-12T00:00:00+00:00"}  # fmt: skip
 
 
-def _records(total: str, male: str, age: str, tg: str) -> list[dict[str, Any]]:
+def _records(total: str, male: str, age: str, tg: str, female: str) -> list[dict[str, Any]]:
     return [
         _row(5, male, "Sex", None, [100, 120, 130, 140, 150], ["10", "12", "13", "14", "15"]),
-        _row(6, "Female", "Sex", None, [20, 25, 30, 35, 40], ["2", "2.5", "3", "3.5", "4"]),
+        _row(6, female, "Sex", None, [20, 25, 30, 35, 40], ["2", "2.5", "3", "3.5", "4"]),
         _row(8, f"<{THIN}13", age, None, [1, 2, 1, 2, 1], ["0.1", "0.1", "0.1", "0.1", "0.1"]),
         _row(20, "65–69", age, None, [9, 10, 11, 12, 13], ["1", "1.1", "1.2", "1.3", "1.4"]),
+        _row(
+            24,
+            "Black/African American",
+            "Race/ethnicityc",
+            None,
+            [50, 60, 70, 80, 90],
+            ["30", "33", "34", "35", "35"],
+        ),
+        _row(
+            27,
+            "Hispanic/Latino",
+            "Race/ethnicityc",
+            None,
+            [30, 35, 40, 45, 50],
+            ["13", "16", "18", "19", "19"],
+        ),
         _row(34, "     Injection drug usef", "Transmission categoryd", tg, [5, 6, 7, 8, 9], ["—"] * 5),
         _row(
             39,
@@ -50,6 +66,22 @@ def _records(total: str, male: str, age: str, tg: str) -> list[dict[str, Any]]:
             tg,
             [100, 120, 130, 140, 150],
             ["11", "13", "14", "15", "16"],
+        ),
+        _row(
+            45,
+            "     Subtotal",
+            "Transmission categoryd",
+            tg.replace("Male (", "Female ("),
+            [20] * 5,
+            ["2"] * 5,
+        ),
+        _row(
+            49,
+            "     Subtotal",
+            "Transmission categoryd",
+            tg.replace("Male (≥", "Child (<"),
+            [1] * 5,
+            ["0.1"] * 5,
         ),
         _row(
             51,
@@ -64,8 +96,10 @@ def _records(total: str, male: str, age: str, tg: str) -> list[dict[str, Any]]:
 
 
 TABLES = {
-    DX: _records("Total", "Male ", "Age at diagnosis (yr)", f"Male (≥{THIN}13 yrs at diagnosis)"),
-    PV: _records("Totalk", "Male", "Age at end of year", f"     Male (≥{THIN}13 yrs at end of year)"),
+    DX: _records("Total", "Male ", "Age at diagnosis (yr)", f"Male (≥{THIN}13 yrs at diagnosis)", "Female "),
+    PV: _records(
+        "Totalk", "Male", "Age at end of year", f"     Male (≥{THIN}13 yrs at end of year)", "Female"
+    ),
 }
 
 
@@ -140,7 +174,7 @@ def test_every_row_is_kept_and_a_transmission_rate_is_empty_never_zero(real: tup
     )
     out = tools.query_sql(eng, sql, fmt="json")
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
-    assert len(rows) == 8 * 5  # every printed row, once per year
+    assert len(rows) == 12 * 5  # every printed row, once per year
     first = rows[0]
     assert (
         first["year_label"] == "2020 (COVID-19 pandemic)a" and first["year"] == 2020
@@ -155,6 +189,7 @@ def test_breakdowns_read_only_cdcs_sex_and_age_sections() -> None:
         by = {b.by: b for b in sem.breakdowns}
         assert by["sex"].filters == {"characteristic_group": "Sex"}
         assert by["age_group"].filters == {"characteristic_group": age}
+        assert by["race_ethnicity"].filters == {"characteristic_group": "Race/ethnicityc"}
         assert all(m.endswith("_by_group") for b in by.values() for m in b.metrics.values())
         grouped = {m.name: m for m in sem.metrics}
         assert all(grouped[m].exclude_total_rows for b in by.values() for m in b.metrics.values())
@@ -165,3 +200,46 @@ def test_the_fetch_is_https_to_the_catalogued_cdc_host() -> None:
         entry = load_registry(ROOT).get(ds).entry
         assert entry.source.host == "www.cdc.gov"
         assert entry.source.api_url.startswith("https://www.cdc.gov/")
+
+
+def test_a_race_and_ethnicity_question_reads_cdcs_own_group_rows(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    assert _series(reg, eng, "HIV", measure="cases", race_ethnicity="Hispanic")[-1] == (
+        2024,
+        50,
+    )  # Hispanic/Latino
+    assert _series(reg, eng, "HIV", measure="rate", race_ethnicity="Black")[-1] == (
+        2024,
+        35.0,
+    )  # Black/African American
+    assert _series(reg, eng, "HIV prevalence", measure="cases", race_ethnicity="hispanic", ds=PV)[-1] == (
+        2024,
+        50,
+    )
+
+
+def test_beside_atlasplus_both_national_series_answer_each_named_for_what_it_counts(tmp_path: Path) -> None:
+    """Two national HIV series now answer 'HIV in the United States': AtlasPlus (ages 13 and older, 2014-2024) and
+    Table 1a (all ages, 2020-2024). Neither hides the other or refuses as ambiguous: a trend shows both, each labelled
+    with the people it counts, and a comparison answers unpinned and pinned to either source."""
+    from health_data_registry import analysis
+    from tests.test_source_cdc_atlasplus_hiv_historic import DS as ATLAS
+    from tests.test_source_cdc_atlasplus_hiv_historic import RECORDS as ATLAS_RECORDS
+    from tests.test_source_cdc_atlasplus_hiv_historic import URL as ATLAS_URL
+
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    for ds, url, recs in ((DX, URL, TABLES[DX]), (ATLAS, ATLAS_URL, ATLAS_RECORDS)):
+        f = tmp_path / f"{ds}.ndjson"
+        write_ndjson(f, recs)
+        build_snapshot(lake, reg.get(ds), [raw_fetch(url, recs)], [f])
+    eng = Engine(registry=reg, lake=lake)
+    trend = analysis.get_trend(reg, eng, condition="HIV", location="United States", fmt="json")
+    rows = [dict(zip(trend["columns"], r, strict=True)) for r in trend["rows"]]
+    by_source = {r["source_id"]: r["condition"] for r in rows}
+    assert "ages 13 and older" in by_source[ATLAS] and "all ages" in by_source[DX]
+    ask = {"condition": "HIV", "location": "United States", "year": 2022, "other_year": 2024, "fmt": "json"}
+    for pin in ({}, {"source_id": DX}, {"source_id": ATLAS}):
+        out = analysis.compare_rates(reg, eng, **ask, **pin)
+        assert "refused" not in out and out["rows"], (pin, out)
