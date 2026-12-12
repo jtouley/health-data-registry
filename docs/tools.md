@@ -467,11 +467,16 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `year` | yes | One year |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `cases`, `population`, `standard`, `case_source`, `population_source`, `computed`. It
-refuses when an age group's count is suppressed or the groups don't match the standard. Never compare it with
-GBD's age-standardised rates (a different standard population). No loaded source has age-specific counts yet, so
-today it says so.
+**Returns:** `location`, `year`, `condition`, `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
+`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases`, `population`, `standard`, `case_source`,
+`population_source`, `computed`. The first row is "All ages": the age-adjusted rate and the crude rate, each with
+its 95% interval. Each row after it is one age group: its cases, its population and its crude rate with an exact
+Poisson 95% interval (the adjusted-rate columns are empty there). The all-ages row already counts every group, so
+never add up `cases` or `population` down the column. The population by age comes from the Census Bureau's state
+estimates by single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when
+an age group's count is suppressed, when the groups don't match the standard, or when no population by age is
+loaded for that place or year. Never compare it with GBD's age-standardised rates (a different standard
+population).
 
 **Returns, for a publisher's own figures:** `location`, `period`, `condition`, `group`, `figure`, `value`, `unit`,
 `interval`, `flags`, `source_id` and `computed`. Where the publisher publishes its own age-adjusted rate (RESP-NET,
