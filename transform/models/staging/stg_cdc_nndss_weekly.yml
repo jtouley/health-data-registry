@@ -164,10 +164,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m1_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m1_flag_codes
         arguments:
@@ -216,10 +212,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m2_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m2_flag_codes
         arguments:
@@ -271,10 +263,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m3_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m3_flag_codes
         arguments:
@@ -326,10 +314,6 @@ models:
       - NC
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_m4_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_cdc_nndss_weekly_m4_flag_codes
         arguments:

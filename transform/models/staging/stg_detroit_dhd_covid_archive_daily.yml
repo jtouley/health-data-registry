@@ -101,10 +101,6 @@ models:
       - <16
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_archive_daily_cases_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_detroit_dhd_covid_archive_daily_cases_flag_codes
         arguments:

@@ -481,15 +481,16 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases`, `population`, `standard`, `case_source`,
-`population_source`, `computed`. The first row is "All ages": the age-adjusted rate and the crude rate, each with
-its 95% interval. Each row after it is one age group: its cases, its population and its crude rate with an exact
-Poisson 95% interval (the adjusted-rate columns are empty there). The all-ages row already counts every group, so
-never add up `cases` or `population` down the column. The population by age comes from the Census Bureau's state
-estimates by single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when
-an age group's count is suppressed, when the groups don't match the standard, or when no population by age is
-loaded for that place or year. Never compare it with GBD's age-standardised rates (a different standard
-population).
+`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases` (the count: cases, deaths or hospitalized
+patients), `population`, `standard`, `case_source`, `population_source`, `computed`. The first row is "All ages":
+the age-adjusted rate and the crude rate, each with its 95% interval. Each row after it is one age group: its cases,
+its population and its crude rate with an exact Poisson 95% interval (the adjusted-rate columns are empty there).
+The all-ages row already counts every group, so never add up `cases` or `population` down the column. For a series
+of deaths or hospitalized patients, a note says both rates, age-adjusted and crude, are death rates or rates of
+hospitalized patients, not case rates. The population by age comes from the Census Bureau's state estimates by
+single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when an age
+group's count is suppressed, when the groups don't match the standard, or when no population by age is loaded for
+that place or year. Never compare it with GBD's age-standardised rates (a different standard population).
 
 **Returns, for a publisher's own figures:** `location`, `period`, `condition`, `group`, `figure`, `value`, `unit`,
 `interval`, `flags`, `source_id` and `computed`. Where the publisher publishes its own age-adjusted rate (RESP-NET,
@@ -500,8 +501,8 @@ otherwise the publisher's own figures, with a note that they are not age-adjuste
 
 ### `check_signal`
 
-**Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' cases against
-the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
+**Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' counts (cases,
+deaths or hospitalized patients) against the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
 uses those and says how many; a year missing between them is a gap, and it refuses rather than skip it.
 
 | Parameter | Required | What it does |
@@ -521,7 +522,8 @@ A historical period with no week in the data is left out of the baseline, and th
 the limits use. When the current 4 weeks are
 complete, a second row gives the same check on the historical totals that have a number for every week. When
 none of the current 4 weeks has a number, it gives no signal and returns the weekly counts held for those weeks,
-with the question to ask next; so it does when the data holds no year before the one asked. A signal means more or fewer reports than usual, not an outbreak.
+with the question to ask next; so it does when the data holds no year before the one asked. A signal means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
+says the reports are deaths or hospitalized patients, not cases.
 
 **Returns, for a publisher's own weekly rate or percent:** `location`, `condition`, `year`, `weeks`,
 `current_4_week_mean` (the mean of the 4 published figures), `historical_mean`, `historical_sd`, `ratio`,
