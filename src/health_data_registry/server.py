@@ -357,7 +357,8 @@ def build_server(
     @tool
     def describe_dataset(source_id: str, fmt: Fmt = "csv") -> Out:
         """A source explained in clinical words: what one row is, the conditions and case definitions, what each
-        column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it."""
+        column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first
+        and last period), caveats, licence and how to cite it."""
         return safe("describe_dataset", lambda: tools.describe_dataset(reg, source_id, eng, fmt=fmt), fmt)
 
     @tool
@@ -601,8 +602,8 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case
-        definitions and how to cite them."""
+        """Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many
+        rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them."""
         return safe(
             "get_provenance",
             lambda: tools.get_provenance(

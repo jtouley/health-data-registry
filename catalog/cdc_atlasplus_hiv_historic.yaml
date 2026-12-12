@@ -1,0 +1,81 @@
+id: cdc_atlasplus_hiv_historic
+title: "NCHHSTP AtlasPlus Historical Data Extract: national HIV surveillance and Medical Monitoring Project indicators by gender identity, age group, race/ethnicity and transmission category, 2014-2024 (as of January 20, 2025; no longer updated)"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention (NCHHSTP AtlasPlus)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+# The file's Year column holds 2014 to 2024 (read 2026-12-12); its summary rows give each indicator's own range.
+years: {start: 2014, end: 2024}
+# Every row is the United States (Geography 'US', 237,496 rows on 2026-12-12).
+geography: [nation]
+shape: rate_table
+grain: "One row is one indicator (HIV diagnoses, HIV deaths, HIV prevalence, AIDS classifications, AIDS deaths, AIDS prevalence, linkage to HIV care, receipt of HIV medical care, HIV viral suppression, and the Medical Monitoring Project's HIV stigma and unstable housing or homelessness), one year, the United States, one age group, one race/ethnicity group, one of CDC's gender identity categories (in the column CDC names 'Sex') and one transmission category, with the count, CDC's rate per 100,000 (or percentage, or median score), its 95% interval where CDC gives one, and the denominator, each as CDC wrote it, 'Data not available' included."
+refresh: irregular
+# CDC removed these records from AtlasPlus after January 20, 2025 and posted them as this file for historical
+# reference; the page and the file both say they are no longer updated (read 2026-12-12).
+discontinued:
+  date: 2025-01-20
+  statement: "For data that was available on AtlasPlus prior to January 20, 2025 that is no longer accessible, users may download the following CSV and PDF files. ... These data and associated supporting documentation are provided for historical purposes and are no longer being updated."
+  source: https://www.cdc.gov/nchhstp/about/atlasplus.html
+licence:
+  # Neither the file, its ReadMe nor the AtlasPlus page states a licence (read 2026-12-12); public-domain-us-federal
+  # is assumed from its being a CDC work (17 USC 105). The contract carries it as an open question.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. NCHHSTP AtlasPlus, Historical Data Extract (based on data in AtlasPlus as of January 20, 2025). https://www.cdc.gov/nchhstp/about/atlasplus.html (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time. CDC's suggested citation for AtlasPlus is 'Centers for Disease Control and
+# Prevention. NCHHSTP AtlasPlus. https://www.cdc.gov/nchhstp/about/atlasplus.html. Accessed [insert date].'
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: www.cdc.gov
+  dataset: atlasplus-historic-data-extract-20250430
+  # The 'Atlas Plus Historic Data Extract' download on the AtlasPlus page (read 2026-12-12).
+  landing_url: https://www.cdc.gov/nchhstp/about/atlasplus.html
+  api_url: https://www.cdc.gov/nchhstp/media/files/2025/05/AtlasPlus_historic-data-extract_20250430_1.csv
+  https_file:
+    format: csv
+    # Rows 1 to 19 are CDC's title, description, a summary of rows per indicator and footnotes; row 20 is blank
+    # and row 21 is the header (read 2026-12-12). The footnotes are the contract's facts, not data.
+    header_row: 21
+    # CDC no longer updates the file, so a changed file is refused rather than read as the same data
+    # (sha256 of the bytes fetched on 2026-12-12).
+    expected_sha256: 937664e86eedc603ae1efa4489bccaadb4638bb9384b383d2cd4624af98e8cea
+codebook_url: https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf
+caveats:
+  - "CDC: 'The 'Sex' column is used for either sex assigned at birth or gender identity.' In this file every value is a gender identity category: All gender identities, Man, Woman, Transgender woman, Transgender man, Additional gender identity (AGI), and, on the Medical Monitoring Project rows, Transgender. No row is by sex assigned at birth (Male or Female)."
+  - "CDC's ReadMe: in the National HIV Surveillance System 'a person's gender status ... is determined based on two variables - sex assigned at birth and current gender identity'; 'Transgender woman: a person assigned \"male\" sex who identifies as a woman'; 'Transgender man: a person assigned \"female\" sex who identifies as a man'; AGI 'includes \"nonbinary,\" \"gender queer,\" and \"two-spirit.\"' Medical Monitoring Project gender is 'current identity at time of interview', and its transgender estimates are not split into transgender men and women."
+  - "CDC removed these records from AtlasPlus after January 20, 2025 and posts them for historical reference only: 'no longer being updated'. Current AtlasPlus no longer answers by gender identity."
+  - "CDC: 'Data for 2023 and 2024 are considered preliminary (subject to a 12-month reporting delay). Inclusion of preliminary data in trend assessments is discouraged.' The ReadMe also marks 2022 deaths and prevalence preliminary."
+  - "Every NHSS count is for persons aged 13 and older (the file holds no younger ages). CDC's own rates per 100,000 are read as published, on the population CDC names in the 'Population' column. A rate worked out here from a count would divide by the Census population of all ages and understate it: read CDC's rate instead."
+  - "CDC: 'Numbers less than 12, and rates and percentages based on these numbers, should be interpreted with caution.'"
+  - "'Data not available' is CDC's text in place of a count or rate. The ReadMe gives the reasons: at the national level gender category stratifications are suppressed for 2-way linkage, receipt of care and viral suppression rows, for 3- and 4-way rows of every indicator and by any transmission category, and rates are not available for 2023 and 2024. The row does not say which reason applies."
+  - "CDC: 'Data by transmission category presented based on sex assigned at birth and are adjusted for missing transmission category.'"
+  - "Groups overlap and are never added: 'Ages 13 years and older' sits beside 10-year groups (13-24 to 65+) and 5-year groups (13–19, 20–24, 50–54 to 85+); 'All races/ethnicities', 'All gender identities' and 'All transmission categories' sit beside their groups."
+  - "The 'Rate per 100000' column is a rate per 100,000 for diagnoses, deaths, prevalence and AIDS rows, a percentage for linkage to HIV care, receipt of HIV medical care, HIV viral suppression and unstable housing or homelessness, and a median score for HIV stigma (CDC's footnotes). 'Population' is the denominator: people for a rate, persons with diagnosed HIV for a care percentage."
+  - "Medical Monitoring Project estimates (HIV stigma, unstable housing or homelessness) are weighted survey estimates of adults with diagnosed HIV aged 18 and over, shown under 'Ages 13 years and older' for comparison (CDC's ReadMe)."
+gbd:
+  location_column: geography
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  # Provenance: the file's title and the ReadMe's indicator list (read 2026-12-12).
+  source: "The whole file is HIV: 13 indicators from the National HIV Surveillance System and the Medical Monitoring Project (CDC's ReadMe for the AtlasPlus historical data extract, read 12 Dec 2026)."
+  labels:
+    - "HIV"
+  aliases:
+    - alias: "HIV infection"
+      label: "HIV"
+      source: "https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf ('CDC collects, analyzes, and disseminates case surveillance data on HIV diagnoses in the National HIV Surveillance System'; read 2026-12-12)"
+      review: publisher_codebook
+contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
+semantic_model: semantic/cdc_atlasplus_hiv_historic.yaml
+status: draft
+hosting: public

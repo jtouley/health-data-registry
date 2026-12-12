@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import geo, query, tools
+from health_data_registry import geo, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, UnknownDataset, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -147,20 +147,16 @@ def test_wildcard_partial_place_and_registry_checks(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- 7: no silent truncation
 
 
-def test_a_result_over_the_cap_is_refused_not_cut(
-    setup: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_every_row_is_returned_and_none_is_cut(setup: tuple[Registry, Engine]) -> None:
+    """The maintainer's decision of 12 Dec 2026: no row cap stops an answer. Every place and period comes back,
+    and nothing says a table was cut off or refused for its size."""
     reg, eng = setup
-    monkeypatch.setattr(query, "MAX_ROWS", 1)
     out = _json(tools.get_series(reg, eng, condition="legionellosis", measure="cases", fmt="json"))
-    assert out["rows"] == []
-    assert (
-        "toy_cases: Toy notifiable condition cases by state and year also reports this, but couldn't be read: "
-        "Legionellosis has more than 1 rows for this question (every place, every period), so nothing "
-        "is shown rather than a table cut off part way. Ask again for fewer places or a shorter span of years."
-    ) in out["notes"]
+    assert out["rows"] and not any("cut off part way" in n or "rows are shown" in n for n in out["notes"])
     raw = eng.query_metric("toy_cases", "case_count", group_by=["state", "condition"])
-    assert raw["truncated"] is True and raw["caveats"][0] == "Only the first 1 rows are shown."
+    assert "truncated" not in raw and raw["row_count"] == len(raw["rows"]) > 1
+    every = eng.query_sql("SELECT reporting_area, year, condition FROM toy_cases")
+    assert "LIMIT" not in every["sql"] and every["row_count"] == len(every["rows"]) > 1
 
 
 # ---------------------------------------------------------------- 9, 11: place aliases, plain refusals

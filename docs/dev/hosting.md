@@ -203,13 +203,47 @@ From day one, and tested (`tests/test_hosted.py`):
     engine stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
 
-  Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP
-  addresses, user agents and tokens; the counters time nothing finer than the hour. Every label comes from a
-  fixed list in the code, so no argument can become a label and the number of labels stays small. The hourly
-  summary is written on a timer, never by a call, so its time says nothing about when a question came, and it
-  names the hour it covers. A test calls every tool with marked
-  arguments and checks that no mark reaches the counters or the log (`tests/test_hosted.py`). The counters stay on
-  the server; a call the MCP SDK rejects before the tool runs (an argument of the wrong type) is not counted.
+  A second line, `answer shapes in the hour from <hour>: {...}`, counts what each call's answer looked like (the
+  maintainer's decisions of 12 Dec 2026: "If we're hitting 5000 rows, that means our marts need aggregating more
+  and deeper cuts", and "if we need to give 5000 rows to give an answer then we need to optimize"). No row limit
+  stops an answer: `query_metric` and `query_sql` return every row (a `LIMIT` the clinician wrote is kept as
+  written). A read of 5,000 rows or more, or a very large answer, is counted instead, as the signal that a
+  source's marts need more aggregation. The keys are `tool|source_id|rows|size`, one count per source a call
+  read, for example
+  `answer shapes in the hour from 2026-12-12T07:00Z: {"get_series|cdc_nndss_weekly|51-500|10k-50k": 9}`.
+  - **Tool:** as above.
+  - **source_id:** the catalog id of a source whose rows the call read for its answer, only from the registry's
+    own list. A call's arguments can name a source, but only an id the registry resolved is noted, and any other
+    id counts as `(other)`. `(none)` means the call read no source's rows for its answer (`list_sources`,
+    `search_datasets`, a decline before any read, or only a lookup of a column's values). The brackets mean no
+    catalog id can be spelled the same. A query across two sources counts once for each.
+  - **Rows:** the rows the call read from that source (`query.Read`, noted by `Engine.query_metric`,
+    `Engine.select` and `Engine.query_sql`, never by a lookup of a column's values), added up over its reads: one
+    of `0`, `1-50`, `51-500`, `501-4999` or `5000+`.
+  - **Size:** the answer's size on the wire (`paging.wire_size`, the text and its structured copy): one of `<1k`,
+    `1k-10k`, `10k-50k`, `50k+`, or `very_large` for an answer over `HDR_MAX_RESULT_CHARS`.
+
+  The source_id, rows and size are what the counters keep beyond tool, outcome and latency. A source_id is the
+  catalog's id, never the clinician's words, but it can say what was asked about: a source that covers one
+  condition or one place (`cdc_lyme_county`, `mdhhs_measles_county`) names that condition or place, and for
+  `describe_dataset` or `get_provenance` the source read is the source asked about. In an hour with one or two
+  calls, the line shows which source those calls used.
+
+  `health-data-registry caps-report <log file>` (or the log on standard input) reads a saved copy of the Space's
+  log. It lists, per tool and source_id, the calls, how many read 5,000 rows or more and how many answers were
+  `very_large`, most first. A source near the top needs its marts aggregated further. A call the rate limit
+  refuses never reaches a tool, so it is on the first line only.
+
+  Never counted or logged: argument values (conditions, places, years, SQL), question text, the values in an
+  answer, session ids, IP addresses, user agents and tokens; the counters time nothing finer than the hour. Every
+  label comes from a fixed list in the code, so no argument can become a label. The number of keys is bounded by
+  tools × outcomes × latency buckets on the first line and tools × sources × rows × size buckets on the second,
+  and a line holds only the keys that hour saw. The hourly summary is written on a timer, never by a call, so its
+  time says nothing about when a question came, and it names the hour it covers. A test calls every tool with
+  marked arguments and checks that no mark reaches the counters or the log, and another does the same for the
+  answer shapes, with calls that read a source and values from their answers as marks too
+  (`tests/test_hosted.py`). The counters stay on the server; a call the MCP SDK rejects before the tool runs (an
+  argument of the wrong type) is not counted.
 - No analytics or telemetry: nothing is sent off the server. `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1`
   in the image.
 - Hugging Face, which runs the proxy in front of the Space, records visit information such as IP addresses (its
@@ -249,7 +283,9 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
 running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then
-Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits. A free Space
+Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits; save the log
+and run `health-data-registry caps-report` on it to see which sources gave 5,000 rows or more or very large
+answers. A free Space
 sleeps after 48 hours without traffic and wakes on the next request; the first request after waking waits for the
 container to start.
 
