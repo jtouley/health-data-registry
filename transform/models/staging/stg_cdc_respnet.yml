@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -99,8 +99,10 @@ models:
     - type: not_null
   - name: age_category
     data_type: varchar
-    description: Age group of hospitalized patients; Overall (rates) or All (clinical rows) for all ages. Labels
-      differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years').
+    description: Age group of hospitalized patients. The all-ages label is Overall on every rate row (Weekly Rate,
+      Cumulative Rate) and on FluSurv-NET's clinical-outcome rows, and All on COVID-NET's and RSV-NET's clinical-outcome
+      rows (ICU admission, mechanical ventilation, in-hospital death, underlying condition), as the published rows
+      show. Labels differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years').
     meta:
       logical_type: string
       physical_type: VARCHAR

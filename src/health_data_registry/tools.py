@@ -1584,6 +1584,8 @@ _OUTLOOK = re.compile(
 )
 # Words that ask about population itself, which a population denominator answers whatever the condition.
 _POPULATION = coverage.phrase_pattern(_VOCAB.population_words)
+# Words that ask about population ("residents") are never a condition's words.
+_POPULATION_WORDS = frozenset(w for p in _VOCAB.population_words for w in coverage.words(p))
 # The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
 LITERATURE_CONNECTORS = tuple(cid for cid, _ in _VOCAB.literature_connectors)
 _CONNECTOR_NAMES = [name for _, name in _VOCAB.literature_connectors]
@@ -1613,16 +1615,20 @@ def _unplaced(registry: Registry, text: str) -> list[str]:
     )
     known |= set(_GEO_WORDS) | _VOCAB.question_words
     out: list[str] = []
+    known |= set(coverage.ABBREVIATIONS)
     lead = False  # the last word that wasn't a capitalised word, "and", "or" or "the" says a place may follow
-    for w in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
+    found = re.findall(r"[A-Za-z][A-Za-z'-]*", text)
+    for i, w in enumerate(found):
         low = w.lower()
         if low in _VOCAB.place_lead:
             lead = True
         elif low in ("and", "or", "the"):
             continue
         elif lead and w[0].isupper():
+            named_condition = i + 1 < len(found) and found[i + 1].lower() in _VOCAB.condition_heads
             if (
                 any(c.islower() for c in w)
+                and not named_condition  # "Legionnaires disease", "Chagas disease": a condition, not a place
                 and low.strip("'") not in known
                 and not (coverage.words(w) & known)
             ):
@@ -1961,12 +1967,24 @@ def _gate_used(registry: Registry, s: Series, asked: set[str]) -> bool:
     return any(set(coverage.words(w)) <= asked for w in gate)
 
 
-def _holds_deaths(registry: Registry, ds: Dataset) -> bool:
-    """Whether a source declares a deaths series: measure deaths, or a series asked for with a death word."""
-    death_words = {w.lower() for w in registry.words.measures.get("deaths", [])}
-    return any(
-        s.measure == "deaths" or death_words & {w.lower() for w in s.asked_with} for s in _all_series(ds)
-    )
+# The reason a source is unknown when it declares no places yet (#111); order() in suggest_datasets reads it.
+UNDECLARED_PLACES = "this source doesn't declare which places it covers yet"
+
+
+def _holds_measure(registry: Registry, ds: Dataset, measure: str) -> bool:
+    """Whether a source declares a series of a measure (deaths, hospitalized): from its semantic model only, a series
+    of that measure, one asked for with the measure's words, or one whose metric reads a measure named with them
+    (RESP-NET's weekly_hospitalization_rate reads hospitalization_rate). A metric's own name is not read: RESP-NET's
+    percent_in_hospital_death is a percent of hospitalized patients, not a count of deaths. The words are the
+    measure's own in _question_words.yaml; free text (descriptions, measureMeaning) is never read."""
+    ws = {w.lower() for w in registry.words.measures.get(measure, [])}
+    metrics = {m.name: m.measure for m in ds.semantic.metrics}
+
+    def named(s: Series) -> set[str]:
+        names = metrics.get(s.metric, "").replace("_", " ")
+        return {w.lower() for w in s.asked_with} | set(coverage.words(names))
+
+    return any(s.measure == measure or ws & named(s) for s in _all_series(ds))
 
 
 def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
@@ -2070,7 +2088,11 @@ def suggest_datasets(
         - coverage.GENERIC_WORDS
         - _STOP
     )
-    specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words}
+    specific = {
+        w
+        for w in specific
+        if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words and w not in _POPULATION_WORDS
+    }
     gbd_measure = _GBD_MEASURE.search(question)
     asks_population = _POPULATION.search(low) is not None
     # A question for deaths ("died", "mortality"): words for a measure, never a condition's (_question_words.yaml).
@@ -2078,6 +2100,11 @@ def suggest_datasets(
     asks_deaths = bool(death_words) and coverage.phrase_pattern(death_words).search(low) is not None
     asks_cases = (
         coverage.phrase_pattern(registry.words.measures.get("cases", ["cases"])).search(low) is not None
+    )
+    # A question for hospitalized patients ("hospitalisation rate"), read the same way from the measure's words.
+    hospital_words = registry.words.measures.get("hospitalized", [])
+    asks_hospitalized = (
+        bool(hospital_words) and coverage.phrase_pattern(hospital_words).search(low) is not None
     )
     said = {w.lower() for w in registry.words.question_words}
     # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
@@ -2087,6 +2114,11 @@ def suggest_datasets(
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
+    # Whether the question names a condition: a word some source's declared conditions hold, never just a word left
+    # over ("get" in "where do I get county population estimates"), so a population question still fits Census.
+    names_condition = any(
+        coverage.condition_hits(specific, coverage.declared_coverage(d).condition_words) for d in registry
+    )
     rows: list[list[Any]] = []
     partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
     for ds in registry:
@@ -2101,8 +2133,8 @@ def suggest_datasets(
             )
         elif COVARIATE in e.research_areas:
             pass  # no conditions by design: judged beside the disease sources (_covariates_beside_disease)
-        elif asks_population and "denominator" in e.research_areas:
-            pass  # a population denominator answers a question about population, whatever the condition
+        elif asks_population and not names_condition and "denominator" in e.research_areas:
+            pass  # a population denominator answers a question about population itself, naming no condition
         elif not specific:
             unknown.append("the question names no specific condition (a disease or pathogen)")
         elif "denominator" in e.research_areas:
@@ -2115,9 +2147,18 @@ def suggest_datasets(
             why_not.append("doesn't cover this condition")
         if unplaced:
             unknown.append(_not_places(unplaced))
-        held = {name: cov.holds(key) for name, key in named}
+        held = {name: cov.holds(key, y0, y1) for name, key in named}
         if outside := [n for n, h in held.items() if h is False]:
-            why_not.append(f"covers {cov.place_words} only, not {_listed(outside, 'or')}")
+            # A place declared for other years only is named as such, as the fact's not_covered years are (#290).
+            other_years = [
+                n for n, k in named if n in outside and cov.holds(k) is not False and cov.holds_years(y0, y1)
+            ]
+            if elsewhere := [n for n in outside if n not in other_years]:
+                why_not.append(f"covers {cov.place_words} only, not {_listed(elsewhere, 'or')}")
+            if other_years:
+                why_not.append(
+                    f"doesn't declare {_listed(list(dict.fromkeys(other_years)))} for {_year_span(years)}"
+                )
         elif cov.place_keys is not None and (cities := [n for n, h in held.items() if h is None]):
             if "city" in e.geography:  # otherwise its levels already say no, below
                 unknown.append(
@@ -2127,11 +2168,11 @@ def suggest_datasets(
                 )
         elif cov.place_keys is None and named:
             unknown.append(
-                "this source doesn't declare which places it covers yet, so it isn't known whether it covers "
+                f"{UNDECLARED_PLACES}, so it isn't known whether it covers "
                 + _listed(list(dict.fromkeys(n for n, _ in named)))
             )
         elif any(h is None for h in held.values()) or (not named and cov.place_keys is None):
-            unknown.append("this source doesn't declare which places it covers yet")
+            unknown.append(UNDECLARED_PLACES)
         elif not named and not cov.nationwide:
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
@@ -2158,8 +2199,25 @@ def suggest_datasets(
             why_not.append(f"covers {_years(ds)} only")
         elif years and (gap := cov.years_outside(y0, y1)):
             partly_of[e.id] = (cov.held_words, _listed(gap, "or"))
-        if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
+        if (
+            asks_deaths
+            and not asks_cases
+            and hits
+            and not gbd_measure
+            and not _holds_measure(registry, ds, "deaths")
+        ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
+        elif (
+            asks_hospitalized
+            and not asks_cases
+            and hits
+            and not _holds_measure(registry, ds, "hospitalized")
+            # A question that also uses this source's own gate words ("vaccination") asks for what it holds too.
+            and not any(s.asked_with and _gate_used(registry, s, asked) for s in _all_series(ds))
+        ):
+            why_not.append(
+                f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not figures for hospitalized patients"
+            )
         gated = _only_when_asked_with(ds)
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
@@ -2180,11 +2238,21 @@ def suggest_datasets(
         labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
         supports = "; ".join(dict.fromkeys(labels + listed))
         can = "no" if why_not else "unknown" if unknown else "yes"
+        # A place the source covers only part of still fits, with the caveat in plain words; for the United States
+        # the answer names what this source's national row includes (#223).
+        partly = (
+            [n for _, k in named if (n := cov.partial_note(k, y0, y1) or cov.scope_note(k, y0, y1))]
+            if can == "yes"
+            else []
+        )
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         context = len(described & cov.label_words)
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
-        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
-                     (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
+        why = "; ".join(why_not or unknown) or "; ".join(["fits", *dict.fromkeys(partly)])
+        rows.append([e.id, can, why, supports,
+                     (len(unknown), -len(hits), -context, -years_held,
+                      sum(u.startswith(UNDECLARED_PLACES) for u in unknown)),
+                     *provenance_fields(ds, engine).values()])  # fmt: skip
 
     # A match the hosted server may not serve yet (the go-live gate): named, with its publisher's own page so the
     # physician can get the primary data there, and never given as an answer here (no figures, hard rule 17). The
@@ -2212,8 +2280,26 @@ def suggest_datasets(
             lacks = f"holds {holds} only, so nothing for {lacking}"
             r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
     rank = {"yes": 0, "unknown": 1, NOT_LIVE_HERE: 2, f"{NOT_LIVE_HERE}; unknown": 3, "no": 4}
-    # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
-    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
+
+    def order(r: list[Any]) -> tuple[Any, ...]:
+        # A source unknown only because it declares no places yet ranks with the sources that fit, by the words it
+        # matches, and keeps its verdict (#290; #798 declares their places). Then fewest other unknowns, most
+        # condition words matched, most of the question's other words its labels hold.
+        unknowns, hits, context, years_held, undeclared = r[4]
+        only_places = r[1] == "unknown" and unknowns == undeclared
+        # Among sources that match as well, for a question that names a place, one that declares it ranks before one
+        # whose places are undeclared; a question that names none asks nothing of their places.
+        return (
+            0 if only_places else rank[r[1]],
+            unknowns - undeclared,
+            hits,
+            context,
+            years_held,
+            rank[r[1]] if named else 0,
+            r[0],
+        )
+
+    rows.sort(key=order)
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
         f"years {_year_span(years)}.",

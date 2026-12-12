@@ -994,7 +994,7 @@ datasets:
         column: raw_sha256
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)

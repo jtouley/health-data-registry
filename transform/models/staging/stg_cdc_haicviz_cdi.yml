@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_haicviz_cdi.odcs.yaml
     contract_id: cdc_haicviz_cdi
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   data_tests:

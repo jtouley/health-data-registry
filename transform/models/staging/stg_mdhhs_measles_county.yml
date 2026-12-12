@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_id: mdhhs_measles_county
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   columns:

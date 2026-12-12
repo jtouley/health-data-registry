@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -108,7 +108,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Age group of hospitalized patients; Overall (rates) or All (clinical rows) for all ages. Labels differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years')."
+        description: "Age group of hospitalized patients. The all-ages label is Overall on every rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation, in-hospital death, underlying condition), as the published rows show. Labels differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years')."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: age_category}
@@ -178,6 +178,12 @@ schema:
 slaProperties:
   - {property: frequency, value: 1, unit: w, driver: analytics}
 customProperties:
+  - property: coverage
+    description: "RESP-NET site catchment areas, rates per 100,000 site catchment population (geographyBasis and rateDenominator above). Which sites and counties, and when they changed, are open questions (no place is declared until the publisher's own pages are read), so routing treats the places as unknown and no place's Census population is ever its denominator."
+    value:
+      kind: catchment
+      denominator: catchment_population
+      places: []
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "Socrata metadata licence 'Public Domain U.S. Government', https://www.usa.gov/government-works"}
   - {property: citation, value: "RESP-NET: Respiratory Virus Hospitalization Surveillance Network, Centers for Disease Control and Prevention. https://data.cdc.gov/d/kvib-3txy. Accessed on <date>."}
