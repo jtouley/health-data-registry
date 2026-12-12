@@ -1938,6 +1938,12 @@ class Breakdown(_Strict):
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
+    # What group a publisher label is, where the label alone would read as a wider group: a key of
+    # _question_words.yaml subgroup_words for this kind, from the publisher's own codebook (AtlasPlus: "each race
+    # category is non-Hispanic", so its "White" is non-Hispanic White). A listed label is matched by its group's
+    # words, and by the label as written only when those words name no other group. Labels not listed are matched
+    # as before.
+    label_groups: dict[str, str] = Field(default_factory=dict)
 
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
@@ -2989,6 +2995,7 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
+    _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
     state = golive.load_state(root)
     ready = {k: golive.assess(ds, state) for k, ds in datasets.items()}
@@ -3008,6 +3015,24 @@ def load_registry(root: Path | None = None) -> Registry:
         decision_problems=tuple(problems),
         golive_problems=state.problems,
     )
+
+
+def _check_label_groups(root: Path, datasets: Iterable[Dataset]) -> None:
+    """Every label a breakdown declares a group for names a group _question_words.yaml declares for its kind, so a
+    label is never matched by words nobody declared."""
+    words: QuestionWords | None = None
+    for ds in datasets:
+        for b in ds.semantic.breakdowns:
+            if not b.label_groups:
+                continue
+            words = words or load_question_words(root)
+            known = words.subgroup_words.get(b.by, {})
+            unknown = sorted(g for g in b.label_groups.values() if g not in known)
+            if unknown:
+                raise RegistryError(
+                    f"{ds.id}: breakdown by {b.by} declares label group {unknown[0]!r}, which "
+                    f"{QUESTION_WORDS} does not declare under subgroup_words.{b.by}"
+                )
 
 
 logger = logging.getLogger(__name__)
