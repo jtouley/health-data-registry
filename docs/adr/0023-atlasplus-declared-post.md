@@ -1,8 +1,8 @@
 # 0023. AtlasPlus: a declared POST on `dashboard_export`, id-list text values, and a read timeout per source
 
-- **Status:** Proposed (awaiting the maintainer's decision)
+- **Status:** Proposed
 - **Date:** 2026-12-12
-- **Number:** 0023, the next free number: 0022 is on main, and no open pull request adds an ADR file.
+- **Number:** 0023, the next free number on 12 Dec 2026
 - **Amends:**
   - [ADR 0021](0021-declared-post-requests.md), sections 1 to 5: the `request` capability goes to a second type,
     a body value may be a comma-joined list of integer ids, the body ceilings differ for that type, and a source
@@ -59,16 +59,22 @@ Three things in the code stop this today:
    `crawl.FETCH_TIMEOUT_S` (180 seconds, through `deadline.cap(FETCH_TIMEOUT_S)`), so the per-read limit is the
    only one in the way.
 
-The maintainer's direction: support AtlasPlus at state level as a declared request, keep ADR 0021's narrowness,
-and put the read timeout in the catalog, not as a new limit in code.
+The maintainer's direction, relayed by the lead session on 12 Dec 2026: support AtlasPlus at state level as a
+declared request, keep ADR 0021's narrowness, and put the read timeout in the catalog rather than add a new limit to
+the code. This record reads that as hard rule 16 (nothing hard-coded) applied to timeouts, and calls it that
+below.
 
 ## Decision
 
 ### 1. The `request` capability on `dashboard_export`, flavour `atlasplus`
 
 - `dashboard_export` registers with `takes_request=True`. Its config model accepts a `request` only inside its
-  `atlasplus` block, so a `tableau` source can't declare one. (Tableau sources are `browser: true`, which
-  `registry.Source` already refuses with a request.)
+  `atlasplus` block, so a `tableau` source can't declare one: that schema rule is the guard.
+- **The nested request is the config's `request`.** Every ADR 0021 guard reads the request as
+  `getattr(config, "request", None)` on the type's config (registry.py's browser, `api_url`, link and live-tier
+  checks; crawl.py's `_is_endpoint`, plain-GET refusal and `_declared`). The `dashboard_export` config model
+  therefore exposes the `atlasplus` block's request as its own read-only `request` attribute (`None` for
+  `tableau`), so each of those guards sees it unchanged. The fetcher PR tests each guard on an atlasplus source.
 - Every rule of ADR 0021 section 1 holds: the publisher serves the data only to a POST (the evidence above, in the
   catalog entry's review notes), the endpoint is a read, the source is refreshed and never read live, and it is not
   read by the browser fetcher.
@@ -147,10 +153,10 @@ three-digit id 4):
 
 | Dimension | Ids | Characters |
 |---|---|---|
-| Geography (50 states, DC, territories) | 56 × 4 digits | 280 |
-| Years (all of them in one body) | about 24 × 3 digits | 96 |
-| Age group | about 20 × 3 to 4 digits | up to 100 |
-| Race and ethnicity | 9 to 11 × 3 to 4 digits | up to 55 |
+| Geography (50 states, DC, territories) | 56 × 5 characters (4 digits and a comma) | 280 |
+| Years (all of them in one body) | about 24 × 4 characters (3 digits and a comma) | 96 |
+| Age group | about 20 × 4 to 5 characters | up to 100 |
+| Race and ethnicity | 9 to 11 × 4 to 5 characters | up to 55 |
 | Indicators (one disease area) | up to about 10 | up to 50 |
 | Transmission category | up to about 10 | up to 50 |
 | Sex | 3 | 15 |
@@ -158,8 +164,9 @@ three-digit id 4):
 
 So 512 characters is too small for one state body. This record sets, for an `id_text` value only:
 
-- **at most 256 ids and 2,048 characters.** That is about 3 times the largest state body above, room for CDC to
-  add years and categories, and still small. Every other text value keeps ADR 0021's 512.
+- **at most 256 ids and 2,048 characters.** That is about twice the ids (256 against about 134) and three times the
+  characters (2,048 against about 650) of the largest state body above, so the id cap is the one new years and
+  categories reach first. Still small. Every other text value keeps ADR 0021's 512.
 - The serialised body stays under ADR 0021's 16 KiB (`fetch.MAX_POST_BODY`) by a wide margin; that cap is
   unchanged.
 
@@ -170,21 +177,24 @@ So 512 characters is too small for one state body. This record sets, for an `id_
 - The size of answer that stays under CDC's 120 seconds has been seen only up to 325 rows. A full state body can
   return far more. If a batch of 4 years turns out too slow, the fallback is one year per body: 24 bodies.
 - 32 covers one year per body with room for 8 more annual releases.
-- Cost: at worst 32 × (about 90 seconds + the 10-second government-host pace) ≈ 53 minutes per source, at refresh
-  only. With 6 bodies, about 10 minutes.
+- Cost, typical case: 32 × (about 90 seconds + the 10-second government-host pace) ≈ 53 minutes per source, at
+  refresh only; with 6 bodies, about 10 minutes. The true worst case is longer: each body's own timeouts are
+  retried up to `crawl.RETRIES` (4) times, each wait up to 130 seconds, with back-off of 10·2^k seconds on a paced
+  host, plus the two codebook GETs, so a refresh in which every attempt times out could run for several hours. A
+  504 stops the refresh at once (section 6), which bounds the usual failure.
 
 **County level stays out.** About 3,200 county ids at 5 characters each is about 16,000 characters for the
 geography alone. That is over 256 ids, over 2,048 characters, and close to the 16 KiB body cap by itself. Split
-into bodies that fit (about 170 counties each, to leave room for the other 78 or so ids), it is about 19 bodies
-for each year batch: with 6 year batches and 4 disease areas, about 460 requests of 90 seconds, or about 12 hours of
-CDC's slow endpoint per refresh, for answers whose size nobody has measured. County
-small counts are also where suppression is densest. A county source would need its own record, or a bulk file from
+into bodies that fit (about 198 counties each, to leave room for the other ids, about 58 with a 4-year batch), it
+is about 17 bodies for each year batch: with 6 year batches and 4 disease areas, about 410 requests of 90 seconds,
+or about 11 hours of CDC's slow endpoint per refresh, for answers whose size nobody has measured. Suppression is
+also densest in counties, where counts are small. A county source would need its own record, or a bulk file from
 CDC, which is the better ask.
 
 **Where these limits live.** As in ADR 0021, 256 ids, 2,048 characters and 32 bodies are bounds of
 `source_config.py`'s schema for the `atlasplus` block. They limit what a catalog entry may ask the core to send.
-They are new numbers in code. That is in tension with the maintainer's "no hard limits in code", and section 4
-explains why this record still keeps request ceilings in the schema.
+They are new numbers in code. That is in tension with hard rule 16 (nothing hard-coded), and the last paragraph
+of section 4 explains why this record still keeps request ceilings in the schema.
 
 ### 4. A read timeout per source, in the catalog
 
@@ -199,7 +209,8 @@ next bytes of an answer, in seconds, for this source only.
   for its `codebook_url` and `notes_url` GETs.
 - `crawl.FETCH_TIMEOUT_S` (180 seconds) still bounds each whole attempt, connect and all reads together, through
   `deadline.cap`. The read timeout can't stretch an attempt past it, and a server that trickles bytes can't hold a
-  connection longer than it.
+  connection longer than it. So the wait actually applied to a read is the smaller of `read_timeout_s` and the time
+  left in the attempt (connect and TLS come out of the same 180 seconds).
 - The hosted call deadline (`deadline.call_deadline`, `hosted.py`'s `tool_timeout_s`) still caps every read inside
   a hosted call. It never applies here in practice: an AtlasPlus source is refreshed, never read live, and the
   hosted server serves its hub release.
@@ -209,26 +220,27 @@ next bytes of an answer, in seconds, for this source only.
 came first, a slow answer and a dead one would look the same. With 130, CDC's own 504 arrives first, and it says
 what happened. The value and its evidence sit in the catalog entry, reviewed like any other.
 
-**The bound.** The schema accepts a value from `fetch.READ_TIMEOUT_S` (30) to `crawl.FETCH_TIMEOUT_S` (180). It
-can only lengthen the wait, as `min_interval_s` can only slow a crawl. It is accepted only on a source with a
-declared request, and refused on a live source (`live.is_live`) and on a `browser: true` source at catalog load.
+**The bound.** The schema accepts a value from `fetch.READ_TIMEOUT_S` (30) up to, but not including,
+`crawl.FETCH_TIMEOUT_S` (180), so a value can never promise a wait the attempt's own budget would cut short. It can
+only lengthen the wait, as `min_interval_s` can only slow a crawl. It is accepted only on a source with a declared
+request. A live source can't declare one (`registry.CatalogEntry` already refuses a request when `entry.tier` is
+`live`), so the field never reaches a live read; a `browser: true` source is refused too, at catalog load.
 
 **The tension, and the options.** ADR 0021 says ceilings are schema bounds, not config, because a config change
 must not widen what the fetcher does. The maintainer does not want hard limits in code. A timeout touches both.
 
 1. **A catalog field bounded by the constants that already exist** (recommended). The field is in the catalog.
-   Its bounds are `READ_TIMEOUT_S` and `FETCH_TIMEOUT_S`, which already govern every fetch. This record adds no
-   new timeout number to the code. A source that needs more than 180 seconds needs a new record anyway, because
-   that would change how long any one attempt may run.
-2. **A catalog field with no upper bound.** Simpler to state, but a value above 180 would be cut by
-   `FETCH_TIMEOUT_S` without a word. A reviewer would read a timeout that does not apply. Not recommended.
-3. **Control-plane config** (a file like `control_plane/golive.yaml`). It fits hard rule 16's wording, but the
-   value belongs to one source and its evidence, which the catalog review already holds. A config change would
-   then widen what the fetcher does outside that review, which ADR 0021 rejects. Not recommended.
-4. **A new constant for POSTs** (for example 130 seconds in `fetch.py`). A hard limit in code, the same for every
-   POST source whatever its publisher. Against the maintainer's direction. Not recommended.
-5. **Raise `READ_TIMEOUT_S` for everyone.** Every stalled publisher would then take longer to fail, on every
-   refresh and every live read. Not recommended.
+   Its bounds are `READ_TIMEOUT_S` and, exclusive, `FETCH_TIMEOUT_S`, which already govern every fetch. This record
+   adds no new timeout number to the code. A source that needs more than 180 seconds needs a new record anyway,
+   because that would change how long any one attempt may run. 2. **A catalog field with no upper bound.** Simpler to
+   state, but a value above 180 would be cut by `FETCH_TIMEOUT_S` without a word. A reviewer would read a timeout
+   that does not apply. Not recommended. 3. **Control-plane config** (a file like `control_plane/golive.yaml`). It
+   fits hard rule 16's letter, but the value belongs to one source and its evidence, which the catalog review already
+   holds. A config change would then widen what the fetcher does outside that review, which ADR 0021 rejects. Not
+   recommended. 4. **A new constant for POSTs** (for example 130 seconds in `fetch.py`). A hard limit in code, the
+   same for every POST source whatever its publisher. Against hard rule 16 and the maintainer's direction. Not
+   recommended. 5. **Raise `READ_TIMEOUT_S` for everyone.** Every stalled publisher would then take longer to fail,
+   on every refresh and every live read. Not recommended.
 
 Option 1 still leaves numbers in code: the two existing timeouts, and section 3's request ceilings. The line this
 record draws is that a catalog value may choose within limits the code already enforces, while a limit on what the
@@ -238,15 +250,19 @@ fetcher may send or how long it may hold a connection is changed only by a recor
 
 - **Labels come from the publisher's codebook (hard rule 1).** Every integer in `sourcedata` is decoded only by
   the `varvals` of the `getInitData/0` answer fetched in the same refresh. No label map is written in the catalog,
-  the contract, a seed or the code. An id the codebook doesn't list stays as its code, and a dbt test of error
-  severity fails the build; it is never guessed.
+  the contract, a seed or the code. An id the codebook doesn't list stays on its row as the code, never guessed,
+  with a decoded label that says so in plain words ('not in CDC's codebook of <date>: code <n>'). A dbt test of
+  warning severity counts such rows, and an answer that reads one cites that test in plain words (ADR 0018, hard
+  rule 2): one new code never holds back the rest of the dataset. Only a decode check that never ran holds the
+  build.
 - **Column positions are a structural fact with a source.** `sourcedata` rows are lists, not objects. The contract
   names each of the 16 positions and cites CDC's page script as the evidence. Confirming the meaning of the five
   interval fields with CDC is an open question in the contract until done.
 - **The codebook is fetched by GET,** once before the POSTs and once after. `codebook_url` and `notes_url` must be
   on the source's own hosts and are the type's `own_paths`, so the scope check admits them and nothing else on the
   host. If the two codebook answers differ by sha256, CDC changed the codebook during the refresh: no snapshot is
-  built, the source keeps its last one, and the fetch log says why in plain words.
+  built, the source keeps its last one, and the fetch log says in plain words that CDC changed its codebook while
+  the refresh ran and that the refresh should be run again.
 - **Raw as sent (hard rule 15).** The codebook, the notes and each POST answer are stored hash-addressed, as
   received. The raw records keep `sourcedata`'s values as sent, as text, keyed by position. The suppression code is
   kept on every row (ADR 0018; hard rule 4). The codebook's `varvals` go to the raw layer as their own records in
@@ -271,17 +287,22 @@ fetcher may send or how long it may hold a connection is changed only by a recor
 - **Retries re-send the body.** A timeout is retried up to `crawl.RETRIES` times with the identical bytes, as ADR
   0021 allows for a read. But a CDN timeout doesn't stop CDC's own server working on the request, so a retry can
   stack a second 90-second query on top of the first. With a read timeout above 120 seconds, CDC's 504 comes first.
-- **CDN 504 versus our timeout.** The core does not retry a 504 today (only timeouts, connection failures and
-  503). That is right here: a 504 means this body is too big or CDC is slow, and re-sending it at once would not
-  help. The refresh stops, the source keeps its last snapshot, and the message says, in plain words, that CDC's
-  server took too long and that the catalog entry may need smaller year batches. A timeout of our own (no 504 by
-  130 seconds) is retried under the usual rules.
+- **CDN 504 versus our timeout.** The core does not retry a 504 today (only timeouts, connection failures and 503).
+  That is right here: a 504 means this body is too big or CDC is slow, and re-sending it at once would not help. The
+  refresh stops, the source keeps its last snapshot, and the message says, in plain words, that CDC's server took
+  too long and that the catalog entry may need smaller year batches. The bodies already answered are stored hash-
+  addressed as raw fetches but build no snapshot: a snapshot is the whole declared request or nothing. This cost is
+  accepted: one late 504 can waste up to about 50 minutes of a one-year-per-body refresh, and the next refresh
+  starts over. Reusing stored answers across refreshes is left out on purpose, because the codebook check (section
+  5) needs every body decoded by the same codebook; a 504 that recurs is the signal to shrink the batches. A timeout
+  of our own (no 504 by 130 seconds) is retried under the usual rules.
 - **Codebook version versus data.** The data are integer codes, so a codebook from another day could decode them
   wrongly without any error. Section 5's before-and-after check, the shared snapshot and the build pin close this.
 - **Answer size.** An answer is capped by `fetch.py`'s existing byte and decompression limits. A body whose answer
   is too large is refused like any other fetch, and the fix is smaller batches in the catalog.
 - **Ids that drift.** CDC could renumber ids. Then a declared id asks for the wrong thing, or for nothing. The
-  drift check (section 5) catches it before a refresh, and the error-severity decode test catches it in the build.
+  drift check (section 5) catches it before a refresh, and the warning-level decode test reports any row whose
+  code the codebook no longer lists, while every other row is still served.
 - **Anchors.** YAML aliases can repeat a list many times. The bounds apply after the loader resolves them, so a
   catalog entry can't use aliases to send more than the schema allows.
 
@@ -291,24 +312,29 @@ Beside ADR 0021 section 5's tests, which all keep passing:
 
 - a `request` on `dashboard_export` accepted only with flavour `atlasplus`, and refused inside or beside a
   `tableau` block;
+- the config's `request` attribute returning the nested `atlasplus` request (and `None` for `tableau`), and on an
+  atlasplus source each ADR 0021 guard firing: the browser refusal, the `api_url` checks, the live-tier refusal,
+  the plain-GET refusal at `api_url`, and `_declared` sending the POST;
 - `https_file` with `format: json` and a request still refused, and every `https_file` request rule unchanged;
 - `id_text` expanding to the declared ids in declared order, joined by `,` only, as one text value, the same with
   YAML aliases as written out;
 - `id_text` refused when it holds text, a float, a negative or too-large id, a range with `first` above `last`, a
   duplicate id, more than 256 ids, more than 2,048 characters, a nested segment, or is used on `https_file`;
 - 1 to 32 bodies accepted on `atlasplus`, 33 refused, and `https_file` still refused at 9;
-- `read_timeout_s` refused below `READ_TIMEOUT_S`, above `FETCH_TIMEOUT_S`, on a source with no declared request,
+- `read_timeout_s` refused below `READ_TIMEOUT_S`, at or above `FETCH_TIMEOUT_S`, on a source with no declared request,
   on a live source and on a `browser: true` source;
 - `fetch.fetch` using the given read timeout at both `settimeout` calls, still clamped by the hosted deadline, and
   every source without the field using `READ_TIMEOUT_S` exactly as today;
 - a slow fake server: an answer after 90 seconds read under a 130-second timeout, and cut under the default;
-- a 504 to a declared POST not retried, with a plain-words message and the last snapshot kept;
+- a 504 to a declared POST not retried, with a plain-words message, no snapshot built and the last one kept;
 - a timeout to a declared POST retried with identical bytes, under the existing caps;
-- the codebook fetched before and after the POSTs; differing sha256s build no snapshot;
+- the codebook fetched before and after the POSTs; differing sha256s build no snapshot, with the plain-words
+  message and its next step;
 - `codebook_url` and `notes_url` refused off the source's hosts, and no other path on the host admitted;
 - provenance listing both codebook GETs, the notes GET and each POST with its index and `request_sha256`;
 - raw records keeping `sourcedata` values as sent, keyed by position, suppression codes included;
-- an id missing from the codebook failing the error-severity decode test, never decoded by a guess;
+- an id missing from the codebook kept as its code with the plain-words label, counted by the warning-level decode
+  test, never decoded by a guess, and the rest of the dataset still built and served;
 - the drift check reporting a declared id that the codebook no longer lists, or lists under another type;
 - every existing source unchanged: the same `method_digest`, request, manifest and snapshot id.
 
@@ -320,23 +346,25 @@ Beside ADR 0021 section 5's tests, which all keep passing:
   id against the codebook, and the year batches against CDC's 120-second limit.
 - A refresh of one AtlasPlus source takes about 10 minutes with 4-year batches, up to about an hour at worst.
 - `fetch.fetch` gains one argument with today's value as its default. Every other source is untouched.
-- County-level AtlasPlus data stay unavailable. Researchers who need counties are told so in the catalog notes.
+- County-level AtlasPlus data stay unavailable. Each AtlasPlus entry's caveats (shown by `list_caveats`
+  and `describe_dataset`) say that county figures are not loaded here and that AtlasPlus's own tables page has
+  them.
 
 ## Alternatives
 
 1. **Ask CDC for a bulk download** (a Socrata copy or a file). The best route, and worth asking. It does not
    replace this record, since no such route exists today.
 2. **Read the page's export (`tableExport.aspx`).** It only posts back what a browser already holds, so it is not
-   a data service. Refused.
+   a data service. Not recommended.
 3. **The browser fetcher.** It would drive CDC's page to send the same POST, with a slower, larger and more fragile
-   path and no body we could review. Refused.
+   path and no body we could review. Not recommended.
 4. **ADR 0021 parameters filling a string by template** (for example `"{indicators},{years},..."`). That is the
-   placeholder syntax ADR 0021 refuses. `id_text` builds the whole value from integers instead.
+   placeholder syntax ADR 0021 rules out. `id_text` builds the whole value from integers instead. Not recommended.
 5. **One body per id combination** (one request per state, year and stratum). Thousands of 90-second requests.
-   Refused; batching costs the same per request.
+   Not recommended: batching costs the same per request.
 6. **Keep 8 bodies and add sources** (splitting each disease area across several catalog entries). It
    works for 4-year batches, but not for the one-year fallback without dozens of near-identical catalog entries.
-   32 bodies per source is simpler to review.
+   32 bodies per source is simpler to review. Not recommended.
 
 ## Open questions
 
