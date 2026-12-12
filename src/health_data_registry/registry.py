@@ -2732,9 +2732,10 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; a ``row_field`` and each of an https file's ``printed_fields`` when the catalog names
-    them) needs a contract column reading each, typed; and a staging step that adds to the grain (wide_to_long's
-    ``key_field``, never the row_field's name) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; a ``row_field``, each of an https file's ``printed_fields`` and each level of its
+    ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a column a staging
+    step makes never takes one of those names; and a staging step that adds to the grain (wide_to_long's
+    ``key_field``) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -2746,10 +2747,15 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
-    row_field = getattr(entry.source.config(), "row_field", None)
-    if row_field is not None:
-        added.append(str(row_field))
-    added.extend(str(p.field) for p in getattr(entry.source.config(), "printed_fields", None) or [])
+    cfg = entry.source.config()
+    named = getattr(cfg, "added_fields", None)
+    if callable(named):  # https_file: row_field, printed_fields and section_rows, in one place
+        catalog_added = [str(f) for f in named()]
+    else:
+        row_field = getattr(cfg, "row_field", None)
+        catalog_added = [str(row_field)] if row_field is not None else []
+        catalog_added.extend(str(p.field) for p in getattr(cfg, "printed_fields", None) or [])
+    added.extend(catalog_added)
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -2766,10 +2772,12 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     for ext, args in resolved(entry.source.extensions, "staging"):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
-        if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
+        made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
+        clash = [f for f in catalog_added if f.casefold() in made]
+        if clash:
             raise RegistryError(
-                f"{entry.id}: the row_field {row_field} is also the field staging extension {ext.name} "
-                "makes; give the row_field another name"
+                f"{entry.id}: {clash[0]}, a field the catalog adds to every row, is also a field staging extension "
+                f"{ext.name} makes; give it another name"
             )
         for f in step.key_fields:
             if not any(c.name in keyed for c in by_field.get(f, [])):

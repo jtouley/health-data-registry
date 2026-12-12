@@ -8,7 +8,10 @@ the live read and the generated dbt staging model run the same SQL. No value is 
 Refused: a stub missing a key, or a column that looks like ``<stub><key>`` for a key ``expected_keys`` doesn't list
 (a renamed, missing or extra year). Declared cardinality: one input row makes ``len(expected_keys)`` rows.
 
-Two optional, structural settings, both off by default so a source that doesn't set them stages exactly as before:
+Three optional, structural settings, all off by default so a source that doesn't set them stages exactly as before:
+
+- ``key_first`` reads columns named ``<key><stub>`` instead: a header printed over two rows puts the year above
+  each pair of columns (``2021 | No.``, ``2021 | Rate``), so the key comes first and each stub is the text after it.
 
 - ``value_names`` names the column each stub's values land in (default: the stub itself). A table whose year columns
   are the bare year (``2001`` ... ``2024``) has the empty stub ``""``, which needs a name here.
@@ -61,6 +64,17 @@ class Args(Strict):
         None  # the column each stub's values land in, in stub order; default the stub
     )
     split: Split | None = None
+    key_first: bool = False  # columns named <key><stub> (the year, then ' | No.'), not <stub><key>
+
+    def column(self, stub: str, key: str) -> str:
+        """The input column holding ``stub``'s value for ``key``."""
+        return f"{key}{stub}" if self.key_first else f"{stub}{key}"
+
+    def key_of(self, stub: str, field: str) -> str | None:
+        """The key part of ``field`` read as one of ``stub``'s columns, or None when it isn't shaped like one."""
+        if self.key_first:
+            return field[: len(field) - len(stub)] if field.endswith(stub) else None
+        return field[len(stub) :] if field.startswith(stub) else None
 
     def names(self) -> list[str]:
         """The column each stub's values land in."""
@@ -99,6 +113,22 @@ class Args(Strict):
                 raise ValueError("value_names are non-empty")
         if "" in self.names():
             raise ValueError("the empty stub needs a column name: set value_names")
+        if self.key_first and "" in self.stubs:
+            raise ValueError(
+                "key_first reads <key><stub>, so each stub is the text after the key: none is empty"
+            )
+        for a in self.stubs:
+            for b in self.stubs:
+                if a != b and (b.endswith(a) if self.key_first else b.startswith(a)):
+                    end = "ends" if self.key_first else "begins"
+                    raise ValueError(
+                        f"the stub {b!r} {end} with the stub {a!r}, so one column could be read under either"
+                    )
+        cols = [self.column(s, k) for k in self.expected_keys for s in self.stubs]
+        if len(set(cols)) != len(cols):
+            raise ValueError(
+                "two stub and key pairs name the same column, so its value could land under either"
+            )
         if self.split is not None and self.split.value not in self.names():
             raise ValueError(
                 f"split names {self.split.value!r}, which is not a value column ({self.names()})"
@@ -118,14 +148,15 @@ def _lit(text: str) -> str:
 
 
 def input_fields(args: Args) -> list[str]:
-    return [*args.keep, *(f"{stub}{k}" for k in args.expected_keys for stub in args.stubs)]
+    return [*args.keep, *(args.column(stub, k) for k in args.expected_keys for stub in args.stubs)]
 
 
 def explain_input(args: Args, field: str) -> tuple[str, str] | None:
-    """For ``<stub><key>``: the stub's column it lands in, and which key's value it holds."""
+    """For ``<stub><key>`` (``<key><stub>`` with key_first): the stub's column it lands in, and which key's value
+    it holds."""
     for stub, name in zip(args.stubs, args.names(), strict=True):
-        key = field[len(stub) :]
-        if field.startswith(stub) and key in args.expected_keys:
+        key = args.key_of(stub, field)
+        if key is not None and key in args.expected_keys:
             return (
                 name,
                 f"the value of {stub} for {args.key_field} = {key}, unpivoted in staging to one row per {args.key_field}",
@@ -144,9 +175,9 @@ def check_fields(args: Args, present: Iterable[str]) -> None:
         f
         for f in have
         for stub in args.stubs
-        if f.startswith(stub)
-        and match_whole(args.key_pattern, f[len(stub) :])
-        and f[len(stub) :] not in args.expected_keys
+        if (key := args.key_of(stub, f)) is not None
+        and match_whole(args.key_pattern, key)
+        and key not in args.expected_keys
     )
     if extra:
         raise ExtensionLayoutRefused(
@@ -159,7 +190,8 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     fields = list(fields)
     check_fields(args, fields)
     on = ", ".join(
-        "(" + ", ".join(_q(s + k) for s in args.stubs) + f") AS {_lit(k)}" for k in args.expected_keys
+        "(" + ", ".join(_q(args.column(s, k)) for s in args.stubs) + f") AS {_lit(k)}"
+        for k in args.expected_keys
     )
     values = ", ".join(_q(n) for n in args.names())
     sql = (
@@ -168,7 +200,7 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     )
     if args.split is not None:
         sql = _split_sql(args.split, sql)
-    wide = {f"{s}{k}" for k in args.expected_keys for s in args.stubs}
+    wide = {args.column(s, k) for k in args.expected_keys for s in args.stubs}
     kept = [f for f in fields if f not in wide]
     return StagingStep(
         sql=sql,
