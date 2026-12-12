@@ -129,7 +129,8 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 
 
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
-    """The change-class config and the owner-decision export each change only in a pull request of their own."""
+    """The change-class config, the owner-decision export, the go-live config and run export, and the limits config
+    (control_plane/limits.yaml) each change only in a pull request of their own."""
     from health_data_registry import decisions, golive, limits
 
     paths = sorted({p for _, p in changed})

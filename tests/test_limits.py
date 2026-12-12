@@ -48,11 +48,28 @@ def test_a_good_file_is_read(tmp_path: Path) -> None:
         ({**GOOD, "max_keys": 10.5}, "rate_limits.max_keys must be a whole number"),
         ({**GOOD, "max_keys": 10}, "max_keys (10) is below min_keys (1,000)"),
         ("thirty", "must have exactly"),
+        ({**GOOD, 7: 1}, "must have exactly"),  # a key that isn't text is named, not a crash
+        ({**GOOD, "max_keys": 10000.0}, "rate_limits.max_keys must be a whole number"),
+        ({**GOOD, "per_session": 300}, "rate_limits.per_session (300) must be below overall (300)"),
+        ({**GOOD, "sessionless": 400}, "rate_limits.sessionless (400) must be below overall (300)"),
+        ({**GOOD, "sessionless": 40}, "rate_limits.sessionless (40) must not be above per_session (30)"),
     ],
 )
 def test_a_bad_value_is_refused_in_plain_words(rate: object, said: str, tmp_path: Path) -> None:
     with pytest.raises(limits.LimitsError, match=said.replace("(", r"\(").replace(")", r"\)")):
         limits.rate_limits(write(tmp_path, rate))
+
+
+def test_a_file_that_is_not_yaml_is_refused_in_plain_words(tmp_path: Path) -> None:
+    """sharp-edges, code-review: a hand edit that breaks the YAML is a LimitsError (a plain refusal), never a
+    parser traceback."""
+    path = tmp_path / limits.CONFIG_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text("version: 1\nrate_limits: {per_session: 30\n")
+    limits._document.cache_clear()
+    with pytest.raises(limits.LimitsError, match="can't be read"):
+        limits.rate_limits(tmp_path)
+    limits._document.cache_clear()
 
 
 def test_a_missing_or_other_file_is_refused(tmp_path: Path) -> None:
