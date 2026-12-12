@@ -415,3 +415,22 @@ def test_a_stage_count_of_one_sex_gets_no_rate_over_everyone(real: tuple[Registr
     stages = analysis.get_rate(reg, eng, condition="Unknown duration or late syphilis", year=2023,
                                locations=["United States"], source_id=DS, fmt="json")  # fmt: skip
     assert isinstance(stages, dict) and stages.get("refused") == "no_population_by_group", stages
+
+
+def test_sex_words_never_make_this_source_match_a_topic() -> None:
+    """'women' and 'men' say who a figure is for (subgroup_words), not what it is about: a question about HIV in
+    another country that asks about women and men never ranks this US STI source higher for those words."""
+    reg = load_registry(ROOT)
+
+    def ranked(topic: str) -> list[str]:
+        out = tools.search_datasets(reg, topic=topic, limit=20, fmt="json")
+        assert isinstance(out, dict) and "rows" in out, out
+        return [r[0] for r in out["rows"]]
+
+    plain = "new HIV infections in South Africa"
+    with_sex = ranked(plain + ", for women and men")
+    assert with_sex == ranked(plain), with_sex
+    out = tools.search_datasets(reg, topic="syphilis in women", limit=20, fmt="json")
+    assert isinstance(out, dict) and "rows" in out, out
+    why = next(dict(zip(out["columns"], r, strict=True))["why_it_fits"] for r in out["rows"] if r[0] == DS)
+    assert "women" not in str(why).split(";")[0], why

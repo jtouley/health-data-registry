@@ -259,6 +259,12 @@ def _tokens(text: str) -> set[str]:
     return {w for w in words if w not in _STOP and len(w) > 1}
 
 
+def _subgroup_tokens(registry: Registry) -> set[str]:
+    """Every word the question vocabulary declares for a subgroup value (sex: women, men, female, male, ...)."""
+    words = registry.words.subgroup_words
+    return _tokens(" ".join(f"{v} {' '.join(ws)}" for kind in words.values() for v, ws in kind.items()))
+
+
 def _haystack(ds: Dataset) -> set[str]:
     e = ds.entry
     parts = [e.title, e.grain, " ".join(e.research_areas), e.agency, e.publisher]
@@ -911,7 +917,11 @@ def search_datasets(
     engine: Engine | None = None,
     fmt: Fmt = "csv",
 ) -> Out:
-    want = _tokens(topic)
+    asked = _tokens(topic)
+    # A subgroup's words ("women", "men": _question_words.yaml subgroup_words) say who a figure is for, not what it is
+    # about, so they never make a source match a topic; get_series' sex and age_group read them. A topic of those
+    # words alone is searched as written.
+    want = (asked - _subgroup_tokens(registry)) or asked
     ranked: list[tuple[int, str, list[Any]]] = []
     for ds in registry:
         e = ds.entry
