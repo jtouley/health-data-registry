@@ -1791,14 +1791,22 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=shown, **fields)
 
 
-BreakdownKind = Literal["sex", "age_group"]
+BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
 BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
-BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP = BREAKDOWN_KINDS  # get_series' sex and age_group arguments, in this order
+# get_series' sex, age_group and race_ethnicity arguments, in this order
+BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP, BREAKDOWN_RACE_ETHNICITY = BREAKDOWN_KINDS
+
+
+def breakdown_words(kind: str) -> str:
+    """A breakdown kind in an answer's words: "sex", "age group", "race and ethnicity"."""
+    return "race and ethnicity" if kind == BREAKDOWN_RACE_ETHNICITY else kind.replace("_", " ")
 
 
 class Breakdown(_Strict):
-    """A subgroup the publisher splits its figures by (sex, age group), declared once per model so get_series can
-    answer "in women" or "in people 65 and older" from the publisher's own subgroup rows, never by working one out.
+    """A subgroup the publisher splits its figures by (sex, age group, race and ethnicity), declared once per model so
+    get_series can answer "in women", "in people 65 and older" or "in Hispanic adults" from the publisher's own
+    subgroup rows, never by working one out. Each source keeps its own labels: a race and ethnicity group is never
+    re-grouped or matched to another source's group except by a declared synonym (_question_words.yaml).
 
     A series answers for one subgroup when its metric is a key of `metrics` (read the subgroup rows through the
     metric it maps to), or, with no `metrics`, when it pins `dimension` in its filters (the all-groups row). Its
@@ -1844,8 +1852,24 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
-    # The subgroups (sex, age group) the publisher splits its figures by: what get_series' sex and age_group read.
+    # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _breakdowns_apart(self) -> SemanticModel:
+        """Two breakdowns on one column must differ in their grouping filters, so the labels read for one (a
+        question's match, or the labels a note lists) are never the other's. Two that each name the metrics they
+        read (``metrics``), with none in common, are apart already: a series is bound by the one its metric names,
+        and its labels are read from its own rows."""
+        for i, a in enumerate(self.breakdowns):
+            for b in self.breakdowns[i + 1 :]:
+                own_metrics = bool(a.metrics) and bool(b.metrics) and not set(a.metrics) & set(b.metrics)
+                if a.dimension == b.dimension and a.filters == b.filters and not own_metrics:
+                    raise ValueError(
+                        f"breakdowns {a.by} and {b.by} both read {a.dimension} with the same filters; give each the "
+                        "filter that picks its own grouping rows (e.g. the view column)"
+                    )
+        return self
 
     @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
@@ -2260,6 +2284,8 @@ class QuestionWords(_Strict):
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
+    # Words that ask for no subgroup of one kind ("all races"): get_series returns the rows for everyone.
+    no_subgroup_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
 
@@ -2290,7 +2316,11 @@ class QuestionWords(_Strict):
             raise ValueError(
                 f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
             )
-        kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
+        kinds = [
+            k
+            for k in [*self.subgroup_words, *self.subgroup_question_words, *self.no_subgroup_words]
+            if k not in BREAKDOWN_KINDS
+        ]
         if kinds:
             raise ValueError(
                 f"_question_words.yaml: {kinds[0]} is not a breakdown kind the models can declare"

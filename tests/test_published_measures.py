@@ -419,6 +419,25 @@ def test_compare_rates_between_two_groups_gives_crude_and_age_adjusted_ratios(
     assert "no group dimension 'colour'" in _text(bad) and "race_ethnicity" in _text(bad)
 
 
+def test_compare_rates_says_whether_the_published_intervals_overlap_and_that_it_is_not_a_test(
+    real: tuple[Registry, Engine],
+) -> None:
+    reg, eng = real
+    out = analysis.compare_rates(
+        reg, eng, condition="HSV-2", location="United States", year=2017, other_year=2011
+    )
+    rows = {r["what"].split(" (")[0]: r for r in _rows(out)}
+    # 11-15 and 14-18 overlap, yet the difference's own interval (-5.8 to -0.17) leaves out 0.
+    assert rows["95% intervals overlap"]["estimate"] == "yes"
+    assert rows["95% intervals overlap"]["flags"].startswith("not a significance test")
+    assert float(rows["difference"]["upper_95"]) < 0
+    # Figures without a published interval get no overlap row.
+    weekly = analysis.compare_rates(
+        reg, eng, condition="FluSurv-NET", location="Overall", year=2025, other_year=2024
+    )
+    assert not any(r["what"].startswith("95% intervals overlap") for r in _rows(weekly))
+
+
 def test_a_published_trend_is_split_where_the_case_definition_changed() -> None:
     """published._definition_parts: yearly points part at each recorded change (the contract's caseDefinitions), so
     no line is fitted across one; a weekly series and one with no change stay whole; a point whose year can't be

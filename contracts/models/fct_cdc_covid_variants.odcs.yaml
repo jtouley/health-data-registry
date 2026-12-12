@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_covid_variants
 name: Fact - SARS-CoV-2 variant proportions
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -190,6 +190,18 @@ schema:
                 - when: {column: model_type, equals: "smoothed"}
                   then: true
               otherwise: false
+      - name: is_newest_release_for_period
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on a row from the newest release that covers its place, period end, kind of estimate and period length, whichever variants that release lists; false on a row an earlier release published for the same period. It marks the release get_series and the other series tools read, and removes no row: every release's figure stays in the table. A variant with no row in the newest release (a lineage under CDC's 1% listing threshold is counted in its parent or in Other) has only false rows for that period. Whether CDC means a past period to be read from its newest release or from the first release that published it is an open question in the source contract (cdc_covid_variants); the earlier releases' rows give each period as first published."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              newestOver:
+                column: release_date
+                within: [region, week_ending, model_type, time_interval]
       - name: share
         physicalType: DOUBLE
         logicalType: number

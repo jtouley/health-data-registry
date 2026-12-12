@@ -99,6 +99,8 @@ https_file:
   format: xlsx                                   # csv | xlsx
   encoding: utf-8                                # csv only
   zip_member: "data/county_rates.xlsx"           # optional: the one member read from a .zip, by exact path
+  # zip_members: [a.xlsx, b.xlsx]               # or several members of one .zip (2 to 100, never with zip_member),
+  #                                              # read in this order as one table; each must have the same header
   sheet: "Table 1"                               # xlsx only: by name, never by position
   header_row: 4                                  # 1-based; or an extension (header_row_finder)
   skip_footer_rows: 0
@@ -309,10 +311,16 @@ passing. Ordered by risk, lowest first.
 1. **`https_file` with `xlsx` and `zip`.** Generalise `https_csv` into `https_file` (`format: csv | xlsx`,
    `zip_member`, `sheet` by name, `header_row`, `skip_footer_rows`). The raw store keeps the downloaded file (the zip
    itself, not the extracted member), and the manifest also records `zip_member` and the member's own sha256, so an
-   answer traces to the exact file read inside the archive. Zip safety in the core: one named member only, matched
+   answer traces to the exact file read inside the archive. Zip safety in the core: only named members, each matched
    on its normalised name; no path traversal; an archive with two members of the same name, or with an encrypted,
    symlink or absolute-path entry, is refused, not skipped; uncompressed-size and ratio caps like `fetch.py`'s gzip
    cap; no nested archives.
+
+   Several members of one zip that share one header (`zip_members`, 2 to 100, never with `zip_member`) are read in
+   the order named as one table. The manifest then records `zip_members` (a JSON list) and `member_sha256s` (a JSON
+   map from each member's path to its sha256); `member_sha256` is only ever one digest. The archive's caps count
+   every member read, and the xlsx members' own containers share one inflate budget, so naming more members never
+   raises either cap.
 
    **xlsx is read as stored, not as printed.** Display formats change numbers (0.123 shows as 12.3%, rounding hides
    decimals, dates are serial numbers), so this choice changes a number (hard rule 1). A record holds each cell's

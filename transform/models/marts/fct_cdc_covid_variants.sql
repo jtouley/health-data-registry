@@ -14,6 +14,7 @@ select
   "variant" as "variant",
   "model_type" as "model_type",
   case when trim(cast("model_type" as varchar)) = 'smoothed' then true else false end as "is_nowcast",
+  "release_date" = max("release_date") over (partition by "region", "week_ending", "model_type", "time_interval") as "is_newest_release_for_period",
   "share" as "share",
   "share_lower" as "share_lower",
   "share_upper" as "share_upper",

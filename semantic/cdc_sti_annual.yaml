@@ -141,13 +141,11 @@ generic_series:
     measure: cases
     time_dimension: year
 breakdowns:
-  # First, so the stage series take it: a stage series asked for the other sex is named by its condition and the
-  # sex asked, never by the label of the sex it was declared for. Each label names the sex as CDC's file does
-  # (Female, Male; Men, Women, Total), asked or not, so one group has one name.
-  # The sex values are read across the whole table, so a question for women matches both 'Women' (the rate files)
-  # and 'Female' (the stage files): every series is bound to both, and one of the two always reads no rows. The
-  # answers stay right only because each file holds only its own spellings (the contract's
-  # each_file_holds_its_own_labels rule).
+  # One for the stage files and one for the rate files, each naming the metric it reads (metrics), so a series is
+  # bound by its own files' breakdown only and its labels are read from its own rows (the series' filters): Female
+  # and Male for a stage series, Men, Women and Total for a rate series. A stage series asked for the other sex is
+  # named by its condition and the sex asked, never by the label of the sex it was declared for. Each label names
+  # the sex as CDC's file does, so one group has one name (the contract's each_file_holds_its_own_labels rule).
   - by: sex
     dimension: sex
     metrics: {stage_cases: stage_cases}
@@ -155,5 +153,6 @@ breakdowns:
     source: "CDC's two stage files, 'Syphilis - Cases Women by Stage and Year' (Sex: Female) and 'Syphilis - Cases Men by Stage and Year' (Sex: Male)"
   - by: sex
     dimension: sex
+    metrics: {published_rates: published_rates}
     label: "{label}, {value}"
     source: "CDC's rate files, 'CT', 'GC' and 'PS Syphilis - Rates by Sex' (Sex: Men, Women, Total)"

@@ -229,11 +229,9 @@ class HttpsCsvConfig(Strict):
     """https_csv keeps its settings (``encoding``, ``reshape``) on the shared block for one release; no block."""
 
 
-def _member_path(v: str) -> str:
+def _member_path(v: str, field: str) -> str:
     if not v or v.startswith(("/", "\\")) or "\\" in v or any(p in ("", ".", "..") for p in v.split("/")):
-        raise ValueError(
-            f"zip_member {v!r} must be a plain relative path inside the archive (no /, .., or \\)"
-        )
+        raise ValueError(f"{field} {v!r} must be a plain relative path inside the archive (no /, .., or \\)")
     return v
 
 
@@ -464,8 +462,10 @@ class PostRequest(Strict):
 
 
 class HttpsFileConfig(Strict):
-    """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive; or a JSON document whose
-    named arrays hold the records, alone or once per year (``query_years``).
+    """One file over HTTPS: csv or xlsx, alone, as one named member of a zip archive, or as several named members of
+    one zip archive that share one header (``zip_members``, read in the order named, as one table), or that each
+    have their own, every record named by its member (``member_field``); or a JSON
+    document whose named arrays hold the records, alone or once per year (``query_years``).
 
     Records are keyed by the header row's labels, every value as stored: CSV text as written; for xlsx the cell's
     stored value (a number as stored, never the rounded or percent display) with its number format beside it,
@@ -476,11 +476,13 @@ class HttpsFileConfig(Strict):
     format: Literal["csv", "xlsx", "json"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
     zip_member: str | None = None  # the one member read from a .zip, by exact path
-    # Several members of one .zip, each read by exact path with the same layout settings (sheet, header_row,
-    # skip_footer_rows) and its own header, in declared order, as one table: every record carries the member it came
-    # from under member_field (metadata the adapter adds, declared in the contract). A member's columns another lacks
-    # are empty on that member's rows. Never with zip_member, json or a declared request.
-    zip_members: list[str] = Field(default_factory=list, max_length=50)
+    # Several members of one .zip, by exact path, read in this order with the same layout settings (sheet,
+    # header_row, skip_footer_rows) as one table. Without member_field, every member must have the same header labels
+    # in the same order, or the read is refused. Never with zip_member or json.
+    zip_members: list[str] | None = Field(default=None, min_length=2, max_length=100)
+    # With zip_members only: each member is read with its own header instead, the labels unioned in first-seen order
+    # (a member's columns another lacks are absent from its rows), and every record carries the member it came from
+    # under this field (metadata the adapter adds, declared in the contract). Never with a declared request.
     member_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
@@ -514,15 +516,17 @@ class HttpsFileConfig(Strict):
     request: PostRequest | None = None
 
     @model_serializer(mode="wrap")
-    def _request_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _unset_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
-        # was (ADR 0021 section 4).
+        # was (ADR 0021 section 4). Nor is an unset ``zip_members``, so the digest of every https_file source that
+        # doesn't use it stays what it was before the setting existed (as SocrataConfig does for select). One
+        # serializer for both: pydantic keeps only the last a model declares.
         data: dict[str, Any] = handler(self)
         if self.request is None:
             data.pop("request", None)
-        # Likewise zip_members and member_field when unused, so a one-file source's digest stays as it was.
-        if not self.zip_members:
+        if self.zip_members is None:
             data.pop("zip_members", None)
+        # Likewise member_field when unused, so a source that reads one shared header keeps its digest.
         if self.member_field is None:
             data.pop("member_field", None)
         return data
@@ -530,17 +534,16 @@ class HttpsFileConfig(Strict):
     @field_validator("zip_member")
     @classmethod
     def _member(cls, v: str | None) -> str | None:
-        return None if v is None else _member_path(v)
+        return None if v is None else _member_path(v, "zip_member")
 
     @field_validator("zip_members")
     @classmethod
-    def _members(cls, v: list[str]) -> list[str]:
-        paths = [
-            _member_path(m) for m in v
-        ]  # checked first, so the duplicate check compares the paths as read
-        if len(set(paths)) != len(paths):
+    def _members(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        if len(set(v)) != len(v):
             raise ValueError("zip_members names a member twice, so its rows would load twice")
-        return paths
+        return [_member_path(m, "zip_members") for m in v]
 
     @field_validator("encoding")
     @classmethod
@@ -562,18 +565,16 @@ class HttpsFileConfig(Strict):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
+        if self.zip_member is not None and self.zip_members is not None:
+            raise ValueError("name one zip member (zip_member) or several (zip_members), not both")
         if not self.header_separator.strip():
             raise ValueError("header_separator has a visible character, so joined labels stay readable")
-        if self.zip_members and (self.zip_member is not None or self.member_field is None):
-            raise ValueError(
-                "zip_members reads several members, each record named by member_field; use it instead of "
-                "zip_member, and name member_field"
-            )
-        if self.member_field is not None and not self.zip_members:
+        if self.member_field is not None and self.zip_members is None:
             raise ValueError("member_field names the member a record came from, so it needs zip_members")
-        if self.zip_members and self.request is not None:
+        if self.member_field is not None and self.request is not None:
             raise ValueError(
-                "zip_members reads one downloaded archive; a declared POST request is not read with it"
+                "member_field names each record's member of one downloaded archive; a declared POST request is not "
+                "read with it"
             )
         added = [
             f
@@ -598,7 +599,7 @@ class HttpsFileConfig(Strict):
                 "header_row": 1,
                 "skip_footer_rows": 0,
                 "zip_member": None,
-                "zip_members": [],
+                "zip_members": None,
                 "encoding": "utf-8",
             }
             if any(getattr(self, k) != v for k, v in grid.items()):

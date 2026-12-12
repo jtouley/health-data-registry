@@ -102,6 +102,25 @@ def test_each_infection_is_its_own_national_series() -> None:
     assert tools.series_for(reg, "Total syphilis", "rate", DS) == []  # no rate file for total syphilis
 
 
+def test_each_sex_breakdown_binds_only_its_own_files_series() -> None:
+    """The stage files and the rate files spell sex differently (Female, Male; Men, Women, Total), so each has its own
+    sex breakdown, naming the metric it reads: a series is bound by its own files' breakdown only. Two breakdowns on
+    one column with the same filters are refused unless each names its own metrics, none in common."""
+    ds = load_registry(ROOT).get(DS)
+    sem = ds.semantic
+    by_metric = {s.metric: [b for b in sem.breakdowns if b.applies_to(s)] for s in sem.series}
+    assert [b.metrics for b in by_metric["stage_cases"]] == [{"stage_cases": "stage_cases"}]
+    assert [b.metrics for b in by_metric["published_rates"]] == [{"published_rates": "published_rates"}]
+    assert by_metric["annual_cases"] == []
+    shared = sem.model_dump()
+    shared["breakdowns"][1]["metrics"] = {"stage_cases": "stage_cases", "published_rates": "published_rates"}
+    with pytest.raises(ValueError, match="both read sex with the same filters"):
+        type(sem).model_validate(shared)
+    shared["breakdowns"][1]["metrics"] = {}
+    with pytest.raises(ValueError, match="both read sex with the same filters"):
+        type(sem).model_validate(shared)
+
+
 def test_each_metric_reads_only_its_own_spreadsheets() -> None:
     """The cases file, the rate files and the stage files sit in one table: each metric names its own files, so a
     rate row never answers for a count and a stage row never for an infection's count."""
