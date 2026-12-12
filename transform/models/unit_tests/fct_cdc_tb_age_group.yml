@@ -1,0 +1,23 @@
+# Hand-written dbt unit test of the fact fct_cdc_tb_age_group (contracts/models/fct_cdc_tb_age_group.odcs.yaml):
+# every row is kept; CDC's 'Total cases' row stays marked as a total beside its age groups; a group CDC prints no
+# rate column for ('Total cases', 'Unknown or missing') says so; and an empty cell says it is empty, never a zero.
+# Synthetic values.
+version: 2
+unit_tests:
+- name: fct_cdc_tb_age_group_keeps_every_age_group_and_says_why_a_figure_is_missing
+  model: fct_cdc_tb_age_group
+  given:
+  - input: ref('int_cdc_tb_age_group')
+    format: csv
+    rows: |
+      year,age_group,cases,percent_of_cases,incidence_rate,is_total_row,_snapshot_id,_raw_sha256
+      2024,Total cases,1000,,,true,s1,h1
+      2024,≥65,250,(25.0),4.2,false,s1,h1
+      2024,Unknown or missing,2,(0.2),,false,s1,h1
+      2024,0─4,,,,false,s1,h1
+  expect:
+    rows:
+    - {year: 2024, age_group: Total cases, is_total_row: true, cases: 1000, cases_status: published, percent_of_cases: null, incidence_rate: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
+    - {year: 2024, age_group: ≥65, is_total_row: false, cases: 250, cases_status: published, percent_of_cases: "(25.0)", incidence_rate: 4.2, rate_status: published, condition: Tuberculosis}
+    - {year: 2024, age_group: Unknown or missing, is_total_row: false, cases: 2, cases_status: published, percent_of_cases: "(0.2)", incidence_rate: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
+    - {year: 2024, age_group: 0─4, is_total_row: false, cases: null, cases_status: "not published: the publisher's cell is empty", percent_of_cases: null, incidence_rate: null, rate_status: "not published: the publisher's cell is empty", condition: Tuberculosis}
