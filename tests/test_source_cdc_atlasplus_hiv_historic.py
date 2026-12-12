@@ -192,3 +192,53 @@ def test_deaths_aids_and_prevalence_suggest_no_gbd_measure() -> None:
 def test_the_caveats_say_a_computed_rate_would_understate() -> None:
     caveats = " ".join(load_registry(ROOT).get(DS).entry.caveats)
     assert "aged 13 and older" in caveats and "understate" in caveats
+
+
+def test_every_count_series_counts_persons_aged_13_and_older() -> None:
+    """#859: CDC's 'Ages 13 years and older' row is the ages each count covers, so the rate tools divide it by the
+    Census population of those ages; CDC's own rates and percents declare none."""
+    for s in load_registry(ROOT).get(DS).semantic.series:
+        if s.measure in ("cases", "deaths"):
+            assert s.ages is not None and s.ages.key == (13, None), s.label
+        else:
+            assert s.ages is None, s.label
+
+
+def test_one_age_groups_count_declares_no_ages() -> None:
+    """A subgroup by age (13-24) no longer covers 13 and over, and a group label is never read as ages."""
+    ds = load_registry(ROOT).get(DS)
+    s = next(s for s in ds.semantic.series if s.metric == "hiv_diagnoses")
+    by_age = next(b for b in ds.semantic.breakdowns if b.by == "age_group")
+    by_sex = next(b for b in ds.semantic.breakdowns if b.by == "sex")
+    assert by_age.bind(s, "13-24").ages is None
+    assert by_sex.bind(s, "Woman").ages == s.ages
+
+
+def test_the_diagnoses_count_meets_the_real_census_population_aged_13_and_over(tmp_path: Path) -> None:
+    """#859, on the real semantic models: the national diagnoses count finds the Census population of the nation
+    aged 13 and over (the denominator get_rate divides by) for 2021, and none for 2019, a year that file doesn't
+    hold, where get_rate takes the whole population and says so."""
+    from health_data_registry import analysis
+    from tests.test_source_census_state_pop_age import _load as load_census
+    from tests.test_source_census_state_pop_age import expected
+
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    reg = load_census(ROOT, lake)
+    f = tmp_path / "a.ndjson"
+    write_ndjson(f, [*RECORDS, _row("HIV diagnoses", "2019", A, R, G, "900", "9.0", "10000000")])
+    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, RECORDS)], [f])
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    counts = [
+        (d, s) for d, s in analysis.count_series(reg, "HIV", source_id=DS) if s.metric == "hiv_diagnoses"
+    ]
+    assert len(counts) == 1
+    ds, s = counts[0]
+    assert s.ages is not None
+    got, _ = analysis.read_series(eng, ds, s, ["United States"], 2019, 2021)
+    band = analysis._band_populations(reg, eng, counts, ["United States"], 2019, 2021)
+    found = {o.year: analysis._band_denominator(band, s.ages, o.place, o.year) for o in got}
+    us = found[2021]
+    assert us is not None and us[1].id == "census_state_pop_age"
+    assert us[0] == expected("26", 2021, 13, None) + expected("39", 2021, 13, None)
+    assert found[2019] is None

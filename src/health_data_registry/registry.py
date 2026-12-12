@@ -1932,6 +1932,10 @@ class Breakdown(_Strict):
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        if self.by == BREAKDOWN_AGE_GROUP:
+            # One age group's figure no longer covers the series' ages (13 and over), and a publisher's group label
+            # is never read as ages here (hard rule 1), so the subgroup declares none.
+            fields["ages"] = None
         fields["label"] = (
             self.label.replace("{label}", s.label)
             .replace("{condition}", s.condition)

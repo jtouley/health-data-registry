@@ -8,7 +8,9 @@ dataset: cdc_atlasplus_hiv_historic
 # its indicator. Deaths, prevalence, AIDS, care and housing series answer only questions that ask for them
 # (asked_with), so a plain HIV question reads diagnoses. HIV stigma (a median score) has no series.
 # 0.1.1: the deaths, AIDS and prevalence count series say why no GBD measure matches them (no_gbd_measure).
-version: 0.1.1
+# 0.1.2 (#859): every count series counts persons aged 13 and older (CDC's 'Ages 13 years and older' row), and says so
+# (ages), so the rate tools divide it by the Census population aged 13 and over where one is loaded (#817).
+version: 0.1.2
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator counts different people (diagnoses, deaths, persons living with HIV, AIDS, care) or is a percentage or score", description: "Which figure the row holds, as CDC names it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the file holds the United States only", description: "The United States ('US')."}
@@ -144,6 +146,7 @@ series:
     label: "HIV diagnoses, ages 13 and older, United States (CDC AtlasPlus historical extract, national, 2014-2024; 2023-2024 preliminary)"
     metric: hiv_diagnoses
     measure: cases
+    ages: {min: 13}
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -159,6 +162,7 @@ series:
     metric: hiv_deaths
     no_gbd_measure: "counts deaths from any cause among persons with diagnosed HIV (AtlasPlus technical notes: deaths 'regardless of the cause of death, which may not be due to HIV'), and GBD's HIV/AIDS deaths count only deaths attributed to HIV, so the two are not the same figure."
     measure: deaths
+    ages: {min: 13}
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -176,6 +180,7 @@ series:
     metric: hiv_prevalence
     no_gbd_measure: "counts persons living with diagnosed HIV at year-end (prevalence), and GBD's incidence counts new infections, so the suggested measure would not match. GBD's HIV/AIDS prevalence also includes undiagnosed infections."
     measure: cases
+    ages: {min: 13}
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -193,6 +198,7 @@ series:
     metric: aids_classifications
     no_gbd_measure: "counts persons whose HIV infection was classified as AIDS (stage 3) in the year, not new infections, so GBD's HIV/AIDS incidence does not count what these rows count."
     measure: cases
+    ages: {min: 13}
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -210,6 +216,7 @@ series:
     metric: aids_deaths
     no_gbd_measure: "counts deaths from any cause among persons with an AIDS classification, and GBD's HIV/AIDS deaths count only deaths attributed to HIV, so the two are not the same figure."
     measure: deaths
+    ages: {min: 13}
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -227,6 +234,7 @@ series:
     metric: aids_prevalence
     no_gbd_measure: "counts persons living with an AIDS classification at year-end, which no GBD measure counts."
     measure: cases
+    ages: {min: 13}
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
