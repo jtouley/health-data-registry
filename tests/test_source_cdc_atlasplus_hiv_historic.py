@@ -6,6 +6,7 @@ Synthetic records only (hard rule 5): the counts and rates below are made up; th
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -270,3 +271,33 @@ def test_a_label_group_must_be_one_the_question_words_declare(tmp_path: Path) ->
     p.write_text(p.read_text().replace('"White": "non-hispanic white"', '"White": "white people, any kind"'))
     with pytest.raises(RegistryError, match="label group 'white people, any kind'"):
         load_registry(root)
+
+
+def test_a_pinned_source_that_answers_with_case_counts_is_never_said_to_count_none(
+    real: tuple[Registry, Engine],
+) -> None:
+    """#818, 1: a plain HIV question pinned to this source reads its diagnoses (cases) beside its gated series
+    (deaths, prevalence); the answer never says the source counts no cases."""
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, fmt="json")
+    assert isinstance(out, dict) and "cases" in {r[8] for r in out["rows"]}, out
+    assert not any("counts no cases" in n for n in out["notes"]), out["notes"]
+
+
+def test_a_subgroup_only_another_series_has_is_named_as_the_subgroup_not_the_place(
+    real: tuple[Registry, Engine],
+) -> None:
+    """#818, 2: the diagnoses rows publish 'Transgender woman', the Medical Monitoring Project housing rows don't.
+    A housing question for transgender women used to be bound to that label, read no row, and be told that no row
+    matches 'United States'. The labels are read from the series' own rows, so the answer says the subgroup asked
+    isn't published for it and names the labels it has; it never blames the place."""
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="HIV housing", locations=["United States"], source_id=DS,
+                           sex="transgender women", fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out.get("refused") == "no_breakdown", out
+    said = json.dumps(out)
+    assert "no row matches 'United States'" not in said and "transgender women" in out["message"]
+    housing = next(v for k, v in out["available"].items() if k.endswith("sex values"))
+    assert (
+        "Transgender woman" not in housing
+    )  # a label only the diagnoses rows have is never offered for housing
