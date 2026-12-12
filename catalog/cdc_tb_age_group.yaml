@@ -1,0 +1,85 @@
+id: cdc_tb_age_group
+title: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age Group: United States, 1993-2024"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and Tuberculosis Prevention, Division of Tuberculosis Elimination (National Tuberculosis Surveillance System)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [tb]
+years: {start: 1993, end: 2024}
+# The United States only: the 50 states and DC (CDC's technical notes). The table has no state or territory rows.
+geography: [nation]
+shape: estimate_table
+grain: "One row is one year (1993 to 2024) and one column group of CDC's table: all ages ('Total cases'), one of six age groups (0-4, 5-14, 15-24, 25-44, 45-64 and 65 years and older) or 'Unknown or missing', with the number of verified TB disease cases in the United States, CDC's percentage of that year's cases and CDC's incidence rate per 100,000 population for the age group, as printed in Reported Tuberculosis in the United States, 2024."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Reported Tuberculosis in the United States, 2024: Tuberculosis Cases, Percentages, and Incidence Rates per 100,000 Population by Age Group: United States, 1993-2024. Atlanta, GA: U.S. Department of Health and Human Services, CDC; December 2025. https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: html_table
+  host: www.cdc.gov
+  dataset: tb-surveillance-report-2024-age-group
+  landing_url: https://www.cdc.gov/tb-surveillance-report-2024/data/index.html
+  api_url: https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html
+  html_table:
+    shape: table
+    table_selector: "table"
+    # The table's own caption on the page (read 2026-12-12); a different caption is a different table.
+    caption: "CDC reports cases of TB disease by age group in the United States from 1993 to 2024."
+    # The header has two rows: each age group spans its 'No.', '(%)' and 'Rate' columns below it. Joined with
+    # ' | ', so 'No.' under '0─4' reads '0─4 | No.'. CDC writes the age bands with a box-drawing dash (U+2500).
+    header_separator: " | "
+  extensions:
+    - name: column_groups
+      hook: staging
+      args:
+        keep: ["Year"]
+        key_field: "Age group"
+        value_names: ["No.", "(%)", "Rate"]
+        # The table's own header (read 2026-12-12): 'Total cases' is one column with no percentage or rate, each age
+        # group has all three, and 'Unknown or missing' has no rate column.
+        groups:
+          "Total cases": ["Total cases", null, null]
+          "0─4": ["0─4 | No.", "0─4 | (%)", "0─4 | Rate"]
+          "5─14": ["5─14 | No.", "5─14 | (%)", "5─14 | Rate"]
+          "15─24": ["15─24 | No.", "15─24 | (%)", "15─24 | Rate"]
+          "25─44": ["25─44 | No.", "25─44 | (%)", "25─44 | Rate"]
+          "45─64": ["45─64 | No.", "45─64 | (%)", "45─64 | Rate"]
+          "≥65": ["≥65 | No.", "≥65 | (%)", "≥65 | Rate"]
+          "Unknown or missing": ["Unknown or missing | No.", "Unknown or missing | (%)", null]
+        covers: ".* \\| (No\\.|\\(%\\)|Rate)"
+codebook_url: https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html
+caveats:
+  - "These are verified cases of TB disease counted by the National Tuberculosis Surveillance System, by the year a reporting area verified and counted each case (CDC technical notes). Latent TB infection is not reported to CDC and is not in these figures."
+  - "The United States here is the 50 states and the District of Columbia (CDC technical notes: 'U.S. totals include data from the 50 U.S. states and DC'). The territories are not in these figures; source cdc_tb_reporting_areas has each state and territory for 2023 and 2024."
+  - "Every year 1993 to 2024 is as printed in the 2024 report: CDC updates earlier years in each edition ('Data for all years are updated through July 10, 2025'), so a year here can differ from the same year in an earlier report."
+  - "All ages ('Total cases') is CDC's own count, printed with no rate. The age groups and 'Unknown or missing' are its parts; never add them up in place of the total."
+  - "Rates are CDC's: cases per 100,000 persons in the age group, crude within the band, from U.S. Census Bureau estimates (the table's notes name the series for 1993-1999, 2000-2009, 2010-2019 and 2020-2024; the 1993-1999 rates were updated with later estimates). CDC gives no confidence interval; in the youngest groups a rate moves a lot from a few cases more or fewer."
+  - "The percentage column is CDC's share of that year's cases in the age group, printed in parentheses ('(2.6)') and kept as printed. 'Zero % (0.0) denotes <0.05%' (the table's note): 0.0 is not no cases."
+  - "CDC prints no rate column for 'Unknown or missing' or for all ages in this table, so those rows have no rate; source cdc_tb_reporting_areas has CDC's all-ages U.S. rate for 2023 and 2024."
+gbd:
+  # Proposed GBD key, not reviewed (hard rules 1 and 3): the one condition, tuberculosis. No location column: every
+  # row is the United States (the 50 states and DC), which a maintainer confirms on review.
+  location_column: null
+  causes:
+    - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
+conditions:
+  dimension: null
+  # Provenance: the contract's idDimensions (one condition throughout, no condition column).
+  source: "This source covers one condition only: tuberculosis disease, as CDC names it in the table's caption."
+  labels:
+    - "Tuberculosis"
+  aliases:
+    - alias: "TB"
+      label: "Tuberculosis"
+      source: "https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html (CDC reports cases of TB disease by age group; read 2026-12-12)"
+      review: publisher_codebook
+contract: contracts/cdc_tb_age_group.odcs.yaml
+semantic_model: semantic/cdc_tb_age_group.yaml
+status: draft
+hosting: public
