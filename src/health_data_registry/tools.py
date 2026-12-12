@@ -1081,7 +1081,7 @@ def describe_dataset(
         "unreliable_values": c.unreliable_rule,
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
-        "caveats": (caveats := e.caveats_for()),
+        "caveats": (caveats := e.labelled_caveats()),
         "open_questions": list(c.open_questions),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
@@ -3323,7 +3323,7 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.caveats_for()]
+        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:
