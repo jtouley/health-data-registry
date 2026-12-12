@@ -997,6 +997,10 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # The hosted server (hosted.build_hosted). ADR 0023 serves every `hosting: public` source whether or not it has
+    # passed the go-live checks; a restricted source (read live, or from a private store) that hasn't passed is still
+    # not read there, until the maintainer decides it (RESTRICTED_NOT_CHECKED). An engine at() builds inherits it.
+    hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
@@ -1238,6 +1242,8 @@ class Engine:
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
 
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1594,7 +1600,7 @@ class Engine:
             if hub is None and any(r for _, r in pins.values()):
                 return None
             alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
-                         getter=self.getter, isolation=self.isolation,
+                         getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
                 alt.close(release_hub=alt.hub is not self.hub)
@@ -1631,6 +1637,8 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            return RESTRICTED_NOT_CHECKED  # what _obtain refuses with when its numbers are asked for
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1855,6 +1863,20 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+RESTRICTED_NOT_CHECKED = (
+    "isn't read by this server yet (its publisher's terms keep it out of the open data release, and this server "
+    "reads such a source only once it has passed the registry's automated test questions)"
+)
+
+
+def restricted_not_checked_message(ds: Dataset) -> str:
+    """The clinician's refusal for a restricted source the hosted server doesn't read yet, with a next step."""
+    return (
+        f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read. Next step: the figures are on "
+        f"{ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
+    )
 
 
 def _caveats_not_in_notes(ds: Dataset, printed: Sequence[str]) -> list[str]:

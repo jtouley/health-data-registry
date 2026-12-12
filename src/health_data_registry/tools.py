@@ -886,8 +886,9 @@ def list_sources(
         [
             "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
-            "automated_checks says whether the registry's automated checks with physicians' questions have "
-            "passed for this source: 'passed' or 'not finished yet'. Every source here answers either way.",
+            "automated_checks says whether the source has passed the registry's automated test questions for how "
+            "its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy published "
+            "on <date>)'. Whether it passed never decides whether its figures are given.",
         ]
         if rows
         else [
@@ -3294,7 +3295,7 @@ def list_caveats(
         if ds.entry.status != "reviewed":
             rows.append([ds.id, "review", DRAFT_NOTE])
         if not ds.golive.ready:
-            rows.append([ds.id, "go-live", CHECKS_PENDING])
+            rows.append([ds.id, "automated checks", CHECKS_PENDING])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 

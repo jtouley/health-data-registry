@@ -19,7 +19,7 @@ import yaml
 from health_data_registry import golive
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
@@ -171,7 +171,7 @@ def test_nothing_passes_without_three_passing_runs_which_are_its_review(tmp_path
     # The passing runs are the review (hard rule 3): no maintainer's decision is needed, and a draft until then.
     assert ds.entry.status == ("reviewed" if got.ready else "draft")
     if not got.ready:
-        assert got.summary() == "not finished yet" and got.missing  # the details stay for maintainers
+        assert got.summary() == "not passed yet" and got.missing  # the details stay for maintainers
     at_release = golive.at_release(ds, root)
     assert not at_release.ready  # no dbt models in this registry: a release never takes it
     assert any("no mart model" in m for m in at_release.missing)
@@ -277,7 +277,8 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_publishes_every_other_p
         hub_factory=lambda url: Hub(url=str(previous), cache=tmp_path / "c"),
     )
     assert sorted(rel.hosted) == ["toy_cases", "toy_new", "toy_old"] and rel.carried == ["toy_old"]
-    assert sorted(rel.pending) == ["toy_new", "toy_old"] and rel.pending["toy_new"]
+    # The kept one is named once, as carried, never again as pending (#837's review).
+    assert list(rel.pending) == ["toy_new"] and rel.pending["toy_new"]
     m = json.loads((out / "manifest.json").read_text())
     # The kept dataset: byte for byte, its old contract version and snapshot, stamped as kept, not passed.
     assert (out / "toy_old" / "data" / "toy_old.parquet").read_bytes() == old_data
@@ -382,11 +383,11 @@ def test_an_answer_from_a_dataset_that_hasnt_passed_carries_one_short_note(tmp_p
     assert out["rows"] and out["caveats"].count(golive.CHECKS_PENDING) == 1
     caveats = tools.list_caveats(reg, source_id="toy_cases", fmt="json")
     assert isinstance(caveats, dict)
-    assert ["toy_cases", "go-live", golive.CHECKS_PENDING] in caveats["rows"]
+    assert ["toy_cases", "automated checks", golive.CHECKS_PENDING] in caveats["rows"]
     listed = tools.list_sources(reg, fmt="json")
     assert isinstance(listed, dict) and "not yet live" not in json.dumps(listed)
     col = listed["columns"].index("automated_checks")
-    assert listed["rows"][0][col] == "not finished yet"
+    assert listed["rows"][0][col] == "not passed yet"
     # Once it passes, the note goes.
     import dataclasses
 
@@ -605,7 +606,7 @@ def test_a_refusal_with_no_source_says_not_to_fill_from_news_or_memory() -> None
     assert "news reports or memory as surveillance data" in tools.NO_DATA_HERE
     assert "news reports or memory as surveillance data" in " ".join(server.INSTRUCTIONS.split())
     assert "not yet live" not in server.INSTRUCTIONS
-    assert "automated checks of a source haven't finished yet is still an answer" in " ".join(
+    assert "hasn't yet passed the registry's automated test questions is still an answer" in " ".join(
         server.INSTRUCTIONS.split()
     )
 
@@ -630,14 +631,14 @@ def test_the_release_log_names_what_each_pending_source_still_needs(tmp_path: Pa
     assert summary["passed"] == [] and summary["kept_until_passed"] == []
     assert list(summary["pending"]) == ["toy_cases"] and summary["pending"]["toy_cases"]
     lines = _golive_lines(summary)
-    assert "Served, checks not finished: toy_cases: " in lines and "left out" not in lines
+    assert "Served, checks not passed yet: toy_cases: " in lines and "left out" not in lines
 
 
 def test_the_note_is_short_and_never_says_more_than_that(tmp_path: Path) -> None:
     """ADR 0022 and 0023: one short sentence, in a physician's words, with no contract, version, run count or
     threshold; a kept copy's note doesn't say it a second time."""
     note = golive.CHECKS_PENDING
-    assert note.count(". ") == 0 and note.endswith(".") and len(note) < 100
+    assert note.count(". ") == 0 and note.endswith(".") and len(note) < 160
     assert not any(w in note.lower() for w in ("contract", "eval", "version", "%", "live", "gate"))
     assert not any(c.isdigit() for c in note)
     root = toy_root(tmp_path)
@@ -647,3 +648,93 @@ def test_the_note_is_short_and_never_says_more_than_that(tmp_path: Path) -> None
     ds = load_registry(root).get("toy_cases")
     assert ds.golive.status == "grandfathered"
     assert "check" not in golive.kept_note(ds) and "25 Nov 2026" in golive.kept_note(ds)
+
+
+# ---------------------------------------------------------------------------------------------- the fix round (#837)
+
+
+def test_an_export_whose_go_live_config_cant_be_read_publishes_nothing(tmp_path: Path) -> None:
+    """sharp-edges and /code-review on #837: an unreadable config would drop the grandfathered entries, and the kept
+    sources would be rebuilt from the lake under their current contracts. The export refuses instead."""
+    from health_data_registry.publish import PublishCheckFailed
+
+    root = toy_root(tmp_path)
+    (root / golive.CONFIG_PATH).write_text("question_sets: [not, a, mapping]\n")
+    reg = load_registry(root)
+    lake = tmp_path / "lake"
+    snapshot(lake, reg, "toy_cases", tmp_path)
+    with pytest.raises(PublishCheckFailed, match="go-live records can't be read"):
+        export_public(reg, lake, str(tmp_path / "out"), run_date=RUN)
+    assert not (tmp_path / "out" / "manifest.json").exists()
+
+
+def test_a_pending_source_with_no_lake_copy_is_listed_and_never_stops_the_export(tmp_path: Path) -> None:
+    """/code-review on #837: one newly hosted source with no usable copy this week is listed, with why, and every
+    other source is still published."""
+    root = toy_root(tmp_path)
+    add_dataset(root, "toy_new")
+    reg = load_registry(root)
+    lake = tmp_path / "lake"
+    snapshot(lake, reg, "toy_cases", tmp_path)  # toy_new has no snapshot
+    out = tmp_path / "out"
+    rel = export_public(reg, lake, str(out), run_date=RUN)
+    assert rel.hosted == ["toy_cases"] and list(rel.not_published) == ["toy_new"]
+    m = json.loads((out / "manifest.json").read_text())
+    assert not m["sources"]["toy_new"]["hosted"] and "no snapshot" in m["sources"]["toy_new"]["not_published"]
+    assert "no checked copy of it to publish" in (out / "toy_new" / "README.md").read_text()
+
+
+def test_a_passed_source_with_no_lake_copy_still_stops_the_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A source that passed is published from the lake or the export stops, as before ADR 0023."""
+    from health_data_registry.publish import PublishCheckFailed
+
+    reg = load_registry(toy_root(tmp_path))
+    monkeypatch.setattr(golive, "at_release", lambda ds, root: golive.GoLive(True))
+    with pytest.raises(PublishCheckFailed, match="no snapshot"):
+        export_public(reg, tmp_path / "empty-lake", str(tmp_path / "out"), run_date=RUN)
+
+
+def test_the_hosted_engine_still_holds_back_a_restricted_source_that_hasnt_passed(tmp_path: Path) -> None:
+    """sharp-edges on #837: ADR 0023 serves the `hosting: public` sources; a restricted one (read live, or from a
+    private store) that hasn't passed is still not read on the hosted server until the maintainer decides it. The
+    stdio server and the CLI read it as before."""
+    from health_data_registry import query
+
+    reg = load_registry(REPO)
+    ds = next(d for d in reg if not d.entry.hosted and not d.golive.ready and d.entry.tier == "live")
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
+    with pytest.raises(QueryRefused) as e:
+        eng._obtain(ds)
+    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in str(e.value)
+    assert "Next step" in str(e.value) and "No numbers were read" in str(e.value)
+    assert eng.not_served_reason(ds.id) == query.RESTRICTED_NOT_CHECKED
+    local = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
+    assert local.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED
+    import dataclasses
+
+    passed = dataclasses.replace(
+        reg, datasets={**reg.datasets, ds.id: dataclasses.replace(ds, golive=golive.GoLive(True))}
+    )
+    eng2 = Engine(registry=passed, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
+    assert eng2.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED
+
+
+def test_a_release_built_from_another_contract_text_carries_the_note(tmp_path: Path) -> None:
+    """/code-review and sharp-edges on #837: the checks passed for how a source's figures are read now; a release
+    built from another contract text carries the note, so it is never said to have passed for that copy."""
+    import dataclasses
+
+    from health_data_registry.hub import release_checks_note
+
+    ds = dataclasses.replace(load_registry(toy_root(tmp_path)).get("toy_cases"), golive=golive.GoLive(True))
+    same = {"contract": {"version": "0.1.0", "sha256": ds.contract_sha256}}
+    other = {"contract": {"version": "0.1.0", "sha256": "0" * 64}}
+    assert (
+        release_checks_note(ds, same) == []
+        and release_checks_note(ds, {"contract": {"version": "0.1.0"}}) == []
+    )
+    assert release_checks_note(ds, other) == [golive.CHECKS_PENDING]
+    pending = dataclasses.replace(ds, golive=golive.GoLive(False, ("x",)))
+    assert release_checks_note(pending, other) == []  # standing_notes says it already; never twice

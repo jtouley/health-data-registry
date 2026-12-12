@@ -159,16 +159,17 @@ def validate(registry: Registry, lake: Path) -> int:
 
     if registry.golive_problems:
         for why in registry.golive_problems:
-            print(f"FAIL go-live gate: {why}", file=sys.stderr)
+            print(f"FAIL go-live checks: {why}", file=sys.stderr)
         return 1
     if bad := golive.sets_problems(registry.root):
         for why in bad:
-            print(f"FAIL go-live gate: {why}", file=sys.stderr)
+            print(f"FAIL go-live checks: {why}", file=sys.stderr)
         return 1
-    live = sum(ds.golive.ready for ds in registry)
-    kept = sum(ds.golive.status == "grandfathered" for ds in registry)
+    hosted = [ds for ds in registry if ds.entry.hosted]  # the release publishes these; count only them
+    live = sum(ds.golive.ready for ds in hosted)
+    kept = sum(ds.golive.status == "grandfathered" for ds in hosted)
     print(
-        f"ok   go-live checks: {live} passed, {kept} kept until they pass, {len(registry.datasets) - live - kept} not finished (served, with a note)"
+        f"ok   go-live checks: {live} passed, {kept} kept until they pass, {len(hosted) - live - kept} not passed yet (published, with a note)"
     )
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     from health_data_registry.format_choice import RubricError, load_rubric

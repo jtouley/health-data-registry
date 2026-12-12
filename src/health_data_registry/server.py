@@ -86,8 +86,8 @@ locations=[...])
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
-  An answer whose notes say the registry's automated checks of a source haven't finished yet is still an answer: \
-give the figures, and pass that one note on as it is.
+  An answer whose notes say a source hasn't yet passed the registry's automated test questions is still an \
+answer: give the figures, and pass that one note on as it is.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
   "so far this year", "year to date": a running total read at ONE week (the latest); never add weeks or running \

@@ -77,7 +77,8 @@ REWRITE_EXPORT = "Write it again from the ops log with `health-data-registry rea
 UNREADABLE = "this server's go-live records can't be read, so no dataset counts as checked until a maintainer repairs them"
 # The one note an answer from a dataset that hasn't passed carries (ADR 0023): short, and nothing more (ADR 0022).
 CHECKS_PENDING = (
-    "The registry's automated checks of this source with physicians' questions haven't finished yet."
+    "This source hasn't yet passed the registry's automated test questions for how its figures are read; the "
+    "figures themselves are the publisher's own."
 )
 RESTORE_LOG = "Restore the readiness/ folder of the lake's ops log from its backup"
 
@@ -116,7 +117,7 @@ class Grandfathered(BaseModel):
 
 
 class GrandfatheredSet(BaseModel):
-    """The datasets a maintainer kept live while they go through the gate (the decision, its date, the release)."""
+    """The datasets a maintainer kept, carried forward, until they pass the go-live checks (the decision, its date, the release)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -515,12 +516,12 @@ class GoLive:
         return "grandfathered" if self.grandfathered is not None else "pending"
 
     def summary(self) -> str:
-        """The short answer a physician sees (list_sources): passed or not finished yet, never the details."""
+        """The short answer a physician sees (list_sources): passed or not passed yet, never the details."""
         if self.ready:
             return "passed"
         if self.grandfathered is not None:
-            return f"not finished yet (served from {copy_words(self.grandfathered_from)})"
-        return "not finished yet"
+            return f"not passed yet (served from {copy_words(self.grandfathered_from)})"
+        return "not passed yet"
 
 
 NOT_ASSESSED = GoLive(False, ("its go-live readiness was not assessed",))
@@ -614,7 +615,7 @@ def stamp(ds: Dataset, ready: GoLive) -> dict[str, Any]:
 
 
 def grandfathered_match(ds: Dataset, source_manifest: Mapping[str, Any], files: Mapping[str, Any]) -> bool:
-    """This release's source is exactly what the maintainer kept live: the same contract version, snapshot and data
+    """This release's source is exactly what the maintainer kept: the same contract version, snapshot and data
     file, and the same contract text when the release names one (releases before 26 Nov 2026 name none). Only then
     is it read without the contract-version check (the earlier release is served as it was).
     It holds after the dataset passes too, while the config still lists it, so a release made before it passed
@@ -809,4 +810,7 @@ def kept_note(ds: Dataset) -> str:
             "they were read then, so a figure quoted from them may change at the next update."
         )
     # CHECKS_PENDING says the rest beside it (registry.standing_notes).
-    return f"These numbers are served from {copy}, read the way they were read then."
+    return (
+        f"These numbers are served from {copy}, read the way they were read then, so a figure quoted from them may "
+        "change at the next update."
+    )

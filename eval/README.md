@@ -383,9 +383,9 @@ needs.
 
 Passing qualifies answers; it no longer gates them (ADR 0023). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way. An answer from a dataset whose contract text hasn't passed carries one
-short note: "The registry's automated checks of this source with physicians' questions haven't finished yet."
+short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
 
-The five datasets served before the gate (`grandfathered` in that config) are carried forward unchanged from
+The five datasets served before the go-live checks began (`grandfathered` in that config) are carried forward unchanged from
 release-2026-11-25 until each passes or its entry is removed in a pull request of its own.
 
 ### In CI
@@ -517,7 +517,7 @@ above; for go-live it runs only its rule-based fabrication check, as a cheap pre
 A number it can't match to a tool result, which the judge didn't list as invented, scores the question 0 and is
 counted in the run's `precheck_disagreements`.
 
-### Who reads it
+### Who reads the result
 
 - `export-public` publishes every `hosting: public` dataset from the lake, each stamped with whether it passed and,
   if not, what it still needs (`golive` in its source manifest). It carries a grandfathered one forward byte for
@@ -525,7 +525,7 @@ counted in the run's `precheck_disagreements`.
 - The release gate records the passed, kept and pending datasets with each verdict.
 - `hub.py` and the hosted server read every source the release holds; none is refused for the checks.
 - Every answer from a dataset that hasn't passed carries the one note above (`registry.standing_notes`).
-  `list_sources` shows `automated_checks` ("passed" or "not finished yet") and `list_caveats` adds the note;
+  `list_sources` shows `automated_checks` ("passed" or "not passed yet") and `list_caveats` adds the note;
   `readiness status` keeps the details for maintainers.
 
 ## The routing check

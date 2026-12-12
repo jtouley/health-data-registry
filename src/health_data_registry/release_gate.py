@@ -720,7 +720,7 @@ def _golive_lines(golive: Mapping[str, Any] | None) -> str:
         f"Passed the go-live checks: {', '.join(golive['passed']) or 'none'}.",
         f"Kept until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
     ]
-    out += [f"Served, checks not finished: {k}: {'; '.join(v)}" for k, v in golive["pending"].items()]
+    out += [f"Served, checks not passed yet: {k}: {'; '.join(v)}" for k, v in golive["pending"].items()]
     return "\n" + "\n".join(out)
 
 

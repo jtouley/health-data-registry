@@ -73,7 +73,7 @@ DRAFT_NOTE = (
 
 def standing_notes(ds: Dataset) -> list[str]:
     """The notes every answer from this source carries, whatever the tool: not yet reviewed (hard rule 3), and the
-    go-live checks not finished for how its figures are read now (hard rule 17, ADR 0023: a qualification, never a
+    go-live checks not yet passed for how its figures are read now (hard rule 17, ADR 0023: a qualification, never a
     refusal)."""
     return [
         *(
@@ -2210,7 +2210,7 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
-    # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
+    # Whether it passed the go-live checks for this contract text, and what it lacks (golive.py, hard rule 17): the
     # runs every reader can check. Not assessed (never counted as passed) until load_registry sets it.
     golive: GoLive = NOT_ASSESSED
 
@@ -2803,7 +2803,7 @@ def load_registry(root: Path | None = None) -> Registry:
     for why in problems:
         logger.warning("owner decisions: %s", why)
     for why in state.problems:
-        logger.warning("go-live gate: %s", why)
+        logger.warning("go-live checks: %s", why)
     return Registry(
         root=root,
         datasets={k: _passed(ds, ready[k]) for k, (ds, _) in decided.items()},

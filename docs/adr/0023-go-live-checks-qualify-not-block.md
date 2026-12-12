@@ -29,8 +29,9 @@ about our own process, not their data.
    The not-live refusal is gone. A source that isn't in the release is refused for that reason (`not_on_hub`), as
    before.
 2. **The eval result qualifies the answer.** An answer from a dataset whose contract text hasn't passed the go-live
-   checks carries one short note: "The registry's automated checks of this source with physicians' questions
-   haven't finished yet." (`golive.CHECKS_PENDING`, added beside the review note by `registry.standing_notes`).
+   checks carries one short note: "This source hasn't yet passed the registry's automated test questions for how
+   its figures are read; the figures themselves are the publisher's own." (`golive.CHECKS_PENDING`, added beside
+   the review note by `registry.standing_notes`).
    Following ADR 0022, the note says nothing more: what a dataset still needs stays in `readiness status`, the
    release manifest's `golive` stamp and the release gate's log, for maintainers.
 3. **The data checks that ran still qualify answers as they do now.** quality.py's rule results and the release
@@ -45,6 +46,13 @@ about our own process, not their data.
 
 - Physicians on the hosted connector get figures from every public source, each with its provenance, its data
   checks' results and, until it passes, the one note above.
-- `list_sources` shows `automated_checks` (passed, or not finished yet) in place of `live`.
+- `list_sources` shows `automated_checks` (passed, or not passed yet) in place of `live`.
 - The release manifest stamps every hosted source with `golive.status`: `live` (passed), `grandfathered` or
-  `pending`.
+  `pending`. The value `live` now means passed, not served; renaming it touches stored release manifests, so it is
+  a follow-up.
+- A restricted source (not `hosting: public`: read live from its publisher, or from a private store) that hasn't
+  passed is still not read by the hosted server, as before this decision. Whether it should be is the maintainer's
+  to decide, in a follow-up.
+- An export whose go-live records can't be read publishes nothing, so the kept sources are never rebuilt by
+  accident. A source that hasn't passed and has no usable lake copy that week is listed, not hosted, so it never
+  holds back every other source's new data.

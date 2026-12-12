@@ -142,8 +142,9 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
-                  "automated_checks says whether the registry's automated checks with physicians' questions have "
-                  "passed for this source: 'passed' or 'not finished yet'. Every source here answers either way."],
+                  "automated_checks says whether the source has passed the registry's automated test questions for "
+                  "how its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy "
+                  "published on <date>)'. Whether it passed never decides whether its figures are given."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
