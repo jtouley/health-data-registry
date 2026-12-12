@@ -654,6 +654,7 @@ def test_an_html_table_row_field_named_like_the_unpivots_key_field_is_refused(tm
     for d, name in (("catalog", "{}.yaml"), ("contracts", "{}.odcs.yaml"), ("semantic", "{}.yaml")):
         (tmp_path / "clash" / d / name.format("toy_cases")).rename(tmp_path / "clash" / d / name.format(ds))
     with pytest.raises(
-        RegistryError, match="row_field table_row is also the field staging extension wide_to_long"
+        RegistryError,
+        match="table_row, a field the catalog adds to every row, is also a field staging extension",
     ):
         load_registry(tmp_path / "clash")

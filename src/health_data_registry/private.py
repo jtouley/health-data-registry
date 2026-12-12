@@ -26,9 +26,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -48,6 +50,7 @@ HUB_TTL_S = 3600.0
 RAW_DIR = "raw"  # raw API responses of a private-tier source: lake/private/<id>/raw/<sha256>
 MANIFEST_SUFFIX = ".manifest.json"
 
+_log = logging.getLogger(__name__)
 _SOURCE_ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _PARTITION = re.compile(r"^[a-z0-9][a-z0-9_=.-]{0,63}$")
 
@@ -375,6 +378,59 @@ def read_manifest(folder: Path, partition: str) -> dict[str, Any] | None:
     return found if isinstance(found, dict) else None
 
 
+class PrivateStoreChanged(PrivateRefused):
+    """A partition's bytes no longer match the sha256 its own manifest records."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__("store_changed", message)
+
+
+@dataclass(frozen=True)
+class Partitions:
+    """What a dbt build may read of one source's local private store: each partition read in full, with the sha256
+    of its bytes and its row count, and the partitions left out (a sample, or no manifest)."""
+
+    read: list[dict[str, Any]]  # {"file": "<partition>.jsonl", "sha256": ..., "rows": ...}, in file order
+    left_out: list[str]
+
+    @property
+    def version(self) -> str:
+        """The store's version as a build reads it: 'private-' and a digest of the sha256 of every partition read,
+        in partition order. When every partition is complete it is the snapshot id the read path cites for the same
+        store (query.py: 'private-' and PrivateRows.version); a partition left out gives another digest."""
+        joined = "".join(str(p["sha256"]) for p in self.read)
+        return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
+
+
+def complete_partitions(lake: Path, source_id: str) -> Partitions:
+    """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
+    they were read in full, each with the sha256 of its bytes. Raises PrivateStoreChanged when a complete
+    partition's bytes don't match the sha256 its manifest records. Reads the local area only, never the hub."""
+    folder = area(lake, source_id)
+    read: list[dict[str, Any]] = []
+    left_out: list[str] = []
+    for path in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
+        partition = path.name.removesuffix(".jsonl")
+        manifest = read_manifest(folder, partition)
+        if manifest is None or manifest.get("complete") is not True:
+            left_out.append(partition)
+            continue
+        sha = sha256_file(path)
+        if not isinstance(manifest.get("sha256"), str):
+            raise PrivateStoreChanged(
+                f"{source_id}: the manifest of {path.name} in its private store records no sha256, so nothing of the "
+                "source is read; write the partition again (its harvest writes the manifest with it)"
+            )
+        if manifest.get("sha256") != sha:
+            raise PrivateStoreChanged(
+                f"{source_id}: {path.name} in its private store no longer matches the sha256 its manifest records, "
+                "so nothing of the source is read; restore it from the source's private hub dataset or harvest it "
+                "again"
+            )
+        read.append({"file": path.name, "sha256": sha, "rows": manifest.get("rows")})
+    return Partitions(read, left_out)
+
+
 # Why a partition of a store of records is left out of a read (_records_kept), in plain words for the answer's notes.
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"
@@ -480,6 +536,42 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     _hub_revision[repo] = revision
 
 
+# HTTP statuses at which the hub refuses the token itself (wrong, expired, or without permission). huggingface_hub
+# also answers a dataset that doesn't exist, or that this token can't see, with a 401 or a 404: it raises
+# RepositoryNotFoundError for both (the hub hides a private dataset's existence), and DisabledRepoError for a
+# disabled one. Those are not a token the hub refused, and stay "not reached" (#769).
+TOKEN_REFUSED_STATUS: Final = frozenset({401, 403})
+
+
+def _causes(error: BaseException | None) -> list[BaseException]:
+    """The error and the errors it was raised from or while handling, as Python shows them: an explicit cause, else
+    the context unless `raise ... from None` suppressed it. A cycle ends the walk."""
+    out: list[BaseException] = []
+    e = error
+    while e is not None and all(e is not seen for seen in out):
+        out.append(e)
+        e = e.__cause__ if e.__cause__ is not None else (None if e.__suppress_context__ else e.__context__)
+    return out
+
+
+def _token_refused(error: BaseException | None) -> bool:
+    """Did the hub refuse this server's token? A huggingface_hub HTTP error carrying a 401 or 403 that the library
+    did not classify as a dataset not found (or not visible) or disabled."""
+    from huggingface_hub.errors import DisabledRepoError, RepositoryNotFoundError
+
+    for e in _causes(error):
+        if isinstance(e, RepositoryNotFoundError | DisabledRepoError):
+            return False
+        if getattr(getattr(e, "response", None), "status_code", None) in TOKEN_REFUSED_STATUS:
+            return True
+    return False
+
+
+# A refused token, kept for HUB_TTL_S so each question doesn't send the same bad token to the hub again. Keyed by the
+# dataset and a digest of the token (never the token), so a renewed token is tried at once.
+_hub_refused: dict[tuple[str, str], tuple[float, PrivateRefused]] = {}
+
+
 def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) -> PrivateRows | None:
     """The source's private rows: local area first, then its private hub dataset; None when neither exists.
 
@@ -496,6 +588,9 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     if repo is None or not token:
         return None
     cache = hub_cache(lake, ds.id)
+    refused_key = (repo, hashlib.sha256(token.encode()).hexdigest())
+    if (held := _hub_refused.get(refused_key)) is not None and time.monotonic() - held[0] < HUB_TTL_S:
+        raise held[1]
     fresh = time.monotonic() - _hub_read_at.get(repo, -HUB_TTL_S) < HUB_TTL_S
     if not (fresh and cache.is_dir()):
         try:
@@ -503,6 +598,23 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
         except PrivateRefused:
             raise
         except Exception:  # noqa: BLE001 - gone, unreachable or not yet created: fall back to live links
+            if _token_refused(sys.exc_info()[1]):
+                # A wrong or expired token isn't "not reachable": answered as such, every question would quietly
+                # read the publisher instead of the store, and no one would hear of it (#769).
+                refusal = PrivateRefused(
+                    "hub_token_refused",
+                    f"the private hub dataset {repo} refused this server's read token, so nothing was read from it; "
+                    f"the maintainer needs to renew or fix {HF_TOKEN_ENV}",
+                )
+                _hub_refused[refused_key] = (time.monotonic(), refusal)
+                raise refusal from sys.exc_info()[1]
+            # Not created yet, under another owner, or not visible to this token: the hub can't tell these apart,
+            # so the store isn't reached and a question may be read live; the warning keeps it from passing unseen.
+            _log.warning(
+                "the private hub dataset %s couldn't be read: not created, not visible to the read token, or the hub "
+                "not reached",
+                repo,
+            )
             return None
         _hub_read_at[repo] = time.monotonic()
     rows, manifests, skipped = _read_folder(cache, keep) if cache.is_dir() else ([], [], [])

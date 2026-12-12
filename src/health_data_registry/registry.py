@@ -710,6 +710,11 @@ class CatalogEntry(_Strict):
     private_store: bool = False
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
+    # Where a private-store source's models run. Unset, they run in memory over its rows on each read
+    # (models_in_memory). `private_tier`: they run only in a dbt build that turns the private tier on
+    # (transform_gen.PRIVATE_VAR), over its own private store, and never on a read: for a store whose rows the tools
+    # read themselves (the conference abstract indexes).
+    models: Literal["private_tier"] | None = None
     # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
     discontinued: Discontinued | None = None
 
@@ -725,7 +730,24 @@ class CatalogEntry(_Strict):
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
         rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
-        return self.tier == "live" or (self.tier == "private" and self.dbt_models is None)
+        return self.tier == "live" or (
+            self.tier == "private" and self.dbt_models is None and self.models is None
+        )
+
+    @property
+    def private_tier_models(self) -> bool:
+        """Its models are built only in a private-tier dbt build, over its own private store (`models:
+        private_tier`), and never run on a read."""
+        return self.models == "private_tier"
+
+    @model_validator(mode="after")
+    def _private_tier_models_need_a_private_store(self) -> CatalogEntry:
+        if self.models is not None and (not self.private_store or self.dbt_models is not None):
+            raise ValueError(
+                "models: private_tier is for a private-store source (private_store: true) that has all three dbt "
+                "models (no dbt_models)"
+            )
+        return self
 
     @model_validator(mode="after")
     def _declared_request_is_refreshed(self) -> CatalogEntry:
@@ -791,19 +813,53 @@ class CatalogEntry(_Strict):
         return self
 
     def caveats_for(self, conditions: Iterable[str] | None = None) -> list[str]:
-        """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
-        about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
-        Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
+        """The caveats an answer about these conditions carries: every general one, and those conditions' own, as
+        written. Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is
+        about). A full list that isn't about one condition uses labelled_caveats instead, so each condition's
+        caveat names its condition (#764); None here gives every condition's, unlabelled, for checks only."""
+        return [*dict.fromkeys(self.caveats), *self.condition_caveats_of(conditions, said=self.caveats)]
+
+    def condition_caveats_of(
+        self, conditions: Iterable[str] | None = None, *, said: Sequence[str] = ()
+    ) -> list[str]:
+        """Only the condition caveats of these conditions (every condition's, when None), each once, leaving out
+        only those the answer already says (`said`: the general caveats it carries, if any). What an answer that
+        carries no general caveats, or only some, adds for the conditions it is about (analysis.py, published.py);
+        a caveat filed both as general and under a condition is never lost (#792)."""
         wanted = None if conditions is None else set(conditions)
         scoped = [
             c for label, cs in self.condition_caveats.items() if wanted is None or label in wanted for c in cs
         ]
-        return list(dict.fromkeys([*self.caveats, *scoped]))
+        return [c for c in dict.fromkeys(scoped) if c not in said]
+
+    def labelled_caveats(self) -> list[str]:
+        """Every caveat, for a full list that isn't about one condition (list_caveats, describe_dataset, query_sql,
+        the dataset cards): the general ones, then each condition's own after "For '<condition>': " (#764), so a
+        caveat about one condition never reads as if it were about the whole source."""
+        return labelled_caveats(self.caveats, self.condition_caveats)
 
     @property
     def hosted(self) -> bool:
         """True only for `hosting: public` (which also needs a licence that allows redistribution)."""
         return self.hosting == "public"
+
+
+def labelled_caveats(general: Sequence[str], by_condition: Mapping[str, Sequence[str]]) -> list[str]:
+    """The general caveats, then each condition caveat once, after "For '<condition>': " naming every condition it
+    is filed under (one text under two keys, by YAML alias, is said once with both). A condition caveat that is also
+    a general one is said once, as the general one. Also used on a catalog entry's raw YAML (distribution.py)."""
+    labels: dict[str, list[str]] = {}
+    for label, cs in by_condition.items():
+        name = f"'{label}'"
+        for c in cs:
+            # A repeat under one condition names it once.
+            if c not in general and name not in (named := labels.setdefault(c, [])):
+                named.append(name)
+    scoped = []
+    for c, ls in labels.items():
+        names = ls[0] if len(ls) == 1 else f"{', '.join(ls[:-1])} and {ls[-1]}"
+        scoped.append(f"For {names}: {c}")
+    return [*dict.fromkeys(general), *scoped]
 
 
 # --------------------------------------------------------------------------------------------- contract
@@ -2685,9 +2741,10 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; a ``row_field``, a ``member_field`` and each of an https file's ``printed_fields`` when
-    the catalog names them) needs a contract column reading each, typed; and a staging step that adds to the grain (wide_to_long's
-    ``key_field``, never the row_field's name) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; a ``row_field``, an https file's ``member_field``, each of its ``printed_fields`` and
+    each level of its ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a
+    column a staging step makes never takes one of those names; and a staging step that adds to the grain
+    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -2699,13 +2756,15 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
-    row_field = getattr(entry.source.config(), "row_field", None)
-    if row_field is not None:
-        added.append(str(row_field))
-    member_field = getattr(entry.source.config(), "member_field", None)
-    if member_field is not None:
-        added.append(str(member_field))
-    added.extend(str(p.field) for p in getattr(entry.source.config(), "printed_fields", None) or [])
+    cfg = entry.source.config()
+    named = getattr(cfg, "added_fields", None)
+    if callable(named):  # https_file: row_field, member_field, printed_fields and section_rows
+        catalog_added = [str(f) for f in named()]
+    else:
+        row_field = getattr(cfg, "row_field", None)
+        catalog_added = [str(row_field)] if row_field is not None else []
+        catalog_added.extend(str(p.field) for p in getattr(cfg, "printed_fields", None) or [])
+    added.extend(catalog_added)
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -2722,10 +2781,12 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     for ext, args in resolved(entry.source.extensions, "staging"):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
-        if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
+        made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
+        clash = [f for f in catalog_added if f.casefold() in made]
+        if clash:
             raise RegistryError(
-                f"{entry.id}: the row_field {row_field} is also the field staging extension {ext.name} "
-                "makes; give the row_field another name"
+                f"{entry.id}: {clash[0]}, a field the catalog adds to every row, is also a field staging extension "
+                f"{ext.name} makes; give it another name"
             )
         for f in step.key_fields:
             if not any(c.name in keyed for c in by_field.get(f, [])):

@@ -32,6 +32,8 @@ licence:
   terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
 hosting: private
 private_store: true
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
 citation: <authors>. <title>. Open Forum Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi> (abstract,
   IDWeek <year>; metadata via Crossref, accessed <retrieved_at>).
 apa:
@@ -211,8 +213,3 @@ caveats:
 contract: contracts/idweek_abstracts.odcs.yaml
 semantic_model: semantic/idweek_abstracts.yaml
 status: draft
-# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Private-store abstract index; its dbt models are being built on branch feat/abstracts-dbt, pull request not yet open."
