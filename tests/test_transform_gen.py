@@ -211,7 +211,9 @@ def test_live_only_sources_get_models_that_are_off_on_the_lake() -> None:
     files = tg.generate(reg)
     assert tg.LIVE_CONFIG in files[Path("transform/models/staging/stg_who_gho_tb_incidence.sql")]
     assert len(tg.stored(reg)) == sum(1 for ds in reg if ds.entry.licence.redistribution)
-    assert {ds.id for ds in tg.modelled(reg)} == {ds.id for ds in [*tg.stored(reg), *tg.live_only(reg)]}
+    assert {ds.id for ds in tg.modelled(reg)} == {
+        ds.id for ds in [*tg.stored(reg), *tg.live_only(reg), *tg.private_tier(reg)]
+    }
 
 
 def test_raw_fields_cannot_change_without_a_version_bump(tmp_path: Path) -> None:

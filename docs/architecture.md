@@ -108,7 +108,13 @@ flowchart LR
    times, thread count and dbt's run id go to the gate's run log (`ops/builds.jsonl`). The file is written once
    and never rewritten; a hold writes none and removes `builds/LATEST`. The hub release carries it as
    `build.json`, `manifest.json` and each source's manifest name its build id and sha256, and `get_provenance`
-   reports them. Every staging row carries its
+   reports them. The private-tier sources (`private_store: true`, the conference abstract indexes) get the same
+   generated staging and intermediate models and two generated marts (`fct_research_abstracts`, which never
+   carries an abstract's text, and `fct_research_abstract_tags`), read from each source's own private store
+   (`lake/private/<id>/`, complete partitions only) through the `private_raw` source. Every one of them is off
+   unless the build sets the `private_tier` var and builds into its own `private` schema; `pin-build
+   --private-tier` pins each store's partitions by sha256, and since such a build runs with `--vars`, the gate
+   never releases it. Every staging row carries its
    snapshot id and raw sha256. A source with no load to read is empty, with a warning, so the rest still
    builds. Staging models are generated from the contracts by `make contracts` and type the load: no row is
    dropped or deduplicated, and a declared key that repeats fails a test. A source may also name staging

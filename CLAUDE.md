@@ -175,7 +175,9 @@ src/health_data_registry/
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
                   read from a private copy hashed as it was made, with snapshot id and raw sha256 on every row;
-                  empty, with a warning, when there is none
+                  empty, with a warning, when there is none. The private_raw sources are each private-tier
+                  source's own private store (complete partitions, pinned by `pin-build --private-tier`), read
+                  only by models built with the private_tier var, which the gate never releases
   build_manifest.py ADR 0017's build manifest: `pin-build` pins every input before dbt runs (snapshot ids, raw
                   and records sha256s, the owner-decision export, contracts, semantic models, transform/ files,
                   commit, uv.lock, engines, dbt vars); on a pass the gate writes builds/<build_id>/build.json once,

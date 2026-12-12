@@ -211,8 +211,3 @@ caveats:
 contract: contracts/idweek_abstracts.odcs.yaml
 semantic_model: semantic/idweek_abstracts.yaml
 status: draft
-# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Private-store abstract index; its dbt models are being built on branch feat/abstracts-dbt, pull request not yet open."

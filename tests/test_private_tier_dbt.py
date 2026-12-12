@@ -1,0 +1,320 @@
+"""The private tier in dbt: the four abstract indexes (`private_store: true`) get staging, intermediate and mart
+models that read each source's own private store, through the build pin, only when a build turns the private tier
+on, and nothing of them reaches the public build, the release gate's expectations or export-public (hard rules 4
+and 10)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+from dbt.adapters.duckdb.utils import SourceConfig
+
+from health_data_registry import build_manifest as bm
+from health_data_registry import dbt_raw, private
+from health_data_registry import release_gate as rg
+from health_data_registry import transform_gen as tg
+from health_data_registry.dbt_raw import PROVENANCE, empty_sql
+from health_data_registry.registry import load_registry
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURES = REPO / "tests" / "fixtures" / "transform"
+FIELDS = ["doi", "year", "abstract_tier"]
+ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}
+REGISTRY = load_registry(REPO)
+
+
+def _lake(tmp_path: Path) -> Path:
+    """A copy of the fixture lake's idweek_abstracts private store (two complete partitions)."""
+    lake = tmp_path / "lake"
+    shutil.copytree(FIXTURES / "private" / "idweek_abstracts", lake / "private" / "idweek_abstracts")
+    return lake
+
+
+def _folder(lake: Path) -> Path:
+    return lake / "private" / "idweek_abstracts"
+
+
+def _rows(sql: str) -> list[tuple[Any, ...]]:
+    return duckdb.connect().execute(sql + " ORDER BY ALL").fetchall()
+
+
+def _shas(lake: Path) -> dict[str, str]:
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(_folder(lake).glob("*.jsonl"))}
+
+
+def _source(identifier: str = "idweek_abstracts") -> SourceConfig:
+    return SourceConfig(
+        name="private_raw",
+        identifier=identifier,
+        schema="private_raw",
+        database=None,
+        meta={"source_fields": FIELDS, "private_store": True, "live_only": False},
+        tags=[],
+    )
+
+
+# ------------------------------------------------------------------------------------------------ generation
+
+
+def test_the_private_tier_sources_are_the_four_abstract_indexes_and_are_modelled() -> None:
+    assert {ds.id for ds in tg.private_tier(REGISTRY)} == ABSTRACTS
+    assert {ds.id for ds in tg.modelled(REGISTRY)} >= ABSTRACTS
+    assert not ABSTRACTS & {ds.id for ds in [*tg.stored(REGISTRY), *tg.live_only(REGISTRY)]}
+
+
+def test_every_private_model_is_off_unless_the_private_tier_is_on_and_in_its_own_schema() -> None:
+    files = tg.generate(REGISTRY)
+    names = tg.private_model_names(REGISTRY)
+    assert {f"{layer}_{i}" for i in ABSTRACTS for layer in ("stg", "int")} <= names
+    assert {"fct_research_abstracts", "fct_research_abstract_tags"} <= names
+    sql = {p.stem: text for p, text in files.items() if p.suffix == ".sql"}
+    for name in names:
+        assert tg.PRIVATE_CONFIG in sql[name].splitlines(), name
+        schema = next(text for p, text in files.items() if p.suffix == ".yml" and p.stem == name)
+        assert f"- {tg.PRIVATE_TAG}\n" in schema, name
+    # No other model reads a private one, so turning the tier off can't break a public model.
+    for name, text in sql.items():
+        if name not in names:
+            assert not any(f"ref('{n}')" in text for n in names), name
+            assert f"source('{tg.PRIVATE_SOURCE}'" not in text, name
+    assert "{{ source('private_raw', 'idweek_abstracts') }}" in sql["stg_idweek_abstracts"]
+
+
+def test_the_private_sources_are_a_raw_source_of_their_own() -> None:
+    doc = json.loads(json.dumps(__import__("yaml").safe_load(tg.raw_sources(REGISTRY))))
+    by_name = {s["name"]: s for s in doc["sources"]}
+    assert {t["name"] for t in by_name[tg.PRIVATE_SOURCE]["tables"]} == ABSTRACTS
+    assert not ABSTRACTS & {t["name"] for t in by_name["raw"]["tables"]}
+    for t in by_name[tg.PRIVATE_SOURCE]["tables"]:
+        assert t["meta"]["private_store"] is True and t["meta"]["live_only"] is False
+
+
+def test_the_abstract_fact_never_carries_the_text() -> None:
+    files = tg.generate(REGISTRY)
+    fact = files[tg.MODELS_DIR / "marts" / "fct_research_abstracts.sql"]
+    assert '"abstract_text"' not in fact
+    for i in sorted(ABSTRACTS):
+        assert f"from {{{{ ref('int_{i}') }}}}" in fact
+    tags = files[tg.MODELS_DIR / "marts" / "fct_research_abstract_tags.sql"]
+    assert "abstract_text" not in tags and "{{ ref('fct_research_abstracts') }}" in tags
+
+
+def _contract(text: str) -> Any:
+    from health_data_registry.registry import load_yaml, parse_contract
+
+    doc = load_yaml(text)
+    return parse_contract(doc, expected_id=str(doc["id"]))
+
+
+def _fact_text() -> str:
+    return (REPO / tg.MODEL_CONTRACTS / "fct_research_abstracts.odcs.yaml").read_text(encoding="utf-8")
+
+
+def test_a_model_that_stacks_private_rows_must_say_it_is_private() -> None:
+    public = _contract(_fact_text().replace("      - {property: tier, value: private}\n", ""))
+    with pytest.raises(ValueError, match="declares tier: private"):
+        tg.stacked_sql(REGISTRY, public, "x")
+    nothing = _contract(
+        _fact_text().replace("domain: research_landscape, tableShape", "domain: none, tableShape")
+    )
+    with pytest.raises(ValueError, match="matches no modelled dataset"):
+        tg.stacked_sql(REGISTRY, nothing, "x")
+    odd = _contract(
+        _fact_text().replace("{property: tier, value: private}", "{property: tier, value: public}")
+    )
+    with pytest.raises(ValueError, match="tier is private, or it declares none"):
+        tg.is_private_model(odd)
+
+
+def test_a_tag_model_reading_a_private_fact_must_say_it_is_private() -> None:
+    tags_text = (REPO / tg.MODEL_CONTRACTS / "fct_research_abstract_tags.odcs.yaml").read_text(
+        encoding="utf-8"
+    )
+    fact = _contract(_fact_text())
+    public = _contract(tags_text.replace("      - {property: tier, value: private}\n", ""))
+    with pytest.raises(ValueError, match="declares tier: private"):
+        tg.unnested_sql(public, "x", {fact.id: fact})
+    with pytest.raises(ValueError, match="has no model contract"):
+        tg.unnested_sql(_contract(tags_text), "x", {})
+    short = _contract(tags_text.replace("geography: geography_tags}", "}"))
+    with pytest.raises(ValueError, match="exactly the unnested lists"):
+        tg.unnested_sql(short, "x", {fact.id: fact})
+
+
+# ------------------------------------------------------------------------------------------------ reading
+
+
+def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partition_sha256(
+    tmp_path: Path,
+) -> None:
+    lake = _lake(tmp_path)
+    shas = _shas(lake)
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    assert warning is None
+    rows = _rows(sql)
+    version = "private:" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
+    assert [r[:2] for r in rows] == [
+        ("10.5555/synthetic.idweek_abstracts.2024.1", "2024"),
+        ("10.5555/synthetic.idweek_abstracts.2024.2", "2024"),
+        ("10.5555/synthetic.idweek_abstracts.2025.3", "2025"),
+    ]
+    assert {r[3] for r in rows} == {version}
+    assert [r[4] for r in rows] == [shas["year=2024.jsonl"]] * 2 + [shas["year=2025.jsonl"]]
+    # The partition file name is read only to name its sha256; it is never a column.
+    assert [d[0] for d in duckdb.connect().execute(sql).description] == [*FIELDS, *PROVENANCE]
+
+
+def test_a_sample_is_left_out_and_a_missing_store_is_empty(tmp_path: Path) -> None:
+    sql, warning = dbt_raw.private_load_sql(tmp_path / "nowhere", "idweek_abstracts", FIELDS)
+    assert sql == empty_sql(FIELDS)
+    assert warning is not None and "has no private store on this machine" in warning
+    lake = _lake(tmp_path)
+    manifest = _folder(lake) / "year=2025.manifest.json"
+    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "complete": False}))
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    assert {r[1] for r in _rows(sql)} == {"2024"}
+    assert warning == (
+        "idweek_abstracts: partitions year=2025 were not read in full (a sample, or no manifest), so "
+        "stg_idweek_abstracts leaves them out. Run the full harvest to include them."
+    )
+    (_folder(lake) / "year=2024.manifest.json").unlink()
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    assert sql == empty_sql(FIELDS)
+    assert warning is not None and "partitions year=2024, year=2025 were not read in full" in warning
+
+
+def test_a_partition_that_no_longer_matches_its_manifest_stops_the_build(tmp_path: Path) -> None:
+    lake = _lake(tmp_path)
+    part = _folder(lake) / "year=2024.jsonl"
+    part.write_text(part.read_text().replace("Synthetic abstract 1", "Edited abstract 1"))
+    with pytest.raises(private.PrivateStoreChanged, match=r"year=2024\.jsonl in its private store no longer"):
+        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    with pytest.raises(bm.BuildManifestError, match="its private store can't be pinned"):
+        bm.private_inputs(REGISTRY, lake)
+
+
+def test_the_pin_names_private_stores_only_when_asked(tmp_path: Path) -> None:
+    lake = _lake(tmp_path)
+    assert not ABSTRACTS & set(bm.resolve_inputs(REGISTRY, lake))
+    pinned = bm.resolve_inputs(REGISTRY, lake, private_tier=True)
+    assert set(pinned) >= ABSTRACTS
+    entry = pinned["idweek_abstracts"]
+    # A raw source's keys with no load, so nothing that reads snapshots takes it for one.
+    assert (entry["snapshot_id"], entry["records"], entry["raw_sha256"], entry["partial"]) == (
+        None,
+        None,
+        [],
+        False,
+    )
+    shas = _shas(lake)
+    assert entry["private_store"]["partitions"] == [
+        {
+            "file": name,
+            "sha256": sha,
+            "rows": json.loads((_folder(lake) / name.replace(".jsonl", ".manifest.json")).read_text())[
+                "rows"
+            ],
+        }  # fmt: skip
+        for name, sha in shas.items()
+    ]
+    assert pinned["apic_abstracts"]["private_store"] == {"version": None, "partitions": [], "left_out": []}
+    contracts = bm.contract_files(REGISTRY, private_tier=True)["sources"]
+    assert set(contracts) >= ABSTRACTS and not ABSTRACTS & set(bm.contract_files(REGISTRY)["sources"])
+    assert set(bm.semantic_files(REGISTRY, private_tier=True)) >= ABSTRACTS
+    assert any("private store private:" in line for line in bm.summary({"inputs": pinned}))
+
+
+def test_with_a_pin_dbt_reads_only_the_pinned_partitions_from_hashed_copies(tmp_path: Path) -> None:
+    lake = _lake(tmp_path)
+    inputs = bm.resolve_inputs(REGISTRY, lake, private_tier=True)
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    sql, warning = dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies)
+    assert warning is None and len(_rows(sql)) == 3
+    assert str(lake) not in sql  # read from the copies, never the store itself
+    assert {r[3] for r in _rows(sql)} == {inputs["idweek_abstracts"]["private_store"]["version"]}
+    # A partition changed after the pin is refused, whatever its manifest says.
+    part = _folder(lake) / "year=2025.jsonl"
+    part.write_text(part.read_text().replace("Synthetic", "Changed"))
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="no longer holds the bytes the build pinned"):
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies)
+    # A pin made without --private-tier names no private store, so the source fails rather than reading one.
+    plain = bm.resolve_inputs(REGISTRY, lake)
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="pin-build --private-tier"):
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, plain, copies=copies)
+    bad = {"idweek_abstracts": {"private_store": {"version": "v", "partitions": [{"file": "../x.jsonl"}]}}}
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="is not a partition file"):
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, bad, copies=copies)
+    empty = {"idweek_abstracts": {"private_store": {"version": None, "partitions": []}}}
+    sql, warning = dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, empty, copies=copies)
+    assert sql == empty_sql(FIELDS) and warning is not None and "no complete partition" in warning
+
+
+def test_the_plugin_reads_private_raw_from_the_private_store(tmp_path: Path, capsys: Any) -> None:
+    lake = _lake(tmp_path)
+    plugin = dbt_raw.Plugin(name="hdr_raw", plugin_config={"lake": str(lake)})
+    con = duckdb.connect()
+    plugin.configure_connection(con)
+    assert con.execute(
+        "SELECT count(*) FROM duckdb_schemas() WHERE schema_name = 'private_raw'"
+    ).fetchone() == (1,)
+    assert len(plugin.load(_source()).fetchall()) == 3
+    assert plugin.load(_source("shea_abstracts")).fetchall() == []
+    assert "shea_abstracts has no private store on this machine" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------------------------------------ never public
+
+
+def test_private_tier_models_are_never_expected_of_the_public_build() -> None:
+    expected = rg.expected_from(REGISTRY)
+    assert not tg.private_model_names(REGISTRY) & expected.models
+    for ds_id in ABSTRACTS:
+        assert not any(t.startswith(f"{ds_id}_") for t in expected.tests)
+    assert "fct_cdc_heptracker" in expected.models
+
+
+def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: Path) -> None:
+    """A private-tier source's rows sit in the same lake as the public snapshots (lake/private/<id>/), where the
+    private dbt models read them. Nothing of them reaches the public release: no file, no row, no DOI, no text,
+    not even the source's name, and the release still passes its own pre-publish checks. One store holds a
+    CROI-style row whose licence forbids sharing its text, the case hard rule 10 is for."""
+    from health_data_registry.publish import check_release, export_public
+    from tests.test_publish import RUN, make_lake, write_hub_registry
+
+    reg = load_registry(write_hub_registry(tmp_path / "reg"))
+    lake = make_lake(tmp_path / "lake", reg, tmp_path)
+    shutil.copytree(FIXTURES / "private", lake / "private")
+    marker = "PRIVATE-SENTINEL-7f3a"
+    store = lake / "private" / "croi_abstracts"
+    store.mkdir(parents=True)
+    body = json.dumps({"doi": f"10.5555/{marker}", "abstract_text": f"CROI text {marker}"}) + "\n"
+    (store / "year=2025.jsonl").write_text(body)
+    sha = hashlib.sha256(body.encode()).hexdigest()
+    (store / "year=2025.manifest.json").write_text(json.dumps({"complete": True, "rows": 1, "sha256": sha}))
+    private_ids = {p.name for p in (lake / "private").iterdir()}
+    private_dois = {
+        json.loads(line)["doi"]
+        for f in (lake / "private").rglob("*.jsonl")
+        for line in f.read_text().splitlines()
+        if line.strip()
+    }
+    assert private_ids > ABSTRACTS and len(private_dois) > 4
+
+    out = tmp_path / "hub"
+    rel = export_public(reg, lake, str(out), run_date=RUN)
+    assert check_release(reg, lake, out) == []
+    assert not private_ids & {*rel.hosted, *rel.listed}
+    staged = [p for p in out.rglob("*") if p.is_file()]
+    assert staged and not any(part in private_ids or part == "private" for p in staged for part in p.parts)
+    for path in staged:
+        data = path.read_bytes()
+        assert marker.encode() not in data, path
+        assert not any(doi.encode() in data for doi in private_dois), path
+        assert not any(i.encode() in data for i in private_ids), path

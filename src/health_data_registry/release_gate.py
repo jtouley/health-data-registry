@@ -111,14 +111,16 @@ def expected_from(registry: Any) -> Expected:
         generate,
         live_model_names,
         model_contracts,
+        private_model_names,
         stored,
     )
 
     # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
-    # lake build never has them; the fixture build in CI does.
+    # lake build never has them; the fixture build in CI does. Private-tier models are built only when a build
+    # turns the private tier on, with --vars, which the gate always holds: a released build never has them.
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
-    models -= live_model_names(registry)
+    models -= live_model_names(registry) | private_model_names(registry)
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
     # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
     for ds in stored(registry):
