@@ -456,6 +456,41 @@ outputPorts:
     contractId: cdc_arbonet_wnv
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_arbonet_eee
+    description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_eee
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_jcv
+    description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_jcv
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_lac
+    description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_lac
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_pow
+    description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_pow
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_sle
+    description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_sle
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables
