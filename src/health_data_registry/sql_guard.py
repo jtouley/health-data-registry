@@ -74,11 +74,11 @@ class SqlRefused(Exception):
 @dataclass(frozen=True)
 class GuardedQuery:
     """A query that passed :func:`guard_sql`: the SQL to run, the catalogued tables it reads, and its
-    row limit."""
+    row limit (None: every row)."""
 
     sql: str
     tables: frozenset[str]
-    limit: int
+    limit: int | None
     # What the guard changed in the query so a sum follows the sources' rules, in plain words (SumRules).
     notes: tuple[str, ...] = ()
 
@@ -265,7 +265,7 @@ def guard_sql(
     *,
     allowed_tables: Mapping[str, frozenset[str]],
     declared_joins: frozenset[frozenset[str]] = frozenset(),
-    max_rows: int = 5000,
+    max_rows: int | None = 5000,
     non_additive: Mapping[str, frozenset[str]] | None = None,
     additive: Mapping[str, Mapping[str, frozenset[str]]] | None = None,
     ordered: bool = False,
@@ -278,7 +278,9 @@ def guard_sql(
         allowed_tables: catalogued table (view) name -> its column names. Names compare
             case-insensitively, as DuckDB's do.
         declared_joins: pairs of table names a contract declares joinable.
-        max_rows: the most rows the outer query may return; a larger or missing LIMIT becomes this.
+        max_rows: the most rows the outer query may return; a larger or missing LIMIT becomes this. None adds
+            no limit: every row is returned, and a LIMIT the query has is kept as written (query_sql, the
+            maintainer's decision of 12 Dec 2026).
         non_additive: catalogued table name -> the columns whose values overlap or count different things
             (the semantic model's non_additive dimensions). A sum over such a table must filter each of them
             to one value or group by it, the same rule the metric compiler applies (hard rule 2). A sum that
@@ -298,7 +300,7 @@ def guard_sql(
         SqlRefused: anything outside the read-only shape, with a plain-language reason.
         ValueError: ``max_rows`` is not positive.
     """
-    if max_rows < 1:
+    if max_rows is not None and max_rows < 1:
         raise ValueError(f"max_rows must be positive, got {max_rows!r}")
     tables = {name.casefold(): frozenset(c.casefold() for c in cols) for name, cols in allowed_tables.items()}
     joins = frozenset(frozenset(t.casefold() for t in pair) for pair in declared_joins)
@@ -1416,13 +1418,17 @@ def _literal_int(node: exp.Expr | None) -> int | None:
     return None
 
 
-def _apply_limit(tree: exp.Query, max_rows: int) -> int:
-    """Clamp the outer LIMIT to ``max_rows``, or add one. Returns the limit that will apply."""
+def _apply_limit(tree: exp.Query, max_rows: int | None) -> int | None:
+    """Clamp the outer LIMIT to ``max_rows``, or add one. Returns the limit that will apply (None: no limit).
+
+    With ``max_rows`` None, a LIMIT the query has is still checked (a plain whole number) and kept as written."""
     offset = tree.args.get("offset")
     if offset is not None and _literal_int(offset.expression) is None:
         raise SqlRefused("bad_limit", "OFFSET takes a whole number.")
     limit = tree.args.get("limit")
     if limit is None:
+        if max_rows is None:
+            return None
         tree.set("limit", exp.Limit(expression=exp.Literal.number(max_rows)))
         return max_rows
     if not isinstance(limit, exp.Limit) or any(
@@ -1432,7 +1438,7 @@ def _apply_limit(tree: exp.Query, max_rows: int) -> int:
     value = _literal_int(limit.expression)
     if value is None:
         raise SqlRefused("bad_limit", "LIMIT takes a whole number.")
-    effective = min(value, max_rows)
+    effective = value if max_rows is None else min(value, max_rows)
     limit.set("expression", exp.Literal.number(effective))
     return effective
 
@@ -1500,7 +1506,8 @@ def run_guarded(
 ) -> tuple[list[str], list[tuple[object, ...]]]:
     """Run a guarded query on a hardened connection; return (column names, rows).
 
-    A timer thread calls ``con.interrupt()`` at the deadline. At most ``q.limit`` rows are fetched.
+    A timer thread calls ``con.interrupt()`` at the deadline. At most ``q.limit`` rows are fetched (every row when
+    it is None).
 
     Raises:
         SqlRefused: not one SELECT (``not_select``), timed out (``timeout``) or failed in the engine.
@@ -1530,7 +1537,7 @@ def run_guarded(
     try:
         cursor = con.execute(q.sql)
         columns = [d[0] for d in cursor.description or []]
-        rows = cursor.fetchmany(q.limit)
+        rows = cursor.fetchall() if q.limit is None else cursor.fetchmany(q.limit)
     except duckdb.InterruptException as e:
         raise SqlRefused("timeout", TIMED_OUT) from e
     except duckdb.Error as e:

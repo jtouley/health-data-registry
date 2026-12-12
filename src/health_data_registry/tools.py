@@ -2309,14 +2309,6 @@ def series_rows(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
-    if out.get("truncated"):
-        raise QueryRefused(
-            "too_many_rows",
-            f"{s.label} has more than {len(out['rows'])} rows for this question"
-            + ("" if locations else " (every place, every period)")
-            + ", so nothing is shown rather than a table cut off part way. Ask again for fewer places or a "
-            "shorter span of years.",
-        )
     rows: list[SeriesRow] = []
     at = {c: i for i, c in enumerate(out["columns"])}
 
