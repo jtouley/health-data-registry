@@ -27,7 +27,6 @@ from health_data_registry.hosted import (
     HostedConfig,
     Metrics,
     PrivacyFilter,
-    RateLimiter,
     build_hosted,
     configure_logging,
     uvicorn_config,
@@ -47,8 +46,6 @@ def cfg(tmp_path: Path, **kw: Any) -> HostedConfig:
         "cache": tmp_path / "cache",
         "tool_timeout_s": 30.0,
         "max_result_chars": 140_000,
-        "rate_per_session": 30,
-        "rate_global": 300,
     }
     return HostedConfig(**{**base, **kw})
 
@@ -181,7 +178,7 @@ def test_no_argument_value_reaches_the_counters_or_the_log(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
     """The maintainer's decision of 9 Dec 2026: counters hold tool, outcome and latency only, never an argument."""
-    app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
+    app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         answers = asyncio.run(_sentinel_calls(srv.url))
         summary = state.metrics._summary()
@@ -224,7 +221,7 @@ def test_no_argument_question_or_value_reaches_the_answer_shapes(
 ) -> None:
     """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
     argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
-    app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
+    app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         answers = asyncio.run(_sentinel_calls(srv.url))
         asyncio.run(_marked_reads(srv.url))
@@ -310,10 +307,12 @@ def test_an_unexpected_failure_is_worded_never_a_bare_internal_server_error(
     assert json.loads(bytes(on_mcp.body))["error"] == {"code": -32603, "message": UNEXPECTED_FAILURE}
 
 
-def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429(
+def test_no_session_id_and_no_rate_limit(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
-    app, _ = build_hosted(cfg(tmp_path, rate_per_session=1, rate_global=100), reg, hub_engine)
+    """The maintainer's decision of 12 Dec 2026: no rate limit, so many calls in a row from one conversation, or
+    without one, are all answered; and with nothing to key a limit on, no session id is handed out."""
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
     init = {
         "jsonrpc": "2.0",
@@ -332,43 +331,65 @@ def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429(
         "params": {"name": "list_caveats", "arguments": {}},
     }
     with Running(app) as srv, httpx2.Client(base_url=srv.url, headers=headers) as c:
-        another = c.post("/mcp", json=init).headers["mcp-session-id"]
         r = c.post("/mcp", json=init)
-        sid = r.headers["mcp-session-id"]
-        assert r.status_code == 200 and len(sid) == 65
-        h = {"mcp-session-id": sid, "mcp-protocol-version": "2025-06-18"}
-        assert c.post("/mcp", json=call, headers=h).status_code == 200
-        limited = c.post("/mcp", json={**call, "id": 8}, headers=h)
-        other = c.post("/mcp", json=call, headers={**h, "mcp-session-id": another})
-    assert limited.status_code == 429 and int(limited.headers["retry-after"]) >= 1
-    body = limited.json()
-    assert body["id"] == 8 and "Too many questions from this conversation" in body["error"]["message"]
-    assert other.status_code == 200  # the limit is per session, not per address
-    assert another not in log_stream.getvalue() and sid not in log_stream.getvalue()
+        assert r.status_code == 200 and "mcp-session-id" not in r.headers
+        h = {"mcp-protocol-version": "2025-06-18"}
+        answers = [c.post("/mcp", json={**call, "id": i}, headers=h) for i in range(40)]
+    assert all(a.status_code == 200 for a in answers)
+    assert not any("Too many questions" in a.text for a in answers)
 
 
-def test_rate_limiter_per_session_and_overall() -> None:
-    now = [0.0]
-    rl = RateLimiter(per_session=2, overall=3, clock=lambda: now[0])
-    assert rl.check("a") is None and rl.check("a") is None
-    which, wait = rl.check("a") or ("", 0.0)
-    assert which == "session" and 0 < wait <= 30
-    assert rl.check("b") is None
-    assert (rl.check("c") or ("", 0))[0] == "overall"  # all of claude.ai shares one address; this is the cap
-    assert (rl.check(None) or ("", 0))[0] == "overall"
-    now[0] = 60.0
-    assert rl.check("a") is None  # refilled after a minute
-    assert "everyone using the hosted server" in hosted.rate_limited_message("overall", 12.2)
+def test_a_session_header_from_the_client_changes_nothing(
+    tmp_path: Path, reg: Registry, hub_engine: Engine
+) -> None:
+    """A client that sends a session id anyway (any value) is answered the same as one that doesn't."""
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+               "mcp-protocol-version": "2025-06-18"}  # fmt: skip
+    call = {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {"name": "list_caveats", "arguments": {}},
+    }
+    with Running(app) as srv, httpx2.Client(base_url=srv.url, headers=headers) as c:
+        plain = c.post("/mcp", json=call)
+        forged = c.post("/mcp", json=call, headers={"mcp-session-id": "not-one-this-server-signed"})
+    assert plain.status_code == forged.status_code == 200
 
 
 def test_a_long_answer_is_served_whole(tmp_path: Path) -> None:
-    # No answer is refused for its length (#780): one over the mark is sent as it is.
+    """No size backstop: an answer over HDR_MAX_RESULT_CHARS is sent as it is, and only counted as very_large."""
     guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
-    long = "x" * 600
+    long = "x" * 600 * 3
     assert guard("get_series", lambda: long, "csv") == long
-    assert guard("get_series", lambda: {"rows": [long]}, "json") == {"rows": [long]}
+    j = guard("get_series", lambda: {"rows": ["x" * 600] * 3}, "json")
+    assert isinstance(j, dict) and "refused" not in j and len(j["rows"]) == 3
     assert guard("get_series", lambda: "short", "csv") == "short"
-    assert guard.metrics.counts[("other", "answered", "<1s")] == 3
+    assert ("other", "answered", "<1s") in guard.metrics.counts
+    assert not any("too_large" in k[1] for k in guard.metrics.counts)
+    assert any(k[3] == "very_large" for k in guard.metrics.shapes)
+
+
+def test_many_calls_wait_their_turn_instead_of_busy(tmp_path: Path) -> None:
+    """No queue cap: more calls than the old MAX_WAITING (8) at once all wait for the engine and are answered."""
+    import threading as th
+
+    guard = CallGuard(cfg(tmp_path), Metrics())
+    outs: list[Any] = []
+    lock = th.Lock()
+
+    def one() -> None:
+        out = guard("get_series", lambda: (time.sleep(0.02), "ok")[1], "csv")
+        with lock:
+            outs.append(out)
+
+    threads = [th.Thread(target=one) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert outs == ["ok"] * 20
 
 
 def test_a_long_answer_leads_with_its_notes(tmp_path: Path) -> None:
@@ -505,20 +526,23 @@ def test_metrics_summary_holds_only_counters(caplog: pytest.LogCaptureFixture) -
 def test_a_limit_that_would_switch_itself_off_stops_the_server(
     raw: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """sharp-edges: 0, negative, inf, nan or junk in a limit never reads as "no limit"; the server won't start."""
-    monkeypatch.setenv("HDR_RATE_GLOBAL", raw)
+    """sharp-edges: 0, negative, inf, nan or junk in the call deadline never reads as "no deadline"; the server
+    won't start."""
+    monkeypatch.setenv("HDR_TOOL_TIMEOUT_S", raw)
     with pytest.raises(
-        ValueError, match=r"^HDR_RATE_GLOBAL must be a positive number; got .*Unset it to use 300\."
+        ValueError, match=r"^HDR_TOOL_TIMEOUT_S must be a positive number; got .*Unset it to use 200\."
     ):
         HostedConfig()
-    monkeypatch.setenv("HDR_RATE_GLOBAL", "0.5")
-    assert HostedConfig().rate_global == 0.5
+    monkeypatch.setenv("HDR_TOOL_TIMEOUT_S", "0.5")
+    assert HostedConfig().tool_timeout_s == 0.5
 
 
 def test_pages_must_fit_under_the_result_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page budget above HDR_MAX_RESULT_CHARS is a bad setting (every page would be over what claude.ai takes):
+    the server refuses to start. It refuses a setting, never an answer."""
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
-    hosted.check_limits(cfg(tmp_path))  # the defaults: 120,000 per page under a 140,000 cap
-    hosted.check_limits(cfg(tmp_path, max_result_chars=120_000))  # exactly the cap still fits
+    hosted.check_limits(cfg(tmp_path))  # the defaults: 120,000 per page under 140,000
+    hosted.check_limits(cfg(tmp_path, max_result_chars=120_000))  # exactly the mark still fits
     with pytest.raises(
         ValueError, match=r"HDR_PAGE_CHARS \(120,000\) is above HDR_MAX_RESULT_CHARS \(119,999\)"
     ):
@@ -531,12 +555,12 @@ def test_pages_must_fit_under_the_result_cap(tmp_path: Path, monkeypatch: pytest
 
 
 def test_main_checks_the_limits_before_serving(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HDR_PAGE_CHARS", "200000")
+    monkeypatch.setenv("HDR_PAGE_CHARS", "1999")
     monkeypatch.setattr(hosted, "configure_logging", lambda: None)  # leave other tests' logging alone
     monkeypatch.setattr(
-        hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad limit")
+        hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad setting")
     )
-    with pytest.raises(ValueError, match="above HDR_MAX_RESULT_CHARS"):
+    with pytest.raises(ValueError, match="HDR_PAGE_CHARS must be a whole number"):
         hosted.main()
 
 
@@ -703,12 +727,12 @@ def test_cli_serve_http_prints_a_bad_limit_plainly_and_exits_2(
     """Hard rule 12: every startup refusal of serve --http is plain words, never a traceback."""
     monkeypatch.delenv(PROXY_ENV, raising=False)
     monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
-    monkeypatch.setenv("HDR_PAGE_CHARS", "999999")
+    monkeypatch.setenv("HDR_PAGE_CHARS", "999")
     monkeypatch.setattr(hosted, "configure_logging", lambda: None)
     monkeypatch.setattr(
-        hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad limit")
+        hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad setting")
     )
     assert cli.main(["serve", "--http"]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("The hosted server did not start: HDR_PAGE_CHARS (999,999) is above")
+    assert err.startswith("The hosted server did not start: HDR_PAGE_CHARS must be a whole number")
     assert "Traceback" not in err

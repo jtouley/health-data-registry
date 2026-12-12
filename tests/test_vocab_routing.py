@@ -410,11 +410,10 @@ def test_dimension_values_from_contract_and_cap(tmp_path: Path, monkeypatch: pyt
                                    tools.NO_VALUES)  # fmt: skip
     hai = tools.dimension_values(reg.get("cdc_nhsn_ar_hai"), None)
     assert "Methicillin-resistant Staphylococcus aureus" in hai["phenotype"]["values"]
-    monkeypatch.setattr(tools, "MAX_DIMENSION_VALUES", 2)
+    # Every value, never the first few (the maintainer's decision of 12 Dec 2026).
     nndss = tools.dimension_values(reg.get("cdc_nndss_weekly"), None)["condition"]
-    assert len(nndss["values"]) == 2 and nndss["from"].endswith(
-        f"; first 2 of {len(reg.get('cdc_nndss_weekly').condition_labels)}"
-    )
+    assert len(nndss["values"]) == len(reg.get("cdc_nndss_weekly").condition_labels)
+    assert "first" not in nndss["from"]
 
 
 def test_contract_values_enum_then_examples_then_nothing() -> None:

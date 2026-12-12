@@ -455,24 +455,22 @@ def test_analysis_tools_page_too(registry: Registry, eng: Engine) -> None:
 def test_query_sql_rows_come_in_a_fixed_order() -> None:
     cols = {"t": frozenset({"a", "b"})}
     assert (
-        guard_sql("SELECT a FROM t", allowed_tables=cols, ordered=True).sql
-        == "SELECT a FROM t ORDER BY ALL LIMIT 5000"
+        guard_sql("SELECT a FROM t", allowed_tables=cols, ordered=True).sql == "SELECT a FROM t ORDER BY ALL"
     )
-    assert guard_sql("SELECT a FROM t", allowed_tables=cols).sql == "SELECT a FROM t LIMIT 5000"
-    own = guard_sql("SELECT a FROM t ORDER BY b DESC", allowed_tables=cols, ordered=True).sql
-    assert own == "SELECT a FROM t ORDER BY b DESC, 1 LIMIT 5000"  # its own order, then every output column
-    two = guard_sql("SELECT a, b FROM t ORDER BY b", allowed_tables=cols, ordered=True).sql
-    assert two == "SELECT a, b FROM t ORDER BY b, 1, 2 LIMIT 5000"
-    star = guard_sql("SELECT * FROM t ORDER BY b", allowed_tables=cols, ordered=True).sql
-    assert star == "SELECT * FROM t ORDER BY b, COLUMNS(*) LIMIT 5000"
-    total = guard_sql("SELECT a FROM t ORDER BY ALL", allowed_tables=cols, ordered=True).sql
-    assert total == "SELECT a FROM t ORDER BY ALL LIMIT 5000"
-    union = "SELECT * FROM t UNION ALL SELECT * FROM t ORDER BY a"
-    assert guard_sql(union, allowed_tables=cols, ordered=True).sql == union + " LIMIT 5000"
     assert (
-        guard_sql("SELECT a FROM t ORDER BY b", allowed_tables=cols).sql
-        == "SELECT a FROM t ORDER BY b LIMIT 5000"
-    )
+        guard_sql("SELECT a FROM t", allowed_tables=cols).sql == "SELECT a FROM t"
+    )  # no row limit by default
+    own = guard_sql("SELECT a FROM t ORDER BY b DESC", allowed_tables=cols, ordered=True).sql
+    assert own == "SELECT a FROM t ORDER BY b DESC, 1"  # its own order, then every output column
+    two = guard_sql("SELECT a, b FROM t ORDER BY b", allowed_tables=cols, ordered=True).sql
+    assert two == "SELECT a, b FROM t ORDER BY b, 1, 2"
+    star = guard_sql("SELECT * FROM t ORDER BY b", allowed_tables=cols, ordered=True).sql
+    assert star == "SELECT * FROM t ORDER BY b, COLUMNS(*)"
+    total = guard_sql("SELECT a FROM t ORDER BY ALL", allowed_tables=cols, ordered=True).sql
+    assert total == "SELECT a FROM t ORDER BY ALL"
+    union = "SELECT * FROM t UNION ALL SELECT * FROM t ORDER BY a"
+    assert guard_sql(union, allowed_tables=cols, ordered=True).sql == union + ""
+    assert guard_sql("SELECT a FROM t ORDER BY b", allowed_tables=cols).sql == "SELECT a FROM t ORDER BY b"
 
 
 def test_cut_and_call_text() -> None:
@@ -990,40 +988,41 @@ def test_pathological_wide_rows_never_make_a_page_go_over_budget(
 
 
 @pytest.mark.parametrize("fmt", ["csv", "json"])
-def test_a_single_row_too_wide_for_any_page_is_refused_in_plain_words(
+def test_a_single_row_too_wide_for_any_page_comes_whole_on_its_own_page(
     registry: Registry, eng: Engine, fmt: str
 ) -> None:
+    """The maintainer's decision of 12 Dec 2026: never refused for its size. The wide row comes whole on a page of
+    its own, over the budget; the rows around it still come on pages within it."""
     budget = 6_000
     rows = [["small", "", 1], ["y" * 5_000, '"' * 500, 2], ["small", "", 3]]
     outs = [_wide(registry, eng, rows, fmt, n, budget) for n in (1, 2, 3)]
-    assert all(paging.wire_size(o) <= budget for o in outs)
-    refused = outs[1]
-    text = refused if isinstance(refused, str) else refused["message"]
-    assert "One row of this answer is too long to send" in text and "fewer columns" in text
-    if isinstance(refused, dict):
-        assert refused["refused"] == "too_large" and refused["next_step"]
-    for ok in (outs[0], outs[2]):  # the rows around it still come back, on their own pages
+    wide = outs[1]
+    text = wide if isinstance(wide, str) else json.dumps(wide)
+    assert "y" * 5_000 in text and not (isinstance(wide, dict) and "refused" in wide)
+    for ok in (outs[0], outs[2]):
+        assert paging.wire_size(ok) <= budget
         assert "small" in (ok if isinstance(ok, str) else json.dumps(ok))
 
 
 @pytest.mark.parametrize("fmt", ["csv", "json"])
-def test_a_one_row_answer_too_long_for_a_page_is_refused_never_sent(
-    registry: Registry, eng: Engine, fmt: str
-) -> None:
-    """PR #92 review: a one-row answer over the budget used to go out whole, over HDR_PAGE_CHARS."""
+def test_a_one_row_answer_too_long_for_a_page_comes_whole(registry: Registry, eng: Engine, fmt: str) -> None:
+    """A one-row answer over the budget goes out whole; there is no page 2 of it."""
     budget = 6_000
     rows = [["y" * 200_000, "", 1]]
-    for page in (None, 1, 2):
-        out = _wide(registry, eng, rows, fmt, page or 1, budget) if page else paging.respond(
+
+    def answer(page: int | None) -> Any:
+        return paging.respond(
             "query_sql", {"sql": "SELECT 1", "fmt": fmt}, eng,
             lambda e: tools.Result(["a", "b", "c"], [list(r) for r in rows], [], {}),
-            page=None, pin=None, fmt=fmt, budget=budget,
+            page=page, pin=None, fmt=fmt, budget=budget,
         )  # fmt: skip
-        assert paging.wire_size(out) <= budget
-        text = out if isinstance(out, str) else out["message"]
-        assert "One row of this answer is too long to send" in text  # never "fits on one page" for page 2
-        if isinstance(out, dict):
-            assert out["refused"] == "too_large"
+
+    for page in (None, 1):
+        out = answer(page)
+        assert "y" * 200_000 in (out if isinstance(out, str) else json.dumps(out))
+        assert not (isinstance(out, dict) and "refused" in out)
+    second = answer(2)
+    assert "no page 2" in (second if isinstance(second, str) else second["message"])
 
 
 def test_plan_shrinks_geometrically_under_a_steady_overshoot() -> None:

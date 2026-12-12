@@ -1373,7 +1373,6 @@ def describe_dataset(
     return "\n".join(lines) + "\n"
 
 
-MAX_DIMENSION_VALUES = 300
 NO_VALUES = "not available: no copy of the data is on this computer yet, and this server's record of the source lists none"
 
 
@@ -1457,13 +1456,8 @@ def dimension_values(
             values, src = _contract_values(ds, d.column)
         out[d.name] = {
             "column": d.column,
-            "values": values[:MAX_DIMENSION_VALUES],
-            "from": src
-            + (
-                f"; first {MAX_DIMENSION_VALUES} of {len(values)}"
-                if len(values) > MAX_DIMENSION_VALUES
-                else ""
-            ),
+            "values": values,  # every value, never the first few (the maintainer's decision of 12 Dec 2026)
+            "from": src,
         }
         if d.non_additive_reason:
             # Why counts are never added across these values, so a refused question can be asked again well.
@@ -1559,8 +1553,6 @@ _OUTLOOK = re.compile(
 )
 # Words that ask about population itself, which a population denominator answers whatever the condition.
 _POPULATION = coverage.phrase_pattern(_VOCAB.population_words)
-# The longest question suggest_datasets reads: no clinician's question is longer, and it bounds every pattern below.
-MAX_QUESTION_CHARS = 2000
 # The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
 LITERATURE_CONNECTORS = tuple(cid for cid, _ in _VOCAB.literature_connectors)
 _CONNECTOR_NAMES = [name for _, name in _VOCAB.literature_connectors]
@@ -2022,13 +2014,6 @@ def suggest_datasets(
 
     A question about papers, abstracts or prior work, or one that names a meeting, is routed to the conference
     abstract tables and handed to the PubMed and OpenAlex connectors instead (_suggest_literature)."""
-    if len(question) > MAX_QUESTION_CHARS:
-        return message(
-            f"That question is longer than {MAX_QUESTION_CHARS} characters, so it wasn't read.",
-            fmt,
-            refused="question_too_long",
-            next_step="Ask a shorter question: one condition, place and time span at a time.",
-        )
     meetings, meeting_words = _meetings_named(registry, question)
     if meetings or _LITERATURE.search(question):
         years_asked = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
