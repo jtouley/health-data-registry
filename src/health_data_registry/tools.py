@@ -333,6 +333,36 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
     }
 
 
+# The plain line a "nothing here" answer carries: an answer once filled the gap from news reports and memory.
+NO_DATA_HERE = (
+    "If this registry has no data for it, say so, name the primary publisher if you know it, and don't present "
+    "figures from news reports or memory as surveillance data."
+)
+NOT_LIVE_HERE = "not live here yet"
+
+
+def not_live_here(ds: Dataset, engine: Engine | None) -> bool:
+    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate. Discovery
+    names it when it matches, with its publisher's own page, so the physician can get the primary data there; it
+    never gives a figure on this server (hard rule 17: the engine refuses every read of it)."""
+    return engine is not None and engine.require_live and not ds.golive.served_hosted
+
+
+def not_live_here_words(ds: Dataset) -> str:
+    """What a discovery answer says of a source not live here: no figures, and where the publisher has them."""
+    return (
+        f"{NOT_LIVE_HERE}, so no figures from it on this server; get them from the publisher, {ds.entry.publisher}, "
+        f"on its own page: {ds.entry.source.landing_url}"
+    )
+
+
+NOT_LIVE_HERE_NOTE = (
+    f"A source marked '{NOT_LIVE_HERE}' is catalogued here and matches, but gives no figures on this server until it "
+    "passes the go-live checks. Name it as the primary source and point the doctor to the publisher's own page given "
+    "with it; never fill its figures from news reports or memory."
+)
+
+
 def _no_hash(m: Any) -> str:
     """What to say when a manifest lists no raw file hash: only a live read has none by design (hard rule 8)."""
     if m.origin == "publisher":
@@ -864,7 +894,9 @@ def list_sources(
             continue
         rows.append(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
-             _freshness(engine, ds), e.status, ds.golive.summary(), ds.contract.version,
+             _freshness(engine, ds), e.status,
+             f"{not_live_here_words(ds)}; {ds.golive.summary()}" if not_live_here(ds, engine) else ds.golive.summary(),
+             ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",
              *provenance_fields(ds, engine).values()]
         )  # fmt: skip
@@ -875,6 +907,7 @@ def list_sources(
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
             "'live', 'live, not yet passed the go-live checks' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
+            *([NOT_LIVE_HERE_NOTE] if any(not_live_here(registry.get(r[0]), engine) for r in rows) else []),
         ]
         if rows
         else [
@@ -927,6 +960,8 @@ def search_datasets(
         reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
         if COVARIATE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0019)
             reason = f"{COVARIATE_NOTE}; {reason}"
+        if not_live_here(ds, engine):  # named, with the publisher's page, never with a figure (hard rule 17)
+            reason = f"{not_live_here_words(ds)}; {reason}"
         ranked.append(
             (len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
                                *provenance_fields(ds, engine).values()])
@@ -938,10 +973,12 @@ def search_datasets(
             f"No dataset matched '{topic}'" + (" with those filters" if id_area or geography else "") + ".",
             fmt,
             refused="no_dataset_matched",
-            next_step="Try a broader topic, or suggest_datasets with your whole question.",
+            next_step="Try a broader topic, or suggest_datasets with your whole question. " + NO_DATA_HERE,
             outside_registry=_gbd_causes_named(registry, topic),
         )
     notes = ["Next: describe_dataset with a source_id to see what it can and can't answer."]
+    if any(not_live_here(registry.get(r[0]), engine) for r in rows):
+        notes.append(NOT_LIVE_HERE_NOTE)
     if any(COVARIATE in registry.get(r[0]).entry.research_areas for r in rows):
         notes.append(
             "A covariate here answers no question on its own: it is "
@@ -1875,7 +1912,12 @@ def suggest_datasets(
                 split_why, rules_out = _subgroup_reason(registry, ds, kind)
                 if split_why:
                     (why_not if rules_out else unknown).append(split_why)
-        if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
+        if (
+            not why_not
+            and engine is not None
+            and not not_live_here(ds, engine)  # named as not live here below, with its publisher's page
+            and (reason := engine.not_served_reason(ds.id))
+        ):
             why_not.append(reason)
         listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
         labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
@@ -1887,6 +1929,12 @@ def suggest_datasets(
         rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
                      (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
+    # A match the hosted server may not serve yet (the go-live gate): named, with its publisher's own page so the
+    # physician can get the primary data there, and never given as an answer here (no figures, hard rule 17).
+    for r in rows:
+        if r[1] != "no" and not_live_here(registry.get(r[0]), engine):
+            r[1] = NOT_LIVE_HERE
+            r[2] = not_live_here_words(registry.get(r[0])) + ("" if r[2] == "fits" else f"; {r[2]}")
     # The asked years a fitting or unknown source lacks, beside its verdict: added after the covariates are judged,
     # so neither a partner's gap nor "fits" enters a covariate's reason.
     for r in rows:
@@ -1894,7 +1942,7 @@ def suggest_datasets(
             holds, lacking = partly_of[r[0]]
             lacks = f"holds {holds} only, so nothing for {lacking}"
             r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
-    rank = {"yes": 0, "unknown": 1, "no": 2}
+    rank = {"yes": 0, "unknown": 1, NOT_LIVE_HERE: 2, "no": 3}
     # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
@@ -1914,6 +1962,8 @@ def suggest_datasets(
         )
     elif not specific and not asks_population:
         notes.append("Next step: name the condition (a disease or pathogen) and ask again.")
+    elif any(r[1] == NOT_LIVE_HERE for r in rows) and not any(r[1] == "unknown" for r in rows):
+        pass  # NOT_LIVE_HERE_NOTE, below, is the next step: the publisher's own page
     elif any(r[1] == "unknown" for r in rows):
         notes.append(
             "Next step: no source is marked as fitting because none declares all of what was asked yet. Use "
@@ -1965,6 +2015,8 @@ def suggest_datasets(
                 else ", and none of them reports this condition."
             ),  # fmt: skip
         )
+    if any(r[1] == NOT_LIVE_HERE for r in rows):
+        notes.append(NOT_LIVE_HERE_NOTE)
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "

@@ -630,12 +630,28 @@ def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None
     return None
 
 
-def not_live_message(title: str, why: str) -> str:
-    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step."""
+def not_live_message(title: str, why: str, *, publisher: str = "", page: str = "") -> str:
+    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step: the
+    publisher's own page (the catalog's landing_url) first, as the place to get the figures now."""
+    elsewhere = (
+        f"get the figures now from the publisher{', ' + publisher if publisher else ''}, on its own page: {page}; "
+        if page
+        else ""
+    )
     return (
         f"{title} is not live on this server yet: {why}. Every dataset is checked, reviewed and tested with "
-        "physicians' questions before it is served here. Next step: use list_sources to see the sources that are "
-        "live now, or run the server on your own computer, where it is shown marked 'not yet live'."
+        f"physicians' questions before it is served here. Next step: {elsewhere}use list_sources to see the "
+        "sources that are live now, or run the server on your own computer, where it is shown marked 'not yet live'."
+    )
+
+
+def not_live_message_for(ds: Dataset, why: str | None = None) -> str:
+    """not_live_message for one catalogued dataset, naming its publisher and its publisher's own page."""
+    return not_live_message(
+        ds.entry.title,
+        "; ".join(ds.golive.missing) if why is None else why,
+        publisher=ds.entry.publisher,
+        page=ds.entry.source.landing_url,
     )
 
 

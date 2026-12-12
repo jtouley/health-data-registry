@@ -177,7 +177,9 @@ def test_search_datasets_exact(registry: Registry) -> None:
                {"topic": "mumps"}):  # fmt: skip
         miss = _json(tools.search_datasets(registry, fmt="json", **kw))
         assert miss["refused"] == "no_dataset_matched" and miss["next_step"] == (
-            "Try a broader topic, or suggest_datasets with your whole question."
+            "Try a broader topic, or suggest_datasets with your whole question. If this registry has no data for "
+            "it, say so, name the primary publisher if you know it, and don't present figures from news reports or "
+            "memory as surveillance data."
         )
     for kw in (
         {"id_area": "infectious_disease"},
