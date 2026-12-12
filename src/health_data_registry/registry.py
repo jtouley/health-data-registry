@@ -791,9 +791,10 @@ class CatalogEntry(_Strict):
         return self
 
     def caveats_for(self, conditions: Iterable[str] | None = None) -> list[str]:
-        """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
-        about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
-        Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
+        """The caveats an answer about these conditions carries: every general one, and those conditions' own, as
+        written. Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is
+        about). A full list that isn't about one condition uses labelled_caveats instead, so each condition's
+        caveat names its condition (#764); None here gives every condition's, unlabelled, for checks only."""
         return [*dict.fromkeys(self.caveats), *self.condition_caveats_of(conditions, said=self.caveats)]
 
     def condition_caveats_of(
@@ -809,10 +810,34 @@ class CatalogEntry(_Strict):
         ]
         return [c for c in dict.fromkeys(scoped) if c not in said]
 
+    def labelled_caveats(self) -> list[str]:
+        """Every caveat, for a full list that isn't about one condition (list_caveats, describe_dataset, query_sql,
+        the dataset cards): the general ones, then each condition's own after "For '<condition>': " (#764), so a
+        caveat about one condition never reads as if it were about the whole source."""
+        return labelled_caveats(self.caveats, self.condition_caveats)
+
     @property
     def hosted(self) -> bool:
         """True only for `hosting: public` (which also needs a licence that allows redistribution)."""
         return self.hosting == "public"
+
+
+def labelled_caveats(general: Sequence[str], by_condition: Mapping[str, Sequence[str]]) -> list[str]:
+    """The general caveats, then each condition caveat once, after "For '<condition>': " naming every condition it
+    is filed under (one text under two keys, by YAML alias, is said once with both). A condition caveat that is also
+    a general one is said once, as the general one. Also used on a catalog entry's raw YAML (distribution.py)."""
+    labels: dict[str, list[str]] = {}
+    for label, cs in by_condition.items():
+        name = f"'{label}'"
+        for c in cs:
+            # A repeat under one condition names it once.
+            if c not in general and name not in (named := labels.setdefault(c, [])):
+                named.append(name)
+    scoped = []
+    for c, ls in labels.items():
+        names = ls[0] if len(ls) == 1 else f"{', '.join(ls[:-1])} and {ls[-1]}"
+        scoped.append(f"For {names}: {c}")
+    return [*dict.fromkeys(general), *scoped]
 
 
 # --------------------------------------------------------------------------------------------- contract

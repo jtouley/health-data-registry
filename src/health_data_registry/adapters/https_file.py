@@ -1,9 +1,10 @@
-"""https_file adapter type: one file over HTTPS, csv or xlsx, alone or as one named member of a zip; or a JSON
+"""https_file adapter type: one file over HTTPS, csv or xlsx, alone, as one named member of a zip, or as several
+named members of one zip that share one header (``zip_members``), read in the order named as one table; or a JSON
 document whose named top-level arrays hold the records, alone or one document per year (``query_years``).
 
 The raw store keeps the downloaded file itself (the zip, not the extracted member); the manifest records the
-member read and its own sha256. Records are keyed by the header row's labels (``header_row``, or a ``locate``
-extension such as header_row_finder), every value as stored: CSV text as written, and for xlsx the cell's stored
+member or members read and each one's own sha256. Records are keyed by the header row's labels (``header_row``, or
+a ``locate`` extension such as header_row_finder), every value as stored: CSV text as written, and for xlsx the cell's stored
 value with its number format beside it under ``<label> (number format)``, never the display string (xlsx.py).
 A header printed over several rows reads as one label per column (``header_rows_above``: the cells above the
 header row joined to it, a merged cell's text in every column it spans, and a column with no header-row cell
@@ -35,8 +36,9 @@ request; the getter follows no redirect for such a source, so each hop comes bac
 link came from (``resolved_from`` and its sha256), after the file itself.
 
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
-header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
-``max_rows``, and anything archive.py or xlsx.py refuses; for JSON, a document that is not UTF-8 JSON, larger than
+header label, a ``zip_members`` member whose header differs from the first's, a CSV line with the wrong number of
+values, a merged cell in an xlsx header row, more rows than ``max_rows`` (all members together), and anything
+archive.py or xlsx.py refuses; for JSON, a document that is not UTF-8 JSON, larger than
 ``max_document_bytes`` or too deeply nested, a repeated or blank key at any level (``json.loads`` would keep only
 the last value of a repeated key), a named array or document field that is missing, empty or of the wrong kind, a
 record holding an object or a list, a publisher field named like one the adapter adds, and more than ``max_rows``
@@ -46,6 +48,7 @@ records across all of a source's documents together.
 from __future__ import annotations
 
 import csv
+import dataclasses
 import hashlib
 import io
 import json
@@ -64,7 +67,7 @@ from health_data_registry.adapters import (
     resolve_file,
     with_document,
 )
-from health_data_registry.adapters.archive import Caps, read_member
+from health_data_registry.adapters.archive import Caps, read_member, read_members
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
@@ -78,34 +81,55 @@ def _caps(cfg: HttpsFileConfig) -> Caps:
     return Caps(cfg.max_uncompressed_bytes, cfg.max_ratio, cfg.max_members)
 
 
-def _file_bytes(entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes) -> tuple[bytes, dict[str, str]]:
+def _file_bytes(
+    entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
+) -> tuple[list[tuple[str | None, bytes]], dict[str, str]]:
+    """The file or files read, each with its zip member's path (None for a file read alone), and their provenance."""
+    if cfg.zip_members is not None:
+        datas = read_members(content, cfg.zip_members, _caps(cfg), container=cfg.format == "xlsx")
+        return list(zip(cfg.zip_members, datas, strict=True)), {
+            "zip_members": json.dumps(cfg.zip_members),
+            # Its own key: member_sha256 is always one 64-hex digest (zip_member), never a JSON map.
+            "member_sha256s": json.dumps(
+                {m: hashlib.sha256(d).hexdigest() for m, d in zip(cfg.zip_members, datas, strict=True)}
+            ),
+        }
     if cfg.zip_member is None:
-        return content, {}
+        return [(None, content)], {}
     data = read_member(content, cfg.zip_member, _caps(cfg), container=cfg.format == "xlsx")
-    return data, {"zip_member": cfg.zip_member, "member_sha256": hashlib.sha256(data).hexdigest()}
+    return [(cfg.zip_member, data)], {
+        "zip_member": cfg.zip_member,
+        "member_sha256": hashlib.sha256(data).hexdigest(),
+    }
 
 
 def _grid(
-    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes
-) -> tuple[list[list[str | None]], list[list[str]], list[str]]:
-    """Cell values, number formats (xlsx; empty for csv) and merged ranges (xlsx)."""
+    where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps
+) -> tuple[list[list[str | None]], list[list[str]], list[str], int]:
+    """Cell values, number formats (xlsx; empty for csv), merged ranges (xlsx) and the bytes inflated from an xlsx
+    file's own container (0 for csv), read within ``caps``."""
     if cfg.format == "csv":
         try:
             text = data.decode(cfg.encoding)
         except UnicodeDecodeError as e:
-            raise LayoutError(f"{entry.id}: the file is not {cfg.encoding} text") from e
+            raise LayoutError(f"{where}: the file is not {cfg.encoding} text") from e
         rows: list[list[str | None]] = []
         for row in csv.reader(io.StringIO(text, newline="")):
             rows.append(list(row))
             if len(rows) > cfg.max_rows + cfg.header_row + cfg.skip_footer_rows:
-                raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
-        return rows, [], []
+                raise LayoutError(f"{where}: the file has more than {cfg.max_rows:,} rows")
+        return rows, [], [], 0
     if cfg.sheet is None:  # the config model requires a sheet for xlsx
-        raise ValueError(f"{entry.id}: an xlsx file needs a sheet")
-    cells, merged = read_sheet(
-        data, cfg.sheet, _caps(cfg), max_rows=cfg.max_rows + cfg.header_row + cfg.skip_footer_rows
+        raise ValueError(f"{where}: an xlsx file needs a sheet")
+    cells, merged, inflated = read_sheet(
+        data, cfg.sheet, caps, max_rows=cfg.max_rows + cfg.header_row + cfg.skip_footer_rows
     )
-    return [[c.value for c in r] for r in cells], [[c.number_format for c in r] for r in cells], merged
+    return (
+        [[c.value for c in r] for r in cells],
+        [[c.number_format for c in r] for r in cells],
+        merged,
+        inflated,
+    )
 
 
 def _header_index(entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str | None]]) -> int:
@@ -163,45 +187,70 @@ def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int
 def read_records(
     entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
-    """The header labels, the records and the provenance of one downloaded file."""
-    data, provenance = _file_bytes(entry, cfg, content)
-    grid, formats, merged = _grid(entry, cfg, data)
+    """The header labels, the records and the provenance of one downloaded file (all its named members, in order)."""
+    files, provenance = _file_bytes(entry, cfg, content)
+    header: list[str] = []
+    records: list[dict[str, str | None]] = []
+    skipped = 0
+    # One inflate budget for every xlsx container read, so naming more members never multiplies the cap.
+    budget = cfg.max_uncompressed_bytes
+    for member, data in files:
+        where = entry.id if member is None else f"{entry.id} ({member})"
+        caps = dataclasses.replace(_caps(cfg), max_uncompressed_bytes=budget)
+        got, recs, skip, inflated = _table(where, entry, cfg, data, caps)
+        budget -= inflated
+        if header and got != header:
+            raise LayoutError(
+                f"{where}: the header row differs from the first member's ({', '.join(header)})"
+            )
+        header = got
+        skipped += skip
+        records.extend(recs)
+        if len(records) > cfg.max_rows:
+            raise LayoutError(
+                f"{entry.id}: the files named in zip_members have more than {cfg.max_rows:,} rows together"
+            )
+    if cfg.skip_footer_rows:
+        provenance = {**provenance, "skipped_footer_rows": str(skipped)}
+    return header, records, provenance
+
+
+def _table(
+    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps
+) -> tuple[list[str], list[dict[str, str | None]], int, int]:
+    """One file's header labels, records, the number of footer rows left out, and the bytes its xlsx container
+    inflated."""
+    grid, formats, merged, inflated = _grid(where, cfg, data, caps)
     h = _header_index(entry, cfg, grid)
     if h >= len(grid):
-        raise LayoutError(f"{entry.id}: the file has no row {h + 1} to read its header from")
+        raise LayoutError(f"{where}: the file has no row {h + 1} to read its header from")
     if merged_in_row(merged, h):
-        raise LayoutError(
-            f"{entry.id}: the header row has merged cells ({', '.join(merged_in_row(merged, h))})"
-        )
+        raise LayoutError(f"{where}: the header row has merged cells ({', '.join(merged_in_row(merged, h))})")
     header = _labels(entry, cfg, grid, merged, h)
     while header and not header[-1]:
         header.pop()  # trailing empty cells after the last label
     if not header or any(not label for label in header):
-        raise LayoutError(f"{entry.id}: the header row has an empty label")
+        raise LayoutError(f"{where}: the header row has an empty label")
     if len(set(header)) != len(header):
-        raise LayoutError(f"{entry.id}: the header row repeats a label")
+        raise LayoutError(f"{where}: the header row repeats a label")
     # DuckDB reads names ignoring case, so 'Sheet_Row' in the file and an added 'sheet_row' would collide in dbt.
     taken = {label.casefold() for label in (*header, *DOCUMENT_FIELDS)}
     for name in (f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None):
         if name.casefold() in taken:
-            raise LayoutError(f"{entry.id}: the added field {name!r} is already a column of the file")
+            raise LayoutError(f"{where}: the added field {name!r} is already a column of the file")
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
     end = len(grid) - cfg.skip_footer_rows
-    if cfg.skip_footer_rows:
-        provenance = {
-            **provenance,
-            "skipped_footer_rows": str(min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))),
-        }
+    skipped = min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))
     body = range(h + 1, end)
     if len(body) > cfg.max_rows:
-        raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
+        raise LayoutError(f"{where}: the file has more than {cfg.max_rows:,} rows")
     records: list[dict[str, str | None]] = []
     for i in body:
         row = grid[i]
         if cfg.format == "csv" and len(row) != len(grid[h]):
-            raise LayoutError(f"{entry.id}: line {i + 1} does not have one value per column")
+            raise LayoutError(f"{where}: line {i + 1} does not have one value per column")
         if any(v not in (None, "") for v in row[len(header) :]):
-            raise LayoutError(f"{entry.id}: row {i + 1} has a value past the last labelled column")
+            raise LayoutError(f"{where}: row {i + 1} has a value past the last labelled column")
         rec = {label: row[j] if j < len(row) else None for j, label in enumerate(header)}
         if cfg.row_field is not None:
             rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row (csv: record), 1-based
@@ -215,7 +264,7 @@ def read_records(
                 }
             )
         records.append(rec)
-    return header, records, provenance
+    return header, records, skipped, inflated
 
 
 def _refuse_constant(name: str) -> Any:
