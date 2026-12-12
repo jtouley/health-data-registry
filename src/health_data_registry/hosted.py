@@ -38,8 +38,10 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - Privacy: no request body, tool argument, query string, prompt, session id or IP address is ever logged.
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
-  summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket, each
-  label from an enumeration in code (Metrics). They stay on the server; nothing is sent anywhere (no telemetry).
+  summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket; and,
+  for each catalog source a call read, its rows bucket, answer-size bucket and whether MAX_ROWS cut it (the
+  maintainer's decision of 12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the
+  server; nothing is sent anywhere (no telemetry). `caps-report` reads them back from the log.
 """
 
 from __future__ import annotations
@@ -56,7 +58,7 @@ import sys
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -73,7 +75,7 @@ from health_data_registry.deadline import DeadlineExceeded, call_deadline, strag
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign, wire_size
-from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS
+from health_data_registry.query import MAX_ROWS, NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
@@ -276,6 +278,39 @@ REFUSAL_KINDS = (
 )
 
 
+# What one call's answer looked like (the maintainer's decision of 12 Dec 2026): "If we're hitting 5000 rows, that
+# means our marts need aggregating more and deeper cuts." The row cap (query.MAX_ROWS) and the size cap
+# (HDR_MAX_RESULT_CHARS) stay; how often each is hit, per tool and catalog source_id, is the signal for a mart that
+# needs more aggregation. A source_id is the catalog's id, only from the registry's own list; never the
+# clinician's words, an argument, a value or SQL.
+NO_SOURCE = "none"  # a call that read no source (list_sources, search_datasets, a decline before any read)
+ROWS_CAP = "cap"  # the rows bucket at or over query.MAX_ROWS
+TOO_LARGE = "too_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS, refused in its place
+CUT, WHOLE = "cut", "whole"  # whether MAX_ROWS cut a read
+SHAPE_LOG = "answer shapes in the hour from"
+CALLS_LOG = "tool calls in the hour from"
+
+
+def rows_bucket(rows: int) -> str:
+    """0, 1-50, 51-500, 501-4999 or cap: the rows a call read from one source, with the cap at query.MAX_ROWS."""
+    if rows >= MAX_ROWS:
+        return ROWS_CAP
+    for limit, name in ((1, "0"), (51, "1-50"), (501, "51-500")):
+        if rows < limit:
+            return name
+    return f"501-{MAX_ROWS - 1}"
+
+
+def size_bucket(chars: int, limit: int) -> str:
+    """The answer's size on the wire (paging.wire_size), or too_large when it was over the cap and refused."""
+    if chars > limit:
+        return TOO_LARGE
+    for top, name in ((1_000, "<1k"), (10_000, "1k-10k"), (50_000, "10k-50k")):
+        if chars < top:
+            return name
+    return "50k+"
+
+
 def latency_bucket(seconds: float) -> str:
     for limit, name in ((1, "<1s"), (5, "1-5s"), (30, "5-30s"), (120, "30-120s")):
         if seconds < limit:
@@ -318,18 +353,41 @@ def outcome_of_exception(e: Exception) -> tuple[Outcome, str]:
 
 
 class Metrics:
-    """Content-free counters only: (tool, outcome, latency bucket) -> count, in memory, summarised hourly to the log.
+    """Content-free counters only, in memory, summarised hourly to the log: (tool, outcome, latency bucket) ->
+    count, and (tool, source_id, rows bucket, size bucket, cut or whole) -> count, one per source a call read.
 
-    A tool name outside `tool_names` (the server's own list, set once the server is built) is counted as "other".
+    A tool name outside `tool_names` (the server's own list, set once the server is built) is counted as "other",
+    and so is a source_id outside `source_ids` (the registry's own ids).
     """
 
     def __init__(
-        self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time
-    ) -> None:
+        self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time,
+        source_ids: frozenset[str] = frozenset(),
+    ) -> None:  # fmt: skip
         self.counts: Counter[tuple[str, str, str]] = Counter()
+        self.shapes: Counter[tuple[str, str, str, str, str]] = Counter()
         self.tool_names = tool_names
+        self.source_ids = source_ids
         self._clock = clock
         self._lock = threading.Lock()
+
+    def record_shape(self, tool: str, reads: list[Read], size: int, limit: int) -> None:
+        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source,
+        the whole answer's size, and whether MAX_ROWS cut any read of it. Reads only counts and catalog ids."""
+        name = tool if tool in self.tool_names else OTHER
+        per: dict[str, tuple[int, bool]] = {}
+        for r in reads:
+            for src in r.sources:
+                known = src if src in self.source_ids else OTHER
+                rows, cut = per.get(known, (0, False))
+                per[known] = (rows + r.rows, cut or r.cut)
+        sized = size_bucket(size, limit)
+        keys = [
+            (name, src, rows_bucket(rows), sized, CUT if cut else WHOLE) for src, (rows, cut) in per.items()
+        ]
+        with self._lock:
+            for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized, WHOLE)]:
+                self.shapes[shape] += 1
 
     def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
         key = (
@@ -346,16 +404,25 @@ class Metrics:
         with self._lock:
             return {"|".join(k): v for k, v in sorted(self.counts.items())}
 
+    def _shapes(self) -> dict[str, int]:
+        """The live answer shapes so far, as `tool|source_id|rows|size|cut: count`. For tests only, like _summary."""
+        with self._lock:
+            return {"|".join(k): v for k, v in sorted(self.shapes.items())}
+
     def flush(self, hour: float | None = None) -> None:
         """Write the summary for the hour starting at `hour` (epoch seconds; by default the current hour, for a
         flush at shutdown) and start counting afresh. Nothing is written when nothing was counted."""
         start = self._clock() // SUMMARY_EVERY_S * SUMMARY_EVERY_S if hour is None else hour
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
+            shapes = {"|".join(k): v for k, v in sorted(self.shapes.items())}
             self.counts.clear()
+            self.shapes.clear()
+        label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
         if summary:
-            label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
-            log.info("tool calls in the hour from %s: %s", label, json.dumps(summary))
+            log.info("%s %s: %s", CALLS_LOG, label, json.dumps(summary))
+        if shapes:
+            log.info("%s %s: %s", SHAPE_LOG, label, json.dumps(shapes))
 
     def next_summary_at(self) -> float:
         """The next whole clock hour (UTC), or the one after when the next is under MIN_WINDOW_S away, so a
@@ -379,6 +446,50 @@ class Metrics:
                 continue
             self.flush(at - SUMMARY_EVERY_S)
             at = self.next_summary_at()
+
+
+@dataclass
+class CapHits:
+    """One tool and source_id across the hourly summaries caps_report read."""
+
+    tool: str
+    source: str
+    calls: int = 0
+    row_cap: int = 0  # calls whose read of this source was cut at MAX_ROWS or reached it
+    size_cap: int = 0  # calls refused as too_large
+
+    @property
+    def hits(self) -> int:
+        return self.row_cap + self.size_cap
+
+
+def caps_report(lines: Iterable[str]) -> list[CapHits]:
+    """Per tool and source_id, how often the row cap or the size cap was hit, from the server's log lines (the
+    hourly `answer shapes` summaries; every other line is skipped). Most hits first, then most calls.
+
+    A source that hits the row cap often needs a mart aggregated further, so no answer needs MAX_ROWS rows.
+    """
+    found: dict[tuple[str, str], CapHits] = {}
+    for line in lines:
+        at = line.find(SHAPE_LOG)
+        if at < 0:
+            continue
+        try:
+            counts = json.loads(line[at:].split(": ", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if not isinstance(counts, dict):
+            continue
+        for key, n in counts.items():
+            parts = str(key).split("|")
+            if len(parts) != 5 or not isinstance(n, int):
+                continue
+            tool, source, rows, size, cut = parts
+            hit = found.setdefault((tool, source), CapHits(tool, source))
+            hit.calls += n
+            hit.row_cap += n if rows == ROWS_CAP or cut == CUT else 0
+            hit.size_cap += n if size == TOO_LARGE else 0
+    return sorted(found.values(), key=lambda h: (-h.hits, -h.calls, h.tool, h.source))
 
 
 # ------------------------------------------------------------------------------------------- the guard
@@ -522,12 +633,14 @@ class CallGuard:
         budget = self.cfg.tool_timeout_s
         # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
         # which the counters keep only when it is in REFUSAL_KINDS.
-        box: dict[str, Any] = {"status": ("failed", "error")}
+        box: dict[str, Any] = {"status": ("failed", "error"), "reads": []}
         owner = object()
 
         if self.poisoned():  # refused before any thread or lock: the earlier work may still be running
+            refused = tools.message(POISONED, fmt, refused="busy")
+            self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
             self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
-            return tools.message(POISONED, fmt, refused="busy")
+            return refused
 
         def work() -> None:
             if not self._acquire(owner, budget - (time.monotonic() - start)):
@@ -539,7 +652,8 @@ class CallGuard:
                     box["out"] = tools.message(POISONED, fmt, refused="busy")
                     return
                 left = budget - (time.monotonic() - start)
-                with call_deadline(left):
+                with call_deadline(left), reads_in_call() as reads:
+                    box["reads"] = reads  # the same list, so reads made before a failure still count
                     box["out"] = fn()
                 # Read here, in the tool's own context, where its decline (if any) was built.
                 box["status"] = outcome_of(box["out"])
@@ -564,6 +678,7 @@ class CallGuard:
         out: Out = box["out"]
         outcome, kind = box["status"]
         size = wire_size(out)
+        self.metrics.record_shape(tool, list(box["reads"]), size, self.cfg.max_result_chars)
         if size > self.cfg.max_result_chars:
             outcome, kind = "refused", "too_large"
             out = tools.message(too_large_message(size, self.cfg.max_result_chars), fmt, refused="too_large")
@@ -938,6 +1053,7 @@ def build_hosted(
     app.add_route("/", index, methods=["GET"])
     names = {t.name for t in mcp._tool_manager.list_tools()}
     metrics.tool_names = frozenset(names)
+    metrics.source_ids = frozenset(reg.datasets)
     return HostedMiddleware(app, limiter, metrics, names), state
 
 

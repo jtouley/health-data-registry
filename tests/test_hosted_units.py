@@ -882,3 +882,132 @@ def test_a_result_cap_below_one_page_stops_the_server(raw: str, monkeypatch: pyt
         HostedConfig()
     monkeypatch.setenv("HDR_MAX_RESULT_CHARS", "2000")
     assert HostedConfig().max_result_chars == 2000
+
+
+# ------------------------------------------------------------------ answer shapes (12 Dec 2026)
+
+
+@pytest.mark.parametrize(
+    ("rows", "bucket"),
+    [(0, "0"), (1, "1-50"), (50, "1-50"), (51, "51-500"), (500, "51-500"), (501, "501-4999"),
+     (4999, "501-4999"), (5000, "cap"), (5001, "cap")],
+)  # fmt: skip
+def test_rows_bucket(rows: int, bucket: str) -> None:
+    assert hosted.MAX_ROWS == 5000  # the buckets' top edge is the read path's row cap
+    assert hosted.rows_bucket(rows) == bucket
+
+
+@pytest.mark.parametrize(
+    ("chars", "bucket"),
+    [(0, "<1k"), (999, "<1k"), (1000, "1k-10k"), (9999, "1k-10k"), (10_000, "10k-50k"), (49_999, "10k-50k"),
+     (50_000, "50k+"), (140_000, "50k+"), (140_001, "too_large")],
+)  # fmt: skip
+def test_size_bucket(chars: int, bucket: str) -> None:
+    assert hosted.size_bucket(chars, 140_000) == bucket
+
+
+def _read(*sources: str, rows: int = 1, cut: bool = False) -> Any:
+    from health_data_registry.query import Read
+
+    return Read(tuple(sources), rows, cut)
+
+
+def test_record_shape_counts_one_per_source_with_only_known_labels() -> None:
+    m = Metrics(frozenset({"get_series", "query_sql"}), source_ids=frozenset({"a", "b"}))
+    m.record_shape(
+        "get_series", [_read("a", rows=30), _read("a", rows=30)], 500, 140_000
+    )  # rows add up per source
+    m.record_shape(
+        "query_sql", [_read("a", "b", rows=5000, cut=True)], 60_000, 140_000
+    )  # a join: both sources
+    m.record_shape(
+        "query_sql", [_read("zz-not-a-source", rows=2)], 200_000, 140_000
+    )  # too_large, unknown source
+    m.record_shape("zz-not-a-tool", [], 10, 140_000)  # no read
+    assert m._shapes() == {
+        "get_series|a|51-500|<1k|whole": 1,
+        "query_sql|a|cap|50k+|cut": 1,
+        "query_sql|b|cap|50k+|cut": 1,
+        "query_sql|other|1-50|too_large|whole": 1,
+        "other|none|0|<1k|whole": 1,
+    }
+
+
+def test_guard_counts_the_reads_of_a_call_and_the_size_cap(tmp_path: Path) -> None:
+    from health_data_registry.query import _note_read
+
+    metrics = Metrics(frozenset({"get_series", "x"}), source_ids=frozenset({"a"}))
+    guard = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
+
+    def reads(text: str, cut: bool = False) -> Any:
+        def body() -> str:
+            _note_read(("a",), 7, cut)
+            return text
+
+        return body
+
+    guard("get_series", reads("1234"), "csv")
+    guard("x", reads("123456", cut=True), "csv")  # 12 characters on the wire: over the cap, refused
+    _note_read(("a",), 99, True)  # outside a call: never counted
+    assert metrics._shapes() == {"get_series|a|1-50|<1k|whole": 1, "x|a|1-50|too_large|cut": 1}
+    assert metrics.counts[("x", "refused:too_large", "<1s")] == 1
+
+
+def test_query_metric_and_query_sql_note_a_read_cut_at_max_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import query
+    from health_data_registry.registry import load_registry
+    from tests.test_publish import make_lake, write_hub_registry
+
+    reg = load_registry(write_hub_registry(tmp_path / "reg"))
+    lake = make_lake(tmp_path / "lake", reg, tmp_path)
+    eng = query.Engine(registry=reg, lake=lake)
+    with query.reads_in_call() as reads:
+        eng.query_metric("toy_cases", "case_count", group_by=["state", "year", "condition"])
+        eng.query_sql("SELECT year FROM toy_cases")
+    assert [(r.sources, r.cut) for r in reads] == [(("toy_cases",), False), (("toy_cases",), False)]
+    assert all(r.rows > 1 for r in reads)
+    monkeypatch.setattr(query, "MAX_ROWS", 1)  # the same reads, now over the cap
+    with query.reads_in_call() as reads:
+        eng.query_metric("toy_cases", "case_count", group_by=["state", "year", "condition"])
+        eng.query_sql("SELECT year FROM toy_cases")
+    assert [(r.sources, r.rows, r.cut) for r in reads] == [
+        (("toy_cases",), 1, True),
+        (("toy_cases",), 1, True),
+    ]
+
+
+def _log(hour: str, shapes: dict[str, int]) -> str:
+    return (
+        f"2026-12-12T{hour}:00Z INFO {hosted.METRICS_LOGGER} {hosted.SHAPE_LOG} 2026-12-12T{hour}:00Z: "
+        + (json.dumps(shapes))
+    )
+
+
+def test_caps_report_sums_the_hours_per_tool_and_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from health_data_registry import cli
+
+    lines = [
+        _log("07", {"query_sql|a|cap|50k+|cut": 2, "get_series|a|1-50|<1k|whole": 5}),
+        '2026-12-12T07:00Z INFO x tool calls in the hour from 2026-12-12T07:00Z: {"get_series|answered|<1s": 5}',
+        _log("08", {"query_sql|a|501-4999|too_large|whole": 1, "get_series|b|cap|10k-50k|whole": 1}),
+        f"{hosted.SHAPE_LOG} broken: not json",
+        _log("09", {"bad-key": 3, "get_series|a|1-50|<1k|whole": "3"}),
+    ]
+    hits = hosted.caps_report(lines)
+    assert [(h.tool, h.source, h.calls, h.row_cap, h.size_cap) for h in hits] == [
+        ("query_sql", "a", 3, 2, 1), ("get_series", "b", 1, 1, 0), ("get_series", "a", 5, 0, 0),
+    ]  # fmt: skip
+    log = tmp_path / "space.log"
+    log.write_text("\n".join(lines) + "\n")
+    assert cli.main(["caps-report", str(log)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "tool,source_id,calls,row_cap_hits,size_cap_hits", "query_sql,a,3,2,1", "get_series,b,1,1,0",
+        "get_series,a,5,0,0",
+    ]  # fmt: skip
+    log.write_text("nothing here\n")
+    assert cli.main(["caps-report", str(log)]) == 1
+    assert cli.main(["caps-report", str(tmp_path / "missing.log")]) == 1

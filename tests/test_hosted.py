@@ -206,6 +206,61 @@ def test_no_argument_value_reaches_the_counters_or_the_log(
         assert line[:17].endswith(":00Z"), line
 
 
+async def _marked_reads(url: str) -> None:
+    """Calls that read a source, each carrying the marker where an argument allows one, and a few that answer."""
+    async with streamable_http_client(url + "/mcp") as (read, write), ClientSession(read, write) as s:
+        await s.initialize()
+        await s.call_tool("get_series", {"condition": "legionellosis", "locations": ["Michigan"]})
+        await s.call_tool("get_series", {"condition": "legionellosis", "locations": ["Michigan", SECRET]})
+        await s.call_tool(
+            "query_sql", {"sql": f"SELECT year FROM toy_cases WHERE reporting_area = '{SECRET}'"}
+        )
+        await s.call_tool("query_sql", {"sql": "SELECT year, cases FROM toy_cases WHERE year = 1987"})
+        await s.call_tool("describe_dataset", {"source_id": SECRET})
+
+
+def test_no_argument_question_or_value_reaches_the_answer_shapes(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
+) -> None:
+    """The maintainer's decision of 12 Dec 2026 counts rows, answer size, the row cap and the catalog source_id a
+    call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
+    argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
+    app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
+    with Running(app) as srv:
+        answers = asyncio.run(_sentinel_calls(srv.url))
+        asyncio.run(_marked_reads(srv.url))
+        shapes = state.metrics._shapes()
+        state.metrics.flush()
+    assert sum(shapes.values()) >= len(answers) + 5  # every call counted, once per source it read
+    logged = log_stream.getvalue()
+    assert hosted.SHAPE_LOG in logged
+    for text in (json.dumps(shapes), logged):
+        # the marker, a year that is only an argument, and values the answers held (place labels, case counts)
+        for mark in (
+            SECRET,
+            "1987",
+            "MICHIGAN",
+            "Michigan",
+            "legionellosis",
+            "reporting_area",
+            "SELECT",
+            "310",
+        ):
+            assert mark not in text, mark
+    rows = {"0", "1-50", "51-500", f"501-{hosted.MAX_ROWS - 1}", hosted.ROWS_CAP}
+    sizes = {"<1k", "1k-10k", "10k-50k", "50k+", hosted.TOO_LARGE}
+    for key in shapes:
+        tool, source, row, size, cut = key.split("|")
+        assert tool in state.metrics.tool_names, key
+        assert source in set(reg.datasets) | {hosted.NO_SOURCE, hosted.OTHER}, key
+        assert row in rows and size in sizes and cut in {hosted.CUT, hosted.WHOLE}, key
+    assert any(k.startswith("get_series|toy_cases|1-50|") for k in shapes)  # the source a real answer read
+    assert any(k.startswith("query_sql|toy_cases|0|") for k in shapes)  # a read that matched no row
+    assert any(
+        k.startswith("describe_dataset|none|") for k in shapes
+    )  # an unknown source_id is never a label
+
+
 def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:

@@ -9,7 +9,8 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import OrderedDict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,37 @@ MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
+
+
+# What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
+# of 12 Dec 2026: a call that needs MAX_ROWS rows means a mart needs more aggregation). Each read is (the catalog
+# source_ids it read, rows it returned, whether MAX_ROWS cut it). Only a source_id the registry resolved is noted,
+# never an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+@dataclass(frozen=True)
+class Read:
+    sources: tuple[str, ...]
+    rows: int
+    cut: bool
+
+
+_READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
+
+
+@contextlib.contextmanager
+def reads_in_call() -> Iterator[list[Read]]:
+    """Collect every read the engine makes in this context (one hosted tool call) into the list it yields."""
+    reads: list[Read] = []
+    token = _READS.set(reads)
+    try:
+        yield reads
+    finally:
+        _READS.reset(token)
+
+
+def _note_read(sources: Collection[str], rows: int, cut: bool) -> None:
+    reads = _READS.get()
+    if reads is not None:
+        reads.append(Read(tuple(sorted(sources)), rows, cut))
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -1485,6 +1517,7 @@ class Engine:
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
         _, rows = self._run(cm.sql + f" LIMIT {MAX_ROWS + 1}", cm.params, tables=(dataset_id,))
+        _note_read((ds.id,), min(len(rows), MAX_ROWS), len(rows) > MAX_ROWS)
         m = ds.semantic.metric(metric)
         if m.aggregation == "none" and group_by:
             keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -1509,8 +1542,11 @@ class Engine:
     def select(self, dataset_id: str, sql: str, params: Sequence[Any] = ()) -> tuple[list[str], list[Any]]:
         """Run trusted SQL a tool built (quoted contract identifiers, bound values) over one source, loading the
         source first (its hub release, live read or private store) and recording that the call read it."""
+        ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
-        return self._run(sql, params, tables=(dataset_id,))
+        cols, rows = self._run(sql, params, tables=(dataset_id,))
+        _note_read((ds.id,), len(rows), False)  # a tool's own SQL has no row cap
+        return cols, rows
 
     def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
         """Every value a dimension column takes in the snapshot (for matching place names).
@@ -1585,6 +1621,8 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
         ids = sorted(t for t in q.tables if t in self.manifests)
+        # The guard clamps the outer LIMIT to MAX_ROWS, so a full MAX_ROWS rows means the answer may have been cut.
+        _note_read(ids, len(rows), q.limit >= MAX_ROWS and len(rows) >= MAX_ROWS)
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(
