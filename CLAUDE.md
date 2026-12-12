@@ -147,7 +147,7 @@ These hold for every change:
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
                   eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
-                  publication-outlook, choose-output-format, and one command per data and analysis tool
+                  publication-outlook, choose-output-format, caps-report, and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
@@ -205,7 +205,8 @@ src/health_data_registry/
                   with bounded caps, checked scope patterns, extension choices
   publish.py      export-public to the open data hub: cards, licence, manifest, pre-publish checks, tag
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
-                  rate limits per session and overall, result cap, no request content in any log
+                  rate limits per session and overall, result cap, no request content in any log; content-free
+                  hourly counters (tool, outcome, latency; per source read: rows and size buckets) and caps-report
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
                   text only by a maintainer's decision), bounded cache
