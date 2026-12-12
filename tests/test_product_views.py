@@ -45,6 +45,9 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
     assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    tb = products["tuberculosis"]
+    assert tb.question == "TB cases and rates, US to Detroit, and abroad?"
+    assert [p.contract_id for p in tb.outputs] == ["tb_nndss_weekly", "tb_us_reporting_areas"]
     hep = products["viral_hepatitis"]
     assert hep.question == "Acute and chronic hepatitis A, B and C, and how many carry it?"
     # The first port by its declared firstPort property, not by its place in the list.
@@ -108,6 +111,7 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     assert "from {{ ref('fct_cdc_nndss_weekly') }}" in sql
     assert "'cdc_nndss_weekly' as \"source_id\"" in sql
     assert "where \"condition\" in ('Chancroid', 'Chlamydia trachomatis infection', 'Gonorrhea'" in sql
+    assert "-- A data product view: the rows of fct_cdc_nndss_weekly its where keeps, none changed" in sql
     # Every mart column is selected unchanged: no sum, no case, no cast.
     assert not any(word in sql.lower() for word in ("sum(", "case ", "cast(", "group by", "coalesce("))
     for name in ("week_cases_flag_meaning", "week_cases_status", "is_total_row", "snapshot_id", "raw_sha256"):
@@ -285,6 +289,10 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
             ),
             "candidateKey lists distinct columns of the view",
         ),
+        (
+            lambda d: _prop(d, "source_id").update(physicalType="BIGINT", logicalType="integer"),
+            "source_id's value 'cdc_nndss_weekly' is VARCHAR, not BIGINT",
+        ),
     ],
 )
 def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: str) -> None:
@@ -405,6 +413,21 @@ def _product(**kw: Any) -> Product:
             "p: lists input port m more than once",
         ),
         (
+            {"p": _product(outputs=(TopicPort("w", "v", "0.1.0"),))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: output port w must be named after its contract, v",
+        ),
+        (
+            {"p": _product(inputs=(TopicPort("n", "m", "1.0.0"),))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: input port n must be named after its contract, m",
+        ),
+        (
+            {"p": _product(outputs=(TopicPort("v", "", "0.1.0"),))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: output port 1 (v) names no contractId",
+        ),
+        (
             {"p": _product(outputs=())},
             {"m": ("1.0.0", None)},
             "p: has no output port, so it serves nothing",
@@ -428,6 +451,41 @@ def test_load_products_refuses_a_file_that_is_not_its_own_product(tmp_path: Path
     (folder / "sti.odps.yaml").write_text("kind: DataContract\nid: sti\n", encoding="utf-8")
     with pytest.raises(ValueError, match="id is its file name"):
         load_products(tmp_path)
+
+
+def test_a_view_passes_its_marts_flags_through_without_a_fill_rate_test() -> None:
+    # #644: a view's flag and flag-meaning columns are its mart's, empty wherever the publisher flags nothing, so
+    # the view gives them no fill-rate test either, whether or not the view's contract marks them mayBeEmpty.
+    view = MODELS["sti_nndss_weekly"]
+    mart, _ds = tg.view_mart(view, MODELS, REGISTRY)
+    flags = tg.view_flag_columns(view, mart, REGISTRY)
+    assert flags == tg.mart_flag_columns(mart, REGISTRY)
+    assert {"week_cases_flag", "week_cases_flag_meaning"} <= flags and "week_cases" not in flags
+    doc = _doc("sti_nndss_weekly")
+    for name in ("week_cases_flag", "week_cases_flag_meaning"):
+        _prop(doc, name).pop("mayBeEmpty", None)
+    yml = tg._model_yml(_contract(doc), "sti_nndss_weekly", "x", ["marts"], flags=flags)
+    columns = {c["name"]: str(c.get("data_tests")) for c in yaml.safe_load(yml)["models"][0]["columns"]}
+    assert "not_all_empty" not in columns["week_cases_flag"] + columns["week_cases_flag_meaning"]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [("kind: DataProduct\nid: [sti\n", "not readable YAML"), ("- kind: DataProduct\n", "not a list")],
+)
+def test_a_product_file_that_is_not_a_yaml_mapping_is_a_plain_refusal(
+    tmp_path: Path, text: str, message: str
+) -> None:
+    from health_data_registry.product import PRODUCT_FILE, load_ports
+
+    folder = tmp_path / "contracts" / "products"
+    folder.mkdir(parents=True)
+    (folder / "sti.odps.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_products(tmp_path)
+    (tmp_path / PRODUCT_FILE).write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_ports(tmp_path)
 
 
 @pytest.mark.parametrize(

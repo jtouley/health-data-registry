@@ -696,6 +696,10 @@ class CatalogEntry(_Strict):
     source: Source
     codebook_url: str
     caveats: list[str] = Field(default_factory=list)
+    # Caveats about one condition only, keyed by the condition its series answers (a declared series' condition, or a
+    # catalogued label a generic series binds; _cross_check): an answer about that condition carries them beside its
+    # figures, one about another condition of the source doesn't (caveats_for).
+    condition_caveats: dict[str, list[str]] = Field(default_factory=dict)
     gbd: Gbd = Field(default_factory=Gbd)
     conditions: Conditions = Field(default_factory=Conditions)
     contract: str
@@ -719,6 +723,13 @@ class CatalogEntry(_Strict):
         if self.private_store:
             return "private"
         return "public" if self.licence.redistribution else "live"
+
+    @property
+    def models_in_memory(self) -> bool:
+        """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
+        a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
+        rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
+        return self.tier == "live" or (self.tier == "private" and self.dbt_models is None)
 
     @model_validator(mode="after")
     def _declared_request_is_refreshed(self) -> CatalogEntry:
@@ -782,6 +793,16 @@ class CatalogEntry(_Strict):
                 f"hosting: public needs a licence that allows redistribution; {self.licence.id} does not"
             )
         return self
+
+    def caveats_for(self, conditions: Iterable[str] | None = None) -> list[str]:
+        """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
+        about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
+        Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
+        wanted = None if conditions is None else set(conditions)
+        scoped = [
+            c for label, cs in self.condition_caveats.items() if wanted is None or label in wanted for c in cs
+        ]
+        return list(dict.fromkeys([*self.caveats, *scoped]))
 
     @property
     def hosted(self) -> bool:
@@ -2627,6 +2648,17 @@ RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGIN
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
+    # A condition caveat is looked up by the condition an answer's series carries (tools._dataset_notes), so its key
+    # must be one: else it would pass here and never reach an answer.
+    answered = {s.condition for s in semantic.series} | (
+        set(entry.conditions.labels) if semantic.generic_series else set()
+    )
+    if unknown := sorted(set(entry.condition_caveats) - answered):
+        raise RegistryError(
+            f"{entry.id}: condition_caveats names {', '.join(map(repr, unknown))}, which no series answers; key each "
+            "condition's caveats by a series' condition in the semantic model (or, with generic series, a label in "
+            "conditions.labels)"
+        )
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")
@@ -2809,9 +2841,9 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column
-    reading each, typed; and a staging step that adds to the grain (wide_to_long's ``key_field``, never the
-    row_field's name) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; a ``row_field`` and each of an https file's ``printed_fields`` when the catalog names
+    them) needs a contract column reading each, typed; and a staging step that adds to the grain (wide_to_long's
+    ``key_field``, never the row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -2826,6 +2858,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     row_field = getattr(entry.source.config(), "row_field", None)
     if row_field is not None:
         added.append(str(row_field))
+    added.extend(str(p.field) for p in getattr(entry.source.config(), "printed_fields", None) or [])
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -2844,7 +2877,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
         step = ext.run(args, "raw", reads)
         if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
             raise RegistryError(
-                f"{entry.id}: the html table's row_field {row_field} is also the field staging extension {ext.name} "
+                f"{entry.id}: the row_field {row_field} is also the field staging extension {ext.name} "
                 "makes; give the row_field another name"
             )
         for f in step.key_fields:
