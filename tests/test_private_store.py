@@ -297,6 +297,40 @@ def test_sepsis_and_influenza_need_whole_words() -> None:
     assert cond("Parainfluenza in children") == "" and cond("Influenza vaccine uptake") == "influenza"
 
 
+def test_everyday_words_are_not_read_as_acronyms() -> None:
+    def cond(title: str) -> str:
+        return research_tags.tag_record(title, None)["condition_tags"]
+
+    assert cond("State of the art in infection prevention") == ""
+    assert cond("Bowel prep before colorectal surgery") == ""
+    assert cond("A pep talk for hand hygiene champions") == ""
+    assert cond("Tb of storage for the surveillance archive") == ""
+    assert cond("Sti and other words") == ""
+
+
+def test_acronyms_in_capitals_are_tagged() -> None:
+    def cond(title: str) -> str:
+        return research_tags.tag_record(title, None)["condition_tags"]
+
+    assert cond("Early ART after diagnosis") == "hiv"
+    assert (
+        cond("PrEP uptake in clinics")
+        == cond("PREP persistence")
+        == cond("PEP after exposure")
+        == ("hiv_prevention")
+    )
+    assert cond("TB screening in prisons") == "tuberculosis"
+    assert cond("STI testing in emergency departments") == cond("STIs among adolescents") == "stis"
+
+
+def test_a_search_word_names_an_acronym_tag_in_any_case() -> None:
+    assert research_tags.any_case(r"(?-i:\bART\b)") == r"\bART\b"
+    assert research_tags.any_case(r"\bhiv\b") == r"\bhiv\b"
+    for term, tag in (("art", "hiv"), ("prep", "hiv_prevention"), ("Pep", "hiv_prevention"),
+                      ("tb", "tuberculosis"), ("sti", "stis"), ("STIs", "stis")):  # fmt: skip
+        assert tag in {t for _c, t, _p, _s in research_tags.rules_for(term)}, term
+
+
 # ------------------------------------------------------------------------------------------------ read path
 
 

@@ -6,6 +6,10 @@ not a fact about the study: a missing tag doesn't mean the topic is absent (ADR 
 
 The condition, design, data-source and geography rules are the CROI adapter's (wip/croi-index), with conditions
 for healthcare-associated infection and stewardship added for the infection-prevention meetings.
+
+Rules match in any case, except the short acronyms that are everyday words in lower case ("state of the art",
+"bowel prep", "a pep talk", "sti" in no word at all): those are written `(?-i:...)`, so only ART, PrEP, PEP, TB and
+STI(s) in capitals tag an abstract. A fellow's own search words still name them in any case (rules_for).
 """
 
 from __future__ import annotations
@@ -13,15 +17,21 @@ from __future__ import annotations
 import re
 
 CONDITION_RULES: dict[str, tuple[str, ...]] = {
-    "hiv": (r"\bhiv\b", r"\bpwh\b", r"\bplwh\b", r"antiretroviral", r"\bart\b"),
-    "hiv_prevention": (r"\bprep\b", r"pre-exposure prophylaxis", r"\bpep\b", r"lenacapavir", r"cab-la"),
+    "hiv": (r"\bhiv\b", r"\bpwh\b", r"\bplwh\b", r"antiretroviral", r"(?-i:\bART\b)"),
+    "hiv_prevention": (
+        r"(?-i:\bP[Rr][Ee]P\b)",
+        r"pre-exposure prophylaxis",
+        r"(?-i:\bPEP\b)",
+        r"lenacapavir",
+        r"cab-la",
+    ),
     "hepatitis_b": (r"hepatitis b", r"\bhbv\b"),
     "hepatitis_c": (r"hepatitis c", r"\bhcv\b"),
-    "tuberculosis": (r"tuberculosis", r"\btb\b", r"mycobacterium"),
+    "tuberculosis": (r"tuberculosis", r"(?-i:\bTB\b)", r"mycobacterium"),
     "covid19": (r"covid", r"sars-cov-2"),
     "mpox": (r"\bmpox\b", r"monkeypox"),
     "syphilis": (r"syphilis",),
-    "stis": (r"gonorr", r"chlamydia", r"sexually transmitted", r"\bsti\b"),
+    "stis": (r"gonorr", r"chlamydia", r"sexually transmitted", r"(?-i:\bSTIs?\b)"),
     "cryptococcal": (r"cryptococ",),
     "hpv": (r"\bhpv\b", r"papillomavirus", r"anal cancer", r"cervical cancer"),
     "cmv": (r"\bcmv\b", r"cytomegalovirus"),
@@ -103,6 +113,15 @@ RULE_SETS: tuple[tuple[str | None, dict[str, tuple[str, ...]]], ...] = (
 )
 
 
+_CASE_ONLY = re.compile(r"\(\?-i:(.*)\)")
+
+
+def any_case(pattern: str) -> str:
+    """A rule without its case-sensitive wrapper `(?-i:...)`, for matching a fellow's own search words."""
+    found = _CASE_ONLY.fullmatch(pattern)
+    return found.group(1) if found else pattern
+
+
 def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
     """The tags a search term names: the tag it is the name of, or whose word rule matches the whole term.
 
@@ -119,7 +138,8 @@ def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
         for tag, patterns in rules.items():
             sensitive = column == "geography_tags" and tag in _CASE_SENSITIVE_PLACES
             flags = 0 if sensitive else re.I
-            if tag == name or any(re.fullmatch(p, words, flags) for p in patterns):
+            # The search words themselves match in any case: "art" or "tb" in a question names the tag.
+            if tag == name or any(re.fullmatch(any_case(p), words, flags) for p in patterns):
                 out.append((column, tag, patterns, sensitive))
     if any(column is None for column, *_ in out):
         out = [t for t in out if t[0] is None or t[1] == name]
