@@ -165,12 +165,14 @@ def test_2023_says_it_stops_at_23_september(real: tuple[Registry, Engine]) -> No
 
 def test_age_adjust_says_the_population_by_age_is_not_loaded(real: tuple[Registry, Engine]) -> None:
     # The catalog has a population by age group (census_state_pop_age), but this lake holds no load of it: the
-    # answer says that source isn't loaded, never that no population by age exists or a rate made without it.
+    # answer says that source isn't loaded, never that no population by age exists or a rate made without it, and
+    # shows the deaths by age as published beside the crude rate instead of refusing (ADR 0018).
     reg, eng = real
     out = analysis.age_adjust(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, source_id=DS,
                               fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out.get("refused") == "no_snapshot", out
-    assert "census_state_pop_age" in str(out.get("message")), out
+    assert isinstance(out, dict) and "refused" not in out, out
+    assert "no population by age group is loaded for Michigan in 2022" in out["notes"][0], out
+    assert "census_state_pop_age" in out["notes"][0] or "age, sex, race" in out["notes"][0], out
     assert "age_adjusted_rate_per_100k" not in str(out), out
 
 
