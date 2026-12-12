@@ -45,21 +45,20 @@ from health_data_registry.sql_guard import (
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
-MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
 
 
 # What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
-# of 12 Dec 2026: a call that needs MAX_ROWS rows means a mart needs more aggregation). Each read is (the catalog
-# source_ids it read, rows it returned, whether MAX_ROWS cut it). Only a source_id the registry resolved is noted,
-# never an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+# of 12 Dec 2026: "if we need to give 5000 rows to give an answer then we need to optimize"). No row cap stops an
+# answer: every read returns every row, and a large one is counted so its mart can be aggregated further. Each read
+# is (the catalog source_ids it read, the rows it returned). Only a source_id the registry resolved is noted, never
+# an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
 @dataclass(frozen=True)
 class Read:
     sources: tuple[str, ...]
     rows: int
-    cut: bool
 
 
 _READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
@@ -76,10 +75,10 @@ def reads_in_call() -> Iterator[list[Read]]:
         _READS.reset(token)
 
 
-def _note_read(sources: Collection[str], rows: int, cut: bool) -> None:
+def _note_read(sources: Collection[str], rows: int) -> None:
     reads = _READS.get()
     if reads is not None:
-        reads.append(Read(tuple(sorted(sources)), rows, cut))
+        reads.append(Read(tuple(sorted(sources)), rows))
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -1658,8 +1657,8 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
-        _, rows = self._run(cm.sql + f" LIMIT {MAX_ROWS + 1}", cm.params, tables=(dataset_id,))
-        _note_read((ds.id,), min(len(rows), MAX_ROWS), len(rows) > MAX_ROWS)
+        _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
+        _note_read((ds.id,), len(rows))
         m = ds.semantic.metric(metric)
         if m.aggregation == "none" and group_by:
             keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -1687,7 +1686,7 @@ class Engine:
         ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
         cols, rows = self._run(sql, params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows), False)  # a tool's own SQL has no row cap
+        _note_read((ds.id,), len(rows))
         return cols, rows
 
     def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
@@ -1752,7 +1751,7 @@ class Engine:
             sql,
             allowed_tables=available,
             declared_joins=self.declared_joins,
-            max_rows=MAX_ROWS,
+            max_rows=None,  # every row (the maintainer's decision of 12 Dec 2026); a LIMIT the clinician wrote stays
             ordered=True,
             non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
             additive={ds.id: additive_across(ds) for ds in self.registry},
@@ -1763,8 +1762,9 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
         ids = sorted(t for t in q.tables if t in self.manifests)
-        # The guard clamps the outer LIMIT to MAX_ROWS, so a full MAX_ROWS rows means the answer may have been cut.
-        _note_read(ids, len(rows), q.limit >= MAX_ROWS and len(rows) >= MAX_ROWS)
+        _note_read(
+            [t for t in q.tables if t in self.registry.datasets], len(rows)
+        )  # every catalogued table read
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(
@@ -1839,8 +1839,7 @@ def envelope(
     params: list[Any],
     method: str,
 ) -> dict[str, Any]:
-    truncated = len(rows) > MAX_ROWS
-    out = [list(r) for r in rows[:MAX_ROWS]]
+    out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
         notes.insert(0, DRAFT_NOTE)
@@ -1857,14 +1856,11 @@ def envelope(
         ):
             notes.insert(0, blocked)
         notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    if truncated:
-        notes.insert(0, f"Only the first {MAX_ROWS} rows are shown.")
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,
         "row_count": len(out),
-        "truncated": truncated,
         "sql": sql,
         "params": params,
         "method": method,

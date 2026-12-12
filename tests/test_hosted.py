@@ -222,8 +222,7 @@ async def _marked_reads(url: str) -> None:
 def test_no_argument_question_or_value_reaches_the_answer_shapes(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
-    """The maintainer's decision of 12 Dec 2026 counts rows, answer size, the row cap and the catalog source_id a
-    call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
+    """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
     argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
     app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
     with Running(app) as srv:
@@ -247,17 +246,17 @@ def test_no_argument_question_or_value_reaches_the_answer_shapes(
             "310",
         ):
             assert mark not in text, mark
-    rows = {"0", "1-50", "51-500", f"501-{hosted.MAX_ROWS - 1}", hosted.ROWS_CAP}
-    sizes = {"<1k", "1k-10k", "10k-50k", "50k+", hosted.TOO_LARGE}
+    rows = {"0", "1-50", "51-500", f"501-{hosted.MANY_ROWS - 1}", hosted.MANY}
+    sizes = {"<1k", "1k-10k", "10k-50k", "50k+", hosted.VERY_LARGE}
     for key in shapes:
-        tool, source, row, size, cut = key.split("|")
+        tool, source, row, size = key.split("|")
         assert tool in state.metrics.tool_names, key
-        assert source in set(reg.datasets) | {hosted.NO_SOURCE, hosted.OTHER}, key
-        assert row in rows and size in sizes and cut in {hosted.CUT, hosted.WHOLE}, key
+        assert source in set(reg.datasets) | {hosted.NO_SOURCE, hosted.OTHER_SOURCE}, key
+        assert row in rows and size in sizes, key
     assert any(k.startswith("get_series|toy_cases|1-50|") for k in shapes)  # the source a real answer read
     assert any(k.startswith("query_sql|toy_cases|0|") for k in shapes)  # a read that matched no row
     assert any(
-        k.startswith("describe_dataset|none|") for k in shapes
+        k.startswith("describe_dataset|(none)|") for k in shapes
     )  # an unknown source_id is never a label
 
 

@@ -555,28 +555,40 @@ def choose_output_format(a: argparse.Namespace) -> int:
 
 
 def caps_report(a: argparse.Namespace) -> int:
-    """The maintainer's report from the hosted server's log: per tool and source_id, how often an answer hit the
-    row cap (query.MAX_ROWS) or the size cap (HDR_MAX_RESULT_CHARS). A source near the top needs its marts
+    """The maintainer's report from the hosted server's log: per tool and source_id, how often a call read 5,000
+    rows or more and how often its answer was over HDR_MAX_RESULT_CHARS. A source near the top needs its marts
     aggregated further (the maintainer's decision of 12 Dec 2026)."""
     from health_data_registry.hosted import caps_report as report
 
     if a.log is None:
+        if sys.stdin.isatty():
+            print(
+                "Give a saved copy of the hosted server's log: health-data-registry caps-report <log file>, or "
+                "pipe the log in on standard input.",
+                file=sys.stderr,
+            )
+            return 1
         hits = report(sys.stdin)
     else:
         try:
             with a.log.open(encoding="utf-8", errors="replace") as f:
                 hits = report(f)
         except OSError as e:
-            print(f"Couldn't read {a.log}: {e.strerror or e}.", file=sys.stderr)
+            print(
+                f"Couldn't read {a.log}: {e.strerror or e}. Check the path, or pipe the log in on standard input.",
+                file=sys.stderr,
+            )
             return 1
     if not hits:
         print(
-            "No answer shapes in this log: it holds no hourly summary from a hosted server.", file=sys.stderr
+            "This log has no 'answer shapes in the hour from' lines, so there is nothing to report. A server "
+            "older than this command writes none; save the log of a newer server after at least one full hour.",
+            file=sys.stderr,
         )
         return 1
-    print("tool,source_id,calls,row_cap_hits,size_cap_hits")
+    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers")
     for h in hits:
-        print(f"{h.tool},{h.source},{h.calls},{h.row_cap},{h.size_cap}")
+        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large}")
     return 0
 
 

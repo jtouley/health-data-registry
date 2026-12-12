@@ -39,9 +39,9 @@ The same tools as the stdio server (server.build_server), with these rules on to
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
   summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket; and,
-  for each catalog source a call read, its rows bucket, answer-size bucket and whether MAX_ROWS cut it (the
-  maintainer's decision of 12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the
-  server; nothing is sent anywhere (no telemetry). `caps-report` reads them back from the log.
+  for each catalog source a call read, its rows bucket and the answer's size bucket (the maintainer's decision of
+  12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
+  anywhere (no telemetry). `caps-report` reads them back from the log.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ from health_data_registry.deadline import DeadlineExceeded, call_deadline, strag
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign, wire_size
-from health_data_registry.query import MAX_ROWS, NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
+from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
@@ -279,32 +279,38 @@ REFUSAL_KINDS = (
 
 
 # What one call's answer looked like (the maintainer's decision of 12 Dec 2026): "If we're hitting 5000 rows, that
-# means our marts need aggregating more and deeper cuts." The row cap (query.MAX_ROWS) and the size cap
-# (HDR_MAX_RESULT_CHARS) stay; how often each is hit, per tool and catalog source_id, is the signal for a mart that
-# needs more aggregation. A source_id is the catalog's id, only from the registry's own list; never the
+# means our marts need aggregating more and deeper cuts", and "if we need to give 5000 rows to give an answer then
+# we need to optimize". No limit stops an answer: every row is returned. A read of MANY_ROWS rows or more, or an
+# answer over HDR_MAX_RESULT_CHARS, is counted instead, per tool and catalog source_id, as the signal for a mart
+# that needs more aggregation. A source_id is the catalog's id, only from the registry's own list; never the
 # clinician's words, an argument, a value or SQL.
-NO_SOURCE = "none"  # a call that read no source (list_sources, search_datasets, a decline before any read)
-ROWS_CAP = "cap"  # the rows bucket at or over query.MAX_ROWS
-TOO_LARGE = "too_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS, refused in its place
-CUT, WHOLE = "cut", "whole"  # whether MAX_ROWS cut a read
+# The two source labels that aren't catalog ids, in brackets so no catalog id can ever be spelled the same.
+NO_SOURCE = (
+    "(none)"  # no source's rows read for the answer (list_sources, search_datasets, a decline before a read)
+)
+OTHER_SOURCE = "(other)"  # a source id outside the registry's own list
+MANY_ROWS = 5000  # the maintainer's figure: a read this large means its mart needs more aggregation
+MANY = f"{MANY_ROWS}+"  # the rows bucket at or over MANY_ROWS
+VERY_LARGE = "very_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS (served whole)
 SHAPE_LOG = "answer shapes in the hour from"
 CALLS_LOG = "tool calls in the hour from"
 
 
 def rows_bucket(rows: int) -> str:
-    """0, 1-50, 51-500, 501-4999 or cap: the rows a call read from one source, with the cap at query.MAX_ROWS."""
-    if rows >= MAX_ROWS:
-        return ROWS_CAP
+    """0, 1-50, 51-500, 501-4999 or 5000+: the rows a call read from one source."""
+    if rows >= MANY_ROWS:
+        return MANY
     for limit, name in ((1, "0"), (51, "1-50"), (501, "51-500")):
         if rows < limit:
             return name
-    return f"501-{MAX_ROWS - 1}"
+    return f"501-{MANY_ROWS - 1}"
 
 
 def size_bucket(chars: int, limit: int) -> str:
-    """The answer's size on the wire (paging.wire_size), or too_large when it was over the cap and refused."""
+    """The answer's size on the wire (paging.wire_size), or very_large when it is over `limit`
+    (HDR_MAX_RESULT_CHARS)."""
     if chars > limit:
-        return TOO_LARGE
+        return VERY_LARGE
     for top, name in ((1_000, "<1k"), (10_000, "1k-10k"), (50_000, "10k-50k")):
         if chars < top:
             return name
@@ -354,10 +360,10 @@ def outcome_of_exception(e: Exception) -> tuple[Outcome, str]:
 
 class Metrics:
     """Content-free counters only, in memory, summarised hourly to the log: (tool, outcome, latency bucket) ->
-    count, and (tool, source_id, rows bucket, size bucket, cut or whole) -> count, one per source a call read.
+    count, and (tool, source_id, rows bucket, size bucket) -> count, one per source a call read.
 
     A tool name outside `tool_names` (the server's own list, set once the server is built) is counted as "other",
-    and so is a source_id outside `source_ids` (the registry's own ids).
+    and a source_id outside `source_ids` (the registry's own ids) as "(other)".
     """
 
     def __init__(
@@ -365,28 +371,25 @@ class Metrics:
         source_ids: frozenset[str] = frozenset(),
     ) -> None:  # fmt: skip
         self.counts: Counter[tuple[str, str, str]] = Counter()
-        self.shapes: Counter[tuple[str, str, str, str, str]] = Counter()
+        self.shapes: Counter[tuple[str, str, str, str]] = Counter()
         self.tool_names = tool_names
         self.source_ids = source_ids
         self._clock = clock
         self._lock = threading.Lock()
 
     def record_shape(self, tool: str, reads: list[Read], size: int, limit: int) -> None:
-        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source,
-        the whole answer's size, and whether MAX_ROWS cut any read of it. Reads only counts and catalog ids."""
+        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source and
+        the whole answer's size. Reads only counts and catalog ids."""
         name = tool if tool in self.tool_names else OTHER
-        per: dict[str, tuple[int, bool]] = {}
+        per: dict[str, int] = {}
         for r in reads:
             for src in r.sources:
-                known = src if src in self.source_ids else OTHER
-                rows, cut = per.get(known, (0, False))
-                per[known] = (rows + r.rows, cut or r.cut)
+                known = src if src in self.source_ids else OTHER_SOURCE
+                per[known] = per.get(known, 0) + r.rows
         sized = size_bucket(size, limit)
-        keys = [
-            (name, src, rows_bucket(rows), sized, CUT if cut else WHOLE) for src, (rows, cut) in per.items()
-        ]
+        keys = [(name, src, rows_bucket(rows), sized) for src, rows in per.items()]
         with self._lock:
-            for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized, WHOLE)]:
+            for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized)]:
                 self.shapes[shape] += 1
 
     def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
@@ -405,7 +408,7 @@ class Metrics:
             return {"|".join(k): v for k, v in sorted(self.counts.items())}
 
     def _shapes(self) -> dict[str, int]:
-        """The live answer shapes so far, as `tool|source_id|rows|size|cut: count`. For tests only, like _summary."""
+        """The live answer shapes so far, as `tool|source_id|rows|size: count`. For tests only, like _summary."""
         with self._lock:
             return {"|".join(k): v for k, v in sorted(self.shapes.items())}
 
@@ -455,19 +458,20 @@ class CapHits:
     tool: str
     source: str
     calls: int = 0
-    row_cap: int = 0  # calls whose read of this source was cut at MAX_ROWS or reached it
-    size_cap: int = 0  # calls refused as too_large
+    many_rows: int = 0  # calls that read MANY_ROWS rows or more from this source
+    very_large: int = 0  # calls whose answer was over HDR_MAX_RESULT_CHARS
 
     @property
     def hits(self) -> int:
-        return self.row_cap + self.size_cap
+        return self.many_rows + self.very_large
 
 
 def caps_report(lines: Iterable[str]) -> list[CapHits]:
-    """Per tool and source_id, how often the row cap or the size cap was hit, from the server's log lines (the
-    hourly `answer shapes` summaries; every other line is skipped). Most hits first, then most calls.
+    """Per tool and source_id, how often a call read MANY_ROWS rows or more and how often its answer was very
+    large, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
+    hits first, then most calls.
 
-    A source that hits the row cap often needs a mart aggregated further, so no answer needs MAX_ROWS rows.
+    A source near the top needs its marts aggregated further, so no answer needs that many rows.
     """
     found: dict[tuple[str, str], CapHits] = {}
     for line in lines:
@@ -482,13 +486,13 @@ def caps_report(lines: Iterable[str]) -> list[CapHits]:
             continue
         for key, n in counts.items():
             parts = str(key).split("|")
-            if len(parts) != 5 or not isinstance(n, int):
+            if len(parts) != 4 or not isinstance(n, int):
                 continue
-            tool, source, rows, size, cut = parts
+            tool, source, rows, size = parts
             hit = found.setdefault((tool, source), CapHits(tool, source))
             hit.calls += n
-            hit.row_cap += n if rows == ROWS_CAP or cut == CUT else 0
-            hit.size_cap += n if size == TOO_LARGE else 0
+            hit.many_rows += n if rows == MANY else 0
+            hit.very_large += n if size == VERY_LARGE else 0
     return sorted(found.values(), key=lambda h: (-h.hits, -h.calls, h.tool, h.source))
 
 
