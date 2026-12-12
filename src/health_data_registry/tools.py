@@ -2992,6 +2992,7 @@ def get_aligned_with_gbd(
         if got:
             notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
+    nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):
         # No row could be keyed to a GBD location (none matched, or the place basis is unresolved): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
@@ -3018,8 +3019,12 @@ def get_aligned_with_gbd(
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
-                "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
-                "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
+                "No observed rows could be read here, so suggested_gbd_call is given for the places you asked: it "
+                "shows GBD's own estimates with the IHME GBD connector, not observed data from these sources."
+                if nothing
+                else "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you "
+                "asked: run it with the IHME GBD connector, and read it beside these observed rows with the "
+                "cautions above."
             )
             if unmatched_measures:
                 notes.append(
@@ -3044,7 +3049,7 @@ def get_aligned_with_gbd(
                     f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
-    if not rows and failed_any and not read_any:
+    if nothing:
         # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
         extra |= {k: list(v) for k, v in NOTHING_READ.items()}
     return Result(columns, rows, notes, extra=extra)
