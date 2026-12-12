@@ -198,7 +198,7 @@ NOT_ON_HUB_PHRASE = "isn't served by this server (it isn't in the open data rele
 def release_checks_note(ds: Dataset, source_manifest: Mapping[str, Any]) -> list[str]:
     """golive.CHECKS_PENDING for a source that passed the go-live checks when its release was built from another
     contract text than the one that passed (same version, by a decision in force, or recorded before the text
-    changed): the checks passed for how its figures are read now, not for this copy (ADR 0023). A source that
+    changed): the checks passed for how its figures are read now, not for this copy (ADR 0024). A source that
     hasn't passed carries the note already (registry.standing_notes), so it is never said twice."""
     text = (source_manifest.get("contract") or {}).get("sha256")
     if ds.golive.ready and text is not None and text != ds.contract_sha256:
@@ -589,7 +589,7 @@ class Hub:
         # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
         # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
         # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
-        # it being read (ADR 0023); its answers say so (registry.standing_notes).
+        # it being read (ADR 0024); its answers say so (registry.standing_notes).
         if golive.grandfathered_match(ds, sm, files):
             return None
         release_cv = str(contract.get("version", ""))

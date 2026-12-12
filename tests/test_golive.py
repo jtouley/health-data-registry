@@ -1,4 +1,4 @@
-"""The go-live checks (hard rule 17, golive.py; a qualification since ADR 0023): nothing passes without three
+"""The go-live checks (hard rule 17, golive.py; a qualification since ADR 0024): nothing passes without three
 passing runs, every licence-allowed dataset is published and served either way, an answer from one that hasn't
 passed carries one short note, and the datasets a maintainer kept are carried forward unchanged.
 
@@ -167,7 +167,7 @@ def test_nothing_passes_without_three_passing_runs_which_are_its_review(tmp_path
     ds = load_registry(root).get("toy_cases")
     got = ds.golive
     assert got.ready is (passing >= 3)
-    assert got.status == ("live" if got.ready else "pending")  # served either way (ADR 0023)
+    assert got.status == ("live" if got.ready else "pending")  # served either way (ADR 0024)
     # The passing runs are the review (hard rule 3): no maintainer's decision is needed, and a draft until then.
     assert ds.entry.status == ("reviewed" if got.ready else "draft")
     if not got.ready:
@@ -228,7 +228,7 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_publishes_every_other_p
 ) -> None:
     """The weekly refresh on a schedule: whatever reaches publish, the release carries the dataset a maintainer kept
     forward unchanged (its old contract version, snapshot and bytes), and publishes the one that passed and the one
-    that hasn't from the lake (ADR 0023), stamping what the second still needs. The Space's old code still reads the
+    that hasn't from the lake (ADR 0024), stamping what the second still needs. The Space's old code still reads the
     kept one, and so does main's."""
     # The earlier release, built when toy_old's contract was 0.1.0 (before the gate existed).
     old_root = toy_root(tmp_path / "old")
@@ -311,7 +311,7 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_publishes_every_other_p
         "served from the copy published on 25 Nov 2026" in n for n in man.notes
     )
     hub.snapshot(reg.get("toy_cases"))
-    _, new_man = hub.snapshot(reg.get("toy_new"))  # served, never refused (ADR 0023)
+    _, new_man = hub.snapshot(reg.get("toy_new"))  # served, never refused (ADR 0024)
     assert new_man.origin == "hub"
 
 
@@ -351,7 +351,7 @@ def test_a_release_whose_carried_source_was_changed_is_refused(
 def test_the_hub_reads_a_source_released_before_it_passed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """ADR 0023: a release whose source carries no go-live stamp, or one that hasn't passed, is read all the same."""
+    """ADR 0024: a release whose source carries no go-live stamp, or one that hasn't passed, is read all the same."""
     root = toy_root(tmp_path)
     reg = load_registry(root)
     lake = tmp_path / "lake"
@@ -535,7 +535,7 @@ def _served(reg: Registry, live: dict[str, bool]) -> Registry:
 
 
 def test_the_hosted_engine_answers_from_a_source_that_hasnt_passed(tmp_path: Path) -> None:
-    """#713, under ADR 0023: a source that hasn't passed the go-live checks was refused on the hosted server. Now it
+    """#713, under ADR 0024: a source that hasn't passed the go-live checks was refused on the hosted server. Now it
     is read like any other, and its answer carries the one note; a source that passed carries none."""
     from health_data_registry import analysis, tools
     from tests.smoke.fixtures import build_journey
@@ -581,7 +581,7 @@ def test_the_discovery_tools_name_a_source_that_hasnt_passed_as_any_other(tmp_pa
 
 
 def test_a_covariate_is_judged_the_same_on_the_hosted_engine(tmp_path: Path) -> None:
-    """Review of #800, under ADR 0023: a covariate beside a disease source that hasn't passed is judged as it is off
+    """Review of #800, under ADR 0024: a covariate beside a disease source that hasn't passed is judged as it is off
     the hosted path (hard rule 11 still holds: it never answers on its own)."""
     from health_data_registry import tools
 
@@ -687,7 +687,7 @@ def test_a_pending_source_with_no_lake_copy_is_listed_and_never_stops_the_export
 def test_a_passed_source_with_no_lake_copy_still_stops_the_export(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A source that passed is published from the lake or the export stops, as before ADR 0023."""
+    """A source that passed is published from the lake or the export stops, as before ADR 0024."""
     from health_data_registry.publish import PublishCheckFailed
 
     reg = load_registry(toy_root(tmp_path))
@@ -697,7 +697,7 @@ def test_a_passed_source_with_no_lake_copy_still_stops_the_export(
 
 
 def test_the_hosted_engine_still_holds_back_a_restricted_source_that_hasnt_passed(tmp_path: Path) -> None:
-    """sharp-edges on #837: ADR 0023 serves the `hosting: public` sources; a restricted one (read live, or from a
+    """sharp-edges on #837: ADR 0024 serves the `hosting: public` sources; a restricted one (read live, or from a
     private store) that hasn't passed is still not read on the hosted server until the maintainer decides it. The
     stdio server and the CLI read it as before."""
     from health_data_registry import query

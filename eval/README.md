@@ -372,7 +372,7 @@ and, apart, the number of label-check decryptions.
 ## Go-live runs
 
 Hard rule 17 (the maintainer's rule of 2 Dec 2026, amended by
-[ADR 0023](../docs/adr/0023-go-live-checks-qualify-not-block.md) on 12 Dec 2026): a dataset passes the go-live checks
+[ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026): a dataset passes the go-live checks
 only when its contract, semantic model and dbt models are in and pass validate,
 the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
 different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
@@ -381,7 +381,7 @@ done, this is why we have eval, why would I review these"); `decide review` is a
 `health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
 needs.
 
-Passing qualifies answers; it no longer gates them (ADR 0023). Every `hosting: public` dataset is in the hub release
+Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way. An answer from a dataset whose contract text hasn't passed carries one
 short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
 

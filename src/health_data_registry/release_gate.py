@@ -51,7 +51,7 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
 
 The go-live checks (golive.py, hard rule 17) are recorded with every verdict: which `hosting: public` datasets
 passed them, which a maintainer kept, carried forward, until they pass, and what each other one still needs
-(golive_summary). Since ADR 0023 the release publishes every one of them; the gate's log keeps what each still
+(golive_summary). Since ADR 0024 the release publishes every one of them; the gate's log keeps what each still
 needs, beside the build.
 
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
@@ -549,7 +549,7 @@ def _now(now: datetime | None) -> str:
 
 def golive_summary(registry: Any) -> dict[str, Any]:
     """The go-live checks as this release judges them (golive.at_release), for every `hosting: public` dataset.
-    Every one is published (ADR 0023); `pending` names what each one that hasn't passed still needs."""
+    Every one is published (ADR 0024); `pending` names what each one that hasn't passed still needs."""
     from health_data_registry import golive
 
     rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}

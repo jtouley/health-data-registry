@@ -32,7 +32,7 @@ and citation, and that the MCP server reads them live from the publisher for eac
 that isn't `hosting: public`.
 
 Every `hosting: public` source gets data files, whether or not it has passed the go-live checks (golive.py, hard
-rule 17; ADR 0023 made them a qualification, not a gate). Its manifest is stamped (`golive`) with whether it passed
+rule 17; ADR 0024 made them a qualification, not a gate). Its manifest is stamped (`golive`) with whether it passed
 and, if not, what it still needs. A source a maintainer kept until it passes (control_plane/golive.yaml,
 `grandfathered`) is carried forward byte for byte from the release it was kept from: the same data file, card,
 licence text and source manifest, with its old contract version, so every server that read it before reads it
@@ -715,7 +715,7 @@ def public_sources(registry: Registry) -> list[Dataset]:
 
 def golive_plan(registry: Registry) -> dict[str, golive.GoLive]:
     """Each `hosting: public` source's readiness as this release judges it (golive.at_release). Grandfathered ones
-    that haven't passed are carried forward; every other one is published from the lake (ADR 0023).
+    that haven't passed are carried forward; every other one is published from the lake (ADR 0024).
 
     Unreadable go-live records stop the export: they would drop the grandfathered entries, and the kept sources
     would be rebuilt from the lake under their current contracts, which only a config change of its own may do
@@ -1120,7 +1120,7 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
                     f"{ds.id}: it is not `hosting: public` in its catalog entry but data files were staged"
                 )
             continue
-        # Whether it passed the go-live checks doesn't decide this (ADR 0023): every `hosting: public` source is
+        # Whether it passed the go-live checks doesn't decide this (ADR 0024): every `hosting: public` source is
         # hosted, its stamp saying what it still needs.
         if not sm["hosted"]:
             # Only a source that hasn't passed, with no usable copy this week, may be listed (unpublishable).

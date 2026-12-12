@@ -1081,7 +1081,7 @@ def test_aligned_with_gbd_declines_when_no_source_could_be_read(
 def test_a_source_that_hasnt_passed_the_go_live_checks_is_served_from_the_release(
     tmp_path: Path, reg: Registry, released: Path
 ) -> None:
-    """ADR 0023: no reader holds a source back for the go-live checks; its answer carries the note instead."""
+    """ADR 0024: no reader holds a source back for the go-live checks; its answer carries the note instead."""
     from health_data_registry.golive import CHECKS_PENDING, NOT_ASSESSED
 
     ds = reg.get("toy_cases")

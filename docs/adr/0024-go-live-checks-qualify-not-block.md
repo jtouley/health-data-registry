@@ -1,4 +1,4 @@
-# 0023. The go-live checks qualify an answer; they no longer block a dataset
+# 0024. The go-live checks qualify an answer; they no longer block a dataset
 
 - **Status:** Accepted (the maintainer's decision of 12 Dec 2026, given in chat and relayed to the builder)
 - **Date:** 2026-12-12

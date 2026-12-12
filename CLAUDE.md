@@ -229,7 +229,8 @@ src/health_data_registry/
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
-                  metadata), tableau, doi; adapters.pages runs every page through
+                  metadata), tableau, doi, dashboard_export (flavour atlasplus: CDC AtlasPlus's declared POST, ADR 0024);
+                  adapters.pages runs every page through
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators, and
                   covariates that explain their rates (hard rule 11); contracts all draft
@@ -387,7 +388,7 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
 17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
-    [ADR 0023](docs/adr/0023-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
+    [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
     `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
     contract gets 3 newly written question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
     through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed

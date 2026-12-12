@@ -1028,7 +1028,7 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
-    # The hosted server (hosted.build_hosted). ADR 0023 serves every `hosting: public` source whether or not it has
+    # The hosted server (hosted.build_hosted). ADR 0024 serves every `hosting: public` source whether or not it has
     # passed the go-live checks; a restricted source (read live, or from a private store) that hasn't passed is still
     # not read there, until the maintainer decides it (RESTRICTED_NOT_CHECKED). An engine at() builds inherits it.
     hosted: bool = False

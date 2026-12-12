@@ -1,4 +1,4 @@
-"""The go-live checks (hard rule 17, the maintainer's rule of 2 Dec 2026, amended by ADR 0023 on 12 Dec 2026).
+"""The go-live checks (hard rule 17, the maintainer's rule of 2 Dec 2026, amended by ADR 0024 on 12 Dec 2026).
 
 "For each dataset, before it goes live, the semantic model, dbt, tools and contracts must be in, reviewed, and an
 MCP agent run with 3 separate newly created question sets must run and pass 80% and give answers." And, the same
@@ -6,7 +6,7 @@ day: "If it's not in CI for new datasets then it's never going to get done, this
 review these". So the passing runs are the review: a contract is reviewed when its exact text passes this gate,
 and `decide review` is available but not required. The runs happen in CI (.github/workflows/golive-eval.yml).
 
-Since ADR 0023 (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give
+Since ADR 0024 (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give
 an answer versus all these hard limits ... Our goal is to be a trusted partner with doctors.") the checks qualify an
 answer and no longer block one: every `hosting: public` dataset is in the hub release and served by the hosted
 server, and an answer from a dataset whose contract text hasn't passed carries one short note (CHECKS_PENDING),
@@ -75,7 +75,7 @@ REWRITE_EXPORT = "Write it again from the ops log with `health-data-registry rea
 # What a clinician sees when the gate's own records can't be read (hard rule 12): one plain sentence. The technical
 # reason goes to the log and to `validate` (Registry.golive_problems), never into an answer.
 UNREADABLE = "this server's go-live records can't be read, so no dataset counts as checked until a maintainer repairs them"
-# The one note an answer from a dataset that hasn't passed carries (ADR 0023): short, and nothing more (ADR 0022).
+# The one note an answer from a dataset that hasn't passed carries (ADR 0024): short, and nothing more (ADR 0022).
 CHECKS_PENDING = (
     "This source hasn't yet passed the registry's automated test questions for how its figures are read; the "
     "figures themselves are the publisher's own."

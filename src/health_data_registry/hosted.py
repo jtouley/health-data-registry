@@ -4,7 +4,7 @@
 The same tools as the stdio server (server.build_server), with these rules on top:
 
 - Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
-  17) is answered all the same, with a short note saying so (ADR 0023). A restricted source (read live or from a
+  17) is answered all the same, with a short note saying so (ADR 0024). A restricted source (read live or from a
   private store) that hasn't passed is still not read here, until the maintainer decides (query.RESTRICTED_NOT_CHECKED).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag and kept for the life of the process) and restricted sources read live per their

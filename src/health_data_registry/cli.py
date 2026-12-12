@@ -649,7 +649,7 @@ def _pick_text(root: Path, path: Path, version: str, want: str | None, flag: str
 
 
 def readiness(registry: Registry, a: argparse.Namespace, *, lake: Path) -> int:
-    """`readiness`: the go-live checks (golive.py, hard rule 17; a qualification since ADR 0023). `status` shows each dataset's readiness as a release
+    """`readiness`: the go-live checks (golive.py, hard rule 17; a qualification since ADR 0024). `status` shows each dataset's readiness as a release
     judges it; `record` adds one scored run (eval/golive.py writes it) to the append-only ops log; `export` writes
     control_plane/readiness_runs from that log, for a pull request of its own."""
     import json
