@@ -125,6 +125,15 @@ NEXT_STEPS: dict[str, str] = {
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
+# Why the open data release can't serve a source (hub.Hub.readable), as the phrase suggest_datasets puts after its
+# id: the same reasons get_series gives when it is asked for the numbers. Never a version or a release tag.
+NOT_SERVED_WORDS: dict[str, str] = {
+    "not_on_hub": "isn't served by this server (it isn't in the open data release this server reads)",
+    "not_live": "isn't live on this server yet (it hasn't passed the go-live checks for the way it is read now)",
+    "contract_mismatch": "can't be read on this server right now (its open data release was built for another "
+    "way of reading this source, and hasn't been rebuilt yet)",
+}
+
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
 # the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
 SQL_NEXT_STEPS: dict[str, str] = {
@@ -1395,6 +1404,8 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
+        if self.require_live and not ds.golive.served_hosted:
+            return NOT_SERVED_WORDS["not_live"]  # what _obtain refuses with when its numbers are asked for
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1408,16 +1419,14 @@ class Engine:
         from health_data_registry.hub import HubError
 
         try:
-            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+            why = self.hub.readable(ds)
         except (
             HubError,
             OSError,
             ValueError,
         ):  # an unreadable release is told when a figure is asked, not here
             return None
-        if not sm.get("hosted"):
-            return "isn't served by this server (it isn't in the open data release this server reads)"
-        return None
+        return None if why is None else NOT_SERVED_WORDS.get(why.code)
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""

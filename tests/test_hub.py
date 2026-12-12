@@ -13,7 +13,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import crawl, hub, quality
+from health_data_registry import crawl, hub, quality, query
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.publish import export_public
@@ -982,3 +982,76 @@ def test_bounded_and_check_outside_and_inside_a_deadline(monkeypatch: Any) -> No
         time.sleep(0.06)
         with pytest.raises(deadline.DeadlineExceeded):
             Engine(registry=Registry(root=Path("."), datasets={}), lake=Path("x"), hub=None).connect()
+
+
+def test_readable_gives_the_reason_from_the_manifest_alone(
+    tmp_path: Path, reg: Registry, released: Path
+) -> None:
+    """Hub.readable runs snapshot()'s checks without downloading the data, so describing a source and reading its
+    numbers give the same reason, in plain words without a release tag or contract version (hard rule 17)."""
+    ds = reg.get("toy_cases")
+    assert Hub(url=str(released), cache=tmp_path / "c0").readable(ds) is None
+    rel = json.loads((released / "manifest.json").read_text())
+    rel["sources"]["toy_cases"]["contract"]["version"] = "9.9.9"
+    (released / "manifest.json").write_text(json.dumps(rel))
+    why = Hub(url=str(released), cache=tmp_path / "c1").readable(ds)
+    assert why is not None and why.code == "contract_mismatch" and "No numbers were read" in str(why)
+    assert not list((tmp_path / "c1").rglob("*.parquet"))  # only the manifest was read
+    eng = engine(reg, tmp_path / "e1", released)
+    assert eng.not_served_reason("toy_cases") == query.NOT_SERVED_WORDS["contract_mismatch"]
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("toy_cases")
+    assert e.value.code == "contract_mismatch"  # snapshot() refuses for the very same reason
+    del rel["sources"]["toy_cases"]
+    (released / "manifest.json").write_text(json.dumps(rel))
+    gone = Hub(url=str(released), cache=tmp_path / "c2").readable(ds)
+    assert gone is not None and gone.code == "not_on_hub"
+    assert (
+        str(gone)
+        == f"{ds.entry.title} isn't in the open data release this server reads, so no numbers were read for it."
+    )
+    assert RUN not in str(gone) and "release-" not in str(gone)
+    assert (
+        engine(reg, tmp_path / "e2", released).not_served_reason("toy_cases")
+        == query.NOT_SERVED_WORDS["not_on_hub"]
+    )
+
+
+def test_every_not_served_reason_has_words() -> None:
+    assert set(query.NOT_SERVED_WORDS) == {"not_on_hub", "not_live", "contract_mismatch"}
+    for words in query.NOT_SERVED_WORDS.values():
+        assert words.startswith(("isn't", "can't")) and "version" not in words and "release-" not in words
+
+
+def test_aligned_with_gbd_declines_when_no_source_could_be_read(
+    tmp_path: Path, reg: Registry, released: Path
+) -> None:
+    """As get_series does: every source failed, so a decline with each reason, never a bare empty table."""
+    from health_data_registry import tools
+
+    rel = json.loads((released / "manifest.json").read_text())
+    rel["sources"]["toy_cases"]["contract"]["version"] = "9.9.9"
+    (released / "manifest.json").write_text(json.dumps(rel))
+    eng = engine(reg, tmp_path, released)
+    for fn in (tools.get_aligned_with_gbd, tools.get_series):
+        out = fn(reg, eng, condition="Legionellosis", fmt="json")
+        assert isinstance(out, dict) and out["rows"] == [] and out["refused"] == ["source_unreadable"]
+        assert any("couldn't be read" in n and "No numbers were read" in n for n in out["notes"])
+        assert out["columns"]  # the table's shape is still shown
+
+
+def test_a_hosted_engine_says_a_source_is_not_live_before_its_numbers_are_asked(
+    tmp_path: Path, reg: Registry, released: Path
+) -> None:
+    from health_data_registry.golive import NOT_ASSESSED
+
+    ds = reg.get("toy_cases")
+    unassessed = Registry(
+        root=reg.root, datasets={**reg.datasets, "toy_cases": replace(ds, golive=NOT_ASSESSED)}
+    )
+    eng = engine(unassessed, tmp_path, released, require_live=True)
+    assert eng.not_served_reason("toy_cases") == query.NOT_SERVED_WORDS["not_live"]
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("toy_cases")
+    assert e.value.code == "not_live"
+    assert engine(unassessed, tmp_path / "local", released).not_served_reason("toy_cases") is None

@@ -2643,19 +2643,7 @@ def get_series(
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
-        # Every source that reports it failed: still a decline, with its fields, and each source's own reason.
-        return Result(
-            columns,
-            [],
-            notes,
-            extra={
-                "refused": ["source_unreadable"],
-                "next_step": [
-                    "None of the sources that report it could be read here, so no numbers are shown; each "
-                    "source's note above says why and what to do."
-                ],
-            },
-        )
+        return nothing_read(columns, notes)
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "
@@ -2702,6 +2690,23 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
     col = ds.contract.column(ds.semantic.dimension(str(s.location_dimension)).column)
     own = {col.canonical_label(str(r[0])) for r in out["rows"]}  # a running total comes back by its label key
     return {raw: name for raw, name in every.items() if col.canonical_label(str(raw)) in own} or every
+
+
+# Every source that reports it failed (its open data release can't be read here, or isn't live, or its publisher
+# can't be reached): still a decline, with the table's columns and each source's own reason and next step in its
+# note, never an empty table that reads as "no cases" (ADR 0018: shown and qualified, not hidden).
+NOTHING_READ: dict[str, list[str]] = {
+    "refused": ["source_unreadable"],
+    "next_step": [
+        "None of the sources that report it could be read here, so no numbers are shown; each source's note "
+        "above says why and what to do."
+    ],
+}
+
+
+def nothing_read(columns: list[str], notes: list[str]) -> Result:
+    """get_series's answer when every source that reports it failed (NOTHING_READ)."""
+    return Result(columns, [], notes, extra={k: list(v) for k, v in NOTHING_READ.items()})
 
 
 def _series_only(e: Exception) -> bool:
@@ -2883,6 +2888,8 @@ def get_aligned_with_gbd(
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
     skipped: set[str] = set()
+    read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
+    failed_any = False
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
         if ds.id in skipped:
@@ -2904,9 +2911,11 @@ def get_aligned_with_gbd(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(_failure_note(ds, e))
+            failed_any = True
             if not _series_only(e):
                 skipped.add(ds.id)
             continue
+        read_any = True
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
         blocked = ds.contract.geography_basis_unresolved
@@ -3033,6 +3042,9 @@ def get_aligned_with_gbd(
                     f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    if not rows and failed_any and not read_any:
+        # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
+        extra |= {k: list(v) for k, v in NOTHING_READ.items()}
     return Result(columns, rows, notes, extra=extra)
 
 

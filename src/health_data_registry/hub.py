@@ -184,6 +184,14 @@ def mismatch_message(ds: Dataset, release_version: str) -> str:
     )
 
 
+def not_on_hub_message(ds: Dataset) -> str:
+    """The clinician's refusal for a source the release this server reads doesn't hold (its next step is
+    query.NEXT_STEPS["not_on_hub"]). No release tag: a physician is never given one (hard rule 17)."""
+    return (
+        f"{ds.entry.title} isn't in the open data release this server reads, so no numbers were read for it."
+    )
+
+
 LAKE_UNVERIFIED = "lake_unverified"
 # The files of a lake snapshot the server reads: only data.duckdb is attached. export-public also checks
 # data.parquet, the file it publishes (store.SNAPSHOT_FILES).
@@ -524,35 +532,49 @@ class Hub:
                 ) from e
         return self._release
 
-    def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
-        """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
-
-        Fails closed: a release built with another contract version than the installed one is refused unless a
-        maintainer's compatibility decision in force lets the installed contract text read the release's exact
-        contract text (contract_compatible), and a file whose sha256 differs from the manifest is never read.
-        """
-        ref = self.revision()
+    def readable(self, ds: Dataset) -> HubError | None:
+        """Why this release can't serve `ds`, or None when it can, from the release manifest alone: no data file is
+        downloaded. The same checks snapshot() makes before it reads anything, so a tool that only describes a
+        source (suggest_datasets) and one that reads its numbers give the same reason. A release that can't be read
+        at all raises its own HubError (hub_unreachable, no_release, hub_bad_manifest)."""
         rel = self.release()
         sm = (rel.get("sources") or {}).get(ds.id)
         if not sm or not sm.get("hosted") or not sm.get("snapshot"):
-            raise HubError(
-                "not_on_hub",
-                f"{ds.entry.title} is not hosted in the open data hub release {rel.get('release_id', '')}.",
-            )
-        release_cv = str((sm.get("contract") or {}).get("version", ""))
-        release_sha = (sm.get("contract") or {}).get("sha256")
+            return HubError("not_on_hub", not_on_hub_message(ds))
         # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
         # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
         # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        if golive.grandfathered_match(ds, sm, rel.get("files") or {}):
+            return None
+        if why := golive.stamp_problem(ds, sm):
+            return HubError("not_live", golive.not_live_message(ds.entry.title, why))
+        release_cv = str((sm.get("contract") or {}).get("version", ""))
+        release_sha = (sm.get("contract") or {}).get("sha256")
+        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+            return HubError("contract_mismatch", mismatch_message(ds, release_cv))
+        return None
+
+    def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
+        """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
+
+        Fails closed (readable): a source the release doesn't host, or one that hasn't passed the go-live gate for
+        the installed contract text, is never read; nor is a release built with another contract version than the
+        installed one, unless a maintainer's compatibility decision in force lets the installed contract text read
+        the release's exact contract text (contract_compatible). A file whose sha256 differs from the manifest is
+        never read either.
+        """
+        ref = self.revision()
+        rel = self.release()
+        if (why := self.readable(ds)) is not None:
+            if why.code == "contract_mismatch":
+                logger.warning(
+                    "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id,
+                    (rel["sources"][ds.id].get("contract") or {}).get("version", ""), ds.contract.version,
+                )  # fmt: skip
+            raise why
+        sm = rel["sources"][ds.id]
+        release_cv = str((sm.get("contract") or {}).get("version", ""))
         kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
-        if not kept and (why := golive.stamp_problem(ds, sm)):
-            raise HubError("not_live", golive.not_live_message(ds.entry.title, why))
-        if not kept and not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
-            logger.warning(
-                "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
-                ds.contract.version,
-            )  # fmt: skip
-            raise HubError("contract_mismatch", mismatch_message(ds, release_cv))
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:
