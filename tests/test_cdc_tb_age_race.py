@@ -92,7 +92,9 @@ def test_get_series_reads_cdcs_age_groups_through_the_breakdown(loaded: tuple[Re
     got = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[], age_group="65+",
                                   source_id=AGE, fmt="json"))  # fmt: skip
     assert sorted((r["year"], r["value"]) for r in got) == [(2023, 250), (2024, 298)]
-    assert all(r["condition"].endswith(", ages ≥65") and r["measure"] == "cases" for r in got)
+    # Named for the age group asked, never also "all ages".
+    assert all(r["condition"].endswith(", age group ≥65") and r["measure"] == "cases" for r in got)
+    assert not any("all ages" in r["condition"] for r in got)
     young = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[], age_group="0-4",
                                     source_id=AGE, fmt="json"))  # fmt: skip
     assert sorted((r["year"], r["value"]) for r in young) == [(2023, 9), (2024, 10)]
@@ -107,7 +109,7 @@ def test_a_plain_tb_question_gets_the_all_ages_count_and_no_group_rows(
     assert {(r["source_id"], r["year"], r["value"]) for r in ours} == {(AGE, 2023, 1000), (AGE, 2024, 1100)}
 
 
-def test_a_question_by_race_gets_every_group_as_cdc_labels_it(loaded: tuple[Registry, Engine]) -> None:
+def test_a_question_by_race_gets_every_group_named_in_plain_words(loaded: tuple[Registry, Engine]) -> None:
     reg, eng = loaded
     got = _named(tools.get_series(reg, eng, condition="tuberculosis by race", locations=[], year_start=2024,
                                   year_end=2024, fmt="json"))  # fmt: skip
@@ -115,10 +117,14 @@ def test_a_question_by_race_gets_every_group_as_cdc_labels_it(loaded: tuple[Regi
     cases = {r["condition"]: r["value"] for r in ours if r["measure"] == "cases"}
     rates = {r["condition"]: r["value"] for r in ours if r["measure"] == "rate"}
     assert len(cases) == 10 and len(rates) == 7
-    assert cases["Tuberculosis disease, Non-Hispanic | Black or African American (verified cases, CDC national "
+    assert cases["Tuberculosis disease, non-Hispanic Black or African American (verified cases, CDC national "
                  "surveillance, United States)"] == 200  # fmt: skip
-    assert rates["Tuberculosis disease incidence rate, Non-Hispanic | Asian2 (CDC national surveillance, United "
-                 "States)"] == 12.0  # fmt: skip
+    # CDC's footnote 2 is said in words, never shown as a digit on the group's name ('Asian2').
+    assert rates["Tuberculosis disease incidence rate, non-Hispanic Asian (Pacific Islander persons included "
+                 "1993-2002) (CDC national surveillance, United States)"] == 12.0  # fmt: skip
+    assert not any(
+        " | " in c or c.count("Asian2") or "Islander3" in c or "race4" in c for c in [*cases, *rates]
+    )
     assert not any("Other race" in c or "Unknown" in c or "Total" in c for c in rates)
 
 
@@ -142,3 +148,18 @@ def test_two_groups_are_compared_once_on_cdcs_rates(loaded: tuple[Registry, Engi
     assert {r["condition"] for r in rows} == {"Tuberculosis rate by race ethnicity"}
     ratio = [r for r in rows if r["what"].startswith("ratio")]
     assert len(ratio) == 1 and ratio[0]["estimate"] == 24.0
+
+
+def test_series_are_one_figure_split_by_group_only_within_one_condition() -> None:
+    # Where each pinned group is a condition of its own (CDC's RESP-NET: one virus network per condition), the
+    # series are never collapsed into one comparison named for a third condition.
+    from health_data_registry.published import _group_key
+
+    reg = load_registry()
+    race = reg.get(RACE)
+    rates = [s for s in race.semantic.series if s.metric == "tb_incidence_rate_by_group"]
+    assert len({_group_key(race, s, "race_ethnicity") for s in rates}) == 1
+    resp = reg.get("cdc_respnet")
+    weekly = [s for s in resp.semantic.series if s.metric == "weekly_hospitalization_rate"]
+    keys = {_group_key(resp, s, "virus_network") for s in weekly}
+    assert len(keys) == len({s.condition for s in weekly}) > 1

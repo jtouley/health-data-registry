@@ -84,7 +84,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "CDC's percentage of the year's cases in the group, kept as printed, parentheses included ('(2.6)'). Empty on the 'Total cases' row."
+        description: "CDC's percentage of the year's cases in the group, kept as printed text, parentheses included ('(37.4)'), or '--' where data are not available (the group was not reported separately that year), never a zero. Empty on the 'Total cases' row."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: percent_of_cases}]
       - name: incidence_rate
         physicalType: DOUBLE

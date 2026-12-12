@@ -162,16 +162,32 @@ def test_column_groups_makes_one_row_per_group_and_leaves_an_unprinted_value_emp
     [
         (CG_FIELDS[:-1], "no longer has the columns Unknown \\| No."),
         ([*CG_FIELDS, "B | No."], "B \\| No., which no declared group reads"),
-        ([*CG_FIELDS, "A | (%)"], None),  # outside covers: copied onto every row like any other field
+        # Outside covers, but no group or kept column names it: it would sit on every group's row as its own.
+        ([*CG_FIELDS, "A | (%)"], "A \\| \\(%\\), which neither keep nor a group names"),
+        (
+            [*CG_FIELDS, "Total cases, U.S.-born"],
+            "Total cases, U.S.-born, which neither keep nor a group names",
+        ),
+        ([*CG_FIELDS, "table_row"], None),  # metadata the adapter adds: copied onto every row
     ],
 )
 def test_column_groups_refuses_a_layout_it_would_misread(fields: list[str], match: str | None) -> None:
     args = cg.Args.model_validate(CG)
     if match is None:
-        assert "A | (%)" in cg.staging(args, "raw", fields).fields
+        assert "table_row" in cg.staging(args, "raw", fields).fields
         return
     with pytest.raises(ExtensionLayoutRefused, match=match):
         cg.staging(args, "raw", fields)
+
+
+@pytest.mark.parametrize("name", ["key_field", "value_names"])
+def test_column_groups_refuses_a_name_that_a_copied_column_already_has(name: str) -> None:
+    change = (
+        {"key_field": "document_url"} if name == "key_field" else {"value_names": ["document_url", "Rate"]}
+    )
+    args = cg.Args.model_validate({**CG, **change})
+    with pytest.raises(ExtensionLayoutRefused, match="document_url would name both"):
+        cg.staging(args, "raw", [*CG_FIELDS, "document_url"])
 
 
 @pytest.mark.parametrize(

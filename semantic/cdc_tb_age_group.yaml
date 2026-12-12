@@ -42,7 +42,7 @@ metrics:
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
 series:
   - condition: "Tuberculosis"
-    label: "Tuberculosis disease, all ages (verified cases, CDC national surveillance, United States, 1993-2024)"
+    label: "Tuberculosis disease (verified cases, CDC national surveillance, United States, 1993-2024)"
     metric: tb_cases_all_ages
     measure: cases
     filters: {age_group: "Total cases"}
@@ -101,5 +101,5 @@ breakdowns:
   - by: age_group
     dimension: age_group
     metrics: {tb_cases_all_ages: tb_cases_by_age}
-    label: "{label}, ages {value}"
+    label: "{label}, age group {value}"
     source: "CDC's age-group column groups (0─4 to ≥65 and Unknown or missing), read into the contract's age_group column by the column_groups staging step"

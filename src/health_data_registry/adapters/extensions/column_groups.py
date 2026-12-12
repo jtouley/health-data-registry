@@ -5,12 +5,15 @@ or race and ethnicity, and one 'Total cases' column) is kept in the raw layer as
 turns each printed row into one row per declared group, with ``key_field`` holding the group's key and each of
 ``value_names`` holding the text of the column the catalog names for it, exactly as published. A group the table
 prints no column for under a value name (no rate for 'Unknown or missing') is declared with no column there, and that
-value is empty on its rows: nothing is computed or filled in. The kept columns are copied onto every row.
+value is empty on its rows: nothing is computed or filled in. The kept columns, and the metadata the adapter adds to
+every row (its lowercase field names, e.g. document_url), are copied onto every row.
 
 Every printed column is named in the catalog, never matched by a pattern, so a group whose columns are laid out
 unlike the others (a total printed as one column) is read the same way. Refused: a declared column missing from the
-file, or a column matching ``covers`` that no group or kept column names (a new, renamed or extra group). Declared
-cardinality: one input row makes ``len(groups)`` rows.
+file, a column matching ``covers`` that no group or kept column names (a new, renamed or extra group), any other
+printed column the catalog doesn't name (it would be copied onto every group's row as if it were the group's), and a
+key_field or value name that is also the name of a column copied onto every row. Declared cardinality: one input row
+makes ``len(groups)`` rows.
 
 wide_to_long reads ``<stub><key>`` names; this step is for tables headed the other way round, group above measure,
 or with groups that do not all print the same columns.
@@ -23,7 +26,7 @@ from collections.abc import Iterable
 from pydantic import Field, field_validator, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
-from health_data_registry.source_config import Strict, match_whole, safe_pattern
+from health_data_registry.source_config import FIELD_NAME, Strict, match_whole, safe_pattern
 
 MAX_GROUPS = 50
 MAX_VALUES = 10
@@ -96,9 +99,15 @@ def explain_input(args: Args, field: str) -> tuple[str, str] | None:
     return None
 
 
+def _metadata(field: str) -> bool:
+    """A field the adapter adds to every row itself (source_config.FIELD_NAME: lowercase, e.g. document_url),
+    never a printed column."""
+    return match_whole(FIELD_NAME, field) is not None
+
+
 def check_fields(args: Args, present: Iterable[str]) -> None:
-    """Refuse a layout this step would read wrongly: a missing declared column, or a group's column the catalog
-    doesn't name."""
+    """Refuse a layout this step would read wrongly: a missing declared column, a group's column the catalog
+    doesn't name, or any other printed column the catalog doesn't name."""
     have = set(present)
     missing = [f for f in input_fields(args) if f not in have]
     if missing:
@@ -109,6 +118,12 @@ def check_fields(args: Args, present: Iterable[str]) -> None:
         raise ExtensionLayoutRefused(
             f"the table has {', '.join(extra)}, which no declared group reads; a renamed or extra group is not "
             "turned into rows"
+        )
+    unnamed = sorted(f for f in have if f not in named and not _metadata(f))
+    if unnamed:
+        raise ExtensionLayoutRefused(
+            f"the table has {', '.join(unnamed)}, which neither keep nor a group names; it would be copied onto "
+            "every group's row as if it were that group's"
         )
 
 
@@ -128,6 +143,11 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
                                   values, "FROM wide"]))  # fmt: skip
     sql = "".join(["(WITH wide AS (SELECT * FROM ", relation, ") ", " UNION ALL ".join(branches), ")"])
     kept = [f for f in fields if f not in set(read)]
+    clash = sorted({args.key_field, *args.value_names} & set(kept))
+    if clash:
+        raise ExtensionLayoutRefused(
+            f"{', '.join(clash)} would name both a column copied onto every row and one this step makes"
+        )
     return StagingStep(
         sql=sql,
         fields=(*kept, args.key_field, *args.value_names),

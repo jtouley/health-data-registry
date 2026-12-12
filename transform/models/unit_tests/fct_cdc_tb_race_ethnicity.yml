@@ -1,6 +1,7 @@
 # Hand-written dbt unit test of the fact fct_cdc_tb_race_ethnicity (contracts/models/fct_cdc_tb_race_ethnicity.odcs.yaml):
 # every row is kept; CDC's 'Total cases' row stays marked as a total beside its groups; '--' stays CDC's code and
-# says data are not available, never a zero; and a group CDC prints no rate column for says so. Synthetic values.
+# says data are not available, never a zero; and a group CDC prints no rate column for says so; an empty cell says it is
+# empty, never a zero. Synthetic values.
 version: 2
 unit_tests:
 - name: fct_cdc_tb_race_ethnicity_keeps_every_group_and_says_why_a_figure_is_missing
@@ -14,9 +15,11 @@ unit_tests:
       2024,Non-Hispanic | White,0,,(0.0),0.0,,false,s1,h1
       2024,Non-Hispanic | Other race4,8,,(0.8),,,false,s1,h1
       2002,Non-Hispanic | Multiple race,,--,--,,--,false,s1,h1
+      2024,Hispanic or Latino,,,,,,false,s1,h1
   expect:
     rows:
     - {year: 2024, race_ethnicity: Total cases, is_total_row: true, cases: 1000, cases_status: published, incidence_rate: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
     - {year: 2024, race_ethnicity: Non-Hispanic | White, is_total_row: false, cases: 0, cases_status: published, percent_of_cases: (0.0), incidence_rate: 0.0, rate_status: published, condition: Tuberculosis}
     - {year: 2024, race_ethnicity: Non-Hispanic | Other race4, is_total_row: false, cases: 8, cases_status: published, incidence_rate: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
     - {year: 2002, race_ethnicity: Non-Hispanic | Multiple race, is_total_row: false, cases: null, cases_flag: "--", cases_status: "not published: data are not available ('--' in CDC's table)", incidence_rate: null, rate_flag: "--", rate_status: "not published: data are not available ('--' in CDC's table)", condition: Tuberculosis}
+    - {year: 2024, race_ethnicity: Hispanic or Latino, is_total_row: false, cases: null, cases_status: "not published: the publisher's cell is empty", incidence_rate: null, rate_status: "not published: the publisher's cell is empty", condition: Tuberculosis}
