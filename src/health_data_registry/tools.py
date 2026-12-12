@@ -2088,6 +2088,13 @@ class SeriesRow(NamedTuple):
     partial: str | None = None  # the contract's note when the place label covers only part of that place
 
 
+def unconfirmed_places(s: Series, locations: Sequence[str]) -> list[str]:
+    """The places asked for that the series' one figure may be for but whose publisher doesn't say it is
+    (place_unconfirmed), in the words they were asked in."""
+    declared = {p.name for name in s.place_unconfirmed if (p := geo.place(name)) is not None}
+    return [loc for loc in locations if (p := geo.place(loc)) is not None and p.name in declared]
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -2097,12 +2104,19 @@ def series_rows(
     year_end: int | None,
 ) -> tuple[list[SeriesRow], list[str], str]:
     if s.location_dimension is None and locations:
+        maybe = unconfirmed_places(s, locations)
+        others = [loc for loc in locations if loc not in maybe]
+        said = []
+        if others:
+            said.append(f"nothing is shown for {', '.join(others)}")
+        if maybe:
+            # The figure may be for these places, but the publisher doesn't say so: never "not for" them.
+            said.append(f"it is not shown as the figure for {', '.join(maybe)}")
         raise QueryRefused(
             "no_place_breakdown",
             f"{s.label} from this source is one figure for "
-            f"{s.place_coverage or 'the publisher areas combined, not by state'}, so nothing is shown for "
-            f"{', '.join(locations)}. Ask again without "
-            "places to see the combined figures, or use list_sources to find a source with state values.",
+            f"{s.place_coverage or 'the publisher areas combined, not by state'}, so {', and '.join(said)}. Ask again "
+            "without places to see the combined figures, or use list_sources to find a source with state values.",
         )
     places: dict[Any, str] = {}
     unmatched: list[str] = []
@@ -2577,9 +2591,21 @@ def get_series(
             notes += _dataset_notes(ds, m, method, got)
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
+        # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
+        # "nothing is shown for" it, as if the figure were known not to be its.
+        maybe = [
+            loc for loc in dict.fromkeys(locations) if any(unconfirmed_places(s, [loc]) for _, s in placeless)
+        ]
+        others = [loc for loc in dict.fromkeys(locations) if loc not in maybe]
+        clauses = [f"nothing is shown for {_listed(others, 'or')}"] if others else []
+        if maybe:
+            clauses.append(
+                f"no figure is shown as the figure for {_listed(maybe, 'or')}, because the publisher does not say "
+                f"whether its figure is for {'it' if len(maybe) == 1 else 'them'}"
+            )
         return message(
             f"'{condition}' is served here only as one figure for the publisher's whole area, not by place, so "
-            f"nothing is shown for {_listed(list(locations), 'or')}.",
+            f"{', and '.join(clauses)}.",
             fmt,
             refused="no_place_breakdown",
             next_step="Ask again without places to see the whole-area figure.",

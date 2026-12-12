@@ -4,7 +4,10 @@ dataset: cdc_abcs_group_a_strep
 # 0.2.0: the case and death series name their place as a noun phrase, the same as pneumococcal's, because
 # refusals put it inside a sentence (#704). "Rounded" leaves the place on purpose: it stays in each series' label,
 # which every get_series row carries in its condition column, and in the metric descriptions.
-version: 0.2.0
+# 0.3.0: the case and death series declare the United States as a place their figure may be for but CDC
+# doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
+# that it is not for the nation (#747). The labels drop "areas or US estimate not stated", which the place already says.
+version: 0.3.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the syndrome rows start in 2001 and the number of isolates tested in 2006, so an earlier answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: group A Streptococcus (written 'group A Streptococcus', or 'Group A Streptococcus' on some rows of 2019 to 2022)."}
@@ -132,17 +135,19 @@ series:
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "group A Streptococcus"
-    label: "Invasive group A streptococcal disease cases (ABCs, rounded; areas or US estimate not stated)"
+    label: "Invasive group A streptococcal disease cases (ABCs, rounded)"
     metric: igas_cases
     measure: cases
     place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
+    place_unconfirmed: ["United States"]
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "group A Streptococcus"
-    label: "Invasive group A streptococcal disease deaths (ABCs, rounded; areas or US estimate not stated)"
+    label: "Invasive group A streptococcal disease deaths (ABCs, rounded)"
     metric: igas_deaths
     measure: deaths
     place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
+    place_unconfirmed: ["United States"]
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

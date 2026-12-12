@@ -1567,6 +1567,10 @@ class Series(_Strict):
     location_dimension: str | None = None
     # For a series with no location_dimension: what its one figure per period covers, in plain words.
     place_coverage: str | None = None
+    # Places (US states or the nation, as geo.place reads them) that the one figure may be for but the publisher does
+    # not say it is, e.g. the United States for ABCs counts that may be CDC's national estimates. A question for one
+    # of them is told the figure is not shown as that place's, never that it is not for that place.
+    place_unconfirmed: list[str] = Field(default_factory=list)
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
@@ -1601,6 +1605,29 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @field_validator("place_unconfirmed")
+    @classmethod
+    def _unconfirmed_places_are_places(cls, v: list[str]) -> list[str]:
+        from health_data_registry import (
+            geo,
+        )  # geo imports nothing of ours; kept local to keep registry's imports flat
+
+        unknown = [p for p in v if geo.place(p) is None]
+        if unknown:
+            raise ValueError(
+                f"place_unconfirmed names places geo can't read (a US state or the nation): {unknown}"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def _unconfirmed_places_need_one_figure(self) -> Series:
+        if self.place_unconfirmed and (self.location_dimension is not None or not self.place_coverage):
+            raise ValueError(
+                "place_unconfirmed goes only on a series with no location_dimension and a place_coverage, which "
+                "says what the one figure covers"
+            )
+        return self
 
     @field_validator("no_gbd_measure")
     @classmethod
