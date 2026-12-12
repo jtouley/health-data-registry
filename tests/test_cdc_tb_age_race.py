@@ -11,6 +11,7 @@ names age or race, and never by a plain TB question.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -92,13 +93,22 @@ def test_get_series_reads_cdcs_age_groups_through_the_breakdown(loaded: tuple[Re
     reg, eng = loaded
     got = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[], age_group="65+",
                                   source_id=AGE, fmt="json"))  # fmt: skip
-    assert sorted((r["year"], r["value"]) for r in got) == [(2023, 250), (2024, 298)]
+    cases = [r for r in got if r["measure"] == "cases"]
+    assert sorted((r["year"], r["value"]) for r in cases) == [(2023, 250), (2024, 298)]
     # Named for the age group asked, never also "all ages".
-    assert all(r["condition"].endswith(", age group ≥65") and r["measure"] == "cases" for r in got)
+    assert all(r["condition"].endswith(", age group ≥65") for r in cases)
+    # CDC's own printed rate for the age group asked sits beside its count, never held back (hard rule 2).
+    assert sorted((r["year"], r["value"]) for r in got if r["measure"] == "rate") == [
+        (2023, 4.2),
+        (2024, 5.0),
+    ]
     assert not any("all ages" in r["condition"] for r in got)
     young = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[], age_group="0-4",
                                     source_id=AGE, fmt="json"))  # fmt: skip
-    assert sorted((r["year"], r["value"]) for r in young) == [(2023, 9), (2024, 10)]
+    assert sorted((r["year"], r["value"]) for r in young if r["measure"] == "cases") == [
+        (2023, 9),
+        (2024, 10),
+    ]
 
 
 def test_a_plain_tb_question_gets_the_all_ages_count_and_no_group_rows(
@@ -152,26 +162,35 @@ def test_get_series_reads_cdcs_race_groups_through_the_breakdown(loaded: tuple[R
     for asked in ("non-Hispanic Black", "Black, NH", "non-Hispanic Black or African American"):
         got = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[], race_ethnicity=asked,
                                       source_id=RACE, fmt="json"))  # fmt: skip
-        assert sorted((r["year"], r["value"], r["measure"]) for r in got) == [
-            (2002, 400, "cases"),
-            (2024, 200, "cases"),
+        assert sorted((r["year"], r["value"]) for r in got if r["measure"] == "cases") == [
+            (2002, 400),
+            (2024, 200),
         ], asked
-        assert {r["condition"] for r in got} == {
+        # CDC's own printed rate for the same group sits beside its count, never held back (hard rule 2).
+        rates = [r for r in got if r["measure"] == "rate"]
+        assert rates and {r["condition"] for r in rates} == {
+            "Tuberculosis disease incidence rate, non-Hispanic Black or African American (CDC national "
+            "surveillance, United States)"
+        }, asked
+        assert {r["condition"] for r in got if r["measure"] == "cases"} == {
             "Tuberculosis disease, non-Hispanic Black or African American (verified cases, CDC national "
             "surveillance, United States)"
         }
     # CDC's footnote 2 in words on the group's name, read from CDC's label 'Non-Hispanic | Asian2' as printed.
     asian = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[],
                                     race_ethnicity="non-Hispanic Asian", source_id=RACE, fmt="json"))  # fmt: skip
-    assert sorted((r["year"], r["value"]) for r in asian) == [(2002, 300), (2024, 250)]
-    assert {r["condition"] for r in asian} == {
+    assert sorted((r["year"], r["value"]) for r in asian if r["measure"] == "cases") == [
+        (2002, 300),
+        (2024, 250),
+    ]
+    assert {r["condition"] for r in asian if r["measure"] == "cases"} == {
         "Tuberculosis disease, non-Hispanic Asian (Pacific Islander persons included 1993-2002) (verified "
         "cases, CDC national surveillance, United States)"
     }
     # '--' (not available before 2003) is kept as CDC's code: no value, never zero.
     nhpi = _named(tools.get_series(reg, eng, condition="tuberculosis", locations=[],
                                    race_ethnicity="NH/OPI, NH", source_id=RACE, fmt="json"))  # fmt: skip
-    by_year = {r["year"]: r for r in nhpi}
+    by_year = {r["year"]: r for r in nhpi if r["measure"] == "cases"}
     assert by_year[2024]["value"] == 20 and by_year[2002]["value"] is None
     assert "--" in str(by_year[2002]), by_year[2002]
     # A label with no declared group is read by CDC's label or its words, as written.
@@ -179,6 +198,7 @@ def test_get_series_reads_cdcs_race_groups_through_the_breakdown(loaded: tuple[R
                                     race_ethnicity="non-Hispanic other race (reported separately from 2023)",
                                     source_id=RACE, fmt="json"))  # fmt: skip
     assert sorted((r["year"], r["value"]) for r in other if r["value"] is not None) == [(2024, 8)]
+    assert {r["measure"] for r in other} == {"cases"}  # CDC prints no rate for this group
 
 
 def test_a_wider_race_group_lists_cdcs_groups_in_words(loaded: tuple[Registry, Engine]) -> None:
@@ -192,7 +212,41 @@ def test_a_wider_race_group_lists_cdcs_groups_in_words(loaded: tuple[Registry, E
     assert "Asian2" not in said and "Islander3" not in said and " | " not in said
     # The per-group rate series are CDC's figures for one group each: never said not to be published by race.
     assert "isn't published by race and ethnicity" not in said
-    assert "also has a series of its own for each race and ethnicity group" in said
+    assert "also publishes series of its own for other groups by race and ethnicity" in said
+    # The all-groups row is never listed as a group, and asking for it binds no group.
+    assert "Total cases" not in said
+
+
+def test_the_all_groups_label_is_never_read_as_one_group(loaded: tuple[Registry, Engine]) -> None:
+    reg, eng = loaded
+    out = tools.get_series(reg, eng, condition="tuberculosis", locations=[], race_ethnicity="Total cases",
+                           source_id=RACE, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+    (listed,) = out["available"].values()
+    assert "Total cases" not in listed and "non-Hispanic White" in listed
+
+
+def test_an_age_groups_own_rate_is_kept_and_the_note_reads_plainly(loaded: tuple[Registry, Engine]) -> None:
+    reg, eng = loaded
+    out = tools.get_series(reg, eng, condition="tuberculosis by age", locations=[], age_group="65+",
+                           source_id=AGE, fmt="json")  # fmt: skip
+    # The age group's own rate series is kept; the other age groups' are left out, with a note in plain words.
+    assert sorted((r["year"], r["value"]) for r in _named(out)) == [(2023, 4.2), (2024, 5.0)]
+    said = json.dumps(out)
+    assert "also publishes series of its own for other groups by age group" in said
+    assert "age group group" not in said
+
+
+def test_an_all_groups_series_outside_the_breakdown_is_said_not_to_be_split() -> None:
+    # A series pinned to the all-groups label (not one group's own figure) is never said to be one group's series.
+    reg = load_registry()
+    ds = reg.get(RACE)
+    b = ds.semantic.breakdowns[0]
+    total = next(s for s in ds.semantic.series if s.metric == "tb_cases_all_groups")
+    assert tools._all_groups_labels(ds, b) == {"Total cases"}
+    assert tools._own_group(ds, total.model_copy(update={"metric": "tb_rate"}), "race_ethnicity") is None
+    rate = next(s for s in ds.semantic.series if s.metric == "tb_incidence_rate_by_group")
+    assert tools._own_group(ds, rate, "race_ethnicity") == (b, rate.filters["race_ethnicity"])
 
 
 def test_a_breakdown_names_a_label_in_its_declared_words() -> None:
@@ -270,3 +324,23 @@ def test_the_breakdowns_labels_are_cdcs_declared_column_groups() -> None:
     b = ds.semantic.breakdowns[0]
     assert set(b.value_labels) == set(args.groups) - {"Total cases"}
     assert set(b.label_groups) <= set(b.value_labels)
+
+
+def test_a_grouped_label_must_be_one_the_breakdown_words(tmp_path: Path) -> None:
+    # A breakdown that words its labels words every label it groups, so a typo or a renamed label in either list
+    # fails validate instead of falling back to the label as printed.
+    import shutil
+
+    from health_data_registry.registry import RegistryError
+
+    root = tmp_path / "repo"
+    here = Path(__file__).parent.parent
+    for d in ("catalog", "contracts", "semantic", "control_plane"):
+        shutil.copytree(here / d, root / d)
+    p = root / "semantic" / f"{RACE}.yaml"
+    text = p.read_text()
+    worded = '      "Non-Hispanic | White": "non-Hispanic White"\n'
+    assert worded in text
+    p.write_text(text.replace(worded, ""))
+    with pytest.raises(RegistryError, match=re.escape("label group for 'Non-Hispanic | White', which its")):
+        load_registry(root)

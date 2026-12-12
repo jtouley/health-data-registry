@@ -10,6 +10,8 @@
 
 ### Fixed
 
-- A source's series that is already one group's own figure (CDC's TB rate for one race and ethnicity group) is no
-  longer said to be "not published by race and ethnicity" when `get_series` is asked for a group: the answer says
-  the source has a series per group and how to see them side by side.
+- A source's series that is already one group's own figure (CDC's TB rate for one race and ethnicity group or one
+  age group) is no longer said to be "not published by race and ethnicity" when `get_series` is asked for a group.
+  The asked group's own published rate is now returned beside its count ("TB in people 65 and older" gets CDC's
+  rate for that age group too), and the answer says how to see the other groups side by side. The all-groups
+  'Total cases' row is no longer listed as one of the groups a source has.

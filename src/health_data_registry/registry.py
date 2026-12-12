@@ -3193,6 +3193,14 @@ def _check_label_groups(root: Path, datasets: Iterable[Dataset]) -> None:
         for b in ds.semantic.breakdowns:
             if not b.label_groups:
                 continue
+            unworded = sorted(set(b.label_groups) - set(b.value_labels)) if b.value_labels else []
+            if unworded:
+                # A breakdown that words its labels words every label it groups: a grouped label left unworded is
+                # most often a typo or a renamed label in one of the two lists.
+                raise RegistryError(
+                    f"{ds.id}: breakdown by {b.by} declares a label group for {unworded[0]!r}, which its "
+                    "value_labels do not word"
+                )
             words = words or load_question_words(root)
             known = words.subgroup_words.get(b.by, {})
             unknown = sorted(g for g in b.label_groups.values() if g not in known)

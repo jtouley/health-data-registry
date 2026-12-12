@@ -2800,6 +2800,26 @@ def _listed_labels(values: Sequence[str], cap: int = SUBGROUP_LABELS_SHOWN) -> s
     return shown + (f", and {len(values) - cap} more" if len(values) > cap else "")
 
 
+def _all_groups_labels(ds: Dataset, b: Breakdown) -> set[str]:
+    """The labels a breakdown's all-groups rows carry (CDC's 'Total cases'): the value its all-groups series pin on
+    its dimension. Never one group, so never listed, matched or bound as one."""
+    return {
+        str(v)
+        for x in ds.semantic.series
+        if b.applies_to(x) and (v := x.filters.get(b.dimension)) is not None and not isinstance(v, list)
+    }
+
+
+def _own_group(ds: Dataset, s: Series, kind: str) -> tuple[Breakdown, str] | None:
+    """The breakdown and group a series is already one group's own figure for (it pins a breakdown's dimension to
+    one group, not to the all-groups label), else None."""
+    for o in ds.semantic.breakdowns:
+        v = s.filters.get(o.dimension) if o.by == kind else None
+        if v is not None and not isinstance(v, list) and str(v) not in _all_groups_labels(ds, o):
+            return o, str(v)
+    return None
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -2824,16 +2844,23 @@ def with_breakdowns(
             said = breakdown_words(kind)
             b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
             if b is None:
-                if any(o.by == kind and o.dimension in s.filters for o in ds.semantic.breakdowns):
+                group = _own_group(ds, s, kind)
+                if group is not None:
                     # A series that is one group's own figure already (CDC's TB rate for one race and ethnicity
                     # group, where the table prints no all-groups rate to split) is published by that kind: it is
-                    # never said not to be. Its group's series are read side by side, named in the question.
+                    # never said not to be. The asked group's own series is kept as published; another group's
+                    # is left out, with a note saying how to read the groups side by side.
+                    o, value = group
+                    if _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text):
+                        taken |= {o.dimension: (kind, value)}
+                        continue
                     if (ds.id, kind, "") not in unmatched:
                         unmatched.add((ds.id, kind, ""))
                         notes.append(
-                            f"{ds.id}: {ds.entry.title} also has a series of its own for each {said} group, read "
-                            f"side by side, not through {kind}, so they aren't shown here. Next step: to see them, "
-                            f"ask again without {kind}, with '{said}' in the question."
+                            f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by "
+                            f"{said}, read side by side, not through {kind}, so they aren't shown here. Next step: "
+                            f"to see every group side by side, ask again without {kind}, with '{said}' in the "
+                            "question."
                         )
                 else:
                     notes.append(
@@ -2866,7 +2893,12 @@ def with_breakdowns(
             own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
             where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                values = [str(v) for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)]
+                everyone = _all_groups_labels(ds, b)
+                values = [
+                    str(v)
+                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)
+                    if str(v) not in everyone  # the all-groups row ('Total cases') is never one group
+                ]
             except (
                 QueryRefused,
                 duckdb.Error,
