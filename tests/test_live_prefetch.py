@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import deadline, limits
+from health_data_registry import deadline
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, load_registry
 
@@ -95,13 +95,6 @@ def test_one_hosts_sources_are_read_one_after_another(reg: Registry, monkeypatch
     assert pub.most_per_host[reg.get(WHO[0]).entry.source.host] == 1  # never two reads of one host at once
 
 
-def test_at_most_live_workers_hosts_are_read_at_once(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
-    pub = Publishers(seconds=0.1)
-    eng = engine(reg, monkeypatch, pub, live_workers=2)
-    prefetch(eng, sources(reg, DETROIT, AHEAD, WHO[0]))
-    assert set(eng._live) == {DETROIT, AHEAD, WHO[0]} and pub.most <= 2
-
-
 def test_one_source_is_left_to_its_own_read(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     pub = Publishers()
     eng = engine(reg, monkeypatch, pub)
@@ -119,54 +112,6 @@ def test_nothing_is_read_live_when_reading_live_is_off(
     assert pub.read == []
 
 
-def test_a_slow_publisher_is_left_out_with_its_own_refusal_and_the_others_answer(
-    reg: Registry, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pub = Publishers(seconds=0.05, slow=frozenset({DETROIT}))
-    eng = engine(reg, monkeypatch, pub, live_read_s=0.3)
-    with deadline.call_deadline(30), eng.prefetched_live(sources(reg, DETROIT, AHEAD)):
-        assert set(eng._live) == {AHEAD}
-        refused = eng._prefetch_refused[DETROIT]
-        assert isinstance(refused, QueryRefused) and refused.code == "publisher_too_slow"
-        assert "couldn't be read within the 1 second one source has" in str(refused)
-        assert "other sources are not affected" in str(refused)
-        # The refusal reaches the source's own read once, as any live source that couldn't be read does.
-        with pytest.raises(QueryRefused) as e:
-            eng._obtain(reg.get(DETROIT))
-        assert e.value.code == "publisher_too_slow" and DETROIT not in eng._prefetch_refused
-
-
-def test_a_refusal_never_outlives_its_question(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
-    """code-review 1, sharp-edges 1: a refusal the question's body didn't reach is forgotten when it ends, so a
-    later question about that source reads the publisher afresh."""
-    pub = Publishers(seconds=0.05, slow=frozenset({DETROIT}))
-    eng = engine(reg, monkeypatch, pub, live_read_s=0.3)
-    with deadline.call_deadline(30), eng.prefetched_live(sources(reg, DETROIT, AHEAD)):
-        assert DETROIT in eng._prefetch_refused  # the body ends without reading it
-    assert eng._prefetch_refused == {}
-    pub.slow = frozenset()
-    eng._obtain(reg.get(DETROIT))  # read afresh, not refused from memory
-    assert DETROIT in pub.read
-
-
-def test_a_refusal_beside_the_calls_own_deadline_is_not_kept(
-    reg: Registry, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """sharp-edges 1's mixed case: DETROIT is refused on its own share while, on WHO's host, the second source starts
-    with less than a share left and runs into the call's own deadline. The call stops, nothing read or refused for it
-    is kept, and a later read of DETROIT reaches the publisher."""
-    pub = Publishers(seconds=0.25, slow=frozenset({WHO[1], DETROIT}))
-    eng = engine(reg, monkeypatch, pub, live_read_s=0.3)
-    with deadline.call_deadline(0.5), pytest.raises(deadline.DeadlineExceeded):
-        prefetch(eng, sources(reg, *WHO, DETROIT))
-    assert WHO[0] in pub.read  # read, yet not kept: the call stopped
-    assert eng._prefetch_refused == {} and eng._live == {}
-    pub.slow = frozenset()
-    with deadline.call_deadline(30):
-        eng._obtain(reg.get(DETROIT))  # under a fresh deadline: read, not a replayed refusal
-    assert DETROIT in pub.read
-
-
 def test_one_sources_unexpected_error_is_its_own(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     """code-review 2: an error that isn't a refusal stays that source's; the others still answer."""
     pub = Publishers(seconds=0.01)
@@ -181,22 +126,6 @@ def test_one_sources_unexpected_error_is_its_own(reg: Registry, monkeypatch: pyt
         assert set(eng._live) == {DETROIT} and isinstance(eng._prefetch_refused[AHEAD], KeyError)
         with pytest.raises(KeyError):
             eng._obtain(reg.get(AHEAD))  # each tool's per-source handling words it beside the others' rows
-
-
-def test_a_silent_host_costs_one_read_not_one_per_source(
-    reg: Registry, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """code-review 4: once a host's source is too slow, its other sources are left out without a read."""
-    pub = Publishers(seconds=0.01, slow=frozenset(WHO))
-    eng = engine(reg, monkeypatch, pub, live_read_s=0.3)
-    with deadline.call_deadline(30):
-        start = time.monotonic()
-        got = prefetch(eng, sources(reg, *WHO, AHEAD))
-        assert time.monotonic() - start < 5  # one read's share for the silent host, not two
-    assert set(eng._live) == {AHEAD} and set(got) == set(WHO)
-    first, second = (got[i] for i in WHO)
-    assert {getattr(first, "code", ""), getattr(second, "code", "")} == {"publisher_too_slow"}
-    assert any("wasn't asked for this answer either" in str(e) for e in (first, second))
 
 
 def test_sources_sharing_a_host_or_the_browser_get_one_worker(reg: Registry) -> None:
@@ -227,16 +156,9 @@ def test_sources_sharing_a_host_or_the_browser_get_one_worker(reg: Registry) -> 
     )
 
 
-def test_outside_a_deadline_reads_are_not_cut_short(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
-    pub = Publishers(seconds=0.3)
-    eng = engine(reg, monkeypatch, pub, live_read_s=0.05)  # stdio and the CLI: reads keep their own timeouts
-    prefetch(eng, sources(reg, DETROIT, AHEAD))
-    assert set(eng._live) == {DETROIT, AHEAD}
-
-
 def test_the_calls_own_deadline_running_out_is_raised(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     pub = Publishers(slow=frozenset({DETROIT, AHEAD}))
-    eng = engine(reg, monkeypatch, pub, live_read_s=60)
+    eng = engine(reg, monkeypatch, pub)
     with deadline.call_deadline(0.3), pytest.raises(deadline.DeadlineExceeded):
         prefetch(eng, sources(reg, DETROIT, AHEAD))
     assert eng._prefetch_refused == {} and eng._live == {}  # nothing read for this call is kept
@@ -251,44 +173,53 @@ def test_a_dataset_the_hosted_server_does_not_serve_is_not_read(
     assert pub.read == []
 
 
-@pytest.mark.parametrize(
-    ("name", "raw"), [("HDR_LIVE_READ_S", "0"), ("HDR_LIVE_READ_S", "nan"), ("HDR_LIVE_WORKERS", "1.5")]
-)
-def test_a_bound_that_would_switch_itself_off_is_refused(
-    name: str, raw: str, reg: Registry, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(name, raw)
-    eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)  # building it reads no bound
-    with pytest.raises(ValueError, match=f"^{name} must be"):
-        eng.live_bounds()
+def test_a_failure_never_outlives_its_question(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+    """code-review 1, sharp-edges 1: a failure the question's body didn't reach is forgotten when it ends, so a
+    later question about that source reads the publisher afresh."""
+    pub = Publishers(seconds=0.01)
+
+    def read(ds: Dataset, fallback: str | None = None) -> object:
+        if ds.id == DETROIT and not pub.read:
+            raise QueryRefused("publisher_unreachable", "The publisher could not be reached.")
+        return pub(ds)
+
+    eng = engine(reg, monkeypatch, read)
+    with eng.prefetched_live(sources(reg, DETROIT, AHEAD)):
+        assert DETROIT in eng._prefetch_refused  # the body ends without reading it
+    assert eng._prefetch_refused == {}
+    eng._obtain(reg.get(DETROIT))  # read afresh, not refused from memory
+    assert DETROIT in pub.read
 
 
-def test_the_bounds_come_from_the_config_and_the_environment(
+def test_a_failure_beside_the_calls_own_deadline_is_not_kept(
     reg: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("HDR_LIVE_READ_S", raising=False)
-    monkeypatch.delenv("HDR_LIVE_WORKERS", raising=False)
-    eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
-    config = limits.live_reads()  # control_plane/limits.yaml (hard rule 16)
-    assert (eng.live_read_s, eng.live_workers) == (None, None)  # read only when first needed
-    assert eng.live_bounds() == (config.read_s, config.workers)
-    monkeypatch.setenv("HDR_LIVE_READ_S", "45")
-    monkeypatch.setenv("HDR_LIVE_WORKERS", "2")
-    eng = Engine(registry=reg, lake=Path(tempfile.mkdtemp()), hub=None)
-    assert eng.live_bounds() == (45.0, 2)
+    """sharp-edges 1's mixed case: one source fails while another runs into the call's own deadline. The call stops,
+    nothing read or failed for it is kept, and a later read of the first reaches the publisher."""
+    pub = Publishers(seconds=0.01, slow=frozenset({AHEAD}))
+    refused_once: list[str] = []
+
+    def read(ds: Dataset, fallback: str | None = None) -> object:
+        if ds.id == DETROIT and not refused_once:
+            refused_once.append(ds.id)
+            raise QueryRefused("publisher_unreachable", "The publisher could not be reached.")
+        return pub(ds)
+
+    eng = engine(reg, monkeypatch, read)
+    with deadline.call_deadline(0.3), pytest.raises(deadline.DeadlineExceeded):
+        prefetch(eng, sources(reg, DETROIT, AHEAD, WHO[0]))
+    assert eng._prefetch_refused == {} and eng._live == {}  # WHO[0] was read, yet not kept: the call stopped
+    with deadline.call_deadline(30):
+        eng._obtain(reg.get(DETROIT))
+    assert DETROIT in pub.read
 
 
-def test_the_hosted_server_checks_the_bounds_at_start(monkeypatch: pytest.MonkeyPatch) -> None:
-    """code-review 3, sharp-edges 2: a bad bound stops the hosted server in plain words before any question."""
-    from health_data_registry import hosted
-    from health_data_registry.query import live_bounds
-
-    monkeypatch.setenv("HDR_LIVE_WORKERS", "1.5")
-    with pytest.raises(ValueError, match="^HDR_LIVE_WORKERS must be a whole number"):
-        live_bounds()
-    monkeypatch.setattr(hosted, "check_egress", lambda: None)
-    monkeypatch.setattr(hosted, "configure_logging", lambda: None)
-    with pytest.raises(
-        hosted.StartRefused, match="^The hosted server did not start: HDR_LIVE_WORKERS must be"
-    ):
-        hosted.main()
+def test_reads_have_no_limit_but_the_calls_deadline(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The maintainer's decisions of 12 Dec 2026: no per-read cap and no worker threshold. Every host is read at
+    once, and a read takes what it needs within the call's deadline."""
+    pub = Publishers(seconds=0.3)
+    eng = engine(reg, monkeypatch, pub)
+    with deadline.call_deadline(30):
+        assert prefetch(eng, sources(reg, DETROIT, AHEAD, WHO[0])) == {}
+    assert set(eng._live) == {DETROIT, AHEAD, WHO[0]}
+    assert not hasattr(eng, "live_read_s") and not hasattr(eng, "live_workers")

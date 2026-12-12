@@ -678,7 +678,7 @@ class RateRow:
 # others give. Any other refusal (too many rows, a contract rule this server can't read) is about the question or
 # the contract, so it is the answer's own refusal, with its own next step; any other error is never hidden.
 SOURCE_UNAVAILABLE = frozenset({
-    "publisher_unreachable", "publisher_too_slow", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
+    "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
     "not_reproducible", "not_live",

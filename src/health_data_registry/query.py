@@ -19,7 +19,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import deadline, limits
+from health_data_registry import deadline
 from health_data_registry.registry import (
     DRAFT_NOTE,
     Column,
@@ -104,8 +104,6 @@ NEXT_STEPS: dict[str, str] = {
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
     "would_combine_rates": "Use describe_dataset to see the filters, and ask for one published group at a time.",
     "publisher_unreachable": "Try again in a few minutes.",
-    "publisher_too_slow": "Try again in a few minutes, or ask about this source alone, which gives it the whole "
-    "time one answer has.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "needs_single_value": "Ask for the year's total, or for one week.",
@@ -986,19 +984,6 @@ def _default_cache() -> Path:
     return cache_root()
 
 
-def live_bounds() -> tuple[float, int]:
-    """prefetched_live's bounds: HDR_LIVE_READ_S and HDR_LIVE_WORKERS on this server, else control_plane/limits.yaml's
-    live_reads. Raises ValueError (limits.LimitsError for the file) in plain words on a value that would turn one
-    off; the hosted server calls it at start, so a bad one stops the server rather than a clinician's question."""
-    read_s = _positive_env("HDR_LIVE_READ_S")
-    workers = _positive_env("HDR_LIVE_WORKERS", whole=True)
-    if read_s is None or workers is None:
-        config = limits.live_reads()
-        read_s = config.read_s if read_s is None else read_s
-        workers = config.workers if workers is None else workers
-    return read_s, int(workers)
-
-
 def _host_key(host: str) -> str:
     return host.strip().lower().rstrip(".")
 
@@ -1022,37 +1007,6 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
         merged[1].append(ds)
         groups.append(merged)
     return [g[1] for g in groups]
-
-
-def _host_too_slow(ds: Dataset, slow: Dataset) -> QueryRefused:
-    """A source left out without a read because another source on its publisher's host just didn't answer in time."""
-    return QueryRefused(
-        "publisher_too_slow",
-        f"{slow.entry.title} couldn't be read in time from {ds.entry.publisher}, so {ds.entry.title}, read live from "
-        "the same publisher, wasn't asked for this answer either; other sources are not affected. Asking about this "
-        "source alone gives it more time.",
-    )
-
-
-def _positive_env(name: str, *, whole: bool = False) -> float | None:
-    """A positive, finite number (a whole one when `whole`) from the environment, or None when unset. It overrides a
-    limit: anything else would turn it off or break it, so it is refused in plain words rather than ignored."""
-    import math
-    import os
-
-    raw = os.environ.get(name)
-    if not raw:
-        return None
-    try:
-        value = float(raw)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value) or value <= 0 or (whole and not value.is_integer()):
-        need = "a whole number of at least 1" if whole else "a positive number"
-        raise ValueError(
-            f"{name} must be {need}; got {raw!r}. Unset it to use control_plane/limits.yaml's value."
-        )
-    return value
 
 
 @dataclass
@@ -1081,14 +1035,8 @@ class Engine:
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
-    # Live reads refused in this call's prefetch_live (dataset id -> its refusal): raised when the source is read.
+    # Live reads that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
-    # prefetch_live's bounds: each read's share of a call's deadline, and how many publisher hosts are read at once.
-    # None reads them when first needed (live_bounds): HDR_LIVE_READ_S or HDR_LIVE_WORKERS on this server, else
-    # control-plane config (control_plane/limits.yaml, hard rule 16). An engine that never reads two live sources
-    # at once never reads them.
-    live_read_s: float | None = None
-    live_workers: int | None = None
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -1382,14 +1330,6 @@ class Engine:
         self._live[ds.id] = self._fetch_live(ds, fallback)
         return True
 
-    def live_bounds(self) -> tuple[float, int]:
-        """(seconds a read may take of the call's deadline, publisher hosts read at once), for prefetch_live."""
-        if self.live_read_s is None or self.live_workers is None:
-            read_s, workers = live_bounds()
-            self.live_read_s = read_s if self.live_read_s is None else self.live_read_s
-            self.live_workers = workers if self.live_workers is None else self.live_workers
-        return self.live_read_s, self.live_workers
-
     def _needs_live_read(self, ds: Dataset) -> bool:
         """A source read live from its publisher (a restricted licence, not a private store) that this question
         would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
@@ -1405,18 +1345,16 @@ class Engine:
         """Read the live sources among `datasets` from their publishers at the same time, then run the body (a
         question reading its sources one by one), so one slow publisher costs one read's time, not the sum of all.
 
-        Bounded (live_bounds, from control_plane/limits.yaml): inside a call's deadline each read has at most
-        live_read_s of it, so a slow publisher is left out with its own plain refusal (publisher_too_slow) while the
-        others still answer, and once one of a host's sources is that slow its others are left out without a read,
-        so one silent host never uses the deadline the rest of the answer needs; outside a deadline (stdio, the CLI)
-        reads keep their own timeouts. At most live_workers publisher hosts are read at once, and a host's sources
-        are read one after another by one worker, so two sources on one host never race its pace (crawl.Robots).
+        No limit of its own (the maintainer's decisions of 12 Dec 2026): every read runs within the call's deadline
+        only, as one read alone would. A host's sources are read one after another by one worker, so two sources on
+        one host never race its pace (crawl.Robots), and every source read with the browser shares one worker, so
+        the server runs one browser at a time; different hosts are read at once.
 
-        With fewer than two sources to read nothing is fetched here: _obtain reads one as before, with the call's
-        whole budget. Any failure of a read (a refusal or an unexpected error) is that source's alone: it is raised
-        when that source is read (_obtain), so each tool reports it beside the others' rows, and it is forgotten
-        when the body ends, so it never reaches a later question. The call's own deadline running out is raised at
-        once, and nothing read for this call is kept then.
+        With fewer than two sources to read nothing is fetched here: _obtain reads one as before. Any failure of a
+        read (a refusal or an unexpected error) is that source's alone: it is raised when that source is read
+        (_obtain), so each tool reports it beside the others' rows, and it is forgotten when the body ends, so it
+        never reaches a later question. The call's own deadline running out is raised at once, and nothing read for
+        this call is kept then.
         """
         self._prefetch_refused.clear()
         try:
@@ -1432,28 +1370,17 @@ class Engine:
         todo = [ds for ds in {d.id: d for d in datasets}.values() if self._needs_live_read(ds)]
         if len(todo) < 2:
             return
-        read_s, workers = self.live_bounds()
         by_host = _one_worker_each(todo)
         outcomes: dict[str, Any] = {}
 
         def read_host(sources: list[Dataset]) -> None:
-            slow: Dataset | None = None
             for ds in sources:
-                if slow is not None:
-                    outcomes[ds.id] = _host_too_slow(ds, slow)
-                    continue
                 try:
-                    outcomes[ds.id] = self._fetch_live_bounded(ds, read_s)
-                except QueryRefused as e:
-                    outcomes[ds.id] = e
-                    if e.code == "publisher_too_slow":
-                        slow = ds
+                    outcomes[ds.id] = self._fetch_live(ds)
                 except Exception as e:  # noqa: BLE001 - one source's failure is its own, never the whole answer's
                     outcomes[ds.id] = e
 
-        with ThreadPoolExecutor(
-            max_workers=min(len(by_host), workers), thread_name_prefix="live-read"
-        ) as pool:
+        with ThreadPoolExecutor(max_workers=len(by_host), thread_name_prefix="live-read") as pool:
             # Each worker runs in its own copy of the caller's context: the deadline and the places asked.
             futures = [pool.submit(copy_context().run, read_host, srcs) for srcs in by_host]
             for f in futures:
@@ -1470,25 +1397,6 @@ class Engine:
                 read = True
         if read:
             self._reconnect()
-
-    def _fetch_live_bounded(self, ds: Dataset, read_s: float) -> Any:
-        """_fetch_live within read_s of the call's deadline, when that is tighter than what is left of it."""
-        left = deadline.remaining()
-        if left is None or read_s >= left:
-            return self._fetch_live(ds)
-        try:
-            with deadline.call_deadline(read_s):
-                return self._fetch_live(ds)
-        except deadline.DeadlineExceeded as e:
-            if (deadline.remaining() or 0) <= 0:
-                raise  # the call's own budget ran out, not only this read's share of it
-            n = max(1, round(read_s))
-            raise QueryRefused(
-                "publisher_too_slow",
-                f"{ds.entry.title}, read live from {ds.entry.publisher}, couldn't be read within the {n} "
-                f"second{'s' if n != 1 else ''} one source has when several are read at once, so it was left out of "
-                "this answer; other sources are not affected. Asking about this source alone gives it more time.",
-            ) from e
 
     def _fetch_live(self, ds: Dataset, fallback: str | None = None) -> Any:
         """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
