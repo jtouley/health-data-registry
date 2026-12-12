@@ -9,7 +9,7 @@ The statistics themselves live in stats.py, with their published sources.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -801,6 +801,23 @@ _NOT_CASES = {
 }
 
 
+# What a count series counts, in the words a refusal or method line uses (_counts_of).
+_COUNT_NOUN = {
+    "cases": "case counts",
+    "deaths": "counts of deaths",
+    "hospitalized": "counts of hospitalized patients",
+}
+
+
+def _counts_of(measures: Iterable[str]) -> str:
+    """The counts a refusal or method line names, from the measures of the series it is about: "case counts" for
+    cases only, "counts of deaths" or "counts of hospitalized patients" for one of those, and "counts (cases,
+    deaths or hospitalized patients)" when the series differ or none is known, so a deaths series is never
+    described as case counts."""
+    nouns = {_COUNT_NOUN[m] for m in measures if m in _COUNT_NOUN}
+    return nouns.pop() if len(nouns) == 1 else "counts (cases, deaths or hospitalized patients)"
+
+
 def unit_note(ds: Dataset, s: Series) -> str | None:
     """For a cases series whose metric reads a measure with a declared unit other than cases (BEAM: isolates), one
     line saying its rate is per that unit, not a case rate, with the measure's own description; else None. From the
@@ -1383,7 +1400,11 @@ def _age_adjust_counts(
         (d, s) for d in registry for s in d.semantic.series if s.measure == "population" and s.age_dimension
     ]
     if not case_series or not pop_series:
-        missing = "case counts by age group" if not case_series else "population by age group"
+        # What the condition's count series count (deaths, say), so the refusal never calls them case counts.
+        counts_of = _counts_of(
+            s.measure for _, s in case_series or count_series(registry, condition, source_id=source_id)
+        )
+        missing = f"{counts_of} by age group" if not case_series else "population by age group"
         # Age groups a source publishes as its own figures (its declared breakdowns) are named, so the refusal
         # never says no source has age groups when one does.
         by_age = list(
@@ -1394,7 +1415,7 @@ def _age_adjust_counts(
             )
         )
         return message(
-            f"An age-adjusted rate needs case counts and population for the same age groups, and no loaded source "
+            f"An age-adjusted rate needs {counts_of} and population for the same age groups, and no loaded source "
             f"has {missing} for '{condition}' that can be matched to the standard population's age groups."
             + (" The publisher's own figures by age group are listed below." if by_age else ""),
             fmt,
@@ -1434,7 +1455,9 @@ def _age_adjust_counts(
             into[g] = o.value
     if not counts:
         return message(
-            f"No age-specific counts for '{condition}' in {location} in {year}.", fmt, refused="no_rows"
+            f"No age-specific {_counts_of([cs.measure])} for '{condition}' in {location} in {year}.",
+            fmt,
+            refused="no_rows",
         )
     if not p_rows:
         # The age groups may well match; what's missing is a population by age for this place or year. Name what
@@ -1456,7 +1479,7 @@ def _age_adjust_counts(
     std = _standard_for(set(counts))
     if std is None or set(pops) != set(counts):
         return message(
-            "The case counts and the population aren't split into the same age groups as the 2000 US standard "
+            f"The {_counts_of([cs.measure])} and the population aren't split into the same age groups as the 2000 US standard "
             "population (11 or 19 groups), so an age-adjusted rate can't be computed. Use get_rate for the crude "
             "rate.",
             fmt,
@@ -1478,17 +1501,19 @@ def _age_adjust_counts(
     n = [float(pops[g] or 0) for g in groups]
     est = stats.direct_standardize(d, n, [weights[g] for g in groups], PER)
     crude = stats.crude_rate(sum(d), sum(n), PER)
-    cols = ["location", "year", "condition", "age_group", "age_adjusted_rate_per_100k", "lower_95", "upper_95",
-            "crude_rate_per_100k", "crude_lower_95", "crude_upper_95", "cases", "population", "standard",
+    # `measure` says what `cases` counts (cases, deaths or hospitalized), as in get_rate, so the column keeps one
+    # name whatever the series counts.
+    cols = ["location", "year", "condition", "measure", "age_group", "age_adjusted_rate_per_100k", "lower_95",
+            "upper_95", "crude_rate_per_100k", "crude_lower_95", "crude_upper_95", "cases", "population", "standard",
             "case_source", "population_source"]  # fmt: skip
     place = c_rows[0].place
-    table = [[place, year, cs.label, "All ages", _sig(est.value), _sig(est.lower), _sig(est.upper),
+    table = [[place, year, cs.label, cs.measure, "All ages", _sig(est.value), _sig(est.lower), _sig(est.upper),
               _sig(crude.value), _sig(crude.lower), _sig(crude.upper), sum(d), sum(n), name, cds.id, pds.id]]  # fmt: skip
     # Each age group's own crude rate (its cases over its population), the figures the adjusted rate weights.
     labels = {parse_age_group(str(o.extra[0])): str(o.extra[0]) for o in c_rows}
     for g, cases, pop in zip(groups, d, n, strict=True):
         band = stats.crude_rate(cases, pop, PER)
-        table.append([place, year, cs.label, labels.get(g, ""), None, None, None, _sig(band.value),
+        table.append([place, year, cs.label, cs.measure, labels.get(g, ""), None, None, None, _sig(band.value),
                       _sig(band.lower), _sig(band.upper), cases, pop, None, cds.id, pds.id])  # fmt: skip
     part = next((o.status for o in c_rows if _part_year(o.status)), None)
     out_notes = [
