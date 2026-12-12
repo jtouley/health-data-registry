@@ -1627,6 +1627,16 @@ class Series(_Strict):
                 "place_unconfirmed goes only on a series with no location_dimension and a place_coverage, which "
                 "says what the one figure covers"
             )
+        from health_data_registry import geo  # as above
+
+        # The coverage text says the same fact in words: a place it no longer names is a stale declaration.
+        unsaid = [
+            p
+            for p in self.place_unconfirmed
+            if (g := geo.place(p)) and g.name not in (self.place_coverage or "")
+        ]
+        if unsaid:
+            raise ValueError(f"place_unconfirmed names places its place_coverage doesn't mention: {unsaid}")
         return self
 
     @field_validator("no_gbd_measure")

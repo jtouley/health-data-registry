@@ -40,7 +40,7 @@ def _refusal(out: Any) -> str:
 
 
 WHOLE = "is served here only as one figure for the publisher's whole area, not by place, so "
-UNSAID = "because the publisher does not say whether its figure is for it."
+UNSAID = "since the publisher does not say that it is."
 
 
 @pytest.mark.parametrize("mod", list(SOURCES), ids=lambda m: m.DS)
@@ -59,7 +59,7 @@ def test_a_united_states_question_is_never_told_nothing_is_shown_for_the_united_
         fmt="json",
     )
     text = _refusal(out)
-    assert f"{WHOLE}no figure is shown as the figure for United States, {UNSAID}" in text, text
+    assert f"{WHOLE}it is not shown as the figure for the United States, {UNSAID}" in text, text
     assert "not for United States" not in text and "nothing is shown for United States" not in text, text
     # The series it points to names both places once, in its own words.
     assert isinstance(out, dict)
@@ -81,8 +81,25 @@ def test_a_state_and_the_nation_asked_together_read_as_one_sentence(tmp_path: Pa
         )
     )
     assert (
-        f"{WHOLE}nothing is shown for Michigan, and no figure is shown as the figure for US, {UNSAID}" in text
+        f"{WHOLE}nothing is shown for Michigan, and it is not shown as the figure for the United States, {UNSAID}"
+        in text
     ), text
+
+
+@pytest.mark.parametrize("mod", list(SOURCES), ids=lambda m: m.DS)
+def test_with_no_measure_the_rate_known_not_to_be_the_nations_keeps_nothing_is_shown(
+    tmp_path: Path, mod: ModuleType
+) -> None:
+    """With no measure the surveillance-area rate (not the United States, its coverage says) is matched beside the
+    counts, so the answer never says the publisher doesn't say which (review of #770)."""
+    reg, eng = _engine(tmp_path, mod)
+    text = _refusal(
+        tools.get_series(
+            reg, eng, condition=mod.BUG, locations=["United States"], source_id=mod.DS, fmt="json"
+        )
+    )
+    assert text.endswith(f"{WHOLE}nothing is shown for the United States."), text
+    assert "does not say" not in text, text
 
 
 @pytest.mark.parametrize("mod", list(SOURCES), ids=lambda m: m.DS)
@@ -100,9 +117,10 @@ def test_a_state_question_is_still_told_nothing_is_shown_for_it(tmp_path: Path, 
 @pytest.mark.parametrize(
     ("asked", "said"),
     [
-        (["United States"], "so it is not shown as the figure for United States."),
+        (["United States"], f"so it is not shown as the figure for the United States, {UNSAID} Ask again without places to see the figure as the publisher gives it."),
         (["Michigan"], "so nothing is shown for Michigan."),
-        (["Michigan", "United States"], "so nothing is shown for Michigan, and it is not shown as the figure for United States."),
+        (["Michigan", "United States"], f"so nothing is shown for Michigan, and it is not shown as the figure for the United States, {UNSAID} Ask again without places to see the combined figures"),
+        (["Michigan", "Ohio", "US", "United States"], f"so nothing is shown for Michigan or Ohio, and it is not shown as the figure for the United States, {UNSAID}"),
     ],
 )  # fmt: skip
 def test_one_count_series_refusal_never_says_not_for_the_united_states(
@@ -133,7 +151,8 @@ def test_the_nation_note_says_only_that_the_figure_is_not_used_as_the_nations() 
     s = next(s for s in ds.semantic.series if s.measure == "cases")
     (note,) = analysis._whole_area_notes([(ds, s)], ["United States"])
     assert (
-        f"is published as one figure for {PLACE}, so it is not used as the figure for United States." in note
+        f"is published as one figure for {PLACE}, so it is not used as the figure for the United States, {UNSAID}"
+        in note
     )
     assert "doesn't yet treat as" not in note
 
@@ -150,6 +169,10 @@ def test_place_unconfirmed_needs_a_one_figure_series_and_real_places() -> None:
         Series(**{**base, "location_dimension": "state"}, place_unconfirmed=["United States"])
     with pytest.raises(ValueError, match="no location_dimension"):
         Series(**{**base, "place_coverage": None}, place_unconfirmed=["United States"])
+    with pytest.raises(ValueError, match="doesn't mention"):
+        Series(
+            **{**base, "place_coverage": "the ABCs surveillance areas"}, place_unconfirmed=["United States"]
+        )
 
 
 def test_a_published_rate_with_an_unconfirmed_place_says_it_is_not_shown_as_that_places(
@@ -165,6 +188,6 @@ def test_a_published_rate_with_an_unconfirmed_place_says_it_is_not_shown_as_that
     assert points == []
     assert why == [
         f"United States ({ipd.DS} gives one figure for {s.place_coverage}, so it is not shown as the figure for "
-        "United States)",
+        f"the United States, {UNSAID[:-1]})",
         f"Michigan ({ipd.DS} gives one figure for {s.place_coverage}, not for Michigan)",
     ]

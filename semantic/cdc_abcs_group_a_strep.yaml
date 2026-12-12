@@ -6,7 +6,8 @@ dataset: cdc_abcs_group_a_strep
 # which every get_series row carries in its condition column, and in the metric descriptions.
 # 0.3.0: the case and death series declare the United States as a place their figure may be for but CDC
 # doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
-# that it is not for the nation (#747). The labels drop "areas or US estimate not stated", which the place already says.
+# that it is not for the nation (#747). The labels drop "areas or US estimate not stated" (so the place no longer stays
+# in the label, as 0.2.0 said): get_series shows place_coverage beside every row, and pneumococcal's labels never had it.
 version: 0.3.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the syndrome rows start in 2001 and the number of isolates tested in 2006, so an earlier answer for them is empty)."}
