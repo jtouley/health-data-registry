@@ -1,0 +1,32 @@
+# Hand-written dbt unit test of the generated stg_cdc_abcs_group_b_strep typing (staging.typed_select): year becomes a
+# whole number, value a number as sent (a rate, a figure labelled Percent published from 0 to 1, or a count, never
+# rescaled), an empty value stays empty (whether blank or absent) rather than reading as zero, a published zero stays
+# zero, both of CDC's spellings of the bacterium pass through as sent, and the provenance columns pass through (hard
+# rule 8). Inputs are SQL so the raw source needn't be loaded first.
+version: 2
+unit_tests:
+- name: stg_cdc_abcs_group_b_strep_types_year_and_value_and_keeps_an_empty_value_empty
+  model: stg_cdc_abcs_group_b_strep
+  given:
+  - input: source('raw', 'cdc_abcs_group_b_strep')
+    format: sql
+    rows: |
+      select 'group B Streptococcus' as "bacteria", 'Case rates' as "topic", 'Per 100,000 population' as "units", '8.3' as "value", 'Age' as "viewby", '≥65 years old' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Group B Streptococcus' as "bacteria", 'Serotypes' as "topic", 'Percent' as "units", '0.214' as "value", 'Overall' as "viewby", 'Ia' as "viewby2", '2020' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'group B Streptococcus' as "bacteria", 'Antibiotic resistance' as "topic", 'Percent' as "units", ' ' as "value", 'Overall' as "viewby", 'Penicillin' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'group B Streptococcus' as "bacteria", 'Antibiotic resistance' as "topic", 'Percent' as "units", cast(null as varchar) as "value", 'Overall' as "viewby", 'Erythromycin' as "viewby2", '1998' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'group B Streptococcus' as "bacteria", 'Antibiotic resistance' as "topic", 'Percent' as "units", '0' as "value", 'Overall' as "viewby", 'Vancomycin' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'group B Streptococcus' as "bacteria", 'Number of cases and deaths' as "topic", 'Counts' as "units", '16600' as "value", 'Overall' as "viewby", 'Total cases' as "viewby2", '1997' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {bacteria: group B Streptococcus, year: 2024, topic: Case rates, viewby: Age, viewby2: ≥65 years old, value: 8.3, _snapshot_id: s1, _raw_sha256: h1}
+    - {bacteria: Group B Streptococcus, year: 2020, topic: Serotypes, viewby: Overall, viewby2: Ia, value: 0.214, _snapshot_id: s1, _raw_sha256: h1}
+    - {bacteria: group B Streptococcus, year: 2024, topic: Antibiotic resistance, viewby: Overall, viewby2: Penicillin, value: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {bacteria: group B Streptococcus, year: 1998, topic: Antibiotic resistance, viewby: Overall, viewby2: Erythromycin, value: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {bacteria: group B Streptococcus, year: 2024, topic: Antibiotic resistance, viewby: Overall, viewby2: Vancomycin, value: 0.0, _snapshot_id: s1, _raw_sha256: h1}
+    - {bacteria: group B Streptococcus, year: 1997, topic: Number of cases and deaths, viewby: Overall, viewby2: Total cases, value: 16600.0, _snapshot_id: s1, _raw_sha256: h1}

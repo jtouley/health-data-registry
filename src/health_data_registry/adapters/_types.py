@@ -17,7 +17,7 @@ def _socrata(read: Read) -> Iterator[Page]:
     from health_data_registry.adapters import socrata
 
     return socrata.pages(read.entry, read.get, max_rows=read.max_rows, fields=read.fields,
-                         page_size=read.config.page_size)  # fmt: skip
+                         page_size=read.config.page_size, select=read.config.select)  # fmt: skip
 
 
 def _odata(read: Read) -> Iterator[Page]:
@@ -62,14 +62,16 @@ register(
 register(
     AdapterType(
         "https_file", CONFIG_MODELS["https_file"], _lazy("https_file", "pages"), _lazy("https_file", "publisher_fields"),
-        accept="text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/zip, */*;q=0.5",
+        accept="text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/zip, application/json, */*;q=0.5",
         adds_fields=DOCUMENT_FIELDS,
+        takes_request=True,  # ADR 0021: a declared POST for a download served only to a POST
     )
 )  # fmt: skip
 register(
     AdapterType(
         "html_table", CONFIG_MODELS["html_table"], _lazy("html_table", "pages"), _lazy("html_table", "publisher_fields"),
         accept="text/html, application/xhtml+xml;q=0.9", follows_redirects=False, adds_fields=DOCUMENT_FIELDS,
+        scoped_pages=True,  # a page template's parameters (html_table.pages)
     )
 )  # fmt: skip
 register(

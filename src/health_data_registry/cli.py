@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -65,6 +65,14 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
+    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
+    if missing_apa:
+        print(
+            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
+            "(and apa.publisher where it isn't the author)",
+            file=sys.stderr,
+        )
+        return 1
     try:
         models = model_contracts(registry.root)
     except RegistryError as e:
@@ -72,6 +80,31 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     for path, contract in models:
         print(f"ok   {contract.id}: model contract {contract.version} ({path})")
+    # Topic data products (contracts/products/): each port against the model contracts.
+    from health_data_registry.product import load_products, product_problems
+    from health_data_registry.transform_gen import mart_view, view_mart
+
+    try:
+        products = load_products(registry.root)
+        bad = product_problems(
+            products,
+            {c.id: (c.version, (mart_view(c) or {}).get("model")) for _p, c in models},
+        )
+    except ValueError as e:
+        bad = [str(e)]
+    # Each view against its mart, as `make contracts` checks it: labels, columns, source_id, conformed dimensions.
+    by_id = {c.id: c for _p, c in models}
+    for _p, contract in models:
+        if mart_view(contract) is not None:
+            try:
+                view_mart(contract, by_id, registry)
+            except ValueError as e:
+                bad.append(str(e))
+    if bad:
+        for why in bad:
+            print(f"FAIL data products: {why}", file=sys.stderr)
+        return 1
+    print(f"ok   data products: {len(products)} checked")
     # The server reads no decisions from a damaged export, and shows a catalog review no decision records as a
     # draft; validate fails on either (decisions.py, registry.decision_problems).
     from health_data_registry.decisions import DecisionError, export_dir
@@ -92,6 +125,23 @@ def validate(registry: Registry, lake: Path) -> int:
         )
     else:
         print(f"ok   owner decisions: {len(log.events)} recorded, {len(log.in_force())} in force ({where})")
+    # The go-live gate (golive.py, hard rule 17): an unreadable config or run export makes nothing live; validate
+    # fails on it, and on a run whose question set isn't registered in control_plane/readiness_runs/sets.jsonl for that contract.
+    from health_data_registry import golive
+
+    if registry.golive_problems:
+        for why in registry.golive_problems:
+            print(f"FAIL go-live gate: {why}", file=sys.stderr)
+        return 1
+    if bad := golive.sets_problems(registry.root):
+        for why in bad:
+            print(f"FAIL go-live gate: {why}", file=sys.stderr)
+        return 1
+    live = sum(ds.golive.ready for ds in registry)
+    kept = sum(ds.golive.status == "grandfathered" for ds in registry)
+    print(
+        f"ok   go-live gate: {live} passed, {kept} kept live until they pass, {len(registry.datasets) - live - kept} not yet live"
+    )
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     from health_data_registry.format_choice import RubricError, load_rubric
 
@@ -139,7 +189,10 @@ def pin_build(a: Any) -> int:
     try:
         registry = load_registry()
         pinned = bm.pin(
-            registry, lake_root(), code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA"))
+            registry,
+            lake_root(),
+            code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA")),
+            live_only_fixtures=a.live_only_fixtures,
         )
         build_id = bm.write_pin(a.out, pinned)
     except (RegistryError, bm.BuildManifestError) as e:
@@ -210,8 +263,17 @@ def gate(a: Any) -> int:
             a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
         )
     else:
+        from health_data_registry.release_gate import golive_summary
+
         ok, message = run(
-            a.target, ops, expected=expected, inputs=pinned, run_date=a.run_date, problems=problems, lake=lake
+            a.target,
+            ops,
+            expected=expected,
+            inputs=pinned,
+            run_date=a.run_date,
+            problems=problems,
+            lake=lake,
+            golive=golive_summary(registry),
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
@@ -248,6 +310,7 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
     need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
+    from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
@@ -268,7 +331,10 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
             continue
-        missing = sorted({c.source_field for c in ds.contract.columns} - served)
+        # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
+        # year), and the fields each extension reads in their place.
+        reads = raw_fields(ds.entry, [c.source_field for c in ds.contract.columns])
+        missing = sorted(set(reads) - served)
         if missing:
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
@@ -506,13 +572,64 @@ def _pick_text(root: Path, path: Path, version: str, want: str | None, flag: str
     return sha, texts[sha]
 
 
+def readiness(registry: Registry, a: argparse.Namespace, *, lake: Path) -> int:
+    """`readiness`: the go-live gate (golive.py, hard rule 17). `status` shows each dataset's readiness as a release
+    judges it; `record` adds one scored run (eval/golive.py writes it) to the append-only ops log; `export` writes
+    control_plane/readiness_runs from that log, for a pull request of its own."""
+    import json
+
+    from health_data_registry import decisions, golive
+
+    if a.readiness_cmd == "status":
+        rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry}
+        if a.json:
+            print(
+                json.dumps(
+                    {k: {"status": v.status, "missing": list(v.missing)} for k, v in rows.items()}, indent=1
+                )
+            )
+        else:
+            for k, v in rows.items():
+                print(f"{k}: {v.summary()}")
+        return 0
+    ops = decisions.ops_dir(lake, a.ops)
+    try:
+        if a.readiness_cmd == "record":
+            doc = json.loads(Path(a.record).read_text(encoding="utf-8"))
+            run = golive.record(ops, doc, exported=registry_runs(registry))
+            print(f"recorded go-live run {run.seq} for {run.dataset_id}: {run.correct}/{run.questions} correct, "
+                  f"{run.answered}/{run.questions} answered")  # fmt: skip
+            return 0
+        export = a.export or golive.export_dir(registry.root)
+        runs = golive.read_log(ops)
+        if a.check:
+            found = golive.read_export(export)
+            if (found[0] if found else "") != golive.export_text(runs):
+                print(f"the go-live run export at {export} differs from the ops log", file=sys.stderr)
+                return 1
+            print(f"the go-live run export matches the ops log ({len(runs)} runs)")
+            return 0
+        version = golive.contract_version(registry.root)
+        manifest = golive.write_export(export, runs, version)
+        print(f"wrote {manifest['events']} go-live runs to {export}; commit it in a pull request of its own")
+        return 0
+    except (golive.GoLiveError, OSError, ValueError) as e:
+        print(f"readiness {a.readiness_cmd}: {e}", file=sys.stderr)
+        return 1
+
+
+def registry_runs(registry: Registry) -> tuple[Any, ...]:
+    """The runs the export beside the registry already holds (a set used there can't be used again)."""
+    from health_data_registry import golive
+
+    return golive.load_export(registry.root).runs
+
+
 def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     """`decide`: the one way an owner decision is written (decisions.py), and only by the maintainer: agents never
     run it. Each attempt is audited, whatever its outcome; a decision that breaks a rule is refused in plain words
     and nothing is written."""
     from datetime import UTC, datetime
-
-    import yaml
 
     from health_data_registry import decisions
     from health_data_registry.contract_changes import classify, load_config, most_severe
@@ -539,7 +656,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     try:
         export = a.export or decisions.export_dir(root)
         export_version = str(
-            (yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
+            (load_yaml((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
                 "version", ""
             )
         )
@@ -568,7 +685,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 f"{path} has changes that aren't committed; commit the contract first, so the decision names the "
                 "exact text the repository holds"
             )
-        current = str((yaml.safe_load((root / path).read_text(encoding="utf-8")) or {}).get("version"))
+        current = str((load_yaml((root / path).read_text(encoding="utf-8")) or {}).get("version"))
         fields: dict[str, Any] = {"contract_id": a.contract, "reason": a.reason, "actor": a.by}
         if a.decide_cmd == "review":
             version = a.version or current
@@ -593,7 +710,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 "state": "withdrawn" if a.withdraw else "compatible",
             }
             if not a.withdraw:
-                change = classify(yaml.safe_load(old) or {}, yaml.safe_load(new) or {}, config)
+                change = classify(load_yaml(old) or {}, load_yaml(new) or {}, config)
                 worst = most_severe(change, config)
                 if worst is not None and not worst.compatible:
                     paths = ", ".join(p for p, c in change.paths.items() if c == worst.name)
@@ -792,6 +909,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="print only the build id on standard output (for DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID), the rest on stderr",
     )
+    pb.add_argument(
+        "--live-only-fixtures",
+        action="store_true",
+        help="CI's synthetic fixture lake only (make transform): also pin the live-only sources' synthetic loads, "
+        "so their models are built and tested; any other load of them is refused",
+    )
     dc = sub.add_parser(
         "decide",
         help="the maintainer only: record an owner decision in the append-only control-plane log (audited), and "
@@ -842,6 +965,34 @@ def main(argv: Sequence[str] | None = None) -> int:
             d.add_argument(
                 "--withdraw", action="store_true", help="withdraw an earlier compatibility decision"
             )
+    cp = sub.add_parser(
+        "context-pack", help="the go-live question writer's context: declarations, models and a lake profile"
+    )
+    cp.add_argument("dataset", help="the dataset id")
+    cp.add_argument("--out", type=Path, default=None, help="write the pack here (default: standard output)")
+    rd = sub.add_parser(
+        "readiness", help="the go-live gate (hard rule 17): status, record a run, export the runs"
+    )
+    rd_sub = rd.add_subparsers(dest="readiness_cmd", required=True)
+    rs = rd_sub.add_parser(
+        "status", help="each dataset: live, kept live until it passes, or not yet live and why"
+    )
+    rs.add_argument(
+        "--json", action="store_true", help="one JSON object, dataset id -> status and what is missing"
+    )
+    rr = rd_sub.add_parser(
+        "record", help="add one scored go-live run (eval/golive.py's record.json) to the ops log"
+    )
+    rr.add_argument("record", help="the run's record.json")
+    rr.add_argument("--ops", type=Path, default=None, help="the ops folder holding readiness/ (lake/ops)")
+    re_ = rd_sub.add_parser(
+        "export", help="write control_plane/readiness_runs from the ops log (or --check it)"
+    )
+    re_.add_argument("--ops", type=Path, default=None, help="the ops folder holding readiness/ (lake/ops)")
+    re_.add_argument(
+        "--export", type=Path, default=None, help="the export folder (control_plane/readiness_runs)"
+    )
+    re_.add_argument("--check", action="store_true", help="fail if the export differs from the log")
     a = p.parse_args(argv)
     if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
         return publication_outlook(a)
@@ -882,6 +1033,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return validate(registry, lake_root())
     if a.cmd == "decide":
         return decide(registry.root, a, lake=lake_root())
+    if a.cmd == "readiness":
+        return readiness(registry, a, lake=lake_root())
+    if a.cmd == "context-pack":
+        import hashlib
+
+        from health_data_registry import context_pack
+
+        if a.dataset not in registry.datasets:
+            print(f"context-pack: {a.dataset!r} is not a catalogued dataset", file=sys.stderr)
+            return 1
+        text = context_pack.render(context_pack.build(registry, registry.get(a.dataset), lake_root()))
+        if a.out:
+            a.out.write_text(text, encoding="utf-8")
+        else:
+            print(text)
+        print(f"context pack sha256 {hashlib.sha256(text.encode()).hexdigest()}", file=sys.stderr)
+        return 0
     if a.cmd == "eval":
         return run_eval(a.sealed, a.run)
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:

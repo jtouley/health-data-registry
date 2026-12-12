@@ -36,6 +36,7 @@ from typing import Any, Literal
 import yaml
 
 from health_data_registry import publication, stats
+from health_data_registry.registry import load_yaml
 from health_data_registry.tools import message
 
 Fmt = Literal["csv", "json"]
@@ -334,7 +335,7 @@ def parse_rubric(text: str) -> Rubric:
 
 
 def _parse_rubric(text: str) -> Rubric:
-    raw = yaml.safe_load(text)
+    raw = load_yaml(text)
     if not isinstance(raw, dict):
         raise RubricError("the rubric is empty or isn't a mapping of keys to values")
     if raw.get("schema_version") != 1:

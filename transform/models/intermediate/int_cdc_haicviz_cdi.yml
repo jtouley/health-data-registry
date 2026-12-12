@@ -55,7 +55,7 @@ models:
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact). It guards the generated intermediate model, which today is a
             view with no join, filter or aggregation, so it checks our code, not the publisher''s data; it becomes
-            a reconciliation of the data once a mart can change the grain (#131).'
+            a reconciliation of the data once a mart can change the grain.'
   columns:
   - name: yearname
     data_type: bigint

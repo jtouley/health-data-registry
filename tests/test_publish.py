@@ -59,7 +59,8 @@ def write_hub_registry(root: Path, *, areas: str = "[respiratory, stis]", licenc
     listed = cat.replace("toy_cases", "toy_listed").replace(
         "licence: {id: public-domain-us-federal, redistribution: true, "
         'terms_url: "https://www.cdc.gov/other/agencymaterials.html"}',
-        f'licence: {{id: CC-BY-NC-SA-3.0-IGO, redistribution: false, terms_url: "{LISTED_TERMS}"}}',
+        f'licence: {{id: CC-BY-NC-SA-3.0-IGO, name: "CC BY-NC-SA 3.0 IGO", redistribution: false, '
+        f'terms_url: "{LISTED_TERMS}"}}',
     )
     listed = listed.replace("hosting: public\n", "")
     assert "redistribution: false" in listed and "hosting:" not in listed
@@ -216,7 +217,7 @@ def test_dataset_card_contents(tmp_path: Path, hub_registry: Registry, hub_lake:
         "never filled in, back-calculated or set to zero",
         "`cases`: the publisher's codes '-', 'N' read as empty",
         "- Counts for the latest year are provisional.",
-        "contract is a draft",
+        "Not yet reviewed. The project's maintainer hasn't checked how this source's figures",
         "Not yet confirmed: Is 'N' a true zero or not notifiable?",
         "Cite as: CDC. Toy table. https://data.cdc.gov/d/toy0-toy0",
         "Licence: public-domain-us-federal",

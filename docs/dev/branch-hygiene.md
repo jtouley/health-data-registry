@@ -10,6 +10,10 @@ deletes.
 (`tests/test_branch_hygiene.py`) and mutation-tested in CI. Issue #67 is the spec. The workflow is live from its
 first run; there is no trial week.
 
+The `pre-pr/*` rules below clean up the branches left by the pre-PR step, which the maintainer dropped on
+9 Dec 2026: nothing is pushed to `pre-pr/**` any more, and CI no longer runs there. They can go once the sweep has
+archived the last of those branches.
+
 ## When it runs
 
 | Trigger | Job | What it does |
@@ -36,7 +40,7 @@ The workflow never deletes these, by any trigger:
 - **A branch that is the base of an open pull request from a fork** is not deleted either. It is listed under
   "Not deleted: needs a maintainer" with the pull request's number, so an outsider's pull request can't keep a
   branch without anyone noticing.
-- **The `pre-pr/<head>` twin** of an open pull request's head.
+- **The `pre-pr/<head>` twin** of an open pull request's head, left from the retired pre-PR step.
 - **`dependabot/*`**, and the `keep` list.
 - **A name outside `A-Z a-z 0-9 . _ / -`.**
 - **Anything pushed to or committed to in the last 24 hours,** the purge list and a closed pull request's twin
@@ -81,7 +85,10 @@ The job stops at the first step that fails:
    the last commit, its author and date, and the reason. If the tag already exists at that commit, it is reused.
    If it holds another commit (a branch name used again, or a restored branch archived again the same day), the
    tag is `archive/<branch>/<YYYY-MM-DD>-<first 12 characters of the commit id>`. A tag is never moved.
-2. Read the tag back and check that it resolves to the branch head.
+2. Read the tag back and check that it resolves to the branch head. GitHub's API can answer "not found" for a
+   tag it created a moment ago, so a tag the run created, or found created meanwhile, is read again after waits
+   of 1, 2, 4 and 8 seconds (15 seconds in all; `READ_BACK_WAITS` in the script) before it counts as missing.
+   Its report then says the tag was created but not found, or which refusal GitHub gave for it.
 3. Read the branch again: it must still point at that commit and must not be protected, no ruleset may forbid
    deleting it, and no open pull request may use it. This narrows the race with a push but doesn't close it (see
    [Known limits](#known-limits)).
@@ -132,9 +139,12 @@ through a pull request's `refs/pull/<n>/head` or GitHub's caches. Removing them 
 
 ## Probe branches
 
-A probe branch tests CI itself, and should live only as long as its run. Prefer one fixed name per probe
-(`pre-pr/ci-fast-ci-probe-code`, say) and push to it again for each experiment. If you need a new name, give it
-one that matches a `probes` pattern: the daily sweep archives any probe with no push or commit for 24 hours.
+A probe branch tests CI itself, and should live only as long as its run. CI runs only on pull requests and main,
+so open a probe as a draft pull request. Prefer one fixed name per probe (`ci/fast-ci-probe-code`, say) and push
+to it again for each experiment. If you need a new name, give it one that matches a `probes` pattern. While its
+draft pull request is open the sweep leaves the branch alone; once it is closed, the sweep archives the probe
+after 24 hours with no push or commit. The `pre-pr/` probe patterns only clean up probes left from the retired
+pre-PR step.
 
 ## Keep, purge or add a probe pattern
 

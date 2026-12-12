@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_heptracker.odcs.yaml
     contract_id: fct_cdc_heptracker
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -23,11 +23,33 @@ models:
     - grouping
     - stratum
     - case_or_death
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: name
+        level: place_level
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: fct_cdc_heptracker_one_row_per_condition_year_grouping_stratum_case_or_death
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_heptracker_rows_match_int_cdc_heptracker
+      arguments:
+        compare_model: ref('int_cdc_heptracker')
+  - one_level_per_place:
+      name: fct_cdc_heptracker_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
+      config:
+        severity: warn
   columns:
   - name: condition
     data_type: varchar
@@ -42,6 +64,87 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: place
+    data_type: varchar
+    description: 'The place the row covers, by CDC''s grouping: on an Area row the state or DC as CDC names it (stratum),
+      and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on an
+      HHS row the region, as ''HHS Region'' and CDC''s region number (for example ''HHS Region 5''), which is a
+      place though no conformed place key names one yet; on any other grouping (age, sex, race and ethnicity, risk
+      exposure) CDC names no place, and the row says so. Whether those rows are nationwide is an open question.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: grouping
+              equals: Area
+            - column: stratum
+              equals: Total
+          then: United States
+        - when:
+            column: grouping
+            equals: Area
+          then:
+            concat:
+            - stratum
+        - when:
+            column: grouping
+            equals: HHS
+          then:
+            concat:
+            - text: 'HHS Region '
+            - stratum
+        otherwise: 'not stated: CDC names no place for this grouping'
+    constraints:
+    - type: not_null
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the place column names: ''nation'' for CDC''s nationwide Total, ''state'' for
+      any other Area row (the states and DC), ''HHS region'' for an HHS row, or ''not stated'' where CDC names no
+      place.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: grouping
+              equals: Area
+            - column: stratum
+              equals: Total
+          then: nation
+        - when:
+            column: grouping
+            equals: Area
+          then: state
+        - when:
+            column: grouping
+            equals: HHS
+          then: HHS region
+        otherwise: not stated
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_heptracker_place_level_declared
+        arguments:
+          values:
+          - '''nation'''
+          - '''state'''
+          - '''HHS region'''
+          - '''not stated'''
+          quote: false
   - name: year
     data_type: bigint
     description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report
@@ -122,11 +225,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_heptracker_count_flag_filled
-        config:
-          severity: warn
   - name: count_status
     data_type: varchar
     description: 'Whether the count was published: ''published''; ''not published: '' and what CDC''s code means;
@@ -135,10 +233,35 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: count_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: reported_count
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: count_flag
+              filled: true
+            - column: count_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - count_flag_meaning
+        - when:
+            column: count_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: CDC wrote '''
+            - count_flag
+            - text: ''', a code its column description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
   - name: rate
@@ -170,11 +293,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_heptracker_rate_flag_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether the rate was published: ''published''; ''not published: '' and what CDC''s code means;
@@ -183,10 +301,35 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: rate_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: rate
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: rate_flag
+              filled: true
+            - column: rate_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - rate_flag_meaning
+        - when:
+            column: rate_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: CDC wrote '''
+            - rate_flag
+            - text: ''', a code its column description does not list'
+        otherwise: 'not published: CDC gives no rate for this row'
     constraints:
     - type: not_null
   - name: is_total_row
@@ -208,7 +351,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: snapshot_id
+      source_field: _snapshot_id
       unit: null
       codes: []
       missing_codes: []
@@ -221,7 +364,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: raw_sha256
+      source_field: _raw_sha256
       unit: null
       codes: []
       missing_codes: []

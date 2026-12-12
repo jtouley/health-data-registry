@@ -19,6 +19,7 @@ import yaml
 from pydantic import ValidationError
 
 from health_data_registry import tools
+from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import (
     Engine,
     QueryRefused,
@@ -428,6 +429,95 @@ def test_query_sql_refuses_a_sum_it_cant_trace(sql: str) -> None:
     assert e.value.code == "sum_over_subquery"
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT count_if(m1 > 0) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 WHEN m1 < 0 THEN 0 ELSE NULL END) FROM t",
+        "SELECT sum((CASE WHEN m1 > 0 THEN 1 ELSE 0 END)) FROM t",
+        "SELECT sum(IF(m1 > 0, 1, 0)) FROM t",
+        "SELECT year, sum(CASE WHEN label = 'a' THEN 1 ELSE 0 END) FROM t GROUP BY year",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) OVER (PARTITION BY year) FROM t",
+        "SELECT sum(CASE label WHEN 'a' THEN 1 ELSE 0 END) FROM t",  # a simple CASE
+        "SELECT sum(IF(m1 > 0, 1)) FROM t",  # no false branch: NULL
+        "SELECT fsum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM t",  # the other summing functions too
+        "SELECT kahan_sum(IF(m1 > 0, 1, 0)) FROM t",
+        # Over a subquery too, as count(*) is: no value of t is added, so there is nothing to trace.
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM (SELECT m1 FROM t) AS d",
+    ],
+)
+def test_query_sql_counts_rows_with_a_sum_of_ones_as_it_does_with_count_if(sql: str) -> None:
+    """A sum of 1 or 0 per row counts rows, as count_if does: it adds up no value the publisher sent (#166)."""
+    assert _guard(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT sum(CASE WHEN m1 > 0 THEN m1 ELSE 0 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE m1 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 2 ELSE 0 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END * m1) FROM t",
+        "SELECT sum(IF(m1 > 0, m1, 0)) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN '1' ELSE '0' END) FROM t",
+        # Only a bare literal 1, 0 or NULL counts a row; anything that could be another number is checked.
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1.0 ELSE 0 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN TRUE ELSE 0 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN -1 ELSE 0 END) FROM t",
+        "SELECT sum(CASE WHEN m1 > 0 THEN CAST(1 AS INTEGER) ELSE 0 END) FROM t",
+        "SELECT sum(DISTINCT CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM t",
+        "SELECT fsum(CASE WHEN m1 > 0 THEN m1 ELSE 0 END) FROM t",
+    ],
+)
+def test_query_sql_still_refuses_a_conditional_sum_of_values(sql: str) -> None:
+    with pytest.raises(SqlRefused) as e:
+        _guard(sql)
+    # Still the non-additive refusal of main: turning it into a qualified answer (hard rule 2, ADR 0018) is #226.
+    assert e.value.code == "non_additive"
+
+
+def _ruled(sql: str) -> Any:
+    """The guard on a table with every SumRules rule: total rows, per-week counts and measures (as NNDSS has)."""
+    from health_data_registry.sql_guard import SumRules
+
+    rule = SumRules(
+        total_rows="location2 IS NOT NULL",
+        areas=frozenset({"states", "location2"}),
+        measures=frozenset({"m1"}),
+        per_week=frozenset({"m1"}),
+        within="week",
+    )
+    tables = {"n": frozenset({"states", "location2", "week", "m1"})}
+    return guard_sql(sql, allowed_tables=tables, sum_rules={"n": rule}, max_rows=10)
+
+
+def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> None:
+    """A row-count sum passes the non-additive check as count_if does, but it is still a sum: on a table with total
+    rows it leaves them out and says so, so no area is counted twice. count_if is not a sum and counts them (#166).
+    """
+    for sql in (
+        "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM n",
+        "SELECT sum(CASE m1 WHEN 0 THEN 1 ELSE 0 END) FROM n",  # a simple CASE only compares m1, never adds it
+    ):
+        q = _ruled(sql)
+        assert "FILTER(WHERE NOT COALESCE((NOT n.location2 IS NULL), FALSE))" in q.sql
+        assert any("total rows" in n for n in q.notes)
+        assert "ERROR(" not in q.sql  # m1 is only tested, so an empty m1 doesn't stop the count
+    plain = _ruled("SELECT count_if(m1 > 0) FROM n")
+    assert "FILTER" not in plain.sql and not plain.notes
+    # A sum that adds m1 itself is still checked against every rule.
+    with pytest.raises(SqlRefused) as e:
+        _ruled("SELECT sum(CASE m1 WHEN 0 THEN m1 ELSE 0 END) FROM n")
+    assert e.value.code == "weekly_sum"
+    # A row-count sum over an inner query of a ruled table can't be checked against its total rows, so it is
+    # refused, as any sum is there.
+    with pytest.raises(SqlRefused) as e:
+        _ruled("SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM (SELECT m1 FROM n) AS d")
+    assert e.value.code == "sum_over_subquery"
+
+
 def test_query_sql_without_flags_is_unchanged() -> None:
     assert guard_sql("SELECT sum(m1) FROM t", allowed_tables=TABLES).sql
 
@@ -443,6 +533,8 @@ def test_engine_query_sql_uses_the_models_flags(nndss_lake: tuple[Registry, Engi
     assert out["rows"][0] == ["Coccidioidomycosis, Confirmed", 7]
     # Declared columns, and every categorical column a model leaves undeclared (fail closed).
     assert non_additive_columns(reg.get("cdc_nndss_weekly")) == frozenset({"label"})
+    # RESP-NET's week is the period its cumulative rate runs along (within_period), but sum_rules guards only
+    # running counts, so the week stays non-additive and a sum of weekly rates across weeks is refused.
     assert non_additive_columns(reg.get("cdc_respnet")) >= {"surveillance_network", "date"}
     assert "season" not in non_additive_columns(reg.get("cdc_respnet"))
     assert non_additive_columns(reg.get("who_gho_tb_incidence")) == frozenset(
@@ -489,11 +581,14 @@ def test_real_percents_estimates_and_rates_say_where_their_uncertainty_is() -> N
 def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
-    assert reg.get("cdc_respnet").semantic.version == "0.3.0"  # cumulative and clinical-outcome series
-    assert reg.get("cdc_haicviz_cdi").semantic.version == "0.4.0"  # a series per patient group
+    # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group
+    assert reg.get("cdc_respnet").semantic.version == "0.5.0"
+    assert (
+        reg.get("cdc_haicviz_cdi").semantic.version == "0.5.0"
+    )  # 0.4.0: a series per patient group; 0.5.0: grain
     assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.1"  # weeks non-additive, '-' never 0 (#173)
     for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
-        assert reg.get(ds_id).semantic.version == "0.1.1", ds_id
+        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id  # 0.2.0: declared time grain
 
 
 PCT = SEMANTIC.replace(
@@ -688,6 +783,9 @@ def test_generic_series_must_pin_every_other_non_additive_dimension(tmp_path: Pa
 # ------------------------------------------------------------------------------------------ NHSN data checks
 
 
+EMPTY_BOUND = "interval_column_not_empty_where_percent"
+
+
 def _nhsn_rules() -> dict[str, str]:
     doc = yaml.safe_load((ROOT / "contracts" / "cdc_nhsn_ar_hai.odcs.yaml").read_text(encoding="utf-8"))
     rules: dict[str, str] = {}
@@ -702,15 +800,22 @@ def _nhsn_rules() -> dict[str, str]:
     ("rows", "failing"),
     [
         ([(12.0, 10.0, 14.0), (None, None, None)], set()),
-        # An all-empty bound column passes every value check; the fill rule catches it.
-        ([(12.0, None, None), (30.0, None, None)], {"interval_filled_where_percent"}),
-        ([(12.0, 10.0, None)], {"interval_filled_where_percent"}),
+        # An all-empty bound column passes every value check: the error rule holds it back, the warning counts it.
+        ([(12.0, None, None), (30.0, None, None)], {"interval_filled_where_percent", EMPTY_BOUND}),
+        ([(12.0, None, 14.0), (30.0, None, 33.0)], {"interval_filled_where_percent", EMPTY_BOUND}),
+        ([(12.0, 10.0, None)], {"interval_filled_where_percent", EMPTY_BOUND}),
+        # One row without an upper bound among filled rows is only counted (the warning).
+        ([(12.0, 10.0, 14.0), (30.0, 28.0, None)], {"interval_filled_where_percent"}),
+        # CDC's own pattern (2026-12-02: 66 rows): 100% resistant, a lower bound and no upper bound.
+        ([(50.0, 32.5, 67.5), (100.0, 86.7, None)], {"interval_filled_where_percent"}),
         ([(None, 1.0, 2.0)], {"interval_only_with_percent"}),
+        # No calculated percent at all: nothing for the bound rules to judge.
+        ([(None, None, None)], set()),
     ],
 )
 def test_nhsn_interval_is_filled_wherever_the_percent_is(rows: list[tuple], failing: set[str]) -> None:
     rules = {k: v for k, v in _nhsn_rules().items() if k.startswith("interval_")}
-    assert set(rules) == {"interval_filled_where_percent", "interval_only_with_percent"}
+    assert set(rules) == {"interval_filled_where_percent", EMPTY_BOUND, "interval_only_with_percent"}
     db = duckdb.connect()
     db.execute("CREATE TABLE t (percent_resistant DOUBLE, lower_confidence_interval DOUBLE, "
                "upper_confidence_interval DOUBLE)")  # fmt: skip
@@ -728,3 +833,57 @@ def test_a_count_says_how_it_may_be_added_up_when_its_model_declares_it() -> Non
     assert "cdi_cases: count (added up)" not in text
     # A count with no declaration keeps the default wording.
     assert "population: count (added up)" in str(tools.describe_dataset(reg, "census_county_pop", fmt="json"))
+
+
+def _nhsn_record(percent: str | None, lower: str | None, upper: str | None) -> dict[str, str]:
+    """One Socrata row shaped like CDC's (synthetic values): a national all-strata row for MRSA in 2011."""
+    row = {
+        "source": "national", "year": "2011", "geography": "United States", "event_type": "CLABSI",
+        "phenotype": "MRSA", "age_category": "All Ages Data", "sex": "All Sexes (total)",
+        "teaching_hospital": "All Teaching Hospitals Data", "hospital_size": "All Hospital Size Data",
+        "facility": "All Facility Data", "procedure": "All Procedure Data",
+        "location": "All Location within Hospital Data", "suppressed": "false",
+        "isolates_tested": "30", "resistant_isolates": str(round(30 * float(percent or 0) / 100)),
+    }  # fmt: skip
+    cells = {
+        "percent_resistant": percent,
+        "lower_confidence_interval": lower,
+        "upper_confidence_interval": upper,
+    }
+    return {**row, **{k: v for k, v in cells.items() if v is not None}}
+
+
+def test_a_100_percent_row_without_an_upper_bound_never_holds_back_the_load(tmp_path: Path) -> None:
+    """MCP test hai, problem 2: CDC leaves the upper bound empty at 100% resistant, and the error-severity rule
+    interval_filled_where_percent then held back every 2.6 million row load. CDC never says each calculated percent
+    has both bounds, so the rule is a warning: the copy is written and served, and the answer says it."""
+    reg = load_registry(ROOT)
+    ds = reg.get("cdc_nhsn_ar_hai")
+    (rule,) = [r for r in ds.contract.quality if r.id == "interval_filled_where_percent"]
+    assert rule.severity == "warn"
+    records = [_nhsn_record("50.0", "32.5", "67.5"), _nhsn_record("100.0", "90.5", None)]
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    # Before the fix this raised QualityBlocked and wrote no copy.
+    m = build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/7wz3-n6um.json", records)], [f])
+    assert (lake / "datasets" / "cdc_nhsn_ar_hai" / "LATEST").exists()
+    failed = [r for r in m.quality["results"] if r["test"] == "interval_filled_where_percent"]
+    assert [(r["status"], r["rows_affected"]) for r in failed] == [("warn", 1)]
+    (guard,) = [r for r in m.quality["results"] if r["test"] == EMPTY_BOUND]
+    assert guard["status"] == "pass"
+
+
+def test_a_copy_with_no_upper_bound_at_all_is_still_held_back(tmp_path: Path) -> None:
+    """Review of #388: with interval_filled_where_percent only a warning, a bound column that came in empty
+    everywhere (say CDC renamed it) must still hold back the copy, through the error rule beside it."""
+    ds = load_registry(ROOT).get("cdc_nhsn_ar_hai")
+    records = [_nhsn_record("50.0", "32.5", ""), _nhsn_record("40.0", "23.9", "")]
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    with pytest.raises(QualityBlocked, match="interval_column_not_empty_where_percent failed"):
+        build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/7wz3-n6um.json", records)], [f])
+    assert not (lake / "datasets" / "cdc_nhsn_ar_hai" / "LATEST").exists()

@@ -88,10 +88,11 @@ NO_COVER = re.compile(r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)")
 SEP = "ǁ"
 
 # Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count), for
-# about 5 minutes of mutants per shard at the slowest ordinary rate (the history below; 280 is about 5.2). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
+# about 5 to 7 minutes of mutants per shard at the slowest ordinary rate (the history below; 360 is about 6.7).
+# Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
 # mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
 # its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, as 40 was for
-# registry.py (50 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
+# registry.py (90 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
 # 2026, scoped shards): sql_guard took 7.5 minutes in all, of which checkout and install 14 s, generating its
 # mutants 3 s, mutmut's stats run 3.0 minutes and its clean test run 2.9 minutes over the 48 test files that reach
 # it, then 99 mutants in 1.2 minutes; registry.py took 5.1 minutes. Setup is now most of a shard; caching the stats
@@ -109,21 +110,36 @@ SEP = "ǁ"
 # to about 18 minutes, still well inside 60. It went from 250 to 280 when the go-live gate (#398) met main: that
 # branch came to 243 shards at 250, past the headroom, and is 224 at 280 (main alone 212). 280 mutants take about
 # 5.2 minutes at the slowest ordinary rate (280 / 54), and crawl.py's slowest shard scales to about 20 minutes, still well
-# inside 60. Every mutant still runs; only the shards are fewer. Add a module here
-# when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
+# inside 60. It went from 280 to 320 when cdc_nndss_annual_tables (#374) met main: on main at b6eeb3b (#477)
+# `--list --all` came to 240 shards at 280, exactly at the headroom, and #374's head af2f7b8 merged with it to 243,
+# past it; at 320 main is 223 and the branch 226. 320 mutants take about 5.9 minutes at the slowest ordinary rate
+# (320 / 54), and crawl.py's slowest shard scales to about 23 minutes, still well inside 60. It went from 320 to
+# 360 when census_state_pop_age (#671) met main: on main at e96ed43 `--list --all` came to 240 shards at 320,
+# exactly at the headroom, and #671's head 4f36abd merged with it to 242, past it; at 360 main is 220 and the
+# branch 221. 360 mutants take about 6.7 minutes at the slowest ordinary rate (360 / 54), and crawl.py's slowest
+# shard scales to about 26 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a
+# module here when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears
+# MAX_SHARDS.
 # SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
 # feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
 # waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-SHARD_TARGET = 280
+SHARD_TARGET = 360
 # registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
 # estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
 # heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),
 # past the headroom, and is 225 at 50 (registry 39; main alone 218 at 40, 211 at 50, registry 33 and 26). 42 is the
 # smallest that fits, but five more mutants in parse_contract would cross the cliff again; 50 leaves it room to grow
 # to 500. A shard of 50 estimated mutants holds about 35 to 65 real ones (the 0.7 to 1.3 error above), so at
-# registry.py's 13 a minute it takes about 3 to 5 minutes plus setup, well inside the 60-minute stop.
-SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 50}
+# registry.py's 13 a minute it takes about 3 to 5 minutes plus setup, well inside the 60-minute stop. It went from
+# 50 to 90 when #290 met main again, after #183 and #398: `--list --all` came to 241 shards at 50 (registry 40),
+# past the headroom, and is 223 at 90 (registry 22; main alone 227 at 50, 215 at 90, registry 27 and 15). 70 fits
+# too (229, 80 gives 226), but each merge with main has cost #290 about 14 shards, so 90 leaves room for one more.
+# Above about 83 two of parse_contract's 41.6-mutant last-digit parts can share a shard, and splitting now stops
+# working once one function passes 900 estimated mutants. Most of a merge's new shards come from other modules,
+# so the next raise is likely SHARD_TARGET's. A shard of 90 estimated mutants holds about 63 to 117 real ones, so
+# at 13 a minute it takes about 5 to 9 minutes plus setup, still well inside the 60-minute stop.
+SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 90}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
 # `--list --all` must stay this many shards under MAX_SHARDS (tests/test_mutate_changed.py); see SHARD_TARGET.
@@ -714,6 +730,27 @@ def list_shards(mods: list[str]) -> list[str]:
     return out
 
 
+def all_modules() -> list[str]:
+    """Every module `--all` mutates: each file of PACKAGES and MUTATED_SCRIPTS that select_modules keeps."""
+    return select_modules(
+        [_module(str(p.relative_to(ROOT))) for pkg in PACKAGES for p in pkg.rglob("*.py")]
+        + [_module(s) for s in MUTATED_SCRIPTS]
+    )
+
+
+def headroom_failure(shards: list[str]) -> str | None:
+    """Why `--list --all`'s shards leave too little room under MAX_SHARDS, or None when at least SHARD_HEADROOM
+    remain. tests/test_mutate_changed.py and the mutation-shards commit hook (scripts/commit_checks.py) both ask."""
+    if len(shards) <= MAX_SHARDS - SHARD_HEADROOM:
+        return None
+    return (
+        f"--list --all gives {len(shards)} shards, which leaves {MAX_SHARDS - len(shards)} below CI's limit of"
+        f" {MAX_SHARDS}; at least {SHARD_HEADROOM} must stay free. Raise SHARD_TARGET in scripts/mutate_changed.py"
+        " in a separate PR that changes nothing else (fewer, larger shards; every mutant still runs). Once that PR"
+        " merges, merge main into this branch and commit again."
+    )
+
+
 def list_json(mods: list[str]) -> str:
     """The `--list` output: one JSON array of shard ids on one line, ready for a CI matrix."""
     return json.dumps(list_shards(mods), separators=(",", ":"))
@@ -1217,12 +1254,7 @@ def main(argv: list[str] | None = None) -> int:
 
     base = a.base or "origin/main"
     try:
-        mods = select_modules(
-            [_module(str(p.relative_to(ROOT))) for pkg in PACKAGES for p in pkg.rglob("*.py")]
-            + [_module(s) for s in MUTATED_SCRIPTS]
-            if a.all
-            else changed_modules(base)
-        )
+        mods = all_modules() if a.all else changed_modules(base)
         if not a.all:
             set_scope(mods, base)  # only the functions the change touches (--all: every function)
         if a.list:

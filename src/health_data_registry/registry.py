@@ -7,6 +7,7 @@ that a metric would sum is a load error, not a warning, so a bad file can't reac
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import hashlib
 import logging
@@ -15,13 +16,15 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import IO, Any, Final, Literal, get_args
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
-from health_data_registry import geo
+from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
+from health_data_registry.golive import NOT_ASSESSED, GoLive
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -36,7 +39,7 @@ from health_data_registry.source_config import (
     SocrataConfig,
     Strict,
     TypeName,
-    safe_pattern,
+    scope_pattern,
 )
 
 _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
@@ -44,6 +47,8 @@ _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # A publisher field name goes into generated SQL and dbt Jinja: braces, quotes, backslashes and control
 # characters are refused rather than escaped in every place it lands.
 _UNSAFE_FIELD = re.compile(r"[{}\\'\"`\x00-\x1f\x7f]")
+# A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
+_DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
 
 DUCKDB_TYPES = frozenset({"VARCHAR", "BIGINT", "INTEGER", "DOUBLE", "DATE", "BOOLEAN", "TIMESTAMP"})
 # The ODCS logicalType each physical type may carry: the two must say the same thing about a column.
@@ -56,6 +61,14 @@ LOGICAL_TYPES = {
     "TIMESTAMP": frozenset({"date", "timestamp"}),
     "BOOLEAN": frozenset({"boolean"}),
 }
+
+
+# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
+# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
+DRAFT_NOTE = (
+    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
+    "publisher's files; the figures themselves are the publisher's own."
+)
 
 
 class RegistryError(ValueError):
@@ -119,6 +132,14 @@ class Licence(_Strict):
     id: str
     redistribution: bool
     terms_url: str
+    # The licence in plain words for a clinician ("no reuse terms stated by the publisher"); answers show it, and
+    # the id where none is given.
+    name: str | None = None
+
+    @property
+    def plain_name(self) -> str:
+        return self.name or self.id
+
     # Required when redistribution is true under an attribution licence (cc-by, cc0): the columns that carry
     # each attribution field on every record.
     attribution: Attribution | None = None
@@ -368,6 +389,12 @@ class Source(_Strict):
         """The hosts this one source is fetched from: its publisher host and, for a doi source, its enrich hosts."""
         return frozenset((self.host, *self.enrich_hosts))
 
+    @property
+    def resolves_link(self) -> bool:
+        """The file's link comes from publisher metadata (a resolve extension), so every hop to it is checked
+        against ``scope_paths`` alone by the type, and the getter follows no redirect for this source itself."""
+        return any(u.hook == "resolve" for u in self.extensions)
+
     @field_validator("enrich_hosts")
     @classmethod
     def _lower_hosts(cls, v: list[str]) -> list[str]:
@@ -386,7 +413,7 @@ class Source(_Strict):
     @field_validator("scope_paths")
     @classmethod
     def _scope(cls, v: list[str]) -> list[str]:
-        return [safe_pattern(p) for p in v]
+        return [scope_pattern(p) for p in v]
 
     @field_validator("conference")
     @classmethod
@@ -427,6 +454,14 @@ class Source(_Strict):
         missing = [name for name in REQUIRED_LEGACY.get(kind, ()) if not getattr(self, name)]
         if missing:
             raise ValueError(f"a {kind} source gives {', '.join(missing)}")
+        # ADR 0021: a declared POST goes to the source's own api_url by the plain fetcher, never the browser.
+        if getattr(self.config(), "request", None) is not None:
+            if self.browser:
+                raise ValueError("a declared request is never sent through the browser; drop browser: true")
+            if not self.api_url:
+                raise ValueError(
+                    "a declared request goes to the source's api_url, which this source doesn't give"
+                )
         if self.government_host and not is_government_host(self.host):
             raise ValueError(
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
@@ -440,6 +475,25 @@ class Source(_Strict):
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
+        if self.resolves_link and not self.scope_paths:
+            # A resolved link (and every redirect from it) must match one of scope_paths whole; the paths under
+            # api_url and landing_url don't count for it (https_file). Without them every resolved link would be
+            # refused at fetch time, so say so at load instead.
+            raise ValueError(
+                "a source that resolves its file's link (a resolve extension) declares the paths that link may "
+                "take (scope_paths)"
+            )
+        if self.resolves_link and getattr(self.config(), "request", None) is not None:
+            # Two ways of choosing the file: the link a resolve extension reads from metadata, or the answers to a
+            # declared request (ADR 0021). A source takes one.
+            raise ValueError(
+                "a source finds its file one way: a resolve extension or a declared request (request), not both"
+            )
+        if self.resolves_link and getattr(self.config(), "format", None) == "json":
+            # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
+            raise ValueError(
+                "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
+            )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
@@ -460,6 +514,10 @@ class GbdCause(_Strict):
 class Gbd(_Strict):
     location_column: str | None = None
     causes: list[GbdCause] = Field(default_factory=list)
+    # Why a condition here has no GBD cause, in plain words with where that was checked (e.g. "GBD 2023 has no Lyme
+    # disease cause: the IHME GBD connector's lookup_term found none on 25 Nov 2026"). get_aligned_with_gbd says it
+    # beside the observed rows; None when no one has checked yet.
+    no_cause: str | None = None
 
 
 Shape = Literal[
@@ -556,6 +614,18 @@ class Conditions(_Strict):
         return self
 
 
+class ApaCitation(_Strict):
+    """What an APA 7th edition data set citation needs that the entry doesn't already declare: the author as an
+    organisation's full name (agency is often an abbreviation), the publisher (left out when it is the author),
+    the year the data set was published (None: it updates, so "n.d." and a retrieval date), and the data set's
+    own URL where landing_url is a dashboard or page about it."""
+
+    author: str
+    publisher: str | None = None
+    year: int | None = None
+    url: str | None = None
+
+
 class DbtModels(_Strict):
     """Why a catalogued source has no staging, intermediate or mart model yet, or never will (docs/dev/README.md,
     Adding a dataset). Every source has all three unless its catalog entry declares this, with its reason;
@@ -574,6 +644,25 @@ class DbtModels(_Strict):
             raise ValueError(
                 "a pending dbt_models entry names its issue or pull request in tracked_in ('#123')"
             )
+        return self
+
+
+class Discontinued(_Strict):
+    """A publisher's own statement that it stopped updating a table: the date, its words, and the https page that
+    says so (hard rule 1). Every answer from the source carries it (tools.provenance_notes), so a figure from a
+    table that ended is never read as current."""
+
+    date: dt.date
+    statement: str
+    source: str
+
+    @model_validator(mode="after")
+    def _quoted(self) -> Discontinued:
+        if not self.statement.strip():
+            raise ValueError("discontinued.statement quotes the publisher's own words")
+        url = urlsplit(self.source)
+        if url.scheme != "https" or not url.hostname:
+            raise ValueError("discontinued.source is the https page that says the table stopped")
         return self
 
 
@@ -598,6 +687,8 @@ class CatalogEntry(_Strict):
     refresh: Literal["daily", "weekly", "monthly", "quarterly", "annual", "irregular"]
     licence: Licence
     citation: str
+    # The APA 7th edition data set citation's parts (tools.apa_citation); validate fails without it.
+    apa: ApaCitation | None = None
     source: Source
     codebook_url: str
     caveats: list[str] = Field(default_factory=list)
@@ -615,6 +706,8 @@ class CatalogEntry(_Strict):
     private_store: bool = False
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
+    # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
+    discontinued: Discontinued | None = None
 
     @property
     def tier(self) -> Tier:
@@ -622,6 +715,46 @@ class CatalogEntry(_Strict):
         if self.private_store:
             return "private"
         return "public" if self.licence.redistribution else "live"
+
+    @model_validator(mode="after")
+    def _declared_request_is_refreshed(self) -> CatalogEntry:
+        # ADR 0021: a declared POST is sent by a refresh, never on a clinician's question (a live read).
+        if self.tier == "live" and getattr(self.source.config(), "request", None) is not None:
+            raise ValueError(
+                "a declared request is sent only by a refresh; a source read live (its licence forbids "
+                "redistribution) can't declare one"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _live_only_has_its_models(self) -> CatalogEntry:
+        # A live-only source is read only through its compiled models (live.models_for), and `make contracts`
+        # generates them from its mart model contract, so it can't land without models, pending or exempt.
+        if self.dbt_models is not None and self.tier == "live":
+            raise ValueError(
+                "a source read live and never stored is read through its models, so it can't declare dbt_models "
+                f"{self.dbt_models.status}: add its mart model contract (contracts/models/fct_<id>.odcs.yaml) "
+                "and run make contracts"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _discontinued_on_its_own_host(self) -> CatalogEntry:
+        # The page quoted in every answer from the source is on the publisher's own catalogued host, so a wrong
+        # copy-paste can't put another site's page under the publisher's words.
+        d = self.discontinued
+        if d is not None:
+            own = {
+                self.source.host,
+                urlsplit(self.source.landing_url).hostname,
+                urlsplit(self.codebook_url).hostname,
+            }
+            if urlsplit(d.source).hostname not in own:
+                raise ValueError(
+                    f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
+                    f"({', '.join(sorted(h for h in own if h))})"
+                )
+        return self
 
     @model_validator(mode="after")
     def _private_store_is_restricted(self) -> CatalogEntry:
@@ -702,6 +835,48 @@ class Column:
     # The property's enum: every value the contract says this column takes, as published (e.g. Detroit's two
     # legend labels). Place matching uses it to skip a source that can't hold the place asked, without reading it.
     enum: tuple[str, ...] = ()
+    # customProperties.measureMeaning on a measure column: (what the figure is, what it is not), in plain words
+    # from the publisher's own definition. get_series shows both with every answer that reads the column, so a
+    # figure named like a disease (a wastewater level, a vaccination coverage) never reads as its cases.
+    meaning: tuple[str, str] | None = None
+    # customProperties.periodMarks on a text time column: the mark the publisher writes after a period and what
+    # its footnote says the mark means (STI Surveillance: '2024*', "* 2024 data are provisional as of August 14,
+    # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
+    # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
+    period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.valueBands on a whole-number dimension column: the publisher's or a published standard's named
+    # groups of its values, each label with its lowest and highest value (highest None: and over), e.g. single years
+    # of age grouped into the 2000 US standard population's eleven age groups. A metric grouped or filtered by the
+    # column reads the group's label (query.value_band_sql); the stored values are never changed.
+    value_bands: tuple[tuple[str, int, int | None], ...] = ()
+    # customProperties.dateFormat on a DATE or TIMESTAMP column: how the publisher writes the date, as a strptime
+    # format (CMS: '%m/%d/%Y'), an exact structural fact of the publisher's text. Staging reads the date with it;
+    # the raw layer keeps the text as sent (hard rule 15). Without it, staging reads ISO dates only.
+    date_format: str | None = None
+    # customProperties.printedUnder on a place column: the publisher prints each row under a heading row of the
+    # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
+    # structural fact of the table's printed order. (heading column, order column, columns one printed table is
+    # within): the heading a row is printed under is the nearest row at or before it, in that order and within
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
+    printed_under: tuple[str, str, tuple[str, ...]] | None = None
+
+    def period_mark(self, value: object) -> tuple[str, str] | None:
+        """The declared mark a period value ends with and what it means, or None."""
+        text = str(value).strip()
+        return next(((m, why) for m, why in self.period_marks if text.endswith(m) and text != m), None)
+
+    def period_value(self, value: object) -> str:
+        """A period as published without its declared mark ('2024*' reads as '2024'); else as published."""
+        text = str(value).strip()
+        mark = self.period_mark(text)
+        return text[: -len(mark[0])] if mark else text
+
+    # customProperties.periodThrough on a year dimension column: the DATE column holding the last day each row's
+    # figure covers (NCHS's 'Last date of data period'). A year whose figure stops before 31 December (the year in
+    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed. Every
+    # metric that reads the dimension has to read yearly rows only (pin the source's period-kind dimension, e.g.
+    # period_group = 'By Year'): a monthly row would otherwise read as a part year. Not yet checked (#628).
+    period_through: str | None = None
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -858,7 +1033,7 @@ class ConformedPlace:
     level: str | None = None
 
 
-PLACE_MATCHES = ("state_name", "fips", "iso3", "fixed", "none")
+PLACE_MATCHES = ("state_name", "label", "fips", "iso3", "fixed", "none")
 _CONFORMED_LEVELS = ("nation", "state", "county", "city", "country", "who_region", "catchment")
 
 
@@ -866,9 +1041,11 @@ _CONFORMED_LEVELS = ("nation", "state", "county", "city", "country", "who_region
 class ConformedDimensions:
     """The schema's conformedDimensions: how a row's place (and year) is read as conformed keys."""
 
-    match: str  # state_name: a label matched by name; fips: built from FIPS; iso3; fixed: one place; none
+    # state_name: a label matched by name; label: a label read only through the contract's own places map; fips:
+    # built from FIPS; iso3; fixed: one place; none
+    match: str
     places: tuple[ConformedPlace, ...] = ()
-    column: str | None = None  # the place label column (state_name, iso3, none)
+    column: str | None = None  # the place label column (state_name, label, iso3, none)
     state_column: str | None = None  # fips
     county_column: str | None = None  # fips, when the rows go down to counties
     year_column: str | None = None  # time.year (or time.mmwrYear)
@@ -968,6 +1145,7 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
         raise RegistryError(f"{at}: match must be one of {', '.join(PLACE_MATCHES)}")
     needs = {
         "state_name": "column",
+        "label": "column",
         "iso3": "column",
         "fips": "stateColumn",
         "fixed": "fixed",
@@ -975,6 +1153,8 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
     }
     if place.get(needs[match]) is None:
         raise RegistryError(f"{at}: match {match} needs {needs[match]}")
+    if match == "label" and place.get("places") is None:
+        raise RegistryError(f"{at}: match label needs places")
     entries: list[ConformedPlace] = []
     if place.get("fixed") is not None:
         entries.append(_conformed_entry(place["fixed"], f"{at}.fixed", None))
@@ -1197,6 +1377,91 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
+    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+    if value is None:
+        return None
+    if ptype != "VARCHAR" or role != "dimension":
+        raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
+    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
+        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    heading, order_by, within = value["heading"], value["orderBy"], value["within"]
+    if (
+        not isinstance(heading, str)
+        or not isinstance(order_by, str)
+        or not isinstance(within, list)
+        or not within
+        or not all(isinstance(w, str) for w in within)
+    ):
+        raise RegistryError(
+            f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
+            "table is within"
+        )
+    return heading, order_by, tuple(within)
+
+
+def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
+    names = {c.name for c in cols}
+    for c in cols:
+        if c.printed_under is None:
+            continue
+        heading, order_by, within = c.printed_under
+        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        if unknown:
+            raise RegistryError(
+                f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
+            )
+
+
+def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
+    """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
+    if value is None:
+        return None
+    if role != "measure":
+        raise RegistryError(f"{where}: measureMeaning belongs on a measure column")
+    if not isinstance(value, Mapping) or set(value) != {"is", "isNot"}:
+        raise RegistryError(f"{where}: measureMeaning holds exactly 'is' and 'isNot'")
+    is_, is_not = (str(value[k] or "").strip() for k in ("is", "isNot"))
+    if not is_ or not is_not:
+        raise RegistryError(f"{where}: measureMeaning's 'is' and 'isNot' each need plain words")
+    return is_, is_not
+
+
+def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, int, int | None], ...]:
+    """customProperties.valueBands: [{label, low, high}] on a whole-number dimension column, in order, contiguous
+    (each low is the last high + 1) and never overlapping (high omitted only on the last: 'and over'). Refused
+    otherwise, so a group can't count a value twice or leave one out between groups."""
+    if value is None:
+        return ()
+    if ptype not in ("BIGINT", "INTEGER") or role != "dimension" or not isinstance(value, list) or not value:
+        raise RegistryError(
+            f"{where}: valueBands is a list of {{label, low, high}} groups on a whole-number dimension column"
+        )
+    out: list[tuple[str, int, int | None]] = []
+    for i, band in enumerate(value):
+        if not isinstance(band, Mapping) or set(band) - {"label", "low", "high"}:
+            raise RegistryError(f"{where}: each valueBands entry is {{label, low, high}}")
+        label, low, high = band.get("label"), band.get("low"), band.get("high")
+        last = i == len(value) - 1
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or not isinstance(low, int)
+            or isinstance(low, bool)
+            or (high is None and not last)
+            or (high is not None and (not isinstance(high, int) or isinstance(high, bool) or high < low))
+            or (out and (out[-1][2] is None or low != out[-1][2] + 1))
+        ):
+            raise RegistryError(
+                f"{where}: valueBands groups are labelled, in increasing order, each starting one above the last "
+                "group's high (no overlap and no gap); only the last may leave out high ('and over')"
+            )
+        out.append((label.strip(), low, high))
+    if len({b[0] for b in out}) != len(out):
+        raise RegistryError(f"{where}: valueBands repeats a label")
+    return tuple(out)
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -1279,6 +1544,31 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 "(flagFor)"
             )
         pairs = {k: _pairs(cp.get(k), f"{expected_id}.{name}.{k}") for k in _PAIR_PROPS}
+        marks = _pairs(cp.get("periodMarks"), f"{expected_id}.{name}.periodMarks")
+        if marks and (ptype != "VARCHAR" or role != "dimension" or any(not m.strip() for m, _ in marks)):
+            raise RegistryError(
+                f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
+                "mark the publisher writes after a period to its footnote's words"
+            )
+        bands = _value_bands(cp.get("valueBands"), ptype, role, f"{expected_id}.{name}")
+        date_format = cp.get("dateFormat")
+        if date_format is not None and (
+            ptype not in ("DATE", "TIMESTAMP")
+            or not isinstance(date_format, str)
+            or not _DATE_FORMAT.fullmatch(date_format)
+            or "%Y" not in date_format
+        ):
+            raise RegistryError(
+                f"{expected_id}.{name}: dateFormat goes on a DATE or TIMESTAMP column and is a strptime format of "
+                "%Y, %m, %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them (e.g. '%m/%d/%Y')"
+            )
+        printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
+        through = cp.get("periodThrough")
+        if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
+            raise RegistryError(
+                f"{expected_id}.{name}: periodThrough belongs on a dimension column without periodMarks and names "
+                "the date column holding the last day each row's figure covers"
+            )
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1313,11 +1603,25 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 thousands_separator=sep,
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
+                meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
+                period_marks=marks,
+                value_bands=bands,
+                date_format=date_format,
+                printed_under=printed,
+                period_through=through,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    _check_printed_under(expected_id, cols)
+    dates = {c.name for c in cols if c.physical_type == "DATE"}
+    for c in cols:
+        if c.period_through is not None and c.period_through not in dates:
+            raise RegistryError(
+                f"{expected_id}.{c.name}: periodThrough names {c.period_through!r}, which is not a DATE column of "
+                "this contract"
+            )
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
@@ -1328,10 +1632,10 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raise RegistryError(
             f"{expected_id}: declare conformedDimensions on the schema object, not the contract"
         )
-    # A generated mart (its schema names its `source` dataset, ADR 0020) binds its own columns to the conformed
-    # dimensions in another shape, which transform_gen.conformed_dimensions checks; the checks here are a source's
-    # (#247).
-    is_mart = "source" in obj_custom
+    # A model computed in dbt (its schema names its `layer`: a generated mart, a data product view or a hand-written
+    # model, ADR 0020) binds its own columns to the conformed dimensions in another shape, which
+    # transform_gen.conformed_dimensions checks; the checks here are a source's (#247).
+    is_mart = "source" in obj_custom or "layer" in obj_custom
     misnamed = [
         k
         for k in (*obj_custom, *top_custom)
@@ -1434,9 +1738,23 @@ def _text(value: Any) -> str | None:
 
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count. record_count: how many
+# records there are, one per distinct value of its column (the record's key, e.g. an abstract's DOI), never a
+# number the publisher sent; summed by counting those values.
 MeasureKind = Literal[
-    "count", "running_count", "maximum", "rate", "estimate", "lower_bound", "upper_bound", "percent"
+    "count",
+    "record_count",
+    "running_count",
+    "maximum",
+    "rate",
+    "running_rate",
+    "estimate",
+    "lower_bound",
+    "upper_bound",
+    "percent",
 ]
+RUNNING_KINDS = frozenset({"running_count", "running_rate"})
 COUNT_KINDS = frozenset({"count", "running_count", "maximum"})
 
 
@@ -1452,10 +1770,17 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # Count measures (kind count) that may still be added across this non_additive dimension, because each value of
+    # it holds its own, separate events: a week's deaths are deaths in that week only, so weeks add up even though
+    # a percent for one week never adds to the next. A structural fact of the publisher's table, declared here and
+    # read by query_sql only; every other measure, and every other dimension, is still never added across.
+    additive_measures: list[str] = Field(default_factory=list)
     # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
     # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
-    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
-    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016), period_end (a reporting period named by the date
+    # of its last day, such as CMS's 12-month window: read as the year it ends in). The marts carry the same
+    # declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle", "period_end"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
@@ -1467,6 +1792,22 @@ class Dimension(_Strict):
             )
         if self.non_additive_reason is not None and not self.non_additive:
             raise ValueError(f"dimension {self.name}: non_additive_reason only goes with non_additive: true")
+        if self.additive_measures and not self.non_additive:
+            raise ValueError(f"dimension {self.name}: additive_measures only goes with non_additive: true")
+        return self
+
+
+class Suppression(_Strict):
+    """The range a publisher suppresses a count in, [low, high] from its codebook, and the column flagging it."""
+
+    low: int
+    high: int
+    flag: str
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Suppression:
+        if not 0 < self.low <= self.high:
+            raise ValueError("suppressed: low and high are whole numbers from 1 up, low no more than high")
         return self
 
 
@@ -1480,6 +1821,18 @@ class Measure(_Strict):
     # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
     # default.
     added_up: str | None = None
+    # A count the publisher leaves empty when it falls in a range its codebook gives, on rows it marks in a flag
+    # column (NCHS: death counts from 1 to 9, the suppressed note). query_sql then sums the column as a lower
+    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound), instead of
+    # refusing the sum; an empty value without the flag still stops it. validate checks the range against the
+    # contract's unreliableRule and the flag against its columns.
+    suppressed: Suppression | None = None
+
+    @model_validator(mode="after")
+    def _suppressed_on_a_count(self) -> Measure:
+        if self.suppressed is not None and self.kind != "count":
+            raise ValueError(f"measure {self.name}: suppressed goes only on a count measure")
+        return self
 
 
 class Uncertainty(_Strict):
@@ -1489,8 +1842,9 @@ class Uncertainty(_Strict):
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
 # says `uncertainty: none` with a reason, so a published range is never dropped silently (hard rule 2). Rates are
-# included: age-adjusted and estimated rates often come with an interval.
-UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate"})
+# included: age-adjusted and estimated rates often come with an interval, and so are running rates (a season's
+# cumulative rate).
+UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate", "running_rate"})
 
 
 class Restatement(_Strict):
@@ -1526,6 +1880,17 @@ class Metric(_Strict):
     # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
     # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
+    # The dimension naming the publisher's release (CDC's variant table: creation_date), for a table that publishes
+    # every period again in each release, each time as a new estimate. A reading of one period is the figure from
+    # the newest release that has it; the earlier releases' figures stay in the table, never combined with it.
+    # Only for a figure read as published (aggregation none). The release dimension orders by time (a DATE,
+    # TIMESTAMP or integer column every row fills: _cross_check), so max() picks the newest and no row is lost.
+    newest_release: str | None = None
+    # The dimensions the newest release is chosen across, not per value: for CDC's variants, the newest release
+    # that has the place and period, whatever variants it lists, since a lineage is folded into its parent or Other
+    # once it falls below CDC's threshold. A variant that release doesn't list has no row; an older release's
+    # figure, made under a different grouping, is never read in its place.
+    newest_release_across: list[str] = Field(default_factory=list)
 
 
 def _check_asked_with(words: list[str]) -> list[str]:
@@ -1539,7 +1904,18 @@ def _check_asked_with(words: list[str]) -> list[str]:
     return words
 
 
-SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "population"]
+SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "estimate", "population"]
+SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
+
+
+class PublisherAgeAdjusted(_Strict):
+    """Where the publisher's own age-adjusted figure for a series is: a metric of the same measure, read with the
+    series' filters. `by`: a dimension the publisher splits only its adjusted figure by (for example race and
+    ethnicity, when it adjusts each group's rate to compare groups); the series' filter on it is dropped and every
+    value of it comes back on its own row, beside the series' own figure for that value."""
+
+    metric: str
+    by: str | None = None
 
 
 class Series(_Strict):
@@ -1557,6 +1933,10 @@ class Series(_Strict):
     location_dimension: str | None = None
     # For a series with no location_dimension: what its one figure per period covers, in plain words.
     place_coverage: str | None = None
+    # Places (US states or the nation, as geo.place reads them) that the one figure may be for but the publisher does
+    # not say it is, e.g. the United States for ABCs counts that may be CDC's national estimates. A question for one
+    # of them is told the figure is not shown as that place's, never that it is not for that place.
+    place_unconfirmed: list[str] = Field(default_factory=list)
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
@@ -1570,11 +1950,78 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
+    # the series' crude figure, each named for what it is).
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None
+    # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
+    # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
+    group_metric: str | None = None
+    # Why no GBD measure counts what this series counts, in plain words, where its series measure alone would
+    # suggest one (a count series whose figure is not what GBD's measure for it counts).
+    # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
+    # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
+    no_gbd_measure: str | None = None
+    # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
+    # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
+    # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
+    # signal of a limit is not a finding about the figure.
+    limit_of: str | None = None
 
     @field_validator("asked_with")
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @field_validator("place_unconfirmed")
+    @classmethod
+    def _unconfirmed_places_are_places(cls, v: list[str]) -> list[str]:
+        from health_data_registry import (
+            geo,
+        )  # geo imports nothing of ours; kept local to keep registry's imports flat
+
+        unknown = [p for p in v if geo.place(p) is None]
+        if unknown:
+            raise ValueError(
+                f"place_unconfirmed names places geo can't read (a US state or the nation): {unknown}"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def _unconfirmed_places_need_one_figure(self) -> Series:
+        if self.place_unconfirmed and (self.location_dimension is not None or not self.place_coverage):
+            raise ValueError(
+                "place_unconfirmed goes only on a series with no location_dimension and a place_coverage, which "
+                "says what the one figure covers"
+            )
+        from health_data_registry import geo  # as above
+
+        # The coverage text says the same fact in words: a place it no longer names is a stale declaration.
+        unsaid = [
+            p
+            for p in self.place_unconfirmed
+            if (g := geo.place(p)) and g.name not in (self.place_coverage or "")
+        ]
+        if unsaid:
+            raise ValueError(f"place_unconfirmed names places its place_coverage doesn't mention: {unsaid}")
+        return self
+
+    @field_validator("no_gbd_measure")
+    @classmethod
+    def _no_gbd_measure_says_why(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("no_gbd_measure must say why no GBD measure matches, or be left out")
+        return v
+
+    def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
+        """The GBD measure that counts what this series counts: the one declared for its series measure, unless
+        the series says why none does (no_gbd_measure)."""
+        return None if self.no_gbd_measure else declared.get(self.measure)
+
+    def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
+        """Why no GBD measure counts what this series counts, in plain words: the series' own reason
+        (no_gbd_measure), else the one declared for its series measure (_question_words.yaml
+        no_gbd_measure_for_series_measure). None when neither says so."""
+        return self.no_gbd_measure or declared_none.get(self.measure)
 
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value
@@ -1583,6 +2030,10 @@ class Series(_Strict):
         fixed = [d for d, v in self.filters.items() if is_single_value(v)]
         grouped = [self.time_dimension, self.location_dimension, self.week_dimension, self.age_dimension]
         return [*fixed, *(d for d in grouped if d)]
+
+
+def metrics_by_name(metrics: list[Metric]) -> set[str]:
+    return {m.name for m in metrics}
 
 
 def is_single_value(value: Any) -> bool:
@@ -1609,18 +2060,76 @@ class GenericSeries(_Strict):
     week_dimension: str | None = None
     age_dimension: str | None = None
     asked_with: list[str] = Field(default_factory=list)  # as on Series
+    # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
+    # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
+    # None: the publisher's label as it is. The condition stays the publisher's label either way.
+    label_template: str | None = None
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
+    group_metric: str | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
 
+    @field_validator("label_template")
+    @classmethod
+    def _template_names_the_label(cls, v: str | None) -> str | None:
+        if v is not None and "{label}" not in v:
+            raise ValueError(
+                "label_template must hold {label}, the publisher's label, so answers still name it"
+            )
+        return v
+
     def bind(self, label: str, dimension: str | None) -> Series:
         """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
-        fields = self.model_dump()
+        fields = self.model_dump(exclude={"label_template"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
-        return Series(condition=label, label=label, **fields)
+        shown = self.label_template.replace("{label}", label) if self.label_template else label
+        return Series(condition=label, label=shown, **fields)
+
+
+BreakdownKind = Literal["sex", "age_group"]
+BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
+BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP = BREAKDOWN_KINDS  # get_series' sex and age_group arguments, in this order
+
+
+class Breakdown(_Strict):
+    """A subgroup the publisher splits its figures by (sex, age group), declared once per model so get_series can
+    answer "in women" or "in people 65 and older" from the publisher's own subgroup rows, never by working one out.
+
+    A series answers for one subgroup when its metric is a key of `metrics` (read the subgroup rows through the
+    metric it maps to), or, with no `metrics`, when it pins `dimension` in its filters (the all-groups row). Its
+    filters then pin `dimension` to the subgroup asked, plus `filters` (e.g. the grouping column set to "Sex").
+    A series that places rows along `dimension` never has the breakdown (the subgroup rows sit in place of
+    places). The subgroup's values are the publisher's own, read from the loaded copy."""
+
+    by: BreakdownKind
+    dimension: str
+    filters: dict[str, str] = Field(default_factory=dict)
+    metrics: dict[str, str] = Field(default_factory=dict)
+    # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    label: str = "{label}, {value}"
+    # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
+    source: str
+
+    def applies_to(self, s: Series) -> bool:
+        if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
+            return False
+        return s.metric in self.metrics if self.metrics else self.dimension in s.filters
+
+    def bind(self, s: Series, value: str) -> Series:
+        """Series s for one subgroup: its filters with this dimension (and the declared filters) pinned."""
+        fields = s.model_dump()
+        fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
+        fields["metric"] = self.metrics.get(s.metric, s.metric)
+        fields["label"] = (
+            self.label.replace("{label}", s.label)
+            .replace("{condition}", s.condition)
+            .replace("{value}", value)
+        )
+        return Series(**fields)
 
 
 class SemanticModel(_Strict):
@@ -1632,6 +2141,8 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # The subgroups (sex, age group) the publisher splits its figures by: what get_series' sex and age_group read.
+    breakdowns: list[Breakdown] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
@@ -1642,7 +2153,7 @@ class SemanticModel(_Strict):
                 raise ValueError(f"metric {metric.name} names unknown measure {metric.measure}")
             # The spec's core rule: sum a frequency count, never sum a rate, an estimate or a maximum; a running
             # total only at one value of its order (single_value_of).
-            if metric.aggregation == "sum" and m.kind not in ("count", "running_count"):
+            if metric.aggregation == "sum" and m.kind not in ("count", "running_count", "record_count"):
                 raise ValueError(f"metric {metric.name} would sum a {m.kind}; only counts may be summed")
             if metric.aggregation == "sum" and m.kind == "running_count" and not metric.single_value_of:
                 raise ValueError(
@@ -1655,10 +2166,19 @@ class SemanticModel(_Strict):
                     f"metric {metric.name}: single_value_of names unknown dimension {unknown[0]}"
                 )
             if metric.aggregation == "cumulative_latest":
-                if m.kind != "running_count":
-                    raise ValueError(f"metric {metric.name}: cumulative_latest needs a running_count measure")
+                if m.kind not in RUNNING_KINDS:
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest needs a running_count or running_rate measure"
+                    )
                 if metric.order_by is None or metric.order_by not in {d.name for d in self.dimensions}:
                     raise ValueError(f"metric {metric.name}: cumulative_latest needs order_by, a dimension")
+                if isinstance(metric.uncertainty, Uncertainty):
+                    # query._compile_cumulative reads only the running value at its last week, so bounds would be
+                    # dropped without a word (hard rule 2): refused until that path carries them.
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest can't carry uncertainty bounds yet; say "
+                        "uncertainty: none with an uncertainty_reason"
+                    )
                 if metric.restated_by:
                     r = measures.get(metric.restated_by.measure)
                     if r is None:
@@ -1669,8 +2189,54 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"metric {metric.name}: order_by and restated_by only apply to cumulative_latest"
                 )
+            if metric.newest_release is not None:
+                if metric.aggregation != "none":
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release only applies to a figure read as published "
+                        "(aggregation none)"
+                    )
+                by_name = {d.name: d for d in self.dimensions}
+                if metric.newest_release not in by_name:
+                    raise ValueError(f"metric {metric.name}: newest_release names unknown dimension")
+                places = {s.location_dimension for s in self.series} | {
+                    g.location_dimension for g in self.generic_series
+                }
+                if by_name[metric.newest_release].type != "categorical" or metric.newest_release in places:
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release names a time or place dimension; it names the "
+                        "dimension holding the publisher's release"
+                    )
+                across = [
+                    d for d in metric.newest_release_across if d not in by_name or d == metric.newest_release
+                ]
+                if across:
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release_across names {across[0]}, which is not another "
+                        "dimension"
+                    )
+            elif metric.newest_release_across:
+                raise ValueError(f"metric {metric.name}: newest_release_across needs newest_release")
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
+        for b in self.breakdowns:
+            unknown = [d for d in [b.dimension, *b.filters] if d not in dims]
+            if unknown:
+                raise ValueError(f"breakdown by {b.by} names unknown dimension {unknown[0]}")
+            names = [m for pair in b.metrics.items() for m in pair if m not in metrics_by_name(self.metrics)]
+            if names:
+                raise ValueError(f"breakdown by {b.by} names unknown metric {names[0]}")
+            if not any(b.applies_to(s) for s in self.series) and not any(
+                b.applies_to(g.bind("(any catalogued condition)", None)) for g in self.generic_series
+            ):
+                raise ValueError(f"breakdown by {b.by} applies to no series, so it could never be asked for")
+        kinds = {m.name: m.kind for m in self.measures}
+        for dim in self.dimensions:
+            for name in dim.additive_measures:
+                if kinds.get(name) != "count":
+                    raise ValueError(
+                        f"dimension {dim.name}: additive_measures names {name}, which is not a count measure; only "
+                        "counts of separate events add up, never a running total, rate, percent or estimate"
+                    )
         # A running total kept within each period (cumulative_latest's order_by) makes that dimension one whose
         # per-period counts never add up to the period (late reports reach only the running total): the model
         # declares it non_additive, and every such metric names the same one (query.within_period reads it).
@@ -1683,6 +2249,11 @@ class SemanticModel(_Strict):
                 f"({', '.join(sorted(within))}); order them all by one"
             )
         for w in within:
+            if dims[w].additive_measures:
+                raise ValueError(
+                    f"dimension {w}: a cumulative_latest metric keeps a running total along it, so late reports "
+                    "reach only the running total and no count adds up across it; it can't list additive_measures"
+                )
             if not dims[w].non_additive:
                 raise ValueError(
                     f"dimension {w}: a cumulative_latest metric keeps a running total along it, so counts never "
@@ -1735,10 +2306,34 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
-            if ser.measure in ("cases", "deaths", "population") and kind not in ("count", "running_count"):
+            if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
+                "count",
+                "running_count",
+            ):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
+            if ser.limit_of is not None and (ser.limit_of not in metrics or ser.limit_of == ser.metric):
+                raise ValueError(
+                    f"series {ser.condition}: limit_of {ser.limit_of} is not another metric of this model"
+                )
+            if ser.group_metric is not None and (
+                ser.group_metric not in metrics or metrics[ser.group_metric].measure != met.measure
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: group_metric {ser.group_metric} is not a metric of the same measure"
+                )
+            if (adj := ser.publisher_age_adjusted) is not None:
+                other = metrics.get(adj.metric)
+                if other is None or other.measure != met.measure:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted names {adj.metric}, which is not a metric "
+                        f"of the same measure as {ser.metric}"
+                    )
+                if adj.by is not None and adj.by not in dims:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted.by names unknown dimension {adj.by}"
+                    )
         for group in (self.dimensions, self.measures, self.metrics):
             names = [g.name for g in group]
             if len(set(names)) != len(names):
@@ -1838,6 +2433,9 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
+    # review and the runs every reader can check. Not assessed (never live) until load_registry sets it.
+    golive: GoLive = NOT_ASSESSED
 
     @property
     def id(self) -> str:
@@ -1860,6 +2458,12 @@ class Dataset:
             spelling_key(a.label) for a in self.entry.conditions.aliases if spelling_key(a.alias) == key
         }
         return [x for x in labels if spelling_key(x) in targets]
+
+    def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
+        """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
+        contract; None when the contract declares none."""
+        column = self.semantic.measure(self.semantic.metric(s.metric).measure).column
+        return self.contract.column(column).meaning if column in self.contract.column_names else None
 
     def not_a_human_case_count(self, label: str) -> str | None:
         """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
@@ -1910,6 +2514,13 @@ class Registry:
     # or a catalog review no decision records. The server still loads (every answer carries a caveat);
     # `validate` and the CI check fail on any of these.
     decision_problems: tuple[str, ...] = ()
+    # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
+    golive_problems: tuple[str, ...] = ()
+
+    @property
+    def words(self) -> QuestionWords:
+        """The plain words of a question mapped to declared names (semantic/_question_words.yaml)."""
+        return load_question_words(self.root)
 
     def get(self, dataset_id: str) -> Dataset:
         try:
@@ -1928,6 +2539,82 @@ class Registry:
         return frozenset(d.entry.source.host for d in self.datasets.values())
 
 
+class ModelledMeasure(_Strict):
+    measure: str  # the IHME GBD connector's own measure name (get_cause_burden's `measure`)
+    words: list[str]
+
+
+class QuestionWords(_Strict):
+    """semantic/_question_words.yaml: plain words of a question mapped to names the semantic models declare."""
+
+    version: str
+    measures: dict[str, list[str]] = Field(default_factory=dict)
+    modelled_measures: list[ModelledMeasure] = Field(default_factory=list)
+    subgroup_words: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    question_words: list[str] = Field(default_factory=list)
+    geography_words: dict[str, list[str]] = Field(default_factory=dict)
+    subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
+    gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
+    no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
+    subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
+    cause_ranking_phrases: list[str] = Field(default_factory=list)
+    cause_ranking_measure: str = ""
+
+    @model_validator(mode="after")
+    def _names_are_declared(self) -> QuestionWords:
+        unknown = [m for m in self.measures if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: {unknown[0]} is not a series measure the models can declare"
+            )
+        unknown = [m for m in self.gbd_measure_for_series_measure if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        unknown = [m for m in self.no_gbd_measure_for_series_measure if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        both = [m for m in self.no_gbd_measure_for_series_measure if m in self.gbd_measure_for_series_measure]
+        if both:
+            raise ValueError(
+                f"_question_words.yaml: {both[0]} is both mapped to a GBD measure and declared to have none"
+            )
+        blank = [m for m, why in self.no_gbd_measure_for_series_measure.items() if not why.strip()]
+        if blank:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
+            )
+        kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
+        if kinds:
+            raise ValueError(
+                f"_question_words.yaml: {kinds[0]} is not a breakdown kind the models can declare"
+            )
+        return self
+
+
+QUESTION_WORDS = Path("semantic") / "_question_words.yaml"
+
+
+@functools.cache
+def _read_question_words(path: Path) -> QuestionWords:
+    try:
+        return QuestionWords.model_validate(load_yaml(path.read_text(encoding="utf-8")))
+    except (OSError, yaml.YAMLError, ValidationError) as e:
+        raise RegistryError(f"{path}: {e}") from e
+
+
+def load_question_words(root: Path) -> QuestionWords:
+    """The registry's question words; a registry without the file (a test's synthetic one) reads the installed
+    registry's, so every registry routes questions the same way."""
+    path = root / QUESTION_WORDS
+    if not path.is_file():
+        path = default_root() / QUESTION_WORDS
+    return _read_question_words(path.resolve())
+
+
 def default_root() -> Path:
     """HDR_REGISTRY, else the repo checkout (when run from source), else the copy packed in the wheel."""
     env = os.environ.get("HDR_REGISTRY")
@@ -1940,9 +2627,34 @@ def default_root() -> Path:
     return here.parent / "_registry"
 
 
+# Reading YAML: what yaml.safe_load returns, parsed by libyaml's C parser where PyYAML was built with it.
+# SafeLoader and CSafeLoader share the same constructor (SafeConstructor) and resolver; only the parser differs, so
+# they build the same Python objects from the same text and raise yaml.YAMLError on the same bad input (the wording
+# of the message differs). The pure-Python parser was most of the time spent loading the registry and generating
+# transform/, in the server and in the offline tests. PyYAML's wheels ship libyaml; a build without it falls back to
+# the pure-Python parser. Every YAML read in the package goes through load_yaml, except the Trusted gate's
+# (ratchet.py), which changes only in a pull request of its own. Private and Final: nothing may swap in another
+# loader; load_yaml still checks it is one of the two safe ones before it parses.
+_YAML_LOADER: Final[type[yaml.SafeLoader] | type[yaml.CSafeLoader]] = getattr(
+    yaml, "CSafeLoader", yaml.SafeLoader
+)
+_SAFE_LOADERS: Final = (yaml.SafeLoader, getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def load_yaml(stream: str | bytes | IO[str] | IO[bytes]) -> Any:
+    """What yaml.safe_load(stream) returns: yaml.load's own body, with the safe loader fixed."""
+    if _YAML_LOADER not in _SAFE_LOADERS:
+        raise TypeError(f"YAML is read only with PyYAML's safe loaders, not {_YAML_LOADER!r}")
+    loader = _YAML_LOADER(stream)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
@@ -2045,6 +2757,31 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
+    unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
+    column."""
+    sup = m.suppressed
+    if sup is None:
+        return
+    rule = contract.unreliable
+    if rule.kind != "publisher_suppressed" or rule.threshold is None or sup.high != rule.threshold - 1:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} declares suppressed {sup.low} to {sup.high}, but the contract's "
+            f"unreliableRule is {rule.kind}"
+            + (f" with threshold {rule.threshold:g}" if rule.threshold is not None else "")
+            + "; the range must end just below a publisher_suppressed threshold"
+        )
+    if sup.flag not in contract.column_names:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names suppressed flag {sup.flag}, not a contract column"
+        )
+
+
+# The column types a newest_release dimension may have: ones max() orders by time.
+RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -2066,12 +2803,40 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for d in semantic.dimensions:
         if d.column not in cols:
             raise RegistryError(f"{entry.id}: dimension {d.name} uses unknown column {d.column}")
+    for metric in semantic.metrics:
+        if metric.newest_release is None:
+            continue
+        rel = contract.column(semantic.dimension(metric.newest_release).column)
+        # max() must order releases by time (text would put '9/1/2025' after '10/1/2025'), and a row with no
+        # release would never equal the newest, so it would be dropped without a word.
+        if rel.physical_type.upper() not in RELEASE_TYPES or not rel.required:
+            raise RegistryError(
+                f"{entry.id}: metric {metric.name}'s newest_release column {rel.name} must be required and one of "
+                f"{', '.join(sorted(RELEASE_TYPES))}, so the newest release is found by time and no row is lost"
+            )
     for m in semantic.measures:
         if m.column not in cols:
             raise RegistryError(f"{entry.id}: measure {m.name} uses unknown column {m.column}")
-        if contract.column(m.column).role != "measure":
+        if m.kind == "record_count":
+            # A record count counts distinct keys, so its column is the contract's one-column primary key.
+            keys = [str(p.get("name")) for o in contract.raw.get("schema") or [] for p in o.get("properties") or []
+                    if p.get("primaryKey") is True]  # fmt: skip
+            if keys != [m.column]:
+                raise RegistryError(
+                    f"{entry.id}: record_count measure {m.name} must count the contract's one-column primary key, "
+                    f"not {m.column}"
+                )
+        elif contract.column(m.column).role != "measure":
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
+            )
+        _check_suppressed(entry.id, contract, m)
+    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
+    for c in contract.columns:
+        if c.period_through is not None and c.name not in years:
+            raise RegistryError(
+                f"{entry.id}: {c.name} declares periodThrough, which only a yearly time dimension of the semantic "
+                "model reads, and no such dimension uses it"
             )
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
@@ -2106,6 +2871,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
+    _check_covariate(entry, semantic)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -2141,6 +2907,30 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
             )
 
 
+# The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
+COVARIATE = "covariate"
+
+
+def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """A covariate (ADR 0019) is set beside an infectious-disease answer, never answers on its own: no research
+    area but covariate, no conditions, no GBD cause and no series, so get_series, get_rate and the other analysis
+    tools never read it, and its population column is never a denominator."""
+    if COVARIATE not in entry.research_areas:
+        return
+    why = (
+        "a covariate is read beside an infectious-disease answer, never as a topic of its own (hard rule 11, "
+        "ADR 0019)"
+    )
+    if entry.research_areas != [COVARIATE] or entry.id_areas:
+        raise RegistryError(
+            f"{entry.id}: a covariate's only research area is covariate, with no id_areas: {why}"
+        )
+    if entry.conditions.labels or entry.gbd.causes:
+        raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
+    if semantic.series or semantic.generic_series:
+        raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+
+
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
     """A flag reading its number's own publisher field declares inlineCodes, and only such a flag does."""
     by_name = {c.name: c for c in cols}
@@ -2163,8 +2953,9 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles) needs a contract column reading each, typed; and a staging step that adds to the grain
-    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column
+    reading each, typed; and a staging step that adds to the grain (wide_to_long's ``key_field``, never the
+    row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -2176,6 +2967,9 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
+    row_field = getattr(entry.source.config(), "row_field", None)
+    if row_field is not None:
+        added.append(str(row_field))
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -2192,6 +2986,11 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     for ext, args in resolved(entry.source.extensions, "staging"):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
+        if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
+            raise RegistryError(
+                f"{entry.id}: the html table's row_field {row_field} is also the field staging extension {ext.name} "
+                "makes; give the row_field another name"
+            )
         for f in step.key_fields:
             if not any(c.name in keyed for c in by_field.get(f, [])):
                 raise RegistryError(
@@ -2211,23 +3010,32 @@ def load_registry(root: Path | None = None) -> Registry:
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
     log, problems = _owner_decisions(root)
-    decided = {k: _decided(ds, log, damaged=bool(problems)) for k, ds in datasets.items()}
+    state = golive.load_state(root)
+    ready = {k: golive.assess(ds, state) for k, ds in datasets.items()}
+    decided = {
+        k: _decided(ds, log, damaged=bool(problems), passed=_eval_reviewed(ready[k]))
+        for k, ds in datasets.items()
+    }
     problems += [why for _, why in decided.values() if why]
     for why in problems:
         logger.warning("owner decisions: %s", why)
+    for why in state.problems:
+        logger.warning("go-live gate: %s", why)
     return Registry(
         root=root,
-        datasets={k: ds for k, (ds, _) in decided.items()},
+        datasets={k: _passed(ds, ready[k]) for k, (ds, _) in decided.items()},
         decisions=log,
         decision_problems=tuple(problems),
+        golive_problems=state.problems,
     )
 
 
 logger = logging.getLogger(__name__)
 
+
 DECISIONS_UNREADABLE = (
-    "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "
-    "data built with its current version is read."
+    "The record of maintainer decisions couldn't be read, so this source is shown as not yet reviewed and only "
+    "data read the current way is used."
 )
 
 
@@ -2249,11 +3057,20 @@ def _owner_decisions(root: Path) -> tuple[DecisionLog, list[str]]:
     return log, []
 
 
-def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, str | None]:
+def _eval_reviewed(ready: GoLive) -> bool:
+    """The contract's exact text passed the go-live runs, which are its review (hard rule 3 as of 2 Dec 2026)."""
+    return ready.ready and bool(ready.passing_sets)
+
+
+def _decided(
+    ds: Dataset, log: DecisionLog, *, damaged: bool, passed: bool = False
+) -> tuple[Dataset, str | None]:
     """The dataset with what the maintainer decided: its review state for this exact contract text (hard rule 3)
     and the earlier texts its readers may read; and, when the catalog claims a review no decision records, why.
     That dataset is then shown as a draft with a caveat, never refused, so one entry can't stop the server."""
-    state = log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    state = (
+        "reviewed" if passed else log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    )
     caveats = list(ds.entry.caveats)
     problem = None
     if damaged:
@@ -2279,6 +3096,12 @@ def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, 
         ),
         problem,
     )
+
+
+def _passed(ds: Dataset, ready: GoLive) -> Dataset:
+    """The dataset with its go-live readiness (its review state was already set by _decided: a contract whose exact
+    text passed the go-live runs is reviewed; otherwise a maintainer's recorded review, if any; else a draft)."""
+    return replace(ds, golive=ready)
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:

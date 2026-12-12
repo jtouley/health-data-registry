@@ -14,10 +14,10 @@ git clone https://github.com/jtouley/health-data-registry.git
 cd health-data-registry
 make install            # uv sync, dev tools included
 make check              # what CI runs
-make hooks              # once: uv run pre-commit install (pre-commit and pre-push hooks)
+make hooks              # once: uv run pre-commit install (the commit hooks)
 ```
 
-Every commit, by people, agents and the lead, goes through these hooks; `--no-verify` is never used. Unfinished
+Every commit, by people and agents, goes through these hooks; `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 ## Commands
@@ -31,7 +31,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | `lint`, `typecheck`, `test` and `mutate`: the quick local loop, not all of CI |
-| `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pre-pr-gate)) |
+| `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pr-gate)) |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
 | `make typecheck` | mypy, strict |
@@ -39,10 +39,10 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make test-network` | Live publisher tests in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan reference journey on a synthetic lake (marker `smoke`; see [Smoke journey](#smoke-journey)) |
 | `make mutate` | Mutation tests on the functions changed since `BASE` (default `origin/main`); fails under 70% killed (`MUTATION_FLOOR`) |
-| `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py` |
+| `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py`, the tool lists from the server, and the one-click install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` in `pyproject.toml` |
 | `make refresh` | `health-data-registry refresh --all` into the local lake |
 | `make serve` | Run the MCP server on stdio |
-| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md)) |
+| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md); submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs, and that new owner decisions match git history ([below](#contract-versions-and-owner-decisions)) |
 | `make eval` | Verify the sealed blind sets; with `--run`, score a client run against them |
@@ -115,23 +115,23 @@ To run the server in Claude Code from a checkout:
 claude mcp add health-data-registry -- uv run --directory "$PWD" health-data-registry serve
 ```
 
-## The pre-PR gate
+## The PR gate
 
-A pull request's CI should pass the first time. So a commit is checked twice before it reaches a PR branch: fast
-checks locally, then the full CI run once, on pre-pr CI. The full CI run is not required locally: it repeats what
-pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2 Dec 2026).
+A change goes straight to its PR branch, and the PR's own CI is the gate. The maintainer's decisions of
+9 Dec 2026 dropped the separate CI run before the PR and the push hook that enforced it: main has no merge queue,
+so that run and the PR's both ran everything, and every change ran the full CI twice. The only local gate is the
+ordinary pre-commit hooks. The goal is that nothing red merges.
 
 0. **Merge `origin/main` into the branch** (`git fetch origin main && git merge origin/main`). A PR's CI tests
-   the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
-   the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
-   again and repeat the steps below.
-1. **The fast checks.** The hooks (`make hooks`, once per checkout) run ruff and mypy at commit, and ruff, mypy
-   and the tests of the changed modules at a push to `pre-pr/**`. The hooks don't yet check generated files or
-   contract versions ([#336](https://github.com/jtouley/health-data-registry/pull/336) adds them at commit), so
-   before each pre-pr push also run `make docs` and `make contracts` (then `git status` must show nothing changed)
-   and `make contract-versions`. Together they take a few minutes. A merge commit runs no pre-commit hooks, so
-   after merging main run these by hand too. Mutation tests are not in them, as they are not in CI: they run
-   nightly ([CI](#ci)); `make mutate` runs them locally.
+   the branch merged with current main (`refs/pull/<n>/merge`), so a branch that already contains main is tested
+   as it will merge.
+1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout). They run the fast steps of CI's
+   Checks job at commit, generated files and contract versions included
+   ([below](#what-blocks-at-commit-and-what-in-ci)). There is no push hook; a checkout that ran `make hooks`
+   before 9 Dec 2026 still has the old one, so remove it with `uv run pre-commit uninstall -t pre-push`. The tests,
+   dbt (`make transform`) and the Projects kit (`make kit`) run only in CI. A merge commit runs no pre-commit hooks, so after merging main,
+   running `make docs`, `make contracts` and `make contract-versions` by hand saves a red run. Mutation tests are
+   not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally.
 
    **`make precheck`** is optional: the full CI run locally, stopping at the first failure:
    the contract-version check, all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests
@@ -145,92 +145,58 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    `transform/package-digests.yml` (`scripts/dbt_packages.py`). The first install needs `hub.getdbt.com` and
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
-2. **Push to `pre-pr/<branch>`** (`git push origin HEAD:pre-pr/<branch>`). CI and CodeQL run on every push to
-   `pre-pr/**`, against `origin/main`, with only what the change can affect while main has a merge queue (see
-   [CI](#ci) below). This is where the full CI run happens, once. A newer push to the same pre-pr branch cancels the
-   older run and its queued jobs. CodeQL runs here, and again on the PR.
-3. **When every check is green**, open the PR from that exact commit, or fast-forward the PR branch to it
-   (`git push origin <green sha>:<pr-branch>`).
+2. **Push the branch and open the PR,** as a draft while it is unfinished, if that helps. CI and CodeQL run on the
+   PR. While main has no merge queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything;
+   with a queue it is only what the change can affect (see [CI](#ci) below).
+3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
+   a PR branch. Fix-round commits and merges of main take the same path.
+4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
+   Main's ruleset doesn't require a branch to be up to date before it merges, so a PR that went green against an
+   older main can still merge. If main moved since the PR's last green run, merge main in again and wait for a new
+   green "CI result" first. Requiring up-to-date branches (or a merge queue) is the maintainer's setting.
 
-**The PR reuses the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into `main`, the
-changes job runs main's copy of `scripts/verdict_reuse.py`, while main has a merge queue, which asks the Actions
-API, with the run's own read-only `GITHUB_TOKEN` (`actions: read` only here and on "CI result", which reads this
-run's job times), for a CI run that:
+**What keeps a red PR from merging.** "CI result" is the one required CI check on main's ruleset, so GitHub refuses
+to merge a PR whose head has not passed it. Nothing refuses a push to a PR branch: a red commit there is fixed by
+the next one.
 
-- was triggered by a `push` to a `pre-pr/**` branch of this repository (not a fork), from `.github/workflows/ci.yml`;
-- is for exactly the PR's head SHA, taken from the event payload (`github.event.pull_request.head.sha`);
-- has a "CI result" job, in its latest attempt, that completed with conclusion `success`;
-
-and only when the commit the PR's run tests (GitHub's merge of the PR into main) has exactly the head commit's
-tree, so the pre-pr run checked exactly this code (#96's rule). If one exists, every other job is skipped and "CI
-result" passes with a log line naming the reused run. A failed, cancelled, skipped or still-running verdict never
-counts, nor does one for another SHA or another tree, and any API or git error means no reuse, so everything runs.
-CodeQL still runs on the PR. So push the green pre-pr commit unchanged, on a branch that already contains main:
-any new commit on the PR branch, or a main that moved on, has no matching verdict and runs everything.
-
-Red on the pre-pr branch? Fix it, commit (the hooks run again), run the fast checks above, and push to pre-pr
-again; nothing red reaches a PR branch. Fix-round commits and merges of main take the same path.
-
-**Making step 3 hard to skip.** Two things are meant to enforce it; the server rule is the one that will count, and
-it isn't on yet (tracked in [#138](https://github.com/jtouley/health-data-registry/issues/138)):
-
-- **On GitHub, once the maintainer applies it:** a ruleset on every branch except `main`, `pre-pr/**`, `wip/**`
-  and `dependabot/**` requires the "CI result" check. For a branch that isn't the default branch, GitHub then
-  refuses any push that moves the branch to a commit whose "CI result" hasn't already passed. Checks belong to the
-  commit, not the branch, so the commit that went green on `pre-pr/<branch>` pushes through and any other commit is
-  refused. `do_not_enforce_on_create` is off, so creating a PR branch is a push like any other: create it at the
-  green commit (`git push origin <green sha>:refs/heads/<branch>`). "Update branch" on GitHub makes a new,
-  unchecked commit and would be refused too; merge main locally and go through pre-pr. It needs `CI result`
-  from [#122](https://github.com/jtouley/health-data-registry/pull/122) first.
-- **Locally, today (fast feedback):** the `pre-push` hook (`make hooks` installs it; `scripts/pre_push_gate.py`)
-  refuses a push to a PR branch (any branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) unless that
-  exact commit has a completed, green run of `ci.yml` from a push to `pre-pr/**` (asked with `gh api`; any error
-  refuses the push), and runs the push checks below before a push to `pre-pr/**`. It has gaps
-  pre-commit puts there: pre-commit runs pre-push hooks only for the first pushed ref that brings new commits, so
-  the hook doesn't run when you create a PR branch at a commit already on `pre-pr/`, and in a push of several refs
-  only the first is checked. It reads only `ci.yml`'s run: CodeQL and the other workflows on the pre-pr commit are
-  yours to check before you push.
-
-### What blocks at commit and what at push
+### What blocks at commit and what in CI
 
 The maintainer's decision of 2 Dec 2026: "Pre-commit should block the other failures." Every check in CI's Checks
-job has a local twin, at commit when it takes seconds, at push when it takes longer, and
-`tests/test_ci_hooks.py` fails when a Checks step has neither (or a stated reason it checks nothing). Each commit
-hook runs at commit only and writes nothing. Most run only when the files they read are staged; `ci-budgets` and
-`contract-versions` run on every commit, because CI judges the whole branch, and return at once when the branch
-changes nothing they read.
+job that takes seconds has a local twin at commit, and `tests/test_ci_hooks.py` fails when a Checks step has
+neither a hook nor a stated reason it has none. Each commit hook runs at commit only. Three fix files in place
+instead of only checking them: trailing whitespace, end of file and line endings (`--fix=lf`). When one of them
+fails, it has already fixed the file: stage the change and commit again. Most hooks run only when the files they
+read are staged; `ci-budgets` and `contract-versions` run on every commit, because CI judges the whole branch, and
+return at once when the branch changes nothing they read. `not-on-main` and `mutation-shards` also run on every
+commit and read git themselves.
 
 At commit (`.pre-commit-config.yaml`):
 
 | Hook | Runs when these change | CI step it mirrors |
 |---|---|---|
-| whitespace, end of file, YAML, TOML, merge markers, large files, private keys, data files | any file | Hooks |
+| whitespace, end of file, LF line endings (`mixed-line-ending --fix=lf`), YAML, TOML, JSON, merge markers, large files, private keys, data files, case conflicts, broken symlinks, shebangs and the executable bit | any file | Hooks |
+| `not-on-main` (`commit_checks.py not-on-main`) | every commit; refuses one on `main`, stands aside in GitHub Actions (CI runs every hook on a checkout of main and commits nothing, so pre-commit-hooks' `no-commit-to-branch` would fail there) | none: every change lands through a pull request |
 | `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
 | `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
 | `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
+| `mutation-shards` (`commit_checks.py mutation-shards`: `mutate_changed.headroom_failure` on `--list --all`, about a second) | every commit; checks only when the staged change adds, deletes or edits a Python file under `src/`, `scripts/` or `eval/` (an edit can add functions, and so a shard) | Tests: `test_list_all_prints_every_module_as_json` (the shard headroom) |
+| `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
 
 `contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
 `make docs` and stage what it wrote. It reads the working tree, so it refuses while an untracked file sits where one
-of its checks reads: stage it if the commit needs it, or move it aside. Its three checks each load the whole registry, so they run at once: a commit
-that touches Python source waits for the slowest (about 3 seconds), not the sum.
+of its checks reads: stage it if the commit needs it, or move it aside; `mutation-shards` and `model-completeness`
+refuse the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
+Python source waits for the slowest (about 3 seconds), not the sum.
 
-At push to `pre-pr/**` (`scripts/pre_push_gate.py`, scoped to the files the push changes):
+In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the
+Projects kit (`make kit`). Mutation tests block no commit or merge: they run nightly only
+([Nightly mutation tests](#nightly-mutation-tests)).
 
-| Step | Runs when | CI step it mirrors |
-|---|---|---|
-| ruff, ruff format, mypy | always | Hooks |
-| the changed modules' tests | a test or module with a test changed | Tests |
-| dbt build on the fixtures (`make transform`) | `scripts/ci_impact.py` says CI would build dbt | Hooks, kit and dbt |
-| Projects kit (`make kit`) | `scripts/ci_impact.py` says CI would build the kit | Hooks, kit and dbt |
-
-The dbt build takes about half a minute and the kit a few seconds, too long for every commit. Mutation tests
-block no commit or push: they run nightly only ([Nightly mutation tests](#nightly-mutation-tests)).
-
-Not checked locally: CodeQL and the Python 3.13 leg of the tests (CI only), the whole test suite with its coverage
+Not checked by the hooks: CodeQL and the Python 3.13 leg of the tests (CI only), the test suite with its coverage
 floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
@@ -276,9 +242,9 @@ when the change:
 | required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only |
 | sealed sets | touches `eval/sealed/` | no |
 | hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables; removes a hook from `.pre-commit-config.yaml` | only prose in Markdown, and a removed hook |
-| allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/` and `CHANGELOG.md` | no |
+| allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
 | budgets | loosens `ci/budgets.yml`: raises a time budget, adds a key (a new budget is a new allowance), removes one, or deletes the file | no |
-| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run, the release gate's mutation check): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
+| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
 
 The gate's own files are `trusted-gate.yml`, `src/health_data_registry/ratchet.py`, `tests/test_ratchet.py` and
 `src/health_data_registry/__init__.py`. Note that `SECURITY.md`, `CLAUDE.md` and this repository's other root
@@ -328,7 +294,7 @@ on main's lock blocks every pull request. Only the maintainer can lift it:
    checks (or set the ruleset's enforcement to "Evaluate" for a broader outage). With the CLI, fetch the ruleset
    (`gh api repos/jtouley/health-data-registry/rulesets/<id> > main-ruleset.json`), edit it, and write it back
    (`gh api -X PUT repos/jtouley/health-data-registry/rulesets/<id> --input main-ruleset.json`).
-3. Land the fix through the normal cycle (the fast checks, pre-pr, one review round, one fix round).
+3. Land the fix through the normal cycle (the hooks, the PR's CI, one review round, one fix round).
 4. Put the check back the same way, confirm the next pull request gets a `Trusted gate` result, and close the
    issue. [#130](https://github.com/jtouley/health-data-registry/issues/130) tracks committing the ruleset JSON
    with its forward and rollback states.
@@ -341,8 +307,8 @@ bytes, hash-addressed → contract-driven normalise → snapshot + manifest → 
 The MCP surface (`server.py`):
 
 - **Tools** (all read-only): `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`,
-  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (returns
-  "index not built yet") and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
+  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (the
+  conference abstract index) and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
   structured output.
 - **Helpers** (MCP prompts): `start_here`, `research_story`, `scope_an_area`, `find_opportunities`,
   `refine_hypothesis`, `build_story`, `help_me_fix_it`, `walk_me_through_install`, `set_up_my_project`; the same
@@ -365,7 +331,9 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   synthetic lakes. No public data is committed.
 - **Network tests.** `tests/integration/test_live_<dataset>.py` fetch a small slice from the publisher at test time,
   write nothing to disk and are marked `network`. `make test` and CI's test job leave them out; run
-  `make test-network` when you change an adapter, a contract or the fetcher.
+  `make test-network` when you change an adapter, a contract or the fetcher. They also run nightly on main
+  (`live-checks.yml`, [automation.md](automation.md#nightly-live-checks-live-checksyml)), which keeps one
+  tracking issue open while any of them fails.
 - **Mutation tests.** `scripts/mutate_changed.py` runs mutmut on the functions changed since the merge base and
   prints each mutant it did not kill. A function is changed when it holds an added, edited or deleted line, or
   reads a module-level name that a changed line defines (an allowlist entry, a limit, an import), directly or
@@ -385,7 +353,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 5 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  its mutant numbers, to about 6 to 7 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
   for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
@@ -405,31 +373,49 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 
 | Event | What runs |
 |---|---|
-| Pull request, push to `pre-pr/**`, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.12 |
-| Pull request, push to `pre-pr/**`, while main has no merge queue | Everything, as below, and no pre-pr verdict is reused: nothing else would run it before the merge |
+| Pull request, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.12 |
+| Pull request, while main has no merge queue | Everything, as below: nothing else would run it before the merge |
 | Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit and dbt, every test on Python 3.12 and 3.13 with the coverage floor |
 
 Mutation tests are in none of these: they run nightly on main ([Nightly mutation tests](#nightly-mutation-tests)).
 
 - **Changes** (seconds): whether main has a merge queue (`scripts/merge_queue.py`: a `merge_queue` rule in effect
-  on main; any doubt answers no), what the change can affect, and on a PR whether a green pre-pr run already
-  checked this exact tree (then every other job is skipped).
+  on main; any doubt answers no) and what the change can affect.
 - **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
-- **Tests**: `pytest -n auto` (one worker per core). A README-only change runs no test; a change to a module runs
-  every test file that imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path
-  the map does not know runs everything.
+- **Tests**: `pytest -n auto` (one worker per core), in 2 shards per Python on runners of their own
+  (`tests/sharding.py`: `--shard K/N` runs every Nth collected test, starting at the Kth, so the shards of one
+  Python run each test once). A README-only change runs no test; a change to a module runs every test file that
+  imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
+  runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
+  `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
+  passes; a 3.13 shard on a narrowed run tests nothing and says so in a notice. To run one shard locally:
+  `uv run pytest -m "not network" -n auto --shard 1/2`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
-  every other job was skipped. A cancelled run fails it. Time never decides it: no job or step of a CI run
+  every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
+  and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on each Python the
+  run tested, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
   measures time.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
-actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
+actors. A merge that bypasses it is tested by the next full run on main, too late to block it: its own run, or a
+later commit's run when merges pile up (below).
 
-**Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
-These catch a hung job; they are not time targets.
+**Runs on main don't pile up.** A push to main never cancels a running CI or CodeQL run, but it replaces one still
+waiting to start: each run checks main's whole tree, so the newest covers the commits it replaced. A replaced
+commit has no CI run of its own: it shows a cancelled run with no jobs, which is a replaced run, not a failure.
+The release, the Space deploy and the hub refresh go ahead only when a push run of CI passed on their exact commit
+(`verify-main-ci.yml`), so tag only a commit whose push run on main passed. If the commit you meant to tag, or the
+one a refresh started on, was replaced, use a later main commit whose run passed; don't re-run the replaced run,
+since a re-run joins main's group and can replace main's newest pending run. A later push to main never replaces a merge-queue, nightly
+or manual run.
+The routing check keeps one run per push to main, because it compares each push's tip with the tip before it.
+
+**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 5.
+These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
+times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
 
 **CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
 "Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
@@ -451,7 +437,7 @@ These catch a hung job; they are not time targets.
   timings, and that no CI job measures time.
 
 **Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path, as the
-nightly's input. The pre-PR target is 3 minutes from push to every check done; the `pr` profile's job budgets add
+nightly's input. The PR target is 3 minutes from push to every check done; the `pr` profile's job budgets add
 up to that on the critical path (`tests/test_ci_probes.py` checks the sum). Budgets only tighten: the Checks job
 fails a change that gives any job a larger effective budget (a larger number, a budget taken away, a new key or a
 reordered pattern), unless the change touches `ci/budgets.yml` alone (a pull request of its own, for the
@@ -461,7 +447,18 @@ maintainer to approve).
 in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new file), each with the jobs it must
 select, whether the nightly mutation run would mutate it, and a time budget. `tests/test_ci_probes.py` checks every
 selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checkout, for a live timing run on a
-pre-pr branch.
+draft PR.
+
+**Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
+required. It runs on a pull request into main and on the push to main when it merges, when `scripts/ci_impact.py`
+says the change can affect routing (its `routing` output: a module the two tools run, the check itself, or catalog/,
+semantic/, contracts/, control_plane/), and every night; never by hand. It ranks each question's expected datasets
+with `search_datasets` and `suggest_datasets` on two commits (a pull request's merge commit and main; a push's new
+and earlier tips of main) and fails if any question ranks lower. It needs no Claude API key and no lake. A pull
+request runs the public DEV set only, on the plain `pull_request` trigger; its per-question rows go to the job
+summary. The sealed set runs only on main after merge and at night, in the `eval` environment, and reports totals
+only; a failed run on main comments on the issue "Routing check failures on main". The workflow's header and
+[eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
 **Switching the required checks, and back.** The maintainer changes the `main` ruleset in the same sitting as the
 merge that brings in "CI result":
@@ -493,12 +490,10 @@ change is skipped. A red run never moves the base: the next run covers its range
   function, or else its file. Kill each survivor with a test, or explain in the issue why it is equivalent, then
   close the issue. A closed issue that already lists the same survivors is not reopened.
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
-- **The release gate.** A release waits for `scripts/mutation_nightly.py gate`: the latest completed nightly run
-  on main whose commit is the released commit or an ancestor of it must be green, no file under
-  `src/health_data_registry/` or `eval/` may have changed since that commit, and no `mutation-survivors` issue may
-  be open. `release.yml` (v-tags), `deploy-space.yml` (the Space) and `refresh.yml` (the hub publish) each run it
-  as a `mutation-gate` job before the job that publishes. Any doubt, an API error included, blocks the release.
-  Until the first nightly run, nothing can be released: start one by hand.
+- **Mutation blocks nothing** (hard rule 13; the maintainer's decisions of 2 Dec 2026). No data refresh, hub
+  publish, v-tag release or Space deploy waits for a mutation run; survivors are followed up in their issues.
+  `scripts/mutation_nightly.py gate` still reports, by hand, whether the latest nightly run covering a commit is
+  green, no mutated file changed since and no survivor issue is open; no workflow runs it.
 
 ## Smoke journey
 
@@ -585,7 +580,10 @@ live-only sources included, whose models run in memory on each live read:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
   (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
   values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
-  entry as `{catalog: conditions.labels}`). A `concat` reads only columns the source contract declares required,
+  entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
+  never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
+  giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
+  takes it (the row is kept). A `concat` reads only columns the source contract declares required,
   since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
   each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
   and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the

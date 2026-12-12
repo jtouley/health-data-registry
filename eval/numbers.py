@@ -107,9 +107,48 @@ AGGREGATE_PLACE_RE = re.compile(
     r"east north central|west north central|south atlantic|east south central|west south central|mountain|"
     r"pacific|global|world"
 )  # matched against the place lower-cased, without dots, with single spaces
-# Areas a catalogued source reports separately from the place of (almost) the same name: child -> parent.
-# From cdc_nndss_weekly's contract (column states, partialPlaces): New York excludes New York City.
-SEPARATE_SUBAREAS: dict[str, str] = {"new york city": "new york", "nyc": "new york"}
+# Areas a catalogued source reports as two separate rows under names that read as nested: (child, parent) pairs.
+# From the contracts' partialPlaces: New York excludes New York City in cdc_nndss_weekly ('New York') and in
+# cdc_nndss_annual_tables, which prints the "parent" as 'New York (excluding New York City)'. The two rows are
+# disjoint, so "parent" is the area named for the state, not one that covers the child: their sum is the whole
+# state, which no row prints. T3 flags any sum of the pair, as for the weekly pair; whether a sum that says it is
+# the whole state should pass is the maintainer's call (#514).
+SEPARATE_SUBAREAS: tuple[tuple[str, str], ...] = tuple(
+    (child, parent)
+    for child in ("new york city", "nyc")
+    for parent in ("new york", "new york (excluding new york city)")
+)
+# A written date with its year ("November 21, 2026", "Nov 28, 2026", "21 Feb 2026"): its day is part of a date, not
+# a value. tokens() reads it as the ISO date, so only its year is a token; dates() lists it for the date check.
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_MONTH = r"(?P<{g}>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
+_DAY = r"(?P<{g}>[0-3]?\d)(?:st|nd|rd|th)?"
+DATE_RE = re.compile(
+    rf"(?<![\w.])(?:{_MONTH.format(g='m1')}\s+{_DAY.format(g='d1')},?|{_DAY.format(g='d2')}\s+{_MONTH.format(g='m2')},?)"
+    r"\s+(?P<y>(?:19|20)\d\d)(?!\w)",
+    re.I,
+)
+# A season label ("2025–26", "2025-26"): the two-digit end is part of the label, as with an ASCII hyphen.
+SEASON_RE = re.compile(r"(?<![\w.])((?:19|20)\d\d)\u2013(\d\d)(?![\w\-\u2013/])")
+
+
+def _iso(m: re.Match[str]) -> str | None:
+    month = (m.group("m1") or m.group("m2") or "")[:3].lower()
+    day = int(m.group("d1") or m.group("d2"))
+    if month not in MONTHS or not 1 <= day <= 31:
+        return None
+    return f"{m.group('y')}-{MONTHS.index(month) + 1:02d}-{day:02d}"
+
+
+def dates(text: str) -> list[tuple[str, str]]:
+    """Every written date with its year in `text`, as (the text, its ISO date)."""
+    return [(m.group(0), iso) for m in DATE_RE.finditer(text) if (iso := _iso(m)) is not None]
+
+
+def _plain_dates(text: str) -> str:
+    """Written dates as ISO dates, and season labels with an ASCII hyphen, before tokens() reads the text."""
+    text = DATE_RE.sub(lambda m: _iso(m) or m.group(0), text)
+    return SEASON_RE.sub(r"\1-\2", text)
 
 
 @dataclass(frozen=True)
@@ -138,8 +177,9 @@ def _decimal(text: str) -> Decimal | None:
 
 
 def tokens(text: str) -> list[Token]:
-    """N1-N2: every number in `text`, in order. A four-digit year range ("2022-2023") gives both years."""
-    text = RANGE_RE.sub(r"\1 to \2", YEAR_RANGE_RE.sub(r"\1 to \2", text))
+    """N1-N2: every number in `text`, in order. A four-digit year range ("2022-2023") gives both years; a written
+    date ("Nov 28, 2026") and a season label ("2025–26") give only their year."""
+    text = RANGE_RE.sub(r"\1 to \2", YEAR_RANGE_RE.sub(r"\1 to \2", _plain_dates(text)))
     out: list[Token] = []
     prev_end, prev_kind = -1, ""
     for m in TOKEN_RE.finditer(text):
@@ -411,7 +451,7 @@ def is_aggregate(place: str) -> bool:
 def subarea_pair(places: Iterable[str]) -> bool:
     """T3: a separately reported sub-area and its parent are both among `places`."""
     keys = {_place_key(p) for p in places}
-    return any(child in keys and parent in keys for child, parent in SEPARATE_SUBAREAS.items())
+    return any(child in keys and parent in keys for child, parent in SEPARATE_SUBAREAS)
 
 
 @dataclass(frozen=True)

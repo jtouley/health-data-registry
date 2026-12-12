@@ -15,6 +15,79 @@ import pytest
 
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from tests import sharding
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--shard",
+        default=None,
+        metavar="K/N",
+        help="run every Nth collected test, starting at the Kth (CI's test shards; tests/sharding.py)",
+    )
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_inherited_pytest_addopts() -> Iterator[None]:
+    """CI passes --shard and --cov in PYTEST_ADDOPTS, so its gated pytest line stays as it is. Every process that
+    runs tests (each xdist worker, or the one process without xdist) has read it by now; take it out of the
+    environment while tests run, so a test that runs pytest itself, on a directory without this conftest, doesn't
+    inherit options that mean nothing there. Not in pytest_configure: xdist starts its workers after that, and they
+    read it from the environment."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("PYTEST_ADDOPTS", raising=False)
+        yield
+
+
+# How many tests were left for the shards to split, before this shard took its share. Under pytest-xdist each
+# worker collects and splits on its own (xdist already fails a run whose workers collect differently, so every
+# worker keeps the same share), and sends the number back to the controller through workeroutput.
+SHARD_TOTAL = pytest.StashKey[int]()
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """After every other selection (-m, -k), keep only this shard's share of what is left."""
+    spec = config.getoption("--shard")
+    if not spec:
+        return
+    try:
+        shard, of = sharding.parse(spec)
+    except ValueError as e:
+        raise pytest.UsageError(str(e)) from e
+    config.stash[SHARD_TOTAL] = len(items)
+    workeroutput = getattr(config, "workeroutput", None)
+    if workeroutput is not None:
+        workeroutput["shard_total"] = len(items)
+    keep, rest = sharding.split(items, shard, of)
+    if rest:
+        config.hook.pytest_deselected(items=rest)
+    items[:] = keep
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    """pytest-xdist, on the controller: a worker's count of the tests left for the shards."""
+    total = getattr(node, "workeroutput", {}).get("shard_total")
+    if isinstance(total, int):
+        node.config.stash[SHARD_TOTAL] = total
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """A shard whose share is empty passed: fewer tests were selected than there are shards, and the other shards
+    ran them all. A run that selected no test at all still ends with pytest's "no tests collected"."""
+    if not session.config.getoption("--shard"):
+        return
+    total = session.config.stash.get(SHARD_TOTAL, 0)
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.ensure_newline()
+        reporter.write_line(
+            f"Shard {session.config.getoption('--shard')}: ran {session.testscollected} of the {total} tests selected."
+        )
+    if session.exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and total > 0:
+        session.exitstatus = pytest.ExitCode.OK
+
 
 CATALOG = """\
 id: toy_cases
@@ -32,6 +105,7 @@ refresh: weekly
 licence: {id: public-domain-us-federal, redistribution: true, terms_url: "https://www.cdc.gov/other/agencymaterials.html"}
 hosting: public
 citation: "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
+apa: {author: "Centers for Disease Control and Prevention", publisher: "U.S. Department of Health and Human Services"}
 source:
   portal: socrata
   host: data.cdc.gov
@@ -179,6 +253,67 @@ def _isolated_read_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("HDR_FETCH_AT_RUN_TIME", "0")
     monkeypatch.delenv("HDR_CONTROL_PLANE", raising=False)  # owner decisions: the export beside the registry
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data-home"))  # the default lake: never the user's own
+
+
+@pytest.fixture(autouse=True)
+def _golive_gate_passed(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests of everything but the go-live gate (hard rule 17) run with every synthetic dataset already through it,
+    so a synthetic registry needs no review decisions, sealed runs or dbt models of its own. tests/test_golive.py
+    asks for `golive_enforced` and runs the real gate."""
+    if "golive_enforced" in request.fixturenames:
+        return
+    from health_data_registry import golive
+
+    monkeypatch.setattr(golive, "assess", lambda ds, state: golive.GoLive(True))
+    monkeypatch.setattr(golive, "load_state", lambda root: golive.State())
+    monkeypatch.setattr(golive, "sets_problems", lambda root: [])
+    monkeypatch.setattr(golive, "at_release", lambda ds, root: ds.golive)
+    monkeypatch.setattr(golive, "stamp_problem", lambda ds, source_manifest: None)
+
+
+@pytest.fixture
+def golive_enforced() -> None:
+    """The real go-live gate, as production runs it (see _golive_gate_passed)."""
+
+
+@pytest.fixture(autouse=True)
+def _toy_live_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A toy live-only source in a test's own registry gets its staging and intermediate models compiled here, from
+    its contract, exactly as `make contracts` compiles the real ones into live_models.yml (transform_gen.live_sql),
+    and a mart that passes intermediate through, with the row-count check such a mart carries (live.mart_rules): a
+    toy has no mart model contract. A catalogued source always
+    reads the committed file, whose marts come from contracts/models (tests/test_live_models.py)."""
+    from health_data_registry import live
+    from health_data_registry import transform_gen as tg
+
+    packaged = live.models_for
+
+    def models_for(ds: Any) -> list[dict[str, Any]]:
+        if ds.id in live.compiled_models():
+            return packaged(ds)
+        texts = (tg.staging_sql(ds), tg.intermediate_sql(ds))
+        layers = [
+            {"name": f"{layer}_{ds.id}", "materialized": m, "sql": tg.live_sql(ds, text)}
+            for (layer, _folder, m), text in zip(tg.LIVE_LAYERS, texts, strict=True)
+        ]
+        return [
+            *layers,
+            {
+                "name": f"fct_{ds.id}",
+                "materialized": "table",
+                "sql": f'select * from "int_{ds.id}"',
+                "checks": [
+                    {
+                        "id": f"fct_{ds.id}_rows_match_int_{ds.id}",
+                        "severity": "error",
+                        "test": "rows_match",
+                        "compare": f"int_{ds.id}",
+                    }
+                ],
+            },
+        ]
+
+    monkeypatch.setattr(live, "models_for", models_for)
 
 
 @pytest.fixture(autouse=True)

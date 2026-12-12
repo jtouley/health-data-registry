@@ -21,6 +21,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, National Syndromic Surveillance Program. NSSP Commercial Laboratory Data for COVID, FLU and RSV. https://data.cdc.gov/d/jqxy-cyu2 (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -36,6 +39,8 @@ caveats:
   - "Weeks are by specimen collection date, and CDC says values for earlier weeks may change as more results arrive."
   - "COVID-19, influenza and RSV come from different laboratories and test panels: CDC says the three are not directly comparable, and they are never added or pooled."
   - "State is the patient's ZIP code of residence or, where that is missing, the ordering provider's ZIP code."
+  - "Laboratory coverage differs by state: some states and territories have no published percent in any week (no tests, or counts under CDC's suppression threshold), so a ranking of states covers only the states with a percent. Ask for a state's rows to see whether it has one."
+  - "A week with 0 tests has no percent (nothing to divide by); CDC says zeros are not suppressed, so it is not a suppressed value."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a test positivity percent is not a GBD measure, so these
   # key a row to a cause only. A maintainer confirms them on review.
@@ -58,9 +63,3 @@ contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
 semantic_model: semantic/cdc_nssp_lab_positivity.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
-# (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Its mart is hand-written and not yet keyed to the conformed place, condition and time dimensions (conformedDimensions); it moves to a generated mart once dim_place, dim_condition and dim_time land."

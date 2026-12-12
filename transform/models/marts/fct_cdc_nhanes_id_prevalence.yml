@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nhanes_id_prevalence.odcs.yaml
     contract_id: fct_cdc_nhanes_id_prevalence
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - infection
@@ -22,12 +22,42 @@ models:
     - population_group
     - subgroup
     - estimate_type
+    conformed_dimensions:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: infection
+        keyedBy: label
+      time:
+        column: time_period
+        grain: survey_cycle
   data_tests:
   - one_row_per_key:
       name: fct_cdc_nhanes_id_prevalence_one_row_per_infection_time_period_population_group_subgroup_estimate_type
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_nhanes_id_prevalence_rows_match_int_cdc_nhanes_id_prevalence
+      arguments:
+        compare_model: ref('int_cdc_nhanes_id_prevalence')
   columns:
+  - name: place_key
+    data_type: varchar
+    description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA on every row, because NHANES estimates
+      are national (the catalog''s geography). Where NCHS flags an estimate as not nationally representative (its
+      2019-2020 footnote), estimate_status says so on that row, beside this key.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        value: USA
+    constraints:
+    - type: not_null
   - name: infection
     data_type: varchar
     description: Herpes simplex virus type 1 or type 2 (antibody in tested sera).
@@ -163,11 +193,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhanes_id_prevalence_flag_filled
-        config:
-          severity: warn
   - name: estimate_status
     data_type: varchar
     description: '''published''; ''published, flagged: '' and what NCHS''s flag means (such as not meeting NCHS
@@ -177,10 +202,58 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: estimate_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: estimate
+              filled: false
+            - column: flag
+              filled: true
+            - column: flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - flag_meaning
+        - when:
+            all:
+            - column: estimate
+              filled: false
+            - column: flag
+              filled: true
+          then:
+            concat:
+            - text: 'not published: NCHS wrote '''
+            - flag
+            - text: ''', a flag its footnotes do not list'
+        - when:
+            column: estimate
+            filled: false
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            all:
+            - column: flag
+              filled: true
+            - column: flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'published, flagged: '
+            - flag_meaning
+        - when:
+            column: flag
+            filled: true
+          then:
+            concat:
+            - text: 'published, flagged: NCHS wrote '''
+            - flag
+            - text: ''', a flag its footnotes do not list'
+        otherwise: published
     constraints:
     - type: not_null
   - name: footnote_id_list
@@ -215,7 +288,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: snapshot_id
+      source_field: _snapshot_id
       unit: null
       codes: []
       missing_codes: []
@@ -228,7 +301,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: raw_sha256
+      source_field: _raw_sha256
       unit: null
       codes: []
       missing_codes: []

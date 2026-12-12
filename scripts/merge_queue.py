@@ -5,12 +5,12 @@ Usage (CI, the changes job): python scripts/merge_queue.py --repo OWNER/NAME [--
 Prints `true` only when the rules in effect on the branch (GET /repos/{repo}/rules/branches/{branch}, read with the
 run's own GITHUB_TOKEN) include a `merge_queue` rule. Anything else (no such rule, an API error, an unexpected
 answer) prints `false`: then a pull request runs everything (every test on Python 3.12 and 3.13, the coverage
-floor, dbt and the kit) and reuses no pre-pr verdict. Narrowing a pull request's run is only safe while a queue runs
-everything on the merge before it lands.
+floor, dbt and the kit). Narrowing a pull request's run is only safe while a queue runs everything on the merge
+before it lands.
 
 This answers whether a queue rule is in effect, not whether every merge goes through it: a ruleset bypass actor can
 still merge from the pull request's page. Keep the ruleset that holds `merge_queue` free of bypass actors
-(docs/dev/README.md#ci). Should a merge skip the queue anyway, main's own full run tests it right after.
+(docs/dev/README.md#ci). Should a merge skip the queue anyway, the next full run on main tests it.
 Standard library only.
 """
 

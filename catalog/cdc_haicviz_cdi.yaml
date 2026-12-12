@@ -18,6 +18,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, Emerging Infections Program Healthcare-Associated Infections Community Interface. HAICViz - CDI. https://data.cdc.gov/d/abgz-qs4g (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -26,18 +29,18 @@ source:
   api_url: https://data.cdc.gov/resource/abgz-qs4g.json
 codebook_url: https://www.cdc.gov/ncezid/dpei/eip/index.html
 caveats:
-  - "Population-based surveillance in the Emerging Infections Program catchment areas, not all US states; the figures are pooled across sites and give no state-level values. The pooled figure is not a national estimate and is never the United States figure."
-  - "Coverage after 2022 is unknown: the latest data year is 2022 (checked 2026-11-24) although the dataset was updated in 2025. Not known to be discontinued; later years may not be published yet."
-  - "Cases are split into healthcare-associated (HA) and community-associated (CA) by the EIP epidemiologic classification."
-  - "Topic and grouping labels change spelling between years ('Number of Cases' vs 'Number of cases'; 'Epi Class' vs 'Epi class'); filters must ignore case."
-  - "Counts and rates for the same series are separate rows; rates are never added."
-  - "Age, sex and race views each cover the same cases; never add across views."
-  - "CDC gives no confidence interval for any figure in this table."
+  - "Population-based surveillance in the Emerging Infections Program catchment areas, not all US states; the figures are pooled across sites and give no state-level values (dataset description). The pooled figure is not a national estimate and is never the United States figure."
+  - "Coverage after 2022 is unknown: the latest data year is 2022 (checked on data.cdc.gov 2026-12-04) although the dataset was updated in 2025 (Socrata metadata). Not known to be discontinued; later years may not be published yet."
+  - "Cases are split into healthcare-associated (HA) and community-associated (CA) by the EIP epidemiologic classification (the table's 'Epi Class' grouping)."
+  - "Topic and grouping labels change spelling between years ('Number of Cases' vs 'Number of cases'; 'Epi Class' vs 'Epi class'); filters must ignore case (data.cdc.gov, checked 2026-11-25)."
+  - "Counts and rates for the same series are separate rows (the table's topic column); rates are never added."
+  - "Age, sex and race are separate breakdowns of the same year and topic (CDC's labels, checked on the full table on data.cdc.gov 2026-11-24); never add across them. Whether one breakdown's groups add up to the Total row is not stated (an open question in the contract)."
+  - "CDC gives no confidence interval for any figure in this table (no interval column in the Socrata metadata)."
   - "Rates are published to up to 2 decimals in 2011-2017, 1 decimal in 2018-2021 and whole numbers in 2022 (data.cdc.gov, checked 2026-12-02), so a difference smaller than that rounding is not a real change."
-  - "Ribotype (strain type) rows exist only for 2012-2018 (checked 2026-12-02)."
-  - "Race is published only as White and Non-white, each for all cases and by onset class; there is no ethnicity field (checked 2026-12-02)."
+  - "Ribotype (strain type) rows exist only for 2012-2018 (data.cdc.gov, checked 2026-12-02 and 2026-12-11)."
+  - "Race is published only as White and Non-white, each for all cases and by onset class; there is no ethnicity field (data.cdc.gov, checked 2026-12-02 and 2026-12-11)."
   - "This dataset does not list which EIP sites or counties contribute; they are never named here from memory (an open question in the contract)."
-  - "Each year's count is that year's cases. Years are added together only when asked, and the answer then says it is a sum over years of separately published annual counts."
+  - "Each year's count is that year's cases (the table's yearname column, the surveillance year). Years are added together only when asked, and the answer then says it is a sum over years of separately published annual counts."
 gbd:
   location_column: null
   causes:

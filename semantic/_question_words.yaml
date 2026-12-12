@@ -1,0 +1,98 @@
+# The words a clinician's question uses for what the semantic models declare (config, not code: tools.py reads it).
+#
+# Read by suggest_datasets, get_series and get_aligned_with_gbd, through registry.load_question_words. Every value on
+# the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
+# measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
+# about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
+version: 0.3.0
+
+# Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
+# source that declares the measure asked first; it never decides a fit on these words alone.
+measures:
+  cases: [case, cases, count, counts, incidence, reported, number]
+  deaths: [death, deaths, died, die, mortality, fatal, fatalities]
+  # "hospital" alone is not here: it names conditions too (hospital-onset C. difficile). Nor are "admission",
+  # "admissions" and "admitted": a count of hospital admissions (NHSN's) is not a count of hospitalized patients, and
+  # no source here declares what separates the two for its own figures.
+  hospitalized: [hospitalized, hospitalised, hospitalization, hospitalizations, hospitalisation, hospitalisations,
+                 inpatient, inpatients]
+  rate: [rate, rates]
+  percent: [percent, percentage, coverage, positivity, proportion, share, seroprevalence, prevalence]
+  population: [population, denominator]
+
+# Measures only a model estimates (GBD), never observed by a surveillance source. A question that uses these words
+# is handed to the IHME GBD connector with the connector's own measure name (get_cause_burden's `measure`), and no
+# source here is offered as a fit for it (hard rule 7: this server never fetches GBD and gives no verdict).
+modelled_measures:
+  # "burden" alone is not here: clinicians often say it for case counts ("syphilis burden in Michigan").
+  - {measure: dalys, words: [daly, dalys, "disability adjusted life years", "disability adjusted life year",
+                             "burden of disease"]}
+  - {measure: ylls, words: [yll, ylls, "years of life lost", "life years lost"]}
+  - {measure: ylds, words: [yld, ylds, "years lived with disability"]}
+
+# Plain words for a subgroup value, by breakdown kind (semantic models' `breakdowns`): a question's "women" is
+# matched to the publisher's own "Female" value read from the data. A value not listed is matched as written.
+subgroup_words:
+  sex:
+    female: [female, females, woman, women, girl, girls]
+    male: [male, males, man, men, boy, boys]
+
+# Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
+# condition from the other words. A word naming a place, a year or a measure above is left out the same way.
+question_words: [
+  about, across, adult, adults, baby, babies, child, elderly, infant, infants, newborn, newborns, older, toddler, age, aged, ages, all, among, annual, average, between, by, change, children, cdc,
+  current, daily, data, dataset, datasets, department, different, during, each, emergency, ethnicity, give, gives,
+  group, groups, high, higher, hospital, hospitalisation, hospitalisations, hospitalization, hospitalizations,
+  hospitals, how, kids, last, latest, level, levels, low, lower, many, men, month, monthly, most, much, nationwide,
+  new, now, our, over, past, people, per, race, recent, recently, report, reports, season, seasonal, sex, so, state,
+  states, surveillance, teen, teens, there, these, this, time, today, top, under, up, us, visits, we, week, weekly,
+  women, year, years, ytd, according, gbd, ihme
+]
+
+# Words that ask for a geography level the catalog entries declare (catalog `geography`).
+geography_words:
+  county: [county, counties]
+  city: [city, cities]
+  zip: [zip]
+  state: [state, states]
+  nation: [national, nationally, nationwide, country-wide]
+  country: [country, countries, global, worldwide]
+  region: [region, regions, regional]
+  who_region: ["who region", "who regions"]
+
+# Words a subgroup value carries beside the group itself ("65+ yr", "ages 65+"), left out when an asked subgroup is
+# matched to the publisher's value.
+subgroup_value_noise:
+  age_group: [yr, yrs, year, years, age, ages, aged]
+
+# The IHME GBD connector measure that matches a series measure on its own (the measure argument of
+# get_multi_location_trend, get_cause_burden and get_etiology): get_aligned_with_gbd suggests the GBD call in it. Only
+# measures that mean one GBD measure whatever the source are listed: a count of cases is incidence and a count of
+# deaths is deaths. A rate or a percent depends on the source (a death rate, test positivity, a share of isolates
+# resistant), so it is never mapped here (hard rule 1); such rows carry their GBD cause but no suggested call.
+# A count of hospitalized patients is no GBD measure, so `hospitalized` is never mapped either: it is declared below
+# with the reason instead.
+gbd_measure_for_series_measure:
+  cases: incidence
+  deaths: deaths
+
+# Series measures that no GBD measure counts, each with the reason in plain words. get_aligned_with_gbd names the GBD
+# cause of such a series but suggests no call, and gives this reason beside its rows, whatever the source.
+no_gbd_measure_for_series_measure:
+  hospitalized: >-
+    counts patients hospitalized, and GBD has no measure for that (it models incidence, prevalence and deaths, not
+    stays in hospital), so no GBD figure counts what these rows count. The IHME GBD connector's incidence or deaths
+    for the same cause show its burden, but neither is a match for these rows.
+
+# Words that ask for figures by a subgroup kind (semantic models' `breakdowns`): suggest_datasets says a source that
+# declares no such breakdown can't answer by that subgroup.
+subgroup_question_words:
+  sex: [sex, female, females, woman, women, male, males, man, men, girl, girls, boy, boys]
+  # Only words that ask for an age split; "children" or "infants" may name a condition (pediatric mortality).
+  age_group: [age, ages, "age group", "age groups"]
+
+# Phrases that ask GBD to rank causes, which only its model does: handed to the IHME GBD connector's get_top_causes
+# (in the measure the question names, deaths when it names none).
+cause_ranking_phrases: ["top causes", "leading causes", "leading cause", "main causes", "biggest causes",
+                        "rank causes", "ranking of causes", "causes of death", "biggest killers"]
+cause_ranking_measure: deaths  # get_top_causes' measure when a ranking question names no modelled measure

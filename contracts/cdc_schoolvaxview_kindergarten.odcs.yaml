@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_schoolvaxview_kindergarten
 name: Vaccination Coverage and Exemptions among Kindergartners
-version: 0.1.1
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -60,7 +60,7 @@ schema:
         implementation: {check: row_count_matches, model: intermediate, compare: staging}
         dimension: consistency
         severity: error
-        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain (#131)."
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -141,6 +141,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: coverage_estimate}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "The percent of children enrolled in kindergarten who had the vaccine and dose, or who had that exemption, as states assessed them and reported them to CDC."
+              isNot: "Not a count or rate of the disease the vaccine prevents: it is vaccination, or exemption, among kindergartners."
+            description: "From this column's description (column 'Estimate (%)') and the contract's limitations (state-reported assessments). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
           - {property: missingCodes, value: ["NA", "NReq", "Nreq", "NR"], description: "Column description, https://data.cdc.gov/api/views/ijqb-a7ye.json: 'Non-numeric data are present in this column, such as \"NA\" and \"NReq.\" These data indicate whether an estimate is not applicable or a vaccine is not required by a state for school entry (respectively).' Nreq (1 row) and NR (25 rows) are also published but not defined (open question 'Estimate codes'); none of the four is a number, so each is stored as no value, never as zero, and the published text is kept in estimate_as_published. Any other non-numeric estimate refuses the whole load (the typed projection can't read it as a number), so a new code is never guessed at: a maintainer adds it here with its meaning before the source refreshes again. The live check test_every_estimate_code_is_declared is the early warning."}
         quality:
           - id: coverage_is_a_percent
@@ -217,7 +222,7 @@ schema:
             implementation: {check: total_matches, model: intermediate, compare: staging}
             dimension: consistency
             severity: error
-            description: "The total number of kindergartners with an exemption (number_of_exemptions), summed over every row, any total rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain (#131)."
+            description: "The total number of kindergartners with an exemption (number_of_exemptions), summed over every row, any total rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
       - name: survey_type
         physicalType: VARCHAR
         logicalType: string

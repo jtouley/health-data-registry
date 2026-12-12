@@ -1,0 +1,19 @@
+{
+  "dataset": "cdc_foodnet_annual",
+  "snapshot_id": "20260108T000000Z-000000000062",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/foodnet?year=2023",
+    "https://example.invalid/synthetic/foodnet?year=2024"
+  ],
+  "raw_sha256": [
+    "6262626262626262626262626262626262626262626262626262626262626262"
+  ],
+  "row_count": 5,
+  "licence": "synthetic",
+  "redistribution": true,
+  "partial": false
+}

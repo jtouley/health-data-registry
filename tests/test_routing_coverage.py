@@ -24,6 +24,12 @@ LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_d
          "mdhhs_measles_county")  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
+# The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
+TEST_PROVENANCE = (
+    "live-20260101T000000Z-test",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+)
+
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
@@ -168,7 +174,10 @@ def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:
     assert {r[1] for r in rows.values()} == {"no"}
     for ds_id in ABSTRACTS:
         assert "years of life lost is a modelled GBD estimate" in rows[ds_id][2]
-    assert any(n.startswith("For years of life lost, ask the IHME GBD connector") for n in out["notes"])
+    # The IHME call is the first next step, then one line on what this registry holds (#185, 4 Dec baselines).
+    assert out["notes"][0].startswith("Next step: YLLs come from the Global Burden of Disease study")
+    assert out["notes"][1].startswith("This registry holds observed figures only")
+    assert any("measure='ylls'" in c for c in out["outside_registry"])
 
 
 # --------------------------------------------------------------------------------------------- literature (#106)
@@ -387,7 +396,8 @@ def test_a_nationwide_declaration_is_unknown_for_a_city(reg: Registry) -> None:
     assert nndss.holds("US-36/nyc") and nndss.holds("US-26163/detroit") is None
     got = verdicts(reg, "Tuberculosis in Detroit 2023")
     assert got["cdc_nndss_weekly"][0] == "unknown" and got["cdc_nndss_weekly"][1].endswith(
-        "but doesn't declare which cities it reports apart from their states, so not whether it reports Detroit"
+        "but doesn't declare which cities it reports apart from their states, so not whether it reports Detroit; "
+        "the nearest place it reports is Michigan"
     )
     assert got["cdc_respnet"][0] == "no" and "cities" not in got["cdc_respnet"][1]  # its levels stop at state
 
@@ -584,7 +594,7 @@ def test_a_detroit_read_with_no_suppressed_count_loads(reg: Registry) -> None:
         for place, cases, rate in (("Detroit Case Rate", "44", "6.8"), ("Michigan Case Rate", "150", "1.5"))
     ]  # fmt: skip
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, rows)
+    staged = load_live(con, ds, rows, provenance=TEST_PROVENANCE)
     assert staged.staging.row_count == 2
     _rules_ran_clean(staged, con, ds.id, ["cases_flag"])
 
@@ -609,9 +619,14 @@ def test_get_series_honours_source_id(reg: Registry, tmp_path: Path) -> None:
         tools.get_series(reg, eng, condition="Candida auris", source_id="census_county_pop", fmt="json")
     )
     assert census["refused"] == "unknown_condition"
-    assert census["message"] == "census_county_pop doesn't report 'Candida auris'."
+    # The whole catalog is checked first: the sources that do report it are named (served_elsewhere).
+    assert (
+        census["message"]
+        == "census_county_pop doesn't report 'Candida auris', but other sources here do (served_elsewhere)."
+    )
+    assert any("cdc_nndss_weekly" in x for x in census["served_elsewhere"])
     assert not census.get("nearest_served")  # never another source's labels
-    assert census["next_step"].startswith("Use describe_dataset on census_county_pop to see the conditions")
+    assert census["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
 
 
 def test_query_sql_on_a_private_source_offers_no_other_tool(reg: Registry, tmp_path: Path) -> None:
@@ -653,7 +668,7 @@ def test_an_mdhhs_read_with_no_suppressed_county_loads(reg: Registry) -> None:
         for county, total, outbreak in (("Wayne", "3", "2"), ("Kent", "1", "0"))
     ]  # fmt: skip
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, rows)
+    staged = load_live(con, ds, rows, provenance=TEST_PROVENANCE)
     assert staged.staging.row_count == 2
     # Two synthetic counties, not Michigan's 83: every_county_once fails on purpose, and nothing else does.
     _rules_ran_clean(
@@ -672,3 +687,95 @@ def test_a_live_state_source_is_read_for_a_city_inside_it(reg: Registry) -> None
     assert tools.not_read_live(state_only, ["Ohio"]) == (
         "detroit_dhd_epi_annual was not read for Ohio: it covers Michigan only."
     )
+
+
+def test_a_city_source_is_not_ruled_out_by_a_county_named_beside_its_city(reg: Registry) -> None:
+    """Lead's reproduction, 11 Dec 2026: "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County,
+    2014-2024" marked the Detroit Health Department's source "no: not county" because Wayne County was named too. A
+    source that reports at one level the question names stays in the answer, saying which level it lacks."""
+    q = "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County, 2014-2024"
+    can, why = verdicts(reg, q)["detroit_dhd_epi_annual"]
+    assert can == "unknown" and "goes down to city, state only, not county, so it may answer for some" in why
+    # A source holding none of the levels asked is still a no.
+    assert verdicts(reg, "syphilis in Wayne County")["detroit_dhd_epi_annual"][0] == "no"
+    # Review of #725: a breakdown of a named place ("Michigan counties") still rules out a source without it.
+    got = verdicts(reg, "syphilis in Michigan counties")
+    for source in ("cdc_nndss_weekly", "cdc_nndss_annual_tables", "detroit_dhd_epi_annual"):
+        assert got[source][0] == "no" and "not county" in got[source][1], (source, got[source])
+    assert (
+        "some of the places asked" not in verdicts(reg, "syphilis by state nationally")["cdc_sti_annual"][1]
+    )
+    # A state after "County," only says which county (#681): a state-only source stays a no.
+    got = verdicts(reg, "syphilis in Wayne County, Michigan")
+    assert got["cdc_nndss_weekly"][0] == "no" and "not county" in got["cdc_nndss_weekly"][1]
+
+
+def test_years_a_source_holds_only_in_part_are_named() -> None:
+    """A source that holds only part of the asked years says which years it lacks (a clinician asking for a
+    2014-2024 history was told nothing of NNDSS weekly starting in 2022)."""
+    from health_data_registry.coverage import Coverage
+
+    def cov(start: int, end: int | None) -> Coverage:
+        return Coverage(place_keys=None, place_words="", condition_words=frozenset(), year_start=start,
+                        year_end=end, label_words=frozenset())  # fmt: skip
+
+    assert cov(2022, None).years_outside(2014, 2024) == ["2014 to 2021"]
+    assert cov(2023, 2023).years_outside(2014, 2024) == ["2014 to 2022", "2024"]
+    assert cov(2019, 2023).years_outside(2018, 2025) == ["2018", "2024 to 2025"]
+    assert cov(2022, None).years_outside(2022, 2030) == []  # an open end holds every later year asked
+    assert cov(2022, 2024).years_outside(None, 2023) == []  # an open start asked is not a gap
+    assert cov(2022, 2024).years_outside(2023, None) == []
+    assert cov(2022, 2024).years_outside(2021, None) == ["2021"]
+
+
+def test_suggest_names_the_years_a_fitting_or_unknown_source_lacks(reg: Registry) -> None:
+    got = verdicts(reg, "legionellosis in Michigan 2014-2024")
+    can, why = got["cdc_nndss_weekly"]
+    assert can != "no" and why.endswith("holds 2022 onward only, so nothing for 2014 to 2021")
+    assert got["cdc_nndss_annual_tables"][1].endswith("holds 2023 only, so nothing for 2014 to 2022 or 2024")
+    assert "nothing for" not in verdicts(reg, "legionellosis in Michigan 2022-2024")["cdc_nndss_weekly"][1]
+
+
+def test_a_covariates_reason_says_each_thing_once_and_its_own_missing_years(reg: Registry) -> None:
+    """Review of #696: the partner's missing years leaked into the covariate's reason, sentences repeated, and an
+    unknown covariate read "fits". The missing years are said last, each source's own."""
+    got = verdicts(reg, "measles counties 2022-2026")
+    can, why = got["cdc_svi_county"]
+    assert can == "unknown" and "fits;" not in why
+    parts = [p.strip() for p in why.split(";")]
+    assert len(parts) == len(set(parts)), why
+    assert why.endswith("holds 2022 only, so nothing for 2023 to 2026")
+    assert "nothing for 2022 to 2025" not in why  # the measles source's gap is said on its own row only
+    assert got["mdhhs_measles_county"][1].endswith("holds 2026 onward only, so nothing for 2022 to 2025")
+
+
+def test_a_source_holding_more_of_the_asked_years_ranks_first_among_equals(reg: Registry) -> None:
+    out = _json(tools.suggest_datasets(reg, "legionellosis in Michigan 2014-2024", fmt="json"))
+    ids = [r[0] for r in out["rows"]]
+    assert ids.index("cdc_nndss_weekly") < ids.index("cdc_nndss_annual_tables")  # 3 years held before 1
+
+
+def test_a_fitting_source_that_lacks_years_reads_as_one_verdict() -> None:
+    """better-writing review of #696: "fits; covers ..." read as two verdicts."""
+    from health_data_registry.coverage import Coverage
+
+    c = Coverage(place_keys=None, place_words="", condition_words=frozenset(), year_start=2022, year_end=None,
+                 label_words=frozenset())  # fmt: skip
+    assert c.held_words == "2022 onward"
+    assert (
+        tools._year_span([2014, 2024]) == "2014 to 2024"
+    )  # the notes read the asked years in the same words
+
+
+def test_condition_names_by_source_on_the_catalog(reg: Registry) -> None:
+    """The fallback over the real catalog: "auris" names the Candida auris names by the one word they share, and
+    "vaccination", a word some names hold but that only gates a series, names nothing."""
+    named = tools.condition_names_by_source(reg, tools.read_question(reg, "auris"))
+    assert named["cdc_nndss_weekly"] == ["Candida auris, clinical", "Candida auris, screening"]
+    assert {k for k, v in named.items() if v} == {
+        "cdc_arln_cauris",
+        "cdc_nndss_annual_tables",
+        "cdc_nndss_weekly",
+    }
+    vaccination = tools.condition_names_by_source(reg, tools.read_question(reg, "vaccination"))
+    assert not any(vaccination.values())

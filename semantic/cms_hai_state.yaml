@@ -1,0 +1,195 @@
+dataset: cms_hai_state
+# 0.1.0: first draft. Every figure is read from its one published row, never added, averaged or pooled. A
+# standardized infection ratio (observed / predicted infections) is not a rate or a count, so the series' measure is
+# "estimate" and the rate tools read it as published. CMS publishes each SIR's confidence limits as rows of their own
+# (Measure IDs ending CILOWER and CIUPPER), so they can't be named as the SIR's uncertainty bounds (which read columns
+# on the SIR's own row): each limit is its own series, and the SIR's uncertainty_reason says where its limits are. An
+# SIR names an infection but is not a measure of how common it is in a population, so every series answers only a
+# question that asks about hospitals, predicted infections, SIRs or CMS (asked_with), and
+# its limits are returned with it: each limit series has the SIR's condition and gate words, and is pinned to the
+# limit's own Measure Name by its filter. Each condition is CMS's Measure Name with the gate word ' SIR', so asking
+# for it by name reaches it. Each limit series says limit_of: sir, so compare_rates, get_trend and
+# check_signal read the SIR alone and never a ratio or trend of a limit. The period is a date (dateFormat in the
+# contract) with grain period_end: a year asked means the 12-month period that ends in it.
+version: 0.1.0
+dimensions:
+  - {name: place, column: state, type: categorical, non_additive: true, non_additive_reason: "each state's SIR has its own predicted infections; SIRs are never added or averaged across states", description: "A state, DC or territory by its postal code."}
+  - {name: measure, column: measure_name, type: categorical, non_additive: true, non_additive_reason: "each measure is a different infection or statistic (an SIR and its two limits)", description: "CMS's measure and statistic name: the bare infection name is the SIR; ': Lower/Upper Confidence Limit' names its limits."}
+  - {name: measure_id, column: measure_id, type: categorical, non_additive: true, non_additive_reason: "each code is a different infection or statistic", description: "CMS's Measure ID (HAI_1 to HAI_6, then SIR, CILOWER or CIUPPER)."}
+  - {name: period, column: end_date, type: time, grain: period_end, non_additive: true, non_additive_reason: "an SIR is a ratio for its own 12-month period; periods are never added or averaged", description: "CMS's 12-month reporting period, named by its last day (a date); a year asked means the period that ends in that year."}
+measures:
+  - {name: sir_value, column: score, kind: estimate, unit: "ratio (observed / predicted infections), unitless", description: "The published value of the row's statistic: the SIR, or its lower or upper confidence limit, by Measure ID."}
+metrics:
+  - name: sir
+    description: "A state's standardized infection ratio for one HAI measure and 12-month period, as CMS published it: observed infections divided by the infections NHSN's models predict. Never added, averaged or pooled."
+    measure: sir_value
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["starts_with(measure_id, 'HAI_') AND ends_with(measure_id, '_SIR')"]
+    uncertainty: none
+    uncertainty_reason: "CMS publishes this SIR's lower and upper confidence limits as separate rows (the same state and period, Measure ID ending CILOWER and CIUPPER; the '... Lower Confidence Limit' and '... Upper Confidence Limit' series), not on the SIR's row, so they are returned by those series rather than as this row's bounds."
+  - name: sir_confidence_limit
+    description: "The lower or upper confidence limit CMS published for a state's SIR (one HAI measure, one 12-month period), as its own row. Never added or averaged."
+    measure: sir_value
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["starts_with(measure_id, 'HAI_') AND (ends_with(measure_id, '_CILOWER') OR ends_with(measure_id, '_CIUPPER'))"]
+    uncertainty: none
+    uncertainty_reason: "This row is itself one of the SIR's published confidence limits."
+series:
+  - condition: "Central Line Associated Bloodstream Infection (ICU + select Wards) SIR"
+    label: "CLABSI (central line-associated bloodstream infection, ICUs and select wards): standardized infection ratio among the state's reporting hospitals, CMS Care Compare (observed / predicted infections; 1.0 = as predicted)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "Central Line Associated Bloodstream Infection (ICU + select Wards)"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Central Line Associated Bloodstream Infection (ICU + select Wards) SIR"
+    label: "CLABSI (central line-associated bloodstream infection, ICUs and select wards): lower confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "Central Line Associated Bloodstream Infection (ICU + select Wards): Lower Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Central Line Associated Bloodstream Infection (ICU + select Wards) SIR"
+    label: "CLABSI (central line-associated bloodstream infection, ICUs and select wards): upper confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "Central Line Associated Bloodstream Infection (ICU + select Wards): Upper Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Catheter Associated Urinary Tract Infections (ICU + select Wards) SIR"
+    label: "CAUTI (catheter-associated urinary tract infection, ICUs and select wards): standardized infection ratio among the state's reporting hospitals, CMS Care Compare (observed / predicted infections; 1.0 = as predicted)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Catheter Associated Urinary Tract Infections (ICU + select Wards) SIR"
+    label: "CAUTI (catheter-associated urinary tract infection, ICUs and select wards): lower confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "Catheter Associated Urinary Tract Infections (ICU + select Wards): Lower Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Catheter Associated Urinary Tract Infections (ICU + select Wards) SIR"
+    label: "CAUTI (catheter-associated urinary tract infection, ICUs and select wards): upper confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "Catheter Associated Urinary Tract Infections (ICU + select Wards): Upper Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Colon Surgery SIR"
+    label: "surgical site infection after colon surgery: standardized infection ratio among the state's reporting hospitals, CMS Care Compare (observed / predicted infections; 1.0 = as predicted)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "SSI - Colon Surgery"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Colon Surgery SIR"
+    label: "surgical site infection after colon surgery: lower confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "SSI - Colon Surgery: Lower Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Colon Surgery SIR"
+    label: "surgical site infection after colon surgery: upper confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "SSI - Colon Surgery: Upper Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Abdominal Hysterectomy SIR"
+    label: "surgical site infection after abdominal hysterectomy: standardized infection ratio among the state's reporting hospitals, CMS Care Compare (observed / predicted infections; 1.0 = as predicted)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "SSI - Abdominal Hysterectomy"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Abdominal Hysterectomy SIR"
+    label: "surgical site infection after abdominal hysterectomy: lower confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "SSI - Abdominal Hysterectomy: Lower Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "SSI - Abdominal Hysterectomy SIR"
+    label: "surgical site infection after abdominal hysterectomy: upper confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "SSI - Abdominal Hysterectomy: Upper Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "MRSA Bacteremia SIR"
+    label: "MRSA bacteremia (laboratory-identified MRSA bloodstream infection): standardized infection ratio among the state's reporting hospitals, CMS Care Compare (observed / predicted infections; 1.0 = as predicted)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "MRSA Bacteremia"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "MRSA Bacteremia SIR"
+    label: "MRSA bacteremia (laboratory-identified MRSA bloodstream infection): lower confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "MRSA Bacteremia: Lower Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "MRSA Bacteremia SIR"
+    label: "MRSA bacteremia (laboratory-identified MRSA bloodstream infection): upper confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "MRSA Bacteremia: Upper Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Clostridium Difficile (C.Diff) SIR"
+    label: "C. difficile (laboratory-identified C. difficile infection): standardized infection ratio among the state's reporting hospitals, CMS Care Compare (observed / predicted infections; 1.0 = as predicted)"
+    metric: sir
+    measure: estimate
+    filters: {measure: "Clostridium Difficile (C.Diff)"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Clostridium Difficile (C.Diff) SIR"
+    label: "C. difficile (laboratory-identified C. difficile infection): lower confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "Clostridium Difficile (C.Diff): Lower Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+  - condition: "Clostridium Difficile (C.Diff) SIR"
+    label: "C. difficile (laboratory-identified C. difficile infection): upper confidence limit of the state's standardized infection ratio, CMS Care Compare"
+    metric: sir_confidence_limit
+    limit_of: sir
+    measure: estimate
+    filters: {measure: "Clostridium Difficile (C.Diff): Upper Confidence Limit"}
+    location_dimension: place
+    time_dimension: period
+    asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]

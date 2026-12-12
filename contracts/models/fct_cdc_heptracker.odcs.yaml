@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_heptracker
 name: Fact - HepTracker
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -19,6 +19,21 @@ schema:
       - {property: layer, value: marts}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none.'
+        value:
+          place:
+            column: place
+            keyedBy: name
+            level: place_level
+          condition:
+            column: condition
+            keyedBy: label
+          time:
+            column: year
+            grain: year
+      - property: source
+        value: cdc_heptracker
     properties:
       - name: condition
         physicalType: VARCHAR
@@ -28,6 +43,67 @@ schema:
         primaryKeyPosition: 1
         description: "The viral hepatitis condition as CDC names it: Hepatitis A, Acute, Chronic or Perinatal Hepatitis B or C for cases; Hepatitis A, Hepatitis B or Hepatitis C for deaths."
         customProperties: [{property: role, value: dimension}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place the row covers, by CDC's grouping: on an Area row the state or DC as CDC names it (stratum), and 'United States' for the Area row CDC labels Total (nationwide, in CDC's column description); on an HHS row the region, as 'HHS Region' and CDC's region number (for example 'HHS Region 5'), which is a place though no conformed place key names one yet; on any other grouping (age, sex, race and ethnicity, risk exposure) CDC names no place, and the row says so. Whether those rows are nationwide is an open question."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            description: "CDC's column descriptions: grouping 'Area (nationwide Total or a state)'; stratum 'for Area, Total (nationwide) or a state or DC' and 'an HHS region number (1 to 10)' for the HHS grouping."
+            value:
+              cases:
+                - when:
+                    all:
+                      - column: grouping
+                        equals: Area
+                      - column: stratum
+                        equals: Total
+                  then: United States
+                - when:
+                    column: grouping
+                    equals: Area
+                  then:
+                    concat:
+                      - stratum
+                - when:
+                    column: grouping
+                    equals: HHS
+                  then:
+                    concat:
+                      - text: 'HHS Region '
+                      - stratum
+              otherwise: 'not stated: CDC names no place for this grouping'
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the place column names: 'nation' for CDC's nationwide Total, 'state' for any other Area row (the states and DC), 'HHS region' for an HHS row, or 'not stated' where CDC names no place."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            description: "The same branches as place, from CDC's grouping and stratum descriptions."
+            value:
+              cases:
+                - when:
+                    all:
+                      - column: grouping
+                        equals: Area
+                      - column: stratum
+                        equals: Total
+                  then: nation
+                - when:
+                    column: grouping
+                    equals: Area
+                  then: state
+                - when:
+                    column: grouping
+                    equals: HHS
+                  then: HHS region
+              otherwise: not stated
       - name: year
         physicalType: BIGINT
         logicalType: integer
@@ -77,7 +153,7 @@ schema:
         logicalType: string
         required: true
         description: "Whether the count was published: 'published'; 'not published: ' and what CDC's code means; 'not published: CDC wrote' the code and that its column description does not list it; or 'not published: the publisher's cell is empty'."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: reported_count, filled: true}, then: published}, {when: {all: [{column: count_flag, filled: true}, {column: count_flag_meaning, filled: true}]}, then: {concat: [text: 'not published: ', count_flag_meaning]}}, {when: {column: count_flag, filled: true}, then: {concat: [text: "not published: CDC wrote '", count_flag, text: "', a code its column description does not list"]}}], otherwise: "not published: the publisher's cell is empty"}}]
       - name: rate
         physicalType: DOUBLE
         logicalType: number
@@ -95,7 +171,7 @@ schema:
         logicalType: string
         required: true
         description: "Whether the rate was published: 'published'; 'not published: ' and what CDC's code means; 'not published: CDC wrote' the code and that its column description does not list it; or 'not published: CDC gives no rate for this row' (risk groups, sex-and-age groups, perinatal infection)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: rate, filled: true}, then: published}, {when: {all: [{column: rate_flag, filled: true}, {column: rate_flag_meaning, filled: true}]}, then: {concat: [text: 'not published: ', rate_flag_meaning]}}, {when: {column: rate_flag, filled: true}, then: {concat: [text: "not published: CDC wrote '", rate_flag, text: "', a code its column description does not list"]}}], otherwise: 'not published: CDC gives no rate for this row'}}]
       - name: is_total_row
         physicalType: BOOLEAN
         logicalType: boolean
@@ -107,15 +183,16 @@ schema:
         logicalType: string
         required: true
         description: "The lake load (snapshot id) every value in the row came from (hard rule 8)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
       - name: raw_sha256
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent (hard rule 8)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "The publisher's own codes and flags are carried on every row (see contracts/cdc_heptracker.odcs.yaml)."}}
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_heptracker.odcs.yaml applies here: this fact only re-keys and qualifies the published cells."
+      - "Are the age, sex, race and ethnicity and risk exposure rows nationwide? The dataset description says the data are 'nationwide and by state, age group, sex, ...', but no column description says these groupings cover the nation, so their place stays 'not stated' until a maintainer confirms it."

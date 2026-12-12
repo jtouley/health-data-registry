@@ -146,3 +146,50 @@ def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engi
     for sent, row in zip(RECORDS, kept, strict=True):
         assert {k: row[k] for k in sent} == sent
     assert kept[1]["count"] == "4,966" and kept[3]["count"] == "—"
+
+
+LAYOUT = [
+    ("Hepatitis B", 2023, "HHS", "1", "Death", 10),
+    ("Hepatitis C", 2023, "HHS", "1", "Death", 20),
+    ("Acute Hepatitis C", 2023, "Injection Drug Use", "Yes", "Case", 30),
+    ("Hepatitis A", 2023, "MSM", "No", "Case", 5),
+    ("Acute Hepatitis B", 2023, "Sex", "Female", "Case", 40),
+]
+
+
+def _layout_status(rows: list[tuple[str, int, str, str, str, int]]) -> dict[str, str]:
+    import duckdb
+
+    from health_data_registry import quality
+
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE t (condition VARCHAR, year BIGINT, grouping VARCHAR, stratum VARCHAR, case_or_death VARCHAR, "
+        "reported_count BIGINT, count_flag VARCHAR, rate DOUBLE, rate_flag VARCHAR)"
+    )
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL)", rows)
+    rules = [r for r in quality.rules_for(load_registry(ROOT).get(DS).contract) if r.id in _LAYOUT_RULES]
+    report = quality.run_rules(con, "t", rules)
+    assert not report.rule_errors, report.rule_errors
+    return {str(r["test"]): str(r["status"]) for r in report.results}
+
+
+_LAYOUT_RULES = ("hhs_rows_are_hepatitis_b_and_c_deaths", "risk_rows_are_acute_cases")
+
+
+@pytest.mark.parametrize(
+    ("row", "rule"),
+    [
+        (("Hepatitis B", 2023, "HHS", "1", "Case", 3), "hhs_rows_are_hepatitis_b_and_c_deaths"),
+        (("Hepatitis A", 2023, "HHS", "1", "Death", 3), "hhs_rows_are_hepatitis_b_and_c_deaths"),
+        (("Chronic Hepatitis C", 2023, "Injection Drug Use", "Yes", "Case", 3), "risk_rows_are_acute_cases"),
+        (("Acute Hepatitis B", 2023, "MSM", "Yes", "Death", 3), "risk_rows_are_acute_cases"),
+    ],
+)
+def test_the_published_layout_passes_and_a_new_one_warns(
+    row: tuple[str, int, str, str, str, int], rule: str
+) -> None:
+    """Region rows are hepatitis B and C deaths, risk rows acute A, B and C cases (observed 2026-12-04): another
+    layout warns, so it is reviewed before an answer reads it as the same breakdown, and is never dropped."""
+    assert set(_layout_status(LAYOUT).values()) == {"pass"}
+    assert _layout_status([*LAYOUT, row])[rule] == "warn"

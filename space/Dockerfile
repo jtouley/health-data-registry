@@ -13,7 +13,7 @@ ARG HDR_COMMIT=
 # Stage 1: fetch exactly that release (git checks every object against its hash) and verify it.
 # Base images are pinned by digest (the tag in front is for people), so a re-pushed tag can't change the build;
 # Dependabot (docker ecosystem, /space) bumps the digests.
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS source
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS source
 ARG HDR_REPO
 ARG HDR_TAG
 ARG HDR_COMMIT
@@ -30,7 +30,7 @@ RUN case "$HDR_TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "HDR_TAG must be a rele
     && test "$(git rev-parse HEAD)" = "$HDR_COMMIT"
 
 # Stage 2: the server, without git.
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ARG HDR_TAG
 ARG HDR_COMMIT
 
@@ -44,6 +44,7 @@ ENV HOME=/home/user \
     PATH=/home/user/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
     HF_HUB_DISABLE_TELEMETRY=1 \
     DO_NOT_TRACK=1 \
@@ -57,7 +58,12 @@ COPY --from=source --chown=user /src/src ./src
 COPY --from=source --chown=user /src/catalog ./catalog
 COPY --from=source --chown=user /src/contracts ./contracts
 COPY --from=source --chown=user /src/semantic ./semantic
+# The control-plane exports (owner decisions, go-live runs and config): the wheel packs them, and the go-live gate
+# reads them (hard rule 17); without them nothing would be served.
+COPY --from=source --chown=user /src/control_plane ./control_plane
 COPY --from=source --chown=user /src/licenses ./licenses
+# uv installs into the base image's own Python; UV_PYTHON_DOWNLOADS=never makes it fail, never fetch another Python,
+# if that Python ever falls outside requires-python, so the pinned digest alone decides what runs.
 RUN uv sync --frozen --no-dev --no-editable
 
 # app_port in README.md. The cache goes to HDR_CACHE_DIR, else /data when storage is attached there, else /tmp.

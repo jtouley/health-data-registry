@@ -13,17 +13,39 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nssp_lab_positivity.odcs.yaml
     contract_id: fct_cdc_nssp_lab_positivity
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - pathogen
     - week_end
     - place
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: name
+        level: place_kind
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
   data_tests:
   - one_row_per_key:
       name: fct_cdc_nssp_lab_positivity_one_row_per_pathogen_week_end_place
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_nssp_lab_positivity_rows_match_int_cdc_nssp_lab_positivity
+      arguments:
+        compare_model: ref('int_cdc_nssp_lab_positivity')
+  - one_level_per_place:
+      name: fct_cdc_nssp_lab_positivity_one_level_per_place
+      arguments:
+        place: place
+        level: place_kind
+      config:
+        severity: warn
   columns:
   - name: pathogen
     data_type: varchar
@@ -43,7 +65,7 @@ models:
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: week_end
+      source_field: mmwr_week_end
       unit: null
       codes: []
       missing_codes: []
@@ -55,7 +77,7 @@ models:
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: week_start
+      source_field: mmwr_week_start
       unit: null
       codes: []
       missing_codes: []
@@ -69,7 +91,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place
+      source_field: geography_value
       unit: null
       codes: []
       missing_codes: []
@@ -82,7 +104,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_kind
+      source_field: geography_type
       unit: null
       codes: []
       missing_codes: []
@@ -95,7 +117,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: tests
+      source_field: test_count
       unit: null
       codes: []
       missing_codes: []
@@ -110,7 +132,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: positive_tests
+      source_field: positive_count
       unit: null
       codes: []
       missing_codes: []
@@ -127,7 +149,7 @@ models:
     meta:
       logical_type: number
       physical_type: DOUBLE
-      source_field: percent_positive
+      source_field: percent_pos
       unit: null
       codes: []
       missing_codes: []
@@ -147,12 +169,41 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_pos
+            filled: true
+          then: published
+        - when:
+            column: test_count
+            equals: 0
+          then: 0 tests published (nothing to divide by)
+        - when:
+            column: test_count
+            filled: false
+          then: suppressed by CDC (fewer than 10 tests or 10 positives)
+        - when:
+            column: positive_count
+            filled: false
+          then: suppressed by CDC (fewer than 10 tests or 10 positives)
+        otherwise: not published
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nssp_lab_positivity_value_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''0 tests published (nothing to divide by)'''
+          - '''suppressed by CDC (fewer than 10 tests or 10 positives)'''
+          - '''not published'''
+          quote: false
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source

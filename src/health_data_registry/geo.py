@@ -52,6 +52,12 @@ def _declared_places() -> Mapping[str, Any]:
     raise RuntimeError(f"{PLACE_CONTRACT} declares no places")
 
 
+def names_of(p: Place) -> list[str]:
+    """Every way a question may name this place: its name, and the aliases dim_place declares are read in questions."""
+    key, own = key_of(p), p.name.lower()
+    return [p.name, *(a for a, _name, k in _load().named if k == key and a != own)]
+
+
 def place(text: str) -> Place | None:
     """The place a publisher's or a clinician's label means, or None if it isn't a US state or the nation."""
     key = " ".join(str(text).strip().lower().replace("_", " ").split())

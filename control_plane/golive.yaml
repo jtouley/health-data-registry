@@ -1,0 +1,91 @@
+# The go-live gate's thresholds (hard rule 17, the maintainer's rule of 2 Dec 2026). Control-plane config
+# (hard rule 16): golive.py reads it; no threshold is written in code. It changes only in a pull request that
+# changes nothing else (contract_check.isolation), for the maintainer to approve.
+#
+# A dataset goes live (a published hub release, served by the hosted server) only when, for its exact contract
+# text: its contract, semantic model and every model layer below exist and pass validate, the conformance tests
+# and the no-hard-coding guard; and `required_passing_sets` runs pass, each from a different newly written, sealed
+# question set (eval/README.md, "Go-live runs"). The passing runs are the review: no review decision is required.
+version: 1
+question_sets:
+  # Runs that must pass, each from a different question set, for one contract text.
+  required_passing_sets: 3
+  # A set smaller than this can't be sealed or recorded.
+  min_questions: 12
+  # The share of a set's questions that must expect an answer with numbers (class ANSWER), so a set of
+  # declines alone can't pass.
+  min_answer_share: 0.6
+  # Each run passes when, over its scored questions, eval/score.py's score is at least min_correct_rate and every
+  # question is answered (min_answered_rate 1.0: a wrong refusal or an empty reply fails the run).
+  min_correct_rate: 0.8
+  min_answered_rate: 1.0
+# eval/score.py's weights (eval/rubric.md): a correct question, a partly correct one; and the relative tolerance the
+# judge applies to numbers.
+scoring:
+  correct: 1.0
+  partly_correct: 0.5
+  number_tolerance: 0.005
+# The dbt models each dataset must have, by layer: {id} is the dataset id.
+models:
+  staging: transform/models/staging/stg_{id}.sql
+  intermediate: transform/models/intermediate/int_{id}.sql
+  mart: transform/models/marts/fct_{id}.sql
+# The CI pipeline (.github/workflows/golive-eval.yml): the models whose runs count, its cost and concurrency caps,
+# and one focus per question set (the writer is called once per focus, so a dataset's sets differ). At least
+# required_passing_sets focuses (golive.Config refuses fewer).
+ci:
+  writer_model: claude-sonnet-5-5
+  answerer_model: claude-sonnet-5-5
+  judge_model: claude-opus-5-5
+  max_datasets_per_run: 4
+  max_parallel: 2
+  max_issues_per_run: 10
+  writer_max_tokens: 16000
+  judge_max_tokens: 16000
+  query_timeout_s: 30
+  query_rows: 50
+  query_memory_mb: 2048
+  query_threads: 2
+  focuses:
+    - "Levels and trends: the main measures over time, for the places a physician would ask about first."
+    - "Places and coverage: every place level the data has, places it covers differently or not at all, and the nearest place served."
+    - "Flags and limits: suppressed, flagged and provisional values, breakdowns the data has and lacks, and questions to decline or hand to the IHME GBD connector."
+# Datasets that stay live, unchanged, until they pass the gate (the maintainer's decision of 2 Dec 2026). Each is
+# served exactly as the release below holds it: the same snapshot and data file, built with the contract text
+# named here (the release's commit, refresh run 45522240808), so the hosted server's code of that time and the
+# current code both read it. A new release carries these forward byte for byte and never rebuilds them under a
+# newer contract. An entry leaves this list, in a pull request of its own, once its dataset passes the gate.
+grandfathered:
+  decided: "2026-12-02"
+  decision: >-
+    The five datasets already live keep serving until they pass the gate, each at the exact contract text and
+    snapshot of release-2026-11-25, marked "live, not yet passed the gate". Newer contract versions and every
+    other dataset go live only through the gate.
+  release: hf://datasets/jtouley/health-data-registry@release-2026-11-25
+  built_from_commit: 583b815f8263381ed0ed38e67c147413823bfe7e
+  datasets:
+    cdc_haicviz_cdi:
+      contract_version: 0.1.0
+      contract_sha256: 0828c1cdcaf4fc6526b5db0406ef011395e606966177cb93336ddbfe2d4b7c4f
+      snapshot_id: 20261125T011715Z-73f63dda7f0d
+      data_sha256: a5ae639cfe35d8c208dc87748f047fd5cf76eb423857af2a7883d51af5aa2e44
+    cdc_nhsn_ar_hai:
+      contract_version: 0.1.0
+      contract_sha256: a4c1538f7cf0354a9e2d591ab022289aab6feb0ab430c6a983951c6158f0863f
+      snapshot_id: 20261125T012100Z-2d4b552e891a
+      data_sha256: 80644eb948bfcc74cb499321d60dc02c270da990b0c0b90b6bbb935483edc9fc
+    cdc_nndss_weekly:
+      contract_version: 0.1.0
+      contract_sha256: 6d159426d6e04f80499b86783605f0905502927325343ba8635ba37ce7783084
+      snapshot_id: 20261125T011234Z-37ea683a9a1f
+      data_sha256: 0f8bb3c321c17d26889e7c8fb9f1b3a05a5f65fc70cb1c24fe8d642350a0eece
+    cdc_respnet:
+      contract_version: 0.1.0
+      contract_sha256: 92f42e24bc5a03a818ed5cef856753b4f6e01b4df4a37bcb866868ed06da53f3
+      snapshot_id: 20261125T011435Z-d44ec5c6a560
+      data_sha256: 32cf86bdc90435b78ad7add28d6b78acc2e4ebe9f77f54629c351df958336218
+    census_county_pop:
+      contract_version: 0.1.0
+      contract_sha256: e41616f2b9127f31e5e7e248209f804148cc7a381f11bb6b2bcd3cde7e55bf38
+      snapshot_id: 20261125T011636Z-67e5fa121c9e
+      data_sha256: 1c16a4b0cc7728795a0348083c5cda12de7bd70897868a191eff4cb82e6b2b6a

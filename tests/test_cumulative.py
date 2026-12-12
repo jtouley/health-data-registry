@@ -318,7 +318,7 @@ def test_cumulative_needs_a_running_count(tmp_path: Path, kind: str) -> None:
     bad = SEMANTIC.replace(
         "- {name: ytd, column: ytd, kind: running_count}", f"- {{name: ytd, column: ytd, kind: {kind}}}"
     )
-    with pytest.raises(RegistryError, match="needs a running_count measure"):
+    with pytest.raises(RegistryError, match="needs a running_count or running_rate measure"):
         _registry(tmp_path, bad)
 
 
@@ -500,3 +500,24 @@ def test_no_flagged_cell_is_a_bare_zero_or_a_bare_empty(tmp_path: Path, code: st
     if code == "-":
         assert "'-' = no reported cases" in row["period_status"]
         assert "never counted as 0" in row["period_status"]
+
+
+def test_a_running_total_refuses_a_banded_dimension(tmp_path: Path) -> None:
+    """The running-total path reads raw columns, so it refuses grouping or filtering by declared groups (valueBands)
+    rather than answer in single values or match nothing."""
+    bands = (
+        "customProperties: [{property: role, value: dimension}, {property: valueBands, value: "
+        "[{label: early, low: 2022, high: 2023}, {label: late, low: 2024}]}]}"
+    )
+    contract = CONTRACT.replace(
+        "description: MMWR year., customProperties: [{property: role, value: dimension}]}",
+        "description: MMWR year., " + bands,
+        1,
+    )
+    assert contract != CONTRACT
+    reg = load_registry(
+        write_registry(tmp_path / "reg", catalog=CATALOG, contract=contract, semantic=SEMANTIC)
+    )
+    with pytest.raises(QueryRefused) as e:
+        compile_metric(reg.get("toy_cases"), "annual", group_by=["state", "year"])
+    assert e.value.code == "banded_running_total"

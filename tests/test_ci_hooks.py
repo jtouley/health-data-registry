@@ -1,18 +1,16 @@
-"""Every check in CI's Checks job has a local twin: a pre-commit hook at commit, or a pre-push gate step at push.
+"""Every check in CI's Checks job has a local twin, a pre-commit hook at commit, or a stated reason it has none.
 
 The maintainer's decision (2 Dec 2026): "Pre-commit should block the other failures." So a CI failure the hooks
 could have stopped is a missing hook. This test reads the Checks job's steps from .github/workflows/ci.yml and the
 hooks from .pre-commit-config.yaml, and fails when a step has neither a local check nor a stated reason it has none,
-or when a hook or push step named here no longer exists.
+or when a hook named here no longer exists.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import re
-import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -22,14 +20,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # Under mutmut the suite runs in mutants/, which has no copy of the hook config; read the checkout's own.
 SOURCE = ROOT.parent if ROOT.name == "mutants" else ROOT
 
-# CI's Checks step -> the local checks that stop the same failure. "push:<name>" is a step of the pre-push gate
-# (scripts/pre_push_gate.py PUSH_CHECKS); "all hooks" is every pre-commit hook, which runs at commit.
+# CI's Checks step -> the local checks that stop the same failure. "all hooks" is every pre-commit hook, which runs
+# at commit. The dbt build and the Projects kit in that last step have no local hook: they take too long for a
+# commit, and there is no push gate (the maintainer's decision, 9 Dec 2026), so they run only in CI.
 LOCAL: dict[str, list[str]] = {
     "Install dependencies (locked)": ["uv-lock"],
     "Budgets only tighten": ["ci-budgets"],
     "Contract versions bumped": ["contract-versions"],
     "Generated files are current": ["generated-current"],
-    "Hooks, kit and dbt (in parallel)": ["all hooks", "push:dbt build", "push:Projects kit"],
+    "Hooks, kit and dbt (in parallel)": ["all hooks"],
 }
 # Steps that check nothing in the change, so no hook could stop a failure of theirs.
 NOT_A_CHECK: dict[str, str] = {
@@ -56,26 +55,11 @@ def hooks() -> dict[str, dict[str, Any]]:
     return {h["id"]: h for repo in config["repos"] for h in repo["hooks"]}
 
 
-@pytest.fixture(scope="module")
-def gate() -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        "pre_push_gate_for_sync", SOURCE / "scripts/pre_push_gate.py"
-    )
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        sys.modules.pop(spec.name, None)
-    return mod
-
-
 def test_every_checks_step_has_a_local_check_or_a_reason(checks_steps: list[str]) -> None:
     missing = [s for s in checks_steps if s not in LOCAL and s not in NOT_A_CHECK]
     assert not missing, (
-        "CI's Checks job has steps with no local hook: add a pre-commit hook (.pre-commit-config.yaml) or a pre-push"
-        f" gate step (scripts/pre_push_gate.py), and name it in LOCAL here: {missing}"
+        "CI's Checks job has steps with no local hook: add a pre-commit hook (.pre-commit-config.yaml) and name it"
+        f" in LOCAL here, or a reason in NOT_A_CHECK: {missing}"
     )
 
 
@@ -84,17 +68,14 @@ def test_every_step_named_here_is_still_in_ci(checks_steps: list[str]) -> None:
     assert not stale, f"no longer steps of CI's Checks job; take them out of this test: {stale}"
 
 
-def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]], gate: ModuleType) -> None:
+def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]]) -> None:
     for step, local in LOCAL.items():
         for name in local:
             if name == "all hooks":
                 continue
-            if name.startswith("push:"):
-                assert name.removeprefix("push:") in gate.PUSH_CHECKS, f"{step}: no pre-push step {name}"
-            else:
-                assert name in hooks, f"{step}: no hook {name} in .pre-commit-config.yaml"
-                # Stated, not left to the default: with no stages a hook runs at every installed stage, push too.
-                assert hooks[name].get("stages") == ["pre-commit"], f"{name}: give it stages: [pre-commit]"
+            assert name in hooks, f"{step}: no hook {name} in .pre-commit-config.yaml"
+            # Stated, not left to the default: with no stages a hook runs at every installed stage.
+            assert hooks[name].get("stages") == ["pre-commit"], f"{name}: give it stages: [pre-commit]"
 
 
 @pytest.mark.parametrize(
@@ -107,10 +88,21 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]], g
         ("generated-current", "README.md", True),
         ("generated-current", "semantic/x.yaml", True),
         ("generated-current", "control_plane/owner_decisions/events.ndjson", True),
-        ("generated-current", "docs/setup.md", False),
+        ("generated-current", "docs/setup.md", True),
         ("generated-current", "tests/test_x.py", False),
         ("uv-lock", "uv.lock", True),
         ("uv-lock", "pyproject.toml", True),
+        ("model-completeness", "catalog/cdc_x.yaml", True),
+        ("model-completeness", "contracts/models/fct_x.odcs.yaml", True),
+        ("model-completeness", "transform/models/marts/fct_x.sql", True),
+        ("model-completeness", "semantic/x.yaml", True),
+        ("model-completeness", "control_plane/owner_decisions/events.ndjson", True),
+        ("model-completeness", "src/health_data_registry/registry.py", True),
+        ("model-completeness", "src/health_data_registry/transform_gen.py", True),
+        ("model-completeness", "tests/test_model_completeness.py", True),
+        ("model-completeness", "src/health_data_registry/decisions.py", True),
+        ("model-completeness", "transform/dbt_project.yml", False),
+        ("model-completeness", "docs/setup.md", False),
     ],
 )
 def test_each_hook_runs_when_its_inputs_change(
@@ -156,3 +148,49 @@ def test_the_merge_base_hooks_run_on_every_commit(hooks: dict[str, dict[str, Any
     # staged files would miss it. commit_checks.py BRANCH_PATHS decides, from the branch's own diff.
     for name in ("contract-versions", "ci-budgets"):
         assert hooks[name].get("always_run") is True and "files" not in hooks[name], name
+
+
+def test_no_push_hook_can_come_back_unnoticed(hooks: dict[str, dict[str, Any]]) -> None:
+    # The maintainer's decision of 9 Dec 2026: the commit hooks are the only local gate, and there is no push hook.
+    config = yaml.safe_load((SOURCE / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    assert config.get("default_install_hook_types") == ["pre-commit"]
+    staged = {name: h["stages"] for name, h in hooks.items() if h.get("stages")}
+    assert all("pre-push" not in stages for stages in staged.values()), staged
+    makefile = (SOURCE / "Makefile").read_text(encoding="utf-8")
+    assert "pre-commit install --hook-type pre-commit\n" in makefile and "pre-push" not in makefile
+
+
+def test_the_file_hygiene_hooks_are_on(hooks: dict[str, dict[str, Any]]) -> None:
+    # pre-commit-hooks checks added on 11 Dec 2026, so CI stops failing on what a commit could catch.
+    for name in (
+        "check-json",
+        "check-case-conflict",
+        "check-symlinks",
+        "check-executables-have-shebangs",
+        "check-shebang-scripts-are-executable",
+    ):
+        assert name in hooks, name
+    assert hooks["mixed-line-ending"]["args"] == ["--fix=lf"]
+    # pre-commit-hooks' no-commit-to-branch would fail CI's own run of every hook on a checkout of main.
+    assert "no-commit-to-branch" not in hooks
+
+
+@pytest.mark.parametrize(
+    ("hook", "check"), [("not-on-main", "not-on-main"), ("mutation-shards", "mutation-shards")]
+)
+def test_the_git_reading_hooks_run_on_every_commit(
+    hooks: dict[str, dict[str, Any]], hook: str, check: str
+) -> None:
+    # They read git themselves (the branch; the staged adds and deletes, which pre-commit's file list leaves out),
+    # so they run on every commit and return at once when there is nothing to judge.
+    h = hooks[hook]
+    assert h["entry"] == f"uv run --frozen python scripts/commit_checks.py {check}"
+    assert h["stages"] == ["pre-commit"] and h["always_run"] is True and h["pass_filenames"] is False
+    assert "files" not in h
+
+
+def test_the_model_completeness_hook_runs_that_test_only(hooks: dict[str, dict[str, Any]]) -> None:
+    h = hooks["model-completeness"]
+    # Through commit_checks.py, which refuses while an untracked file sits where the test reads.
+    assert h["entry"] == "uv run --frozen python scripts/commit_checks.py model-completeness"
+    assert h["stages"] == ["pre-commit"] and h["pass_filenames"] is False

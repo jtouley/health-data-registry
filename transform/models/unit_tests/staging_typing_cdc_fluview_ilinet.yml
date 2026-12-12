@@ -1,0 +1,23 @@
+# Hand-written dbt unit test of the generated stg_cdc_fluview_ilinet typing (staging.typed_select): a number reads
+# as sent (a published 0 stays 0), CDC's X leaves the number empty and is kept, trimmed, in its flag, and an empty
+# cell leaves both empty, never a zero; week_end is the Saturday that ends the published MMWR year and week
+# (mmwr_week_ending), beside them as sent. Inputs are SQL so the raw source needn't be loaded first. One file per
+# source, as staging_typing.yml's header says.
+version: 2
+unit_tests:
+- name: stg_cdc_fluview_ilinet_x_is_kept_as_a_flag_and_an_empty_cell_stays_empty
+  model: stg_cdc_fluview_ilinet
+  given:
+  - input: source('raw', 'cdc_fluview_ilinet')
+    format: sql
+    rows: |
+      select 'National' as "REGION TYPE", 'X' as "REGION", '2026' as "YEAR", '46' as "WEEK", '4.5' as "% WEIGHTED ILI", '4.4' as "%UNWEIGHTED ILI", '900' as "AGE 0-4", '1000' as "AGE 25-49", 'X' as "AGE 25-64", '1200' as "AGE 5-24", '500' as "AGE 50-64", '600' as "AGE 65", '4200' as "ILITOTAL", '4000' as "NUM. OF PROVIDERS", '95000' as "TOTAL PATIENTS", 'u' as "document_url", 'd' as "document_sha256", '2026-12-11T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'HHS Regions', 'Region 5', '2026', '46', '0', '0', '0', '1', '', '2', '3', '4', '10', '20', '3000', 'u', 'd', '2026-12-11T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'States', 'Alaska', '2026', '1', ' X ', 'X', 'X', 'X', 'X', 'X', 'X', 'X', 'X', 'X', 'X', 'u', 'd', '2026-12-11T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {region_type: National, region: X, mmwr_year: 2026, mmwr_week: 46, week_end: 2026-11-21, weighted_ili_percent: 4.5, weighted_ili_percent_flag: null, ili_visits_age_25_64: null, ili_visits_age_25_64_flag: X, ili_visits_total: 4200, ili_visits_total_flag: null}
+    - {region_type: HHS Regions, region: Region 5, mmwr_year: 2026, mmwr_week: 46, week_end: 2026-11-21, weighted_ili_percent: 0.0, weighted_ili_percent_flag: null, ili_visits_age_25_64: null, ili_visits_age_25_64_flag: null, ili_visits_total: 10, ili_visits_total_flag: null}
+    - {region_type: States, region: Alaska, mmwr_year: 2026, mmwr_week: 1, week_end: 2026-01-10, weighted_ili_percent: null, weighted_ili_percent_flag: X, ili_visits_age_25_64: null, ili_visits_age_25_64_flag: X, ili_visits_total: null, ili_visits_total_flag: X}

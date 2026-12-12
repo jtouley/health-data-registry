@@ -19,7 +19,10 @@ The pinned part, which alone decides the build id ("build-" + the sha256 of its 
     manifest_version  the layout of this file (MANIFEST_VERSION)
     inputs            per stored source: the snapshot id LATEST named, its raw sha256s (in the snapshot manifest's
                       order), whether it is a partial sample, and the records file dbt read with its sha256 (null
-                      when dbt read nothing: no load, a partial sample, or no kept records)
+                      when dbt read nothing: no load, a partial sample, or no kept records). With
+                      `pin-build --live-only-fixtures` (`make transform`, on CI's synthetic fixture lake only), the
+                      live-only sources' synthetic loads too, so their models can be built and tested; such a build
+                      is run with dbt vars on its command line, which the gate always holds
     control_plane     each control-plane export dbt reads, with the sha256 its manifest names (null when there is
                       none); the plugin refuses an export whose sha256 is not the pinned one
     contracts         id, version, path and sha256 of each source contract and each model contract
@@ -132,21 +135,56 @@ def records_path(dataset_id: str, snapshot_id: str) -> str:
 
 
 def control_plane_files(root: Path) -> dict[str, Any]:
-    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file); null
-    when there is none."""
+    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
+    go-live gate's config (golive.CONFIG_PATH), by its file's sha256, since it decides which sources a release
+    holds (hard rule 17); null when there is none."""
+    from health_data_registry import golive
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
     found = read_export(export_dir(root))
-    return {EXPORT_ID: str(found[1]["sha256"]) if found else None}
+    runs = golive.read_export(golive.export_dir(root))
+    config = root / golive.CONFIG_PATH
+    return {
+        EXPORT_ID: str(found[1]["sha256"]) if found else None,
+        golive.EXPORT_ID: str(runs[1]["sha256"]) if runs else None,
+        golive.CONFIG_KEY: sha256_file(config) if config.is_file() else None,
+    }
 
 
-def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
-    """Each stored source's LATEST load, resolved once: what dbt will read, and the hash of every byte of it."""
+# The licence a synthetic fixture load's manifest names (tests/fixtures/transform). A live-only source's load is
+# pinned only when it is one: its publisher's data is never stored (ADR 0009), so any other load of it is refused.
+SYNTHETIC_LICENCE = "synthetic"
+SYNTHETIC_HOST = "example.invalid"  # RFC 2606: a host no publisher can have
+
+
+def is_synthetic_fixture(m: Any) -> bool:
+    """A load that every fixture marker names synthetic: licence, contract and semantic versions, and every source
+    URL on the reserved example.invalid host. Any one of these alone is a claim a real load's manifest could make
+    (its licence id is free text in the catalog); a real fetch can't reach example.invalid."""
+    from urllib.parse import urlsplit
+
+    urls = list(m.source_urls or [])
+    return (
+        m.licence == SYNTHETIC_LICENCE
+        and m.contract_version == SYNTHETIC_LICENCE
+        and m.semantic_version == SYNTHETIC_LICENCE
+        and bool(urls)
+        and all(urlsplit(u).hostname == SYNTHETIC_HOST for u in urls)
+    )
+
+
+def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = False) -> dict[str, Any]:
+    """Each stored source's LATEST load, resolved once: what dbt will read, and the hash of every byte of it.
+
+    With `live_only_fixtures`, each live-only source's synthetic fixture load too (CI's fixture lake), and a load of
+    one that is not synthetic is refused: a lake never holds a restricted source's data."""
     from health_data_registry.store import latest_snapshot
-    from health_data_registry.transform_gen import stored
+    from health_data_registry.transform_gen import live_only, stored
 
+    live = live_only(registry) if live_only_fixtures else []
+    live_ids = {d.id for d in live}
     out: dict[str, Any] = {}
-    for ds in stored(registry):
+    for ds in [*stored(registry), *live]:
         try:
             found = latest_snapshot(lake, ds.id)
         except (OSError, ValueError) as e:
@@ -158,6 +196,12 @@ def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
             out[ds.id] = {"snapshot_id": None, "raw_sha256": [], "partial": False, "records": None}
             continue
         m = found[1]
+        if ds.id in live_ids and not is_synthetic_fixture(m):
+            raise BuildManifestError(
+                f"{ds.id} is read live and never stored (ADR 0009), but the lake holds a load of it "
+                f"({m.snapshot_id}) that is not a synthetic fixture; delete that load, and pin only CI's fixture "
+                "lake with --live-only-fixtures"
+            )
         rel = records_path(ds.id, m.snapshot_id)
         records = None
         if not m.partial and (lake / rel).is_file():
@@ -217,9 +261,9 @@ def transform_files(root: Path) -> dict[str, str]:
 
 
 def dbt_vars(root: Path) -> dict[str, Any]:
-    import yaml
+    from health_data_registry.registry import load_yaml
 
-    doc = yaml.safe_load((root / DBT_PROJECT).read_text(encoding="utf-8")) or {}
+    doc = load_yaml((root / DBT_PROJECT).read_text(encoding="utf-8")) or {}
     return dict(doc.get("vars") or {})
 
 
@@ -274,16 +318,18 @@ def pin(
     *,
     code: Mapping[str, Any],
     engine_versions: Mapping[str, Any] | None = None,
+    live_only_fixtures: bool = False,
 ) -> dict[str, Any]:
     """The build's pinned part. `code` is code_state's record of the checkout; `engine_versions` replaces what this
-    machine reports (tests; the gate passes its own, with the pin's Python version)."""
+    machine reports (tests; the gate passes its own, with the pin's Python version); `live_only_fixtures` as for
+    resolve_inputs."""
     import yaml
 
     root = registry.root
     try:
         return {
             "manifest_version": MANIFEST_VERSION,
-            "inputs": resolve_inputs(registry, lake),
+            "inputs": resolve_inputs(registry, lake, live_only_fixtures=live_only_fixtures),
             "control_plane": control_plane_files(root),
             "contracts": contract_files(registry),
             "semantic": semantic_files(registry),
