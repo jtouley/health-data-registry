@@ -1624,6 +1624,7 @@ def _counts_by_age(
         "crude rate for all ages: every count over the whole population, not age-adjusted.",
         "Method for the all-ages row: crude rate = count / Census July 1 population x 100,000, with the exact "
         "Poisson (Garwood) 95% interval for the count divided by the population.",
+        *_not_cases_notes([(r.label, r.measure) for r in rows]),
         *([f"Next step: {why.next_step}"] if why.next_step else []),
         "Next step: compare crude rates only between places or years with similar age structures, and say in your "
         "write-up that they are not age-adjusted. The IHME GBD connector has age-standardised estimates.",

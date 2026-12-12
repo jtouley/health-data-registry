@@ -260,3 +260,15 @@ def test_two_sources_of_one_condition_name_point_to_source_id(
     assert isinstance(out, dict) and out.get("refused") == "ambiguous_condition", out
     assert DS in str(out.get("next_step")) and WEEK in str(out.get("next_step")), out
     assert "source_id" in str(out.get("next_step")), out
+
+
+def test_counts_by_age_of_deaths_say_the_crude_rate_is_a_death_rate(real: tuple[Registry, Engine]) -> None:
+    """The counts-by-age answer (no population by age loaded) gives a crude rate too; for deaths it says that rate
+    is a death rate, not a case rate (#753)."""
+    reg, eng = real
+    out = analysis.age_adjust(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, source_id=DS,
+                              fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and "refused" not in out, out
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert any(r["age_group"] == "all ages" for r in rows), rows
+    assert any("counts deaths, not cases" in n for n in out["notes"]), out["notes"]
