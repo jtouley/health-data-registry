@@ -1109,7 +1109,7 @@ datasets:
         column: raw_sha256
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     raw_fields:
     - '2001'
     - '2002'

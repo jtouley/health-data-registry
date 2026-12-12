@@ -15,7 +15,8 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
                                                 description in clinical words, its meta (logical type, source
                                                 field, unit, codes, missing codes), not_null for required
                                                 columns, a fill-rate test for every other column the contract
-                                                doesn't mark mayBeEmpty, the flag code list as an accepted_values
+                                                doesn't mark mayBeEmpty and that isn't a flag (flagFor: empty
+                                                where nothing is flagged), the flag code list as an accepted_values
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
@@ -23,8 +24,9 @@ transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the
 whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
 renamed or derived as its contract declares; see MART_SOURCE) and its tests. A data product view, whose contract
 names the mart it reads as its `view`, is generated whole too: the mart's rows its declared labels keep, every column
-passed through (see VIEW), with its product tests. Four models' rows come from the registry itself, and their SQL is
-generated too:
+passed through (see VIEW), with its product tests. A generated mart or view gives no fill-rate test to a column
+that carries its source's flag or that flag's meaning (mart_flag_columns, view_flag_columns), as staging gives none
+to a flag. Four models' rows come from the registry itself, and their SQL is generated too:
 
     marts/dim_place.sql                     the place list in dim_place's contract (the one definition geo.py
                                             reads too), and the counties the Census file lists
@@ -136,18 +138,19 @@ def stored(registry: Registry) -> list[Dataset]:
 
 
 def live_only(registry: Registry) -> list[Dataset]:
-    """The sources read live from the publisher on each question and never stored (ADR 0009): their models run in
-    memory on each live read, and in dbt only on CI's synthetic fixture lake."""
-    return [ds for ds in registry if ds.entry.tier == "live"]
+    """The sources whose models run in memory on each read (CatalogEntry.models_in_memory): those read live from the
+    publisher on each question and never stored (ADR 0009), and private-store sources with models, read from their
+    own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
+    return [ds for ds in registry if ds.entry.models_in_memory]
 
 
 def modelled(registry: Registry) -> list[Dataset]:
     """Every source with generated dbt models, stored or live-only, in registry order."""
-    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.tier == "live"]
+    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.models_in_memory]
 
 
 def is_live_only(ds: Dataset) -> bool:
-    return ds.entry.tier == "live"
+    return ds.entry.models_in_memory
 
 
 def live_model_names(registry: Registry) -> set[str]:
@@ -225,7 +228,7 @@ def raw_sources(registry: Registry) -> str:
             "the staging model)"
         )
         where = (
-            LIVE_RAW_NOTE
+            (PRIVATE_RAW_NOTE if ds.entry.tier == "private" else LIVE_RAW_NOTE)
             if is_live_only(ds)
             else "Only the full load the dataset's LATEST pointer names is read."
         )
@@ -268,6 +271,12 @@ def raw_sources(registry: Registry) -> str:
 LIVE_RAW_NOTE = (
     "Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these "
     "models in memory; dbt reads it only from CI's synthetic fixture lake, with the var live_only_models set."
+)
+PRIVATE_RAW_NOTE = (
+    "Private store (ADR 0009, the maintainer's decision): never in the lake or a public release. The server reads "
+    "the publisher's records from this source's own private copy, or from the publisher for a place the copy "
+    "doesn't hold, and runs these models in memory; dbt reads it only from CI's synthetic fixture lake, with the "
+    "var live_only_models set (the var and the live_only tag cover every source whose models run in memory)."
 )
 LIVE_TAG = "live_only"
 LIVE_VAR = "live_only_models"
@@ -412,10 +421,13 @@ def _columns(
     contract: Contract,
     model: str,
     made: Mapping[str, str] | None = None,
+    flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
-    names the staging step that makes a source field the publisher never sent (wide_to_long's key);
+    names the staging step that makes a source field the publisher never sent (wide_to_long's key). ``flags`` names
+    the columns that carry a publisher's flag or its meaning (a mart's, from its source contract), which take no
+    fill-rate test: a flag is empty wherever the publisher flags nothing, which is a clean release.
     ``may_be_empty`` names columns a mart passes through from a source column declared mayBeEmpty
     (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none."""
     columns = []
@@ -455,9 +467,10 @@ def _columns(
         tests: list[dict[str, Any]] = []
         if column.required:
             col["constraints"] = [{"type": "not_null"}]
-        elif not column.may_be_empty and c.name not in may_be_empty:
+        elif not column.may_be_empty and column.flag_for is None and c.name not in flags | may_be_empty:
             # An all-empty column passes every value check: a renamed publisher field would load that way.
-            # Warn here: the load itself refuses a declared field that never appears (staging.stage).
+            # Warn here: the load itself refuses a declared field that never appears (staging.stage). Not on a
+            # flag column or its meaning, as quality.fill_rate_rules: empty there means nothing was flagged.
             tests.append(
                 {"not_all_empty": {"name": f"{model}_{c.name}_filled", "config": {"severity": "warn"}}}
             )
@@ -488,6 +501,7 @@ def _model_yml(
     column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
     steps: list[dict[str, Any]] | None = None,
     meta: Mapping[str, Any] | None = None,
+    flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
@@ -524,7 +538,9 @@ def _model_yml(
     if extra_tests:
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
-    entry["columns"] = _with_column_tests(_columns(contract, model, made, may_be_empty), column_tests or {})
+    entry["columns"] = _with_column_tests(
+        _columns(contract, model, made, flags, may_be_empty), column_tests or {}
+    )
     if provenance:
         entry["columns"] += [
             {
@@ -876,6 +892,35 @@ def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
     return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
 
 
+def mart_flag_columns(contract: Contract, registry: Registry) -> frozenset[str]:
+    """A generated mart's columns that carry its source's flag or that flag's meaning: each column whose sourceField
+    is a source-contract column with flagFor, or the <flag>_meaning the intermediate model adds for one."""
+    source = mart_source(contract)
+    if source is None:
+        return frozenset()
+    flags = [c for c in registry.get(source).contract.columns if c.flag_for is not None]
+    # The intermediate model adds <flag>_meaning only where the contract lists the flag's codes (derived_columns).
+    fields = {c.name for c in flags} | {f"{c.name}_meaning" for c in flags if c.flag_codes}
+    return _reading(contract, frozenset(fields))
+
+
+def view_flag_columns(contract: Contract, mart: Contract, registry: Registry) -> frozenset[str]:
+    """A view's columns that pass through its mart's flag or flag meaning (mart_flag_columns), under the view's
+    own names."""
+    return _reading(contract, mart_flag_columns(mart, registry))
+
+
+def _reading(contract: Contract, fields: frozenset[str]) -> frozenset[str]:
+    """The model's columns that read one of ``fields`` (their sourceField, else their own name); a column the
+    model derives reads none."""
+    return frozenset(
+        str(p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+        and str(_custom_props(p).get("sourceField") or p["name"]) in fields
+    )
+
+
 def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
     """The mart's columns that pass through, unchanged and under the same name, a column its source's contract
     expects to be empty in a clean read: one declared mayBeEmpty (a note the publisher rarely writes) or a flag
@@ -1057,6 +1102,12 @@ def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
 # mart, so its contract's constraints are enforced (dbt doesn't enforce them on a view) and a release can ship the
 # port as its own file.
 VIEW = "view"
+# The physical types a view's one literal value may be declared as, by the value's YAML type.
+_LITERAL_TYPES: dict[type, tuple[str, ...]] = {
+    str: ("VARCHAR",),
+    int: ("BIGINT", "INTEGER"),
+    float: ("DOUBLE", "DECIMAL"),
+}
 # The dbt tag on every data product view, so `dbt build -s tag:data_product` builds the ports alone.
 PRODUCT_TAG = "data_product"
 
@@ -1142,6 +1193,12 @@ def view_mart(
                 )
             if prop["name"] == "source_id" and value != ds.id:
                 raise ValueError(f"{contract.id}: source_id names {value!r}, but {mart.id} reads {ds.id}")
+            literal_types = _LITERAL_TYPES.get(type(value), ())
+            if str(prop.get("physicalType") or "").upper() not in literal_types:
+                raise ValueError(
+                    f"{contract.id}: {prop['name']}'s value {value!r} is {' or '.join(literal_types) or 'no literal type'}, "
+                    f"not {prop.get('physicalType')}"
+                )
             continue
         field = str(custom.get("sourceField") or prop["name"])
         if field not in columns:
@@ -2467,6 +2524,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 extra_tests=tests,
                 column_tests=column_tests,
                 meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
+                flags=view_flag_columns(contract, mart, registry),
             )
             continue
         if mart_source(contract) is None:
@@ -2501,6 +2559,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,
+            flags=mart_flag_columns(contract, registry),
             may_be_empty=mart_may_be_empty(contract, registry),
         )
     if live_ids:

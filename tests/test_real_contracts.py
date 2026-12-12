@@ -265,7 +265,10 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
     from health_data_registry import tools
 
     reg, eng = real
-    said = [c for c in reg.get("cdc_nndss_weekly").entry.caveats if c.startswith("C. auris, clinical:")]
+    entry = reg.get("cdc_nndss_weekly").entry
+    said = [
+        c for c in entry.condition_caveats["Candida auris, clinical"] if c.startswith("C. auris, clinical:")
+    ]
     assert len(said) == 1
     caveat = said[0]
     assert "doesn't say whether the two figures count the same cases" in caveat
@@ -273,9 +276,61 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
         "late reports, a change in how cases are counted, or something else" in caveat
     )  # no cause ruled out
     assert "isn't confirmed" in caveat and "changed for 2023" not in caveat and "Don't read" not in caveat
+    assert caveat in entry.caveats_for(["Candida auris, clinical"]) and caveat in entry.caveats_for()
+    # #727: it is about C. auris, so a legionellosis answer no longer carries it; the general caveats still come.
     out = tools.get_series(reg, eng, condition="Legionellosis", locations=["Michigan"], fmt="json")
-    assert isinstance(out, dict) and any(caveat in n for n in out["notes"])
+    scoped = {c for cs in entry.condition_caveats.values() for c in cs}
+    assert isinstance(out, dict) and not any(c in n for n in out["notes"] for c in scoped)
+    assert any("Year-to-date counts are cumulative" in n for n in out["notes"])
+    listed = tools.list_caveats(reg, source_id="cdc_nndss_weekly", fmt="json")
+    assert isinstance(listed, dict) and any(
+        caveat in str(r) for r in listed["rows"]
+    )  # list_caveats lists every one
     from health_data_registry import analysis
 
     for text in [caveat, *analysis._restatement_notes(["year_end_ytd", "subsequent_year_restatement"])]:
         assert "likely late reports" not in text and "takes in reports that arrived later" not in text
+
+
+def test_condition_caveats_reach_their_own_answers_and_only_those(tmp_path: Path) -> None:
+    """#727 and its reviews: a C. auris clinical answer carries its three caveats, a screening one the two filed under
+    it (the restatement caveat is about the clinical figures), and the kit's dataset card lists every one."""
+    import shutil
+
+    from health_data_registry import distribution, tools
+    from health_data_registry.registry import RegistryError
+    from tests.smoke.fixtures import build_journey
+
+    j = build_journey(tmp_path)
+    entry = j.registry.get("cdc_nndss_weekly").entry
+    clinical, screening = (
+        entry.condition_caveats[k] for k in ("Candida auris, clinical", "Candida auris, screening")
+    )
+    assert set(screening) < set(clinical) and screening[0] == clinical[0]  # one text, by YAML alias
+    for label, own in (
+        ("C. auris (clinical cases)", clinical),
+        ("C. auris (screening, colonisation)", screening),
+    ):
+        out = tools.get_series(j.registry, j.engine, condition=label, locations=["Michigan"], fmt="json")
+        assert isinstance(out, dict) and out["rows"], out
+        notes = " ".join(out["notes"])
+        assert all(c in notes for c in own), label
+        assert all(c not in notes for c in set(clinical) - set(own)), label
+    raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
+    card = distribution.dataset_card(raw)
+    assert all(c in card for c in clinical)
+    # A key no series answers would pass and reach no answer: the registry refuses it on load.
+    root = tmp_path / "repo"
+    for d in ("catalog", "contracts", "semantic", "control_plane", "transform"):
+        shutil.copytree(ROOT / d, root / d, dirs_exist_ok=True)
+    (root / "catalog" / "cdc_nndss_weekly.yaml").write_text(
+        yaml.safe_dump({**raw, "condition_caveats": {"Candida aurus": ["x"]}}), encoding="utf-8"
+    )
+    with pytest.raises(RegistryError, match="which no series answers"):
+        load_registry(root)
+
+
+def test_caveats_for_gives_each_caveat_once() -> None:
+    entry = load_registry(ROOT).get("cdc_nndss_weekly").entry
+    assert entry.caveats_for([]) == entry.caveats  # an answer about no condition carries the general ones
+    assert len(entry.caveats_for()) == len(set(entry.caveats_for()))  # a caveat under two keys is said once
