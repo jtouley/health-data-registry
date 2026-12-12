@@ -26,8 +26,9 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page. HDR_MAX_RESULT_CHARS (default 140,000, under claude.ai's ~150,000) stays as a
-  backstop only: a result over it (one row alone too long for a page) is replaced by a plain message.
+  exact call for the next page. Every answer is served whole, whatever its length: one over
+  HDR_MAX_RESULT_CHARS (default 140,000, about what claude.ai takes per result) is counted as a large answer in
+  the content-free counters, never refused (the maintainer's decision on #780).
 - Rate limits per MCP session and overall (HDR_RATE_PER_SESSION, HDR_RATE_GLOBAL, tool calls per minute),
   never per IP address: every claude.ai user arrives from the same Anthropic address range. Over the limit,
   HTTP 429 with a plain-words JSON-RPC error and Retry-After.
@@ -125,13 +126,9 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def check_limits(cfg: HostedConfig) -> None:
-    """Refuse to start when a page could never fit under the result cap (every long answer would be dropped)."""
-    budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
-    if budget > cfg.max_result_chars:
-        raise ValueError(
-            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so long "
-            "answers would be refused instead of paged. Set HDR_PAGE_CHARS below the cap, or unset both."
-        )
+    """Refuse to start on a page budget that isn't a whole number of at least MIN_PAGE_CHARS. A page budget above
+    HDR_MAX_RESULT_CHARS is allowed: no answer is refused for its length, only counted as large."""
+    page_budget()  # raises on a bad HDR_PAGE_CHARS
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -240,13 +237,14 @@ class HostedConfig:
 SUMMARY_EVERY_S = 3600  # one summary per clock hour: no line says when within the hour a call came
 MIN_WINDOW_S = 60  # a window this close to its end joins the next hour's, so no summary covers only a moment
 OTHER = "other"  # any tool name or decline code not in the enumerations below
+LARGE = "+large"  # after an outcome: the answer was over HDR_MAX_RESULT_CHARS and was served whole
 Outcome = Literal["answered", "refused", "failed"]
 FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a fault, or out of time
 # Decline codes the tools build from the engine's own faults: out of time (a query stopped at its deadline) or the
 # engine failing (a query process that didn't start, crashed or gave an unreadable reply). They count as failures.
 FAULT_CODES = {"too_slow": "timeout", "engine_failed": "error"}
 # What the guard and the middleware decline themselves.
-GUARD_KINDS = frozenset({"busy", "poisoned", "too_large", "rate_limited"})
+GUARD_KINDS = frozenset({"busy", "poisoned", "rate_limited"})
 # The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
@@ -331,10 +329,15 @@ class Metrics:
         self._clock = clock
         self._lock = threading.Lock()
 
-    def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
+    def record(
+        self, tool: str, outcome: Outcome, kind: str | None, seconds: float, *, large: bool = False
+    ) -> None:
+        """Count one call. `large` marks an answer over HDR_MAX_RESULT_CHARS, served whole all the same: its
+        outcome is counted with LARGE after it (e.g. answered+large), so the size is never a label of its own."""
+        label = outcome_label(outcome, kind)
         key = (
             tool if tool in self.tool_names else OTHER,
-            outcome_label(outcome, kind),
+            f"{label}{LARGE}" if large else label,
             latency_bucket(seconds),
         )
         with self._lock:
@@ -382,20 +385,6 @@ class Metrics:
 
 
 # ------------------------------------------------------------------------------------------- the guard
-
-
-def too_large_message(size: int, limit: int) -> str:
-    """The whole answer, not one row of it, is over the reply cap: say so, and how to ask for less."""
-    return (
-        f"This answer is too long to send in one reply (about {size:,} characters; the limit is {limit:,}), so "
-        "nothing was sent. Ask a narrower question: give the tool one of its filters (a condition, a place or a "
-        "source_id), or use describe_dataset for one source."
-    )
-
-
-TOO_LARGE_NEXT_STEP = (
-    "Ask again with a condition, a place or a source_id, or use describe_dataset for one source."
-)
 
 
 BUSY = (
@@ -569,16 +558,9 @@ class CallGuard:
             box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
         out: Out = box["out"]
         outcome, kind = box["status"]
-        size = wire_size(out)
-        if size > self.cfg.max_result_chars:
-            outcome, kind = "refused", "too_large"
-            out = tools.message(
-                too_large_message(size, self.cfg.max_result_chars),
-                fmt,
-                refused="too_large",
-                next_step=TOO_LARGE_NEXT_STEP,
-            )
-        self.metrics.record(tool, outcome, kind, time.monotonic() - start)
+        # Served whole, whatever its length; one over the mark is counted as large (content-free), never refused.
+        large = wire_size(out) > self.cfg.max_result_chars
+        self.metrics.record(tool, outcome, kind, time.monotonic() - start, large=large)
         return out
 
 

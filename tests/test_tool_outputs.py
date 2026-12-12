@@ -117,14 +117,25 @@ def test_get_rate_refusal_is_plain(pop: tuple[Registry, Engine], tmp_path: Path)
     assert out["refused"] == "no_snapshot" and "has reading data turned off" in out["message"]
 
 
+def _snapshot_id(lake: Path) -> str:
+    """The toy snapshot's id: it hashes the method digest (ADR 0016) as well as the raw bytes and versions."""
+    from health_data_registry.store import latest_snapshot
+
+    found = latest_snapshot(lake, "toy_cases")
+    assert found is not None
+    return found[1].snapshot_id
+
+
 def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     eng = Engine(registry=registry, lake=lake)
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review",
-                    "live", "source_url"],
+                    "live", "source_url", "audit_raw_sha256", "audit_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
-                  "nation state", "weekly", "2026-11-24", "draft", "live", "https://data.cdc.gov/d/toy0-toy0"]],
+                  "nation state", "weekly", "2026-11-24", "draft", "live", "https://data.cdc.gov/d/toy0-toy0",
+                  "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
+                  f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
@@ -132,8 +143,8 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "live'. The hosted server serves only the first two; list_caveats with a source_id says what a "
                   "source still needs.",
                   "Licence of every source listed: public-domain-us-federal.",
-                  "One row per source. get_provenance gives a source's files, their sha256, its version and how "
-                  "to cite it; describe_dataset its conditions, columns and caveats."],
+                  "One row per source. get_provenance gives each of a source's files with its sha256, and how to "
+                  "cite it; describe_dataset its conditions, columns and caveats."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]

@@ -844,14 +844,30 @@ def _gbd_causes_named(
 # ------------------------------------------------------------------------------------------ catalog tools
 
 
-# list_sources answers "what is loaded?" for the whole catalog in one reply (#780), so each source is one short
-# row of what a clinician needs to choose one: its address and when it was fetched stay on the row, and the
-# licences are named once in the notes, each with the sources under it. get_provenance gives a source's files,
-# their sha256, its version and how to cite it; describe_dataset its conditions, columns and caveats.
+# list_sources answers "what is loaded?" for the whole catalog, so each source is one short row of what a clinician
+# needs to choose one (#780): a short list is the better answer, and no length is enforced. Its address, last fetch,
+# first raw file's sha256 and version stay on the row (hard rule 8); the licences are named once in the notes.
+# get_provenance gives every file, its sha256 and how to cite the source; describe_dataset its conditions, columns
+# and caveats.
 LIST_SOURCES_COLUMNS = [
     "source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review", "live", "source_url",
+    "audit_raw_sha256", "audit_version",
 ]  # fmt: skip
 _LIVE_SHORT = {"live": "live", "grandfathered": "live, not yet passed", "not_live": "not yet live"}
+
+
+def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str]:
+    """Hard rule 8 on one short row: the first raw file's sha256 (with how many more get_provenance lists) and the
+    snapshot and contract version."""
+    m = None
+    if engine is not None:
+        engine.connect()
+        m = engine.manifests.get(ds.id)
+    if m is None:
+        return "not fetched yet", f"contract {ds.contract.version}"
+    hashes = list(m.raw_sha256 or [])
+    sha = (hashes[0] + (f" (+{len(hashes) - 1} more)" if len(hashes) > 1 else "")) if hashes else _no_hash(m)
+    return sha, f"snapshot {m.snapshot_id}; contract {m.contract_version}"
 
 
 def _licence_notes(listed: Sequence[Dataset]) -> list[str]:
@@ -892,7 +908,7 @@ def list_sources(
         listed.append(ds)
         rows.append(
             [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _freshness(engine, ds),
-             e.status, _LIVE_SHORT[ds.golive.status], cite_url(ds)]
+             e.status, _LIVE_SHORT[ds.golive.status], cite_url(ds), *_audit_short(ds, engine)]
         )  # fmt: skip
     notes = (
         [
@@ -902,8 +918,8 @@ def list_sources(
             "'live', 'live, not yet passed' (served as it was until it passes), or 'not yet live'. The hosted server "
             "serves only the first two; list_caveats with a source_id says what a source still needs.",
             *_licence_notes(listed),
-            "One row per source. get_provenance gives a source's files, their sha256, its version and how to cite "
-            "it; describe_dataset its conditions, columns and caveats.",
+            "One row per source. get_provenance gives each of a source's files with its sha256, and how to cite it; "
+            "describe_dataset its conditions, columns and caveats.",
         ]
         if rows
         else [
@@ -3196,20 +3212,7 @@ def list_caveats(
             rows.append([ds.id, "review", DRAFT_NOTE])
         if not ds.golive.ready:
             rows.append([ds.id, "go-live", ds.golive.summary()])
-    if source_id or condition:
-        return Result(["source_id", "kind", "caveat"], rows).render(fmt)
-    # Asked about no source or condition: every caveat of every source is far more than one reply holds, so each
-    # source gets one row saying what kinds it has and how many; asking with its source_id gives each in full.
-    kinds: dict[str, dict[str, int]] = {}
-    for sid, kind, _text in rows:
-        counts = kinds.setdefault(sid, {})
-        counts[kind] = counts.get(kind, 0) + 1
-    summary = [[sid, "; ".join(f"{k} ({n})" for k, n in counts.items())] for sid, counts in kinds.items()]
-    notes = [
-        "One row per source, with how many caveats of each kind it has. Ask list_caveats with a source_id (or a "
-        "condition) to read them in full before relying on that source's numbers."
-    ]
-    return Result(["source_id", "kinds_of_caveat"], summary, notes).render(fmt)
+    return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 
 PRIOR_WORK_AREA = "research_landscape"  # the catalog research area of every abstract source in the index

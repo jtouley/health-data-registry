@@ -516,9 +516,10 @@ def test_tools_surface_release_and_contract(tmp_path: Path, reg: Registry, relea
     eng = engine(reg, tmp_path, released)
     listed = tools.list_sources(reg, eng, fmt="json")
     assert isinstance(listed, dict)
-    # list_sources names the source in one short row; where its data comes from, and the contract read, are
-    # get_provenance's (#780).
-    assert any(r[0] == "toy_cases" for r in listed["rows"])
+    cols = listed["columns"]
+    row = next(r for r in listed["rows"] if r[0] == "toy_cases")
+    assert row[cols.index("audit_version")].endswith("contract 0.1.0")
+    # Where the data comes from (the hub release) is get_provenance's, below: list_sources is one short row (#780).
     prov = tools.get_provenance(reg, eng, source_id="toy_cases", fmt="json")
     assert isinstance(prov, dict)
     text = " ".join(prov["notes"])

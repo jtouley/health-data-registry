@@ -38,8 +38,8 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
-| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
-| One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
+| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
+| A large answer, counted, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as large |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
 | Request body | 4 MiB (the SDK's default) | |
@@ -49,8 +49,7 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 Every limit must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no limit", and
 the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number of
-at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every long
-answer would then be dropped instead of paged.
+at least 2,000. It may be above `HDR_MAX_RESULT_CHARS`, which refuses nothing.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
@@ -93,11 +92,13 @@ answer would then be dropped instead of paged.
   sends both). Paging is in the tools layer (`paging.py`), so stdio, HTTP and the CLI page alike: an answer over
   `HDR_PAGE_CHARS` comes back as page 1 with real rows, a `Page 1 of N: rows 1–k of T` header, a Next line with
   the exact call for page 2 (same arguments plus `page` and `pin`), the guidance to fetch every page and save
-  the rows to a CSV file or artifact, and provenance on every page. `HDR_PAGE_CHARS` must not be above
-  `HDR_MAX_RESULT_CHARS` (checked at start). Pages are cut from estimated row sizes, then every page is measured
-  and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long for any page is
-  refused with "One row of this answer is too long to send in a reply…". The cap stays as a backstop only.
-  `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000.
+  the rows to a CSV file or artifact, and provenance on every page. Pages are cut from estimated row sizes, then
+  every page is measured and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long
+  for any page is refused with "One row of this answer is too long to send in a reply…".
+- **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
+  for its length: one over `HDR_MAX_RESULT_CHARS` is sent as it is, and its outcome is counted with `+large`
+  (for example `answered+large`) in the content-free counters. `HDR_MAX_RESULT_CHARS` is a whole number of at least
+  2,000.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
@@ -171,10 +172,11 @@ From day one, and tested (`tests/test_hosted.py`):
   hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
   - **Tool:** a name from the server's own tool list; any other name counts as `other`.
   - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
-    `rate_limited`, `busy`, `too_large` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
-    that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
-    or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
-    engine stopped at its deadline, code `too_slow`).
+    `rate_limited`, `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on that list; or
+    `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing or giving an
+    unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the engine
+    stopped at its deadline, code `too_slow`). Any of these ends in `+large` when the answer was over
+    `HDR_MAX_RESULT_CHARS`: it was served whole, and only its size class is counted, never its length.
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
 
   Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP

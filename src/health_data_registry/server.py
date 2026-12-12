@@ -602,8 +602,7 @@ def build_server(
     @tool
     def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
         """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
-        and facts not yet confirmed with the publisher. Give a source_id or a condition to read each caveat in full;
-        with neither, one row per source says which kinds of caveat it has and how many."""
+        and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",
             lambda: tools.list_caveats(reg, source_id=source_id, condition=condition, fmt=fmt),
