@@ -65,6 +65,26 @@ def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
         assert "sum(" not in sql and "group by" not in sql and "union" not in sql
 
 
+def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_mart_row() -> None:
+    vbz = load_products(REPO)["vector_borne_zoonotic"]
+    assert vbz.question == "West Nile, Lyme, ehrlichiosis by place and season?"
+    assert [p.contract_id for p in vbz.outputs] == ["lyme_county_cases"]
+    assert [p.contract_id for p in vbz.inputs] == ["fct_cdc_lyme_county"]
+    view = MODELS["lyme_county_cases"]
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    assert (mart.id, ds.id) == ("fct_cdc_lyme_county", "cdc_lyme_county")
+    sql = tg.view_sql(view, "x", mart, ds)
+    assert "from {{ ref('fct_cdc_lyme_county') }}" in sql
+    assert "where" not in sql.split("from")[-1]
+    assert "'cdc_lyme_county' as \"source_id\"" in sql
+    # Every mart column is selected under its own name, the snapshot and raw sha256 included.
+    for column in mart.columns:
+        assert f'"{column.name}" as "{column.name}"' in sql
+    tests, columns = tg.view_tests(view, mart)
+    args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
+    assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
+
+
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
     view = MODELS["sti_nndss_weekly"]
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)

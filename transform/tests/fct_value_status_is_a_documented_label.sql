@@ -20,6 +20,15 @@ where value_status not in (
     'not published'
 )
 union all
+select 'fct_cdc_covid_variants', value_status
+from {{ ref('fct_cdc_covid_variants') }}
+where value_status not in (
+    'published',
+    'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards',
+    'published; CDC gives no reliability flag',
+    'not published: the publisher''s cell is empty'
+)
+union all
 -- FluVaxView's labels carry CDC's code and its meaning (contracts/models/fct_cdc_fluvaxview_coverage.odcs.yaml), so
 -- they are checked by their documented form rather than a fixed list.
 select 'fct_cdc_fluvaxview_coverage', value_status

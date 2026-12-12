@@ -298,6 +298,15 @@ def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
             )
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
+        if any(x.newest_release for x in ds.semantic.metrics):
+            # The figures worked out here may come from different releases of a table that restates every
+            # period in each release: say so, since the answer's points don't each name their release.
+            notes.append(
+                f"{ds.id}: {ds.entry.agency} publishes every earlier period again in each release, often revised. "
+                "Each period's figure here is read from the newest release that has that place and period, so "
+                "periods can come from different releases; get_series names each period's release, and the "
+                "earlier releases' figures are in the table (query_sql)."
+            )
     return notes
 
 

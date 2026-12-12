@@ -1,0 +1,56 @@
+# Hand-written dbt unit tests of cdc_arbonet_pow: the generated staging typing (staging.typed_select), the total-row
+# flag generated from the contract's totalRows (int_cdc_arbonet_pow) and the fact generated from its model contract
+# (fct_cdc_arbonet_pow). One file per source. Staging: CDC's count text becomes a whole count and the year stays CDC's
+# text, the cumulative period included; a blank count is empty, never zero, and a blank map band stays blank.
+# Intermediate: only the cumulative period is a total row; a neuroinvasive row is never one. Fact: every row is
+# kept and renamed, the type of case, the count, the map band and the total-row flag pass through unchanged, Puerto
+# Rico is a territory (as in fct_cdc_arbonet_wnv), and a code that is not one of the 50 states, DC or PR is
+# 'not stated', never a state.
+version: 2
+unit_tests:
+- name: stg_cdc_arbonet_pow_keeps_the_year_and_period_as_written
+  model: stg_cdc_arbonet_pow
+  given:
+  - input: source('raw', 'cdc_arbonet_pow')
+    format: sql
+    rows: |
+      select 'Neuroinvasive disease cases' as "Type", '2024' as "Year", 'NY' as "State", '7' as "Reported Cases", '7 to 10' as "Legend categories", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'All disease cases', '2004-2025', 'NY', '40', '>10', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'All disease cases', '2025', 'OH', ' ', '', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {type: Neuroinvasive disease cases, year: "2024", state: NY, reported_cases: 7, legend_categories: "7 to 10"}
+    - {type: All disease cases, year: "2004-2025", state: NY, reported_cases: 40, legend_categories: ">10"}
+    - {type: All disease cases, year: "2025", state: OH, reported_cases: null, legend_categories: ""}
+- name: int_cdc_arbonet_pow_flags_only_the_cumulative_period
+  model: int_cdc_arbonet_pow
+  given:
+  - input: ref('stg_cdc_arbonet_pow')
+    rows:
+    - {type: All disease cases, year: "2025", state: NY, reported_cases: 3}
+    - {type: Neuroinvasive disease cases, year: "2025", state: NY, reported_cases: 2}
+    - {type: Neuroinvasive disease cases, year: "2004-2025", state: NY, reported_cases: 20}
+  expect:
+    rows:
+    - {type: All disease cases, year: "2025", is_total_row: false}
+    - {type: Neuroinvasive disease cases, year: "2025", is_total_row: false}
+    - {type: Neuroinvasive disease cases, year: "2004-2025", is_total_row: true}
+- name: fct_cdc_arbonet_pow_keeps_every_row_as_published
+  model: fct_cdc_arbonet_pow
+  given:
+  - input: ref('int_cdc_arbonet_pow')
+    rows:
+    - {type: Neuroinvasive disease cases, year: "2025", state: NY, reported_cases: 2, legend_categories: "1 to 3", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {type: All disease cases, year: "2025", state: NY, reported_cases: 3, legend_categories: "1 to 3", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {type: All disease cases, year: "2025", state: PR, reported_cases: 1, legend_categories: "1 to 3", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {type: Neuroinvasive disease cases, year: "2004-2025", state: NY, reported_cases: 20, legend_categories: ">10", is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {type: All disease cases, year: "2025", state: GU, reported_cases: 1, legend_categories: "1 to 3", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {condition: Powassan virus disease, type_of_case: Neuroinvasive disease cases, year: "2025", place: NY, place_level: state, reported_cases: 2, map_band: "1 to 3", is_total_row: false}
+    - {condition: Powassan virus disease, type_of_case: All disease cases, year: "2025", place: NY, place_level: state, reported_cases: 3, map_band: "1 to 3", is_total_row: false}
+    - {condition: Powassan virus disease, type_of_case: All disease cases, year: "2025", place: PR, place_level: territory, reported_cases: 1, map_band: "1 to 3", is_total_row: false}
+    - {condition: Powassan virus disease, type_of_case: Neuroinvasive disease cases, year: "2004-2025", place: NY, place_level: state, reported_cases: 20, map_band: ">10", is_total_row: true}
+    - {condition: Powassan virus disease, type_of_case: All disease cases, year: "2025", place: GU, place_level: not stated, reported_cases: 1, map_band: "1 to 3", is_total_row: false}

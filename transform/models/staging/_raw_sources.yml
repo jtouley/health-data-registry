@@ -708,6 +708,362 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_arbonet_eee
+    description: 'Raw records of ArboNET Eastern equine encephalitis virus disease: human cases by state of residence
+      and year, all cases and neuroinvasive disease, 2003-2025 as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_eee.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human Eastern equine encephalitis
+        virus disease cases of the row's type reported to ArboNET for residents of the state in the year (probably
+        by illness onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it. Residence, not where the infection was acquired (CDC: ''reported by county
+        of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported Eastern equine encephalitis virus disease case, neuroinvasive and
+        non-neuroinvasive) or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of
+        case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_arbonet_jcv
+    description: 'Raw records of ArboNET Jamestown Canyon virus disease: human cases by state of residence and year,
+      all cases and neuroinvasive disease, 2011-2025 as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_jcv.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human Jamestown Canyon virus
+        disease cases of the row's type reported to ArboNET for residents of the state in the year (probably by
+        illness onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it. Residence, not where the infection was acquired (CDC: ''reported by county
+        of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported Jamestown Canyon virus disease case, neuroinvasive and non-neuroinvasive)
+        or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2011'' to ''2025'', or ''2011-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_arbonet_lac
+    description: 'Raw records of ArboNET La Crosse virus disease: human cases by state of residence and year, all
+      cases and neuroinvasive disease, 2003-2025 as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_lac.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human La Crosse virus disease
+        cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness
+        onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it. Residence, not where the infection was acquired (CDC: ''reported by county
+        of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported La Crosse virus disease case, neuroinvasive and non-neuroinvasive)
+        or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_arbonet_pow
+    description: 'Raw records of ArboNET Powassan virus disease: human cases by state of residence and year, all
+      cases and neuroinvasive disease, 2004-2025 as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_pow.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human Powassan virus disease
+        cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness
+        onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it. Residence, not where the infection was acquired (CDC: ''reported by county
+        of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported Powassan virus disease case, neuroinvasive and non-neuroinvasive)
+        or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2004'' to ''2025'', or ''2004-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_arbonet_sle
+    description: 'Raw records of ArboNET St. Louis encephalitis virus disease: human cases by state of residence
+      and year, all cases and neuroinvasive disease, 2003-2025 as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_sle.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human St. Louis encephalitis
+        virus disease cases of the row's type reported to ArboNET for residents of the state in the year (probably
+        by illness onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it (a state or DC). Residence, not where the infection was acquired (CDC: ''reported
+        by county of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported St. Louis encephalitis virus disease case, neuroinvasive and non-neuroinvasive)
+        or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_arbonet_wnv
     description: 'Raw records of ArboNET West Nile virus human disease cases by state of residence and year, all
       cases and neuroinvasive disease, 1999-2025 as the adapter hands them on, every value as text: the publisher''s
@@ -1089,6 +1445,100 @@ sources:
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
         'Week Ending Date'); the estimate is cumulative through that week.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_covid_variants
+    description: 'Raw records of SARS-CoV-2 Variant Proportions as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_covid_variants.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - count_lt10
+      - creation_date
+      - modeltype
+      - share
+      - share_hi
+      - share_lo
+      - time_interval
+      - usa_or_hhsregion
+      - variant
+      - week_ending
+      live_only: false
+    columns:
+    - name: count_lt10
+      data_type: varchar
+      description: 'Publisher field count_lt10, as text; read into reliability_flag (CDC''s reliability flag for
+        the estimate, as written (column count_lt10: ''True if estimate is based on fewer than 10 sequences or any
+        of the following items is identified as unreliable by NCHS standards: degrees of freedom, effective sample
+        size, denominator count, absolute confidence interval width, or relative confidence interval width''). CDC
+        writes 1 or 1.0, 0 or 0.0, and on every Nowcast row and some weighted rows the text NULL. Kept as written;
+        the flag never removes the estimate.)'
+    - name: creation_date
+      data_type: varchar
+      description: 'Publisher field creation_date, as text; read into release_date (The date CDC published this
+        set of estimates (column creation_date: ''Date that this set was published to this repository''). Each release
+        publishes the earlier periods again, often revised; 177 releases from 4 May 2021 to 20 November 2026 were
+        in the table on 2026-12-11. Sent as text with a midnight time; staging reads the date.)'
+    - name: modeltype
+      data_type: varchar
+      description: 'Publisher field modeltype, as text; read into model_type (The kind of estimate (column modeltype:
+        ''Estimate is based on unweighted empiric ("empiric") or weighted data ("weighted"), or Nowcast projected
+        data ("smoothed")''). empiric: the unweighted share of sequenced specimens, CDC''s current method; weighted:
+        the share weighted by CDC; smoothed: CDC''s Nowcast, a model-based projection made before the empiric estimates
+        are available (CDC''s variants page). The three are never mixed in one series.)'
+    - name: share
+      data_type: varchar
+      description: 'Publisher field share, as text; read into share (The variant''s estimated share of sequenced
+        SARS-CoV-2 specimens in the place and period, as a proportion from 0 to 1 (column description: ''The proportion
+        of the variant''), as CDC published it: 0.25 means a quarter of the sequenced virus was this variant. Kept
+        as published, so some values carry float noise (two weighted rows read -2.22e-16).)'
+    - name: share_hi
+      data_type: varchar
+      description: 'Publisher field share_hi, as text; read into share_upper (The upper end of CDC''s 95% interval
+        for the share (column share_hi: ''The upper bound of the 95% confidence interval for the estimated variant
+        share (prediction intervals for smoothed estimates)''). Empty where CDC published none.)'
+    - name: share_lo
+      data_type: varchar
+      description: 'Publisher field share_lo, as text; read into share_lower (The lower end of CDC''s 95% interval
+        for the share (column share_lo: ''The lower bound of the 95% confidence interval for the estimated variant
+        share (prediction intervals for smoothed estimates)''): a confidence interval for empiric and weighted estimates,
+        a prediction interval for a Nowcast. Empty where CDC published none (mostly flagged estimates; open question
+        ''Missing intervals'').)'
+    - name: time_interval
+      data_type: varchar
+      description: 'Publisher field time_interval, as text; read into time_interval (The length of the period (column
+        description: ''four week ("4_week") intervals or historical one week ("weekly") or two week ("biweekly")
+        intervals''), ending on week_ending.)'
+    - name: usa_or_hhsregion
+      data_type: varchar
+      description: 'Publisher field usa_or_hhsregion, as text; read into region (The place the estimate is for,
+        as CDC writes it (column usa_or_hhsregion: ''either national (“USA”), or HHS regions 1 – 10''): USA for
+        the United States, or the HHS region''s number, 1 to 10. Answers show a region as Region 1 to Region 10,
+        the name other CDC tables give it (renamedLabels). Which states make up each region is not in this table.)'
+    - name: variant
+      data_type: varchar
+      description: 'Publisher field variant, as text; read into variant (The SARS-CoV-2 variant the estimate is
+        for, by CDC''s name (column description: ''The name of the variant that the estimate is for. (Note that
+        some variants are aggregates of all that variant''s subvariants.)''), such as XFG or JN.1, or ''Other''.
+        A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC''s variants page),
+        so a parent''s share falls when a child is split out.)'
+    - name: week_ending
+      data_type: varchar
+      description: Publisher field week_ending, as text; read into week_ending (The last day (Saturday) of the period
+        the estimate is for (column description); the period's length is in time_interval (1, 2 or 4 weeks ending
+        on this day). CDC sends it as text with a midnight time ('2026-10-24 00:00:00'); staging reads the date.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
