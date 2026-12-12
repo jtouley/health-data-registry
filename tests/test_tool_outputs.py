@@ -64,8 +64,8 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     assert out["columns"] == ["location", "year", "condition", "measure", "cases", "population", "rate_per_100k",
                               "lower_95", "upper_95", "period_status", "flags", "case_source", "population_source",
                               "observation_type", "computed"]  # fmt: skip
-    label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; count and "
-             "population as published")  # fmt: skip
+    label = ("computed here: crude rate per 100,000 = count / Census July 1 population x 100,000, with an exact "
+             "Poisson (Garwood) 95% interval; count and population as published")  # fmt: skip
     assert out["rows"] == [
         ["Michigan", 2023, "Legionellosis", "cases", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases",
          "toy_cases", "as_published", label],
@@ -139,13 +139,13 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "2026-11-24T12:00:00", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. Retrieved November 24, 2026, from https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
-                  f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
+                  _snapshot_id(lake), "0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
                   "questions): 'live', 'live, not yet passed the go-live checks' (served as it was until "
-                  "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
-                  "two."],
+                  "it passes), or 'not yet live' with what it still needs and, on the hosted server, where the "
+                  "publisher has its figures. The hosted server serves only the first two."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
@@ -154,6 +154,7 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
         "No source matches; try without a condition or geography.",
         "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
         "and ask again with that label.",
+        tools.NO_DATA_HERE,
     ]
     assert _json(tools.list_sources(registry, eng, geography_level="county", fmt="json"))["rows"] == []
     assert _json(tools.list_sources(registry, eng, geography_level="state", fmt="json"))["rows"]
@@ -168,7 +169,7 @@ def test_search_datasets_exact(registry: Registry) -> None:
                   "CDC, Toy notifiable condition cases by state and year", "https://data.cdc.gov/d/toy0-toy0",
                   "not fetched yet", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
-                  "not fetched yet", "contract 0.1.0"]],
+                  "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": ["Next: describe_dataset with a source_id to see what it can and can't answer."],
     }  # fmt: skip
     plain = _json(tools.search_datasets(registry, fmt="json"))
@@ -177,7 +178,10 @@ def test_search_datasets_exact(registry: Registry) -> None:
                {"topic": "mumps"}):  # fmt: skip
         miss = _json(tools.search_datasets(registry, fmt="json", **kw))
         assert miss["refused"] == "no_dataset_matched" and miss["next_step"] == (
-            "Try a broader topic, or suggest_datasets with your whole question."
+            "Try a broader topic, or suggest_datasets with your whole question. If no tool here finds a source for "
+            "this topic, tell the doctor this registry has no data for it, name the publisher that collects this "
+            "data if you know it (saying the name comes from general knowledge, not from this registry), and don't "
+            "present figures from news reports or memory as surveillance data."
         )
     for kw in (
         {"id_area": "infectious_disease"},
@@ -201,13 +205,14 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
                   "year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
-                  "not fetched yet", "contract 0.1.0"]],
+                  "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
             "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
             "and ask again with that label.",
+            tools.NO_DATA_HERE,
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [
@@ -271,6 +276,8 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
     assert out["notes"][:-4] == [
         "Every row for 2023 in this source comes from the fetches listed.",
         "Case definitions: Legionellosis: CSTE 2005 (09-ID-04)",
+        "The whole loaded copy these fetches made, every year in it, holds: 6 rows; year: 2022 to 2024 (3 distinct "
+        "values).",
         "Each content hash identifies the exact bytes fetched; the same hash means the same data. Hashes, snapshot "
         "ids and contract versions are kept for the record and the registry's provenance log, not for a reply.",
         "Data from: the local lake (a maintainer's copy). Contract toy_cases version 0.1.0.",
@@ -283,7 +290,7 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
         "(n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human "
         "Services. Retrieved November 24, 2026, from https://data.cdc.gov/d/toy0-toy0"
     )
-    assert len(_json(tools.get_provenance(registry, eng, source_id="toy_cases", fmt="json"))["notes"]) == 7
+    assert len(_json(tools.get_provenance(registry, eng, source_id="toy_cases", fmt="json"))["notes"]) == 8
     cav = _json(tools.list_caveats(registry, source_id="toy_cases", fmt="json"))
     assert cav["columns"] == ["source_id", "kind", "caveat"]
     assert cav["rows"][:5] == [

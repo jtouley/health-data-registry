@@ -18,7 +18,8 @@ The statistics are in stats.py, each with its published source.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -32,6 +33,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     message,
+    not_listed_words,
     provenance_note,
     series_for,
     split_unconfirmed,
@@ -46,6 +48,13 @@ HISTORY_YEARS = 5
 # A weekly trend is fitted over the latest weeks: by default the current and preceding 4-week periods of the
 # historical-limits method, so "is it rising" and "is this week unusual" look at the same recent weeks.
 TREND_WEEKS = 2 * WINDOW
+
+# What the interval-overlap row is, in plain words, with its source (stats.py lists it too).
+OVERLAP_NOT_A_TEST = (
+    "not a significance test: two 95% intervals can overlap while the difference between the figures is still "
+    "statistically significant (Schenker N, Gentleman JF. Am Stat 2001;55:182-186); read the difference's own "
+    "interval for that"
+)
 
 # The count analyses' declines that mean "no case-count series matches these words" (analysis.py).
 _NO_COUNT_SERIES = frozenset(
@@ -130,6 +139,7 @@ class Point:
     status: str
     flag: Any = None
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
+    not_listed: str = ""  # the newest release (a date) that doesn't list this value on its own for the period
 
 
 def matches(
@@ -264,6 +274,7 @@ def read(
                 str(get(r, "period_status") or get(r, "period_mark") or ""),
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
+                str(get(r, "release"))[:10] if get(r, "not_listed") else "",
             )
         )
     points.sort(key=lambda p: (p.place, p.group, p.when.day or date.min, p.when.year or 0.0, p.when.label))
@@ -274,6 +285,8 @@ def read(
 
 
 def _no_value(p: Point, ds: Dataset) -> str:
+    if p.not_listed:
+        return f"no number: {not_listed_words(ds.entry.agency, p.not_listed)} (not zero)"
     code = "" if p.flag is None else str(p.flag)
     meaning = dict(pair for col in ds.contract.columns for pair in col.flag_codes).get(code) if code else None
     if meaning:
@@ -292,12 +305,18 @@ def _flags(p: Point, ds: Dataset) -> str:
     return "; ".join(out)
 
 
-def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
+def _source_notes(
+    engine: Engine, used: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+) -> list[str]:
     notes: list[str] = []
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
-        notes += [f"{ds.id}: {c}" for c in ds.entry.caveats[:3]]
+        general = ds.entry.caveats[:3]
+        notes += [f"{ds.id}: {c}" for c in general]
+        # Every caveat about the conditions this source answered for, beside its figures (#763).
+        own = (conditions or {}).get(ds.id, ())
+        notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of(own, said=general)]
         if ds.entry.status != "reviewed":
             notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
@@ -352,6 +371,8 @@ class _Run:
             None  # the reason to give when no series answers (analysis.Unread.first)
         )
         self.saw_not_live = False
+        # Each source's conditions whose series answered (their condition caveats), kept per source as get_series does.
+        self.conditions: dict[str, set[str]] = {}
 
     def refuse_if_none(self, rows: Sequence[Any]) -> None:
         """When no series gave a row and a source left out isn't live on this server, the answer is a refusal (as
@@ -375,13 +396,16 @@ class _Run:
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
+            from health_data_registry.golive import page_words_for
+
+            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e, page=page_words_for(ds)))
             self.first = first_reason(self.first, e)
             self.saw_not_live = self.saw_not_live or e.code == "not_live"
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:
             self.used.append(ds)
+            self.conditions.setdefault(ds.id, set()).add(s.condition)
         return got
 
 
@@ -440,7 +464,7 @@ def either(
             if out["refused"] == "no_age_groups" and out.get("nearest_served")
             else []
         )
-        answer = published(by_age if none else [f"Case counts for '{condition}': {out['message']}"])
+        answer = published(by_age if none else [f"Counts for '{condition}': {out['message']}"])
         if none or not isinstance(answer, Result) or answer.rows:
             return answer
         # Neither answered: the count analysis' own refusal says what to do next (a source not loaded, say).
@@ -454,7 +478,7 @@ def either(
     if isinstance(out, Result) and not answered(out):
         return published(
             [
-                f"Case counts for '{condition}' were found but no figure could be worked out from them here; the "
+                f"Counts for '{condition}' were found but no figure could be worked out from them here; the "
                 "publisher's own figures follow. The count rows, as the count analysis gave them: "
                 + " | ".join(
                     ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
@@ -512,7 +536,7 @@ def get_rate(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "as published: the publisher's own figure, not computed here",
     )
 
@@ -642,6 +666,11 @@ def _compare_one(
                 _sig(100.0 * (float(ratio_row[5]) - 1.0)),
             ]
     rows += [ratio_row, diff_row, pct_row]
+    if has_ci:
+        # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
+        overlap = a_ci[0] <= b_ci[1] and b_ci[0] <= a_ci[1]
+        rows.append([f"95% intervals overlap ({name_a}, {name_b})", s.label, what, "yes" if overlap else "no",
+                     None, None, "", OVERLAP_NOT_A_TEST, ds.id])  # fmt: skip
     notes.append(
         f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
         + (
@@ -652,6 +681,12 @@ def _compare_one(
         + "."
     )
     return rows, notes
+
+
+def _group_key(ds: Dataset, s: Series, dim: str) -> tuple[str, str, str, str]:
+    """A series with its filter on ``dim`` left out: series of one condition that differ only in that filter."""
+    rest = sorted((k, repr(v)) for k, v in s.filters.items() if k != dim)
+    return (ds.id, s.condition, s.metric, repr(rest))
 
 
 def compare_rates(
@@ -694,7 +729,14 @@ def compare_rates(
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
-    for ds, s in matches(registry, condition, source_id, limits=False):
+    found = list(matches(registry, condition, source_id, limits=False))
+    # Series pinned to one group of the grouped dimension, counted per source, condition, metric and other filters:
+    # where one condition has a series per group, those series are one figure split by group.
+    pinned = Counter(
+        _group_key(ds, s, str(group_by)) for ds, s in found if by_group and group_by in s.filters
+    )
+    one_per_group: set[tuple[str, str, str, str]] = set()
+    for ds, s in found:
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
             dim = dims.get(str(group_by))
@@ -709,6 +751,21 @@ def compare_rates(
                     + "."
                 )
                 continue
+            key = _group_key(ds, s, dim.name)
+            if dim.name in s.filters and pinned[key] > 1:
+                # One condition with a series per group (where no breakdown declares the split): each series is
+                # that group's figure alone, so the two groups asked are read once per source, condition, metric
+                # and other filters, named for the condition and the grouping, never for the group the series was
+                # pinned to. A series that is the only one of its condition pinned on the dimension (each group a
+                # condition of its own, e.g. a virus network) keeps its own label, settings and case definition.
+                if key in one_per_group:
+                    continue
+                one_per_group.add(key)
+                rest = {k: v for k, v in s.filters.items() if k != dim.name}
+                by = dim.name.replace("_", " ")
+                s = s.model_copy(
+                    update={"filters": rest, "label": f"{s.condition} {scale_kind(ds, s)} by {by}"}
+                )
             a_side = _Side(location, year, {dim.name: group}, str(group))
             b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group))
         else:
@@ -767,7 +824,7 @@ def compare_rates(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: ratio and difference of the publisher's own figures (method in the notes)",
     )
 
@@ -884,7 +941,7 @@ def get_trend(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
 
@@ -995,10 +1052,12 @@ def age_adjust(
     found = matches(registry, condition, source_id)
     notes: list[str] = [
         "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
-        "here, because that needs case counts and populations by the standard population's age groups."
+        "here, because that needs counts of cases, deaths or hospitalized patients, and populations, by the "
+        "standard population's age groups."
         if any(s.publisher_age_adjusted is not None for _, s in found)
-        else "No age-adjusted rate is computed here for these series: that needs case counts and populations by the "
-        "standard population's age groups, and these sources publish their own rates or percents instead."
+        else "No age-adjusted rate is computed here for these series: that needs counts of cases, deaths or "
+        "hospitalized patients, and populations, by the standard population's age groups, and these sources "
+        "publish their own rates or percents instead."
     ]
     for ds, s in found:
         adj = s.publisher_age_adjusted
@@ -1042,7 +1101,7 @@ def age_adjust(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "as published: the publisher's own figures, not computed here",
     )
 
@@ -1155,6 +1214,6 @@ def check_signal(
     return _answer(
         cols,
         rows,
-        [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
+        [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: CDC-style historical limits on the publisher's own weekly figures",
     )

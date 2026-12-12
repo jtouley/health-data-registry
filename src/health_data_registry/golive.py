@@ -167,6 +167,23 @@ class Ci(BaseModel):
     query_memory_mb: int = Field(ge=64)
     query_threads: int = Field(ge=1)
     focuses: list[str] = Field(min_length=1)
+    # Dataset ids to plan first, in this order, before the rest in registry order (eval/golive_ci.plan). An id that is
+    # not catalogued, already live or not eligible is reported in the plan's skipped list, never an error, so the
+    # list can name a dataset before it lands.
+    priority: list[str] = Field(default_factory=list)
+
+    @field_validator("priority")
+    @classmethod
+    def _priority_ids(cls, v: list[str]) -> list[str]:
+        from health_data_registry.registry import _ID  # registry imports this module
+
+        if bad := [i for i in v if not _ID.fullmatch(i)]:
+            raise ValueError(f"ci.priority holds ids that are not dataset ids: {bad}")
+        if len(set(v)) != len(v):
+            raise ValueError(
+                f"ci.priority names a dataset more than once: {sorted({i for i in v if v.count(i) > 1})}"
+            )
+        return v
 
 
 class Config(BaseModel):
@@ -630,12 +647,34 @@ def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None
     return None
 
 
-def not_live_message(title: str, why: str) -> str:
-    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step."""
+def page_words(agency: str, page: str) -> str:
+    """Where the publisher has the figures, as one clause that ends with the link (so no punctuation runs into it):
+    the short agency name (the catalog's `agency`, e.g. CDC) and its own page for the data (`landing_url`)."""
+    return f"the figures are on the publisher's page for this data ({agency}): {page}"
+
+
+def page_words_for(ds: Dataset) -> str:
+    return page_words(ds.entry.agency, ds.entry.source.landing_url)
+
+
+def not_live_message(title: str, why: str, *, agency: str = "", page: str = "") -> str:
+    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step. With a page,
+    it ends with where to get the figures now: the publisher's own page for the data, last so the link ends it."""
+    now = f" To get the figures now: {page_words(agency, page)}" if page else ""
     return (
-        f"{title} is not live on this server yet: {why}. Every dataset is checked, reviewed and tested with "
+        f"{title} is not yet live on this server: {why}. Every dataset is checked, reviewed and tested with "
         "physicians' questions before it is served here. Next step: use list_sources to see the sources that are "
-        "live now, or run the server on your own computer, where it is shown marked 'not yet live'."
+        f"live now, or run the server on your own computer, where it is shown marked 'not yet live'.{now}"
+    )
+
+
+def not_live_message_for(ds: Dataset, why: str | None = None) -> str:
+    """not_live_message for one catalogued dataset, naming its publisher and its own page for the data."""
+    return not_live_message(
+        ds.entry.title,
+        "; ".join(ds.golive.missing) if why is None else why,
+        agency=ds.entry.agency,
+        page=ds.entry.source.landing_url,
     )
 
 

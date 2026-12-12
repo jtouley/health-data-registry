@@ -607,10 +607,10 @@ def test_data_changed_and_pin_words() -> None:
     e = paging.data_changed({"b": ("s2", None), "a": ("s1", "release-2026-11-24")})
     assert e.code == "page_data_changed"
     assert str(e) == (
-        "This page can't be shown: the data the first page came from (a version s1 (hub release "
-        "release-2026-11-24); b version s2) is no longer available here, and a page from newer data wouldn't fit "
+        "This page can't be shown: the data the first page came from (a copy s1 (hub release "
+        "release-2026-11-24); b copy s2) is no longer available here, and a page from newer data wouldn't fit "
         "with the pages you already have, so no rows are shown. Ask the same question again without page and pin "
-        "to start from page 1 with the current data, and set aside the pages you saved from the older version."
+        "to start from page 1 with the current data, and set aside the pages you saved from the older copy."
     )
     with pytest.raises(QueryRefused) as bad:
         paging.parse_pin("")
