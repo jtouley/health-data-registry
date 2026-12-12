@@ -4,15 +4,17 @@
 - **Date:** 2026-12-11; amended 2026-12-12 after the maintainer's feedback (section 4)
 - **Spec:** none; the maintainer's requirement of 11 Dec 2026: "the context in the contracts and data marts/data
   product contracts need to know the cutoffs, as well as the metadata of when the data is from. This is control
-  plane contract level metadata." Amended by the maintainer's feedback of 12 Dec 2026: keep the currency metadata
-  in the contracts, marts and control plane, but answers don't volunteer it. Physicians write manuscripts and case
-  studies, and this is data-engineering detail, so it is shown only when asked.
+  plane contract level metadata." Amended after the maintainer's feedback of 12 Dec 2026, as relayed to the
+  builder: "keep the currency metadata (period covered, finality, last fetched, overdue) in the contracts, marts
+  and control plane, but answers must not volunteer it. Physicians write manuscripts and case studies, and this is
+  data-engineering detail." So it is shown only when asked (section 4).
 - **Related:**
   - [ADR 0003](0003-provenance-on-every-result.md): provenance on every result
   - [ADR 0007](0007-odcs-contracts-and-semantic-models.md): ODCS contracts and the contract facts rule
   - [ADR 0015](0015-elt-raw-data-stored-as-sent.md): ELT, metadata in the manifest, never in values
   - [ADR 0017](0017-immutable-raw-reproducible-builds.md): the build manifest
-  - [ADR 0018](0018-show-everything-qualify-dont-decide.md): qualify, don't decide
+  - [ADR 0018](0018-show-everything-qualify-dont-decide.md): qualify, don't decide; section 4 narrows it for the
+    statements in section 3 (see there)
   - issues [#587](https://github.com/jtouley/health-data-registry/issues/587) (answers don't say when newer data
     failed to load) and [#673](https://github.com/jtouley/health-data-registry/issues/673) (ILINet's season range);
     pull requests [#664](https://github.com/jtouley/health-data-registry/pull/664) (ILINet's 21-day rule) and
@@ -155,8 +157,8 @@ Existing snapshots are never rewritten (hard rule 15). For a snapshot without th
 
 **Build manifest** (`build_manifest.py`): each pinned source's entry copies its snapshot's `currency`, so a build
 records the period every input covered. The hub release carries it in the release manifest (`publish.py`), and the
-hosted server reads it from the release it serves (`hub.py`). The "last fetched" date an answer gives is always
-the snapshot's own `retrieved_at`, which the build manifest pins per source, never the date a release was built;
+hosted server reads it from the release it serves (`hub.py`). The "last fetched" date, wherever it is shown (section
+4), is always the snapshot's own `retrieved_at`, which the build manifest pins per source, never the date a release was built;
 the release's date and `release_ref` stay in `get_provenance`.
 
 **dbt.** `transform_gen.py` writes the declared currency into each source's mart schema as model `meta.currency`
@@ -177,13 +179,12 @@ timing and it is not in the copy:
     expected_next = end of data_through + frequency + latency
     overdue       = ongoing and today > expected_next + grace
 
-- Overdue is judged per place: for each place an answer returns, against that place's own `data_through` (from the
-  manifest's per-place list, else the overall value). So a place that stopped reporting while the nation goes on is
-  overdue when someone asks how current that place's data is. `describe_dataset` lists the places that lag behind
-  the overall `data_through`.
+- Overdue is judged per place, against that place's own `data_through` (from the manifest's per-place list, else
+  the overall value). So a place that stopped reporting while the nation goes on is overdue, and `describe_dataset`
+  and the answer to a question about how current that place's data is say so.
 - With `ongoing: false`, there is no overdue verdict: the currency answer (section 4) says the publisher no longer
   updates the data and gives the last period, with the quote. With `ongoing` not declared, there is no verdict
-  either, and it says whether the publisher still adds to it is not stated.
+  either: the currency answer says the publisher doesn't state whether it still adds to the data.
 
 - `grace` comes from control-plane config, `control_plane/currency.yaml` (hard rule 16), keyed by frequency with an
   optional per-dataset override, read by the code that applies it, and changed only in a PR that changes nothing
@@ -195,11 +196,12 @@ timing and it is not in the copy:
   - **Not refreshed**: the last successful load is older than `frequency + grace`. This is a new rule: today's
     `load_within_refresh` warns at exactly the cadence, with no grace. It takes the grace from the same config,
     which answers the contracts' open questions about a freshness grace (NNDSS, HAICViz and others).
-  - **Refresh failed** (#587): the last refresh attempt failed (`access.FailureStreaks`; for the hosted server, the
+  - **Update failed** (#587): the last refresh attempt failed (`access.FailureStreaks`; for the hosted server, the
     release gate's serving log), so newer data may exist that we did not load.
 - ILINet's 21-day `sql` rule (#664) becomes an instance: ILINet declares `frequency` and `latency` from FluView's
-  own words, the grace comes from the config, and the hand-written rule is removed in the PR that ports it. Its
-  warning then follows section 4: given when asked, not added to every answer.
+  own words, the grace comes from the config, and the hand-written rule is removed in the PR that ports it. Today
+  that rule's warning is on every ILINet answer; after the port it follows section 4 and is given only when asked.
+  That removes an existing caveat on purpose, so the port lands only after the maintainer accepts this record.
 - The overdue verdict depends on the day it is asked, so it is worked out on the read path only, when an answer
   is given. It is never part of a build: the build manifest's verdict, written once and byte-identical on a rebuild
   (ADR 0017), holds only what the pinned inputs determine (the per-place `data_through` and the declared timing),
@@ -224,8 +226,9 @@ timing and it is not in the copy:
 
 Amended on 12 Dec 2026 (the maintainer's feedback). The metadata in sections 1 to 3 is kept in full in the
 contracts, the manifests, the marts and the data product, but answers don't volunteer it. Physicians write
-manuscripts and case studies; when the data runs to, how often it is updated and whether it is late are
-data-engineering detail unless they ask.
+manuscripts and case studies; the latest period held, how often the publisher updates it and whether newer data
+is late are data-engineering detail unless a physician asks. "The currency answer" below means what is shown in
+any of the three places listed next.
 
 **Where it is shown.**
 
@@ -242,22 +245,49 @@ data-engineering detail unless they ask.
   > weeks after the week ends, and we last fetched it on 9 Dec 2026. CDC calls reporting years 2024 and 2025
   > provisional.
 
-  The same rules tell Claude never to state how current the data is from memory: it either answers from those two
-  tools or doesn't say.
+  The same rules tell Claude never to state how current the data is from memory. Where those two tools don't
+  hold the answer (a value the contract leaves as an open question, or no currency declared yet), Claude says the
+  publisher doesn't state it, or that it isn't recorded here yet, and points to the publisher's own page, from the
+  source URL in the answer's provenance.
 
 **What answers keep, as now.**
 
 - The publisher's own provisional and final marks on rows, in `period_status` (hard rule 2: every row with its
-  flag and what it means). That includes a row whose period the declared `finality` calls provisional, which says
-  so in `period_status` where #387's per-row mark doesn't already: it is the publisher's statement about that row,
-  not currency metadata.
-- The provenance hard rule 8 requires (source URL, `retrieved_at`, sha256, dataset version) in the audit columns,
-  as today.
+  flag and what it means).
+- The provenance hard rule 8 requires (source URL, `retrieved_at`, sha256, dataset version) in the audit columns.
+- `list_caveats` keeps the provisional years it lists today.
 
-**What answers don't carry.** No currency line in the notes of the data and analysis tools; no overdue, not
-refreshed, update failed or delay-not-stated statement in `list_caveats` or in any other answer unless asked as
-above; no new columns in `list_sources` (its existing `updated` and `last_fetched` stay as they are, and `data_from`
-keeps its name).
+**What answers gain, on purpose.** Two parts of the declared currency are carried with the data, because they
+change how a row or a trend is read, not only how recent it is:
+
+- A row whose period the declared `finality` calls provisional says so in `period_status`, where #387's per-row
+  mark doesn't already. It is declared currency (section 1), carried on the row because it is the publisher's own
+  statement about that row.
+- `list_caveats` gives the declared provisional periods and the publisher's cutoffs (such as a case-definition
+  change) that fall inside the answer's years, each with its source, so a trend across a cutoff is qualified
+  (hard rule 2).
+
+**What answers don't carry.** No currency line in the notes of the data and analysis tools; none of section 3's
+five statements (overdue, not refreshed, update failed, no longer updated, delay not stated) in `list_caveats` or
+in any other answer unless asked as above; no new columns in `list_sources`. Its `updated` and `last_fetched`
+stay as they are, and `data_from` keeps its name: the rename was planned only because a `data_through` column
+would have stood beside it, and no such column is added. The first period, which the Context's "starts in 2022"
+error was about, is in `describe_dataset`.
+
+**This narrows hard rule 2 for section 3's statements.** Hard rule 2 (ADR 0018) says that where a data check's
+result says a figure may mislead, the answer says so. Overdue, not refreshed and update failed are such results:
+an answer from a copy that stopped updating, or whose last update failed, may be out of date. Under this section
+they are given only when asked. That is a decision only the maintainer can make; accepting this record makes it,
+and CLAUDE.md's hard rule 2 gains a line saying so in the same PR. Two consequences follow, stated so no one reads
+them as fixed:
+
+- #587 ("answers don't say when newer data failed to load") stays open for answers. Step 3 makes the update-failed
+  statement available in `describe_dataset` and to a question about currency; it does not put it in other
+  answers.
+- ILINet's existing every-answer warning goes away when it is ported (section 3).
+
+If the maintainer would rather keep any of them in every answer (for example update failed, or overdue for a
+source whose publisher has stopped), that is an amendment to this section before acceptance.
 
 Wherever currency is shown, it names periods and dates in words and never a snapshot id, build id, contract
 version or hash (hard rule 17's reply rubric marks each as a defect).
@@ -278,20 +308,24 @@ Each step is its own PR on the full review cycle.
    `customProperties[currency]` in `rules`, and `control_plane/currency.yaml` with the grace per frequency (values
    for the maintainer to set).
 3. Registry, manifest and answers: parse and validate `currency` and the SLA items; record `currency` in the
-   snapshot manifest; the overdue verdict and section 3's statements (folding in #587's failed-refresh statement);
+   snapshot manifest; the overdue verdict and section 3's statements (the update-failed statement of #587, shown
+   as section 4 says, so #587 stays open for other answers);
    the "How current" section of `describe_dataset`, the fields in `get_provenance` and the answer rules in
    `helpers.py` (section 4). Declared on `cdc_nndss_weekly`, the ABCs contracts and `census_county_pop` first, with
    each value cited or left as an open question; each contract gets its minor bump and a rebuilt release.
 4. Build and product: build manifest, release manifest and hosted read; `meta.currency` and `int_<id>_currency` in
    dbt, with the test that `int_<id>_currency` matches the pinned snapshot's manifest; ODPS port SLAs.
-5. ILINet declares its timing and its 21-day rule is removed; then every other contract, a few per PR.
+5. ILINet declares its timing and its 21-day rule is removed, once the maintainer has accepted this record (section
+   4); then every other contract, a few per PR.
 
 ## Consequences
 
 - A physician's answers look as they do now: numbers with the publisher's own provisional marks and the
-  provenance columns, and no added currency notes. Asked how recent or complete the data is, Claude answers from
+  provenance columns, and no added currency notes. Asked how current or complete the data is, Claude answers from
   `describe_dataset` or `get_provenance`, from declared and recorded metadata, and no longer writes "data through
   week 45" from memory.
+- An answer from a copy that stopped updating, or whose last update failed, doesn't say so unless asked: section 4
+  narrows hard rule 2 for those statements, and #587 stays open for answers.
 - Contracts get longer, and many first drafts will carry open questions instead of values, because publishers often
   don't state their lag or when a year is final. That is the intended outcome: an unknown lag is shown as unknown,
   and no overdue verdict is given without one.
