@@ -730,7 +730,9 @@ def _restatement_notes(observations: Sequence[str]) -> list[str]:
     ]
 
 
-def _not_cases_notes(labels: Sequence[tuple[str, str]], figure: str = "crude") -> list[str]:
+def _not_cases_notes(
+    labels: Sequence[tuple[str, str]], figure: Literal["crude", "age-adjusted", "count"] = "crude"
+) -> list[str]:
     """For each (label, measure) in an answer whose series counts deaths or hospitalized patients: what its figure
     is, said plainly, so a column or method line that says "cases" is never read as incidence for it. figure is the
     kind of figure the answer gives: "crude" (get_rate, compare_rates, get_trend), "age-adjusted" (age_adjust) or
@@ -753,16 +755,17 @@ _NOT_CASES = {
         "hospitalized patients per 100,000 people, not a case rate or an admission rate.",
     },
     "age-adjusted": {
-        "deaths": "'{label}' counts deaths, not cases, so its rates are death rates (deaths per 100,000 people, "
-        "age-adjusted and crude), not case rates.",
-        "hospitalized": "'{label}' counts only the patients who were hospitalized, so its rates are rates of "
-        "hospitalized patients per 100,000 people (age-adjusted and crude), not case rates or admission rates.",
+        "deaths": "'{label}' counts deaths, not cases, so both its rates, age-adjusted and crude, are death rates "
+        "(deaths per 100,000 people), not case rates.",
+        "hospitalized": "'{label}' counts only the patients who were hospitalized, so both its rates, age-adjusted "
+        "and crude, are rates of hospitalized patients per 100,000 people, not case rates or admission rates.",
     },
     "count": {
-        "deaths": "'{label}' counts deaths, not cases, so a flag means more or fewer deaths than usual for these "
-        "weeks, not more or fewer infections.",
-        "hospitalized": "'{label}' counts only the patients who were hospitalized, so a flag means more or fewer "
-        "hospitalized patients than usual for these weeks, not more or fewer infections or admissions.",
+        "deaths": "'{label}' counts deaths, not cases, so the reports a flag is about are deaths: more (or fewer) "
+        "deaths than usual for these weeks, not more (or fewer) cases.",
+        "hospitalized": "'{label}' counts only the patients who were hospitalized, so the reports a flag is about "
+        "are hospitalized patients: more (or fewer) hospitalized patients than usual for these weeks, not more (or "
+        "fewer) cases or admissions.",
     },
 }
 
@@ -1600,7 +1603,7 @@ def _check_signal_counts(
         "or stopping reporting) within the past 5 years makes the historical baseline a poor comparison. Check "
         "with the health department before acting on it.",
         "Weekly counts are provisional and can change as late reports arrive.",
-        *_not_cases_notes([(s.label, s.measure)], "count"),
+        *_not_cases_notes([(m.label, m.measure) for _, m in matches], "count"),
     ]
     if len(held) < HISTORY_YEARS:
         out_notes.insert(

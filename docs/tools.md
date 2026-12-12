@@ -468,8 +468,9 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `cases`, `population`, `standard`, `case_source`, `population_source`, `computed`. It
-refuses when an age group's count is suppressed or the groups don't match the standard. Never compare it with
+`crude_rate_per_100k`, `cases` (the count: cases, deaths or hospitalized patients), `population`, `standard`,
+`case_source`, `population_source`, `computed`. For a series of deaths or hospitalized patients, a note says both
+rates, age-adjusted and crude, are death rates or rates of hospitalized patients, not case rates. It refuses when an age group's count is suppressed or the groups don't match the standard. Never compare it with
 GBD's age-standardised rates (a different standard population). No loaded source has age-specific counts yet, so
 today it says so.
 
@@ -482,8 +483,8 @@ otherwise the publisher's own figures, with a note that they are not age-adjuste
 
 ### `check_signal`
 
-**Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' cases against
-the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
+**Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' counts (cases,
+deaths or hospitalized patients) against the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
 uses those and says how many; a year missing between them is a gap, and it refuses rather than skip it.
 
 | Parameter | Required | What it does |
@@ -499,7 +500,8 @@ uses those and says how many; a year missing between them is a gap, and it refus
 week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead and
 says how many of the weeks read carry that flag.
 For rare conditions and small places most 4-week windows include a `-` week, so it often refuses there. A signal
-means more or fewer reports than usual, not an outbreak.
+means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
+says the reports are deaths or hospitalized patients, not cases.
 
 **Returns, for a publisher's own weekly rate or percent:** `location`, `condition`, `year`, `weeks`,
 `current_4_week_mean` (the mean of the 4 published figures), `historical_mean`, `historical_sd`, `ratio`,
