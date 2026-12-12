@@ -1036,9 +1036,9 @@ class Engine:
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
     # pairs), kept while the connection is (distinct_values).
-    _distinct: dict[tuple[str, str, str, str | None, tuple[tuple[str, str], ...]], tuple[Any, ...]] = field(
-        default_factory=dict
-    )
+    _distinct: dict[
+        tuple[str, str, str, str | None, tuple[tuple[str, str], ...], str | None], tuple[Any, ...]
+    ] = field(default_factory=dict)
     # Row profiles by (dataset, "", snapshot, release), kept while the connection is (row_profile).
     _profiles: dict[tuple[str, str, str, str | None], dict[str, Any]] = field(default_factory=dict)
 
@@ -1799,10 +1799,19 @@ class Engine:
         return cols, rows
 
     def distinct_values(
-        self, dataset_id: str, column: str, where: Mapping[str, str] | None = None
+        self,
+        dataset_id: str,
+        column: str,
+        where: Mapping[str, str] | None = None,
+        *,
+        metric: str | None = None,
     ) -> list[Any]:
         """Every value a dimension column takes in the snapshot (for matching place names and subgroups), only in
-        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows).
+        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows), and,
+        given a metric's name, only in that metric's own rows: its reviewed filters and its total-row exclusion,
+        looked up here from the semantic model (checked by check_predicate when the registry loads) and put in SQL
+        as compile_metric puts them, so a series' subgroup labels are read from its own rows only (#818). No caller
+        passes SQL text: only a metric name, which must be one of the dataset's own.
 
         Kept per snapshot for the life of the connection: one question reads the same place column once for each
         series it matches (a condition can match a dozen), and a large table makes each read slow under load."""
@@ -1812,14 +1821,22 @@ class Engine:
         for c in [column, *(c for c, _ in pinned)]:
             if c not in ds.contract.column_names:
                 raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
-        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned))
+        predicates: list[str] = []
+        if metric is not None:
+            met = ds.semantic.metric(metric)  # raises on a name the semantic model doesn't declare
+            predicates = [f"({f})" for f in met.filters]
+            if (
+                met.exclude_total_rows and ds.contract.total_rows
+            ):  # as compile_metric leaves the total rows out
+                predicates.append(f"NOT coalesce(({ds.contract.total_rows}), false)")
+        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned), metric)
         if key in self._distinct:
             return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
-        if pinned:  # quoted contract identifiers again, each value bound
-            sql = sql.replace(
-                " ORDER BY", " WHERE " + " AND ".join(f"{_q(c)} = ?" for c, _ in pinned) + " ORDER BY"
-            )
+        # Quoted contract identifiers again, each value bound; the metric's reviewed predicates as compiled.
+        conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
+        if conditions:
+            sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
         if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept

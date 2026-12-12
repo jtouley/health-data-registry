@@ -6,6 +6,7 @@ Synthetic records only (hard rule 5): the counts and rates below are made up; th
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +56,9 @@ RECORDS = [
     _row("HIV deaths", "2022", A, R, G, "500", "5.0", "10000000"),
     _row("Linkage to HIV care", "2022", A, R, G, "880", "80.0", "1100"),
     _row("Unstable Housing or Homelessness", "2022", A, R, "Man", DNA, "17.0", lci="15.0", uci="19.0"),
+    _row(
+        "Unstable Housing or Homelessness", "2022", A, R, "Transgender", DNA, "40.0", lci="30.0", uci="50.0"
+    ),
     _row("HIV Stigma", "2022", A, R, "Transgender", DNA, "30.5", lci="25.0", uci="36.0"),
 ]
 
@@ -270,6 +274,55 @@ def test_a_label_group_must_be_one_the_question_words_declare(tmp_path: Path) ->
     p.write_text(p.read_text().replace('"White": "non-hispanic white"', '"White": "white people, any kind"'))
     with pytest.raises(RegistryError, match="label group 'white people, any kind'"):
         load_registry(root)
+
+
+def test_a_pinned_source_that_answers_with_case_counts_is_never_said_to_count_none(
+    real: tuple[Registry, Engine],
+) -> None:
+    """#818, 1: a plain HIV question pinned to this source reads its diagnoses (cases) beside its gated series
+    (deaths, prevalence); the answer never says the source counts no cases."""
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, fmt="json")
+    assert isinstance(out, dict) and "cases" in {r[8] for r in out["rows"]}, out
+    assert not any("counts no cases" in n for n in out["notes"]), out["notes"]
+
+
+def test_a_subgroup_only_another_series_has_is_named_as_the_subgroup_not_the_place(
+    real: tuple[Registry, Engine],
+) -> None:
+    """#818, 2: the diagnoses rows publish 'Transgender woman', the Medical Monitoring Project housing rows don't.
+    A housing question for transgender women used to be bound to that label, read no row, and be told that no row
+    matches 'United States'. The labels are read from the series' own rows, so the answer says the subgroup asked
+    isn't published for it and names the labels it has; it never blames the place."""
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="HIV housing", locations=["United States"], source_id=DS,
+                           sex="transgender women", fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out.get("refused") == "no_breakdown", out
+    said = json.dumps(out)
+    assert "no row matches 'United States'" not in said and "transgender women" in out["message"]
+    housing = next(v for k, v in out["available"].items() if k.endswith("sex values"))
+    assert (
+        "Transgender woman" not in housing
+    )  # a label only the diagnoses rows have is never offered for housing
+    assert "Transgender" in housing  # the survey's own label, named so the physician can ask with it
+
+
+def test_subgroup_labels_come_from_a_named_metrics_own_rows_only(tmp_path: Path) -> None:
+    """#870's reviews: Engine.distinct_values reads a column's values in one metric's own rows, its reviewed filters
+    and its total-row exclusion, looked up from the semantic model by name; no caller passes SQL text, and a name
+    the model doesn't declare is refused."""
+    from tests import test_analysis as toy
+
+    reg, eng = toy.build(tmp_path)
+    col = reg.get("toy_weekly").semantic.dimension("state").column
+    every = eng.distinct_values("toy_weekly", col)
+    assert "US RESIDENTS" in every  # the publisher's total row is in the table
+    assert eng.distinct_values("toy_weekly", col, metric="annual") == [
+        v for v in every if v != "US RESIDENTS"
+    ]
+    assert eng.distinct_values("toy_weekly", col, metric="us_annual") == ["US RESIDENTS"]  # its own filter
+    with pytest.raises(KeyError, match="no_such_metric"):
+        eng.distinct_values("toy_weekly", col, metric="no_such_metric")
 
 
 def test_every_count_series_counts_persons_aged_13_and_older() -> None:
