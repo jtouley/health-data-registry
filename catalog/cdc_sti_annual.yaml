@@ -79,7 +79,6 @@ conditions:
     - "Gonorrhea"
     - "Total syphilis"
     - "Primary and secondary syphilis"
-  aliases: []
 contract: contracts/cdc_sti_annual.odcs.yaml
 semantic_model: semantic/cdc_sti_annual.yaml
 status: draft

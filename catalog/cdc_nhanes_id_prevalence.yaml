@@ -48,15 +48,6 @@ conditions:
   labels:
     - "Herpes simplex virus type 1"
     - "Herpes simplex virus type 2"
-  aliases:
-    - alias: "HSV-1"
-      label: "Herpes simplex virus type 1"
-      source: "https://data.cdc.gov/d/iqm3-hbev (FN_NHANESINFECTIOUS11: Herpes simplex virus type 1 (HSV-1) is defined as antibody to herpes simplex virus type 1 from tested sera)"
-      review: publisher_codebook
-    - alias: "HSV-2"
-      label: "Herpes simplex virus type 2"
-      source: "https://data.cdc.gov/d/iqm3-hbev (FN_NHANESINFECTIOUS12: Herpes simplex virus type 2 (HSV-2) is defined as antibody to herpes simplex virus type 2 from tested sera)"
-      review: publisher_codebook
 contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
 semantic_model: semantic/cdc_nhanes_id_prevalence.yaml
 status: draft

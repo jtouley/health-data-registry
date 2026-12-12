@@ -72,7 +72,7 @@ if TYPE_CHECKING:
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 4096  # address space: DuckDB's 2 GB memory_limit, its baseline (~1-1.5 GiB) and headroom
 MIN_MEMORY_MB = 1024  # under this DuckDB can't even start reliably
-DEFAULT_RESULT_MB = 64  # MAX_ROWS rows of even very wide tables fit with room to spare
+DEFAULT_RESULT_MB = 64  # tens of thousands of rows of even wide tables fit with room to spare
 DEFAULT_JOB_TIMEOUT_S = 200.0  # outside a call deadline (the CLI, tests); hosted calls use their own budget
 KILL_MARGIN_S = 1.0  # past a job's own timeout before the kill, so a guarded query can say it timed out
 KILL_WAIT_S = 2.0  # after SIGKILL, how long to wait for the child to be reaped before calling it stuck

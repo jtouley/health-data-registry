@@ -29,11 +29,14 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    link_notes,
+    linked_labels,
     message,
     plain,
     provenance_notes,
     refusal,
     series_for,
+    sources,
     spelling_notes,
     split_unconfirmed,
     unconfirmed_clause,
@@ -145,12 +148,6 @@ def read_series(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
-    if out.get("truncated"):
-        raise QueryRefused(
-            "too_many_rows",
-            f"{s.label} has more than {len(out['rows'])} rows for this question, so nothing is worked out rather "
-            "than from a table cut off part way. Ask again for fewer places or a shorter span of years.",
-        )
     at = {c: i for i, c in enumerate(out["columns"])}
     n = len(group_by)
     loc_col = (
@@ -487,6 +484,23 @@ def _no_population(fmt: Fmt) -> Out:
         fmt,
         refused="no_denominator",
     )
+
+
+def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
+    """When a label has no counts for what was asked: the labels its contract links it to in other years
+    (labelCrosswalk), with what the publisher says about each link, and the next step."""
+    out = []
+    for ds in sources(ds for ds, _ in matches):
+        asked = [s.condition for d, s in matches if d.id == ds.id]
+        others = linked_labels(registry, ds, asked)
+        if others:
+            out.append(
+                f"{ds.id} publishes this condition under other labels in other years: "
+                + "; ".join(f"'{x}'" for x in others)
+                + ". Next step: ask again with one of them; each is its own series."
+            )
+            out += link_notes(registry, ds, [*asked, *others])
+    return out
 
 
 # The measure kinds a count of people comes in (registry.MeasureKind): a period's own count, or a running total
@@ -960,6 +974,7 @@ def _get_rate_counts(
         out_notes.append(
             f"No counts of cases, deaths or hospitalized patients for '{condition}' in {when} for the places asked."
         )
+        out_notes += _other_labels(registry, matches)
     out_notes[0:0] = unread.notes()
     return _computed(
         cols,

@@ -9,7 +9,8 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import OrderedDict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -45,10 +46,40 @@ from health_data_registry.sql_guard import (
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
-MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
+
+
+# What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
+# of 12 Dec 2026: "if we need to give 5000 rows to give an answer then we need to optimize"). No row cap stops an
+# answer: every read returns every row, and a large one is counted so its mart can be aggregated further. Each read
+# is (the catalog source_ids it read, the rows it returned). Only a source_id the registry resolved is noted, never
+# an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+@dataclass(frozen=True)
+class Read:
+    sources: tuple[str, ...]
+    rows: int
+
+
+_READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
+
+
+@contextlib.contextmanager
+def reads_in_call() -> Iterator[list[Read]]:
+    """Collect every read the engine makes in this context (one hosted tool call) into the list it yields."""
+    reads: list[Read] = []
+    token = _READS.set(reads)
+    try:
+        yield reads
+    finally:
+        _READS.reset(token)
+
+
+def _note_read(sources: Collection[str], rows: int) -> None:
+    reads = _READS.get()
+    if reads is not None:
+        reads.append(Read(tuple(sorted(sources)), rows))
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -1737,7 +1768,8 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
-        _, rows = self._run(cm.sql + f" LIMIT {MAX_ROWS + 1}", cm.params, tables=(dataset_id,))
+        _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
+        _note_read((ds.id,), len(rows))
         m = ds.semantic.metric(metric)
         if m.aggregation == "none" and group_by:
             keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -1762,8 +1794,11 @@ class Engine:
     def select(self, dataset_id: str, sql: str, params: Sequence[Any] = ()) -> tuple[list[str], list[Any]]:
         """Run trusted SQL a tool built (quoted contract identifiers, bound values) over one source, loading the
         source first (its hub release, live read or private store) and recording that the call read it."""
+        ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
-        return self._run(sql, params, tables=(dataset_id,))
+        cols, rows = self._run(sql, params, tables=(dataset_id,))
+        _note_read((ds.id,), len(rows))
+        return cols, rows
 
     def distinct_values(
         self, dataset_id: str, column: str, where: Mapping[str, str] | None = None
@@ -1910,7 +1945,7 @@ class Engine:
             sql,
             allowed_tables=available,
             declared_joins=self.declared_joins,
-            max_rows=MAX_ROWS,
+            max_rows=None,  # every row (the maintainer's decision of 12 Dec 2026); a LIMIT the clinician wrote stays
             ordered=True,
             non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
             additive={ds.id: additive_across(ds) for ds in self.registry},
@@ -1921,6 +1956,9 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
         ids = sorted(t for t in q.tables if t in self.manifests)
+        _note_read(
+            [t for t in q.tables if t in self.registry.datasets], len(rows)
+        )  # every catalogued table read
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(
@@ -2006,8 +2044,7 @@ def envelope(
     params: list[Any],
     method: str,
 ) -> dict[str, Any]:
-    truncated = len(rows) > MAX_ROWS
-    out = [list(r) for r in rows[:MAX_ROWS]]
+    out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
         notes.insert(0, DRAFT_NOTE)
@@ -2024,14 +2061,11 @@ def envelope(
         ):
             notes.insert(0, blocked)
         notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    if truncated:
-        notes.insert(0, f"Only the first {MAX_ROWS} rows are shown.")
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,
         "row_count": len(out),
-        "truncated": truncated,
         "sql": sql,
         "params": params,
         "method": method,

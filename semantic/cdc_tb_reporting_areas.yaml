@@ -1,5 +1,6 @@
 dataset: cdc_tb_reporting_areas
-version: 0.1.0
+# 0.2.0: condition_synonyms (TB), moved here from the catalog's aliases.
+version: 0.2.0
 # Every metric reads one printed cell (aggregation none): nothing is added up. The United States row is the total of
 # the 50 states and DC (contract totalRows) and sits beside them; the territories are outside it. Years are separate
 # annual counts (non_additive: false).
@@ -43,3 +44,13 @@ series:
     measure: rate
     location_dimension: reporting_area
     time_dimension: year
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "TB"
+    labels: ["Tuberculosis"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"
+    quote: "This table describes the number of cases of tuberculosis (TB) disease"
+    note: "TB is CDC's abbreviation for tuberculosis."

@@ -77,7 +77,6 @@ conditions:
     - "Vancomycin-resistant Enterococcus faecalis"
     - "Vancomycin-resistant Enterococcus faecium"
     - "Vancomycin-resistant MRSA"
-  aliases: []
 contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
 semantic_model: semantic/cdc_nhsn_ar_hai.yaml
 status: draft

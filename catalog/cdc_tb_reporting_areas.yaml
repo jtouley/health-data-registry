@@ -71,11 +71,6 @@ conditions:
   source: "This source covers one condition only: tuberculosis disease, as CDC names it in the table title."
   labels:
     - "Tuberculosis"
-  aliases:
-    - alias: "TB"
-      label: "Tuberculosis"
-      source: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html (This table describes the number of cases of tuberculosis (TB) disease; read 2026-12-02)"
-      review: publisher_codebook
 contract: contracts/cdc_tb_reporting_areas.odcs.yaml
 semantic_model: semantic/cdc_tb_reporting_areas.yaml
 status: draft
