@@ -2,7 +2,8 @@ dataset: cdc_haicviz_isa
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added. The syndrome and PFGE shares have no metric until their unit is confirmed (contract openQuestions).
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: CDC's case rates by age group and by sex, declared as breakdowns read through isa_case_rate_by_stratum, so get_series answers a question about an age group or women from CDC's own rows.
+version: 0.3.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -75,3 +76,18 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
+# The publisher's own subgroup rows for the case rate: CDC's Age and Sex views (viewby), one row per age group or sex
+# (series), read through isa_case_rate_by_stratum, which leaves out the All cases rows.
+breakdowns:
+  - by: age_group
+    dimension: stratum
+    filters: {view: "Age"}
+    metrics: {isa_case_rate: isa_case_rate_by_stratum}
+    label: "{label}, ages {value}"
+    source: "the contract's viewby column (value Age) and series column (CDC's age groups)"
+  - by: sex
+    dimension: stratum
+    filters: {view: "Sex"}
+    metrics: {isa_case_rate: isa_case_rate_by_stratum}
+    label: "{label}, {value}"
+    source: "the contract's viewby column (value Sex) and series column (Female, Male)"

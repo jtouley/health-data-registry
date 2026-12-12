@@ -8,7 +8,8 @@ dataset: cdc_abcs_pneumococcal
 # 0.4.0: the case and death series declare the United States as a place their figure may be for but CDC
 # doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
 # that it is not for the nation (#747).
-version: 0.4.0
+# 0.5.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
+version: 0.5.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Streptococcus pneumoniae."}
@@ -149,3 +150,12 @@ generic_series:
     measure: rate
     place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     time_dimension: year
+# The publisher's own subgroup rows for the overall case rate: CDC's Age view (viewby), one row per
+# age group (viewby2), read through the by-age metric, which leaves out the view's Overall row.
+breakdowns:
+  - by: age_group
+    dimension: stratum
+    filters: {view: "Age"}
+    metrics: {ipd_case_rate: ipd_case_rate_by_age}
+    label: "{label}, ages {value}"
+    source: "the contract's viewby column (value Age) and viewby2 column (CDC's age groups)"

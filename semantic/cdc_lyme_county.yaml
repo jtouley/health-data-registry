@@ -1,7 +1,9 @@
 dataset: cdc_lyme_county
 # 0.1.0: first draft. Every row is one group of cases (no total rows), so counts add up across counties, states,
 # case status, sex and age group. Nothing here is a rate: rates are computed by get_rate with the Census denominator.
-version: 0.1.0
+# 0.2.0: CDC's sex and age group columns declared as breakdowns, so get_series answers a question about
+# women or an age group by adding only the cases CDC records in that group.
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Reporting year."}
   - {name: state, column: state, type: categorical, non_additive: false, description: "State of residence (postal code), or Suppressed or Unknown."}
@@ -49,3 +51,17 @@ series:
     time_dimension: year
     case_status: "confirmed and probable, added"
     case_definition: "CSTE Lyme disease surveillance case definition in force from 2022 (high-incidence states report on laboratory evidence alone); not comparable with 2021 or earlier"
+# CDC records each case's sex (Female, Male, Unknown or Suppressed) and age group (0-19, 20+, Unknown or Suppressed):
+# a subgroup's count adds only the rows CDC labels with that group, through the same metric. Cases whose sex or age
+# CDC suppressed or doesn't know are in no group, so the groups' counts can add up to less than all cases.
+breakdowns:
+  - by: sex
+    dimension: sex
+    metrics: {lyme_cases_all: lyme_cases_all, lyme_cases_confirmed: lyme_cases_confirmed}
+    label: "{label}, {value}"
+    source: "the contract's sex column (Female, Male; Unknown and Suppressed are kept as CDC labels them)"
+  - by: age_group
+    dimension: age_group
+    metrics: {lyme_cases_all: lyme_cases_all, lyme_cases_confirmed: lyme_cases_confirmed}
+    label: "{label}, ages {value}"
+    source: "the contract's age_cat_yrs column (0-19, 20+; Unknown and Suppressed are kept as CDC labels them)"

@@ -6,7 +6,8 @@ dataset: cdc_abcs_meningococcal
 # 0.3.0: the case and death series declare the United States as a place their figure may be for but CDC
 # doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
 # that it is not for the nation (#747).
-version: 0.3.0
+# 0.4.0: CDC's case rates by age and sex, declared as breakdowns, so get_series answers a question about an age group or women from CDC's own rows.
+version: 0.4.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Neisseria meningitidis."}
@@ -142,3 +143,18 @@ generic_series:
     measure: rate
     place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     time_dimension: year
+# The publisher's own subgroup rows for the overall case rate: CDC's Age and Sex views (viewby), one row per
+# age group or sex (viewby2), read through the by-age and by-sex metrics, which leave out the view's Overall row.
+breakdowns:
+  - by: age_group
+    dimension: stratum
+    filters: {view: "Age"}
+    metrics: {imd_case_rate: imd_case_rate_by_age}
+    label: "{label}, ages {value}"
+    source: "the contract's viewby column (value Age) and viewby2 column (CDC's age groups)"
+  - by: sex
+    dimension: stratum
+    filters: {view: "Sex"}
+    metrics: {imd_case_rate: imd_case_rate_by_sex}
+    label: "{label}, {value}"
+    source: "the contract's viewby column (value Sex) and viewby2 column (Female, Male)"

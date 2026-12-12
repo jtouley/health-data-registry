@@ -1,6 +1,9 @@
 dataset: cdc_nhsn_ar_hai
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: NHSN's percent resistant by sex and by age group (adults, pediatrics), each read from its one published cell
+# with every other stratifier at its All margin, declared as breakdowns, so get_series answers a question about
+# women or children from NHSN's own rows.
+version: 0.3.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
@@ -44,6 +47,38 @@ metrics:
     aggregation: none
     exclude_total_rows: false
     filters: ["NOT (geography = 'United States' AND source = 'state')"]
+    uncertainty: {lower: percent_resistant_lower, upper: percent_resistant_upper}
+  - name: percent_resistant_by_sex
+    description: "Percent of isolates from all reported healthcare-associated infections that were resistant, for one sex as NHSN labels it, all ages and every other stratifier at its All margin, with its 95% confidence interval; never added."
+    measure: percent_resistant
+    aggregation: none
+    exclude_total_rows: false
+    filters:
+      - "age_category = 'All Ages Data'"
+      - "sex <> 'All Sexes (total)'"
+      - "event_type = 'All Infectious Event Type Data'"
+      - "teaching_hospital = 'All Teaching Hospitals Data'"
+      - "hospital_size = 'All Hospital Size Data'"
+      - "facility = 'All Facility Data'"
+      - "procedure = 'All Procedure Data'"
+      - "location = 'All Location within Hospital Data'"
+      - "NOT (geography = 'United States' AND source = 'state')"
+    uncertainty: {lower: percent_resistant_lower, upper: percent_resistant_upper}
+  - name: percent_resistant_by_age
+    description: "Percent of isolates from all reported healthcare-associated infections that were resistant, for adults or pediatric patients as NHSN labels them, both sexes and every other stratifier at its All margin, with its 95% confidence interval; never added."
+    measure: percent_resistant
+    aggregation: none
+    exclude_total_rows: false
+    filters:
+      - "age_category <> 'All Ages Data'"
+      - "sex = 'All Sexes (total)'"
+      - "event_type = 'All Infectious Event Type Data'"
+      - "teaching_hospital = 'All Teaching Hospitals Data'"
+      - "hospital_size = 'All Hospital Size Data'"
+      - "facility = 'All Facility Data'"
+      - "procedure = 'All Procedure Data'"
+      - "location = 'All Location within Hospital Data'"
+      - "NOT (geography = 'United States' AND source = 'state')"
     uncertainty: {lower: percent_resistant_lower, upper: percent_resistant_upper}
   - name: isolates_tested_overall
     description: "Number of isolates from all reported HAIs tested against the phenotype's antimicrobial, all patients and facilities combined (published cell, not re-added)."
@@ -124,3 +159,16 @@ generic_series:
     measure: percent
     location_dimension: geography
     time_dimension: year
+# NHSN publishes each phenotype's percent resistant again by sex and by age group (Adults, Pediatric), with every
+# other stratifier at its All margin.
+breakdowns:
+  - by: sex
+    dimension: sex
+    metrics: {percent_resistant_overall: percent_resistant_by_sex}
+    label: "{label}, {value}"
+    source: "the contract's sex column (NHSN's sexes; All Sexes (total) for both)"
+  - by: age_group
+    dimension: age_group
+    metrics: {percent_resistant_overall: percent_resistant_by_age}
+    label: "{label}, {value}"
+    source: "the contract's age_category column (Adults, Pediatric; All Ages Data for all ages)"
