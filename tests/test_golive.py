@@ -1,5 +1,6 @@
-"""The go-live gate (hard rule 17, golive.py): nothing goes live without the review and three passing runs, the
-datasets a maintainer kept live are carried forward unchanged, and every reader enforces it.
+"""The go-live checks (hard rule 17, golive.py; a qualification since ADR 0023): nothing passes without three
+passing runs, every licence-allowed dataset is published and served either way, an answer from one that hasn't
+passed carries one short note, and the datasets a maintainer kept are carried forward unchanged.
 
 Every test here asks for `golive_enforced`, so the real gate runs (conftest's _golive_gate_passed stands it aside
 for every other test). Synthetic data only (hard rule 5)."""
@@ -16,9 +17,9 @@ import pytest
 import yaml
 
 from health_data_registry import golive
-from health_data_registry.hub import Hub, HubError
+from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
@@ -151,9 +152,7 @@ def test_the_export_only_grows(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("passing", [0, 1, 2, 3, 4])
-def test_nothing_goes_live_without_three_passing_runs_which_are_its_review(
-    tmp_path: Path, passing: int
-) -> None:
+def test_nothing_passes_without_three_passing_runs_which_are_its_review(tmp_path: Path, passing: int) -> None:
     root = toy_root(tmp_path)
     reg = load_registry(root)
     contract_sha = reg.get("toy_cases").contract_sha256
@@ -168,21 +167,22 @@ def test_nothing_goes_live_without_three_passing_runs_which_are_its_review(
     ds = load_registry(root).get("toy_cases")
     got = ds.golive
     assert got.ready is (passing >= 3)
-    assert got.served_hosted is got.ready  # not grandfathered: the hosted server serves only what passed
+    assert got.status == ("live" if got.ready else "pending")  # served either way (ADR 0023)
     # The passing runs are the review (hard rule 3): no maintainer's decision is needed, and a draft until then.
     assert ds.entry.status == ("reviewed" if got.ready else "draft")
     if not got.ready:
-        assert got.summary().startswith("not yet live: ")
+        assert got.summary() == "not finished yet" and got.missing  # the details stay for maintainers
     at_release = golive.at_release(ds, root)
     assert not at_release.ready  # no dbt models in this registry: a release never takes it
     assert any("no mart model" in m for m in at_release.missing)
 
 
-def test_an_unreadable_config_makes_nothing_live(tmp_path: Path) -> None:
+def test_an_unreadable_config_makes_nothing_pass(tmp_path: Path) -> None:
     root = toy_root(tmp_path)
     (root / golive.CONFIG_PATH).write_text("question_sets: {required_passing_sets: 0}\n")
     reg = load_registry(root)
-    assert reg.golive_problems and not any(ds.golive.ready or ds.golive.served_hosted for ds in reg)
+    assert reg.golive_problems and not any(ds.golive.ready for ds in reg)
+    assert {ds.golive.status for ds in reg} == {"pending"}  # still served, each answer with the note
 
 
 # ---------------------------------------------------------------------------------------------- a scheduled run
@@ -223,12 +223,13 @@ def old_space_reads(release_dir: Path, ds_id: str, installed_version: str) -> in
     return int(row[0]) if row else 0
 
 
-def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
+def test_a_scheduled_release_keeps_the_grandfathered_and_publishes_every_other_public_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The weekly refresh on a schedule: whatever reaches publish, the release carries the dataset a maintainer kept
-    live forward unchanged (its old contract version, snapshot and bytes), adds the one that passed the gate, and
-    leaves the one that didn't out, saying why. The Space's old code still reads the kept one, and so does main's."""
+    forward unchanged (its old contract version, snapshot and bytes), and publishes the one that passed and the one
+    that hasn't from the lake (ADR 0023), stamping what the second still needs. The Space's old code still reads the
+    kept one, and so does main's."""
     # The earlier release, built when toy_old's contract was 0.1.0 (before the gate existed).
     old_root = toy_root(tmp_path / "old")
     add_dataset(old_root, "toy_old")
@@ -260,7 +261,7 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
     write_models(root, "toy_cases")
     reg = load_registry(root)
     assert [reg.get(k).golive.status for k in ("toy_cases", "toy_old", "toy_new")] == [
-        "live", "grandfathered", "not_live",
+        "live", "grandfathered", "pending",
     ]  # fmt: skip
     lake = tmp_path / "lake"
     newer = [{**r, "m1": "999"} for r in RECORDS]  # the refresh fetched newer numbers for every source
@@ -275,8 +276,8 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
         run_date=RUN,
         hub_factory=lambda url: Hub(url=str(previous), cache=tmp_path / "c"),
     )
-    assert sorted(rel.hosted) == ["toy_cases", "toy_old"] and rel.carried == ["toy_old"]
-    assert list(rel.not_live) == ["toy_new"] and rel.not_live["toy_new"]
+    assert sorted(rel.hosted) == ["toy_cases", "toy_new", "toy_old"] and rel.carried == ["toy_old"]
+    assert sorted(rel.pending) == ["toy_new", "toy_old"] and rel.pending["toy_new"]
     m = json.loads((out / "manifest.json").read_text())
     # The kept dataset: byte for byte, its old contract version and snapshot, stamped as kept, not passed.
     assert (out / "toy_old" / "data" / "toy_old.parquet").read_bytes() == old_data
@@ -290,9 +291,15 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
         "ready": True, "status": "live", "contract_sha256": reg.get("toy_cases").contract_sha256,
         "question_sets": [sha(f"set toy_cases {n}") for n in range(3)], "missing": [],
     }  # fmt: skip
-    # The one that didn't: listed, no data, and the card says why.
-    assert not m["sources"]["toy_new"]["hosted"] and not (out / "toy_new" / "data").exists()
-    assert "not live yet" in (out / "toy_new" / "README.md").read_text()
+    # The one that hasn't passed: published from this run's lake all the same, stamped with what it still needs,
+    # and its card carries the one short note.
+    new = m["sources"]["toy_new"]
+    assert new["hosted"] and (out / "toy_new" / "data" / "toy_new.parquet").is_file()
+    assert (
+        new["golive"]["status"] == "pending" and new["golive"]["ready"] is False and new["golive"]["missing"]
+    )
+    assert golive.CHECKS_PENDING in (out / "toy_new" / "README.md").read_text()
+    assert golive.CHECKS_PENDING not in (out / "toy_cases" / "README.md").read_text()
 
     # The live Space's old code (contract 0.1.0 installed) reads the kept dataset, unchanged.
     assert old_space_reads(out, "toy_old", "0.1.0") == old_space_reads(previous, "toy_old", "0.1.0") > 0
@@ -300,12 +307,11 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
     hub = Hub(url=str(out), cache=tmp_path / "cache")
     _, man = hub.snapshot(reg.get("toy_old"))
     assert man.release_contract_version == "0.1.0" and any(
-        "hasn't passed the go-live checks yet" in n for n in man.notes
+        "served from the copy published on 25 Nov 2026" in n for n in man.notes
     )
     hub.snapshot(reg.get("toy_cases"))
-    with pytest.raises(HubError) as e:
-        hub.snapshot(reg.get("toy_new"))
-    assert e.value.code == "not_on_hub"
+    _, new_man = hub.snapshot(reg.get("toy_new"))  # served, never refused (ADR 0023)
+    assert new_man.origin == "hub"
 
 
 def test_a_release_whose_carried_source_was_changed_is_refused(
@@ -341,9 +347,10 @@ def test_a_release_whose_carried_source_was_changed_is_refused(
 # ---------------------------------------------------------------------------------------------- readers
 
 
-def test_the_hub_refuses_a_source_released_before_it_passed(
+def test_the_hub_reads_a_source_released_before_it_passed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """ADR 0023: a release whose source carries no go-live stamp, or one that hasn't passed, is read all the same."""
     root = toy_root(tmp_path)
     reg = load_registry(root)
     lake = tmp_path / "lake"
@@ -355,32 +362,48 @@ def test_the_hub_refuses_a_source_released_before_it_passed(
     rel = json.loads((out / "manifest.json").read_text())
     del rel["sources"]["toy_cases"]["golive"]
     (out / "manifest.json").write_text(json.dumps(rel))
-    with pytest.raises(HubError) as e:
-        Hub(url=str(out), cache=tmp_path / "c").snapshot(reg.get("toy_cases"))
-    assert e.value.code == "not_live" and "not yet live on this server" in str(e.value)
-    assert "Next step" in str(e.value)
+    _, man = Hub(url=str(out), cache=tmp_path / "c").snapshot(reg.get("toy_cases"))
+    assert man.origin == "hub" and man.release_id == rel["release_id"]
 
 
-def test_the_hosted_engine_refuses_a_dataset_that_is_not_live(tmp_path: Path) -> None:
-    reg = load_registry(toy_root(tmp_path))
-    engine = Engine(
-        registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, require_live=True
-    )
-    with pytest.raises(QueryRefused) as e:
-        engine._obtain(reg.get("toy_cases"))
-    assert e.value.code == "not_live" and "not yet live on this server" in str(e.value)
-    # The stdio server reads it, and says it isn't live.
+def test_an_answer_from_a_dataset_that_hasnt_passed_carries_one_short_note(tmp_path: Path) -> None:
+    """The answer is given, with the one note beside the review note, said once and nothing more (ADR 0022)."""
     from health_data_registry import tools
+    from health_data_registry.registry import DRAFT_NOTE, standing_notes
 
-    out = tools.list_sources(reg, fmt="json")
-    assert "not yet live" in json.dumps(out)
+    root = toy_root(tmp_path)
+    reg = load_registry(root)
+    ds = reg.get("toy_cases")
+    assert not ds.golive.ready and standing_notes(ds) == [DRAFT_NOTE, golive.CHECKS_PENDING]
+    lake = tmp_path / "lake"
+    snapshot(lake, reg, "toy_cases", tmp_path)
+    engine = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    out = engine.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis"})
+    assert out["rows"] and out["caveats"].count(golive.CHECKS_PENDING) == 1
+    caveats = tools.list_caveats(reg, source_id="toy_cases", fmt="json")
+    assert isinstance(caveats, dict)
+    assert ["toy_cases", "go-live", golive.CHECKS_PENDING] in caveats["rows"]
+    listed = tools.list_sources(reg, fmt="json")
+    assert isinstance(listed, dict) and "not yet live" not in json.dumps(listed)
+    col = listed["columns"].index("automated_checks")
+    assert listed["rows"][0][col] == "not finished yet"
+    # Once it passes, the note goes.
+    import dataclasses
+
+    passed = dataclasses.replace(ds, golive=golive.GoLive(True))
+    assert golive.CHECKS_PENDING not in standing_notes(passed)
 
 
-def test_the_real_registry_serves_only_the_grandfathered_five_hosted_today() -> None:
+def test_the_real_registry_publishes_every_licence_allowed_dataset() -> None:
+    """Every `hosting: public` dataset (which needs a licence that allows redistribution) is in the release plan;
+    no restricted licence is (hard rule 10)."""
+    from health_data_registry.publish import golive_plan
+
     reg = load_registry(REPO)
-    gf = golive.load_config(REPO).grandfathered
-    assert gf is not None
-    assert sorted(ds.id for ds in reg if ds.golive.served_hosted) == sorted(gf.datasets)
+    planned = set(golive_plan(reg))
+    assert planned == {ds.id for ds in reg if ds.entry.hosted}
+    assert all(reg.get(i).entry.licence.redistribution for i in planned)
+    assert not any(ds.entry.hosted for ds in reg if not ds.entry.licence.redistribution)
 
 
 # ---------------------------------------------------------------------------------------------- the fix round (#398)
@@ -426,7 +449,9 @@ def test_a_clinician_never_sees_why_the_records_broke(tmp_path: Path) -> None:
     reg = load_registry(root)
     ds = reg.get("toy_cases")
     assert ds.golive.missing == (golive.UNREADABLE,)
-    assert "Errno" not in golive.not_live_message(ds.entry.title, "; ".join(ds.golive.missing))
+    from health_data_registry.registry import standing_notes
+
+    assert golive.CHECKS_PENDING in standing_notes(ds) and not any("Errno" in n for n in standing_notes(ds))
     assert any("Errno" in p or "No such file" in p for p in reg.golive_problems)  # validate still says why
     assert golive.at_release(ds, root).missing == (golive.UNREADABLE,)
 
@@ -508,141 +533,66 @@ def _served(reg: Registry, live: dict[str, bool]) -> Registry:
     return dataclasses.replace(reg, datasets={**reg.datasets, **gone})
 
 
-def test_the_hosted_engine_answers_from_a_live_source_beside_one_not_live(tmp_path: Path) -> None:
-    """#713: on the hosted server (require_live) get_rate picked cdc_nndss_annual_tables, which isn't live, and
-    refused, though cdc_nndss_weekly (live) answers. A source not live is left out with a note naming it (hard rule
-    2) and the live one answers; with no live source the answer is the not_live refusal, never an empty answer."""
-    from health_data_registry import analysis
-    from tests.smoke.fixtures import build_journey
-
-    j = build_journey(tmp_path)
-    reg = _served(
-        j.registry, {"cdc_nndss_weekly": True, "cdc_nndss_annual_tables": False, "census_county_pop": True}
-    )
-    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False, require_live=True)
-    out = analysis.get_rate(
-        reg, eng, condition="Candida auris", year=2024, locations=["Michigan"], fmt="json"
-    )
-    assert isinstance(out, dict) and "refused" not in out, out
-    assert {r[11] for r in out["rows"]} == {"cdc_nndss_weekly"}
-    said = [n for n in out["notes"] if "cdc_nndss_annual_tables" in n]
-    assert said and "also matches this condition, but isn't yet live on this server" in said[0]
-    assert "just now" not in said[0] and "holds this" not in said[0]
-    two = analysis.compare_rates(reg, eng, condition="C. auris (clinical cases)", location="Michigan", year=2024,
-                                 other_year=2023, fmt="json")  # fmt: skip
-    # The fixture has no 2023 count, so compare_rates gives its own refusal, never not_live; beside a refusal the
-    # source not live is named without "left out of this answer" (there is no answer).
-    assert isinstance(two, dict) and two.get("refused") == "no_rate", two
-    unread = analysis.Unread()
-    unread.add(reg.get("cdc_nndss_annual_tables"), QueryRefused("not_live", "n"))
-    assert (
-        "also matches this condition, but isn't yet live on this server, so it wasn't read"
-        in unread.sentences()
-    )
-    assert "this answer" not in unread.sentences() and "left out of this answer" in unread.notes()[0]
-    only = analysis.get_rate(reg, eng, condition="Candida auris", year=2024, locations=["Michigan"],
-                             source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
-    assert isinstance(only, dict) and only.get("refused") == "not_live", only  # no live source: still refused
-
-
-def test_the_hosted_discovery_tools_name_a_matching_source_not_live_without_figures(tmp_path: Path) -> None:
-    """A physician asked the hosted server about West Nile virus in Michigan and was told there was no data; the
-    answer was then filled from news reports. CDC ArboNET is catalogued but not live: search_datasets,
-    suggest_datasets and list_sources name it, marked not live here yet, with its publisher and the publisher's own
-    page, and give no figure from it."""
-    from health_data_registry import tools
-
-    reg = load_registry(REPO)
-    wnv = reg.get("cdc_arbonet_wnv")
-    assert not wnv.golive.served_hosted  # if it goes live, pick another catalogued source that isn't
-    page = wnv.entry.source.landing_url
-    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, require_live=True)
-
-    found = tools.search_datasets(reg, topic="West Nile virus", engine=eng, fmt="json")
-    assert isinstance(found, dict) and "refused" not in found, found
-    found_row = next(r for r in found["rows"] if r[0] == "cdc_arbonet_wnv")
-    why = found_row[5]
-    assert why.startswith(tools.NOT_LIVE_HERE) and why.endswith(page) and f"({wnv.entry.agency})" in why
-    assert tools.NOT_LIVE_HERE_NOTE in found["notes"] and "primary source" not in tools.NOT_LIVE_HERE_NOTE
-
-    asked = tools.suggest_datasets(reg, "West Nile virus cases in Michigan by year", engine=eng, fmt="json")
-    assert isinstance(asked, dict)
-    row = next(r for r in asked["rows"] if r[0] == "cdc_arbonet_wnv")
-    # Never "no", which read as "no data here"; its unknown coverage of Michigan stays said, with its next step.
-    assert row[1] == f"{tools.NOT_LIVE_HERE}; unknown" and row[2].endswith(page) and "Michigan" in row[2]
-    assert tools.NOT_LIVE_HERE_NOTE in asked["notes"]
-    assert any(n.startswith("Next step: no source is marked as fitting") for n in asked["notes"])
-    # Deaths: the note naming what this registry holds never names a source get_series would refuse.
-    deaths = tools.suggest_datasets(reg, "West Nile virus deaths in Michigan", engine=eng, fmt="json")
-    assert isinstance(deaths, dict)
-    held = next(n for n in deaths["notes"] if n.startswith("This registry holds observed figures only"))
-    assert "cdc_arbonet_wnv" not in held
-
-    listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
-    assert isinstance(listed, dict)
-    live = listed["columns"].index("live")
-    row = next(r for r in listed["rows"] if r[0] == "cdc_arbonet_wnv")
-    assert row[live].startswith(tools.NOT_LIVE_HERE) and row[live].endswith(page)
-    assert row[live].count("not yet live") == 1  # one term, said once
-    # No figures: nothing was read for it, so it carries no fetch time, no raw hash and no snapshot.
-    for out, r in ((found, found_row), (listed, row)):
-        cols = out["columns"]
-        assert r[cols.index("retrieved_at")] == "not fetched yet"
-        assert r[cols.index("audit_raw_sha256")] == "not fetched yet"
-
-    # The stdio server and the CLI (no require_live) are unchanged: no 'not live here yet' marker.
-    local = tools.search_datasets(reg, topic="West Nile virus", fmt="json")
-    assert isinstance(local, dict) and not any(tools.NOT_LIVE_HERE in r[5] for r in local["rows"])
-
-
-def test_the_gate_still_refuses_figures_from_a_source_not_live_and_names_its_page(tmp_path: Path) -> None:
-    """Discovery names a source not live; the gate itself is unchanged: get_series and get_rate give no figure
-    from it, and the refusal's next step is the publisher's own page."""
+def test_the_hosted_engine_answers_from_a_source_that_hasnt_passed(tmp_path: Path) -> None:
+    """#713, under ADR 0023: a source that hasn't passed the go-live checks was refused on the hosted server. Now it
+    is read like any other, and its answer carries the one note; a source that passed carries none."""
     from health_data_registry import analysis, tools
     from tests.smoke.fixtures import build_journey
 
     j = build_journey(tmp_path)
-    reg = _served(
-        j.registry, {"cdc_nndss_weekly": True, "cdc_nndss_annual_tables": False, "census_county_pop": True}
+    reg = _served(j.registry, {"cdc_nndss_weekly": False, "census_county_pop": True})
+    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
+    out = analysis.get_rate(
+        reg, eng, condition="Candida auris", year=2024, locations=["Michigan"], fmt="json"
     )
-    page = reg.get("cdc_nndss_annual_tables").entry.source.landing_url
-    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False, require_live=True)
-    with pytest.raises(QueryRefused) as e:
-        eng._obtain(reg.get("cdc_nndss_annual_tables"))
-    assert (
-        e.value.code == "not_live"
-        and "To get the figures now: the figures are on the publisher's page" in str(e.value)
-    )
-    assert str(e.value).endswith(page) and "use list_sources" in str(e.value)  # beside the existing next step
-
-    rate = analysis.get_rate(reg, eng, condition="Candida auris", year=2024, locations=["Michigan"],
-                             source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
-    assert isinstance(rate, dict) and rate.get("refused") == "not_live" and not rate.get("rows"), rate
-    assert page in json.dumps(rate)
-    series = tools.get_series(reg, eng, condition="Candida auris", locations=["Michigan"],
-                              source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
-    assert isinstance(series, dict) and not series.get("rows"), series
-    assert "refused" in series and page in json.dumps(series)
+    assert isinstance(out, dict) and "refused" not in out and out["rows"], out
+    assert f"cdc_nndss_weekly: {golive.CHECKS_PENDING}" in out["notes"]
+    assert f"census_county_pop: {golive.CHECKS_PENDING}" not in out["notes"]
+    assert "not yet live" not in json.dumps(out) and "isn't yet live" not in json.dumps(out)
+    series = tools.get_series(reg, eng, condition="Candida auris", locations=["Michigan"], fmt="json")
+    assert isinstance(series, dict) and series.get("rows"), series
+    assert f"cdc_nndss_weekly: {golive.CHECKS_PENDING}" in series["notes"]
 
 
-def test_a_covariate_is_never_fitting_beside_only_a_disease_source_not_live(tmp_path: Path) -> None:
-    """Review of #800: covariates were paired with disease sources before those were marked not yet live, so a
-    live covariate could stand as the one source that may fit, beside a disease source that gives no figures here
-    (hard rule 11: a covariate never answers on its own)."""
+def test_the_discovery_tools_name_a_source_that_hasnt_passed_as_any_other(tmp_path: Path) -> None:
+    """A source that hasn't passed is found and judged as any other, on the hosted engine and off it: no 'not
+    yet live' marker, no publisher's page in place of figures."""
+    from health_data_registry import tools
+
+    reg = load_registry(REPO)
+    wnv = reg.get("cdc_arbonet_wnv")
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
+    for engine in (eng, None):
+        found = tools.search_datasets(reg, topic="West Nile virus", engine=engine, fmt="json")
+        assert isinstance(found, dict) and any(r[0] == "cdc_arbonet_wnv" for r in found["rows"]), found
+        asked = tools.suggest_datasets(
+            reg, "West Nile virus cases in Michigan by year", engine=engine, fmt="json"
+        )
+        assert isinstance(asked, dict)
+        row = next(r for r in asked["rows"] if r[0] == "cdc_arbonet_wnv")
+        assert row[1] in ("yes", "unknown", "no")
+        for out in (found, asked):
+            assert "not yet live" not in json.dumps(out)
+    listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
+    assert isinstance(listed, dict)
+    row = next(r for r in listed["rows"] if r[0] == "cdc_arbonet_wnv")
+    assert row[listed["columns"].index("automated_checks")] == wnv.golive.summary()
+
+
+def test_a_covariate_is_judged_the_same_on_the_hosted_engine(tmp_path: Path) -> None:
+    """Review of #800, under ADR 0023: a covariate beside a disease source that hasn't passed is judged as it is off
+    the hosted path (hard rule 11 still holds: it never answers on its own)."""
     from health_data_registry import tools
 
     reg = _served(load_registry(REPO), {"cdc_svi_county": True, "mdhhs_measles_county": False})
     q = "measles by county and social vulnerability"
     plain = tools.suggest_datasets(reg, q, fmt="json")
-    assert isinstance(plain, dict)
-    local = {r[0]: r for r in plain["rows"]}
-    assert local["cdc_svi_county"][1] == "unknown"  # beside the measles source, off the hosted path
-    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, require_live=True)
-    out = tools.suggest_datasets(reg, q, engine=eng, fmt="json")
-    assert isinstance(out, dict)
-    rows = {r[0]: r for r in out["rows"]}
-    assert rows["mdhhs_measles_county"][1] == f"{tools.NOT_LIVE_HERE}; unknown"
-    assert rows["cdc_svi_county"][1] == "no" and "never answers on its own" in rows["cdc_svi_county"][2]
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
+    hosted = tools.suggest_datasets(reg, q, engine=eng, fmt="json")
+    assert isinstance(plain, dict) and isinstance(hosted, dict)
+    local, rows = ({r[0]: r[1] for r in o["rows"]} for o in (plain, hosted))
+    assert local["cdc_svi_county"] == "unknown" and rows["mdhhs_measles_county"] != "not yet live"
+    assert rows["cdc_svi_county"] != "yes"  # never the one source that fits on its own
 
 
 def test_a_refusal_with_no_source_says_not_to_fill_from_news_or_memory() -> None:
@@ -654,23 +604,10 @@ def test_a_refusal_with_no_source_says_not_to_fill_from_news_or_memory() -> None
     assert tools.NO_DATA_HERE in out["next_step"]
     assert "news reports or memory as surveillance data" in tools.NO_DATA_HERE
     assert "news reports or memory as surveillance data" in " ".join(server.INSTRUCTIONS.split())
-    assert 'a source marked "not yet live on this server"' in server.INSTRUCTIONS
-
-
-def test_a_reason_that_may_clear_comes_before_not_live() -> None:
-    """Review of #726: a live source unreachable just now is never hidden behind "not live yet"."""
-    from health_data_registry.analysis import first_reason
-    from health_data_registry.published import _Run
-
-    not_live, busy = QueryRefused("not_live", "n"), QueryRefused("hub_unreachable", "h")
-    assert first_reason(first_reason(None, not_live), busy) is busy
-    assert first_reason(first_reason(None, busy), not_live) is busy
-    run = _Run()
-    run.first, run.saw_not_live = not_live, True
-    with pytest.raises(QueryRefused) as e:
-        run.refuse_if_none([])  # a published-figures answer with no row is the refusal, never empty
-    assert e.value is not_live
-    run.refuse_if_none([["a row"]])
+    assert "not yet live" not in server.INSTRUCTIONS
+    assert "automated checks of a source haven't finished yet is still an answer" in " ".join(
+        server.INSTRUCTIONS.split()
+    )
 
 
 def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: Path) -> None:
@@ -682,3 +619,31 @@ def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: P
         "runs of new physicians' questions have passed for how this source's figures are read now" in m
         for m in ds.golive.missing
     )
+
+
+def test_the_release_log_names_what_each_pending_source_still_needs(tmp_path: Path) -> None:
+    """The release gate's log keeps, for maintainers, what each source served without passing still needs."""
+    from health_data_registry.release_gate import _golive_lines, golive_summary
+
+    reg = load_registry(toy_root(tmp_path))
+    summary = golive_summary(reg)
+    assert summary["passed"] == [] and summary["kept_until_passed"] == []
+    assert list(summary["pending"]) == ["toy_cases"] and summary["pending"]["toy_cases"]
+    lines = _golive_lines(summary)
+    assert "Served, checks not finished: toy_cases: " in lines and "left out" not in lines
+
+
+def test_the_note_is_short_and_never_says_more_than_that(tmp_path: Path) -> None:
+    """ADR 0022 and 0023: one short sentence, in a physician's words, with no contract, version, run count or
+    threshold; a kept copy's note doesn't say it a second time."""
+    note = golive.CHECKS_PENDING
+    assert note.count(". ") == 0 and note.endswith(".") and len(note) < 100
+    assert not any(w in note.lower() for w in ("contract", "eval", "version", "%", "live", "gate"))
+    assert not any(c.isdigit() for c in note)
+    root = toy_root(tmp_path)
+    (root / golive.CONFIG_PATH).write_text(config_text({"toy_cases": {
+        "contract_version": "0.1.0", "contract_sha256": "0" * 64, "snapshot_id": "s", "data_sha256": "0" * 64,
+    }}))  # fmt: skip
+    ds = load_registry(root).get("toy_cases")
+    assert ds.golive.status == "grandfathered"
+    assert "check" not in golive.kept_note(ds) and "25 Nov 2026" in golive.kept_note(ds)

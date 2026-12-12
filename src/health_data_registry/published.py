@@ -26,7 +26,7 @@ from typing import Any
 
 from health_data_registry import geo, stats
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, Series, Uncertainty
+from health_data_registry.registry import Dataset, Registry, Series, Uncertainty, standing_notes
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -311,8 +311,7 @@ def _source_notes(engine: Engine, used: Sequence[Dataset]) -> list[str]:
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats[:3]]
-        if ds.entry.status != "reviewed":
-            notes.append(f"{ds.id}: {DRAFT_NOTE}")
+        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
         if any(x.newest_release for x in ds.semantic.metrics):
@@ -361,17 +360,6 @@ class _Run:
     def __init__(self) -> None:
         self.notes: list[str] = []
         self.used: list[Dataset] = []
-        self.first: QueryRefused | None = (
-            None  # the reason to give when no series answers (analysis.Unread.first)
-        )
-        self.saw_not_live = False
-
-    def refuse_if_none(self, rows: Sequence[Any]) -> None:
-        """When no series gave a row and a source left out isn't live on this server, the answer is a refusal (as
-        before not_live left sources out), never an empty answer that reads as if the publisher had no figures. A
-        reason that may clear on its own is given first (analysis.first_reason)."""
-        if not rows and self.first is not None and self.saw_not_live:
-            raise self.first
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
@@ -379,7 +367,6 @@ class _Run:
     ) -> list[Point]:  # fmt: skip
         from health_data_registry.analysis import (  # analysis imports this module
             SOURCE_UNAVAILABLE,
-            first_reason,
             left_out_note,
         )
 
@@ -388,11 +375,7 @@ class _Run:
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            from health_data_registry.golive import page_words_for
-
-            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e, page=page_words_for(ds)))
-            self.first = first_reason(self.first, e)
-            self.saw_not_live = self.saw_not_live or e.code == "not_live"
+            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:
@@ -521,7 +504,6 @@ def get_rate(
             "are the publisher's own figures, one row per period it publishes, never added together; no Census "
             "population is applied here."
         )
-    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
     return _answer(
@@ -791,7 +773,6 @@ def compare_rates(
             )
             rows += got
             notes += said
-    run.refuse_if_none(rows)
     if not rows:
         where = " and ".join(dict.fromkeys((location, loc_b)))
         when = " and ".join(dict.fromkeys(str(y) for y in (year, year_b)))
@@ -926,7 +907,6 @@ def get_trend(
         "What this can't say: it assumes a steady change over the points fitted, it is fragile with few points, "
         "and it can't separate a real change from changes in testing, reporting or coverage."
     )
-    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
     return _answer(
@@ -1084,7 +1064,6 @@ def age_adjust(
                 else ""
             )
         )
-    run.refuse_if_none(rows)
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
     return _answer(
@@ -1195,7 +1174,6 @@ def check_signal(
         "outbreak; changes in testing, reporting, or the facilities and area covered within the past 5 years can "
         "cause one, and recent weeks are provisional. Check with the health department before acting on it.",
     ]
-    run.refuse_if_none(rows)
     if not rows:
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")

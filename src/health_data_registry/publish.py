@@ -31,12 +31,12 @@ and citation, and that the MCP server reads them live from the publisher for eac
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
-The go-live gate (golive.py, hard rule 17) decides which `hosting: public` sources get data files. A source that
-passed it is published from the lake as above, its manifest stamped with what made it ready (`golive`). A source a
-maintainer kept live until it passes (control_plane/golive.yaml, `grandfathered`) is carried forward byte for byte
-from the release it was kept from: the same data file, card, licence text and source manifest, with its old
-contract version, so every server that read it before reads it still. Any other source is listed, not hosted,
-with what it still needs.
+Every `hosting: public` source gets data files, whether or not it has passed the go-live checks (golive.py, hard
+rule 17; ADR 0023 made them a qualification, not a gate). Its manifest is stamped (`golive`) with whether it passed
+and, if not, what it still needs. A source a maintainer kept until it passes (control_plane/golive.yaml,
+`grandfathered`) is carried forward byte for byte from the release it was kept from: the same data file, card,
+licence text and source manifest, with its old contract version, so every server that read it before reads it
+still.
 
 Every export runs the pre-publish checks first and writes nothing to the Hub if one fails.
 """
@@ -70,7 +70,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, load_yaml
+from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"
@@ -110,8 +110,8 @@ class Release:
     listed: list[str] = field(default_factory=list)
     # Hosted sources carried forward unchanged from an earlier release (kept live until they pass the gate).
     carried: list[str] = field(default_factory=list)
-    # `hosting: public` sources the gate left out, with what each still needs.
-    not_live: dict[str, list[str]] = field(default_factory=dict)
+    # Hosted sources that haven't passed the go-live checks yet, with what each still needs (served all the same).
+    pending: dict[str, list[str]] = field(default_factory=dict)
     tag: str | None = None
     unchanged: bool = False  # the identical release was already published under `tag`; nothing was uploaded
 
@@ -119,7 +119,7 @@ class Release:
         out = [f"release {self.release_id} (run {self.run_date}) written to {self.dest}"]
         out += [f"hosted {s}" + (" (carried forward unchanged; not yet passed the gate)" if s in self.carried else "")
                 for s in self.hosted]  # fmt: skip
-        out += [f"not live {s}: {'; '.join(why)}" for s, why in self.not_live.items()]
+        out += [f"checks not finished {s}: {'; '.join(why)}" for s, why in self.pending.items()]
         out += [f"listed {s} (no data files; read live from the publisher)" for s in self.listed]
         out.append(f"manual check before announcing: {self.local / CHECKLIST}")
         if self.unchanged:
@@ -233,8 +233,7 @@ def _suppression(ds: Dataset) -> list[str]:
 
 def _caveats(ds: Dataset) -> list[str]:
     out = [f"- {c}" for c in ds.entry.labelled_caveats()]
-    if ds.entry.status != "reviewed":
-        out.append(f"- {DRAFT_NOTE}")
+    out += [f"- {n}" for n in standing_notes(ds)]
     out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]
     return out
 
@@ -247,10 +246,8 @@ CLAUDE_FILE_LIMIT_NOTE = (
 )
 
 
-def not_hosted_reason(ds: Dataset, not_live: Iterable[str] = ()) -> str:
+def not_hosted_reason(ds: Dataset) -> str:
     """Why a listed source has no data files in the open release, in plain words."""
-    if why := list(not_live):
-        return "it is not live yet: it hasn't passed the go-live checks (" + "; ".join(why) + ")"
     if not ds.entry.licence.redistribution:
         return f"{ds.entry.publisher}'s terms don't allow us to share a copy"
     return "it stays private until a maintainer's reviewed catalog change makes it public"
@@ -376,7 +373,7 @@ def hosted_card(
     return _front_matter(header) + "\n" + "\n".join(body)
 
 
-def listed_card(ds: Dataset, *, release: str, run_date: str, not_live: Iterable[str] = ()) -> str:
+def listed_card(ds: Dataset, *, release: str, run_date: str) -> str:
     e = ds.entry
     header = {
         "pretty_name": f"{e.title} (listed, not hosted)",
@@ -389,7 +386,7 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, not_live: Iterable[
         f"# {e.title} (listed, not hosted)",
         "",
         f"{e.publisher}. This dataset is listed in release `{release}` (run {run_date}) but its data are not "
-        f"hosted here: {not_hosted_reason(ds, not_live)}.",
+        f"hosted here: {not_hosted_reason(ds)}.",
         "",
         "## Where the data live",
         "",
@@ -712,8 +709,8 @@ def public_sources(registry: Registry) -> list[Dataset]:
 
 
 def golive_plan(registry: Registry) -> dict[str, golive.GoLive]:
-    """Each `hosting: public` source's readiness as this release judges it (golive.at_release): ready ones are
-    published from the lake, grandfathered ones carried forward, the rest listed with what they need."""
+    """Each `hosting: public` source's readiness as this release judges it (golive.at_release). Grandfathered ones
+    that haven't passed are carried forward; every other one is published from the lake (ADR 0023)."""
     return {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
 
 
@@ -849,7 +846,7 @@ def stage(
         for k, v in golive_by_id.items()
         if v.status == "grandfathered"
     }
-    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
+    snaps = lake_snapshots(registry, lake, only=[k for k in golive_by_id if k not in carried])
     rid = release_id(
         run_date,
         [m.snapshot_id for _, m in snaps.values()]
@@ -891,7 +888,7 @@ def stage(
             for name, meta in sm["files"].items():
                 release["files"][f"{ds.id}/{name}"] = meta
             continue
-        hosted = ds.entry.hosted and ready is not None and ready.ready
+        hosted = ds.entry.hosted
         snap = snaps[ds.id][1] if hosted else None
         sm = _source_manifest(
             ds,
@@ -930,7 +927,7 @@ def stage(
                 size=target.stat().st_size,
             )
         else:
-            card = listed_card(ds, release=rid, run_date=run_date, not_live=ready.missing if ready else ())
+            card = listed_card(ds, release=rid, run_date=run_date)
         (folder / "README.md").write_text(card, encoding="utf-8")
         sm["files"]["README.md"] = {"sha256": sha256_file(folder / "README.md"), "rows": None}
         (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
@@ -1080,10 +1077,15 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
                     f"{ds.id}: it is not `hosting: public` in its catalog entry but data files were staged"
                 )
             continue
-        if not sm["hosted"] or stamp.get("ready") is not True:
-            if data_files or sm["hosted"]:
-                problems.append(f"{ds.id}: it hasn't passed the go-live checks but data files were staged")
+        # Whether it passed the go-live checks doesn't decide this (ADR 0023): every `hosting: public` source is
+        # hosted, its stamp saying what it still needs.
+        if not sm["hosted"]:
+            problems.append(
+                f"{ds.id}: it is `hosting: public` but the release lists it without its data files"
+            )
             continue
+        if not isinstance(stamp, Mapping) or "ready" not in stamp:
+            problems.append(f"{ds.id}: its manifest doesn't say whether it passed the go-live checks")
         # Licence confirmed and recorded.
         snap_found = latest_snapshot(lake, ds.id)
         if _licence_text(registry, e.licence.id) is None or not (folder / LICENCE_FILE).is_file():
@@ -1251,10 +1253,10 @@ def export_public(
             for s, v in release["sources"].items()
             if (v.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered"
         ],
-        not_live={
+        pending={
             s: list((v.get(golive.STAMP_KEY) or {}).get("missing") or [])
             for s, v in release["sources"].items()
-            if not v["hosted"] and (v.get(golive.STAMP_KEY) or {}).get("status") == "not_live"
+            if v["hosted"] and (v.get(golive.STAMP_KEY) or {}).get("ready") is not True
         },
     )
     if plan is not None and plan.already_published:

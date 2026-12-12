@@ -131,10 +131,10 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "publisher", "years", "geography", "updated", "last_fetched",
-                    "review", "live", "contract_version", "data_from", *tools.PROVENANCE_COLUMNS],
+                    "review", "automated_checks", "contract_version", "data_from", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year",
                   "Centers for Disease Control and Prevention", "2022-2024", "nation state", "weekly", "2026-11-24",
-                  "draft", "live", "0.1.0", "the local lake (a maintainer's copy)",
+                  "draft", "passed", "0.1.0", "the local lake (a maintainer's copy)",
                   "CDC, Toy notifiable condition cases by state and year", "https://data.cdc.gov/d/toy0-toy0",
                   "2026-11-24T12:00:00", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. Retrieved November 24, 2026, from https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
@@ -142,10 +142,8 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
-                  "live says whether the source has passed the go-live checks (three runs of new physicians' "
-                  "questions): 'live', 'live, not yet passed the go-live checks' (served as it was until "
-                  "it passes), or 'not yet live' with what it still needs and, on the hosted server, where the "
-                  "publisher has its figures. The hosted server serves only the first two."],
+                  "automated_checks says whether the registry's automated checks with physicians' questions have "
+                  "passed for this source: 'passed' or 'not finished yet'. Every source here answers either way."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]

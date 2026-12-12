@@ -71,6 +71,18 @@ DRAFT_NOTE = (
 )
 
 
+def standing_notes(ds: Dataset) -> list[str]:
+    """The notes every answer from this source carries, whatever the tool: not yet reviewed (hard rule 3), and the
+    go-live checks not finished for how its figures are read now (hard rule 17, ADR 0023: a qualification, never a
+    refusal)."""
+    return [
+        *(
+            [DRAFT_NOTE] if ds.entry.status != "reviewed" else []
+        ),  # the maintainer's recorded review (decisions.py)
+        *([golive.CHECKS_PENDING] if not ds.golive.ready else []),
+    ]
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
@@ -2199,7 +2211,7 @@ class Dataset:
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
     # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
-    # review and the runs every reader can check. Not assessed (never live) until load_registry sets it.
+    # runs every reader can check. Not assessed (never counted as passed) until load_registry sets it.
     golive: GoLive = NOT_ASSESSED
 
     @property
@@ -2279,7 +2291,7 @@ class Registry:
     # or a catalog review no decision records. The server still loads (every answer carries a caveat);
     # `validate` and the CI check fail on any of these.
     decision_problems: tuple[str, ...] = ()
-    # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
+    # Why the go-live config or run export couldn't be used (golive.py): nothing counts as passed; `validate` fails.
     golive_problems: tuple[str, ...] = ()
 
     @property

@@ -659,9 +659,7 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     eng = state.engine
     assert eng.lake == tmp_path / "a" / "b" / "no-local-lake" and not eng.lake.exists()
     assert eng.hub.url == c.hub_url and eng.cache == c.cache
-    assert (
-        eng.require_live is True
-    )  # hard rule 17: the hosted engine serves only what passed the go-live gate
+    assert not hasattr(eng, "require_live")  # ADR 0023: no go-live refusal on the hosted engine
     assert (
         state.guard.engine is eng
         and state.guard.cfg is c

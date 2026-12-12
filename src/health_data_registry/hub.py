@@ -194,11 +194,6 @@ def mismatch_phrase(ds: Dataset, release_version: str) -> str:
 NOT_ON_HUB_PHRASE = "isn't served by this server (it isn't in the open data release this server reads)"
 
 
-def not_live_phrase(why: str) -> str:
-    """golive.not_live_message's reason in a few words, with the go-live check's own reason (suggest_datasets)."""
-    return f"isn't live on this server yet ({why})"
-
-
 def mismatch_message(ds: Dataset, release_version: str) -> str:
     """The clinician's refusal for a release built with another contract version, by which side is newer."""
     if _release_is_older(ds, release_version):
@@ -579,13 +574,12 @@ class Hub:
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
-        # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
-        # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
+        # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
+        # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
+        # it being read (ADR 0023); its answers say so (registry.standing_notes).
         if golive.grandfathered_match(ds, sm, files):
             return None
-        if why := golive.stamp_problem(ds, sm):
-            return HubError("not_live", golive.not_live_message_for(ds, why), not_live_phrase(why))
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
         if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
@@ -597,9 +591,8 @@ class Hub:
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
-        Fails closed (why_unreadable): a source the release doesn't host, or one that hasn't passed the go-live gate for
-        the installed contract text, is never read; nor is a release built with another contract version than the
-        installed one, unless a maintainer's compatibility decision in force lets the installed contract text read
+        Fails closed (why_unreadable): a source the release doesn't host is never read; nor is a release built with
+        another contract version than the installed one, unless a maintainer's compatibility decision in force lets the installed contract text read
         the release's exact contract text (contract_compatible). A file whose sha256 differs from the manifest is
         never read either.
         """
