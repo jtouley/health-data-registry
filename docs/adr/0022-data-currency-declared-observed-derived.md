@@ -1,6 +1,9 @@
 # 0022. Data currency: declared in the contract, observed per load and build, given when asked
 
-- **Status:** Proposed
+- **Status:** Accepted (the maintainer's decision of 12 Dec 2026, given in chat and relayed to the builder: "accept
+  ADR 0022", with the amendment of 12 Dec 2026 (section 4); recorded in
+  [#791](https://github.com/jtouley/health-data-registry/pull/791)). The acceptance meets the condition in section 3
+  (the ILINet port) and in order of work step 5, so both may now land.
 - **Date:** 2026-12-11; amended 2026-12-12 after the maintainer's feedback (section 4)
 - **Spec:** none; the maintainer's requirement of 11 Dec 2026: "the context in the contracts and data marts/data
   product contracts need to know the cutoffs, as well as the metadata of when the data is from. This is control

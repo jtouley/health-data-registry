@@ -357,7 +357,7 @@ def test_the_hub_refuses_a_source_released_before_it_passed(
     (out / "manifest.json").write_text(json.dumps(rel))
     with pytest.raises(HubError) as e:
         Hub(url=str(out), cache=tmp_path / "c").snapshot(reg.get("toy_cases"))
-    assert e.value.code == "not_live" and "not live on this server yet" in str(e.value)
+    assert e.value.code == "not_live" and "not yet live on this server" in str(e.value)
     assert "Next step" in str(e.value)
 
 
@@ -368,7 +368,7 @@ def test_the_hosted_engine_refuses_a_dataset_that_is_not_live(tmp_path: Path) ->
     )
     with pytest.raises(QueryRefused) as e:
         engine._obtain(reg.get("toy_cases"))
-    assert e.value.code == "not_live" and "not live on this server yet" in str(e.value)
+    assert e.value.code == "not_live" and "not yet live on this server" in str(e.value)
     # The stdio server reads it, and says it isn't live.
     from health_data_registry import tools
 
@@ -526,7 +526,7 @@ def test_the_hosted_engine_answers_from_a_live_source_beside_one_not_live(tmp_pa
     assert isinstance(out, dict) and "refused" not in out, out
     assert {r[11] for r in out["rows"]} == {"cdc_nndss_weekly"}
     said = [n for n in out["notes"] if "cdc_nndss_annual_tables" in n]
-    assert said and "also matches this condition, but isn't live on this server yet" in said[0]
+    assert said and "also matches this condition, but isn't yet live on this server" in said[0]
     assert "just now" not in said[0] and "holds this" not in said[0]
     two = analysis.compare_rates(reg, eng, condition="C. auris (clinical cases)", location="Michigan", year=2024,
                                  other_year=2023, fmt="json")  # fmt: skip
@@ -540,13 +540,125 @@ def test_the_hosted_engine_answers_from_a_live_source_beside_one_not_live(tmp_pa
     unread = analysis.Unread()
     unread.add(reg.get("cdc_nndss_annual_tables"), QueryRefused("not_live", "n"))
     assert (
-        "also matches this condition, but isn't live on this server yet, so it wasn't read"
+        "also matches this condition, but isn't yet live on this server, so it wasn't read"
         in unread.sentences()
     )
     assert "this answer" not in unread.sentences() and "left out of this answer" in unread.notes()[0]
     only = analysis.get_rate(reg, eng, condition="Candida auris", year=2024, locations=["Michigan"],
                              source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
     assert isinstance(only, dict) and only.get("refused") == "not_live", only  # no live source: still refused
+
+
+def test_the_hosted_discovery_tools_name_a_matching_source_not_live_without_figures(tmp_path: Path) -> None:
+    """A physician asked the hosted server about West Nile virus in Michigan and was told there was no data; the
+    answer was then filled from news reports. CDC ArboNET is catalogued but not live: search_datasets,
+    suggest_datasets and list_sources name it, marked not live here yet, with its publisher and the publisher's own
+    page, and give no figure from it."""
+    from health_data_registry import tools
+
+    reg = load_registry(REPO)
+    wnv = reg.get("cdc_arbonet_wnv")
+    assert not wnv.golive.served_hosted  # if it goes live, pick another catalogued source that isn't
+    page = wnv.entry.source.landing_url
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, require_live=True)
+
+    found = tools.search_datasets(reg, topic="West Nile virus", engine=eng, fmt="json")
+    assert isinstance(found, dict) and "refused" not in found, found
+    found_row = next(r for r in found["rows"] if r[0] == "cdc_arbonet_wnv")
+    why = found_row[5]
+    assert why.startswith(tools.NOT_LIVE_HERE) and why.endswith(page) and f"({wnv.entry.agency})" in why
+    assert tools.NOT_LIVE_HERE_NOTE in found["notes"] and "primary source" not in tools.NOT_LIVE_HERE_NOTE
+
+    asked = tools.suggest_datasets(reg, "West Nile virus cases in Michigan by year", engine=eng, fmt="json")
+    assert isinstance(asked, dict)
+    row = next(r for r in asked["rows"] if r[0] == "cdc_arbonet_wnv")
+    # Never "no", which read as "no data here"; its unknown coverage of Michigan stays said, with its next step.
+    assert row[1] == f"{tools.NOT_LIVE_HERE}; unknown" and row[2].endswith(page) and "Michigan" in row[2]
+    assert tools.NOT_LIVE_HERE_NOTE in asked["notes"]
+    assert any(n.startswith("Next step: no source is marked as fitting") for n in asked["notes"])
+    # Deaths: the note naming what this registry holds never names a source get_series would refuse.
+    deaths = tools.suggest_datasets(reg, "West Nile virus deaths in Michigan", engine=eng, fmt="json")
+    assert isinstance(deaths, dict)
+    held = next(n for n in deaths["notes"] if n.startswith("This registry holds observed figures only"))
+    assert "cdc_arbonet_wnv" not in held
+
+    listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
+    assert isinstance(listed, dict)
+    live = listed["columns"].index("live")
+    row = next(r for r in listed["rows"] if r[0] == "cdc_arbonet_wnv")
+    assert row[live].startswith(tools.NOT_LIVE_HERE) and row[live].endswith(page)
+    assert row[live].count("not yet live") == 1  # one term, said once
+    # No figures: nothing was read for it, so it carries no fetch time, no raw hash and no snapshot.
+    for out, r in ((found, found_row), (listed, row)):
+        cols = out["columns"]
+        assert r[cols.index("retrieved_at")] == "not fetched yet"
+        assert r[cols.index("audit_raw_sha256")] == "not fetched yet"
+
+    # The stdio server and the CLI (no require_live) are unchanged: no 'not live here yet' marker.
+    local = tools.search_datasets(reg, topic="West Nile virus", fmt="json")
+    assert isinstance(local, dict) and not any(tools.NOT_LIVE_HERE in r[5] for r in local["rows"])
+
+
+def test_the_gate_still_refuses_figures_from_a_source_not_live_and_names_its_page(tmp_path: Path) -> None:
+    """Discovery names a source not live; the gate itself is unchanged: get_series and get_rate give no figure
+    from it, and the refusal's next step is the publisher's own page."""
+    from health_data_registry import analysis, tools
+    from tests.smoke.fixtures import build_journey
+
+    j = build_journey(tmp_path)
+    reg = _served(
+        j.registry, {"cdc_nndss_weekly": True, "cdc_nndss_annual_tables": False, "census_county_pop": True}
+    )
+    page = reg.get("cdc_nndss_annual_tables").entry.source.landing_url
+    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False, require_live=True)
+    with pytest.raises(QueryRefused) as e:
+        eng._obtain(reg.get("cdc_nndss_annual_tables"))
+    assert (
+        e.value.code == "not_live"
+        and "To get the figures now: the figures are on the publisher's page" in str(e.value)
+    )
+    assert str(e.value).endswith(page) and "use list_sources" in str(e.value)  # beside the existing next step
+
+    rate = analysis.get_rate(reg, eng, condition="Candida auris", year=2024, locations=["Michigan"],
+                             source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
+    assert isinstance(rate, dict) and rate.get("refused") == "not_live" and not rate.get("rows"), rate
+    assert page in json.dumps(rate)
+    series = tools.get_series(reg, eng, condition="Candida auris", locations=["Michigan"],
+                              source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
+    assert isinstance(series, dict) and not series.get("rows"), series
+    assert "refused" in series and page in json.dumps(series)
+
+
+def test_a_covariate_is_never_fitting_beside_only_a_disease_source_not_live(tmp_path: Path) -> None:
+    """Review of #800: covariates were paired with disease sources before those were marked not yet live, so a
+    live covariate could stand as the one source that may fit, beside a disease source that gives no figures here
+    (hard rule 11: a covariate never answers on its own)."""
+    from health_data_registry import tools
+
+    reg = _served(load_registry(REPO), {"cdc_svi_county": True, "mdhhs_measles_county": False})
+    q = "measles by county and social vulnerability"
+    plain = tools.suggest_datasets(reg, q, fmt="json")
+    assert isinstance(plain, dict)
+    local = {r[0]: r for r in plain["rows"]}
+    assert local["cdc_svi_county"][1] == "unknown"  # beside the measles source, off the hosted path
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, require_live=True)
+    out = tools.suggest_datasets(reg, q, engine=eng, fmt="json")
+    assert isinstance(out, dict)
+    rows = {r[0]: r for r in out["rows"]}
+    assert rows["mdhhs_measles_county"][1] == f"{tools.NOT_LIVE_HERE}; unknown"
+    assert rows["cdc_svi_county"][1] == "no" and "never answers on its own" in rows["cdc_svi_county"][2]
+
+
+def test_a_refusal_with_no_source_says_not_to_fill_from_news_or_memory() -> None:
+    """When the registry has nothing, the answer says so and never presents news or memory as surveillance data."""
+    from health_data_registry import server, tools
+
+    out = tools.search_datasets(load_registry(REPO), topic="zzqxw", fmt="json")
+    assert isinstance(out, dict) and out.get("refused") == "no_dataset_matched"
+    assert tools.NO_DATA_HERE in out["next_step"]
+    assert "news reports or memory as surveillance data" in tools.NO_DATA_HERE
+    assert "news reports or memory as surveillance data" in " ".join(server.INSTRUCTIONS.split())
+    assert 'a source marked "not yet live on this server"' in server.INSTRUCTIONS
 
 
 def test_a_reason_that_may_clear_comes_before_not_live() -> None:

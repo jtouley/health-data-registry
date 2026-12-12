@@ -4,7 +4,9 @@ dataset: cdc_haicviz_candidemia
 # published (query_sql and the mart), with no series until their unit is confirmed (the contract's open question).
 # The all-cases figure is CDC's own row; the age and sex groups are read from CDC's rows through breakdowns, and the
 # group metric reads the age, sex and race groups only (a site is a different place, not a group of the pooled sites).
-version: 0.1.0
+# 0.2.0: the age and sex breakdowns name their view (viewby Age, Sex), so the labels a note lists for one are
+# never the other's.
+version: 0.2.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year, 2009 to 2019."}
   - {name: topic, column: topic, type: categorical, non_additive: true, non_additive_reason: "incidence, mortality, species shares and resistance are different measures", description: "Incidence, Mortality, Species or Drug resistance."}
@@ -57,11 +59,13 @@ series:
 breakdowns:
   - by: age_group
     dimension: stratum
+    filters: {view: "Age"}
     metrics: {candidemia_incidence: candidemia_incidence_by_age}
     label: "{label}, ages {value}"
     source: "CDC's Age view of the Incidence topic (series: '< 1 year', '1-18 years', '19-44 years', '45-64 years', '> 65 years')"
   - by: sex
     dimension: stratum
+    filters: {view: "Sex"}
     metrics: {candidemia_incidence: candidemia_incidence_by_sex}
     label: "{label}, {value}"
     source: "CDC's Sex view of the Incidence topic (series: Female, Male)"

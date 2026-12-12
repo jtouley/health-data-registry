@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_abcs_group_b_strep
 name: Fact - ABCs group B Streptococcus
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -20,7 +20,7 @@ schema:
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
-        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. The rates' place is the ABCs surveillance areas pooled, at the level of pooled surveillance sites (the catalog's geography, surveillance_sites), never a state or the nation; whether the counts are the areas' own or national estimates is an open question. dim_place has no key for the ABCs catchment yet (#223), so place is declared none until one exists: the place, place_level and coverage_note columns qualify every row but join to nothing."
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. The rates' place is the ABCs surveillance areas pooled, at the level of pooled surveillance sites (the catalog's geography, surveillance_sites), never a state; whether the counts are the areas' own or national estimates is an open question. dim_place has no key for the ABCs catchment yet (#223), so place is declared none until one exists: the place, place_level and coverage_note columns qualify every row but join to nothing."
         value:
           place: {none: "The rates cover the ABCs surveillance areas pooled, with no state values, and the counts may be CDC's national estimates (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223)."}
           condition: {column: bacterium, keyedBy: label}
@@ -118,22 +118,38 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figures come from, the same on every row: the ABCs surveillance areas, CDC's Emerging Infections Program sites for Active Bacterial Core surveillance pooled. The table has no place column; which counties are in the areas each year is not in the data, and whether the counts are the areas' own or projected to the United States is coverage_note's open question."
+        description: "Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas, CDC's Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number of cases and deaths): the ABCs surveillance areas or the United States, CDC does not say which (#683, #703). Any other row (none in the source contract's full-table checks): not stated, pointing to coverage_note, and a warning test counts such rows (#705)."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
-            description: "The source contract's geographyBasis: the catchment of the ABCs sites combined, not the United States and not a GBD location; the table has no place column (an exact structural fact)."
-            value: {value: "ABCs surveillance areas"}
+            description: "The source contract's geographyBasis (the catchment of the ABCs sites combined; the table has no place column, an exact structural fact) and its open question on the counts: CDC's dataset description says the ABCs reports describe 'estimated numbers in the United States' but not whether these counts are such estimates."
+            value:
+              cases:
+                - {when: {column: topic, equals: "Number of cases and deaths"}, then: "ABCs surveillance areas or the United States (CDC does not say which)"}
+                - {when: {column: units, equals: Percent}, then: "ABCs surveillance areas"}
+                - {when: {all: [{column: units, equals: Counts}, {column: viewby, equals: "Number of isolates"}]}, then: "ABCs surveillance areas"}
+                - {when: {all: [{column: units, equals: Counts}, {column: viewby2, equals: "Number of isolates"}]}, then: "ABCs surveillance areas"}
+                - {when: {column: units, equals: "Per 100,000 population"}, then: "ABCs surveillance areas"}
+              otherwise: "not stated (a figure the coverage note does not yet describe: read coverage_note)"
+              otherwiseWarns: true
       - name: place_level
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What kind of place the place column names: 'pooled surveillance sites', never a state or the nation (the catalog's geography, surveillance_sites)."
+        description: "What kind of place the place column names: 'pooled surveillance sites' for a rate, a share or a number of isolates, never a state (the catalog's geography, surveillance_sites); 'pooled surveillance sites or the nation (CDC does not say which)' for a count of cases, deaths or survivals (#683, #703). Not stated, pointing to coverage_note, for any row the coverage note does not yet describe (#705)."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
-            description: "The catalog's geography for this source (surveillance_sites), in the words list_sources uses for it."
-            value: {value: "pooled surveillance sites"}
+            description: "The catalog's geography for this source (surveillance_sites), in the words list_sources uses for it, and the same open question on the counts."
+            value:
+              cases:
+                - {when: {column: topic, equals: "Number of cases and deaths"}, then: "pooled surveillance sites or the nation (CDC does not say which)"}
+                - {when: {column: units, equals: Percent}, then: "pooled surveillance sites"}
+                - {when: {all: [{column: units, equals: Counts}, {column: viewby, equals: "Number of isolates"}]}, then: "pooled surveillance sites"}
+                - {when: {all: [{column: units, equals: Counts}, {column: viewby2, equals: "Number of isolates"}]}, then: "pooled surveillance sites"}
+                - {when: {column: units, equals: "Per 100,000 population"}, then: "pooled surveillance sites"}
+              otherwise: "not stated (read coverage_note)"
+              otherwiseWarns: true
       - name: coverage_note
         physicalType: VARCHAR
         logicalType: string
