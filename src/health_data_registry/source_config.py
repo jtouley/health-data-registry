@@ -35,7 +35,17 @@ from health_data_registry.fetch import MAX_POST_BODY
 
 # The closed set of adapter types (ADR 0016: a new type is a new ADR). adapters.TYPES registers one behaviour for
 # each, and a test checks that the two agree.
-TypeName = Literal["socrata", "odata", "https_csv", "https_file", "html_table", "pdf_table", "tableau", "doi"]
+TypeName = Literal[
+    "socrata",
+    "odata",
+    "https_csv",
+    "https_file",
+    "html_table",
+    "pdf_table",
+    "tableau",
+    "doi",
+    "dashboard_export",
+]
 TYPE_NAMES: Final[tuple[str, ...]] = get_args(TypeName)
 # The older ``portal:`` values, read for one release, and the type each one means.
 PORTAL_TYPES: Final[dict[str, str]] = {
@@ -62,7 +72,9 @@ REQUIRED_LEGACY: Final[dict[str, tuple[str, ...]]] = {
     "doi": ("supplements", "conference", "conference_name"),
 }
 # Types whose nested block must be given (it has a setting with no safe default).
-BLOCK_REQUIRED: Final[frozenset[str]] = frozenset({"https_file", "html_table", "pdf_table"})
+BLOCK_REQUIRED: Final[frozenset[str]] = frozenset(
+    {"https_file", "html_table", "pdf_table", "dashboard_export"}
+)
 
 # The longest text a catalogued pattern is ever matched against; longer input is refused before matching.
 MAX_MATCH_INPUT: Final = 2048
@@ -79,6 +91,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "pdf_table": frozenset({"parse", "staging"}),  # parse: facts the document prints once, from its text
     "tableau": frozenset(),
     "doi": frozenset(),
+    "dashboard_export": frozenset({"staging"}),
 }
 
 
@@ -346,7 +359,7 @@ MAX_PARAM_VALUES: Final = 64  # values one parameter fills its list with
 MAX_PARAM_VALUE: Final = 100_000
 MAX_PARAMS: Final = 4
 MAX_ELEMENT_KEYS: Final = 8
-MAX_BODIES: Final = 8  # requests one source sends to its api_url: the only request count
+MAX_BODIES: Final = 8  # requests one https_file source sends to its api_url (atlasplus: MAX_ATLASPLUS_BODIES)
 CONTENT_TYPES: Final[dict[str, str]] = {
     "json": "application/json; charset=utf-8",
     "form": "application/x-www-form-urlencoded",
@@ -456,6 +469,11 @@ class PostRequest(Strict):
             if not body:
                 raise ValueError(f"{where} is empty (a POST with no body is a GET the endpoint should allow)")
             _checked_value(body, 1, where)
+            if _has_id_text(body):
+                raise ValueError(
+                    f"{where}: an {{id_text: [...]}} value is read only on a dashboard_export atlasplus request "
+                    "(ADR 0023)"
+                )
             filled = dict(body)
             for p in self.params:
                 if filled.get(p.key) != []:
@@ -483,6 +501,187 @@ class PostRequest(Strict):
     @property
     def content_type(self) -> str:
         return CONTENT_TYPES[self.encoding]
+
+
+# ADR 0023: AtlasPlus's data service takes one text value of integer ids joined by commas. An id_text value builds it
+# from integers only, when the catalog loads; its ceilings, and the atlasplus body count, are bounds of this schema
+# like ADR 0021's (ADR 0023 section 3).
+MAX_ID_TEXT_IDS: Final = 256  # ids in one id_text value
+MAX_ID_TEXT_CHARS: Final = 2048  # characters in one id_text value, commas included
+MAX_ATLASPLUS_BODIES: Final = 32  # requests one atlasplus source sends to its api_url
+ID_TEXT: Final = "id_text"
+
+
+def _id_text(segments: Any, where: str) -> str:
+    """The one text value an ``{id_text: [segment, ...]}`` declares: its integer ids in declared order, joined by
+    ',' and nothing else (ADR 0023 section 2). A segment is a list of integers or a ``{first, last}`` range; text,
+    floats, nested segments, ids outside 0 to MAX_PARAM_VALUE, a repeated id and a value past its ceilings are
+    refused."""
+    if not isinstance(segments, list) or not segments:
+        raise ValueError(
+            f"{where}: id_text lists one or more segments (a list of ids, or a {{first, last}} range)"
+        )
+    ids: list[int] = []
+    for k, seg in enumerate(segments):
+        at = f"{where}.id_text[{k}]"
+        if isinstance(seg, dict):
+            if set(seg) != {"first", "last"}:
+                raise ValueError(f"{at}: a range is {{first, last}} and nothing else")
+            first, last = seg["first"], seg["last"]
+            for v in (first, last):
+                _one_id(v, at)
+            if first > last:
+                raise ValueError(f"{at}: a range ends ({last}) before it starts ({first})")
+            if last - first + 1 > MAX_ID_TEXT_IDS:
+                raise ValueError(f"{at}: one id_text value holds at most {MAX_ID_TEXT_IDS} ids")
+            ids.extend(range(first, last + 1))
+        elif isinstance(seg, list):
+            for v in seg:
+                _one_id(v, at)
+            ids.extend(seg)
+        else:
+            raise ValueError(f"{at}: a segment is a list of ids or a {{first, last}} range, not {seg!r}")
+        if len(ids) > MAX_ID_TEXT_IDS:
+            raise ValueError(f"{where}: one id_text value holds at most {MAX_ID_TEXT_IDS} ids")
+    if len(set(ids)) != len(ids):
+        repeated = sorted({i for i in ids if ids.count(i) > 1})
+        raise ValueError(f"{where}: id_text names {repeated[:5]} more than once; each id is declared once")
+    text = ",".join(str(i) for i in ids)
+    if len(text) > MAX_ID_TEXT_CHARS:
+        raise ValueError(
+            f"{where}: an id_text value is {len(text):,} characters; the most is {MAX_ID_TEXT_CHARS:,}"
+        )
+    if match_whole(r"[0-9]+(,[0-9]+)*", text) is None:  # only digits and commas, whatever the YAML held
+        raise ValueError(f"{where}: an id_text value holds digits and commas only")
+    return text
+
+
+def _one_id(v: Any, where: str) -> None:
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ValueError(f"{where}: an id is a whole number, not {v!r}")
+    if not 0 <= v <= MAX_PARAM_VALUE:
+        raise ValueError(f"{where}: an id is from 0 to {MAX_PARAM_VALUE:,}, not {v}")
+
+
+class AtlasPlusRequest(Strict):
+    """A declared POST for CDC AtlasPlus's data service (ADR 0023): ADR 0021's declared request, with JSON bodies
+    whose top-level values may be ``{id_text: [...]}``, each expanded into one text of integer ids when the catalog
+    loads. Up to MAX_ATLASPLUS_BODIES bodies; every other ADR 0021 rule holds (credential names, depth, 512
+    characters for any other text, MAX_BODY_BYTES per body, no two bodies alike)."""
+
+    method: Literal["POST"]
+    encoding: Literal["json"]
+    bodies: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_ATLASPLUS_BODIES)
+
+    @model_validator(mode="after")
+    def _payloads_checked(self) -> AtlasPlusRequest:
+        self.payloads()
+        return self
+
+    @functools.cached_property
+    def _serialised(self) -> tuple[bytes, ...]:
+        import json
+
+        out: list[bytes] = []
+        for i, body in enumerate(self.bodies):
+            where = f"request body {i + 1}"
+            if not body:
+                raise ValueError(f"{where} is empty (a POST with no body is a GET the endpoint should allow)")
+            filled: dict[str, Any] = {}
+            for key, value in body.items():
+                if isinstance(value, dict) and ID_TEXT in value:
+                    if set(value) != {ID_TEXT}:
+                        raise ValueError(
+                            f"{where}.{key}: an id_text value is {{id_text: [...]}} and nothing else"
+                        )
+                    _checked_value(
+                        {key: 0}, 1, where
+                    )  # the key itself: bounded text, never a credential name
+                    filled[key] = _id_text(value[ID_TEXT], f"{where}.{key}")
+                else:
+                    if _has_id_text(value):
+                        raise ValueError(f"{where}.{key}: id_text is a top-level body value only")
+                    if isinstance(value, str) and _ID_LIST.fullmatch(value):
+                        # Ids typed as plain text would skip every id_text check and the codebook drift check.
+                        raise ValueError(
+                            f"{where}.{key}: a list of ids is declared as {{id_text: [...]}}, not as text"
+                        )
+                    _checked_value({key: value}, 1, where)
+                    filled[key] = value
+            data = json.dumps(filled, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
+            if len(data) > MAX_BODY_BYTES:
+                raise ValueError(
+                    f"{where} is {len(data):,} bytes; the most a body may be is {MAX_BODY_BYTES:,}"
+                )
+            out.append(data)
+        if len(set(out)) != len(out):
+            raise ValueError("two request bodies are the same; declare each once")
+        return tuple(out)
+
+    def payloads(self) -> tuple[bytes, ...]:
+        """The exact bytes of each body, in declared order: what is sent and what provenance hashes."""
+        return self._serialised
+
+    def declared_ids(self) -> frozenset[int]:
+        """Every id an ``{id_text: [...]}`` value declares, across all bodies: what the codebook must still list.
+        Only id_text values count; another body value is never read as an id."""
+        return frozenset(
+            int(one)
+            for n, body in enumerate(self.bodies)
+            for key, value in body.items()
+            if isinstance(value, dict) and set(value) == {ID_TEXT}
+            for one in _id_text(value[ID_TEXT], f"request body {n + 1}.{key}").split(",")
+        )
+
+    @property
+    def content_type(self) -> str:
+        return CONTENT_TYPES[self.encoding]
+
+
+_ID_LIST: Final = re.compile(r"[0-9]+(,[0-9]+)+", re.ASCII)
+
+
+def _has_id_text(value: Any) -> bool:
+    """Whether ``value`` holds an ``{id_text: [...]}`` value (one key, a list) at any depth: the only shape ADR 0023
+    reserves. An object that merely has an ``id_text`` key among others, or a text under it, is ordinary JSON."""
+    if isinstance(value, dict):
+        if set(value) == {ID_TEXT} and isinstance(value[ID_TEXT], list):
+            return True
+        return any(_has_id_text(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_id_text(v) for v in value)
+    return False
+
+
+class AtlasPlusConfig(Strict):
+    """CDC AtlasPlus (ADR 0023): the codebook and technical notes read by GET, and the declared POST whose answers
+    are ``sourcedata`` rows of integer codes. ``row_width`` is the number of values CDC's page script reads from each
+    row (16 on 2026-12-12): a row of any other width is refused, never re-read by position."""
+
+    codebook_url: str
+    notes_url: str
+    row_width: int = Field(ge=1, le=64)
+    request: AtlasPlusRequest
+
+    @field_validator("codebook_url", "notes_url")
+    @classmethod
+    def _https(cls, v: str) -> str:
+        if not v.startswith("https://"):
+            raise ValueError("the codebook and notes are read over https")
+        return v
+
+
+class DashboardExportConfig(Strict):
+    """A dashboard's own data service (ADR 0016 section 1). Only flavour ``atlasplus`` is read through this type for
+    now; Tableau views keep their own ``tableau`` type (ADR 0023, implementation note). The declared request sits in
+    the flavour's block and is exposed as this config's ``request``, so every ADR 0021 guard reads it unchanged."""
+
+    flavour: Literal["atlasplus"]
+    atlasplus: AtlasPlusConfig
+
+    @property
+    def request(self) -> AtlasPlusRequest:
+        return self.atlasplus.request
 
 
 class HttpsFileConfig(Strict):
@@ -1237,6 +1436,7 @@ CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "pdf_table": PdfTableConfig,
     "tableau": TableauConfig,
     "doi": DoiConfig,
+    "dashboard_export": DashboardExportConfig,
 }
 
 

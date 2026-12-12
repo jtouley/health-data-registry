@@ -14,11 +14,12 @@ import math
 import re
 import time
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast, get_args
 
 import pytest
 
-from health_data_registry import hosted, limits, sql_guard
+from health_data_registry import hosted, limits, private, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
     ANONYMOUS,
@@ -326,11 +327,6 @@ def test_limit_words() -> None:
     sessionless = hosted.rate_limited_message("sessionless", 3)
     assert "this conversation" not in sessionless and "without a conversation id" in sessionless
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
-    assert hosted.too_large_message(150_000, 140_000) == (
-        "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
-        "so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to see which "
-        "columns hold long text."
-    )
 
 
 @pytest.mark.parametrize(
@@ -430,17 +426,13 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
         ("get_trend", "failed:timeout", "<1s"): 1,
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
-    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the cap
-    too = small("x", lambda: "123456", "json")
-    assert too == {
-        "message": hosted.too_large_message(12, 10),
-        "refused": "too_large",
-        "next_step": hosted.tools.next_step_for("too_large"),
-    }
-    assert (
-        metrics.counts[("x", "refused:too_large", "<1s")] == 1
-        and metrics.counts[("x", "answered", "<1s")] == 1
-    )
+    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the mark
+    # Over the mark, the answer is served whole all the same (#780).
+    assert small("x", lambda: "123456", "csv") == "123456"
+    assert small("x", lambda: {"rows": ["123456"]}, "json") == {"rows": ["123456"]}
+    # The call's outcome is counted as ever; no outcome label says anything about its size.
+    assert metrics.counts[("x", "answered", "<1s")] == 3
+    assert not any(label.startswith("refused:too_large") for _t, label, _b in metrics.counts)
 
 
 def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) -> None:
@@ -1106,3 +1098,98 @@ def test_caps_report_sums_the_hours_per_tool_and_source(
     monkeypatch.setattr("sys.stdin", Terminal())
     assert cli.main(["caps-report"]) == 1  # never waits silently on a terminal
     assert "caps-report <log file>" in capsys.readouterr().err
+
+
+def _private_reg(*served: bool) -> list[SimpleNamespace]:
+    return [
+        SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store=True), golive=SimpleNamespace(served_hosted=s))
+        for i, s in enumerate(served)
+    ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=False),
+                         golive=SimpleNamespace(served_hosted=True))]  # fmt: skip
+
+
+class _WarmEng:
+    hub = None
+    isolation = None
+
+    def connect(self) -> None:
+        pass
+
+
+def _warm_state(tmp_path: Path, reg: Any) -> hosted.Hosted:
+    return hosted.Hosted(
+        cfg(tmp_path), cast(Any, reg), _WarmEng(), cast(Any, None), cast(Any, None), Metrics()
+    )
+
+
+@pytest.mark.parametrize(
+    ("states", "level"),
+    [({"s0": "visible"}, logging.INFO), ({"s0": "not_visible"}, logging.WARNING)],
+)
+def test_the_warm_start_reports_each_served_private_store_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    states: dict[str, str], level: int,
+) -> None:  # fmt: skip
+    asked: list[tuple[list[str], float]] = []
+    state = _warm_state(tmp_path, _private_reg(True, False))
+
+    def visibility(ids: list[str], *, timeout_s: float) -> dict[str, str]:
+        assert (
+            state.warm["done"] is True
+        )  # the check runs after the warm start is done: a slow hub can't hold it
+        asked.append((list(ids), timeout_s))
+        return states
+
+    monkeypatch.setattr(private, "hub_visibility", visibility)
+    with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
+        state.warm_up()
+    assert asked == [(["s0"], state.cfg.tool_timeout_s)]  # only private stores the hosted server serves
+    assert state.warm["private_stores"] == states and state.warm["done"] is True
+    lines = [r for r in caplog.records if r.getMessage().startswith(hosted.PRIVATE_STORES_LINE)]
+    assert [r.levelno for r in lines] == [level]
+    assert (
+        hosted.PrivacyFilter().filter(lines[0]) and "s0" in lines[0].getMessage()
+    )  # passes the filter whole
+
+
+def test_the_start_up_line_holds_source_ids_and_states_only() -> None:
+    # The line goes through the one logger the privacy filter passes whole, so its shape is pinned here: the fixed
+    # prefix, a JSON object of source id -> HubState and, for a warning, one fixed sentence. No token, repo or reply.
+    states: dict[str, private.HubState] = {"mdhhs_sti_county": "token_refused", "s1": "visible"}
+    level, line = hosted.private_stores_line(states)
+    assert level == logging.WARNING and line.startswith(hosted.PRIVATE_STORES_LINE)
+    body = line.removeprefix(hosted.PRIVATE_STORES_LINE)
+    decoded, end = json.JSONDecoder().raw_decode(body)
+    assert decoded == states and set(decoded.values()) <= set(get_args(private.HubState))
+    assert body[end:] == (
+        "; a store that is token_refused or not_private refuses every question, and any other store not visible is "
+        "read live from the publisher for a question that names places and refuses the rest. docs/dev/hosting.md "
+        "gives the fix for each state"
+    )
+    assert hosted.private_stores_line({"s1": "visible"}) == (
+        logging.INFO,
+        hosted.PRIVATE_STORES_LINE + '{"s1": "visible"}',
+    )
+
+
+@pytest.mark.parametrize("fault", ["check", "registry"])
+def test_a_failed_start_up_check_never_stops_the_warm_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fault: str
+) -> None:
+    def broken(ids: list[str], *, timeout_s: float) -> dict[str, str]:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(private, "hub_visibility", broken)
+    reg = (
+        _private_reg(True) if fault == "check" else [SimpleNamespace(id="x")]
+    )  # no entry: going through it fails
+    state = _warm_state(tmp_path, reg)
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        state.warm_up()
+    assert state.warm["done"] is True and state.warm["private_stores"] == {}
+    kind = "RuntimeError" if fault == "check" else "AttributeError"
+    assert [r.getMessage() for r in caplog.records] == [
+        f"private store check at start-up did not run ({kind}): each private store's state is unknown, and the "
+        "server serves anyway; restart it to check again"
+    ]
+    assert "secret detail" not in caplog.text

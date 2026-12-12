@@ -114,6 +114,12 @@ tests/test_verdict_reuse.py :: def test_every_action_is_pinned_by_sha
 .github/workflows/deploy-space.yml :: job mutation-gate
 .github/workflows/deploy-space.yml :: needs deploy -> mutation-gate
 
+# The maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional
+# run, no schedule." mutation.yml loses its nightly schedule (workflow_dispatch only), and mutation_nightly.py its
+# gate report, whose tests go with it (the follow-up PR #851 rewords hard rule 13 to match).
+.github/workflows/mutation.yml :: schedule 41 2 * * *
+tests/test_mutation_nightly.py :: def test_the_release_gate
+tests/test_mutation_nightly.py :: def test_the_gate_fails_closed_on_any_error
 # The maintainer's decisions of 12 Dec 2026 ("Why are we adding limits and thresholds unless they're in data quality
 # checks? Expedite this work." and "I'd prefer the tool, through our validation always give an answer versus all
 # these hard limits"): the hosted rate limits, their session ids and buckets, control_plane/limits.yaml's reader,

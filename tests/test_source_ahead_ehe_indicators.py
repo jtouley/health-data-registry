@@ -17,7 +17,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, tools
 from health_data_registry.adapters import with_document
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.crawl import LiveOnly, refresh_dataset
@@ -276,3 +276,29 @@ def test_one_empty_diagnoses_cell_is_kept_and_does_not_block_the_rest(tmp_path: 
         reg, eng, condition="HIV diagnoses", locations=["Puerto Rico"], source_id=DS, fmt="json"
     )
     assert [(r["year"], r["value"]) for r in _table(out)] == [(2023, None)]
+
+
+def test_the_diagnoses_count_meets_the_real_census_population_aged_13_and_over(tmp_path: Path) -> None:
+    """#817, the join on the real semantic models: AHEAD's state names key the same places as census_state_pop_age's,
+    so Michigan's 2023 diagnoses find its Census population aged 13 and over (the denominator get_rate divides by);
+    Puerto Rico, which that Census file doesn't hold, finds none and takes the whole population, with its flag."""
+    from tests.test_source_census_state_pop_age import _load as load_census
+    from tests.test_source_census_state_pop_age import expected
+
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    reg = load_census(ROOT, lake)
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=True, getter=_get(_workbook(ROWS)))
+    places = ["Michigan", "Puerto Rico"]
+    counts = analysis.count_series(reg, "HIV", source_id=DS)
+    assert [(s.label, s.ages and s.ages.words()) for _, s in counts] == [
+        ("New HIV diagnoses, by state (AHEAD)", "people aged 13 and over")
+    ]
+    ds, s = counts[0]
+    assert s.ages is not None
+    got, _ = analysis.read_series(eng, ds, s, places, 2023, 2023)
+    band = analysis._band_populations(reg, eng, counts, places, 2023, 2023)
+    found = {o.place: analysis._band_denominator(band, s.ages, o.place, o.year) for o in got}
+    mi = found["Michigan"]
+    assert mi is not None and mi[0] == expected("26", 2023, 13, None) and mi[1].id == "census_state_pop_age"
+    assert found["Puerto Rico"] is None
