@@ -487,12 +487,12 @@ def gated_out(
 def table_only_sources(registry: Registry, condition: str) -> list[str]:
     """Sources whose declarations name the condition but whose semantic model maps no series yet, so get_series
     can't read them and query_sql can: named so a question never misses them silently."""
-    q = read_question(registry, condition)
+    named = condition_names_by_source(registry, read_question(registry, condition))
     return [
         f"{ds.id} ({ds.entry.title}) also reports this, but has no series get_series can read yet: query_sql can "
         f"read its table, {ds.id}"
         for ds in registry
-        if not ds.semantic.series and not ds.semantic.generic_series and names_conditions(ds, q, registry)
+        if not ds.semantic.series and not ds.semantic.generic_series and named[ds.id]
     ]
 
 
@@ -804,10 +804,10 @@ def gbd_handoff(
 
 def _gbd_crosswalk_named(registry: Registry, text: str) -> list[tuple[str, str | None]]:
     """The GBD (cause, pathogen) pairs the catalogs' crosswalks declare for the conditions the words name."""
-    q = read_question(registry, text)
+    by_source = condition_names_by_source(registry, read_question(registry, text))
     out: list[tuple[str, str | None]] = []
     for ds in registry:
-        named = {norm_label(t) for t in names_conditions(ds, q, registry)}
+        named = {norm_label(t) for t in by_source[ds.id]}
         for g in ds.entry.gbd.causes:
             if norm_label(g.condition) in named or (g.pathogen and norm_label(g.pathogen) in named):
                 out.append((g.cause, g.pathogen))
@@ -1586,34 +1586,36 @@ def condition_terms(ds: Dataset) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
-def _term_words(term: str) -> set[str]:
-    return _words(term) - {_stem(w) for w in STOP_WORDS if len(w) > 1}
+_STOP_STEMS = frozenset(_stem(w) for w in STOP_WORDS if len(w) > 1)
 
 
-def _vocabulary(ds: Dataset) -> set[str]:
-    return {w for t in condition_terms(ds) for w in _term_words(t)}
+def _term_words(term: str) -> frozenset[str]:
+    """A condition name's distinctive words, stemmed: its words less the stop words."""
+    return frozenset(_words(term) - _STOP_STEMS)
 
 
-def _whole(ds: Dataset, q: Question) -> list[str]:
-    return [
-        t for t in condition_terms(ds) if (tw := _term_words(t)) and tw <= q.words and tw & q.condition_words
-    ]
+def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list[str]]:
+    """The declared condition names a question names, per source id: whole (every distinctive word of the name is
+    in it). Only when no source's name is named whole, a name holding every condition word of the question that any
+    source's names use ("auris" in "C. auris" names "Candida auris, clinical"; "RSV" names "RSV-NET"). Words no
+    source's names use (a misspelling, "flu") name nothing here.
 
-
-def names_conditions(ds: Dataset, q: Question, registry: Registry | None = None) -> list[str]:
-    """The declared condition names a question names: whole (every distinctive word of the name is in it). Only
-    when no source's name is named whole, a name holding every condition word of the question that any source's
-    names use ("auris" in "C. auris" names "Candida auris, clinical"; "RSV" names "RSV-NET"). Words no source's
-    names use (a misspelling, "flu") name nothing here."""
-    sources = list(registry) if registry is not None else [ds]
-    if any(_whole(other, q) for other in sources):
-        return _whole(ds, q)
+    Read for the whole registry at once: each source's names and their words are read once per question, and so
+    are whether a name is named whole, the gate words and the vocabulary, which are the registry's (per source, a
+    question at the length cap took seconds on CI as the catalog grew). Nothing is kept between calls."""
+    terms = {ds.id: [(t, _term_words(t)) for t in condition_terms(ds)] for ds in registry}
+    whole = {
+        sid: [t for t, tw in named if tw and tw <= q.words and tw & q.condition_words]
+        for sid, named in terms.items()
+    }
+    if any(whole.values()):
+        return whole
     # Words that only gate a series (vaccination, deaths) and single letters (the "C" of "C. diff") never name a
     # condition by themselves here.
-    gate = {_stem(w) for other in sources for x in _all_gates(other) for w in norm_label(x).split()}
-    vocab = {w for other in sources for w in _vocabulary(other)}
+    gate = {_stem(w) for ds in registry for x in _all_gates(ds) for w in norm_label(x).split()}
+    vocab = {w for named in terms.values() for _, tw in named for w in tw}
     known = {w for w in q.condition_words - gate if len(w) > 1} & vocab
-    return [t for t in condition_terms(ds) if known and known <= _term_words(t)]
+    return {sid: [t for t, tw in named if known and known <= tw] for sid, named in terms.items()}
 
 
 def _all_gates(ds: Dataset) -> list[str]:
