@@ -219,7 +219,6 @@ conditions:
     - "Viral hemorrhagic fevers, Sabia virus"
     - "Yellow fever"
     - "Zika virus disease, non-congenital"
-  aliases: []
   # Read from the label itself: these counts are not cases in people, so a rate per 100,000 people from them
   # is labelled as not a rate of disease in people (ADR 0018).
   not_a_human_case_count:

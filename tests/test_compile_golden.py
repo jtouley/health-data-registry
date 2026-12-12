@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import query
 from health_data_registry.adapters import method_digest
 from health_data_registry.query import Engine, QueryRefused, compile_metric, envelope
 from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
@@ -245,7 +244,6 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
         "columns": ["a"],
         "rows": [[1], [2]],
         "row_count": 2,
-        "truncated": False,
         "sql": "S",
         "params": [1],
         "method": "M",
@@ -288,18 +286,14 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
     assert small["source"]["source_urls"] == ["https://data.cdc.gov/resource/e.json"]
 
 
-def test_envelope_cuts_at_the_cap_and_says_so(
-    est: tuple[Registry, Engine, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_envelope_returns_every_row(est: tuple[Registry, Engine, Path]) -> None:
+    """The maintainer's decision of 12 Dec 2026: no row cap stops an answer; every row is returned, nothing is cut
+    and no caveat says it was."""
     reg, eng, _ = est
-    monkeypatch.setattr(query, "MAX_ROWS", 2)
-    out = envelope(reg.get("toy_cases"), eng.manifest("toy_cases"), ["a"], [[1], [2], [3]], sql="", params=[],
-                   method="")  # fmt: skip
-    assert (out["rows"], out["row_count"], out["truncated"]) == ([[1], [2]], 2, True)
-    assert out["caveats"][0] == "Only the first 2 rows are shown."
-    exact = envelope(reg.get("toy_cases"), eng.manifest("toy_cases"), ["a"], [[1], [2]], sql="", params=[],
-                     method="")  # fmt: skip
-    assert exact["truncated"] is False
+    rows = [[i] for i in range(6001)]
+    out = envelope(reg.get("toy_cases"), eng.manifest("toy_cases"), ["a"], rows, sql="", params=[], method="")
+    assert (out["rows"], out["row_count"]) == (rows, 6001) and "truncated" not in out
+    assert not any("rows are shown" in c for c in out["caveats"])
 
 
 def test_surveillance_counts_say_they_have_no_interval(registry: Registry, lake: Path) -> None:

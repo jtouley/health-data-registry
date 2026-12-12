@@ -46,7 +46,6 @@ conditions:
   # Provenance: the contract's idDimensions (condition null).
   source: "Population counts only; this source has no conditions."
   labels: []
-  aliases: []
 contract: contracts/census_county_pop.odcs.yaml
 semantic_model: semantic/census_county_pop.yaml
 status: draft

@@ -1,0 +1,72 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_condition_link
+name: Conditions - labels a publisher used for a condition in different years
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "How condition labels a publisher used in different years relate, as each source's contract declares it (labelCrosswalk on the condition column), with the publisher's own evidence: same_series where the publisher's text says a later label continues an earlier one, otherwise related_not_same."
+  usage: "Join on dataset and earlier (or later) to dim_condition's label. Built by dbt from the contracts (`make contracts` generates the SQL); the server runs the same SQL in memory until it reads gate-passed builds (ADR 0020). A related_not_same pair is shown apart and never joined or added."
+  limitations: "Only links a publisher's own page supports are listed; spellings a publisher uses in different years ('total' / 'Total') stay the maintainer's open question in the source's contract."
+schema:
+  - name: dim_condition_link
+    physicalName: dim_condition_link
+    physicalType: table
+    logicalType: object
+    description: "One row per source, earlier label and a label that followed it."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: dataset
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The catalogued source that used both labels."
+        customProperties: [{property: role, value: dimension}]
+      - name: earlier
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The label the publisher used first, exactly as published."
+        customProperties: [{property: role, value: dimension}]
+      - name: later
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "A label the publisher used for the condition afterwards, exactly as published."
+        customProperties: [{property: role, value: dimension}]
+      - name: relation
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How the two labels relate, by the publisher's own text."
+        customProperties: [{property: role, value: attribute}, {property: codeList, value: {same_series: "the publisher's text says the later label continues the earlier one, so their years may be read as one series", related_not_same: "related but not the same (a new case definition, a wider condition): shown apart, never joined or added"}}]
+      - name: evidence
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The publisher's own page (table, notes or case definition) the link rests on."
+        customProperties: [{property: role, value: attribute}]
+      - name: quote
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The publisher's words on that page."
+        customProperties: [{property: role, value: attribute}]
+      - name: note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the link means for an answer, in plain words."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of label links, not published numbers."}}

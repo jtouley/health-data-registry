@@ -543,8 +543,9 @@ sources; each table is named by its `source_id`.
 
 **Returns:** the table, then the query that ran, the method, one provenance line for every source the query read
 (a query over two tables lists both), and each source's caveats and review status.
-Results are capped at 5,000 rows, in pages when they are long (see [pages](#long-answers-pages)); a query without
-`ORDER BY` is run with `ORDER BY ALL`, so its rows and pages come in a fixed order.
+Every row the query returns comes back, in pages when the answer is long (see [pages](#long-answers-pages)); a
+`LIMIT` you write is kept as written. A query without `ORDER BY` is run with `ORDER BY ALL`, so its rows and pages
+come in a fixed order.
 
 It refuses anything but a careful read: more than one statement, anything that writes or reads files, functions
 not on its allowlist, joins between tables that aren't declared, and queries that run too long. A sum is worked
