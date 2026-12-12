@@ -35,6 +35,10 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 ## Limits
 
+The rate limits' values are control-plane config, in [control_plane/limits.yaml](../../control_plane/limits.yaml)
+(hard rule 16), changed only in a pull request of their own; each environment variable below overrides one on a
+single server. The defaults shown are that file's.
+
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
