@@ -872,8 +872,8 @@ def list_sources(
         [
             "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
-            "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
-            "are its review): 'live', 'live, not yet passed the go-live checks' (served as it was until it "
+            "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
+            "'live', 'live, not yet passed the go-live checks' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
         ]
         if rows
@@ -1163,7 +1163,7 @@ def describe_dataset(
 
 
 MAX_DIMENSION_VALUES = 300
-NO_VALUES = "not available: no copy of the data is on this computer yet, and the contract lists none"
+NO_VALUES = "not available: no copy of the data is on this computer yet, and this server's record of the source lists none"
 
 
 def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
@@ -1173,9 +1173,9 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
             continue
         enum = [x.get("value") if isinstance(x, Mapping) else x for x in p.get("enum") or []]
         if enum:
-            return enum, "the contract's documented values"
+            return enum, "the values this server's record of the source lists"
         if p.get("examples"):
-            return list(p["examples"]), "examples from the contract, not the full list"
+            return list(p["examples"]), "examples from this server's record of the source, not the full list"
     return [], NO_VALUES
 
 
@@ -3122,7 +3122,7 @@ def list_caveats(
                 [
                     ds.id,
                     "data checks",
-                    "This source's contract sets no checks of its own on these numbers. Only the general checks "
+                    "No checks written for this source run on these numbers. Only the general checks "
                     "run: that the table has rows, and a warning when an optional column is empty in every row. "
                     "Compare with the publisher's page before relying on them.",
                 ]
