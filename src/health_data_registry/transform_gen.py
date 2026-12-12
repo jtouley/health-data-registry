@@ -78,7 +78,13 @@ from health_data_registry.registry import (
     parse_contract,
     spelling_key,
 )
-from health_data_registry.staging import raw_fields, silver_schema, staged_source, typed_select
+from health_data_registry.staging import (
+    raw_fields,
+    raw_rows_where,
+    silver_schema,
+    staged_source,
+    typed_select,
+)
 
 MODELS_DIR = Path("transform/models")
 STAGING_DIR = MODELS_DIR / "staging"
@@ -433,11 +439,18 @@ def staging_sql(ds: Dataset) -> str:
         if is_live_only(ds)
         else " The load checks the\n-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
     )
+    where = raw_rows_where(ds.entry)
+    picked = (
+        f"-- They stage only the raw records where {where} (the others, such as the codebook that decodes\n"
+        "-- them, stay in the raw layer). They reshape or add a declared field; they never change a published value."
+        if where
+        else "-- They reshape or add a declared field; they never change a published value or filter a row."
+    )
     reshape = (
         "-- Staging steps: "
         + ", ".join(ext.name for ext, _a in steps)
-        + f" (one raw row makes {rows_per_row} rows).\n"
-        + "-- They reshape or add a declared field; they never change a published value or filter a row."
+        + f" (one {'such ' if where else ''}raw row makes {rows_per_row} rows).\n"
+        + picked
         + checked
         if steps
         else ""

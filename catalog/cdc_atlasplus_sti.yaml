@@ -1,0 +1,219 @@
+id: cdc_atlasplus_sti
+title: "NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or late, congenital) by state, race/ethnicity, sex and age group, 2000-2024"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention (NCHHSTP AtlasPlus)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [stis]
+# The codebook's STI combinations run 2000 to 2024 (read 2026-12-12). CDC's notes: 2024 is provisional and
+# national only; early non-primary non-secondary syphilis from 2003, unknown duration or late syphilis from 2018.
+years: {start: 2000, end: 2024}
+# The United States, the 50 states, DC, and American Samoa, Guam, the Northern Mariana Islands, Puerto Rico and the
+# U.S. Virgin Islands (codebook ids 5000 to 5056). County figures are not loaded (ADR 0023).
+geography: [nation, state]
+shape: rate_table
+grain: "One row is one STI, one year, one place (the United States, a state, DC or a territory), one race/ethnicity group, one sex and one age group, with CDC's count of reported cases, its rate per 100,000 (per 100,000 live births for congenital syphilis), the population it divided by, and AtlasPlus's suppression code, each as CDC sent it, and each code with the label CDC's own codebook gives it."
+refresh: annual
+licence:
+  # AtlasPlus states no licence (read 2026-12-12); public-domain-us-federal is assumed from its being a CDC work
+  # (17 USC 105). The contract carries it as an open question.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. NCHHSTP AtlasPlus. https://www.cdc.gov/nchhstp/about/atlasplus.html (accessed <retrieved_at>)."
+# CDC's suggested citation (the AtlasPlus page, read 2026-12-12): 'Centers for Disease Control and Prevention.
+# NCHHSTP AtlasPlus. https://www.cdc.gov/nchhstp/about/atlasplus.html. Accessed [insert date].'
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: dashboard_export
+  host: gis.cdc.gov
+  dataset: atlasplus-sti
+  landing_url: https://www.cdc.gov/nchhstp/about/atlasplus.html
+  api_url: https://gis.cdc.gov/api/AtlasPlus/qtOutputData
+  # Each answer takes 60 to 90 seconds and CDC's CDN cuts it at 120 (ADR 0023 section 6).
+  read_timeout_s: 130
+  dashboard_export:
+    flavour: atlasplus
+    atlasplus:
+      codebook_url: https://gis.cdc.gov/api/AtlasPlus/getInitData/0
+      notes_url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+      # indicator, year, geography, suppression, race/ethnicity, sex, age group, transmission category, rate,
+      # cases, population, and five interval fields (AtlasPlus's page script, read 2026-12-12).
+      row_width: 16
+      request:
+        method: POST
+        encoding: json
+        # Three years a body: a body of four years held 545,400 rows (40 MB) and took 58 seconds on 2026-12-12.
+        # Each id is listed with its codebook label in the PR's review notes.
+        bodies:
+          # 2000-2002
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 522, last: 524}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2003-2005
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 525, last: 527}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2006-2008
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 528, last: 530}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2009-2011
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 531, last: 533}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2012-2014
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 534, last: 536}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2015-2017
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 537, last: 539}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2018-2020
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 540, last: 542}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2021-2023
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 543, last: 545}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+          # 2024
+          - VariableIDs:
+              id_text:
+                - [206, 207, 208, 213, 214, 290]   # the six STI indicators
+                - {first: 546, last: 546}         # years
+                - {first: 5000, last: 5056}       # the United States, the states, DC and five territories
+                - [551, 552, 553, 554, 555, 556, 557, 559, 562]   # race/ethnicity
+                - [601, 602, 603]                 # sex
+                - [650, 651, 653, 654, 655, 656, 657, 658, 660, 661, 662, 663, 664, 665, 666, 668, 669, 670, 672, 673]   # age groups
+                - [801]                           # all transmission categories
+  extensions:
+    - name: codebook_decode
+      hook: staging
+      args:
+        kind_field: record_kind
+        data_kind: sourcedata
+        codebook_kind: codebook
+        code_field: id
+        type_field: vtid
+        label_field: name
+        as_of_field: document_retrieved_at
+        publisher: CDC
+        # The codebook's variable types (its vartypes, read 2026-12-12): 1 Indicator, 2 Year, 3 Geography,
+        # 4 Suppression, 5 Race, 6 Sex, 7 Age Group, 8 Transmission Category.
+        decode:
+          - {field: p00, type: "1", into: indicator}
+          - {field: p01, type: "2", into: year}
+          - {field: p02, type: "3", into: geography}
+          - {field: p03, type: "4", into: suppression}
+          - {field: p04, type: "5", into: race_ethnicity}
+          - {field: p05, type: "6", into: sex}
+          - {field: p06, type: "7", into: age_group}
+          - {field: p07, type: "8", into: transmission_category}
+        # The value positions, named for what CDC's page script reads there.
+        names: {p08: rate, p09: cases, p10: population}
+codebook_url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+caveats:
+  - "CDC: 'Because 2024 data are provisional, only national level case counts and rates are presented. Data stratified by age group or race/ethnicity are not available.' STI case notification data are provisional as of August 14, 2025."
+  - "CDC: 'The sum of cases by county, age group, race/ethnicity or sex may not equal the total case count due to missing information for the strata.' The 'All races/ethnicities', 'Both sexes' and 'All age groups' rows sit beside their groups and are never added; the age groups overlap (0-14, 13-24, 15-24, 55+ and 65+ beside 5- and 10-year groups)."
+  - "Race/ethnicity, from AtlasPlus's notes: cases reported as Hispanic are Hispanic/Latino whatever their race; every other group is non-Hispanic. Race data before 2007 are not available, a state's only from the year it reported OMB categories for at least 97% of cases, and national race data from 2012. In 2023, 24.9% of chlamydia and 16.7% of gonorrhea cases were missing race/Hispanic ethnicity, and cases missing it are left out of the rates by race, so those rates 'underestimate actual case incidence'."
+  - "Sex is CDC's 'Both sexes', 'Male' or 'Female' as reported in STI case notifications. AtlasPlus gives no gender identity for STIs."
+  - "Suppression, from AtlasPlus's notes: from 2019, the 2017 CSTE re-release rules (a group where 20% have the disease, or a denominator under 100) with complementary suppression; for 2000-2018, the 1996 rules (state race/ethnicity counts of 3 or less). Each row keeps AtlasPlus's own code: 'Not Suppressed', 'Data suppressed' or 'Data not available'. A suppressed or unavailable row may still carry a count."
+  - "Chlamydia and gonorrhea rates follow screening, test sensitivity and reporting as well as incidence (AtlasPlus's notes); COVID-19 likely affected 2020-2023 reporting. Maryland's 2021 state data are suppressed after a security incident; Tennessee changed systems in September 2023."
+  - "Rates are per 100,000 population, Census estimates with OMB race categories; congenital syphilis rates are per 100,000 live births (NCHS natality). Race-specific populations are not available for the territories. National figures include non-U.S. residents and exclude the territories."
+  - "County figures are not loaded here; AtlasPlus's own tables page has them (https://www.cdc.gov/nchhstp/about/atlasplus.html)."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3), as for cdc_sti_state_rates. GBD's syphilis cause
+  # includes every stage and congenital syphilis.
+  location_column: geography
+  causes:
+    - {condition: "Chlamydia", cause: "Chlamydial infection"}
+    - {condition: "Gonorrhea", cause: "Gonococcal infection"}
+    - {condition: "Primary and Secondary Syphilis", cause: "Syphilis"}
+    - {condition: "Early Non-Primary, Non-Secondary Syphilis", cause: "Syphilis"}
+    - {condition: "Unknown Duration or Late Syphilis", cause: "Syphilis"}
+    - {condition: "Congenital Syphilis", cause: "Syphilis"}
+conditions:
+  dimension: indicator
+  # Provenance: the codebook's labels for the six STI indicators (variable type 1, getInitData/0, read 2026-12-12).
+  source: "AtlasPlus's codebook labels for its six STI indicators (getInitData/0, variable type Indicator), exactly as CDC writes them."
+  labels:
+    - "Chlamydia"
+    - "Gonorrhea"
+    - "Primary and Secondary Syphilis"
+    - "Early Non-Primary, Non-Secondary Syphilis"
+    - "Unknown Duration or Late Syphilis"
+    - "Congenital Syphilis"
+  aliases:
+    - alias: "P&S syphilis"
+      label: "Primary and Secondary Syphilis"
+      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 43: 'data on reported P&S syphilis cases'; read 2026-12-02)"
+      review: publisher_codebook
+    - alias: "Primary and secondary syphilis"
+      label: "Primary and Secondary Syphilis"
+      source: "https://gis.cdc.gov/api/AtlasPlus/getFootnotes (STI notes: 'primary and secondary syphilis case report data'; read 2026-12-12)"
+      review: publisher_codebook
+    - alias: "Congenital syphilis"
+      label: "Congenital Syphilis"
+      source: "https://gis.cdc.gov/api/AtlasPlus/getFootnotes (STI notes: 'congenital syphilis ... case report data'; read 2026-12-12)"
+      review: publisher_codebook
+    - alias: "CS"
+      label: "Congenital Syphilis"
+      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 97: 'cases of congenital syphilis (CS)'; read 2026-12-02)"
+      review: publisher_codebook
+contract: contracts/cdc_atlasplus_sti.odcs.yaml
+semantic_model: semantic/cdc_atlasplus_sti.yaml
+status: draft
+hosting: public

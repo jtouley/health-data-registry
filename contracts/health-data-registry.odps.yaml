@@ -221,6 +221,13 @@ outputPorts:
     contractId: cdc_atlasplus_hiv_historic
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_atlasplus_sti
+    description: Reported chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or late, congenital) cases and CDC's own rates, 2000-2024, for the United States, each state, DC and five territories, by race/ethnicity, sex and age group, from CDC's NCHHSTP AtlasPlus.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_atlasplus_sti
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables

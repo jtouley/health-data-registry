@@ -417,6 +417,17 @@ def raw_fields(entry: CatalogEntry, contract_fields: Sequence[str]) -> list[str]
     return sorted(inputs | (set(contract_fields) - produced))
 
 
+def raw_rows_where(entry: CatalogEntry) -> str | None:
+    """The predicate over the raw relation that picks the rows the source's staging step stages, when its load holds
+    records of more than one kind (codebook_decode's data rows beside their codebook); None: every raw row."""
+    found = [
+        w
+        for ext, args in _steps(entry)
+        if (w := ext.run(args, "raw", list(ext.input_fields(args))).raw_rows_where)
+    ]
+    return found[0] if found else None
+
+
 def staged_source(
     entry: CatalogEntry, relation: str, present: set[str] | None
 ) -> tuple[str, set[str] | None, int]:
@@ -470,13 +481,19 @@ def stage_entry(
     except ExtensionRefused as e:
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
     check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+    where = raw_rows_where(entry)
+    if (
+        where
+    ):  # only the rows the step stages: a predicate a registered extension built from validated arguments
+        source = " ".join(["(SELECT * FROM", source, "WHERE", where, ")"])
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
     raw_rows = int(row[0]) if row else 0
     report = stage(con, contract, sql, table=table, temp=temp, present=fields, query=query)
     if report.row_count != raw_rows * rows_per_row:
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
         raise ContractLayoutRefused(
-            f"{contract.id}: staging made {report.row_count} rows from {raw_rows}, not the {raw_rows * rows_per_row} "
+            f"{contract.id}: staging made {report.row_count} rows from {raw_rows}{' data' if where else ''}, not the "
+            f"{raw_rows * rows_per_row} "
             "its declared steps make; nothing was kept"
         )
     return report
