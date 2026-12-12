@@ -18,7 +18,63 @@ release that is five sources, kept live from the 25 Nov hub release as they were
 antimicrobial resistance, RESP-NET, HAICViz C. difficile and Census county population. Every other source is listed
 and answers "not yet live"; the server on your own computer reads them, marked as not yet live. When a live source
 and one not yet live both have a condition, such as legionellosis or C. auris, the answer comes from the live one and
-names the other as left out (#713). Entries about CI, tests and how changes land are for contributors.
+names the other as left out (#713).
+
+This section is a summary. Every change in 0.1.0, 214 entries, is listed in
+[CHANGELOG.md](https://github.com/jtouley/health-data-registry/blob/v0.1.0/CHANGELOG.md#every-change-in-010) under
+"Every change in 0.1.0".
+
+### Added
+
+- The hosted connector for Claude (https://jtouley-health-data-registry-mcp.hf.space/mcp): read-only, no sign-in,
+  answering from tagged releases of the open data hub and from live reads of restricted sources. It keeps rate
+  limits per conversation and overall, and logs no question: only which tool ran, its outcome and how long it took.
+- About 60 catalogued public sources, each a draft until it passes its go-live checks. They cover CDC's NNDSS weekly
+  and annual tables, NHSN antimicrobial resistance, RESP-NET, the Emerging Infections Program (HAICViz, ABCs,
+  FoodNet), ArboNET, NORS, NSSP, wastewater, NREVSS, STI, tuberculosis, HIV, viral hepatitis, Lyme disease and
+  vaccination coverage (NIS-Teen, AdultVaxView, FluVaxView, SchoolVaxView and others). They also cover NCHS death
+  counts, CMS hospital infection measures, Census population as the denominator of rates, CDC/ATSDR's Social
+  Vulnerability Index as a covariate, WHO tuberculosis and HIV estimates, Detroit and Michigan health department
+  data, and the IDWeek, SHEA Spring, APIC and ICID conference abstracts.
+- Data tools: `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`, `get_series` (by sex, age
+  group or race and ethnicity where the publisher splits its figures that way), `get_aligned_with_gbd`,
+  `get_provenance`, `list_caveats` and a guarded, read-only `query_sql`.
+- Analysis tools with 95% intervals: `get_rate`, `compare_rates`, `get_trend`, `age_adjust` and `check_signal`.
+  Each figure is labelled as computed here, beside the publisher's own rates, percents and estimates.
+- `find_prior_work` searches the conference abstract index; `get_publication_outlook` and `choose_output_format`
+  help plan an abstract or a paper.
+- Topic data products for STI, enteric and foodborne infections, HAI and AMR, US notifiable diseases,
+  vaccine-preventable diseases, vector-borne and zoonotic diseases, viral hepatitis and tuberculosis.
+- Provenance with every answer: the source's address, when it was fetched, the raw file's hash and the version.
+  Sources whose terms forbid copying (WHO, michigan.gov) are read live for each question and never stored.
+- Ways to install: the hosted connector with a one-click link, a Claude plugin and its marketplace, a Claude
+  Projects kit, an npm launcher and a Claude Desktop extension (`.mcpb`).
+
+### Changed
+
+- Every row a publisher sent is returned with its flag and what the flag means; a dash is never turned into 0, and
+  published uncertainty ranges are always shown (ADR 0018). Where a figure may mislead, the answer says so in
+  plain words.
+- Long answers come in pages instead of being refused.
+- Answers describe a draft source in a physician's words, and don't volunteer how current a copy is (ADR 0022):
+  `describe_dataset` and `get_provenance` say so when asked.
+
+### Fixed
+
+- `get_rate` for the United States answers on the hosted connector (2023 legionellosis: 2.034 per 100,000), and
+  answers from a live source when a source that isn't live yet also has the condition (#713).
+- NHSN antimicrobial resistance and Detroit's annual dashboard load again.
+- `suggest_datasets` judges a source by its own declared places and years, names the years it lacks, and routes a
+  long question about ten times faster.
+
+### For contributors
+
+- The full list covers the changes to CI, the Trusted gate, the go-live eval, the dbt transform layer, the crawler
+  factory and the release workflow, which this summary leaves out.
+
+## Every change in 0.1.0
+
+Every entry from the changelog fragments released in 0.1.0, by section.
 
 ### Security
 
