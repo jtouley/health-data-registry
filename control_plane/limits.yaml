@@ -1,10 +1,16 @@
 # How often the hosted server takes tool calls, and how a question's live reads are scheduled. Control-plane config
-# (hard rule 16): hosted.py and query.py read it, and no threshold is written in code. It changes only in a pull
-# request that changes nothing else (contract_check.isolation), for the maintainer to approve. The environment
-# variable named beside a value overrides it on one server only (docs/dev/hosting.md); nothing here is turned off
-# by a 0, a negative number or text, which stop the server from starting instead.
+# (hard rule 16): these thresholds belong here, not as constants in code, and change only in a pull request that
+# changes nothing else, for the maintainer to approve. This file lands first, on its own; the code that reads it,
+# and the contract_check.isolation group that keeps it in pull requests of its own, land after it (hosted.py for
+# rate_limits, query.py for live_reads). Until then the server still uses the same values written in code.
 #
-# None of these limits how much an answer holds or how many rows it has (the maintainer's decision of 12 Dec 2026).
+# The environment variable named beside a value overrides it on one server only (docs/dev/hosting.md). A 0, a
+# negative number or text never turns a limit off: the server refuses to start instead.
+#
+# Only these limits are here. The hosted server's other operating limits (the call deadline HDR_TOOL_TIMEOUT_S,
+# its grace, HDR_POISONED_EXIT_S, the result backstop HDR_MAX_RESULT_CHARS) are not moved by this file. None of
+# the values here limits how much an answer holds or how many rows it has (the maintainer's decision of
+# 12 Dec 2026).
 version: 1
 rate_limits:
   # Tool calls a minute, in bursts of up to that many. Each must be below `overall`, so one conversation, or the
@@ -19,8 +25,11 @@ rate_limits:
   min_keys: 1000
 live_reads:
   # When a question reads two or more sources live from their publishers, they are read at the same time.
-  # Seconds of a call's deadline one such read may take, so a slow publisher is left out with its own reason
-  # and the others still answer. A question that reads one live source gives it the whole deadline.
+  # read_s: the most seconds each such read may take, counted inside the call's own deadline (200 s on the hosted
+  # server), so a slow publisher is left out with its own reason and the others still answer. It bounds each read,
+  # not a host's whole queue: a host's sources are read one after another, and when the call's deadline runs out
+  # first, the whole answer stops as it would without this. A question that reads one live source gives it the
+  # whole deadline.
   read_s: 90  # HDR_LIVE_READ_S
   # Publisher hosts read at once. One host's sources are always read one after another, so its pace holds.
   workers: 4  # HDR_LIVE_WORKERS
