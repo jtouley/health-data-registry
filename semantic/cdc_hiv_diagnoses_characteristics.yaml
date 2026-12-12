@@ -1,0 +1,74 @@
+dataset: cdc_hiv_diagnoses_characteristics
+# 0.1.0: first draft. Five years (2020-2024) of NHSS Table 1a, United States, by sex, age, race/ethnicity, transmission category and region. Every figure is read from its one published cell; CDC's subtotals and Total are
+# never added to the groups beside them, and no section is added to another. The plain series read the United States
+# Total row for each year (five years, so get_trend has a trend to fit); the sex and age breakdowns read CDC's own
+# rows under its 'Sex' and 'Age at diagnosis (yr)' headings. CDC's own rates are series of their own (measure rate).
+version: 0.1.0
+dimensions:
+  - {name: area, column: area, type: categorical, non_additive: true, non_additive_reason: "one place, the United States, read from the table's title", description: "The United States (the 50 states and DC), as the table's title prints it."}
+  - {name: year, column: year, type: time, grain: year, non_additive: true, non_additive_reason: "each year is its own figure", description: "The year of diagnosis, 2020 to 2024 (2020 read with caution: COVID-19)."}
+  - {name: characteristic, column: characteristic, type: categorical, non_additive: true, non_additive_reason: "each section counts the same people again, CDC's subtotals and Total sit beside their groups, and transmission categories are adjusted for missing risk factors", description: "The row's label as CDC prints it: a sex, an age group, a race/ethnicity group, a transmission category, a subtotal, a region or the Total."}
+  - {name: characteristic_group, column: characteristic_group, type: categorical, non_additive: true, non_additive_reason: "each section counts the same people again", description: "CDC's heading above the row: Sex, Age at diagnosis (yr), Race/ethnicityc, Transmission categoryd or Region of residencej."}
+  - {name: transmission_group, column: transmission_group, type: categorical, non_additive: true, non_additive_reason: "the male, female and child headings each have their own subtotal", description: "Inside the transmission section, CDC's sex and age heading above the row; empty elsewhere."}
+measures:
+  - {name: diagnoses, column: diagnoses, kind: count, unit: "persons", description: "HIV diagnoses in the year in the row's group, as published."}
+  - {name: diagnosis_rate, column: diagnosis_rate, kind: rate, unit: "per 100,000 population", description: "CDC's rate of HIV diagnoses per 100,000 in the row's group, as published."}
+metrics:
+  - name: hiv_diagnoses_all
+    description: "HIV diagnoses in the United States in one year, all ages, from CDC's Total row, as published (never added from the groups)."
+    measure: diagnoses
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["trim(characteristic) = 'Total'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
+  - name: hiv_diagnoses_by_group
+    description: "HIV diagnoses in one published group in one year, as published; the subtotal and Total rows are left out and nothing is added."
+    measure: diagnoses
+    aggregation: none
+    exclude_total_rows: true
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
+  - name: hiv_diagnoses_rate_all
+    description: "CDC's rate per 100,000 for the whole United States in one year, from its Total row, as published."
+    measure: diagnosis_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["trim(characteristic) = 'Total'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its rates."
+  - name: hiv_diagnoses_rate_by_group
+    description: "CDC's rate per 100,000 for one published group in one year, as published (none for transmission categories); the subtotal and Total rows are left out."
+    measure: diagnosis_rate
+    aggregation: none
+    exclude_total_rows: true
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its rates."
+series:
+  - condition: "HIV"
+    label: "HIV diagnoses, all ages, United States (CDC NHSS, 2020-2024)"
+    metric: hiv_diagnoses_all
+    measure: cases
+    location_dimension: area
+    time_dimension: year
+  - condition: "HIV"
+    label: "HIV diagnoses per 100,000, all ages, United States (CDC's own rate, NHSS, 2020-2024)"
+    metric: hiv_diagnoses_rate_all
+    measure: rate
+    location_dimension: area
+    time_dimension: year
+# CDC prints each year's figures again by sex (under its heading 'Sex') and by age group (under
+# 'Age at diagnosis (yr)'), each row named in column A, with its own count and rate.
+breakdowns:
+  - by: sex
+    dimension: characteristic
+    filters: {characteristic_group: "Sex"}
+    metrics: {hiv_diagnoses_all: hiv_diagnoses_by_group, hiv_diagnoses_rate_all: hiv_diagnoses_rate_by_group}
+    label: "{label}, {value}"
+    source: "the contract's characteristic_group column (CDC's heading Sex) and characteristic column (Male, Female)"
+  - by: age_group
+    dimension: characteristic
+    filters: {characteristic_group: "Age at diagnosis (yr)"}
+    metrics: {hiv_diagnoses_all: hiv_diagnoses_by_group, hiv_diagnoses_rate_all: hiv_diagnoses_rate_by_group}
+    label: "HIV diagnoses, ages {value}, United States (CDC NHSS, 2020-2024)"
+    source: "the contract's characteristic_group column (CDC's heading Age at diagnosis (yr)) and characteristic column (CDC's fifteen age groups, under 13 to 75 and older)"

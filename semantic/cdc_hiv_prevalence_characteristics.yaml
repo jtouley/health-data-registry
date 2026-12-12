@@ -1,0 +1,76 @@
+dataset: cdc_hiv_prevalence_characteristics
+# 0.1.0: first draft. Five years (2020-2024) of NHSS Table 12a, United States, by sex, age, race/ethnicity, transmission category and region; prevalence answers only a question that asks about prevalence or people living with HIV (asked_with). Every figure is read from its one published cell; CDC's subtotals and Total are
+# never added to the groups beside them, and no section is added to another. The plain series read the United States
+# Total row for each year (five years, so get_trend has a trend to fit); the sex and age breakdowns read CDC's own
+# rows under its 'Sex' and 'Age at end of year' headings. CDC's own rates are series of their own (measure rate).
+version: 0.1.0
+dimensions:
+  - {name: area, column: area, type: categorical, non_additive: true, non_additive_reason: "one place, the United States, read from the table's title", description: "The United States (the 50 states and DC), as the table's title prints it."}
+  - {name: year, column: year, type: time, grain: year, non_additive: true, non_additive_reason: "each year is its own figure", description: "The year at whose end prevalence is counted, 2020 to 2024 (2020 read with caution: COVID-19; 2024 uses preliminary death data)."}
+  - {name: characteristic, column: characteristic, type: categorical, non_additive: true, non_additive_reason: "each section counts the same people again, CDC's subtotals and Total sit beside their groups, and transmission categories are adjusted for missing risk factors", description: "The row's label as CDC prints it: a sex, an age group, a race/ethnicity group, a transmission category, a subtotal, a region or the Total."}
+  - {name: characteristic_group, column: characteristic_group, type: categorical, non_additive: true, non_additive_reason: "each section counts the same people again", description: "CDC's heading above the row: Sex, Age at end of year, Race/ethnicityc, Transmission categoryd or Region of residencej."}
+  - {name: transmission_group, column: transmission_group, type: categorical, non_additive: true, non_additive_reason: "the male, female and child headings each have their own subtotal", description: "Inside the transmission section, CDC's sex and age heading above the row; empty elsewhere."}
+measures:
+  - {name: persons_living_with_hiv, column: persons_living_with_hiv, kind: count, unit: "persons", description: "Persons living with diagnosed HIV at the end of the year in the row's group, as published."}
+  - {name: prevalence_rate, column: prevalence_rate, kind: rate, unit: "per 100,000 population", description: "CDC's rate of persons living with diagnosed HIV per 100,000 in the row's group, as published."}
+metrics:
+  - name: hiv_prevalence_all
+    description: "Persons living with diagnosed HIV in the United States at the end of one year, all ages, from CDC's Totalk row (which includes persons of unknown sex and race/ethnicity), as published."
+    measure: persons_living_with_hiv
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["trim(characteristic) = 'Totalk'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
+  - name: hiv_prevalence_by_group
+    description: "Persons living with diagnosed HIV in one published group at the end of one year, as published; the subtotal and Total rows are left out and nothing is added."
+    measure: persons_living_with_hiv
+    aggregation: none
+    exclude_total_rows: true
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
+  - name: hiv_prevalence_rate_all
+    description: "CDC's rate per 100,000 for the whole United States in one year, from its Totalk row, as published."
+    measure: prevalence_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["trim(characteristic) = 'Totalk'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its rates."
+  - name: hiv_prevalence_rate_by_group
+    description: "CDC's rate per 100,000 for one published group in one year, as published (none for transmission categories); the subtotal and Total rows are left out."
+    measure: prevalence_rate
+    aggregation: none
+    exclude_total_rows: true
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its rates."
+series:
+  - condition: "HIV prevalence"
+    label: "Persons living with diagnosed HIV at year-end, all ages, United States (CDC NHSS, 2020-2024)"
+    metric: hiv_prevalence_all
+    measure: cases
+    location_dimension: area
+    time_dimension: year
+    asked_with: ["prevalence", "living with", "persons living", "people living"]
+  - condition: "HIV prevalence"
+    label: "Persons living with diagnosed HIV at year-end per 100,000, all ages, United States (CDC's own rate, NHSS, 2020-2024)"
+    metric: hiv_prevalence_rate_all
+    measure: rate
+    location_dimension: area
+    time_dimension: year
+    asked_with: ["prevalence", "living with", "persons living", "people living"]
+# CDC prints each year's figures again by sex (under its heading 'Sex') and by age group (under
+# 'Age at end of year'), each row named in column A, with its own count and rate.
+breakdowns:
+  - by: sex
+    dimension: characteristic
+    filters: {characteristic_group: "Sex"}
+    metrics: {hiv_prevalence_all: hiv_prevalence_by_group, hiv_prevalence_rate_all: hiv_prevalence_rate_by_group}
+    label: "{label}, {value}"
+    source: "the contract's characteristic_group column (CDC's heading Sex) and characteristic column (Male, Female; the Total also counts persons of unknown sex)"
+  - by: age_group
+    dimension: characteristic
+    filters: {characteristic_group: "Age at end of year"}
+    metrics: {hiv_prevalence_all: hiv_prevalence_by_group, hiv_prevalence_rate_all: hiv_prevalence_rate_by_group}
+    label: "Persons living with diagnosed HIV at year-end, ages {value}, United States (CDC NHSS, 2020-2024)"
+    source: "the contract's characteristic_group column (CDC's heading Age at end of year) and characteristic column (CDC's fifteen age groups, under 13 to 75 and older)"
