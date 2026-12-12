@@ -1396,3 +1396,34 @@ def test_a_hand_written_derived_by_reads_no_source() -> None:
         with pytest.raises(ValueError, match="literal values only"):
             tg.hand_written_derived_sql(spec)
     assert tg.hand_written_derived_sql({"value": "x"}) == "'x'"
+
+
+def test_newest_over_marks_each_rows_newest_within_its_columns_and_refuses_what_could_be_empty() -> None:
+    # #607: a window that marks a row (is it from its period's newest release?) and removes none. It reads only
+    # required columns, so no row's mark is left empty by a null.
+    ds = load_registry(REPO).get("cdc_covid_variants")
+    spec = {"newestOver": {"column": "release_date", "within": ["region", "week_ending"]}}
+    assert tg._derived_sql(spec, ds) == (
+        '"release_date" = max("release_date") over (partition by "region", "week_ending")'
+    )
+    for bad, message in (
+        ({"column": "release_date"}, "names its column and the columns within"),
+        ({"column": "release_date", "within": []}, "lists one or more other columns"),
+        ({"column": "release_date", "within": ["region", "region"]}, "lists one or more other columns"),
+        ({"column": "release_date", "within": ["release_date"]}, "lists one or more other columns"),
+        ({"column": "release_date", "within": ["share"]}, "declares required: 'share'"),
+        ({"column": "nope", "within": ["region"]}, "declares required: 'nope'"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            tg._derived_sql({"newestOver": bad}, ds)
+    # A hand-written model has no one source to read the window over.
+    with pytest.raises(ValueError, match="literal values only"):
+        tg.hand_written_derived_sql(spec)
+
+
+def test_the_variants_mart_marks_each_periods_newest_release() -> None:
+    sql = (REPO / "transform/models/marts/fct_cdc_covid_variants.sql").read_text()
+    assert (
+        '"release_date" = max("release_date") over (partition by "region", "week_ending", "model_type", '
+        '"time_interval") as "is_newest_release_for_period"'
+    ) in sql

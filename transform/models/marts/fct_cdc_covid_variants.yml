@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_covid_variants.odcs.yaml
     contract_id: fct_cdc_covid_variants
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - release_date
@@ -300,6 +300,30 @@ models:
             equals: smoothed
           then: true
         otherwise: false
+    constraints:
+    - type: not_null
+  - name: is_newest_release_for_period
+    data_type: boolean
+    description: 'True on a row from the newest release that covers its place, period end, kind of estimate and
+      period length, whichever variants that release lists; false on a row an earlier release published for the
+      same period. It marks the reading the series tools give and removes no row: every release''s figure stays
+      in the table. A variant with no row in the newest release (CDC folds a lineage below its threshold into its
+      parent or Other) has only false rows for that period.'
+    meta:
+      logical_type: boolean
+      physical_type: BOOLEAN
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        newestOver:
+          column: release_date
+          within:
+          - region
+          - week_ending
+          - model_type
+          - time_interval
     constraints:
     - type: not_null
   - name: share

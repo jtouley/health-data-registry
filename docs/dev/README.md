@@ -584,7 +584,10 @@ live-only sources included, whose models run in memory on each live read:
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
   takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
+  since one empty part would empty the whole value. `{newestOver: {column: release_date, within: [region, ...]}}`
+  is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others
+  (a table that publishes each period again in every release: is this row from that period's newest release?); it
+  marks rows and removes none, and reads only required columns. Nothing about a source is written in code. The mart carries
   each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
   and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the
   conformed dimension (place and condition with `keyedBy`: `key`, `name` or `label`, place optionally with the

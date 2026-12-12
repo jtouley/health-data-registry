@@ -580,6 +580,11 @@ def model_layer(contract: Contract) -> str:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
+#   {newestOver: {column: c, within: [c1, ...]}}           true on a row whose c is the newest (largest) of the rows
+#                                                         sharing its within columns, false on the others: a window
+#                                                         over the source's rows that marks a row and removes none
+#                                                         (a table that publishes each period again in every
+#                                                         release: is this row from that period's newest release?)
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
 # one of a list of text values), below (c < value), matches (c,
@@ -781,7 +786,38 @@ def _filled_when_false(cond: Mapping[str, Any]) -> set[str]:
     return set()
 
 
+NEWEST_OVER = "newestOver"
+
+
+def _newest_over_sql(spec: Any, ds: Dataset) -> str:
+    """A newestOver window: is this row's column the largest among the rows that share its `within` columns? Each
+    column must be a required column of the source contract, so no row's answer is left empty by a null."""
+    if not isinstance(spec, Mapping) or set(spec) != {"column", "within"}:
+        raise ValueError(f"a derivedBy {NEWEST_OVER} names its column and the columns within: {spec!r}")
+    column, within = str(spec["column"]), spec["within"]
+    if (
+        not isinstance(within, list)
+        or not within
+        or not all(isinstance(w, str) for w in within)
+        or len(set(within)) != len(within)
+        or column in within
+    ):
+        raise ValueError(
+            f"a derivedBy {NEWEST_OVER}'s within lists one or more other columns, each once: {dict(spec)!r}"
+        )
+    for c in [column, *within]:
+        if c not in ds.contract.column_names or not ds.contract.column(c).required:
+            raise ValueError(
+                f"a derivedBy {NEWEST_OVER} reads only columns the source contract {ds.contract.id} declares "
+                f"required: {c!r}"
+            )
+    over = ", ".join(_q(w) for w in within)
+    return f"{_q(column)} = max({_q(column)}) over (partition by {over})"
+
+
 def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    if set(spec) == {NEWEST_OVER}:
+        return _newest_over_sql(spec[NEWEST_OVER], ds)
     if set(spec) == {"value"}:
         return _value_sql(spec["value"], ds, known)
     if set(spec) == {"concat"}:
@@ -804,14 +840,15 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
         branches = "".join(f" when {when} then {then}" for when, then in whens)
         return f"case{branches} else {otherwise} end"
     raise ValueError(
-        f"a derivedBy declares value, concat, or cases and otherwise (optionally otherwiseWarns): {dict(spec)!r}"
+        "a derivedBy declares value, concat, newestOver, or cases and otherwise (optionally otherwiseWarns): "
+        f"{dict(spec)!r}"
     )
 
 
 def _reads_a_source(value: Any) -> bool:
     """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, or a concat."""
     if isinstance(value, Mapping):
-        return bool({"sourceContract", "catalog", "concat"} & set(value)) or any(
+        return bool({"sourceContract", "catalog", "concat", NEWEST_OVER} & set(value)) or any(
             _reads_a_source(v) for v in value.values()
         )
     if isinstance(value, list):
