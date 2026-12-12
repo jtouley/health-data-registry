@@ -58,6 +58,9 @@ COPY --from=source --chown=user /src/src ./src
 COPY --from=source --chown=user /src/catalog ./catalog
 COPY --from=source --chown=user /src/contracts ./contracts
 COPY --from=source --chown=user /src/semantic ./semantic
+# The condition-matching config (synonyms, safe misspellings, the NNDSS label crosswalk): the wheel packs it, and the
+# build stops without it (pyproject.toml's force-include; tests/test_space_image.py).
+COPY --from=source --chown=user /src/config ./config
 # The control-plane exports (owner decisions, go-live runs and config): the wheel packs them, and the go-live gate
 # reads them (hard rule 17); without them nothing would be served.
 COPY --from=source --chown=user /src/control_plane ./control_plane
