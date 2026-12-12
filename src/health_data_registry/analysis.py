@@ -723,9 +723,9 @@ def _restatement_notes(observations: Sequence[str]) -> list[str]:
     return [
         f"Each year can have two figures, each worked out on its own and never merged (observation_type): "
         f"{YEAR_END} is the year's own running total at its last week, and {RESTATEMENT} is the publisher's "
-        "figure for the same year in the next year's table, which takes in reports that arrived later. Neither is "
-        "called final: the publisher doesn't say they count the same thing. Much of the gap is likely late "
-        "reports, and it differs from year to year, so compare years using the same kind of figure."
+        "figure for the same year in the next year's table. Neither is called final: the publisher doesn't say "
+        "they count the same cases, or why they differ (late reports, a change in how cases are counted, or "
+        "something else), and the gap differs from year to year, so compare years using the same kind of figure."
     ]
 
 
