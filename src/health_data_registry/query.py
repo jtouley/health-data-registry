@@ -984,6 +984,31 @@ def _default_cache() -> Path:
     return cache_root()
 
 
+def _host_key(host: str) -> str:
+    return host.strip().lower().rstrip(".")
+
+
+def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
+    """The live sources grouped so that each group is read by one worker, one source after another: sources that
+    share any host (every host each is fetched from, spelled as the network sees it: lower case, no trailing dot),
+    so two workers never read one host at once; and every source read with the browser together, so the server
+    never runs two browsers at once."""
+    groups: list[tuple[set[str], list[Dataset]]] = []
+    for ds in datasets:
+        keys = {_host_key(h) for h in ds.entry.source.hosts} | (
+            {"(browser)"} if ds.entry.source.browser else set()
+        )
+        joined = [g for g in groups if g[0] & keys]
+        merged: tuple[set[str], list[Dataset]] = (set(keys), [])
+        for g in joined:
+            merged[0].update(g[0])
+            merged[1].extend(g[1])
+            groups.remove(g)
+        merged[1].append(ds)
+        groups.append(merged)
+    return [g[1] for g in groups]
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1010,6 +1035,8 @@ class Engine:
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
+    # Live reads that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
+    _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -1273,7 +1300,6 @@ class Engine:
 
     def _obtain(self, ds: Dataset) -> bool:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
-        from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
 
         if self.require_live and not ds.golive.served_hosted:
@@ -1299,8 +1325,86 @@ class Engine:
             return True
         if not self.fetch_at_run_time:
             return False
+        if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
+            raise refused  # read just now beside the question's other live sources (prefetched_live), and failed
+        self._live[ds.id] = self._fetch_live(ds, fallback)
+        return True
+
+    def _needs_live_read(self, ds: Dataset) -> bool:
+        """A source read live from its publisher (a restricted licence, not a private store) that this question
+        would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
+        if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
+            return False
+        if self.require_live and not ds.golive.served_hosted:
+            return False  # refused by _obtain without a read
+        held = self._live.get(ds.id)
+        return held is None or not held.fresh() or not self._live_covers(ds, held)
+
+    @contextlib.contextmanager
+    def prefetched_live(self, datasets: Sequence[Dataset]) -> Iterator[None]:
+        """Read the live sources among `datasets` from their publishers at the same time, then run the body (a
+        question reading its sources one by one), so one slow publisher costs one read's time, not the sum of all.
+
+        No limit of its own (the maintainer's decisions of 12 Dec 2026): every read runs within the call's deadline
+        only, as one read alone would. A host's sources are read one after another by one worker, so two sources on
+        one host never race its pace (crawl.Robots), and every source read with the browser shares one worker, so
+        the server runs one browser at a time; different hosts are read at once.
+
+        With fewer than two sources to read nothing is fetched here: _obtain reads one as before. Any failure of a
+        read (a refusal or an unexpected error) is that source's alone: it is raised when that source is read
+        (_obtain), so each tool reports it beside the others' rows, and it is forgotten when the body ends, so it
+        never reaches a later question. The call's own deadline running out is raised at once, and nothing read for
+        this call is kept then.
+        """
+        self._prefetch_refused.clear()
+        try:
+            self._prefetch(datasets)
+            yield
+        finally:
+            self._prefetch_refused.clear()
+
+    def _prefetch(self, datasets: Sequence[Dataset]) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from contextvars import copy_context
+
+        todo = [ds for ds in {d.id: d for d in datasets}.values() if self._needs_live_read(ds)]
+        if len(todo) < 2:
+            return
+        by_host = _one_worker_each(todo)
+        outcomes: dict[str, Any] = {}
+
+        def read_host(sources: list[Dataset]) -> None:
+            for ds in sources:
+                try:
+                    outcomes[ds.id] = self._fetch_live(ds)
+                except Exception as e:  # noqa: BLE001 - one source's failure is its own, never the whole answer's
+                    outcomes[ds.id] = e
+
+        with ThreadPoolExecutor(max_workers=len(by_host), thread_name_prefix="live-read") as pool:
+            # Each worker runs in its own copy of the caller's context: the deadline and the places asked.
+            futures = [pool.submit(copy_context().run, read_host, srcs) for srcs in by_host]
+            for f in futures:
+                f.result()
+        for got in outcomes.values():
+            if isinstance(got, deadline.DeadlineExceeded):
+                raise got  # the call's own budget ran out: its own plain message, and nothing is kept
+        read = False
+        for ds_id, got in outcomes.items():
+            if isinstance(got, Exception):
+                self._prefetch_refused[ds_id] = got
+            else:
+                self._live[ds_id] = got
+                read = True
+        if read:
+            self._reconnect()
+
+    def _fetch_live(self, ds: Dataset, fallback: str | None = None) -> Any:
+        """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
+        own deadline becomes a plain refusal (QueryRefused). `fallback` says why a private store's source is read
+        live instead."""
         from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
         from health_data_registry.crawl import fetcher, shared_robots
+        from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, fetch_live, page_scope
 
         # One access policy per server process: two live sources on one host keep its pace between them.
@@ -1313,7 +1417,7 @@ class Engine:
                 table = replace(
                     table, manifest=replace(table.manifest, notes=[fallback, *table.manifest.notes])
                 )
-            self._live[ds.id] = table
+            return table
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
         except LiveReadTooLarge as e:
@@ -1348,7 +1452,6 @@ class Engine:
                 "publisher because its terms don't allow us to keep a copy."
             )
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
-        return True
 
     def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
         """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest

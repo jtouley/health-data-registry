@@ -63,6 +63,12 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   clinician gets "This question needed more time than the hosted server allows…" with a next step. If a library
   call ignores the deadline, the guard answers anyway after the grace, and the engine is poisoned until that
   call ends (see Query isolation).
+- **Live reads in parallel:** when a question (`get_series`, `get_aligned_with_gbd`) matches two or more sources
+  read live from their publishers, they are read at the same time first (`Engine.prefetched_live`), with no limit
+  of their own: each read runs within the call's deadline, as one read alone would. One host's sources are read one
+  after another by one worker, so its pace holds, and every source read with the browser shares one worker, so the
+  server runs one browser at a time. A failure of one read is that source's alone, reported beside the others' rows,
+  and is forgotten when the answer ends. The call's own deadline running out still stops the whole answer.
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
