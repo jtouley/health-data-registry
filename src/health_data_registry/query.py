@@ -127,6 +127,10 @@ NEXT_STEPS: dict[str, str] = {
     "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
+# What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
+# (hub.HubError.phrase): never "fits" for a source whose numbers would be refused.
+NOT_SERVED_OTHERWISE = "can't be read on this server right now (its open data release can't serve it)"
+
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
 # the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
 SQL_NEXT_STEPS: dict[str, str] = {
@@ -1636,6 +1640,11 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
+        if self.require_live and not ds.golive.served_hosted:
+            from health_data_registry.hub import not_live_phrase
+
+            # what _obtain refuses with when its numbers are asked for
+            return not_live_phrase("; ".join(ds.golive.missing))
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1649,16 +1658,14 @@ class Engine:
         from health_data_registry.hub import HubError
 
         try:
-            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+            why = self.hub.why_unreadable(ds)
         except (
             HubError,
             OSError,
             ValueError,
         ):  # an unreadable release is told when a figure is asked, not here
             return None
-        if not sm.get("hosted"):
-            return "isn't served by this server (it isn't in the open data release this server reads)"
-        return None
+        return None if why is None else (why.phrase or NOT_SERVED_OTHERWISE)
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
