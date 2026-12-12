@@ -17,7 +17,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Final, Literal, get_args
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -34,6 +34,7 @@ from health_data_registry.source_config import (
     LEGACY_FIELDS,
     PORTAL_TYPES,
     REQUIRED_LEGACY,
+    DashboardExportConfig,
     ExtensionUse,
     HtmlTableConfig,
     HttpsFileConfig,
@@ -363,12 +364,18 @@ class Source(_Strict):
     https_file: HttpsFileConfig | None = None
     html_table: HtmlTableConfig | None = None
     pdf_table: PdfTableConfig | None = None
+    dashboard_export: DashboardExportConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
     # only slow the crawl: the core waits the longest of this, 10 s on paced hosts, robots.txt's Crawl-delay or
     # Request-rate, and an API's published rate.
     min_interval_s: float | None = Field(default=None, gt=0, le=3_600, allow_inf_nan=False)
+    # The longest wait for the next bytes of an answer, for this source only (ADR 0023 section 4): for a publisher
+    # whose declared request answers only after a long query (CDC AtlasPlus, 80 to 90 s). It can only lengthen the
+    # wait: from fetch.READ_TIMEOUT_S up to, not including, crawl.FETCH_TIMEOUT_S, which bounds every attempt. Only
+    # on a source that declares a request (never read live) and is not read by the browser.
+    read_timeout_s: float | None = Field(default=None, allow_inf_nan=False)
     # Paths on this source's own host it may fetch beyond its catalogued URLs (index links, listing items), each
     # matched whole against the normalised path. Empty: only the catalogued URLs and paths under them.
     scope_paths: list[str] = Field(default_factory=list)
@@ -438,6 +445,71 @@ class Source(_Strict):
         block = getattr(self, self.kind) if self.kind in TYPE_BLOCKS else None
         return block if isinstance(block, Strict) else CONFIG_MODELS[self.kind]()
 
+    def _read_timeout_checked(self) -> None:
+        from health_data_registry.crawl import FETCH_TIMEOUT_S
+        from health_data_registry.fetch import READ_TIMEOUT_S
+
+        t = self.read_timeout_s
+        if t is None:
+            if self.kind == "dashboard_export":
+                # Without it every AtlasPlus answer (70 to 90 seconds) would time out at the default and be re-sent,
+                # each re-send another slow query on CDC's server (ADR 0023 sections 4 and 6).
+                raise ValueError(
+                    "a dashboard_export source sets read_timeout_s: how long its publisher takes to answer (ADR 0023)"
+                )
+            return
+        if not READ_TIMEOUT_S <= t < FETCH_TIMEOUT_S:
+            raise ValueError(
+                f"read_timeout_s can only lengthen the wait for an answer: from {READ_TIMEOUT_S:g} seconds up to, not "
+                f"including, {FETCH_TIMEOUT_S:g} (the most any one attempt may take), not {t:g}"
+            )
+        if getattr(self.config(), "request", None) is None:
+            raise ValueError(
+                "read_timeout_s is for a source that declares a request (ADR 0023); this one declares none"
+            )
+        if self.browser:
+            raise ValueError("read_timeout_s applies to the plain fetcher, not a browser: true source")
+
+    def _dashboard_urls_checked(self) -> None:
+        from health_data_registry.access import ScopeRefused, normalise
+
+        cfg = self.dashboard_export
+        if cfg is None:
+            return
+        try:
+            api = urlsplit(normalise(self.api_url))
+        except ScopeRefused:
+            api = None  # an api_url the fetcher refuses anyway; nothing for these URLs to collide with
+        for name, url in (
+            ("codebook_url", cfg.atlasplus.codebook_url),
+            ("notes_url", cfg.atlasplus.notes_url),
+        ):
+            try:
+                norm = normalise(url)
+            except ScopeRefused as e:
+                raise ValueError(f"the atlasplus {name} is not a plain https link: {e}") from None
+            parts = urlsplit(norm)
+            if parts.hostname not in self.hosts:
+                raise ValueError(
+                    f"the atlasplus {name} must be on the source's own host ({self.host}), not {url}"
+                )
+            if norm != url or parts.query:
+                raise ValueError(
+                    f"the atlasplus {name} is written in full, with no query: {norm.split('?')[0]}, not {url}"
+                )
+            if api is not None and (parts.hostname, parts.path) == (api.hostname, api.path):
+                raise ValueError(
+                    f"the atlasplus {name} can't be the api_url endpoint, which answers only the declared request"
+                )
+
+    @property
+    def own_read_paths(self) -> list[str]:
+        """The exact paths this source's type reads beside its catalogued URLs: an AtlasPlus codebook and notes."""
+        cfg = self.dashboard_export
+        if cfg is None:
+            return []
+        return [unquote(urlsplit(u).path) for u in (cfg.atlasplus.codebook_url, cfg.atlasplus.notes_url)]
+
     @model_validator(mode="after")
     def _type_settings(self) -> Source:
         if (self.portal is None) == (self.type is None):
@@ -465,6 +537,8 @@ class Source(_Strict):
                 raise ValueError(
                     "a declared request goes to the source's api_url, which this source doesn't give"
                 )
+        self._read_timeout_checked()
+        self._dashboard_urls_checked()
         if self.government_host and not is_government_host(self.host):
             raise ValueError(
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
@@ -505,7 +579,14 @@ class Source(_Strict):
 
 
 # The type blocks on Source: one per adapter type with settings of its own.
-TYPE_BLOCKS: tuple[str, ...] = ("socrata", "odata", "https_file", "html_table", "pdf_table")
+TYPE_BLOCKS: tuple[str, ...] = (
+    "socrata",
+    "odata",
+    "https_file",
+    "html_table",
+    "pdf_table",
+    "dashboard_export",
+)
 
 
 class GbdCause(_Strict):
