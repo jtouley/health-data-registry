@@ -1,0 +1,46 @@
+dataset: census_state_pop_age
+version: 0.1.0
+# Sex 0 and origin 0 are Total codes (totalRows), so those dimensions are non-additive: every metric fixes both to 0.
+# Race has no total code: the 6 groups add up to the whole population. Single years of age add up to the 2000 US
+# standard's 11 groups (the contract's valueBands on age); states add up to the nation.
+dimensions:
+  - {name: state, column: state_name, type: categorical, non_additive: false, description: "State (or DC) the row belongs to."}
+  - {name: state_fips, column: state_fips, type: categorical, non_additive: false, description: "Two-digit state FIPS code."}
+  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "0 is the total of 1 (male) and 2 (female)", description: "0 Total, 1 Male, 2 Female."}
+  - {name: origin, column: origin, type: categorical, non_additive: true, non_additive_reason: "0 is the total of 1 (not Hispanic) and 2 (Hispanic)", description: "Hispanic origin: 0 Total, 1 Not Hispanic, 2 Hispanic."}
+  - {name: race, column: race, type: categorical, non_additive: false, description: "Race group, 1 to 6; no all-races code (the six add up to it)."}
+  - {name: age, column: age, type: categorical, non_additive: false, description: "Age group of the 2000 US standard population (Under 1 year to 85 years and over), grouped from single years of age."}
+  - {name: year, column: year, type: time, non_additive: false, description: "Year of the July 1 estimate."}
+measures:
+  - {name: population, column: population, kind: count, unit: "persons", description: "Estimated resident population on July 1."}
+metrics:
+  - name: state_population_by_age
+    description: "Resident population of a state (or DC) on July 1, both sexes and every race and Hispanic origin: the sum of the 6 race groups' rows for sex 0 and origin 0, over the single years of age asked."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'"]
+  - name: national_population_by_age
+    description: "Resident population of the 50 states and DC on July 1, both sexes and every race and Hispanic origin: the sum of the 51 states' rows for sex 0 and origin 0 (excludes Puerto Rico and the territories)."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'"]
+series:
+  - condition: population
+    label: "Resident population by age group (Census July 1 estimate)"
+    metric: state_population_by_age
+    measure: population
+    location_dimension: state
+    time_dimension: year
+    age_dimension: age
+    filters:
+      age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]
+  - condition: population
+    label: "Resident population by age group (Census July 1 estimate)"
+    metric: national_population_by_age
+    measure: population
+    time_dimension: year
+    age_dimension: age
+    filters:
+      age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]

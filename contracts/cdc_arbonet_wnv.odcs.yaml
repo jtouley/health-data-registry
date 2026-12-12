@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_wnv
 name: "ArboNET West Nile virus human disease cases by state of residence and year, 1999-2025"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -220,7 +220,7 @@ customProperties:
       - "Case definition: which CSTE arboviral case definition applies, and whether the counts are confirmed and probable cases together, is not stated on the page or in the file. Maintainer to read ArboNET's surveillance guidance and add it."
       - "Year: the page's yearly and monthly charts are 'by year of illness onset'; this file's year is read the same way (the map shares their filters), not stated for the file itself."
       - "A state with no row for a year: zero reported cases, or not reported? CDC prints no zero rows; answers say there is no published count."
-      - "Puerto Rico is in the file; DC too. Are other territories (e.g. Guam, USVI) ever reported here? None appear on 2026-12-11; the fact's place_level calls any code other than the 50 states, DC and PR 'not stated'."
+      - "Puerto Rico is in the file; DC too. Are other territories (e.g. Guam, USVI) ever reported here? None appear on 2026-12-11; the fct_arbonet_state_annual mart's place_level calls any code other than the 50 states, DC and PR 'not stated'."
       - "Non-neuroinvasive cases are not published as their own rows. They could be read as all cases minus neuroinvasive cases, but that is a figure computed here; no series offers it until a maintainer decides it should."
       - "Legend bands: CDC's bands are '1 to 6', '7 to 16', '17 to 49' and '>50'; which band a count of exactly 50 falls in is not stated. Display only; never read in place of the count."
       - "The same file exists for Powassan, eastern equine encephalitis, La Crosse, St. Louis encephalitis and Jamestown Canyon virus disease (POW, EEE, LAC, SLE and JCV folders on www.cdc.gov, same columns); each is a separate address and would be its own dataset."
