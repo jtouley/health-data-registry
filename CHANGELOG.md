@@ -605,8 +605,9 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   and CDC's state rates (#376) join later.
 - ADR 0022 (proposed): how current each number is. Contracts declare the publisher's update cadence, usual delay,
   first period, which periods are final or provisional, and its own cutoff dates, each from the publisher's words;
-  each load records the latest period it holds; and every answer will say the latest period it holds, how often the
-  publisher updates it and when we last fetched it, with a plain caveat and a next step when newer data is overdue.
+  each load records the latest period it holds. Answers don't volunteer any of this: `describe_dataset` and
+  `get_provenance` show it, and Claude answers from them when someone asks how current or complete the data is.
+  Answers keep the publisher's own provisional marks on rows.
 - Source `ahead_ehe_jurisdictions`: AHEAD's six Ending the HIV Epidemic indicators (new diagnoses, estimated
   incidence, knowledge of status, linkage to care, viral suppression and PrEP coverage) for the 48 EHE counties,
   the District of Columbia and San Juan Municipio from 2017, including Wayne County, Michigan. Read from the
