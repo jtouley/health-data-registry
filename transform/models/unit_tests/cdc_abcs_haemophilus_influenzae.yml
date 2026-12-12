@@ -9,8 +9,11 @@
 #    syndrome share labelled Percent that it is a share from ABCs, and on every rate that it is for the surveillance
 #    areas; never by state.
 # 3. The missing-data method note turns on CDC's 2010 change (stated in this table's own description): 2009 is
-#    before it, 2010 is the first year after it, and a year before the series (1996) still reads as before. The place,
-#    its level, the period grain and the interval note are the same on every row.
+#    before it, 2010 is the first year after it, and a year before the series (1996) still reads as before. The place
+#    and its level turn on the row as the coverage note does (#703): a count names the areas or the United States,
+#    CDC does not say which, even with spaces around its topic; a rate or a share names the areas; and a row the
+#    coverage note does not yet describe says not stated, pointing to coverage_note (#705). The period grain and
+#    the interval note are the same on every row.
 version: 2
 unit_tests:
 - name: fct_cdc_abcs_haemophilus_influenzae_keeps_every_row_and_says_when_a_cell_is_empty
@@ -42,20 +45,24 @@ unit_tests:
     - {year: 2024, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 2.4}
     - {year: 2024, topic: Number of cases and deaths, viewby: ALL, viewby2: Total cases, units: Counts, value: 8170.0}
     - {year: 2024, topic: Syndromes, viewby: ALL, viewby2: Meningitis, units: Percent, value: 0.05}
+    - {year: 2023, topic: " Number of cases and deaths ", viewby: ALL, viewby2: Number of deaths, units: Counts, value: 870.0}
+    - {year: 2024, topic: A topic CDC adds later, viewby: ALL, units: Counts, value: 12.0}
   expect:
     rows:
     - {topic: Case rates, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", place: ABCs surveillance areas, place_level: pooled surveillance sites}
     - {topic: Number of cases and deaths, coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", place: "ABCs surveillance areas or the United States (CDC does not say which)", place_level: "pooled surveillance sites or the nation (CDC does not say which)"}
     - {topic: Syndromes, coverage_note: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", place: ABCs surveillance areas, place_level: pooled surveillance sites}
+    - {topic: " Number of cases and deaths ", coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", place: "ABCs surveillance areas or the United States (CDC does not say which)", place_level: "pooled surveillance sites or the nation (CDC does not say which)"}
+    - {topic: A topic CDC adds later, coverage_note: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them", place: "not stated (a figure the coverage note does not yet describe: read coverage_note)", place_level: "not stated (read coverage_note)"}
 - name: fct_cdc_abcs_haemophilus_influenzae_notes_cdcs_2010_change_and_the_place_on_every_row
   model: fct_cdc_abcs_haemophilus_influenzae
   given:
   - input: ref('int_cdc_abcs_haemophilus_influenzae')
     rows:
-    - {year: 1996, topic: Case rates, viewby: Overall, value: 2.0}
-    - {year: 2009, topic: Case rates, viewby: Overall, value: 1.5}
-    - {year: 2010, topic: Case rates, viewby: Overall, value: 1.6}
-    - {year: 2024, topic: Case rates, viewby: Overall, value: 2.4}
+    - {year: 1996, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 2.0}
+    - {year: 2009, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 1.5}
+    - {year: 2010, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 1.6}
+    - {year: 2024, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 2.4}
   expect:
     rows:
     - {year: 1996, method_note: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}

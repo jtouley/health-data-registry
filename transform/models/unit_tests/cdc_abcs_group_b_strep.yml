@@ -9,8 +9,9 @@
 #    views) says its unit is open; a count of cases or deaths says whether it is the areas' own or national is open,
 #    a share labelled Percent says it is a share from ABCs, a number of isolates says it is from ABCs, and every
 #    rate names the surveillance areas; the missing-data note turns on CDC's 2010 change (2009
-#    before, 2010 after, and 1996, before the series, before). Place, level, period grain and interval note are the
-#    same on every row.
+#    before, 2010 after, and 1996, before the series, before). Place and level turn on the row as the coverage note
+#    does (#703): a count names the areas or the United States, CDC does not say which; a rate, a share or a number
+#    of isolates names the areas. Period grain and interval note are the same on every row.
 version: 2
 unit_tests:
 - name: fct_cdc_abcs_group_b_strep_keeps_every_row_and_says_when_a_cell_is_empty
@@ -56,4 +57,4 @@ unit_tests:
     - {year: 2024, unit_note: as CDC labels it, coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: "ABCs surveillance areas or the United States (CDC does not say which)", place_level: "pooled surveillance sites or the nation (CDC does not say which)", period_grain: year, interval_note: CDC gives no confidence interval for this figure}
     - {year: 2024, unit_note: as CDC labels it, coverage_note: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
     - {year: 2024, unit_note: as CDC labels it, coverage_note: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
-    - {year: 2024, unit_note: as CDC labels it, coverage_note: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2024, unit_note: as CDC labels it, coverage_note: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: "not stated (a figure the coverage note does not yet describe: read coverage_note)", place_level: "not stated (read coverage_note)", period_grain: year, interval_note: CDC gives no confidence interval for this figure}
