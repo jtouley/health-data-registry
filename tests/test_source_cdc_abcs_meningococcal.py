@@ -116,7 +116,15 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert {r[at["location"]] for r in out["rows"]} == {
         "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     }
-    assert sorted((r[at["year"]], r[at["value"]]) for r in out["rows"]) == [(2018, 0.12), (2019, 0.11)]
+    # The overall rate, and beside it each serogroup's own rate as its own series (never added to the overall).
+    by_label: dict[str, list[tuple[int, float]]] = {}
+    for r in out["rows"]:
+        by_label.setdefault(r[at["condition"]], []).append((r[at["year"]], r[at["value"]]))
+    overall = next(k for k in by_label if "serogroup" not in k)
+    assert sorted(by_label.pop(overall)) == [(2018, 0.12), (2019, 0.11)]
+    assert by_label == {
+        "Invasive meningococcal disease rate, serogroup Y (ABCs surveillance areas, all ages)": [(2019, 0.04)]
+    }
     declined = tools.get_series(
         reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
     )

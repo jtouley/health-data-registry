@@ -217,7 +217,7 @@ outputPorts:
   - name: cdc_atlasplus_hiv_historic
     description: National HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age group, race/ethnicity and transmission category, from CDC's AtlasPlus Historical Data Extract (as of January 20, 2025; no longer updated).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_atlasplus_hiv_historic
     customProperties:
       - {property: hosted, value: true}
@@ -273,7 +273,7 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_nndss_weekly
     customProperties:
       - {property: hosted, value: true}

@@ -7,7 +7,9 @@ dataset: cdc_beam_report
 # several rows (two isolation sites of one serotype), and whether those are one outbreak is an open question. The column
 # labelled '% Isolates with clinically important antimicrobial resistance' has no measure here: whether it is a
 # percent or a count is an open question in the contract, so it is read only as published, from the mart.
-version: 0.1.0
+# 0.2.0: condition_synonyms (Shiga toxin-producing E. coli, with the genus written out), moved here from the
+# catalog's aliases.
+version: 0.2.0
 dimensions:
   - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each pathogen is a different infection, so two pathogens' isolates are never added", description: "The pathogen: Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella or Vibrio, as CDC labels it."}
   - {name: source_type, column: source_type, type: categorical, non_additive: true, non_additive_reason: "isolates from people, food, animals and the environment count different things, so they are never added together", description: "Where the isolate came from: Human, Food, Animal or Environment."}
@@ -94,3 +96,19 @@ generic_series:
     filters: {source_type: "Human"}
     location_dimension: place
     time_dimension: year
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "Shiga toxin-producing E. coli"
+    labels: ["STEC"]
+    kind: other_name
+    source: "https://www.cdc.gov/beam/about/index.html"
+    quote: "Shiga toxin-producing E. coli (STEC)"
+    note: "STEC is the abbreviation BEAM's pathogen column uses for Shiga toxin-producing E. coli."
+  - synonym: "Shiga toxin-producing Escherichia coli"
+    labels: ["STEC"]
+    kind: other_name
+    source: "https://www.cdc.gov/beam/about/index.html"
+    quote: "Shiga toxin-producing E. coli (STEC)"
+    note: "E. coli is Escherichia coli written short; STEC is the abbreviation BEAM's pathogen column uses for it."

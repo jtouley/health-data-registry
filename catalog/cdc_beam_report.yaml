@@ -65,15 +65,6 @@ conditions:
     - "Campylobacter"
     - "Shigella"
     - "Vibrio"
-  aliases:
-    - alias: "Shiga toxin-producing E. coli"
-      label: "STEC"
-      source: "https://www.cdc.gov/beam/about/index.html (read 2026-12-02: 'Shiga toxin-producing E. coli (STEC)', the abbreviation the pathogen column uses)"
-      review: publisher_codebook
-    - alias: "Shiga toxin-producing Escherichia coli"
-      label: "STEC"
-      source: "The genus name written out in full (E. coli is Escherichia coli); a declaration for the maintainer to review"
-      review: pending_maintainer_review
 contract: contracts/cdc_beam_report.odcs.yaml
 semantic_model: semantic/cdc_beam_report.yaml
 status: draft
