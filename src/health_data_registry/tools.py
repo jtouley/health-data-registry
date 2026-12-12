@@ -363,7 +363,9 @@ def not_live_here(ds: Dataset, engine: Engine | None) -> bool:
 
 def not_live_reason(ds: Dataset, engine: Engine | None) -> str | None:
     """Why a source isn't live on this server, in the go-live check's words, or None (Engine.not_live_reason)."""
-    return None if engine is None else engine.not_live_reason(ds)
+    # Only a server that serves live sources alone asks (require_live first, as before #814): every other engine
+    # reads every source, and needs nothing more than that flag.
+    return None if engine is None or not engine.require_live else engine.not_live_reason(ds)
 
 
 def not_live_here_words(ds: Dataset, *middle: str) -> str:
