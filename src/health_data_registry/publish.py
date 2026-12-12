@@ -232,7 +232,7 @@ def _suppression(ds: Dataset) -> list[str]:
 
 
 def _caveats(ds: Dataset) -> list[str]:
-    out = [f"- {c}" for c in ds.entry.caveats_for()]
+    out = [f"- {c}" for c in ds.entry.labelled_caveats()]
     if ds.entry.status != "reviewed":
         out.append(f"- {DRAFT_NOTE}")
     out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]

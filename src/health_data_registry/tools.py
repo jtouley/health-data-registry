@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
 import duckdb
+import sqlglot
+from sqlglot import exp
 
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
@@ -26,6 +28,7 @@ from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
+    NO_FLAG,
     SQL_NEXT_STEP,
     SQL_NEXT_STEPS,
     Engine,
@@ -180,6 +183,7 @@ _DECLINE_PARTS = {
     "served_elsewhere": "Where the publisher serves what this copy doesn't hold.",
     "outside_registry": "Outside this registry: what to ask another connector.",
     "available": "The values that exist.",
+    "available_columns": "The columns each source the query reads has.",
 }
 
 
@@ -198,7 +202,8 @@ _LAST_DECLINE: ContextVar[tuple[Out, str] | None] = ContextVar("last_decline", d
 
 def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
-    did_you_mean, nearest_served, served_elsewhere, outside_registry and available; empty parts are left out."""
+    did_you_mean, nearest_served, served_elsewhere, outside_registry, available and available_columns; empty parts
+    are left out."""
     if "refused" in meta:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
@@ -306,7 +311,7 @@ def _freshness(engine: Engine | None, ds: Dataset) -> str:
 # when the doctor asks; the audit_ columns are the registry's record, never quoted (server INSTRUCTIONS).
 PROVENANCE_COLUMNS = [
     "source_name", "source_url", "retrieved_at", "citation", "licence", "contract_status", "audit_raw_sha256",
-    "audit_version",
+    "audit_snapshot_id", "audit_contract_version",
 ]  # fmt: skip
 
 
@@ -329,9 +334,9 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
         "licence": f"{ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})",
         "contract_status": ds.entry.status,
         "audit_raw_sha256": sha if hashes else (_no_hash(m) if m else "not fetched yet"),
-        "audit_version": f"snapshot {m.snapshot_id}; contract {m.contract_version}"
-        if m
-        else f"contract {ds.contract.version}",
+        # The copy read and the contract it was read with: two things, neither of them "the version" of the data.
+        "audit_snapshot_id": m.snapshot_id if m else "not fetched yet",
+        "audit_contract_version": m.contract_version if m else ds.contract.version,
     }
 
 
@@ -1047,6 +1052,7 @@ def describe_dataset(
         for m in s.metrics
         if m.aggregation == "cumulative_latest"
     ]
+    profile = row_profile(ds, engine)
     info: dict[str, Any] = {
         "source_id": e.id,
         "title": e.title,
@@ -1076,12 +1082,13 @@ def describe_dataset(
             for col in c.columns
         ],  # fmt: skip
         "total_rows": c.total_rows or "none: every row is one group",
+        "rows_in_copy": profile,
         "counts_and_rates": counts,
         "running_totals": running,
         "unreliable_values": c.unreliable_rule,
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
-        "caveats": (caveats := e.caveats_for()),
+        "caveats": (caveats := e.labelled_caveats()),
         "open_questions": list(c.open_questions),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
@@ -1092,7 +1099,7 @@ def describe_dataset(
         "condition_labels": ds.condition_labels,
         "condition_labels_from": e.conditions.source,
         "condition_aliases": [a.model_dump() for a in e.conditions.aliases],
-        "dimension_values": dimension_values(ds, engine),
+        "dimension_values": dimension_values(ds, engine, profile),
         "presentation_rules": PRESENTATION_RULES,
     }
     if fmt == "json":
@@ -1152,7 +1159,9 @@ def describe_dataset(
     lines += ["", "Values you can filter on (dimension_values):"]
     columns_of = {d.name: d.column for d in s.dimensions}
     for name, dv in info["dimension_values"].items():
-        shown = ", ".join(str(v) for v in dv["values"]) or "none listed"
+        shown = (
+            _period_text(dv) if "first" in dv else ", ".join(str(v) for v in dv["values"]) or "none listed"
+        )
         # The column query_sql reads is named beside the filter's name whenever the two differ.
         sql_col = columns_of.get(name, name)
         shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
@@ -1165,6 +1174,7 @@ def describe_dataset(
         lines += [f"  Every {col.name} place is {v}." for k, v in col.partial_places if k == "*"]
         lines += [f"  '{k}' continues '{v}' (renamed by the publisher)." for k, v in col.renamed_labels]
     lines += ["", f"Total rows: {info['total_rows']}", "Counts and rates: " + "; ".join(counts)]
+    lines.append(f"In the loaded copy: {profile_text(profile, ds) if profile else NO_COPY_YET}")
     lines += [f"Running totals: {r}." for r in running]
     lines.append(f"Values marked unreliable or suppressed: {info['unreliable_values']}")
     lines += [f"Places are by: {c.geography_basis}"] if c.geography_basis else []
@@ -1225,7 +1235,53 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
     return [], NO_VALUES
 
 
-def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, Any]]:
+def row_profile(ds: Dataset, engine: Engine | None) -> dict[str, Any] | None:
+    """What the copy on this computer holds, counted (Engine.row_profile), or None when there is none."""
+    return engine.row_profile(ds.id) if engine is not None else None
+
+
+NO_COPY_YET = "no copy loaded yet; rows are counted once one is."
+
+
+def profile_text(profile: dict[str, Any] | None, ds: Dataset | None = None) -> str:
+    """A row profile in plain words: "4,120 rows; Week flag: 120 rows marked '-' (no report received), 4,000 with
+    no flag; year: 2019 to 2024 (5 distinct values; 1 missing between them)". Each flag code is named with the
+    meaning the contract declares for it, where ds gives one. Empty when no copy is loaded."""
+    if not profile:
+        return ""
+    parts = [f"{profile['total_rows']:,} rows"]
+    for col, counts in profile["rows_by_flag"].items():
+        meanings = (
+            dict(ds.contract.column(col).flag_codes)
+            if ds is not None and col in ds.contract.column_names
+            else {}
+        )
+        parts.append(
+            f"{col}: "
+            + ", ".join(
+                f"{n:,} with no flag"
+                if v == NO_FLAG
+                else f"{n:,} rows marked '{v}'" + (f" ({meanings[v]})" if v in meanings else "")
+                for v, n in counts.items()
+            )
+        )
+    parts += [f"{dim}: {_period_text(p)}" for dim, p in profile["periods"].items()]
+    return "; ".join(parts)
+
+
+def _period_text(p: Mapping[str, Any]) -> str:
+    """A period's first and last value and how many distinct values it has, with the gaps a whole-number period
+    (a year) has between them said outright, so no reader has to subtract."""
+    first, last, n = p["first"], p["last"], p["count"]
+    text = f"{first} to {last} ({n:,} distinct values"
+    if isinstance(first, int) and isinstance(last, int) and (gap := last - first + 1 - n) > 0:
+        text += f"; {gap:,} missing between them"
+    return text + ")"
+
+
+def dimension_values(
+    ds: Dataset, engine: Engine | None, profile: dict[str, Any] | None = None
+) -> dict[str, dict[str, Any]]:
     """The values each filterable dimension takes: the catalog's labels for the condition dimension, else the
     values in a copy already on this computer, else what the contract documents. Read from the data, never
     invented, and never downloaded: describing a source fetches nothing (Engine.loaded_values)."""
@@ -1234,6 +1290,11 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
         values: list[Any]
         if d.name == ds.entry.conditions.dimension:
             values, src = ds.condition_labels, "the catalog's condition labels (the publisher's own)"
+        elif profile and (p := profile["periods"].get(d.name)):
+            # A date or year runs from first to last: never a list cut part way.
+            out[d.name] = {"column": d.column, "first": p["first"], "last": p["last"], "count": p["count"],
+                           "from": "the loaded copy of the data"}  # fmt: skip
+            continue
         elif engine is not None and (raw := engine.loaded_values(ds.id, d.column)) is not None:
             values = [v if isinstance(v, int | float | str) else str(v) for v in raw]
             src = "the loaded copy of the data"
@@ -2168,6 +2229,15 @@ class SeriesRow(NamedTuple):
     partial: str | None = None  # the contract's note when the place label covers only part of that place
 
 
+def not_listed_words(agency: str, release: Any) -> str:
+    """Why a row from a table re-published in releases has no figure: the newest release for its period doesn't
+    list the value asked for on its own (query.newest_release_gaps_sql). The same words in every tool."""
+    return (
+        f"not listed on its own in {agency}'s newest release for this period ({str(release)[:10]}), "
+        "so there is no figure"
+    )
+
+
 def unconfirmed_places(s: Series, locations: Sequence[str]) -> list[str]:
     """The places asked for that the series' one figure may be for but whose publisher doesn't say it is
     (place_unconfirmed), in the words they were asked in."""
@@ -2280,12 +2350,20 @@ def series_rows(
                 f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
                 + also
             )
+        elif get(r, "not_listed"):
+            # The newest release for this period doesn't list it on its own: a gap with its reason, never an older
+            # release's figure. Why the publisher stopped listing it is the catalog's caveat, not said here.
+            status = (
+                not_listed_words(ds.entry.agency, get(r, "release"))
+                + "; earlier releases' figures for this period are in the table (query_sql), under a different "
+                "grouping" + also
+            )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
             status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
-        if get(r, "release") is not None:
+        if get(r, "release") is not None and not get(r, "not_listed"):
             # A table that publishes every period again in each release: say which release this figure is from.
             status += (
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
@@ -2786,19 +2864,7 @@ def get_series(
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
-        # Every source that reports it failed: still a decline, with its fields, and each source's own reason.
-        return Result(
-            columns,
-            [],
-            notes,
-            extra={
-                "refused": ["source_unreadable"],
-                "next_step": [
-                    "None of the sources that report it could be read here, so no numbers are shown; each "
-                    "source's note above says why and what to do."
-                ],
-            },
-        )
+        return nothing_read(columns, notes)
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "
@@ -2845,6 +2911,23 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
     col = ds.contract.column(ds.semantic.dimension(str(s.location_dimension)).column)
     own = {col.canonical_label(str(r[0])) for r in out["rows"]}  # a running total comes back by its label key
     return {raw: name for raw, name in every.items() if col.canonical_label(str(raw)) in own} or every
+
+
+# Every source that reports it failed (its open data release can't be read here, or isn't live, or its publisher
+# can't be reached): still a decline, with the table's columns and each source's own reason and next step in its
+# note, never an empty table that reads as "no cases" (ADR 0018: shown and qualified, not hidden).
+NOTHING_READ: dict[str, list[str]] = {
+    "refused": ["source_unreadable"],
+    "next_step": [
+        "None of the sources that report it could be read here, so no numbers are shown; each source's note "
+        "above says why and what to do."
+    ],
+}
+
+
+def nothing_read(columns: list[str], notes: list[str]) -> Result:
+    """get_series's answer when every source that reports it failed (NOTHING_READ)."""
+    return Result(columns, [], notes, extra={k: list(v) for k, v in NOTHING_READ.items()})
 
 
 def _series_only(e: Exception) -> bool:
@@ -3027,6 +3110,8 @@ def get_aligned_with_gbd(
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
     skipped: set[str] = set()
+    read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
+    failed_any = False
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
         if ds.id in skipped:
@@ -3048,9 +3133,11 @@ def get_aligned_with_gbd(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(_failure_note(ds, e))
+            failed_any = True
             if not _series_only(e):
                 skipped.add(ds.id)
             continue
+        read_any = True
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
         blocked = ds.contract.geography_basis_unresolved
@@ -3125,6 +3212,7 @@ def get_aligned_with_gbd(
         if got:
             notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
+    nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):
         # No row could be keyed to a GBD location (none matched, or the place basis is unresolved): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
@@ -3151,8 +3239,12 @@ def get_aligned_with_gbd(
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
-                "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
-                "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
+                "No observed rows could be read here, so suggested_gbd_call is given for the places you asked: it "
+                "shows GBD's own estimates with the IHME GBD connector, not observed data from these sources."
+                if nothing
+                else "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you "
+                "asked: run it with the IHME GBD connector, and read it beside these observed rows with the "
+                "cautions above."
             )
             if unmatched_measures:
                 notes.append(
@@ -3177,6 +3269,9 @@ def get_aligned_with_gbd(
                     f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    if nothing:
+        # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
+        extra |= {k: list(v) for k, v in NOTHING_READ.items()}
     return Result(columns, rows, notes, extra=extra)
 
 
@@ -3272,6 +3367,9 @@ def get_provenance(
             "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
             "checks that the release names it consistently, not the file itself."
         )
+    if profile := profile_text(row_profile(ds, engine), ds):
+        # The whole copy, every year: never read as the count for the year asked about.
+        notes.insert(1, f"The whole loaded copy these fetches made, every year in it, holds: {profile}.")
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
     notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
@@ -3306,7 +3404,7 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.caveats_for()]
+        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:
@@ -3687,6 +3785,22 @@ def query_sql(
 _SUM_RULE_CODES = frozenset({"weekly_sum", "empty_in_sum", "sum_over_subquery"})
 
 
+def _names_a_column(code: str, text: str) -> bool:
+    """Is a query_sql refusal about a column the tables don't have? The guard's unknown_column, or the engine's
+    binder error, which names a column at fault only when it found no column of that name (sql_guard)."""
+    return code == "unknown_column" or (code == "query_failed" and "column at fault" in text)
+
+
+def _columns_named(registry: Registry, sql: str) -> dict[str, list[str]]:
+    """The real column names of every source a query reads as a table, in the contract's order, so a refused
+    query can be written again with one of them. A source id inside a string or a comment is not a table."""
+    try:
+        tables = {t.name.casefold() for t in sqlglot.parse_one(sql, read="duckdb").find_all(exp.Table)}
+    except sqlglot.errors.ParseError:
+        return {}
+    return {ds.id: [c.name for c in ds.contract.columns] for ds in registry if ds.id.casefold() in tables}
+
+
 def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     from health_data_registry.sql_guard import SqlRefused
 
@@ -3701,7 +3815,11 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             and not ds.entry.models_in_memory  # the abstract stores; a store of tables is read by every tool
             and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
         ]
-        if private and code in ("private_store_unavailable", "private_store_refused"):
+        if private and code in (
+            "private_store_unavailable",
+            "private_store_refused",
+            "private_store_token_refused",
+        ):
             # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
             names = _listed([ds.id for ds in private])
             return message(
@@ -3722,11 +3840,25 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         else:
             step = SQL_NEXT_STEP if e.next_step == DEFAULT_NEXT_STEP else e.next_step
         # A private store's refusal already names where to read the abstracts; no other tool can answer for them.
-        own = code in ("lake_unverified", "private_store_unavailable", "private_store_refused")
+        own = code in (
+            "lake_unverified",
+            "private_store_unavailable",
+            "private_store_refused",
+            "private_store_token_refused",
+        )
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
             step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
-        return message(f"That query can't run: {e}{tail}", fmt, refused=code, next_step=step)
+        columns = _columns_named(engine.registry, sql) if _names_a_column(code, str(e)) else {}
+        if columns:
+            step = "Ask again with one of the columns listed below (available_columns)."
+        return message(
+            f"That query can't run: {e}{tail}",
+            fmt,
+            refused=code,
+            next_step=step,
+            available_columns={i: ", ".join(cols) for i, cols in columns.items()},
+        )
     sources = [out["source"]] if out.get("source") else list(out.get("sources") or [])
     notes = [f"SQL run: {out['sql']}", f"Method: {out['method']}"]
     for src in sources:  # every table the query read, never only the first

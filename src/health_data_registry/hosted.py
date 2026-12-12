@@ -69,7 +69,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, tools
+from health_data_registry import __version__, limits, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
@@ -90,7 +90,6 @@ MAX_BODY_BYTES = (
 MAX_WAITING = 8  # tool calls that may queue for the engine at once; more get BUSY at once, holding no thread
 ANONYMOUS = "anonymous"  # the one rate-limit bucket for calls without a session id this server signed
 SHARED_BUCKETS = frozenset({"*", ANONYMOUS})  # the overall bucket and the sessionless one, never trimmed
-MIN_RATE_KEYS = 1_000  # the fewest buckets HDR_RATE_KEYS may keep
 RateLimit = Literal["session", "sessionless", "overall"]  # which bucket refused a call
 PUBLIC_BINDS = frozenset({"0.0.0.0", "::"})  # noqa: S104 - the explicitly public addresses (the Space)
 
@@ -237,15 +236,27 @@ class HostedConfig:
     max_result_chars: int = field(
         default_factory=lambda: _env_int("HDR_MAX_RESULT_CHARS", 140_000, minimum=MIN_PAGE_CHARS)
     )
-    rate_per_session: float = field(default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", 30))
-    # Every call without a session id this server signed shares this one bucket. check_limits keeps it below the
-    # overall rate, so sessionless calls alone can't use up what the conversations share; at the per-session rate,
-    # so leaving the header out never gets a client more than a conversation gets.
-    rate_sessionless: float = field(default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", 30))
-    rate_global: float = field(default_factory=lambda: _env_float("HDR_RATE_GLOBAL", 300))
-    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded. At least
-    # MIN_RATE_KEYS: with far fewer, a client switching between a few ids would push out the bucket it just spent.
-    rate_keys: int = field(default_factory=lambda: _env_int("HDR_RATE_KEYS", 10_000, minimum=MIN_RATE_KEYS))
+    # The rate limits' values are control-plane config (control_plane/limits.yaml, hard rule 16, read by
+    # limits.rate_limits); each environment variable overrides one on this server only. Every call without a
+    # session id this server signed shares the sessionless bucket; check_limits keeps it, and the per-session
+    # rate, below the overall one, so neither alone can use up what the conversations share.
+    rate_per_session: float = field(
+        default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", limits.rate_limits().per_session)
+    )
+    rate_sessionless: float = field(
+        default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", limits.rate_limits().sessionless)
+    )
+    rate_global: float = field(
+        default_factory=lambda: _env_float("HDR_RATE_GLOBAL", limits.rate_limits().overall)
+    )
+    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded; at least the
+    # config's min_keys, since with far fewer a client switching between a few ids would push out the bucket it
+    # just spent.
+    rate_keys: int = field(
+        default_factory=lambda: _env_int(
+            "HDR_RATE_KEYS", limits.rate_limits().max_keys, minimum=limits.rate_limits().min_keys
+        )
+    )
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
 
@@ -275,12 +286,12 @@ TOOL_KINDS = frozenset({
     "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "damaged", "dns_failed", "dormant", "duplicate_key",
     "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
-    "hub_not_private", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
+    "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
     "not_as_sent", "not_live", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
-    "place_not_covered",
+    "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "question_too_long", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
     "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
@@ -613,8 +624,10 @@ class RateLimiter:
         clock: Callable[[], float] = time.monotonic,
         *,
         sessionless: float | None = None,
-        max_keys: int = 10_000,
+        max_keys: int | None = None,
     ) -> None:
+        if max_keys is None:
+            max_keys = limits.rate_limits().max_keys  # the config's, as HostedConfig reads it
         if max_keys < len(SHARED_BUCKETS) + 1:
             raise ValueError(
                 f"max_keys must be at least {len(SHARED_BUCKETS) + 1}: the shared buckets and one more"

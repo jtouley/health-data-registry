@@ -124,7 +124,12 @@ SEP = "ǁ"
 # feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
 # waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-SHARD_TARGET = 360
+# It went from 360 to 400 when #290 (the coverage model) met main after #800: `--list --all` on the merged tree came
+# to 241 shards at 360, 15 under MAX_SHARDS and so past the headroom, and is 224 at 400 (main alone 232 at 360, 215
+# at 400). registry.py's own target was no help: 90 to 130 gives only 233, as most of the new shards come from other
+# modules. 400 mutants take about 7.4 minutes at the slowest ordinary rate (400 / 54), and crawl.py's slowest shard
+# scales to about 29 minutes, still well inside 60.
+SHARD_TARGET = 400
 # registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
 # estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
 # heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),

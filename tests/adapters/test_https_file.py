@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import stat
 import zipfile
 from dataclasses import dataclass, field
@@ -409,6 +410,79 @@ def test_skipped_footer_rows_are_recorded() -> None:
     assert got[0].provenance["skipped_footer_rows"] == "1" and len(got[0].records) == 1
 
 
+# ------------------------------------------------------------------ zip_members: several members, one header
+
+
+def _members(**files: bytes) -> bytes:
+    return zip_bytes({f"d/{k}.csv": v for k, v in files.items()})
+
+
+def test_zip_members_are_read_in_order_as_one_table() -> None:
+    content = _members(
+        b=b"STI,Rate\nGonorrhea,12\n", a=b"STI,Rate\nChlamydia,1,038\n".replace(b"1,038", b'"1,038"')
+    )
+    block = {"format": "csv", "zip_members": ["d/b.csv", "d/a.csv"]}
+    got = list(pages(entry("https_file", block), Site({URL: content})))
+    assert published(got[0]) == [{"STI": "Gonorrhea", "Rate": "12"}, {"STI": "Chlamydia", "Rate": "1,038"}]
+    zf = zipfile.ZipFile(io.BytesIO(content))
+    assert got[0].provenance == {
+        "zip_members": '["d/b.csv", "d/a.csv"]',
+        "member_sha256s": json.dumps(
+            {m: hashlib.sha256(zf.read(m)).hexdigest() for m in ["d/b.csv", "d/a.csv"]}
+        ),
+    }
+    assert got[0].fetch.content == content  # the raw store keeps the archive as sent
+
+
+@pytest.mark.parametrize(
+    ("files", "block", "match"),
+    [
+        ({"a": b"STI,Rate\nx,1\n", "b": b"STI,Cases\ny,2\n"}, {}, "differs from the first"),
+        ({"a": b"STI,Rate\nx,1\n", "b": b"Rate,STI\n2,y\n"}, {}, "differs from the first"),
+        ({"a": b"STI,Rate\nx,1\n"}, {}, "no entry"),
+        (
+            {"a": b"A\n1\n", "b": b"A\n2\n"},
+            {"max_rows": 1},
+            "named in zip_members have more than 1 rows together",
+        ),
+    ],
+    ids=["other label", "other order", "missing member", "rows of all members counted"],
+)
+def test_zip_members_refusals(files: dict[str, bytes], block: dict[str, Any], match: str) -> None:
+    e = entry("https_file", {"format": "csv", "zip_members": ["d/a.csv", "d/b.csv"], **block})
+    with pytest.raises((LayoutError, ArchiveRefused), match=match):
+        list(pages(e, Site({URL: _members(**files)})))
+
+
+def test_zip_members_declared_sizes_count_together() -> None:
+    # each member's declared size alone is under the cap; together they are not, so the archive is refused before
+    # any member is read (test_read_members_counts_every_member_against_one_cap pins the shared read cap)
+    content = _members(a=b"A\n" + b"1\n" * 400, b=b"A\n" + b"2\n" * 400)
+    e = entry(
+        "https_file",
+        {"format": "csv", "zip_members": ["d/a.csv", "d/b.csv"], "max_uncompressed_bytes": 1_000},
+    )
+    with pytest.raises(ArchiveRefused, match="expands to"):
+        list(pages(e, Site({URL: content})))
+
+
+def test_read_members_counts_every_member_against_one_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    from health_data_registry.adapters import archive
+
+    opened: list[SafeZip] = []
+
+    class Counting(SafeZip):
+        def __init__(self, content: bytes, caps: Caps, **kw: Any) -> None:
+            super().__init__(content, caps, **kw)
+            opened.append(self)
+
+    monkeypatch.setattr(archive, "SafeZip", Counting)
+    content = zip_bytes({"a.csv": b"x" * 400, "b.csv": b"y" * 400})
+    got = archive.read_members(content, ["a.csv", "b.csv"], Caps(1_000, 1_000, 5))
+    assert got == [b"x" * 400, b"y" * 400]
+    assert len(opened) == 1  # one archive, so its read cap counts both members
+
+
 # ------------------------------------------------------------------------------------------------ format json
 
 JSON_BLOCK: dict[str, Any] = {
@@ -535,6 +609,7 @@ def test_json_publisher_fields_read_the_newest_year() -> None:
         ({"format": "csv", "json_records": JSON_BLOCK["json_records"]}, "json_records"),
         ({**JSON_BLOCK, "zip_member": "a.json"}, "csv and xlsx only"),
         ({**JSON_BLOCK, "header_row": 2}, "csv and xlsx only"),
+        ({**JSON_BLOCK, "zip_members": ["a.json", "b.json"]}, "csv and xlsx only"),
         (
             {
                 "format": "csv",
@@ -627,6 +702,63 @@ def test_json_publisher_fields_keep_the_pin() -> None:
     pinned = entry("https_file", {**JSON_BLOCK, "expected_sha256": "0" * 64})
     with pytest.raises(LayoutError, match="document changed"):
         publisher_fields(pinned, Site({URL: DOC}))
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"zip_members": ["a.csv"]}, "at least 2"),
+        ({"zip_members": ["a.csv", "a.csv"]}, "twice"),
+        ({"zip_members": ["a.csv", "../b.csv"]}, "zip_members '../b.csv' must be a plain relative path"),
+        ({"zip_members": ["a.csv", "b.csv"], "zip_member": "a.csv"}, "not both"),
+    ],
+)
+def test_zip_members_config_refusals(block: dict[str, Any], match: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match=match):
+        entry("https_file", {"format": "csv", **block})
+
+
+def _big_workbook(label: str) -> bytes:
+    # A small file that inflates to about 20 kB: one long shared string.
+    return xlsx_bytes([[("s", 0, 0)], [("s", 1, 0)]], sheet="Data", shared=["A", label * 20_000])
+
+
+def test_xlsx_zip_members_share_one_inflate_budget() -> None:
+    # each workbook alone inflates under the cap, both together do not: the cap is one budget across every
+    # workbook read, never the full cap again for each member
+    content = zip_bytes({"d/a.xlsx": _big_workbook("x"), "d/b.xlsx": _big_workbook("y")})
+    block = {"format": "xlsx", "sheet": "Data", "zip_members": ["d/a.xlsx", "d/b.xlsx"], "max_ratio": 1_000}
+    one = entry(
+        "https_file",
+        {**block, "zip_members": None, "zip_member": "d/a.xlsx", "max_uncompressed_bytes": 30_000},
+    )
+    assert [r["A"] for r in published(list(pages(one, Site({URL: content})))[0])] == ["x" * 20_000]
+    both = entry("https_file", {**block, "max_uncompressed_bytes": 30_000})
+    with pytest.raises(ArchiveRefused, match="the workbook expands to"):
+        list(pages(both, Site({URL: content})))
+    roomy = entry("https_file", {**block, "max_uncompressed_bytes": 60_000})
+    assert len(published(list(pages(roomy, Site({URL: content})))[0])) == 2
+
+
+def test_an_unset_zip_members_leaves_the_method_digest_as_it_was() -> None:
+    # The digests of these configs before zip_members existed (main at e02f0e0): a new optional setting left unset
+    # never changes the snapshot identity of a source that doesn't use it.
+    from health_data_registry.adapters import method_digest
+    from health_data_registry.source_config import HttpsFileConfig
+
+    assert "zip_members" not in HttpsFileConfig(format="csv").model_dump(mode="json")
+    assert method_digest(entry("https_file", {"format": "csv"})) == (
+        "fd43bbfe56e5fb441a218c0007aa5d44f009947dede36e522dc832f42ff467fb"
+    )
+    xlsx = {"format": "xlsx", "sheet": "Data", "zip_member": "d/a.xlsx"}
+    assert method_digest(entry("https_file", xlsx)) == (
+        "ad1845a8bcec91cd6e04f836bba160a809b6136cf2eb8489358547dfc656c16d"
+    )
+    assert method_digest(entry("https_file", {"format": "csv", "zip_members": ["a.csv", "b.csv"]})) != (
+        "fd43bbfe56e5fb441a218c0007aa5d44f009947dede36e522dc832f42ff467fb"
+    )
 
 
 # A header printed over three rows, as CDC's HIV surveillance tables print it: a merged group label over a merged
