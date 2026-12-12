@@ -36,7 +36,7 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether the project's maintainer has reviewed how its figures are read. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
@@ -48,7 +48,7 @@ The same list, as the server itself describes each tool to Claude:
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
-| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
+| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
@@ -133,7 +133,7 @@ as page 1, or refused.
 ### `list_sources`
 
 **What's loaded.** One row per source: who publishes it, its years and places, how often it updates, when it was
-last fetched, its licence, and whether its contract has been reviewed.
+last fetched, its licence, and whether the project's maintainer has reviewed how its figures are read.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -209,7 +209,7 @@ fetch time and case definition.
 
 **Returns:** `location`, `year`, `value`, `lower`, `upper`, `observation_type`, `period_status`, `flag`,
 `measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`. Then notes: the method, the publisher's web
-address, the main caveats, whether the contract is still a draft, and whether the local copy is a partial sample.
+address, the main caveats, whether how its figures are read is still a draft, and whether the local copy is a partial sample.
 `lower` and `upper` are filled only where the publisher gives bounds. Empty values are missing, suppressed or not
 reported (CDC's `-`, no reported cases), never zeros; `flag` says which.
 
@@ -467,11 +467,16 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `year` | yes | One year |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
-`crude_rate_per_100k`, `cases`, `population`, `standard`, `case_source`, `population_source`, `computed`. It
-refuses when an age group's count is suppressed or the groups don't match the standard. Never compare it with
-GBD's age-standardised rates (a different standard population). No loaded source has age-specific counts yet, so
-today it says so.
+**Returns:** `location`, `year`, `condition`, `age_group`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
+`crude_rate_per_100k`, `crude_lower_95`, `crude_upper_95`, `cases`, `population`, `standard`, `case_source`,
+`population_source`, `computed`. The first row is "All ages": the age-adjusted rate and the crude rate, each with
+its 95% interval. Each row after it is one age group: its cases, its population and its crude rate with an exact
+Poisson 95% interval (the adjusted-rate columns are empty there). The all-ages row already counts every group, so
+never add up `cases` or `population` down the column. The population by age comes from the Census Bureau's state
+estimates by single year of age (`census_state_pop_age`: the states, DC and the nation, 2020–2025). It refuses when
+an age group's count is suppressed, when the groups don't match the standard, or when no population by age is
+loaded for that place or year. Never compare it with GBD's age-standardised rates (a different standard
+population).
 
 **Returns, for a publisher's own figures:** `location`, `period`, `condition`, `group`, `figure`, `value`, `unit`,
 `interval`, `flags`, `source_id` and `computed`. Where the publisher publishes its own age-adjusted rate (RESP-NET,
