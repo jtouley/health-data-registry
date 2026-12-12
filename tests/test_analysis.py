@@ -409,7 +409,9 @@ def test_relative_width_rule_and_bad_rule(tmp_path: Path) -> None:
 
 def test_rate_refusals_are_plain(tmp_path: Path, env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    assert "as counts of cases or deaths" in str(analysis.get_rate(reg, eng, condition="mumps", year=2023))
+    assert "as counts of cases, deaths or hospitalized patients" in str(
+        analysis.get_rate(reg, eng, condition="mumps", year=2023)
+    )
     reg2, eng2 = build(tmp_path / "nopop", with_pop=False, with_age=False)
     assert "aren't loaded yet" in str(analysis.get_rate(reg2, eng2, condition="legionellosis", year=2023))
     # tools.get_rate is the same tool
@@ -465,7 +467,7 @@ def test_compare_refusals(env: tuple[Registry, Engine]) -> None:
         reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2024
     )
     assert "Ohio in 2024" in str(later) and "no Census population estimate for 2024" in str(later)
-    assert "as counts of cases or deaths" in str(analysis.compare_rates(reg, eng, condition="mumps", location="Ohio", year=2023,
+    assert "as counts of cases, deaths or hospitalized patients" in str(analysis.compare_rates(reg, eng, condition="mumps", location="Ohio", year=2023,
                                                           other_year=2022))  # fmt: skip
 
 
@@ -555,7 +557,7 @@ def test_trend_refuses_too_few_points(env: tuple[Registry, Engine]) -> None:
     assert "at least 3 usable years" in str(text) and "A year still in progress is never fitted" in str(text)
     ny = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
     assert "only part of the place" in str(ny)
-    assert "as counts of cases or deaths" in str(
+    assert "as counts of cases, deaths or hospitalized patients" in str(
         analysis.get_trend(reg, eng, condition="mumps", location="Ohio")
     )
 

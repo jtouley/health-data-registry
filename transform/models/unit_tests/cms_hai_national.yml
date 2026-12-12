@@ -1,0 +1,19 @@
+# Hand-written dbt unit test of fct_cms_hai_national, generated from its model contract: every national row is kept,
+# named as the United States at the nation level (CMS's national file has no place column), and read as an SIR, the
+# value as CMS sent it (1 on 2026-12-11), never re-derived from the state rows. A Measure ID
+# with a suffix the contract doesn't list (HAI_1_DOPC) is kept, with statistic 'not stated'.
+version: 2
+unit_tests:
+- name: fct_cms_hai_national_is_the_nation_and_keeps_the_published_value
+  model: fct_cms_hai_national
+  given:
+  - input: ref('int_cms_hai_national')
+    rows:
+    - {measure_id: HAI_6_SIR, measure_name: "Clostridium Difficile (C.Diff)", score: 1.0, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {measure_id: HAI_1_SIR, measure_name: "Central Line Associated Bloodstream Infection (ICU + select Wards)", score: 1.0, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {measure_id: HAI_1_DOPC, measure_name: "Central Line Associated Bloodstream Infection: Number of Device Days", score: 1234.0, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {place: United States, place_level: nation, measure_id: HAI_6_SIR, statistic: standardized infection ratio, value: 1.0}
+    - {place: United States, place_level: nation, measure_id: HAI_1_SIR, statistic: standardized infection ratio, value: 1.0}
+    - {place: United States, place_level: nation, measure_id: HAI_1_DOPC, statistic: not stated, value: 1234.0}
