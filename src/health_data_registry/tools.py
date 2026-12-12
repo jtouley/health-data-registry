@@ -49,6 +49,7 @@ from health_data_registry.registry import (
     UnknownDataset,
     breakdown_words,
     label_key,
+    labelled_caveats,
     norm_label,
     spelling_key,
 )
@@ -3398,13 +3399,35 @@ def list_caveats(
     rows: list[list[Any]] = []
     # Pinned only when the question names a source (source_id), as get_series is: else a gated series' source is
     # listed only for a question that uses its words.
-    serving = {d.id for d, _ in series_for(registry, condition, None, source_id)} if condition else set()
+    # Each serving source's conditions the question matched: a question about one condition gets that condition's
+    # caveats and the general ones, never another condition's (#811).
+    serving: dict[str, set[str]] = {}
+    for d, s in series_for(registry, condition, None, source_id) if condition else ():
+        serving.setdefault(d.id, set()).add(s.condition)
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+        if not condition:
+            rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
+        else:
+            matched = serving[ds.id]
+            own = {k: v for k, v in ds.entry.condition_caveats.items() if k in matched}
+            rows += [[ds.id, "caveat", c] for c in labelled_caveats(ds.entry.caveats, own)]
+            shown = {*ds.entry.caveats, *(c for cs in own.values() for c in cs)}
+            others = [
+                k for k, cs in ds.entry.condition_caveats.items() if k not in matched and set(cs) - shown
+            ]
+            if others:
+                # Nothing hidden (hard rule 2): say they exist, and how to read them.
+                rows.append([
+                    ds.id,
+                    "other conditions",
+                    f"This source also has caveats about {_listed([f"'{k}'" for k in others])}, not shown here "
+                    "because the question is about another condition. list_caveats without a condition lists "
+                    "every one.",
+                ])  # fmt: skip
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:
