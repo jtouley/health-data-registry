@@ -1035,7 +1035,7 @@ def describe_dataset(
         "unreliable_values": c.unreliable_rule,
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
-        "caveats": e.caveats,
+        "caveats": (caveats := e.caveats_for()),
         "open_questions": list(c.open_questions),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
@@ -1123,8 +1123,8 @@ def describe_dataset(
     lines.append(f"Values marked unreliable or suppressed: {info['unreliable_values']}")
     lines += [f"Places are by: {c.geography_basis}"] if c.geography_basis else []
     lines += [f"Rate denominator: {c.rate_denominator}"] if c.rate_denominator else []
-    if e.caveats:
-        lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in e.caveats]
+    if caveats:
+        lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in caveats]
     if c.open_questions:
         lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
     lines += [
@@ -2326,16 +2326,17 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     )
 
 
-def _dataset_notes(ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow]) -> list[str]:
+def _dataset_notes(
+    ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow], conditions: Sequence[str] = ()
+) -> list[str]:
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
     # The copy's own notes: a failed or warning data check, a code the contract doesn't list, the access policy.
     # A live read's first note (WHO's terms and attribution) is already in the method.
     notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
-    notes += [
-        f"{ds.id}: {c}" for c in ds.entry.caveats
-    ]  # every declared caveat, beside the rows it qualifies
+    # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
+    notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
     if ds.entry.status != "reviewed":
         notes.append(f"{ds.id}: {DRAFT_NOTE}")
     if m.partial:
@@ -2615,7 +2616,7 @@ def get_series(
         for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
             notes.append(f"{ds.id}: '{place}' here is {note}.")
         if got:
-            notes += _dataset_notes(ds, m, method, got)
+            notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
@@ -2743,13 +2744,14 @@ def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out |
 
 
 def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
-    """Why a live source is not read for these places, or None to read it. A live read can take minutes, so it is
-    skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
+    """Why a live or private-store source is not read for these places, or None to read it. A live read can take
+    minutes, and a private store may have to be fetched (or be out of reach, which must never refuse a question about
+    a place it doesn't hold), so it is skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
     that this server can name. A source that declares no places, a place it may cover (a city inside a declared
     state) and a place this server can't name (a country) are all read: unknown is never taken for "not covered".
 
     Only get_series and get_aligned_with_gbd call this; the analysis tools read a source whatever the places."""
-    if ds.entry.tier != "live" or not locations:
+    if ds.entry.tier not in ("live", "private") or not locations:
         return None
     cov = coverage.declared_coverage(ds)
     held = [cov.holds(k) for loc in locations if (k := geo.key_for(loc)) is not None]
@@ -2980,7 +2982,7 @@ def get_aligned_with_gbd(
         if unmatched:
             notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
         if got:
-            notes += _dataset_notes(ds, m, method, got)
+            notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     if not any(r[-1] for r in rows):
         # No row could be keyed to a GBD location (none matched, or the place basis is unresolved): the GBD side
@@ -3163,7 +3165,7 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.caveats]
+        rows += [[ds.id, "caveat", c] for c in ds.entry.caveats_for()]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:
@@ -3554,7 +3556,9 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         private = [
             ds
             for ds in engine.registry
-            if ds.entry.tier == "private" and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
+            if ds.entry.tier == "private"
+            and not ds.entry.models_in_memory  # the abstract stores; a store of tables is read by every tool
+            and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
         ]
         if private and code in ("private_store_unavailable", "private_store_refused"):
             # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
@@ -3580,7 +3584,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         own = code in ("lake_unverified", "private_store_unavailable", "private_store_refused")
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
-            step = next_step_for(code)
+            step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
         return message(f"That query can't run: {e}{tail}", fmt, refused=code, next_step=step)
     sources = [out["source"]] if out.get("source") else list(out.get("sources") or [])
     notes = [f"SQL run: {out['sql']}", f"Method: {out['method']}"]

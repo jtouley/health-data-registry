@@ -2235,6 +2235,144 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_hiv_surveillance_report
+    description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 16,
+      diagnoses and prevalence by area of residence, 2024 as the adapter hands them on, every value as text: the
+      publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Area of residence
+      - Diagnosis, 2024a | Children (< 13 years) | No.
+      - Diagnosis, 2024a | Children (< 13 years) | Rateb
+      - Diagnosis, 2024a | Persons aged ≥ 13 years | No.
+      - Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb
+      - Diagnosis, 2024a | Total | No.
+      - Diagnosis, 2024a | Total | Rateb
+      - Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | No.
+      - Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | Rateb
+      - Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | No.
+      - Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | Rateb
+      - Prevalence of diagnosed HIV, year-end 2024 | Total | No.
+      - Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb
+      - diagnosis_year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - prevalence_year_end
+      - sheet_row
+      live_only: false
+    columns:
+    - name: Area of residence
+      data_type: varchar
+      description: 'Publisher field Area of residence, as text; read into area (The area of residence as CDC prints
+        it: a state, the District of Columbia, a U.S. territory or freely associated state, ''Subtotal'', ''Total'',
+        or the heading row ''U.S. territories and freely associated states''.)'
+    - name: Diagnosis, 2024a | Children (< 13 years) | No.
+      data_type: varchar
+      description: Publisher field Diagnosis, 2024a | Children (< 13 years) | No., as text; read into diagnoses_children
+        (HIV diagnoses in 2024 among children under 13, by residence at diagnosis. As published; empty on CDC's
+        heading row for the territories, whose cells CDC writes as a single space.)
+    - name: Diagnosis, 2024a | Children (< 13 years) | Rateb
+      data_type: varchar
+      description: Publisher field Diagnosis, 2024a | Children (< 13 years) | Rateb, as text; read into diagnoses_children_rate
+        (CDC's rate of HIV diagnoses in 2024 among children under 13, per 100,000 population. As published; empty
+        on CDC's heading row for the territories, whose cells CDC writes as a single space.)
+    - name: Diagnosis, 2024a | Persons aged ≥ 13 years | No.
+      data_type: varchar
+      description: Publisher field Diagnosis, 2024a | Persons aged ≥ 13 years | No., as text; read into diagnoses_13_plus
+        (HIV diagnoses in 2024 among persons aged 13 and older, by residence at diagnosis. As published; empty on
+        CDC's heading row for the territories, whose cells CDC writes as a single space.)
+    - name: Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb
+      data_type: varchar
+      description: Publisher field Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb, as text; read into diagnoses_13_plus_rate
+        (CDC's rate of HIV diagnoses in 2024 among persons aged 13 and older, per 100,000 population. As published;
+        empty on CDC's heading row for the territories, whose cells CDC writes as a single space.)
+    - name: Diagnosis, 2024a | Total | No.
+      data_type: varchar
+      description: Publisher field Diagnosis, 2024a | Total | No., as text; read into diagnoses_total (HIV diagnoses
+        in 2024, all ages, by residence at diagnosis. As published; empty on CDC's heading row for the territories,
+        whose cells CDC writes as a single space.)
+    - name: Diagnosis, 2024a | Total | Rateb
+      data_type: varchar
+      description: Publisher field Diagnosis, 2024a | Total | Rateb, as text; read into diagnoses_total_rate (CDC's
+        rate of HIV diagnoses in 2024, all ages, per 100,000 population. As published; empty on CDC's heading row
+        for the territories, whose cells CDC writes as a single space.)
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | No.
+      data_type: varchar
+      description: Publisher field Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | No., as
+        text; read into prevalence_children (Children under 13 living with diagnosed HIV at the end of 2024. As
+        published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space.)
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | Rateb
+      data_type: varchar
+      description: Publisher field Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | Rateb, as
+        text; read into prevalence_children_rate (CDC's rate of children under 13 living with diagnosed HIV at year-end
+        2024, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells
+        CDC writes as a single space.)
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | No.
+      data_type: varchar
+      description: Publisher field Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | No., as
+        text; read into prevalence_13_plus (Persons aged 13 and older living with diagnosed HIV at the end of 2024,
+        by most recent known address. As published; empty on CDC's heading row for the territories, whose cells
+        CDC writes as a single space.)
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | Rateb
+      data_type: varchar
+      description: Publisher field Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | Rateb,
+        as text; read into prevalence_13_plus_rate (CDC's rate of persons aged 13 and older living with diagnosed
+        HIV at year-end 2024, per 100,000 population. As published; empty on CDC's heading row for the territories,
+        whose cells CDC writes as a single space.)
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Total | No.
+      data_type: varchar
+      description: Publisher field Prevalence of diagnosed HIV, year-end 2024 | Total | No., as text; read into
+        prevalence_total (Persons living with diagnosed HIV at the end of 2024, all ages, by most recent known address.
+        As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space.)
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb
+      data_type: varchar
+      description: Publisher field Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb, as text; read into
+        prevalence_total_rate (CDC's rate of persons living with diagnosed HIV at year-end 2024, all ages, per 100,000
+        population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single
+        space.)
+    - name: diagnosis_year
+      data_type: varchar
+      description: 'Publisher field diagnosis_year, as text; read into diagnosis_year (Added by the adapter from
+        the table''s title, not a column of CDC''s: the year of the diagnoses (''Table 16. HIV diagnoses, 2024,
+        ...'').)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: prevalence_year_end
+      data_type: varchar
+      description: 'Publisher field prevalence_year_end, as text; read into prevalence_year_end (Added by the adapter
+        from the table''s title: the year at whose end prevalence is counted (''... year-end 2024, ...'').)'
+    - name: sheet_row
+      data_type: varchar
+      description: 'Publisher field sheet_row, as text; read into sheet_row (Added by the adapter, not by CDC: the
+        row''s 1-based row in the sheet. It keeps apart the two rows CDC prints as ''Subtotal''.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_lyme_county
     description: 'Raw records of Lyme disease public use aggregated data with geography, 2022 onward as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
@@ -6807,11 +6945,13 @@ sources:
   - name: mdhhs_sti_county
     description: 'Raw records of Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties,
       2001-2024 (MDHHS) as the adapter hands them on, every value as text: the file exactly as the publisher laid
-      it out; staging reshapes it (wide_to_long). Live-only (ADR 0009): never in the lake. The server reads it from
-      the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
-      lake, with the var live_only_models set.'
+      it out; staging reshapes it (wide_to_long). Private store (ADR 0009, the maintainer''s decision): never in
+      the lake or a public release. The server reads the publisher''s records from this source''s own private copy,
+      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
+      every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/mdhhs_sti_county.odcs.yaml
       load: snapshot
       load_key: []

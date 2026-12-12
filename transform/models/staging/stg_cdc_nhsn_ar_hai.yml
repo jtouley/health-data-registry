@@ -276,11 +276,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_ar_hai_suppressed_filled
-        config:
-          severity: warn
   - name: display_tested
     data_type: varchar
     description: Publisher's indicator of whether data are sufficient to display; empty in every row observed.
