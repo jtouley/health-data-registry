@@ -161,6 +161,12 @@ NEXT_STEPS: dict[str, str] = {
 # What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
 # (hub.HubError.phrase): never "fits" for a source whose numbers would be refused.
 NOT_SERVED_OTHERWISE = "can't be read on this server right now (its open data release can't serve it)"
+# The not-live reason when the go-live check gives no words of its own: it still says what is needed.
+NOT_LIVE_FALLBACK = "it hasn't passed the go-live checks for the copy this server would read"
+# Engine.not_live_reason's answers for the current call: (the call's deadline, reason by source id).
+_NOT_LIVE_MEMO: ContextVar[tuple[float, dict[str, str | None]] | None] = ContextVar(
+    "hdr_not_live", default=None
+)
 
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
 # the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
@@ -1665,6 +1671,52 @@ class Engine:
         if release_hub and hasattr(self.hub, "release_files"):
             self.hub.release_files()
 
+    def not_live_reason(self, ds: Dataset) -> str | None:
+        """On a server that serves only live sources (require_live), why this source isn't live here, in plain
+        words that always say what is still needed, or None when it is: the go-live state first, then the hub
+        release's own stamp check (golive.stamp_problem, as Hub.snapshot applies it), from the release manifest
+        alone, so a source discovery shows as fitting is never refused as not live when its numbers are read (#814).
+        A source this engine already reads from elsewhere (its lake copy, or a release it read) is answered as read.
+        Worked out once per source per call (a hosted call always has a deadline), so an unreachable hub is asked
+        once, not once per row; running out of time stops the call (deadline.DeadlineExceeded), never reads as live;
+        a release that can't be read at all is told when a figure is asked, not here."""
+        if not self.require_live:
+            return None
+        end = deadline.current()
+        memo = _NOT_LIVE_MEMO.get()
+        if end is not None and memo is not None and memo[0] == end and ds.id in memo[1]:
+            return memo[1][ds.id]
+        why = self._not_live_reason(ds)
+        if end is not None:
+            if memo is None or memo[0] != end:
+                memo = (end, {})
+                _NOT_LIVE_MEMO.set(memo)
+            memo[1][ds.id] = why
+        return why
+
+    def _not_live_reason(self, ds: Dataset) -> str | None:
+        missing = "; ".join(ds.golive.missing)
+        if not ds.golive.served_hosted:
+            return f"still needs: {missing}" if missing else NOT_LIVE_FALLBACK
+        if self.hub is None or ds.entry.tier == "private" or not ds.entry.licence.redistribution:
+            return None  # read from its private store or live from the publisher, never from a hub release
+        from health_data_registry.hub import HubError
+
+        try:
+            self.connect()
+            if ds.id in self.manifests:
+                return None  # read from the lake, or from a release already checked (Hub.snapshot)
+            why = self.hub.why_unreadable(ds)
+        except deadline.DeadlineExceeded:
+            raise  # out of time is not "live" (DeadlineExceeded is an OSError)
+        except (HubError, OSError, ValueError, duckdb.Error, QueryRefused):
+            return None
+        if why is None or why.code != "not_live":
+            return None
+        reason = why.reason or why.phrase or NOT_LIVE_FALLBACK  # a not_live refusal never reads as live
+        # golive.stamp_problem's last branch is the bare list of what is missing: say it is still needed.
+        return f"still needs: {reason}" if missing and reason == missing else reason
+
     def not_served_reason(self, dataset_id: str) -> str | None:
         """Why this server can't read a source at all, in plain words, or None when it can (or it can't tell
         without reading the publisher). Never downloads data: at most the hub release's manifest, which a hosted
@@ -1693,6 +1745,8 @@ class Engine:
 
         try:
             why = self.hub.why_unreadable(ds)
+        except deadline.DeadlineExceeded:
+            raise  # out of time is not "servable" (DeadlineExceeded is an OSError)
         except (
             HubError,
             OSError,

@@ -61,12 +61,16 @@ class HubError(ValueError):
 
     `phrase` is the same reason as the few words suggest_datasets puts after a source's id ("isn't live on this
     server yet (...)"); every refusal Hub.why_unreadable gives has one, so describing a source and reading its
-    numbers always agree."""
+    numbers always agree. `reason` is the go-live check's own words for a not_live refusal (golive.stamp_problem),
+    which discovery names beside the source (tools.not_live_reason)."""
 
-    def __init__(self, code: str, message: str, phrase: str | None = None) -> None:
+    def __init__(
+        self, code: str, message: str, *, phrase: str | None = None, reason: str | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.phrase = phrase
+        self.reason = reason
 
 
 def cache_root() -> Path:
@@ -575,7 +579,7 @@ class Hub:
         if not isinstance(sources, dict) or not isinstance(files, dict) or not isinstance(sm, dict | None):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
         if not sm or not sm.get("hosted") or not sm.get("snapshot"):
-            return HubError("not_on_hub", not_on_hub_message(ds), NOT_ON_HUB_PHRASE)
+            return HubError("not_on_hub", not_on_hub_message(ds), phrase=NOT_ON_HUB_PHRASE)
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
@@ -585,12 +589,14 @@ class Hub:
         if golive.grandfathered_match(ds, sm, files):
             return None
         if why := golive.stamp_problem(ds, sm):
-            return HubError("not_live", golive.not_live_message_for(ds, why), not_live_phrase(why))
+            return HubError(
+                "not_live", golive.not_live_message_for(ds, why), phrase=not_live_phrase(why), reason=why
+            )
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
         if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
             return HubError(
-                "contract_mismatch", mismatch_message(ds, release_cv), mismatch_phrase(ds, release_cv)
+                "contract_mismatch", mismatch_message(ds, release_cv), phrase=mismatch_phrase(ds, release_cv)
             )
         return None
 
