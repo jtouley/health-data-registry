@@ -45,6 +45,21 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
     assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    hep = products["viral_hepatitis"]
+    assert hep.question == "Acute and chronic hepatitis A, B and C, and how many carry it?"
+    # The first port by its declared firstPort property, not by its place in the list.
+    doc = yaml.safe_load((REPO / "contracts/products/viral_hepatitis.odps.yaml").read_text(encoding="utf-8"))
+    first = [
+        p["contractId"]
+        for p in doc["outputPorts"]
+        if {"property": "firstPort", "value": True} in (p.get("customProperties") or [])
+    ]
+    assert first == ["us_hepatitis_cases"]
+    # Deaths are not cases: the first port keeps HepTracker's case rows only.
+    assert (tg.mart_view(MODELS["us_hepatitis_cases"]) or {})["where"] == {
+        "column": "case_or_death",
+        "in": ["Case"],
+    }
     nndss = products["us_notifiable_diseases"]
     assert nndss.question == "Cases of a reportable disease this week and year, by state?"
     assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]

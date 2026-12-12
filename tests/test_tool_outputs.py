@@ -143,7 +143,7 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
-                  "questions, which are its review): 'live', 'live, not yet passed the go-live checks' (served as it was until "
+                  "questions): 'live', 'live, not yet passed the go-live checks' (served as it was until "
                   "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
                   "two."],
     }  # fmt: skip
@@ -293,7 +293,7 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
         [
             "toy_cases",
             "data checks",
-            "This source's contract sets no checks of its own on these numbers. Only the general checks run: "
+            "No checks written for this source run on these numbers. Only the general checks run: "
             "that the table has rows, and a warning when an optional column is empty in every row. Compare with "
             "the publisher's page before relying on them.",
         ],

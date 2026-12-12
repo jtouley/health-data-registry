@@ -38,10 +38,10 @@ unit_tests:
   given:
   - input: ref('int_cdc_abcs_group_a_strep')
     rows:
-    - {year: 1996, topic: Case rates, viewby: Overall, value: 3.0}
-    - {year: 2009, topic: Case rates, viewby: Overall, value: 4.0}
-    - {year: 2010, topic: Case rates, viewby: Overall, value: 4.5}
-    - {year: 2024, topic: Number of cases and deaths, viewby: ALL, value: 41400.0}
+    - {year: 1996, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 3.0}
+    - {year: 2009, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 4.0}
+    - {year: 2010, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 4.5}
+    - {year: 2024, topic: Number of cases and deaths, viewby: ALL, units: Counts, value: 41400.0}
     - {year: 2024, topic: emm 1, viewby: "632", units: Percent, value: 0.25}
     - {year: 2024, topic: Antibiotic resistance, viewby: Number of isolates, units: Counts, value: 1500.0}
   expect:

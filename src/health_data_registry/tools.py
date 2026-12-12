@@ -22,6 +22,7 @@ import duckdb
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
+from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -871,8 +872,8 @@ def list_sources(
         [
             "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
-            "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
-            "are its review): 'live', 'live, not yet passed the go-live checks' (served as it was until it "
+            "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
+            "'live', 'live, not yet passed the go-live checks' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
         ]
         if rows
@@ -1162,7 +1163,7 @@ def describe_dataset(
 
 
 MAX_DIMENSION_VALUES = 300
-NO_VALUES = "not available: no copy of the data is on this computer yet, and the contract lists none"
+NO_VALUES = "not available: no copy of the data is on this computer yet, and this server's record of the source lists none"
 
 
 def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
@@ -1172,9 +1173,9 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
             continue
         enum = [x.get("value") if isinstance(x, Mapping) else x for x in p.get("enum") or []]
         if enum:
-            return enum, "the contract's documented values"
+            return enum, "the values this server's record of the source lists"
         if p.get("examples"):
-            return list(p["examples"]), "examples from the contract, not the full list"
+            return list(p["examples"]), "examples from this server's record of the source, not the full list"
     return [], NO_VALUES
 
 
@@ -2486,6 +2487,7 @@ def _conditions_named(
     ]
 
 
+@asks_places("locations")
 @paged("get_series")
 def get_series(
     registry: Registry,
@@ -2799,6 +2801,7 @@ def gbd_call(
     )
 
 
+@asks_places("locations")
 @paged("get_aligned_with_gbd")
 def get_aligned_with_gbd(
     registry: Registry,
@@ -3079,6 +3082,7 @@ def get_provenance(
         )
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
+    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
     cols = [
         "source_id",
         "url",
@@ -3118,7 +3122,7 @@ def list_caveats(
                 [
                     ds.id,
                     "data checks",
-                    "This source's contract sets no checks of its own on these numbers. Only the general checks "
+                    "No checks written for this source run on these numbers. Only the general checks "
                     "run: that the table has rows, and a warning when an optional column is empty in every row. "
                     "Compare with the publisher's page before relying on them.",
                 ]
