@@ -375,7 +375,9 @@ class _Run:
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
+            from health_data_registry.golive import page_words_for
+
+            self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e, page=page_words_for(ds)))
             self.first = first_reason(self.first, e)
             self.saw_not_live = self.saw_not_live or e.code == "not_live"
             return []

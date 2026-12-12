@@ -630,27 +630,33 @@ def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None
     return None
 
 
-def not_live_message(title: str, why: str, *, publisher: str = "", page: str = "") -> str:
-    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step: the
-    publisher's own page (the catalog's landing_url) first, as the place to get the figures now."""
-    elsewhere = (
-        f"get the figures now from the publisher{', ' + publisher if publisher else ''}, on its own page: {page}; "
-        if page
-        else ""
-    )
+def page_words(agency: str, page: str) -> str:
+    """Where the publisher has the figures, as one clause that ends with the link (so no punctuation runs into it):
+    the short agency name (the catalog's `agency`, e.g. CDC) and its own page for the data (`landing_url`)."""
+    return f"the figures are on the publisher's page for this data ({agency}): {page}"
+
+
+def page_words_for(ds: Dataset) -> str:
+    return page_words(ds.entry.agency, ds.entry.source.landing_url)
+
+
+def not_live_message(title: str, why: str, *, agency: str = "", page: str = "") -> str:
+    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step. With a page,
+    it ends with where to get the figures now: the publisher's own page for the data, last so the link ends it."""
+    now = f" To get the figures now: {page_words(agency, page)}" if page else ""
     return (
-        f"{title} is not live on this server yet: {why}. Every dataset is checked, reviewed and tested with "
-        f"physicians' questions before it is served here. Next step: {elsewhere}use list_sources to see the "
-        "sources that are live now, or run the server on your own computer, where it is shown marked 'not yet live'."
+        f"{title} is not yet live on this server: {why}. Every dataset is checked, reviewed and tested with "
+        "physicians' questions before it is served here. Next step: use list_sources to see the sources that are "
+        f"live now, or run the server on your own computer, where it is shown marked 'not yet live'.{now}"
     )
 
 
 def not_live_message_for(ds: Dataset, why: str | None = None) -> str:
-    """not_live_message for one catalogued dataset, naming its publisher and its publisher's own page."""
+    """not_live_message for one catalogued dataset, naming its publisher and its own page for the data."""
     return not_live_message(
         ds.entry.title,
         "; ".join(ds.golive.missing) if why is None else why,
-        publisher=ds.entry.publisher,
+        agency=ds.entry.agency,
         page=ds.entry.source.landing_url,
     )
 

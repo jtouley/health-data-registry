@@ -144,8 +144,8 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
                   "questions): 'live', 'live, not yet passed the go-live checks' (served as it was until "
-                  "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
-                  "two."],
+                  "it passes), or 'not yet live' with what it still needs and, on the hosted server, where the "
+                  "publisher has its figures. The hosted server serves only the first two."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
@@ -154,6 +154,7 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
         "No source matches; try without a condition or geography.",
         "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
         "and ask again with that label.",
+        tools.NO_DATA_HERE,
     ]
     assert _json(tools.list_sources(registry, eng, geography_level="county", fmt="json"))["rows"] == []
     assert _json(tools.list_sources(registry, eng, geography_level="state", fmt="json"))["rows"]
@@ -177,9 +178,10 @@ def test_search_datasets_exact(registry: Registry) -> None:
                {"topic": "mumps"}):  # fmt: skip
         miss = _json(tools.search_datasets(registry, fmt="json", **kw))
         assert miss["refused"] == "no_dataset_matched" and miss["next_step"] == (
-            "Try a broader topic, or suggest_datasets with your whole question. If this registry has no data for "
-            "it, say so, name the primary publisher if you know it, and don't present figures from news reports or "
-            "memory as surveillance data."
+            "Try a broader topic, or suggest_datasets with your whole question. If no tool here finds a source for "
+            "this topic, tell the doctor this registry has no data for it, name the publisher that collects this "
+            "data if you know it (saying the name comes from general knowledge, not from this registry), and don't "
+            "present figures from news reports or memory as surveillance data."
         )
     for kw in (
         {"id_area": "infectious_disease"},
@@ -210,6 +212,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
             "Never put patient information in the chat.",
             "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
             "and ask again with that label.",
+            tools.NO_DATA_HERE,
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [
