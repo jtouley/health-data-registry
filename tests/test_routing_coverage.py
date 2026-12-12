@@ -680,6 +680,27 @@ def test_a_live_state_source_is_read_for_a_city_inside_it(reg: Registry) -> None
     )
 
 
+def test_a_city_source_is_not_ruled_out_by_a_county_named_beside_its_city(reg: Registry) -> None:
+    """Lead's reproduction, 11 Dec 2026: "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County,
+    2014-2024" marked the Detroit Health Department's source "no: not county" because Wayne County was named too. A
+    source that reports at one level the question names stays in the answer, saying which level it lacks."""
+    q = "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County, 2014-2024"
+    can, why = verdicts(reg, q)["detroit_dhd_epi_annual"]
+    assert can == "unknown" and "goes down to city, state only, not county, so it may answer for some" in why
+    # A source holding none of the levels asked is still a no.
+    assert verdicts(reg, "syphilis in Wayne County")["detroit_dhd_epi_annual"][0] == "no"
+    # Review of #725: a breakdown of a named place ("Michigan counties") still rules out a source without it.
+    got = verdicts(reg, "syphilis in Michigan counties")
+    for source in ("cdc_nndss_weekly", "cdc_nndss_annual_tables", "detroit_dhd_epi_annual"):
+        assert got[source][0] == "no" and "not county" in got[source][1], (source, got[source])
+    assert (
+        "some of the places asked" not in verdicts(reg, "syphilis by state nationally")["cdc_sti_annual"][1]
+    )
+    # A state after "County," only says which county (#681): a state-only source stays a no.
+    got = verdicts(reg, "syphilis in Wayne County, Michigan")
+    assert got["cdc_nndss_weekly"][0] == "no" and "not county" in got["cdc_nndss_weekly"][1]
+
+
 def test_years_a_source_holds_only_in_part_are_named() -> None:
     """A source that holds only part of the asked years says which years it lacks (a clinician asking for a
     2014-2024 history was told nothing of NNDSS weekly starting in 2022)."""
@@ -735,3 +756,17 @@ def test_a_fitting_source_that_lacks_years_reads_as_one_verdict() -> None:
     assert (
         tools._year_span([2014, 2024]) == "2014 to 2024"
     )  # the notes read the asked years in the same words
+
+
+def test_condition_names_by_source_on_the_catalog(reg: Registry) -> None:
+    """The fallback over the real catalog: "auris" names the Candida auris names by the one word they share, and
+    "vaccination", a word some names hold but that only gates a series, names nothing."""
+    named = tools.condition_names_by_source(reg, tools.read_question(reg, "auris"))
+    assert named["cdc_nndss_weekly"] == ["Candida auris, clinical", "Candida auris, screening"]
+    assert {k for k, v in named.items() if v} == {
+        "cdc_arln_cauris",
+        "cdc_nndss_annual_tables",
+        "cdc_nndss_weekly",
+    }
+    vaccination = tools.condition_names_by_source(reg, tools.read_question(reg, "vaccination"))
+    assert not any(vaccination.values())

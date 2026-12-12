@@ -714,7 +714,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_eee.odcs.yaml
       load: snapshot
       load_key: []
@@ -786,7 +786,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_jcv.odcs.yaml
       load: snapshot
       load_key: []
@@ -857,7 +857,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_lac.odcs.yaml
       load: snapshot
       load_key: []
@@ -928,7 +928,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_pow.odcs.yaml
       load: snapshot
       load_key: []
@@ -999,7 +999,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_sle.odcs.yaml
       load: snapshot
       load_key: []
@@ -1070,7 +1070,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arbonet_wnv.odcs.yaml
       load: snapshot
       load_key: []
@@ -1825,7 +1825,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_foodnet_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -6444,6 +6444,91 @@ sources:
       data_type: varchar
       description: 'Publisher field SUMLEV, as text; read into sumlev (Geographic level of the row: 040 a state
         (or DC), 050 a county or county equivalent (publisher''s SUMLEV key). Kept as text so the leading zero stays.)'
+    - name: YEAR
+      data_type: varchar
+      description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on
+        July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: census_state_pop_age
+    description: 'Raw records of State resident population by single year of age, sex, race and Hispanic origin,
+      July 1, 2020-2025 (Census Vintage 2025, SC-EST2025-ALLDATA6) as the adapter hands them on, every value as
+      text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
+      staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/census_state_pop_age.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGE
+      - DIVISION
+      - NAME
+      - ORIGIN
+      - POPESTIMATE
+      - RACE
+      - REGION
+      - SEX
+      - STATE
+      - SUMLEV
+      - YEAR
+      live_only: false
+    columns:
+    - name: AGE
+      data_type: varchar
+      description: 'Publisher field AGE, as text; read into age (Age in completed years on July 1, single years
+        0 to 84; 85 means 85 years and over (file layout: ''AGE is single-year of age (0, 1, 2,... 84, 85+ years)'').
+        Grouped for answers into the 2000 US standard population''s 11 age groups (valueBands); the stored single
+        year is never changed.)'
+    - name: DIVISION
+      data_type: varchar
+      description: Publisher field DIVISION, as text; read into division (Census division code, 1 New England to
+        9 Pacific (publisher key).)
+    - name: NAME
+      data_type: varchar
+      description: Publisher field NAME, as text; read into state_name (State name as the Census Bureau writes it
+        (for example Michigan, District of Columbia).)
+    - name: ORIGIN
+      data_type: varchar
+      description: 'Publisher field ORIGIN, as text; read into origin (Hispanic origin: 0 Total, 1 Not Hispanic,
+        2 Hispanic (publisher key). Hispanic origin is an ethnicity, not a race; Hispanics may be of any race. 0
+        is the sum of 1 and 2.)'
+    - name: POPESTIMATE
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE, as text; read into population (Estimated resident population on
+        July 1 of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin,
+        race and single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin
+        0) to its parts.)'
+    - name: RACE
+      data_type: varchar
+      description: 'Publisher field RACE, as text; read into race (Race group (publisher key): 1 White alone, 2
+        Black or African American alone, 3 American Indian or Alaska Native alone, 4 Asian alone, 5 Native Hawaiian
+        and Other Pacific Islander alone, 6 Two or more races. There is no all-races code: the 6 groups add up to
+        the whole population. Census modifies ''Some Other Race'' responses to these groups (file layout notes).)'
+    - name: REGION
+      data_type: varchar
+      description: 'Publisher field REGION, as text; read into region (Census region code: 1 Northeast, 2 Midwest,
+        3 South, 4 West (publisher key).)'
+    - name: SEX
+      data_type: varchar
+      description: 'Publisher field SEX, as text; read into sex (Sex: 0 Total (both sexes), 1 Male, 2 Female (publisher
+        key). 0 is the sum of 1 and 2.)'
+    - name: STATE
+      data_type: varchar
+      description: Publisher field STATE, as text; read into state_fips (Two-digit state FIPS code, as text (for
+        example 26 for Michigan).)
+    - name: SUMLEV
+      data_type: varchar
+      description: 'Publisher field SUMLEV, as text; read into sumlev (Geographic level of the row: 040 a state
+        or DC (publisher''s SUMLEV key; the only level in this file). Kept as text so the leading zero stays.)'
     - name: YEAR
       data_type: varchar
       description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on

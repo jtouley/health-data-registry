@@ -163,13 +163,15 @@ def test_2023_says_it_stops_at_23_september(real: tuple[Registry, Engine]) -> No
     assert "covers only through 2023-09-23" in str(rows[0]["period_status"]), rows
 
 
-def test_no_age_adjusted_rate_without_a_population_by_age(real: tuple[Registry, Engine]) -> None:
+def test_age_adjust_says_the_population_by_age_is_not_loaded(real: tuple[Registry, Engine]) -> None:
+    # The catalog has a population by age group (census_state_pop_age), but this lake holds no load of it: the
+    # answer says that source isn't loaded, never that no population by age exists or a rate made without it.
     reg, eng = real
     out = analysis.age_adjust(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, source_id=DS,
                               fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out.get("refused") == "no_age_groups", out
-    assert "population by age group" in str(out.get("message")), out
-    assert "get_rate" in str(out.get("next_step")), out
+    assert isinstance(out, dict) and out.get("refused") == "no_snapshot", out
+    assert "census_state_pop_age" in str(out.get("message")), out
+    assert "age_adjusted_rate_per_100k" not in str(out), out
 
 
 def test_the_age_series_read_only_the_eleven_standard_groups() -> None:
@@ -220,7 +222,7 @@ def test_a_group_the_source_does_not_publish_is_not_claimed(
     out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, group_by=group_by,
                                  group="a", other_group="b", source_id=DS, fmt="json")  # fmt: skip
     assert isinstance(out, dict) and out.get("refused") != "no_population_by_group", out
-    assert f"published as counts of deaths or cases by {group_by}" not in str(out), out
+    assert f"published as counts (cases, deaths or hospitalized patients) by {group_by}" not in str(out), out
 
 
 def test_a_group_comparison_without_both_groups_asks_for_them(real: tuple[Registry, Engine]) -> None:

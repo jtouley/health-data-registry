@@ -394,6 +394,148 @@ def test_a_resolver_on_a_json_source_is_refused_at_load() -> None:
         )
 
 
+CDC = "https://data.cdc.gov"
+
+
+def _refresh_through_the_getter(
+    registry: Any, tmp_path: Any, answers: dict[str, Any], e: Any
+) -> tuple[list[dict[str, Any]], BaseException | None]:
+    """Run crawl.refresh_dataset's ending over a crawl.fetcher with a fetch log, its load reading ``e`` through
+    ``answers`` (a FetchRefused is raised, bytes are served): the fetch log's rows and what the load raised."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    import health_data_registry.fetch as fetch_mod
+    from health_data_registry import crawl
+    from health_data_registry.fetch import FetchResult
+    from health_data_registry.store import FetchLog, read_fetch_log
+
+    def fake(u: str, **kw: Any) -> Any:
+        got = answers[u]
+        if isinstance(got, FetchRefused):
+            raise got
+        return FetchResult(url=u, final_url=u, status=200, content=got, content_type=None, sha256="0" * 64,
+                           retrieved_at=datetime(2026, 1, 1, tzinfo=UTC))  # fmt: skip
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(fetch_mod, "fetch", fake)
+    mp.setattr(crawl, "_refresh", lambda ds, lake, get, max_rows: list(pages(ds.entry, get)))
+    raised = None
+    try:
+        get = crawl.fetcher(registry, FetchLog(tmp_path, "toy"), robots=False, sleep=lambda _s: None)
+        crawl.refresh_dataset(SimpleNamespace(id="toy", entry=e), tmp_path, get)  # type: ignore[arg-type]
+    except (ScopeRefused, LayoutError, FetchRefused) as caught:
+        raised = caught
+    finally:
+        mp.undo()
+    return read_fetch_log(tmp_path, "toy"), raised
+
+
+def _cdc() -> Any:
+    return resolving(host="data.cdc.gov", api_url=f"{CDC}/toy/data", landing_url=f"{CDC}/toy/")
+
+
+def test_a_followed_redirect_is_logged_as_a_redirect(registry: Any, tmp_path: Any) -> None:
+    """#642: a resolving source's getter makes one request per call, so a redirect comes back to its type, which
+    checks it and asks for it. Once asked for, that hop is a `redirected` row saying where it pointed (keys
+    removed), never "the link redirected more than 0 times"."""
+    first, newer = f"{CDC}{FILE_PATH}", f"{CDC}/files/resources/def456_1700000001/Toy-Hospital.csv"
+    answers = {
+        f"{CDC}/toy/data": meta(distribution=[{"mediaType": "text/csv", "downloadURL": first}]),
+        first: FetchRefused("too_many_redirects", "The link redirected more than 0 times, so it was stopped.",
+                            status=301, location=f"{newer}?api_key=SECRET"),
+        f"{newer}?api_key=SECRET": CSV,
+    }  # fmt: skip
+    rows, raised = _refresh_through_the_getter(registry, tmp_path, answers, _cdc())
+    assert raised is None
+    assert [(r["url"], r["status"]) for r in rows] == [
+        (f"{CDC}/toy/data", "ok"),
+        (first, "redirected"),
+        (newer, "ok"),
+    ]
+    hop = rows[1]
+    assert hop["error"] is None and hop["http_status"] == 301 and hop["redirected_to"] == newer
+
+
+@pytest.mark.parametrize(
+    ("to", "refusal"),
+    [
+        (f"{CDC}/toy/elsewhere/Toy-Hospital.csv", "outside what the catalog entry"),  # off scope_paths
+        ("https://elsewhere.example/Toy-Hospital.csv", "outside what the catalog entry"),  # off host
+    ],
+)
+def test_a_redirect_the_type_refuses_ends_in_an_error_row(
+    registry: Any, tmp_path: Any, to: str, refusal: str
+) -> None:
+    """A hop the type never asks for (out of scope here; out of hops alike) is an error row naming where it pointed
+    and why, so a refused, possibly hostile redirect never reads as a step of a load that went on."""
+    first = f"{CDC}{FILE_PATH}"
+    answers = {
+        f"{CDC}/toy/data": meta(distribution=[{"mediaType": "text/csv", "downloadURL": first}]),
+        first: FetchRefused("too_many_redirects", "moved", status=302, location=to),
+    }
+    rows, raised = _refresh_through_the_getter(registry, tmp_path, answers, _cdc())
+    assert isinstance(raised, ScopeRefused)
+    (hop,) = [r for r in rows if r["url"] == first]
+    assert hop["status"] == "error" and hop["redirected_to"] == to and hop["http_status"] == 302
+    assert "it was not followed" in hop["error"] and refusal in hop["error"]
+    assert [r["status"] for r in rows] == ["ok", "error"]  # nothing reads as redirected
+
+
+def test_a_source_that_follows_redirects_itself_still_logs_the_limit_as_an_error(
+    registry: Any, tmp_path: Any
+) -> None:
+    import health_data_registry.fetch as fetch_mod
+    from health_data_registry import crawl
+    from health_data_registry.store import FetchLog, read_fetch_log
+
+    def fake(u: str, **kw: Any) -> Any:
+        raise FetchRefused("too_many_redirects", "The link redirected more than 5 times, so it was stopped.",
+                           status=301, location=f"{CDC}/toy/data.csv")  # fmt: skip
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(fetch_mod, "fetch", fake)
+    try:
+        get = crawl.fetcher(registry, FetchLog(tmp_path, "plain"), robots=False, sleep=lambda _s: None)
+        plain = entry("https_file", {"format": "csv"}, host="data.cdc.gov", api_url=f"{CDC}/toy/data",
+                      landing_url=f"{CDC}/toy/")  # fmt: skip
+        with pytest.raises(FetchRefused):
+            get.for_source(plain.source)(f"{CDC}/toy/data")
+        get.close_redirects("unused")  # nothing was handed back, so nothing more is written
+    finally:
+        mp.undo()
+    (failed,) = read_fetch_log(tmp_path, "plain")
+    assert failed["status"] == "error" and "redirected more than" in failed["error"]
+    assert "redirected_to" not in failed
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"ok": True, "redirected_to": "https://x.example/a"}, {"ok": False, "redirected_to": ""}],
+)
+def test_the_fetch_log_refuses_a_redirect_row_that_would_hide_what_happened(tmp_path: Any, bad: Any) -> None:
+    from datetime import UTC, datetime
+
+    from health_data_registry.store import FetchLog
+
+    with pytest.raises(ValueError, match="redirected_to"):
+        FetchLog(tmp_path, "toy").record("https://x.example/", when=datetime.now(UTC), **bad)
+
+
+def test_an_error_beside_a_redirect_stays_an_error(tmp_path: Any) -> None:
+    from datetime import UTC, datetime
+
+    from health_data_registry.store import FetchLog
+
+    row = FetchLog(tmp_path, "toy").record("https://x.example/", ok=False, when=datetime.now(UTC),
+                                           error="refused", redirected_to="https://y.example/")  # fmt: skip
+    assert (
+        row["status"] == "error"
+        and row["error"] == "refused"
+        and row["redirected_to"] == "https://y.example/"
+    )
+
+
 # ------------------------------------------------------------------------------ the shared core (#640)
 
 

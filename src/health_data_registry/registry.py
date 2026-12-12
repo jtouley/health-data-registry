@@ -39,7 +39,7 @@ from health_data_registry.source_config import (
     SocrataConfig,
     Strict,
     TypeName,
-    safe_pattern,
+    scope_pattern,
 )
 
 _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
@@ -61,6 +61,14 @@ LOGICAL_TYPES = {
     "TIMESTAMP": frozenset({"date", "timestamp"}),
     "BOOLEAN": frozenset({"boolean"}),
 }
+
+
+# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
+# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
+DRAFT_NOTE = (
+    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
+    "publisher's files; the figures themselves are the publisher's own."
+)
 
 
 class RegistryError(ValueError):
@@ -405,7 +413,7 @@ class Source(_Strict):
     @field_validator("scope_paths")
     @classmethod
     def _scope(cls, v: list[str]) -> list[str]:
-        return [safe_pattern(p) for p in v]
+        return [scope_pattern(p) for p in v]
 
     @field_validator("conference")
     @classmethod
@@ -836,6 +844,11 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.valueBands on a whole-number dimension column: the publisher's or a published standard's named
+    # groups of its values, each label with its lowest and highest value (highest None: and over), e.g. single years
+    # of age grouped into the 2000 US standard population's eleven age groups. A metric grouped or filtered by the
+    # column reads the group's label (query.value_band_sql); the stored values are never changed.
+    value_bands: tuple[tuple[str, int, int | None], ...] = ()
     # customProperties.dateFormat on a DATE or TIMESTAMP column: how the publisher writes the date, as a strptime
     # format (CMS: '%m/%d/%Y'), an exact structural fact of the publisher's text. Staging reads the date with it;
     # the raw layer keeps the text as sent (hard rule 15). Without it, staging reads ISO dates only.
@@ -1120,6 +1133,41 @@ def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     return is_, is_not
 
 
+def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, int, int | None], ...]:
+    """customProperties.valueBands: [{label, low, high}] on a whole-number dimension column, in order, contiguous
+    (each low is the last high + 1) and never overlapping (high omitted only on the last: 'and over'). Refused
+    otherwise, so a group can't count a value twice or leave one out between groups."""
+    if value is None:
+        return ()
+    if ptype not in ("BIGINT", "INTEGER") or role != "dimension" or not isinstance(value, list) or not value:
+        raise RegistryError(
+            f"{where}: valueBands is a list of {{label, low, high}} groups on a whole-number dimension column"
+        )
+    out: list[tuple[str, int, int | None]] = []
+    for i, band in enumerate(value):
+        if not isinstance(band, Mapping) or set(band) - {"label", "low", "high"}:
+            raise RegistryError(f"{where}: each valueBands entry is {{label, low, high}}")
+        label, low, high = band.get("label"), band.get("low"), band.get("high")
+        last = i == len(value) - 1
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or not isinstance(low, int)
+            or isinstance(low, bool)
+            or (high is None and not last)
+            or (high is not None and (not isinstance(high, int) or isinstance(high, bool) or high < low))
+            or (out and (out[-1][2] is None or low != out[-1][2] + 1))
+        ):
+            raise RegistryError(
+                f"{where}: valueBands groups are labelled, in increasing order, each starting one above the last "
+                "group's high (no overlap and no gap); only the last may leave out high ('and over')"
+            )
+        out.append((label.strip(), low, high))
+    if len({b[0] for b in out}) != len(out):
+        raise RegistryError(f"{where}: valueBands repeats a label")
+    return tuple(out)
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -1208,6 +1256,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        bands = _value_bands(cp.get("valueBands"), ptype, role, f"{expected_id}.{name}")
         date_format = cp.get("dateFormat")
         if date_format is not None and (
             ptype not in ("DATE", "TIMESTAMP")
@@ -1262,6 +1311,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                value_bands=bands,
                 date_format=date_format,
                 printed_under=printed,
                 period_through=through,
@@ -1530,7 +1580,7 @@ def _check_asked_with(words: list[str]) -> list[str]:
     return words
 
 
-SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "population"]
+SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "estimate", "population"]
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
@@ -1579,7 +1629,7 @@ class Series(_Strict):
     # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
     group_metric: str | None = None
     # Why no GBD measure counts what this series counts, in plain words, where its series measure alone would
-    # suggest one (a count of hospitalized patients is a `cases` figure, but not GBD incidence).
+    # suggest one (a count series whose figure is not what GBD's measure for it counts).
     # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
     # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
     no_gbd_measure: str | None = None
@@ -1605,6 +1655,12 @@ class Series(_Strict):
         """The GBD measure that counts what this series counts: the one declared for its series measure, unless
         the series says why none does (no_gbd_measure)."""
         return None if self.no_gbd_measure else declared.get(self.measure)
+
+    def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
+        """Why no GBD measure counts what this series counts, in plain words: the series' own reason
+        (no_gbd_measure), else the one declared for its series measure (_question_words.yaml
+        no_gbd_measure_for_series_measure). None when neither says so."""
+        return self.no_gbd_measure or declared_none.get(self.measure)
 
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value
@@ -1889,7 +1945,10 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
-            if ser.measure in ("cases", "deaths", "population") and kind not in ("count", "running_count"):
+            if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
+                "count",
+                "running_count",
+            ):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
@@ -2135,6 +2194,7 @@ class QuestionWords(_Strict):
     geography_words: dict[str, list[str]] = Field(default_factory=dict)
     subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
+    no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
@@ -2150,6 +2210,21 @@ class QuestionWords(_Strict):
         if unknown:
             raise ValueError(
                 f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        unknown = [m for m in self.no_gbd_measure_for_series_measure if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        both = [m for m in self.no_gbd_measure_for_series_measure if m in self.gbd_measure_for_series_measure]
+        if both:
+            raise ValueError(
+                f"_question_words.yaml: {both[0]} is both mapped to a GBD measure and declared to have none"
+            )
+        blank = [m for m, why in self.no_gbd_measure_for_series_measure.items() if not why.strip()]
+        if blank:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
             )
         kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
         if kinds:
@@ -2587,8 +2662,8 @@ logger = logging.getLogger(__name__)
 
 
 DECISIONS_UNREADABLE = (
-    "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "
-    "data built with its current version is read."
+    "The record of maintainer decisions couldn't be read, so this source is shown as not yet reviewed and only "
+    "data read the current way is used."
 )
 
 

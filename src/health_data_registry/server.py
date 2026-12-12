@@ -312,8 +312,8 @@ def build_server(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        its licence and whether its contract has been reviewed. geography_level: nation, state, county, country,
-        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
+        its licence and whether the project's maintainer has reviewed how its figures are read. geography_level:
+        nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
         sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(
             "list_sources",
@@ -374,8 +374,8 @@ def build_server(
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
-        measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's
-        own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
+        measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the
+        publisher's own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -420,12 +420,12 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an
-        exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own
-        rate, percent or estimate, that figure as published, with its own interval where it has one. Suppressed
-        counts stay empty, never zero; the source's own unreliable-rate rule is applied when its contract records
-        one; the measure column says whether a row counts cases or deaths. year_end: the last year, one row per
-        year from year. source_id: limit the answer to one source (from search_datasets) when several report the
+        """How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census
+        population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that
+        publishes its own rate, percent or estimate, that figure as published, with its own interval where it has
+        one. Suppressed counts stay empty, never zero; the source's own unreliable-rate rule is applied when its
+        contract records one; the measure column says whether a row counts cases, deaths or hospitalized patients.
+        year_end: the last year, one row per year from year. source_id: limit the answer to one source (from search_datasets) when several report the
         condition."""
         return safe(
             "get_rate",
@@ -462,8 +462,8 @@ def build_server(
     ) -> Out:
         """Is it higher here than there, now than then, or in one group than another? Rate ratio and rate
         difference with 95% intervals, between two places in one year (other_location), one place in two years
-        (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and
-        estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
+        (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
+        publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
         week to compare (default: the latest week both sides have). Two groups of a published rate: group_by (a
         dimension describe_dataset lists, e.g. sex), group and other_group.
 
@@ -493,9 +493,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson
-        regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly
-        rates and estimates (percent change) and percents (percentage-point change), the method named in the
-        answer. For counts: split where the case definition changed; a year still in progress is never fitted (its
+        regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a
+        publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point
+        change), the method named in the answer. For counts: split where the case definition changed; a year still in progress is never fitted (its
         count so far is its own row); needs at least 3 usable years; fit_on "rates" (default) needs Census
         population for every year and refuses otherwise, "counts" is a trend in the counts that ignores population
         change. weeks: for a weekly series, how many of the latest weeks to fit (default 8). include_provisional:
@@ -524,7 +524,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Does age explain the difference? Rate directly standardised to the 2000 US standard population, with
-        the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups.
+        the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and
+        populations exist for the same age groups.
         Where the publisher publishes its own age-adjusted rate, that figure beside its crude one, each named for
         what it is. Never comparable with GBD's age-standardised rates.
 
@@ -600,7 +601,7 @@ def build_server(
 
     @tool
     def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
-        """What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts
+        """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
         and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",

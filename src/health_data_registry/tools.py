@@ -22,6 +22,7 @@ import duckdb
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
+from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -36,6 +37,7 @@ from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
     BREAKDOWN_SEX,
     COVARIATE,
+    DRAFT_NOTE,
     Column,
     Dataset,
     Registry,
@@ -485,12 +487,12 @@ def gated_out(
 def table_only_sources(registry: Registry, condition: str) -> list[str]:
     """Sources whose declarations name the condition but whose semantic model maps no series yet, so get_series
     can't read them and query_sql can: named so a question never misses them silently."""
-    q = read_question(registry, condition)
+    named = condition_names_by_source(registry, read_question(registry, condition))
     return [
         f"{ds.id} ({ds.entry.title}) also reports this, but has no series get_series can read yet: query_sql can "
         f"read its table, {ds.id}"
         for ds in registry
-        if not ds.semantic.series and not ds.semantic.generic_series and names_conditions(ds, q, registry)
+        if not ds.semantic.series and not ds.semantic.generic_series and named[ds.id]
     ]
 
 
@@ -802,10 +804,10 @@ def gbd_handoff(
 
 def _gbd_crosswalk_named(registry: Registry, text: str) -> list[tuple[str, str | None]]:
     """The GBD (cause, pathogen) pairs the catalogs' crosswalks declare for the conditions the words name."""
-    q = read_question(registry, text)
+    by_source = condition_names_by_source(registry, read_question(registry, text))
     out: list[tuple[str, str | None]] = []
     for ds in registry:
-        named = {norm_label(t) for t in names_conditions(ds, q, registry)}
+        named = {norm_label(t) for t in by_source[ds.id]}
         for g in ds.entry.gbd.causes:
             if norm_label(g.condition) in named or (g.pathogen and norm_label(g.pathogen) in named):
                 out.append((g.cause, g.pathogen))
@@ -868,9 +870,10 @@ def list_sources(
         )  # fmt: skip
     notes = (
         [
-            "review = draft means no maintainer has checked this source's contract yet.",
-            "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
-            "are its review): 'live', 'live, not yet passed the gate' (served as it was until it "
+            "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
+            "the publisher's files.",
+            "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
+            "'live', 'live, not yet passed the go-live checks' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
         ]
         if rows
@@ -1160,7 +1163,7 @@ def describe_dataset(
 
 
 MAX_DIMENSION_VALUES = 300
-NO_VALUES = "not available: no copy of the data is on this computer yet, and the contract lists none"
+NO_VALUES = "not available: no copy of the data is on this computer yet, and this server's record of the source lists none"
 
 
 def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
@@ -1170,9 +1173,9 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
             continue
         enum = [x.get("value") if isinstance(x, Mapping) else x for x in p.get("enum") or []]
         if enum:
-            return enum, "the contract's documented values"
+            return enum, "the values this server's record of the source lists"
         if p.get("examples"):
-            return list(p["examples"]), "examples from the contract, not the full list"
+            return list(p["examples"]), "examples from this server's record of the source, not the full list"
     return [], NO_VALUES
 
 
@@ -1583,34 +1586,36 @@ def condition_terms(ds: Dataset) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
-def _term_words(term: str) -> set[str]:
-    return _words(term) - {_stem(w) for w in STOP_WORDS if len(w) > 1}
+_STOP_STEMS = frozenset(_stem(w) for w in STOP_WORDS if len(w) > 1)
 
 
-def _vocabulary(ds: Dataset) -> set[str]:
-    return {w for t in condition_terms(ds) for w in _term_words(t)}
+def _term_words(term: str) -> frozenset[str]:
+    """A condition name's distinctive words, stemmed: its words less the stop words."""
+    return frozenset(_words(term) - _STOP_STEMS)
 
 
-def _whole(ds: Dataset, q: Question) -> list[str]:
-    return [
-        t for t in condition_terms(ds) if (tw := _term_words(t)) and tw <= q.words and tw & q.condition_words
-    ]
+def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list[str]]:
+    """The declared condition names a question names, per source id: whole (every distinctive word of the name is
+    in it). Only when no source's name is named whole, a name holding every condition word of the question that any
+    source's names use ("auris" in "C. auris" names "Candida auris, clinical"; "RSV" names "RSV-NET"). Words no
+    source's names use (a misspelling, "flu") name nothing here.
 
-
-def names_conditions(ds: Dataset, q: Question, registry: Registry | None = None) -> list[str]:
-    """The declared condition names a question names: whole (every distinctive word of the name is in it). Only
-    when no source's name is named whole, a name holding every condition word of the question that any source's
-    names use ("auris" in "C. auris" names "Candida auris, clinical"; "RSV" names "RSV-NET"). Words no source's
-    names use (a misspelling, "flu") name nothing here."""
-    sources = list(registry) if registry is not None else [ds]
-    if any(_whole(other, q) for other in sources):
-        return _whole(ds, q)
+    Read for the whole registry at once: each source's names and their words are read once per question, and so
+    are whether a name is named whole, the gate words and the vocabulary, which are the registry's (per source, a
+    question at the length cap took seconds on CI as the catalog grew). Nothing is kept between calls."""
+    terms = {ds.id: [(t, _term_words(t)) for t in condition_terms(ds)] for ds in registry}
+    whole = {
+        sid: [t for t, tw in named if tw and tw <= q.words and tw & q.condition_words]
+        for sid, named in terms.items()
+    }
+    if any(whole.values()):
+        return whole
     # Words that only gate a series (vaccination, deaths) and single letters (the "C" of "C. diff") never name a
     # condition by themselves here.
-    gate = {_stem(w) for other in sources for x in _all_gates(other) for w in norm_label(x).split()}
-    vocab = {w for other in sources for w in _vocabulary(other)}
+    gate = {_stem(w) for ds in registry for x in _all_gates(ds) for w in norm_label(x).split()}
+    vocab = {w for named in terms.values() for _, tw in named for w in tw}
     known = {w for w in q.condition_words - gate if len(w) > 1} & vocab
-    return [t for t in condition_terms(ds) if known and known <= _term_words(t)]
+    return {sid: [t for t, tw in named if known and known <= tw] for sid, named in terms.items()}
 
 
 def _all_gates(ds: Dataset) -> list[str]:
@@ -1836,9 +1841,24 @@ def suggest_datasets(
         elif not named and not cov.nationwide:
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
-        if missing:
+        # A level word beside a name that can't be looked up ("Wayne County") names a place of its own; beside a
+        # place that can ("Michigan counties") it asks for a breakdown of that place, which a coarser source lacks.
+        # A place right after "County," or "County in" only says which county ("Lehigh County, Pennsylvania"): it
+        # is not a place asked of its own, so it never keeps a source that lacks counties (#681).
+        whole_question = question.lower()
+        own_places = [
+            k for n, k in named
+            if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
+        ]  # fmt: skip
+        partly_placed = bool(unplaced) and bool({_level(k) for k in own_places} & set(e.geography))
+        if missing and not partly_placed:
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
+            )
+        elif missing:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
+            unknown.append(
+                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
+                "answer for some of the places asked and not others"
             )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
@@ -2278,7 +2298,7 @@ def _dataset_notes(ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow]) -
         f"{ds.id}: {c}" for c in ds.entry.caveats
     ]  # every declared caveat, beside the rows it qualifies
     if ds.entry.status != "reviewed":
-        notes.append(f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet.")
+        notes.append(f"{ds.id}: {DRAFT_NOTE}")
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     if any(r.observation_type == "subsequent_year_restatement" for r in got):
@@ -2469,6 +2489,7 @@ def _conditions_named(
     ]
 
 
+@asks_places("locations")
 @paged("get_series")
 def get_series(
     registry: Registry,
@@ -2782,6 +2803,7 @@ def gbd_call(
     )
 
 
+@asks_places("locations")
 @paged("get_aligned_with_gbd")
 def get_aligned_with_gbd(
     registry: Registry,
@@ -2857,11 +2879,12 @@ def get_aligned_with_gbd(
             if keyed and xw is not None and gbd_measure
             else ""
         )
-        if xw is not None and s.no_gbd_measure and got:
-            # The series says why its measure has no GBD match (a hospitalized-patient count is not incidence).
+        no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
+        if xw is not None and no_gbd and got:
+            # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
+            # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
             notes.append(
-                f"{ds.id}: '{s.label}': {s.no_gbd_measure} Its rows name the GBD cause ({xw.cause}) but suggest no "
-                "call. Choose the GBD measure that counts what this figure counts before you compare."
+                f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
             )
         elif keyed and xw is not None and not gbd_measure:
             # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
@@ -2930,27 +2953,40 @@ def get_aligned_with_gbd(
                 for m in gbd_measures
             )
         )
+        declared_none = registry.words.no_gbd_measure_for_series_measure
+        unmatched_measures = sorted({s.measure for _, s in matches if s.why_no_gbd_measure(declared_none)})
+        mapped = sorted(
+            {s.measure for _, s in matches if s.gbd_measure(registry.words.gbd_measure_for_series_measure)}
+        )
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
                 "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
                 "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
             )
+            if unmatched_measures:
+                notes.append(
+                    f"suggested_gbd_call matches only the rows whose measure is {_listed(mapped, 'or')}; the rows "
+                    f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
+                    "says why)."
+                )
         elif why_none:
             # The catalog records that GBD has no cause for this condition: no call is made up.
             notes += why_none
         elif topic:
-            undeclared = sorted({s.measure for _, s in matches if not s.no_gbd_measure})
-            why = (
-                f"the figures here are {_listed(undeclared)} figures, and which GBD measure matches them isn't "
-                "declared"
-                if undeclared
-                else "no GBD measure counts what these figures count (the note above says why)"
-            )
-            notes.append(
-                f"No suggested_gbd_call: {why}. Ask the IHME GBD connector about {_listed(topic)} in the measure "
-                "that counts what these figures count."
-            )
+            undeclared = sorted({s.measure for _, s in matches if not s.why_no_gbd_measure(declared_none)})
+            if undeclared:
+                notes.append(
+                    f"No suggested_gbd_call: the figures here are {_listed(undeclared)} figures, and which GBD "
+                    f"measure matches them isn't declared. Ask the IHME GBD connector about {_listed(topic)} in the "
+                    "measure that counts what these figures count."
+                )
+            else:
+                notes.append(
+                    "No suggested_gbd_call: no GBD measure counts what these figures count (the note above says "
+                    f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
+                    "measures, to read beside these rows, not against them."
+                )
     return Result(columns, rows, notes, extra=extra)
 
 
@@ -3048,6 +3084,7 @@ def get_provenance(
         )
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
+    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
     cols = [
         "source_id",
         "url",
@@ -3087,13 +3124,13 @@ def list_caveats(
                 [
                     ds.id,
                     "data checks",
-                    "This source's contract sets no checks of its own on these numbers. Only the general checks "
+                    "No checks written for this source run on these numbers. Only the general checks "
                     "run: that the table has rows, and a warning when an optional column is empty in every row. "
                     "Compare with the publisher's page before relying on them.",
                 ]
             )
         if ds.entry.status != "reviewed":
-            rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
+            rows.append([ds.id, "review", DRAFT_NOTE])
         if not ds.golive.ready:
             rows.append([ds.id, "go-live", ds.golive.summary()])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)

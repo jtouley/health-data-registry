@@ -41,7 +41,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -498,7 +498,7 @@ class GoLive:
             return "live"
         why = "; ".join(self.missing)
         if self.grandfathered is not None:
-            return f"live, not yet passed the gate (kept from {self.grandfathered_from}): {why}"
+            return f"live, not yet passed the go-live checks (kept from {copy_words(self.grandfathered_from)}): {why}"
         return "not yet live: " + why
 
 
@@ -541,9 +541,9 @@ def assess(ds: Dataset, state: State) -> GoLive:
         sets = state.runs.passing_sets(ds.id, ds.contract_sha256, state.config)
         if len(sets) < q.required_passing_sets:
             missing.append(
-                f"{len(sets)} of {q.required_passing_sets} go-live runs have passed for this contract text (each a "
-                f"new sealed question set, at least {q.min_correct_rate:.0%} correct and "
-                f"{q.min_answered_rate:.0%} answered)"
+                f"{len(sets)} of {q.required_passing_sets} runs of new physicians' questions have passed for how this "
+                f"source's figures are read now (each run a new set of questions, at least {q.min_correct_rate:.0%} "
+                f"correct and {q.min_answered_rate:.0%} answered)"
             )
     # A grandfathered entry stays attached after the dataset passes, until a pull request of its own removes it:
     # a release made before it passed still carries the kept copy (grandfathered_match), and a release that can't
@@ -624,7 +624,7 @@ def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None
     if not isinstance(st, Mapping) or st.get("ready") is not True:
         return "the release it is in was published before it passed the go-live checks"
     if st.get("contract_sha256") != ds.contract_sha256:
-        return "the release passed the go-live checks for another text of its contract"
+        return "the release passed the go-live checks for an earlier way of reading this source, not the current one"
     if not ds.golive.ready:
         return "; ".join(ds.golive.missing)
     return None
@@ -791,20 +791,27 @@ def sets_problems(root: Path) -> list[str]:
     return out
 
 
+def copy_words(ref: str | None) -> str:
+    """A kept release named for a physician by its date ("the copy published on 25 Nov 2026"), never by its tag or
+    URL (hard rule 17); a ref with no valid date is "an earlier published copy"."""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", (ref or "").rpartition("@")[2])
+    try:
+        day = date(int(m[1]), int(m[2]), int(m[3])) if m else None
+    except ValueError:
+        day = None
+    return f"the copy published on {day.day} {day:%b %Y}" if day else "an earlier published copy"
+
+
 def kept_note(ds: Dataset) -> str:
-    """The note every answer from a grandfathered source carries."""
-    gf = ds.golive.grandfathered
-    version = gf.contract_version if gf else "an earlier version"
+    """The note every answer from a grandfathered source carries, in a physician's words: the copy's date, never a
+    release tag or a contract version (hard rule 17; both stay in the provenance line, which is never quoted)."""
+    copy = copy_words(ds.golive.grandfathered_from)
     if ds.golive.ready:
         return (
-            f"Passed the go-live checks; these numbers are still served exactly as release "
-            f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
-            f"of this dataset's contract (this server reads version {ds.contract.version}), until the next release "
-            "publishes it under the current contract."
+            f"This source has passed the go-live checks; these numbers are still served from {copy}, read the way "
+            "they were read then, so a figure quoted from them may change at the next update."
         )
     return (
-        f"Live, not yet passed the go-live checks: these numbers are served exactly as release "
-        f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
-        f"of this dataset's contract (this server reads version {ds.contract.version}), until the dataset passes "
-        "its review and question-set runs."
+        f"These numbers are served from {copy}, read the way they were read then, and this source hasn't passed "
+        "the go-live checks yet. Compare them with the publisher's page before relying on them."
     )

@@ -19,6 +19,7 @@ import sqlglot
 
 from health_data_registry import deadline
 from health_data_registry.registry import (
+    DRAFT_NOTE,
     Column,
     Dataset,
     Dimension,
@@ -138,6 +139,24 @@ def next_step_for(code: str | None) -> str:
     return NEXT_STEPS.get(code or "", DEFAULT_NEXT_STEP)
 
 
+def place_set_declared(ds: Dataset) -> bool:
+    """Does the source declare a page per place (html_table page places), so a live read can be scoped to some?"""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    return isinstance(cfg, HtmlTableConfig) and cfg.pages is not None and cfg.pages.place_set() is not None
+
+
+def place_match_key(text: str) -> str:
+    """How a place asked for is compared with a place a source declares: the place geo.py knows it as, else its
+    label key (tools._place_key's rule for a column with no renamed labels)."""
+    from health_data_registry import geo
+    from health_data_registry.registry import norm_label
+
+    p = geo.place(text)
+    return p.name if p is not None else norm_label(text)
+
+
 class QueryRefused(ValueError):
     """The question can't be answered this way; the message says why in plain words, next_step what to do."""
 
@@ -233,6 +252,11 @@ def compile_metric(
             )
         return dims[name].column
 
+    def dim_sql(name: str) -> str:
+        """A dimension as SQL: its column, or the label of the declared group its value falls in (valueBands)."""
+        column = ds.contract.column(dim(name))
+        return value_band_sql(column) if column.value_bands else _q(column.name)
+
     where: list[str] = [f"({f})" for f in metric.filters]
     params: list[Any] = []
     if metric.exclude_total_rows and ds.contract.total_rows:
@@ -244,7 +268,18 @@ def compile_metric(
     late: list[str] = []
     late_params: list[Any] = []
     for name, value in (filters or {}).items():
-        col = _q(dim(name))
+        col = dim_sql(name)
+        bands = ds.contract.column(dim(name)).value_bands
+        if bands:
+            # A banded column is filtered by its group labels: a single value (42) would compare a label with a
+            # number and match nothing, or fail, so it is refused with the labels to choose from.
+            labels = [b[0] for b in bands]
+            asked = list(value) if isinstance(value, list | tuple) else [value]
+            if any(v not in labels for v in asked):
+                raise QueryRefused(
+                    "unknown_band",
+                    f"{name} is answered in groups, not single values. Ask for one or more of: {', '.join(labels)}.",
+                )
         to, to_params = (late, late_params) if name in across else (where, params)
         if isinstance(value, list | tuple):
             if not value:
@@ -309,7 +344,7 @@ def compile_metric(
             f"Use describe_dataset on {ds.id} to see the values you can choose, then ask again for {one}, or ask "
             "to see each one on its own row.",
         )
-    select_dims = [f"{_q(c)} AS {_q(g)}" for g, c in zip(group_by, group_cols, strict=True)]
+    select_dims = [f"{dim_sql(g)} AS {_q(g)}" for g in group_by]
     m_col = _q(measure.column)
     bounds: list[tuple[str, str]] = []
     if isinstance(metric.uncertainty, Uncertainty):
@@ -328,6 +363,14 @@ def compile_metric(
     )
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
+        banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
+        if banded:
+            # The running-total path reads raw columns; grouping a banded one there would answer in single values.
+            raise QueryRefused(
+                "banded_running_total",
+                f"{metric.name} is a running total, which can't be grouped into the declared groups of "
+                f"{', '.join(banded)}. Ask without grouping or filtering by {', '.join(banded)}.",
+            )
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
         )
@@ -545,6 +588,25 @@ def period_mark_sql(column: Column, expr: str) -> str:
         for m, why in column.period_marks
     )
     return f"CASE {whens} END" if whens else "NULL"
+
+
+# The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or
+# put in a neighbouring group. The dbt marts that label the same column use the same words.
+NOT_IN_A_BAND = "not in a declared group"
+
+
+def value_band_sql(column: Column) -> str:
+    """SQL for the declared group (valueBands) a whole-number value falls in: its label, or NOT_IN_A_BAND for a
+    value in no group. The stored value is never changed; a metric grouped or filtered by the column reads the
+    label."""
+    col = _q(column.name)
+    whens = " ".join(
+        f"WHEN {col} BETWEEN {low} AND {high} THEN {_lit(label)}"
+        if high is not None
+        else f"WHEN {col} >= {low} THEN {_lit(label)}"
+        for label, low, high in column.value_bands
+    )
+    return f"(CASE {whens} ELSE {_lit(NOT_IN_A_BAND)} END)"
 
 
 def period_through_sql(column: Column, *, aggregated: bool) -> str:
@@ -1094,15 +1156,31 @@ class Engine:
             return False
         from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
         from health_data_registry.crawl import fetcher, shared_robots
-        from health_data_registry.live import fetch_live
+        from health_data_registry.live import asked_places, fetch_live, page_scope
 
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
+        # Only the pages the question's places need, where the source declares a page per place.
+        scope = page_scope(ds, asked_places(), place_match_key)
         try:
-            self._live[ds.id] = fetch_live(ds, get)
+            self._live[ds.id] = fetch_live(ds, get, scope=scope)
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
-        except (LiveReadTooLarge, PageScopeRefused) as e:
+        except LiveReadTooLarge as e:
+            if scope is None and place_set_declared(ds):
+                # The source is read a place at a time and this call named none: "fewer places" can't be followed.
+                raise QueryRefused(
+                    e.code,
+                    f"{ds.entry.title} is read from the publisher one place at a time, and this question names no "
+                    f"place, so it would need all {e.needed} of its pages; one answer has time for "
+                    f"{e.allowed}, so nothing was read.",
+                    "Ask again naming the places you want, for example a county and its state; for where the "
+                    "numbers came from, ask about a place first, then ask where its numbers came from.",
+                ) from e
+            raise QueryRefused(
+                e.code, str(e), e.next_step
+            ) from e  # refused before any request: its own words
+        except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
         except ProvenanceClash as e:
@@ -1178,12 +1256,25 @@ class Engine:
         )
         return records, m
 
+    def _live_covers(self, ds: Dataset, live: Any) -> bool:
+        """Does the live read in memory hold every page the current question's places need? A call that names no
+        place (get_provenance, query_sql, a series for every place) uses the read held, whatever pages it holds:
+        its manifest says which places those are (live.scope_note). Only a question naming places the read lacks
+        reads again."""
+        from health_data_registry.live import asked_places, covers, page_scope
+
+        places = asked_places()
+        return places is None or covers(live.scope, page_scope(ds, places, place_match_key))
+
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
         ds = self.registry.datasets.get(dataset_id)
         live = self._live.get(dataset_id)
         if ds is not None and live is not None and not live.fresh():
             del self._live[dataset_id]  # past the in-memory limit: read the publisher again
+            self._reconnect()
+        elif ds is not None and live is not None and not self._live_covers(ds, live):
+            del self._live[dataset_id]  # the read in memory holds other places' pages: read this question's
             self._reconnect()
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:
@@ -1508,9 +1599,7 @@ class Engine:
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
             if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-                caveats.append(
-                    f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
-                )
+                caveats.append(f"{i}: {DRAFT_NOTE}")
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
         return {
             "columns": cols,
@@ -1574,7 +1663,7 @@ def envelope(
     out = [list(r) for r in rows[:MAX_ROWS]]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-        notes.insert(0, "This dataset's contract is a draft that no maintainer has reviewed yet.")
+        notes.insert(0, DRAFT_NOTE)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.
