@@ -327,11 +327,6 @@ def test_limit_words() -> None:
     sessionless = hosted.rate_limited_message("sessionless", 3)
     assert "this conversation" not in sessionless and "without a conversation id" in sessionless
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
-    assert hosted.too_large_message(150_000, 140_000) == (
-        "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
-        "so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to see which "
-        "columns hold long text."
-    )
 
 
 @pytest.mark.parametrize(
@@ -431,17 +426,13 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
         ("get_trend", "failed:timeout", "<1s"): 1,
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
-    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the cap
-    too = small("x", lambda: "123456", "json")
-    assert too == {
-        "message": hosted.too_large_message(12, 10),
-        "refused": "too_large",
-        "next_step": hosted.tools.next_step_for("too_large"),
-    }
-    assert (
-        metrics.counts[("x", "refused:too_large", "<1s")] == 1
-        and metrics.counts[("x", "answered", "<1s")] == 1
-    )
+    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the mark
+    # Over the mark, the answer is served whole all the same (#780).
+    assert small("x", lambda: "123456", "csv") == "123456"
+    assert small("x", lambda: {"rows": ["123456"]}, "json") == {"rows": ["123456"]}
+    # The call's outcome is counted as ever; no outcome label says anything about its size.
+    assert metrics.counts[("x", "answered", "<1s")] == 3
+    assert not any(label.startswith("refused:too_large") for _t, label, _b in metrics.counts)
 
 
 def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) -> None:
