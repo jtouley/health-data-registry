@@ -12,8 +12,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
   Space waking from sleep never breaks a client. The server still hands out an opaque MCP-Session-Id on
   initialize (the specification allows it, and clients send it back), signed with the server's key
   (HDR_SIGNING_KEY, else a per-process key); it is used only as the key for the per-session rate limit and is
-  never stored with anything else or logged. A call without a session id the server signed shares one bucket
-  with every other such call.
+  never stored with anything else or logged. Calls without a session id the server signed share one bucket of
+  their own (HDR_RATE_SESSIONLESS), since nothing tells those callers apart.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
 - Bound to 127.0.0.1 unless told otherwise; the Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
@@ -28,9 +28,11 @@ The same tools as the stdio server (server.build_server), with these rules on to
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
   exact call for the next page. HDR_MAX_RESULT_CHARS (default 140,000, under claude.ai's ~150,000) stays as a
   backstop only: a result over it (one row alone too long for a page) is replaced by a plain message.
-- Rate limits per MCP session and overall (HDR_RATE_PER_SESSION, HDR_RATE_GLOBAL, tool calls per minute),
-  never per IP address: every claude.ai user arrives from the same Anthropic address range. Over the limit,
-  HTTP 429 with a plain-words JSON-RPC error and Retry-After.
+- Rate limits per MCP session, for calls without a session, and overall (HDR_RATE_PER_SESSION,
+  HDR_RATE_SESSIONLESS, HDR_RATE_GLOBAL, tool calls per minute), never per IP address: every claude.ai user
+  arrives from the same Anthropic address range. The limiter keeps at most HDR_RATE_KEYS buckets (least recently
+  used dropped). Over a limit, HTTP 429 with a plain-words JSON-RPC error and Retry-After. These limit how often
+  calls come, never how much an answer holds.
 - Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
   addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
   HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy itself allows only the catalogued publisher hosts on
@@ -82,12 +84,12 @@ MCP_PATH = "/mcp"
 SESSION_HEADER = "mcp-session-id"
 METRICS_LOGGER = "health_data_registry.hosted.metrics"
 GRACE_S = 10.0  # after the deadline, how long the guard waits for a fetch to notice before answering anyway
-_MAX_KEYS = 10_000  # rate-limit buckets kept (least recently used dropped), so memory stays bounded
 MAX_BODY_BYTES = (
     1024 * 1024
 )  # a tools/call body is a few KB; anything far larger is refused before it is read
 MAX_WAITING = 8  # tool calls that may queue for the engine at once; more get BUSY at once, holding no thread
 ANONYMOUS = "anonymous"  # the one rate-limit bucket for calls without a session id this server signed
+SHARED_BUCKETS = frozenset({"*", ANONYMOUS})  # the overall bucket and the sessionless one, never trimmed
 PUBLIC_BINDS = frozenset({"0.0.0.0", "::"})  # noqa: S104 - the explicitly public addresses (the Space)
 
 log = logging.getLogger(METRICS_LOGGER)
@@ -224,7 +226,14 @@ class HostedConfig:
         default_factory=lambda: _env_int("HDR_MAX_RESULT_CHARS", 140_000, minimum=MIN_PAGE_CHARS)
     )
     rate_per_session: float = field(default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", 30))
+    # Every call without a session id this server signed shares this one bucket. Below the overall rate, so a
+    # sessionless flood can't use up what the conversations share.
+    rate_sessionless: float = field(default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", 60))
     rate_global: float = field(default_factory=lambda: _env_float("HDR_RATE_GLOBAL", 300))
+    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded.
+    rate_keys: int = field(
+        default_factory=lambda: _env_int("HDR_RATE_KEYS", 10_000, minimum=len(SHARED_BUCKETS) + 1)
+    )
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
 
@@ -575,18 +584,33 @@ class CallGuard:
 
 
 class RateLimiter:
-    """Token buckets: one per MCP session and one overall, in tool calls per minute (bursts up to that many).
+    """Token buckets in tool calls per minute (bursts up to that many): one per MCP session, one shared by every
+    call without a session id this server signed (ANONYMOUS, at its own `sessionless` rate), and one overall.
 
-    A call is checked against both buckets before a token is taken from either, so a refused call costs nothing
-    and writes nothing; the map is trimmed on every check, so it stays under _MAX_KEYS however many session ids
-    arrive. Calls without a session id the server signed share one bucket (ANONYMOUS).
+    A call is checked against its own bucket and the overall one before a token is taken from either, so a refused
+    call costs nothing and writes nothing; the map is trimmed on every check, so it never holds more than
+    `max_keys` buckets however many session ids arrive. The overall and sessionless buckets are never the ones
+    dropped. Nothing here identifies a person: a session id is a random nonce the server signed, and calls
+    without one are not told apart at all.
     """
 
     def __init__(
-        self, per_session: float, overall: float, clock: Callable[[], float] = time.monotonic
+        self,
+        per_session: float,
+        overall: float,
+        clock: Callable[[], float] = time.monotonic,
+        *,
+        sessionless: float | None = None,
+        max_keys: int = 10_000,
     ) -> None:
+        if max_keys < len(SHARED_BUCKETS) + 1:
+            raise ValueError(
+                f"max_keys must be at least {len(SHARED_BUCKETS) + 1}: the shared buckets and one more"
+            )
         self.per_session = per_session
+        self.sessionless = per_session if sessionless is None else sessionless
         self.overall = overall
+        self.max_keys = max_keys
         self._clock = clock
         self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
         self._lock = threading.Lock()
@@ -596,14 +620,18 @@ class RateLimiter:
         return min(per_min, tokens + (now - then) * per_min / 60)
 
     def check(self, session: str | None) -> tuple[str, float] | None:
-        """None if the call may go ahead; else (which limit, seconds to wait)."""
+        """None if the call may go ahead; else (which limit: session, sessionless or overall; seconds to wait)."""
         with self._lock:
             try:
                 now = self._clock()
-                key = "s:" + session if session is not None else ANONYMOUS
-                mine = self._level(key, self.per_session, now)
+                key, which, rate = (
+                    ("s:" + session, "session", self.per_session)
+                    if session is not None
+                    else (ANONYMOUS, "sessionless", self.sessionless)
+                )
+                mine = self._level(key, rate, now)
                 if mine < 1:
-                    return "session", (1 - mine) * 60 / self.per_session
+                    return which, (1 - mine) * 60 / rate
                 everyone = self._level("*", self.overall, now)
                 if everyone < 1:
                     return "overall", (1 - everyone) * 60 / self.overall
@@ -612,12 +640,26 @@ class RateLimiter:
                 self._buckets.move_to_end(key)
                 return None
             finally:
-                while len(self._buckets) > _MAX_KEYS:
-                    self._buckets.popitem(last=False)
+                self._trim()
+
+    def _trim(self) -> None:
+        """Drop the least recently used session buckets until at most max_keys remain. The overall and sessionless
+        buckets are shared by many callers, so they stay: dropping one would hand out a fresh burst to everyone."""
+        while len(self._buckets) > self.max_keys:
+            oldest = next(iter(self._buckets))
+            if oldest in SHARED_BUCKETS:
+                self._buckets.move_to_end(oldest)
+            else:
+                del self._buckets[oldest]
 
 
 def rate_limited_message(which: str, wait: float) -> str:
-    who = "this conversation" if which == "session" else "everyone using the hosted server right now"
+    """The 429 message, naming whose limit was reached. Calls without a session are not told apart, so for them it
+    is every such caller's, never "this conversation"."""
+    who = {
+        "session": "this conversation",
+        "sessionless": "connections that don't keep a conversation open",
+    }.get(which, "everyone using the hosted server right now")
     return (
         f"Too many questions from {who} in the last minute, so this one wasn't run. Wait about "
         f"{max(1, round(wait))} seconds and ask again; nothing was lost."
@@ -900,7 +942,13 @@ def build_hosted(
     engine.require_live = True
     metrics = Metrics()  # its tool names are set below, from the server's own tool list
     guard = CallGuard(cfg, metrics, engine)
-    limiter = RateLimiter(cfg.rate_per_session, cfg.rate_global, clock=clock)
+    limiter = RateLimiter(
+        cfg.rate_per_session,
+        cfg.rate_global,
+        clock=clock,
+        sessionless=cfg.rate_sessionless,
+        max_keys=cfg.rate_keys,
+    )
     state = Hosted(cfg, reg, engine, guard, limiter, metrics)
     mcp = build_server(reg, engine, guard=guard)
 
