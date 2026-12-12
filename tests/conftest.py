@@ -231,6 +231,13 @@ def write_registry(
     (root / "catalog" / "toy_cases.yaml").write_text(textwrap.dedent(catalog))
     (root / "contracts" / "toy_cases.odcs.yaml").write_text(textwrap.dedent(contract))
     (root / "semantic" / "toy_cases.yaml").write_text(textwrap.dedent(semantic))
+    # The research index's tag rules are control-plane config read from the registry root (research_tags.py), as in
+    # a real registry: the reviewed file itself, so a synthetic registry tags and searches as the real one does.
+    rules = Path(__file__).resolve().parents[1] / "control_plane" / "research_tags.yaml"
+    (root / "control_plane").mkdir(exist_ok=True)
+    (root / "control_plane" / "research_tags.yaml").write_text(
+        rules.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     return root
 
 
