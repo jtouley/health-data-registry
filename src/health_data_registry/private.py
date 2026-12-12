@@ -31,6 +31,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -629,11 +630,40 @@ HubState = Literal[
 ]
 
 
-def _repo_state(api: Any, repo: str) -> HubState:
+# What a question about a store in each state gets, for the start-up line and docs/dev/hosting.md.
+REFUSED_STATES: Final = frozenset(
+    {"token_refused", "not_private"}
+)  # every question is refused; nothing is read
+
+
+def _within(fn: Callable[[], Any], timeout_s: float) -> Any:
+    """`fn()`, or TimeoutError once `timeout_s` passes: huggingface_hub's own client waits for ever (timeout=None),
+    and a hub that takes the connection and never answers must not hold the check. The call is left to finish on
+    its own daemon thread."""
+    out: list[tuple[bool, Any]] = []
+
+    def run() -> None:
+        try:
+            out.append((True, fn()))
+        except Exception as e:
+            out.append((False, e))
+
+    worker = threading.Thread(target=run, daemon=True, name="private-store-check")
+    worker.start()
+    worker.join(timeout_s)
+    if not out:
+        raise TimeoutError(f"the hub did not answer within {timeout_s:g} s")
+    ok, value = out[0]
+    if not ok:
+        raise value
+    return value
+
+
+def _repo_state(api: Any, repo: str, timeout_s: float) -> HubState:
     from huggingface_hub.errors import DisabledRepoError, RepositoryNotFoundError
 
     try:
-        require_private_repo(repo, api)
+        _within(lambda: require_private_repo(repo, api), timeout_s)
     except PrivateRefused:
         return "not_private"
     except RepositoryNotFoundError:
@@ -645,18 +675,19 @@ def _repo_state(api: Any, repo: str) -> HubState:
     return "visible"
 
 
-def hub_visibility(source_ids: Iterable[str], *, api: Any = None) -> dict[str, HubState]:
+def hub_visibility(source_ids: Iterable[str], *, timeout_s: float, api: Any = None) -> dict[str, HubState]:
     """Can this server's read token see each private store's hub dataset? Checked once, at start-up (#812).
 
     On a question, a dataset the token can't see looks exactly like one not created yet (the hub hides a private
-    dataset's existence), so `read_rows` reads live and only warns. This check says it once, per source, so the
-    maintainer can fix the setup. It reports and never blocks; nothing is read or downloaded. Empty when neither
-    the owner nor the token is set (a server without private stores); "not_configured" when only one of them is.
+    dataset's existence), so `read_rows` only warns. This check says it once, per source, so the maintainer can fix
+    the setup. It reports and never blocks; nothing is read or downloaded, and each hub call is cut off after
+    `timeout_s`. "not_configured" when the owner or the token is missing (or the owner isn't a valid name); empty
+    only when there is no source to check.
     """
     ids = sorted(source_ids)
-    token = os.environ.get(HF_TOKEN_ENV, "").strip()
-    if not ids or not (token or os.environ.get(HF_OWNER_ENV, "").strip()):
+    if not ids:
         return {}
+    token = os.environ.get(HF_TOKEN_ENV, "").strip()
     try:
         repos = {i: hf_repo(i) for i in ids}
     except naming.BadName:
@@ -668,10 +699,15 @@ def hub_visibility(source_ids: Iterable[str], *, api: Any = None) -> dict[str, H
 
         api = HfApi(token=token)
     try:
-        api.whoami()  # a refused token is told apart here: repo_info answers it as a dataset not found
+        _within(
+            api.whoami, timeout_s
+        )  # a refused token is told apart here: repo_info answers it as not found
     except Exception as e:
-        return dict.fromkeys(ids, "token_refused" if _token_refused(e) else "not_reached")
-    return {i: _repo_state(api, repo) for i, repo in repos.items() if repo is not None}
+        if _token_refused(e):
+            return dict.fromkeys(ids, "token_refused")
+        # Anything else (a 429 from whoami's strict rate limit, a hub not reached) says nothing about the datasets,
+        # so each is still asked.
+    return {i: _repo_state(api, repo, timeout_s) for i, repo in repos.items() if repo is not None}
 
 
 def contract_terms(ds: Dataset) -> dict[str, Any]:

@@ -15,7 +15,7 @@ import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import pytest
 
@@ -985,6 +985,20 @@ def _private_reg(*served: bool) -> list[SimpleNamespace]:
                          golive=SimpleNamespace(served_hosted=True))]  # fmt: skip
 
 
+class _WarmEng:
+    hub = None
+    isolation = None
+
+    def connect(self) -> None:
+        pass
+
+
+def _warm_state(tmp_path: Path, reg: Any) -> hosted.Hosted:
+    return hosted.Hosted(
+        cfg(tmp_path), cast(Any, reg), _WarmEng(), cast(Any, None), cast(Any, None), Metrics()
+    )
+
+
 @pytest.mark.parametrize(
     ("states", "level"),
     [({"s0": "visible"}, logging.INFO), ({"s0": "not_visible"}, logging.WARNING)],
@@ -993,61 +1007,66 @@ def test_the_warm_start_reports_each_served_private_store_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
     states: dict[str, str], level: int,
 ) -> None:  # fmt: skip
-    asked: list[list[str]] = []
+    asked: list[tuple[list[str], float]] = []
+    state = _warm_state(tmp_path, _private_reg(True, False))
 
-    def visibility(ids: list[str]) -> dict[str, str]:
-        asked.append(list(ids))
+    def visibility(ids: list[str], *, timeout_s: float) -> dict[str, str]:
+        assert (
+            state.warm["done"] is True
+        )  # the check runs after the warm start is done: a slow hub can't hold it
+        asked.append((list(ids), timeout_s))
         return states
 
     monkeypatch.setattr(private, "hub_visibility", visibility)
-
-    class Eng:
-        hub = None
-        isolation = None
-
-        def connect(self) -> None:
-            pass
-
-    state = hosted.Hosted(
-        cfg(tmp_path),
-        cast(Any, _private_reg(True, False)),
-        Eng(),
-        cast(Any, None),
-        cast(Any, None),
-        Metrics(),
-    )
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
         state.warm_up()
-    assert asked == [["s0"]]  # only private stores the hosted server serves
+    assert asked == [(["s0"], state.cfg.tool_timeout_s)]  # only private stores the hosted server serves
     assert state.warm["private_stores"] == states and state.warm["done"] is True
-    lines = [r for r in caplog.records if "private stores at start-up" in r.getMessage()]
-    assert [r.levelno for r in lines] == [level] and json.dumps(states) in lines[0].getMessage()
+    lines = [r for r in caplog.records if r.getMessage().startswith(hosted.PRIVATE_STORES_LINE)]
+    assert [r.levelno for r in lines] == [level]
     assert (
         hosted.PrivacyFilter().filter(lines[0]) and "s0" in lines[0].getMessage()
     )  # passes the filter whole
 
 
+def test_the_start_up_line_holds_source_ids_and_states_only() -> None:
+    # The line goes through the one logger the privacy filter passes whole, so its shape is pinned here: the fixed
+    # prefix, a JSON object of source id -> HubState and, for a warning, one fixed sentence. No token, repo or reply.
+    states: dict[str, private.HubState] = {"mdhhs_sti_county": "token_refused", "s1": "visible"}
+    level, line = hosted.private_stores_line(states)
+    assert level == logging.WARNING and line.startswith(hosted.PRIVATE_STORES_LINE)
+    body = line.removeprefix(hosted.PRIVATE_STORES_LINE)
+    decoded, end = json.JSONDecoder().raw_decode(body)
+    assert decoded == states and set(decoded.values()) <= set(get_args(private.HubState))
+    assert body[end:] == (
+        "; a store that is token_refused or not_private refuses every question, and any other store not visible is "
+        "read live from the publisher for a question that names places and refuses the rest. docs/dev/hosting.md "
+        "gives the fix for each state"
+    )
+    assert hosted.private_stores_line({"s1": "visible"}) == (
+        logging.INFO,
+        hosted.PRIVATE_STORES_LINE + '{"s1": "visible"}',
+    )
+
+
+@pytest.mark.parametrize("fault", ["check", "registry"])
 def test_a_failed_start_up_check_never_stops_the_warm_start(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fault: str
 ) -> None:
-    def broken(ids: list[str]) -> dict[str, str]:
+    def broken(ids: list[str], *, timeout_s: float) -> dict[str, str]:
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(private, "hub_visibility", broken)
-
-    class Eng:
-        hub = None
-        isolation = None
-
-        def connect(self) -> None:
-            pass
-
-    state = hosted.Hosted(
-        cfg(tmp_path), cast(Any, _private_reg(True)), Eng(), cast(Any, None), cast(Any, None), Metrics()
-    )
+    reg = (
+        _private_reg(True) if fault == "check" else [SimpleNamespace(id="x")]
+    )  # no entry: going through it fails
+    state = _warm_state(tmp_path, reg)
     with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
         state.warm_up()
     assert state.warm["done"] is True and state.warm["private_stores"] == {}
+    kind = "RuntimeError" if fault == "check" else "AttributeError"
     assert [r.getMessage() for r in caplog.records] == [
-        "private store check at start-up did not run (RuntimeError)"
+        f"private store check at start-up did not run ({kind}): each private store's state is unknown, and the "
+        "server serves anyway; restart it to check again"
     ]
+    assert "secret detail" not in caplog.text

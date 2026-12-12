@@ -228,10 +228,24 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
    `python -c "import secrets; print(secrets.token_hex(32))"`), so pins and session ids survive a restart;
-   `HDR_HUB` only to pin a release; the secret `HDR_PRIVATE_HF_TOKEN` (read-only) once the private tier ships.
-   Never put a token or key in a file. With that token and `HDR_PRIVATE_HF_OWNER` set, the warm start logs one
-   line, `private stores at start-up: {...}`, with each served private store's state; fix any store that isn't
-   `visible`, since until then its questions are read live from the publisher. The server starts either way.
+   `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
+   (read-only) once the private tier ships. Never put a token or key in a file.
+
+   When the server serves a private store, the warm start logs one line after it is done:
+   `private stores at start-up: {"<source id>": "<state>", ...}`. It is info when every store is `visible`, and a
+   warning otherwise. The server serves either way. What a question gets, and the fix, for each state:
+
+   | State | What a question gets | Fix |
+   |---|---|---|
+   | `visible` | The store | Nothing |
+   | `token_refused` | A refusal; nothing is read | Renew `HDR_PRIVATE_HF_TOKEN`, or give it read access |
+   | `not_private` | A refusal; nothing is read | Make the dataset private on the hub |
+   | `not_visible` | A live read from the publisher for a question that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
+   | `disabled` | As `not_visible` | Re-enable the dataset on the hub |
+   | `not_configured` | As `not_visible` | Set both `HDR_PRIVATE_HF_OWNER` (a valid owner name) and `HDR_PRIVATE_HF_TOKEN` |
+   | `not_reached` | As `not_visible`, or the store once the hub answers | The hub didn't answer in time; restart the Space to check again. Every store `not_reached` means the hub, not the stores |
+
+   If the check itself fails, the line says it did not run and the states are unknown; restart to check again.
 5. Add `https://jtouley-health-data-registry-mcp.hf.space/mcp` as a custom connector in Claude and run one real
    call. `HDR_PUBLIC_URL` in `pyproject.toml` already names it, so the plugin points at it; if the Space moves,
    change it there and run `make docs`.

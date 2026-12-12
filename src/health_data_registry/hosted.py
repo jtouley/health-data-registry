@@ -937,35 +937,49 @@ class Hosted:
             if isolation is not None:  # one tiny query, so /healthz says whether the memory limit took effect
                 with contextlib.suppress(Exception):
                     isolation.measure()
-            self.check_private_stores()
             self.warm["done"] = True
+        self.check_private_stores()  # after "done": a slow hub delays only this line, never the warm start
 
     def check_private_stores(self) -> None:
         """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).
 
-        It reports and never blocks: a store that isn't visible is read live, as before its first fill, until the
-        maintainer fixes the setup. The line names sources and states only, never a token or a question.
+        It reports and never blocks; the server serves either way. The line names sources and states only, never a
+        token, a repo name or a question (it goes through the counters' logger, which the privacy filter passes).
         """
-        if self.registry is None:
-            return
-        served = [d.id for d in self.registry if d.entry.private_store and d.golive.served_hosted]
         try:
-            states = private.hub_visibility(served)
+            states = self._private_store_states()
+            self.warm["private_stores"] = states
+            if states:
+                log.log(*private_stores_line(states))
         except Exception as e:  # the check itself must never stop a start
-            log.warning("private store check at start-up did not run (%s)", e.__class__.__name__)
-            return
-        self.warm["private_stores"] = states
-        if not states:
-            return
-        unseen = {k: v for k, v in states.items() if v != "visible"}
-        if unseen:
             log.warning(
-                "private stores at start-up: %s; each store not visible is read live until the maintainer fixes "
-                "the hub dataset, %s or %s",
-                json.dumps(states, sort_keys=True), private.HF_OWNER_ENV, private.HF_TOKEN_ENV,
-            )  # fmt: skip
-        else:
-            log.info("private stores at start-up: %s", json.dumps(states, sort_keys=True))
+                "private store check at start-up did not run (%s): each private store's state is unknown, and the "
+                "server serves anyway; restart it to check again",
+                e.__class__.__name__,
+            )
+
+    def _private_store_states(self) -> dict[str, private.HubState]:
+        if self.registry is None:
+            return {}
+        served = [d.id for d in self.registry if d.entry.private_store and d.golive.served_hosted]
+        return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
+
+
+PRIVATE_STORES_LINE = "private stores at start-up: "
+
+
+def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, str]:
+    """The start-up line and its level: info when every store is visible, else a warning that says what questions
+    get. Built from catalog source ids and HubState values only."""
+    line = PRIVATE_STORES_LINE + json.dumps(dict(states), sort_keys=True)
+    if all(v == "visible" for v in states.values()):
+        return logging.INFO, line
+    return logging.WARNING, (
+        line
+        + "; a store that is token_refused or not_private refuses every question, and any other store not "
+        "visible is read live from the publisher for a question that names places and refuses the rest. "
+        "docs/dev/hosting.md gives the fix for each state"
+    )
 
 
 def build_hosted(
