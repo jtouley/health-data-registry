@@ -2808,14 +2808,14 @@ def with_breakdowns(
             own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
             where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                # The series' own rows: the reviewed filters of the metric this breakdown reads it with
-                # (Breakdown.bind swaps in its own, which keeps the subgroup rows), so a label only another series
-                # of the table has (a diagnoses row's 'Transgender woman' beside a survey that publishes only
-                # 'Transgender') is never offered for it (#818).
-                metric_filters = ds.semantic.metric(b.metrics.get(s.metric, s.metric)).filters
+                # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
+                # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
+                # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
+                # beside a survey that publishes only 'Transgender') is never offered for it (#818).
+                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
                 values = [
                     str(v)
-                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric_filters)
+                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
                 ]
             except (
                 QueryRefused,

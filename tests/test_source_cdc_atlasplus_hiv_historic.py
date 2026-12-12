@@ -56,6 +56,9 @@ RECORDS = [
     _row("HIV deaths", "2022", A, R, G, "500", "5.0", "10000000"),
     _row("Linkage to HIV care", "2022", A, R, G, "880", "80.0", "1100"),
     _row("Unstable Housing or Homelessness", "2022", A, R, "Man", DNA, "17.0", lci="15.0", uci="19.0"),
+    _row(
+        "Unstable Housing or Homelessness", "2022", A, R, "Transgender", DNA, "40.0", lci="30.0", uci="50.0"
+    ),
     _row("HIV Stigma", "2022", A, R, "Transgender", DNA, "30.5", lci="25.0", uci="36.0"),
 ]
 
@@ -301,3 +304,22 @@ def test_a_subgroup_only_another_series_has_is_named_as_the_subgroup_not_the_pla
     assert (
         "Transgender woman" not in housing
     )  # a label only the diagnoses rows have is never offered for housing
+    assert "Transgender" in housing  # the survey's own label, named so the physician can ask with it
+
+
+def test_subgroup_labels_come_from_a_named_metrics_own_rows_only(tmp_path: Path) -> None:
+    """#870's reviews: Engine.distinct_values reads a column's values in one metric's own rows, its reviewed filters
+    and its total-row exclusion, looked up from the semantic model by name; no caller passes SQL text, and a name
+    the model doesn't declare is refused."""
+    from tests import test_analysis as toy
+
+    reg, eng = toy.build(tmp_path)
+    col = reg.get("toy_weekly").semantic.dimension("state").column
+    every = eng.distinct_values("toy_weekly", col)
+    assert "US RESIDENTS" in every  # the publisher's total row is in the table
+    assert eng.distinct_values("toy_weekly", col, metric="annual") == [
+        v for v in every if v != "US RESIDENTS"
+    ]
+    assert eng.distinct_values("toy_weekly", col, metric="us_annual") == ["US RESIDENTS"]  # its own filter
+    with pytest.raises(KeyError, match="no_such_metric"):
+        eng.distinct_values("toy_weekly", col, metric="no_such_metric")
