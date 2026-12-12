@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from health_data_registry import helpers
-from health_data_registry.registry import load_yaml
+from health_data_registry.registry import labelled_caveats, load_yaml
 
 NAME = "health-data-registry"
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
@@ -207,16 +207,8 @@ def dataset_card(entry: dict[str, Any]) -> str:
         "",
         "## Caveats",
         "",
-        # Every caveat, general and per condition (CatalogEntry.caveats_for), each once.
-        *[
-            f"- {c}"
-            for c in dict.fromkeys(
-                [
-                    *entry.get("caveats", []),
-                    *(c for cs in (entry.get("condition_caveats") or {}).values() for c in cs),
-                ]
-            )
-        ],
+        # Every caveat, each condition's own named by its condition (CatalogEntry.labelled_caveats), each once.
+        *[f"- {c}" for c in labelled_caveats(entry.get("caveats", []), entry.get("condition_caveats") or {})],
     ]
     causes = (entry.get("gbd") or {}).get("causes") or []
     if causes:

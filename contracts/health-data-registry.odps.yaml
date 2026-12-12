@@ -417,6 +417,13 @@ outputPorts:
     contractId: cdc_sti_annual
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_sti_state_rates
+    description: CDC STI Surveillance 2023 rates of chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis, by state and territory and year, 2014-2023.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_sti_state_rates
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_svi_county
     description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
     type: tables

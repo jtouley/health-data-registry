@@ -38,6 +38,14 @@ live_only tag. The server runs them in memory on each live read instead (live.py
 src/health_data_registry/live_models.yml: each model's SQL compiled here, once, with its relations named for the
 in-memory read, so the hosted server never runs dbt.
 
+Private-tier sources (`private_store: true`, e.g. the conference abstract indexes) are stored only in their own
+private store (private.py), never in the lake or a release. They get the same staging and intermediate models, read
+from the `private_raw` source (dbt_raw.py), and their marts are generated from model contracts that declare
+`tier: private` with `stacks` or `unnests` (see STACKS). Each such model starts with PRIVATE_CONFIG: off unless the
+build sets the private_tier var (`make transform`, on CI's synthetic fixtures, and the maintainer's own build), and
+built into its own `private` schema. The release gate expects none of them (private_model_names), and since a build
+that sets the var runs with --vars, the gate never releases it.
+
 `make contracts` writes the files; `check` (and tests/test_transform_gen.py in CI) fails when the committed
 files differ from what the contracts generate. It deletes only files it generated (they start with the generated
 header) in staging/, and refuses, naming them, rather than delete or overwrite anything else: hand-written
@@ -136,13 +144,28 @@ def live_only(registry: Registry) -> list[Dataset]:
     return [ds for ds in registry if ds.entry.models_in_memory]
 
 
+def private_tier(registry: Registry) -> list[Dataset]:
+    """The private-tier sources (`private_store: true`, e.g. the conference abstract indexes): stored only in their
+    own private store (private.py), never in the lake or a release. Their models are built only when a build turns
+    the private tier on (PRIVATE_VAR)."""
+    return [ds for ds in registry if ds.entry.private_tier_models]
+
+
 def modelled(registry: Registry) -> list[Dataset]:
-    """Every source with generated dbt models, stored or live-only, in registry order."""
-    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.models_in_memory]
+    """Every source with generated dbt models, stored, run in memory or private-tier, in registry order."""
+    return [
+        ds
+        for ds in registry
+        if ds.entry.licence.redistribution or ds.entry.models_in_memory or ds.entry.private_tier_models
+    ]
 
 
 def is_live_only(ds: Dataset) -> bool:
     return ds.entry.models_in_memory
+
+
+def is_private(ds: Dataset) -> bool:
+    return ds.entry.private_tier_models
 
 
 def live_model_names(registry: Registry) -> set[str]:
@@ -197,7 +220,8 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
 
 
 def raw_sources(registry: Registry) -> str:
-    tables = []
+    tables: list[dict[str, Any]] = []
+    private_tables: list[dict[str, Any]] = []
     for ds in modelled(registry):
         fields = raw_fields(ds.entry, source_fields(ds.contract))
         read_into: dict[str, list[str]] = {}
@@ -208,7 +232,7 @@ def raw_sources(registry: Registry) -> str:
             for f in fields
         ]
         columns += [
-            {"name": p, "data_type": "varchar", "description": PROVENANCE_DOCS[p]} for p in PROVENANCE
+            {"name": p, "data_type": "varchar", "description": _provenance_docs(ds)[p]} for p in PROVENANCE
         ]
         steps = _staging_steps(ds)
         held = (
@@ -222,8 +246,11 @@ def raw_sources(registry: Registry) -> str:
         where = (
             (PRIVATE_RAW_NOTE if ds.entry.tier == "private" else LIVE_RAW_NOTE)
             if is_live_only(ds)
+            else PRIVATE_TIER_RAW_NOTE
+            if is_private(ds)
             else "Only the full load the dataset's LATEST pointer names is read."
         )
+        handed = "as its harvester stored them" if is_private(ds) else "as the adapter hands them on"
         meta: dict[str, Any] = {
             "raw_contract_version": ds.contract.version,
             "contract": ds.entry.contract,
@@ -236,28 +263,46 @@ def raw_sources(registry: Registry) -> str:
             # misspelled fails closed rather than reading a restricted source's load as a stored one's.
             "live_only": is_live_only(ds),
         }
-        tables.append(
+        if is_private(ds):
+            renamed = sorted(c.name for c in ds.contract.columns if c.source_field != c.name)
+            if renamed:
+                # The private store writes rows under the contract's column names (private.write_rows), so a
+                # sourceField would read a field no row has.
+                raise ValueError(
+                    f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
+                    "can't declare another sourceField"
+                )
+            meta["private_store"] = True
+        (private_tables if is_private(ds) else tables).append(
             {
                 "name": ds.id,
-                "description": f"Raw records of {ds.entry.title} as the adapter hands them on, every value as "
-                f"text: {held}. {where}",
+                "description": f"Raw records of {ds.entry.title} {handed}, every value as text: {held}. {where}",
                 "meta": meta,
                 "columns": columns,
             }
         )
-    doc = {
-        "version": 2,
-        "sources": [
+    sources: list[dict[str, Any]] = [
+        {
+            "name": "raw",
+            "description": "Parsed publisher records in the lake (raw_records/<id>/<snapshot id>.ndjson), "
+            "resolved to the dataset's LATEST full load by the dbt_raw plugin (profiles.yml).",
+            "schema": "raw",
+            "tables": tables,
+        }
+    ]
+    if private_tables:
+        sources.append(
             {
-                "name": "raw",
-                "description": "Parsed publisher records in the lake (raw_records/<id>/<snapshot id>.ndjson), "
-                "resolved to the dataset's LATEST full load by the dbt_raw plugin (profiles.yml).",
-                "schema": "raw",
-                "tables": tables,
+                "name": PRIVATE_SOURCE,
+                "description": "Rows of the private-tier sources (private_store: true) as their harvester stored "
+                "them, every value as text, read by the dbt_raw plugin from each source's own private store on this "
+                "machine (lake/private/<id>/<partition>.jsonl, complete partitions only, each checked against its "
+                "sha256), never from the lake or a release. Only models built with the private_tier var read it.",
+                "schema": PRIVATE_SOURCE,
+                "tables": private_tables,
             }
-        ],
-    }
-    return _dump(HEADER.format(src="contracts/"), doc)
+        )
+    return _dump(HEADER.format(src="contracts/"), {"version": 2, "sources": sources})
 
 
 LIVE_RAW_NOTE = (
@@ -274,6 +319,25 @@ LIVE_TAG = "live_only"
 LIVE_VAR = "live_only_models"
 # The first line of every live-only model's body: off on the lake, on where the var says so (make transform).
 LIVE_CONFIG = f"{{{{ config(enabled=var('{LIVE_VAR}', false)) }}}}"
+
+
+PRIVATE_TIER_RAW_NOTE = (
+    "Private tier: never in the lake or a release. Read from the source's own private store on this machine, complete "
+    "partitions only, and only by a build that turns the private tier on (the private_tier var)."
+)
+PRIVATE_SOURCE = "private_raw"
+PRIVATE_TAG = "private"
+PRIVATE_VAR = "private_tier"
+# The schema every private-tier model builds into, apart from the public staging, intermediate and marts schemas.
+PRIVATE_SCHEMA = "private"
+# The first line of every private-tier model's body: off unless the build turns the private tier on.
+PRIVATE_CONFIG = f"{{{{ config(enabled=var('{PRIVATE_VAR}', false), schema='{PRIVATE_SCHEMA}') }}}}"
+PRIVATE_PROVENANCE_DOCS = {
+    SNAPSHOT_COLUMN: "The version of the source's private store this row was read from: 'private-' and a digest of "
+    "the sha256 of every complete partition read, in partition order.",
+    SHA256_COLUMN: "The sha256 fingerprint of the private partition file this row was read from, checked against the "
+    "build's pin (or, without a pin, the partition's own manifest) before any row was read.",
+}
 
 
 CONTROL_PLANE_CONTRACTS = Path("contracts/control_plane")
@@ -361,7 +425,7 @@ def control_plane_sources(root: Path) -> str:
 def staging_sql(ds: Dataset) -> str:
     provenance = ",\n  ".join(f'"{p}"' for p in PROVENANCE)
     # The source's staging extensions (if any) wrap the raw relation: the same SQL the lake and the live read run.
-    raw = f"{{{{ source('raw', '{ds.id}') }}}}"
+    raw = f"{{{{ source('{PRIVATE_SOURCE if is_private(ds) else 'raw'}', '{ds.id}') }}}}"
     sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
     checked = (
@@ -382,6 +446,9 @@ def staging_sql(ds: Dataset) -> str:
         "-- Types the live read's records (live-only: never stored; see live.py); every business rule lives in\n"
         "-- intermediate models.\n"
         if is_live_only(ds)
+        else "-- Private tier: types the complete partitions of the source's own private store; built only when the\n"
+        "-- build turns the private tier on. Every business rule lives in intermediate models.\n"
+        if is_private(ds)
         else "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
     )
     kept = (
@@ -401,11 +468,20 @@ def staging_sql(ds: Dataset) -> str:
 
 
 def _live_config(ds: Dataset) -> str:
-    """The config line a live-only model starts with (disabled on the lake), or nothing for a stored source."""
+    """The config line a live-only model starts with (disabled on the lake), or a private-tier model (disabled
+    unless the private tier is on, in its own schema); nothing for a stored source."""
+    if is_private(ds):
+        return PRIVATE_CONFIG + "\n"
     return LIVE_CONFIG + "\n" if is_live_only(ds) else ""
 
 
+def _provenance_docs(ds: Dataset) -> Mapping[str, str]:
+    return PRIVATE_PROVENANCE_DOCS if is_private(ds) else PROVENANCE_DOCS
+
+
 def _tags(ds: Dataset, layer: str) -> list[str]:
+    if is_private(ds):
+        return [layer, PRIVATE_TAG]
     return [layer, LIVE_TAG] if is_live_only(ds) else [layer]
 
 
@@ -495,6 +571,7 @@ def _model_yml(
     meta: Mapping[str, Any] | None = None,
     flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
+    provenance_docs: Mapping[str, str] = PROVENANCE_DOCS,
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -538,7 +615,7 @@ def _model_yml(
             {
                 "name": p,
                 "data_type": "varchar",
-                "description": PROVENANCE_DOCS[p],
+                "description": provenance_docs[p],
                 "constraints": [{"type": "not_null"}],
             }
             for p in PROVENANCE
@@ -561,6 +638,7 @@ def staging_yml(ds: Dataset) -> str:
         extra_tests=dq_tests(ds, "staging"),
         column_tests=dq_column_tests(ds, "staging"),
         steps=steps or None,
+        provenance_docs=_provenance_docs(ds),
     )
 
 
@@ -1229,6 +1307,10 @@ def view_mart(
     if mart is None or mart_source(mart) is None or mart_view(mart) is not None:
         raise ValueError(f"{contract.id}: {VIEW} model {view.get('model')} is not a generated mart")
     ds = registry.get(str(mart_source(mart)))
+    if is_private(ds):
+        raise ValueError(
+            f"{contract.id}: {mart.id} is private-tier, and a data product view is never built on one"
+        )
     if is_live_only(ds):
         raise ValueError(
             f"{contract.id}: {mart.id} is read live, and the live read runs only fct_{ds.id}; a view over it waits "
@@ -1845,7 +1927,9 @@ def intermediate_yml(ds: Dataset) -> str:
         for c in _columns(ds.contract, f"int_{ds.id}")
     ]
     # Every row keeps the snapshot id and raw sha256 staging carries (hard rule 8).
-    columns += [{"name": p, "data_type": "varchar", "description": PROVENANCE_DOCS[p]} for p in PROVENANCE]
+    columns += [
+        {"name": p, "data_type": "varchar", "description": _provenance_docs(ds)[p]} for p in PROVENANCE
+    ]
     columns += [
         {"name": name, "data_type": typ, "description": desc, "meta": {"derived_from_contract": True}}
         for name, typ, _sql, desc in derived_columns(ds.contract)
@@ -2249,7 +2333,13 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             f"{spec[1]}s.\n" + sql
         )
         # A live-only source's period model reads its disabled int_<id>, so it is off on the lake too.
-        out[INTERMEDIATE_DIR / f"{name}.sql"] = _with_live_config(text) if is_live_only(ds) else text
+        out[INTERMEDIATE_DIR / f"{name}.sql"] = (
+            _with_config(text, PRIVATE_CONFIG)
+            if is_private(ds)
+            else _with_live_config(text)
+            if is_live_only(ds)
+            else text
+        )
         keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0]]
         grain = ds.semantic.dimension(spec[0]).grain if ds.semantic else None
         tested: dict[str, tuple[str, list[Any], bool, str]] = {
@@ -2349,9 +2439,14 @@ def live_model_files(registry: Registry, ds: Dataset) -> list[tuple[Path, str]]:
 
 def _with_live_config(sql: str) -> str:
     """A generated model's SQL with the live-only config line after its header comments."""
+    return _with_config(sql, LIVE_CONFIG)
+
+
+def _with_config(sql: str, config: str) -> str:
+    """A generated model's SQL with a config line after its header comments."""
     lines = sql.split("\n")
     at = next(i for i, line in enumerate(lines) if not line.startswith("--"))
-    return "\n".join([*lines[:at], LIVE_CONFIG, *lines[at:]])
+    return "\n".join([*lines[:at], config, *lines[at:]])
 
 
 _ROW_COUNT_TEST = "dbt_expectations.expect_table_row_count_to_equal_other_table"
@@ -2501,6 +2596,175 @@ def _literal(dumper: yaml.SafeDumper, value: str) -> yaml.Node:
 _LiteralDumper.add_representer(str, _literal)
 
 
+# A model contract may declare its SQL from the registry, so no dataset id or list is written into a model by hand:
+#   stacks: {<key>: <value>, ...}   every catalogued dataset the selector matches (`tier` against its catalog tier,
+#                                   `domain` against its contract's domain, any other key against its contract's
+#                                   schema property of that name), each read from its int_<id>, stacked on the
+#                                   model's own columns. A column reads the source column its sourceField names (or
+#                                   its own name), _dataset_id for the dataset's id, with the same type (a type
+#                                   change is refused: types are set in staging). A column the model doesn't name
+#                                   (an abstract's text) is never read.
+#   unnests: {from, separator, key, value, columns}   one row per value of the separated lists `columns` names
+#                                   ({<key code>: <column>}), read from the model `from`; `key` names which list a
+#                                   value came from (its codeList must be exactly the lists), `value` the value,
+#                                   each trimmed, an empty piece no row. Every other column is carried by name.
+# A model that reads a private-tier dataset or model declares `tier: private`, and is then built only when the
+# private tier is on, into the private schema.
+STACKS = "stacks"
+UNNESTS = "unnests"
+MODEL_TIER = "tier"
+DATASET_ID_FIELD = "_dataset_id"
+
+
+def _schema_props(contract: Contract) -> dict[str, Any]:
+    return _custom_props((contract.raw.get("schema") or [{}])[0])
+
+
+def is_private_model(contract: Contract) -> bool:
+    """A model contract that declares `tier: private` (it reads private-tier rows)."""
+    tier = _schema_props(contract).get(MODEL_TIER)
+    if tier not in (None, "private"):
+        raise ValueError(f"{contract.id}: a model contract's tier is private, or it declares none")
+    return tier == "private"
+
+
+def _matches(ds: Dataset, select: Mapping[str, Any]) -> bool:
+    props = _custom_props((ds.contract.raw.get("schema") or [{}])[0])
+    for key, want in select.items():
+        have = (
+            ds.entry.tier
+            if key == "tier"
+            else ds.contract.raw.get("domain")
+            if key == "domain"
+            else props.get(key)
+        )
+        if str(have) != str(want):
+            return False
+    return True
+
+
+def stacked_datasets(registry: Registry, contract: Contract) -> list[Dataset]:
+    """The modelled datasets a model contract's `stacks` selector matches, in id order (empty when it has none)."""
+    select = _schema_props(contract).get(STACKS)
+    if select is None:
+        return []
+    if not isinstance(select, Mapping) or not select:
+        raise ValueError(f"{contract.id}: {STACKS} maps catalog or contract fields to the values to match")
+    return sorted((ds for ds in modelled(registry) if _matches(ds, select)), key=lambda ds: ds.id)
+
+
+def stacked_sql(registry: Registry, contract: Contract, contract_path: str) -> str:
+    """A model stacking every dataset its `stacks` selector matches (see STACKS): one select per dataset over its
+    intermediate model, nothing removed, matched across sources or added up."""
+    found = stacked_datasets(registry, contract)
+    if not found:
+        raise ValueError(f"{contract.id}: its {STACKS} selector matches no modelled dataset")
+    private = [ds.id for ds in found if is_private(ds)]
+    if private and not is_private_model(contract):
+        raise ValueError(
+            f"{contract.id} stacks private-tier {', '.join(private)}, so it declares tier: private"
+        )
+    if any(is_live_only(ds) for ds in found):
+        raise ValueError(
+            f"{contract.id}: a stacked model reads stored or private-tier datasets, never live-only"
+        )
+    parts = []
+    for ds in found:
+        cols = []
+        for c in contract.columns:
+            if c.source_field == DATASET_ID_FIELD:
+                expr = _lit(ds.id)
+            elif c.source_field in PROVENANCE:
+                expr = _q(c.source_field)
+            else:
+                if c.source_field not in ds.contract.column_names:
+                    raise ValueError(
+                        f"{contract.id}: {ds.id} has no column {c.source_field} to read {c.name} from"
+                    )
+                src = ds.contract.column(c.source_field)
+                expr = _q(src.name)
+                if src.physical_type.upper() != c.physical_type.upper():
+                    # Types are set in staging from each source's contract (hard rule 15); a cast here could turn a
+                    # value into an empty one without a flag (hard rule 2).
+                    raise ValueError(
+                        f"{contract.id}.{c.name} is {c.physical_type}, but {ds.id}.{src.name} is {src.physical_type}: "
+                        "a stacked column keeps its source's type, which staging sets from the source's contract"
+                    )
+            cols.append(f"{expr} AS {_q(c.name)}")
+        body = ",\n  ".join(cols)
+        parts.append(f"select\n  {body}\nfrom {{{{ ref('int_{ds.id}') }}}}")
+    sql = (
+        f"-- {HEADER.format(src=f'{contract_path} ({STACKS})')}\n"
+        "-- Stacks every dataset the contract's stacks selector matches, each row as its source has it: nothing is\n"
+        "-- removed, matched across sources, added up or cast (each column keeps the type staging gave it).\n"
+        + "\nunion all\n".join(parts)
+        + "\n"
+    )
+    return _with_config(sql, PRIVATE_CONFIG) if is_private_model(contract) else sql
+
+
+def unnested_sql(contract: Contract, contract_path: str, models: Mapping[str, Contract]) -> str:
+    """A model with one row per value of the separated lists its `unnests` declaration names (see UNNESTS)."""
+    spec = _schema_props(contract).get(UNNESTS)
+    try:
+        if not isinstance(spec, Mapping):
+            raise TypeError("not a mapping")
+        source, sep, key, value = (str(spec[k]) for k in ("from", "separator", "key", "value"))
+        lists = {str(k): str(v) for k, v in dict(spec["columns"]).items()}
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(
+            f"{contract.id}: {UNNESTS} needs from, separator, key, value and columns ({e})"
+        ) from e
+    read = models.get(source)
+    if read is None:
+        raise ValueError(f"{contract.id}: {UNNESTS} reads {source}, which has no model contract")
+    if is_private_model(read) and not is_private_model(contract):
+        raise ValueError(f"{contract.id} reads private-tier {source}, so it declares tier: private")
+    unknown = sorted({key, value} - contract.column_names)
+    if unknown:
+        raise ValueError(f"{contract.id}: {UNNESTS} names {unknown[0]}, which the contract has no column for")
+    if sorted(code for code, _m in contract.column(key).code_list) != sorted(lists):
+        raise ValueError(
+            f"{contract.id}: the codeList of {key} is exactly the unnested lists ({', '.join(lists)})"
+        )
+    have = read.column_names
+    carried = [c.name for c in contract.columns if c.name not in (key, value)]
+    missing = sorted({*carried, *lists.values()} - have)
+    if missing:
+        raise ValueError(f"{contract.id}: {source} has no column {missing[0]}")
+    parts = []
+    for code, column in lists.items():
+        cols = ", ".join([*(_q(n) for n in carried), f"{_lit(code)} AS {_q(key)}",
+                          f"trim(unnest(string_split({_q(column)}, {_lit(sep)}))) AS {_q(value)}"])  # fmt: skip
+        # Built from quoted identifiers and literals only, as the staging models are.
+        lines = (
+            "  select " + cols,
+            f"  from {{{{ ref('{source}') }}}}",
+            f"  where nullif(trim({_q(column)}), '') is not null",
+        )
+        parts.append("\n".join(lines))
+    order = ", ".join(_q(c.name) for c in contract.columns)
+    sql = (
+        f"-- {HEADER.format(src=f'{contract_path} ({UNNESTS})')}\n"
+        "-- One row per value of each declared list, trimmed; an empty piece is no row. Nothing is added up: a row\n"
+        "-- counts under each of its values.\n"
+        "with unnested as (\n" + "\n  union all\n".join(parts) + "\n)\n\n"
+        f"select {order}\nfrom unnested\nwhere {_q(value)} <> ''\n"
+    )
+    return _with_config(sql, PRIVATE_CONFIG) if is_private_model(contract) else sql
+
+
+def private_model_names(registry: Registry) -> set[str]:
+    """The dbt models built only when the private tier is on: every private-tier source's staging, intermediate and
+    period models, and every model contract that declares tier: private."""
+    names = {f"{layer}_{ds.id}" for ds in private_tier(registry) for layer in ("stg", "int")}
+    names |= {
+        path.stem for ds in private_tier(registry) for path in period_models(ds) if path.suffix == ".sql"
+    }
+    names |= {c.id for _p, c in model_contracts(registry.root) if is_private_model(c)}
+    return names
+
+
 def generate(registry: Registry) -> dict[Path, str]:
     """Every generated file, keyed by its path relative to the repo root."""
     out: dict[Path, str] = {SOURCES_FILE: raw_sources(registry)}
@@ -2518,6 +2782,7 @@ def generate(registry: Registry) -> dict[Path, str]:
     if control_plane_contracts(registry.root):
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}
+    private_ids = {ds.id for ds in private_tier(registry)}
     models = model_contracts(registry.root)
     by_id = {c.id: c for _p, c in models}
     for path, contract in models:
@@ -2537,9 +2802,33 @@ def generate(registry: Registry) -> dict[Path, str]:
                 flags=view_flag_columns(contract, mart, registry),
             )
             continue
+        props = _schema_props(contract)
+        if STACKS in props or UNNESTS in props:
+            if STACKS in props and UNNESTS in props:
+                raise ValueError(f"{contract.id}: a model declares {STACKS} or {UNNESTS}, not both")
+            sql = (
+                stacked_sql(registry, contract, str(path))
+                if STACKS in props
+                else unnested_sql(contract, str(path), by_id)
+            )
+            out[MODELS_DIR / layer / f"{contract.id}.sql"] = sql
+            conformed = conformed_dimensions(contract)
+            out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+                contract,
+                contract.id,
+                str(path),
+                [layer, PRIVATE_TAG] if is_private_model(contract) else [layer],
+                meta={"conformed_dimensions": conformed} if conformed else None,
+            )
+            continue
         if mart_source(contract) is None:
             # A hand-written model: its SQL is its own, but its contract's derivedBy labels and its conformed
             # dimensions are still checked and carried, as a generated mart's are.
+            if is_private_model(contract):
+                raise ValueError(
+                    f"{contract.id}: a private-tier model is generated (stacks, unnests or source), so it is always "
+                    "off unless the private tier is on; it is never hand-written"
+                )
             conformed = conformed_dimensions(contract)
             out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
                 contract,
@@ -2553,13 +2842,20 @@ def generate(registry: Registry) -> dict[Path, str]:
         tests, column_tests = mart_tests(contract)
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
+        private = mart_source(contract) in private_ids
+        if private != is_private_model(contract):
+            raise ValueError(
+                f"{contract.id}: a mart declares tier: private exactly when its source is a private-tier dataset"
+            )
         sql = mart_sql(contract, str(path), registry)
-        out[MODELS_DIR / layer / f"{contract.id}.sql"] = _with_live_config(sql) if live else sql
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = (
+            _with_live_config(sql) if live else _with_config(sql, PRIVATE_CONFIG) if private else sql
+        )
         out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
             contract,
             contract.id,
             str(path),
-            [layer, LIVE_TAG] if live else [layer],
+            [layer, LIVE_TAG] if live else [layer, PRIVATE_TAG] if private else [layer],
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,

@@ -20,8 +20,9 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, tools
+from health_data_registry.hub import NOT_ON_HUB_PHRASE, HubError, not_on_hub_message
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -335,6 +336,12 @@ class _Release:
 
     def release(self) -> dict[str, Any]:
         return {"sources": {"cdc_nndss_weekly": {"hosted": True}}}
+
+    def why_unreadable(self, ds: Dataset) -> HubError | None:
+        """As Hub.why_unreadable answers for a source the release doesn't hold."""
+        if ds.id == "cdc_nndss_weekly":
+            return None
+        return HubError("not_on_hub", not_on_hub_message(ds), NOT_ON_HUB_PHRASE)
 
 
 def test_a_hosted_server_offers_only_what_its_release_serves(reg: Registry, tmp_path: Path) -> None:

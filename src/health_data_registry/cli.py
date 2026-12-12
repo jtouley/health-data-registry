@@ -229,6 +229,7 @@ def pin_build(a: Any) -> int:
             lake_root(),
             code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA")),
             live_only_fixtures=a.live_only_fixtures,
+            private_tier=a.private_tier,
         )
         build_id = bm.write_pin(a.out, pinned)
     except (RegistryError, bm.BuildManifestError) as e:
@@ -956,6 +957,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="CI's synthetic fixture lake only (make transform): also pin the live-only sources' synthetic loads, "
         "so their models are built and tested; any other load of them is refused",
+    )
+    pb.add_argument(
+        "--private-tier",
+        action="store_true",
+        help="also pin each private-tier source's complete private partitions (lake/private/<id>/), for a build "
+        "run with --vars '{private_tier: true}' (make transform, or the maintainer's own build); never released",
     )
     dc = sub.add_parser(
         "decide",
