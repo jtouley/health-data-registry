@@ -56,7 +56,6 @@ conditions:
   dimension: null
   source: "A covariate: this source has no conditions and answers no disease question on its own (ADR 0019)."
   labels: []
-  aliases: []
 contract: contracts/cdc_svi_county.odcs.yaml
 semantic_model: semantic/cdc_svi_county.yaml
 status: draft

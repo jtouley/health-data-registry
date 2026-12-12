@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, and the analysis
-tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, caps-report, and
+the analysis tools."""
 
 from __future__ import annotations
 
@@ -108,6 +108,14 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     for path, contract in models:
         print(f"ok   {contract.id}: model contract {contract.version} ({path})")
+    # The condition dims the tools look names up in: a synonym kind outside dim_condition's code list fails here,
+    # not at question time.
+    try:
+        dim = registry.conditions
+    except (RegistryError, ValueError) as e:
+        print(f"FAIL condition dims: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   condition dims: {len(dim.names)} names, {len(dim.links)} label links")
     # Topic data products (contracts/products/): each port against the model contracts.
     from health_data_registry.product import load_products, product_problems
     from health_data_registry.transform_gen import mart_view, view_mart
@@ -553,6 +561,44 @@ def choose_output_format(a: argparse.Namespace) -> int:
         return 1 if "refused" in out else 0
     print(out.rstrip("\n"))
     return 0 if out.startswith("row,") else 1  # a plain-words refusal is not a table
+
+
+def caps_report(a: argparse.Namespace) -> int:
+    """The maintainer's report from the hosted server's log: per tool and source_id, how often a call read 5,000
+    rows or more and how often its answer was over HDR_MAX_RESULT_CHARS. A source near the top needs its marts
+    aggregated further (the maintainer's decision of 12 Dec 2026)."""
+    from health_data_registry.hosted import caps_report as report
+
+    if a.log is None:
+        if sys.stdin.isatty():
+            print(
+                "Give a saved copy of the hosted server's log: health-data-registry caps-report <log file>, or "
+                "pipe the log in on standard input.",
+                file=sys.stderr,
+            )
+            return 1
+        hits = report(sys.stdin)
+    else:
+        try:
+            with a.log.open(encoding="utf-8", errors="replace") as f:
+                hits = report(f)
+        except OSError as e:
+            print(
+                f"Couldn't read {a.log}: {e.strerror or e}. Check the path, or pipe the log in on standard input.",
+                file=sys.stderr,
+            )
+            return 1
+    if not hits:
+        print(
+            "This log has no 'answer shapes in the hour from' lines, so there is nothing to report. A server "
+            "older than this command writes none; save the log of a newer server after at least one full hour.",
+            file=sys.stderr,
+        )
+        return 1
+    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers")
+    for h in hits:
+        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large}")
+    return 0
 
 
 def contract_path(root: Path, contract_id: str) -> Path:
@@ -1034,7 +1080,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--export", type=Path, default=None, help="the export folder (control_plane/readiness_runs)"
     )
     re_.add_argument("--check", action="store_true", help="fail if the export differs from the log")
+    cr = sub.add_parser(
+        "caps-report",
+        help="from the hosted server's log: per tool and source_id, how often the row cap or the size cap was hit",
+    )
+    cr.add_argument(
+        "log",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="a saved copy of the server's log (default: standard input)",
+    )
     a = p.parse_args(argv)
+    if a.cmd == "caps-report":  # reads only the log it is given, not the registry
+        return caps_report(a)
     if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
         return publication_outlook(a)
     if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates

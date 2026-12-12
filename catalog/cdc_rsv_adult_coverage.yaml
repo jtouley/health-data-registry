@@ -47,7 +47,6 @@ conditions:
   source: "CDC's vaccine label in this dataset on data.cdc.gov (checked 25 Nov 2026): 'RSV', the RSV vaccine (column description)."
   labels:
     - "RSV"
-  aliases: []
 contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
 semantic_model: semantic/cdc_rsv_adult_coverage.yaml
 status: draft
