@@ -720,7 +720,7 @@ def test_hosted_discovery_applies_the_hub_releases_own_go_live_check(tmp_path: P
     listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
     assert isinstance(listed, dict)
     live = next(r for r in listed["rows"] if r[0] == ds_id)[listed["columns"].index("live")]
-    assert why in live and live.endswith(page), live  # the release check's own reason, never "still needs: "
+    assert live.startswith(tools.NOT_LIVE_HERE) and live.endswith(page), live
     series = tools.get_series(reg, eng, condition="West Nile virus", locations=["Michigan"], fmt="json")
     assert isinstance(series, dict) and not series.get("rows") and "not yet live" in json.dumps(series), (
         series
