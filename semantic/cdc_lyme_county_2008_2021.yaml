@@ -1,7 +1,9 @@
 dataset: cdc_lyme_county_2008_2021
 # 0.1.0: first draft. Every row is one group of cases (no total rows), so counts add up across counties, states,
 # case status, sex and age group. Nothing here is a rate: rates are computed by get_rate with the Census denominator.
-version: 0.1.0
+# 0.2.0: an age-specific series (age_dimension: age_group, CDC's 0-19 and 20+ years groups), so age_adjust can
+# show each age group's count beside the crude rate; the other series are unchanged.
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Reporting year."}
   - {name: state, column: state, type: categorical, non_additive: false, description: "State of residence (postal code), or Suppressed or Unknown."}
@@ -31,6 +33,15 @@ series:
     measure: cases
     location_dimension: state
     time_dimension: year
+    case_status: "confirmed and probable, added"
+    case_definition: "CSTE Lyme disease surveillance case definitions in force from 2008 to 2021 (probable cases counted from 2008); not comparable with 2022 or later; which definition applies to each year within them is an open question"
+  - condition: "Lyme disease"
+    label: "Lyme disease cases by age group, confirmed and probable (2008-2021 case definition)"
+    metric: lyme_cases_all
+    measure: cases
+    location_dimension: state
+    time_dimension: year
+    age_dimension: age_group
     case_status: "confirmed and probable, added"
     case_definition: "CSTE Lyme disease surveillance case definitions in force from 2008 to 2021 (probable cases counted from 2008); not comparable with 2022 or later; which definition applies to each year within them is an open question"
   - condition: "Lyme disease"

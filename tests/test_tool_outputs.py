@@ -64,8 +64,8 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     assert out["columns"] == ["location", "year", "condition", "measure", "cases", "population", "rate_per_100k",
                               "lower_95", "upper_95", "period_status", "flags", "case_source", "population_source",
                               "observation_type", "computed"]  # fmt: skip
-    label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; count and "
-             "population as published")  # fmt: skip
+    label = ("computed here: crude rate per 100,000 = count / Census July 1 population x 100,000, with an exact "
+             "Poisson (Garwood) 95% interval; count and population as published")  # fmt: skip
     assert out["rows"] == [
         ["Michigan", 2023, "Legionellosis", "cases", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases",
          "toy_cases", "as_published", label],
