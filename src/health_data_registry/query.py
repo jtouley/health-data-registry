@@ -1,7 +1,7 @@
 """The read path: attach snapshots read-only, compile metrics to SQL, run guarded SQL, wrap every answer.
 
-Every result carries the table, the SQL that produced it, the source and its version, and a one-line method,
-so a clinician (or a grader) can check the number without trusting the model that relayed it.
+Every result carries the table, the SQL that produced it, the source with its snapshot id and contract version,
+and a one-line method, so a clinician (or a grader) can check the number without trusting the model that relayed it.
 """
 
 from __future__ import annotations
@@ -9,7 +9,8 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import OrderedDict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -45,10 +46,40 @@ from health_data_registry.sql_guard import (
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
-MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
+
+
+# What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
+# of 12 Dec 2026: "if we need to give 5000 rows to give an answer then we need to optimize"). No row cap stops an
+# answer: every read returns every row, and a large one is counted so its mart can be aggregated further. Each read
+# is (the catalog source_ids it read, the rows it returned). Only a source_id the registry resolved is noted, never
+# an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+@dataclass(frozen=True)
+class Read:
+    sources: tuple[str, ...]
+    rows: int
+
+
+_READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
+
+
+@contextlib.contextmanager
+def reads_in_call() -> Iterator[list[Read]]:
+    """Collect every read the engine makes in this context (one hosted tool call) into the list it yields."""
+    reads: list[Read] = []
+    token = _READS.set(reads)
+    try:
+        yield reads
+    finally:
+        _READS.reset(token)
+
+
+def _note_read(sources: Collection[str], rows: int) -> None:
+    reads = _READS.get()
+    if reads is not None:
+        reads.append(Read(tuple(sorted(sources)), rows))
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -124,7 +155,12 @@ NEXT_STEPS: dict[str, str] = {
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
+    "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
+
+# What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
+# (hub.HubError.phrase): never "fits" for a source whose numbers would be refused.
+NOT_SERVED_OTHERWISE = "can't be read on this server right now (its open data release can't serve it)"
 
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
 # the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
@@ -1003,6 +1039,8 @@ class Engine:
     _distinct: dict[tuple[str, str, str, str | None, tuple[tuple[str, str], ...]], tuple[Any, ...]] = field(
         default_factory=dict
     )
+    # Row profiles by (dataset, "", snapshot, release), kept while the connection is (row_profile).
+    _profiles: dict[tuple[str, str, str, str | None], dict[str, Any]] = field(default_factory=dict)
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -1226,6 +1264,7 @@ class Engine:
 
     def _reconnect(self) -> None:
         self._distinct.clear()
+        self._profiles.clear()
         if self._con is not None:
             self._con.close()
         self._con = None
@@ -1328,7 +1367,9 @@ class Engine:
             got = private.read_rows(self.lake, ds)
         except private.PrivateRefused as err:
             raise QueryRefused(
-                "private_store_refused",
+                # A refused read token keeps its own code, so the hosted counters show it apart from other store
+                # settings (#769); the clinician's words are the same either way.
+                "private_store_token_refused" if err.code == "hub_token_refused" else "private_store_refused",
                 f"{e.title} is kept in a private store, and that store isn't set up safely right now, so "
                 f"nothing was read from it. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
                 "tell the maintainer so they can fix the store's settings.",
@@ -1633,6 +1674,11 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
+        if self.require_live and not ds.golive.served_hosted:
+            from health_data_registry.hub import not_live_phrase
+
+            # what _obtain refuses with when its numbers are asked for
+            return not_live_phrase("; ".join(ds.golive.missing))
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1646,16 +1692,14 @@ class Engine:
         from health_data_registry.hub import HubError
 
         try:
-            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+            why = self.hub.why_unreadable(ds)
         except (
             HubError,
             OSError,
             ValueError,
         ):  # an unreadable release is told when a figure is asked, not here
             return None
-        if not sm.get("hosted"):
-            return "isn't served by this server (it isn't in the open data release this server reads)"
-        return None
+        return None if why is None else (why.phrase or NOT_SERVED_OTHERWISE)
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
@@ -1671,7 +1715,7 @@ class Engine:
                 "lake": "the local lake (a maintainer's copy)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
                 "publisher": f"{ds.entry.publisher}, read live at {m.retrieved_at[:16]} UTC and not stored",
-                "private": f"the source's private store, version {m.snapshot_id} (never published)",
+                "private": f"the source's private store, copy {m.snapshot_id} (never published)",
             }.get(m.origin, m.origin)
         elif ds.entry.tier == "private":
             origin = "not loaded yet: the source's private store, read when asked (never published)"
@@ -1722,7 +1766,8 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
-        _, rows = self._run(cm.sql + f" LIMIT {MAX_ROWS + 1}", cm.params, tables=(dataset_id,))
+        _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
+        _note_read((ds.id,), len(rows))
         m = ds.semantic.metric(metric)
         if m.aggregation == "none" and group_by:
             keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -1747,8 +1792,11 @@ class Engine:
     def select(self, dataset_id: str, sql: str, params: Sequence[Any] = ()) -> tuple[list[str], list[Any]]:
         """Run trusted SQL a tool built (quoted contract identifiers, bound values) over one source, loading the
         source first (its hub release, live read or private store) and recording that the call read it."""
+        ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
-        return self._run(sql, params, tables=(dataset_id,))
+        cols, rows = self._run(sql, params, tables=(dataset_id,))
+        _note_read((ds.id,), len(rows))
+        return cols, rows
 
     def distinct_values(
         self, dataset_id: str, column: str, where: Mapping[str, str] | None = None
@@ -1786,33 +1834,107 @@ class Engine:
         Never downloads or reads the publisher (describe_dataset is a catalog lookup), and gives up after
         timeout_s, so a slow or broken copy can't hold up the answer."""
         ds = self.registry.get(dataset_id)
+        if column not in ds.contract.column_names:
+            return None
+        sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
+        rows = self._read_loaded(dataset_id, sql, timeout_s)
+        return None if rows is None else [r[0] for r in rows if r[0] is not None]
+
+    def row_profile(
+        self, dataset_id: str, timeout_s: float = LOADED_VALUES_TIMEOUT_S
+    ) -> dict[str, Any] | None:
+        """What a copy already on this computer holds, counted, or None when there is none: its total rows, the
+        rows under each value of each flag column (NULL and '' together under NO_FLAG), and each date or number
+        time dimension's first and last value and how many distinct values it has. A text time dimension (a
+        season such as '2024-25') is left to dimension_values' list: its first and last by letter mean nothing.
+        Read from the data, never downloaded, like loaded_values; one query for the rows and periods and one per
+        flag column, kept per snapshot like distinct_values; a column the copy can't count is left out."""
+        ds = self.registry.get(dataset_id)
+        m = self.manifests.get(dataset_id)
+        key = (dataset_id, "", m.snapshot_id, m.release_ref) if m is not None else None
+        if key is not None and key in self._profiles:
+            return self._profiles[key]
+        table = exp.Table(this=exp.to_identifier(dataset_id, quoted=True))
+        dims = [
+            d
+            for d in ds.semantic.dimensions
+            if d.type == "time"
+            and d.column in ds.contract.column_names
+            and ds.contract.column(d.column).logical_type in PERIOD_TYPES
+        ]
+        got: list[exp.Expression] = [exp.Count(this=exp.Star())]
+        for d in dims:
+            c = exp.column(d.column, quoted=True)
+            got += [
+                exp.Min(this=c),
+                exp.Max(this=c.copy()),
+                exp.Count(this=exp.Distinct(expressions=[c.copy()])),
+            ]
+        first_row = self._read_loaded(dataset_id, exp.select(*got).from_(table).sql("duckdb"), timeout_s)
+        if not first_row:
+            return None
+        total, *rest = first_row[0]
+        periods = {
+            d.name: {
+                "first": _plain_value(rest[3 * i]),
+                "last": _plain_value(rest[3 * i + 1]),
+                "count": int(rest[3 * i + 2]),
+            }
+            for i, d in enumerate(dims)
+        }
+        flags: dict[str, dict[str, int]] = {}
+        for col in ds.contract.columns:
+            if not (col.flag_codes or col.flag_for):
+                continue
+            column = exp.column(col.name, quoted=True)
+            sql = (
+                exp.select(column, "count(*)")
+                .from_(table)
+                .group_by("1")
+                .order_by("2 DESC", "1")
+                .sql("duckdb")
+            )
+            if (rows := self._read_loaded(dataset_id, sql, timeout_s)) is not None:
+                counts: dict[str, int] = {}
+                for v, n in rows:  # NULL and '' are both "no flag": added together, never one over the other
+                    k = NO_FLAG if v in (None, "") else str(v)
+                    counts[k] = counts.get(k, 0) + int(n)
+                flags[col.name] = dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+        profile = {"total_rows": int(total), "rows_by_flag": flags, "periods": periods}
+        m = self.manifests.get(dataset_id)
+        # A live or private copy is read afresh, never kept.
+        if m is not None and m.origin not in ("publisher", "private"):
+            self._profiles[(dataset_id, "", m.snapshot_id, m.release_ref)] = profile
+        return profile
+
+    def _read_loaded(self, dataset_id: str, sql: str, timeout_s: float) -> list[tuple[Any, ...]] | None:
+        """Rows of one read-only query over a copy already on this computer, or None when there is no copy or it
+        can't be read in timeout_s. Never downloads or reads the publisher."""
         try:
             con = self.connect()
         except (duckdb.Error, OSError):
             return None
-        if dataset_id not in self.manifests or column not in ds.contract.column_names:
+        if dataset_id not in self.manifests:
             return None
-        sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
         if self.isolation is not None:
             try:
                 _, rows = self._run(sql, timeout_s=timeout_s, tables=(dataset_id,))
             except QueryRefused as e:
                 if e.code == "busy":  # a poisoned engine: the clinician is told, and no further child starts
                     raise
-                return None  # slow, too big or broken here: describe_dataset carries on without the values
+                return None  # slow, too big or broken here: the answer carries on without it
             except OSError:
                 return None
             # A DeadlineExceeded isn't caught: the call's whole budget is gone, so the call ends with its message.
-            return [r[0] for r in rows if r[0] is not None]
+            return [tuple(r) for r in rows]
         timer = threading.Timer(timeout_s, con.interrupt)
         timer.start()
         try:
-            rows = con.execute(sql).fetchall()
+            return [tuple(r) for r in con.execute(sql).fetchall()]
         except (duckdb.Error, OSError):
             return None
         finally:
             timer.cancel()
-        return [r[0] for r in rows if r[0] is not None]
 
     def query_sql(self, sql: str) -> dict[str, Any]:
         self.connect()
@@ -1821,7 +1943,7 @@ class Engine:
             sql,
             allowed_tables=available,
             declared_joins=self.declared_joins,
-            max_rows=MAX_ROWS,
+            max_rows=None,  # every row (the maintainer's decision of 12 Dec 2026); a LIMIT the clinician wrote stays
             ordered=True,
             non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
             additive={ds.id: additive_across(ds) for ds in self.registry},
@@ -1832,6 +1954,9 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
         ids = sorted(t for t in q.tables if t in self.manifests)
+        _note_read(
+            [t for t in q.tables if t in self.registry.datasets], len(rows)
+        )  # every catalogued table read
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(
@@ -1860,6 +1985,17 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+# The key a row profile counts unflagged rows under (NULL and '' alike).
+NO_FLAG = "(no flag)"
+# The logical types whose first and last value mean something: a date, a time or a number such as a year.
+PERIOD_TYPES = frozenset({"date", "timestamp", "integer", "number"})
+
+
+def _plain_value(v: Any) -> Any:
+    """A value as JSON and CSV show it: numbers and text as they are, a date or time as ISO text."""
+    return v if v is None or isinstance(v, int | float | str) else str(v)
 
 
 def _caveats_not_in_notes(ds: Dataset, printed: Sequence[str]) -> list[str]:
@@ -1906,8 +2042,7 @@ def envelope(
     params: list[Any],
     method: str,
 ) -> dict[str, Any]:
-    truncated = len(rows) > MAX_ROWS
-    out = [list(r) for r in rows[:MAX_ROWS]]
+    out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
         notes.insert(0, DRAFT_NOTE)
@@ -1924,14 +2059,11 @@ def envelope(
         ):
             notes.insert(0, blocked)
         notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    if truncated:
-        notes.insert(0, f"Only the first {MAX_ROWS} rows are shown.")
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,
         "row_count": len(out),
-        "truncated": truncated,
         "sql": sql,
         "params": params,
         "method": method,

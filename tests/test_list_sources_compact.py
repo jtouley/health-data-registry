@@ -54,7 +54,8 @@ def test_list_sources_lists_every_source_in_one_short_row() -> None:
     # Hard rule 8 stays on the row: the address, the fetch, the first raw file's sha256 and the version.
     assert row["retrieved_at"] == "2026-12-01T12:00:00"
     assert row["audit_raw_sha256"] == f"{HEX} (+2 more)"
-    assert row["audit_version"] == "snapshot 20261201T120000Z-000000000001; contract 0.1.0"
+    assert row["audit_snapshot_id"] == "20261201T120000Z-000000000001"
+    assert row["audit_contract_version"] == "0.1.0"
     assert row["source_url"].startswith("https://")
     assert row["data_from"] == f"the local lake, {row['source_id']}"
 

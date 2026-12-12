@@ -131,12 +131,13 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review",
-                    "live", "source_url", "data_from", "audit_raw_sha256", "audit_version"],
+                    "live", "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
+                    "audit_contract_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
                   "nation state", "weekly", "2026-11-24T12:00:00", "draft", "live", "https://data.cdc.gov/d/toy0-toy0",
                   "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
-                  f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
+                  _snapshot_id(lake), "0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
@@ -169,7 +170,7 @@ def test_search_datasets_exact(registry: Registry) -> None:
                   "CDC, Toy notifiable condition cases by state and year", "https://data.cdc.gov/d/toy0-toy0",
                   "not fetched yet", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
-                  "not fetched yet", "contract 0.1.0"]],
+                  "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": ["Next: describe_dataset with a source_id to see what it can and can't answer."],
     }  # fmt: skip
     plain = _json(tools.search_datasets(registry, fmt="json"))
@@ -205,7 +206,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
                   "year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
-                  "not fetched yet", "contract 0.1.0"]],
+                  "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
@@ -276,6 +277,8 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
     assert out["notes"][:-4] == [
         "Every row for 2023 in this source comes from the fetches listed.",
         "Case definitions: Legionellosis: CSTE 2005 (09-ID-04)",
+        "The whole loaded copy these fetches made, every year in it, holds: 6 rows; year: 2022 to 2024 (3 distinct "
+        "values).",
         "Each content hash identifies the exact bytes fetched; the same hash means the same data. Hashes, snapshot "
         "ids and contract versions are kept for the record and the registry's provenance log, not for a reply.",
         "Data from: the local lake (a maintainer's copy). Contract toy_cases version 0.1.0.",
@@ -288,7 +291,7 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
         "(n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human "
         "Services. Retrieved November 24, 2026, from https://data.cdc.gov/d/toy0-toy0"
     )
-    assert len(_json(tools.get_provenance(registry, eng, source_id="toy_cases", fmt="json"))["notes"]) == 7
+    assert len(_json(tools.get_provenance(registry, eng, source_id="toy_cases", fmt="json"))["notes"]) == 8
     cav = _json(tools.list_caveats(registry, source_id="toy_cases", fmt="json"))
     assert cav["columns"] == ["source_id", "kind", "caveat"]
     assert cav["rows"][:5] == [

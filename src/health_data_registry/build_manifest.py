@@ -22,7 +22,11 @@ The pinned part, which alone decides the build id ("build-" + the sha256 of its 
                       when dbt read nothing: no load, a partial sample, or no kept records). With
                       `pin-build --live-only-fixtures` (`make transform`, on CI's synthetic fixture lake only), the
                       live-only sources' synthetic loads too, so their models can be built and tested; such a build
-                      is run with dbt vars on its command line, which the gate always holds
+                      is run with dbt vars on its command line, which the gate always holds. With
+                      `pin-build --private-tier`, each private-tier source's local private store too (snapshot_id
+                      and records null, and under private_store the store version and each complete partition
+                      file with its sha256 and row count), for a build that turns the private tier on; that build
+                      is also run with dbt vars, and is never released
     control_plane     each control-plane export dbt reads, with the sha256 its manifest names (null when there is
                       none); the plugin refuses an export whose sha256 is not the pinned one
     contracts         id, version, path and sha256 of each source contract and each model contract
@@ -173,11 +177,42 @@ def is_synthetic_fixture(m: Any) -> bool:
     )
 
 
-def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = False) -> dict[str, Any]:
+def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
+    """Each private-tier source's local private store, resolved once: the complete partitions dbt will read, each
+    with its sha256 and row count, and the store version they make. The entry has a raw source's keys with no load
+    (snapshot_id null, records null), so nothing that reads a pin's snapshots takes it for a lake snapshot."""
+    from health_data_registry import private
+    from health_data_registry.transform_gen import private_tier
+
+    out: dict[str, Any] = {}
+    for ds in private_tier(registry):
+        try:
+            found = private.complete_partitions(lake, ds.id)
+        except (OSError, ValueError) as e:
+            raise BuildManifestError(f"{ds.id}: its private store can't be pinned ({e})") from e
+        out[ds.id] = {
+            "snapshot_id": None,
+            "raw_sha256": [],
+            "partial": bool(found.left_out),
+            "records": None,
+            "private_store": {
+                "version": found.version if found.read else None,
+                "partitions": found.read,
+                "left_out": found.left_out,
+            },
+        }
+    return out
+
+
+def resolve_inputs(
+    registry: Any, lake: Path, *, live_only_fixtures: bool = False, private_tier: bool = False
+) -> dict[str, Any]:
     """Each stored source's LATEST load, resolved once: what dbt will read, and the hash of every byte of it.
 
     With `live_only_fixtures`, each live-only source's synthetic fixture load too (CI's fixture lake), and a load of
-    one that is not synthetic is refused: a lake never holds a restricted source's data."""
+    one that is not synthetic is refused: a lake never holds a restricted source's data. With `private_tier`, each
+    private-tier source's complete private partitions too (private_inputs), for a build that turns the private tier
+    on; the release gate re-derives the pin without them, so such a build is never released."""
     from health_data_registry.store import latest_snapshot
     from health_data_registry.transform_gen import live_only, stored
 
@@ -212,12 +247,16 @@ def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = Fals
             "partial": m.partial,
             "records": records,
         }
+    if private_tier:
+        out |= private_inputs(registry, lake)
     return out
 
 
-def contract_files(registry: Any) -> dict[str, Any]:
-    """Every contract the build reads: each stored source's and each model's, with version and file hash."""
+def contract_files(registry: Any, *, private_tier: bool = False) -> dict[str, Any]:
+    """Every contract the build reads: each stored source's (with `private_tier`, each private-tier source's too)
+    and each model's, with version and file hash."""
     from health_data_registry.transform_gen import model_contracts, stored
+    from health_data_registry.transform_gen import private_tier as private_sources
 
     root = registry.root
     sources = {
@@ -227,7 +266,7 @@ def contract_files(registry: Any) -> dict[str, Any]:
             "path": Path(ds.entry.contract).as_posix(),
             "sha256": sha256_file(root / ds.entry.contract),
         }
-        for ds in stored(registry)
+        for ds in [*stored(registry), *(private_sources(registry) if private_tier else [])]
     }
     models = {
         c.id: {"id": c.id, "version": c.version, "path": p.as_posix(), "sha256": sha256_file(root / p)}
@@ -236,7 +275,8 @@ def contract_files(registry: Any) -> dict[str, Any]:
     return {"sources": sources, "models": models}
 
 
-def semantic_files(registry: Any) -> dict[str, Any]:
+def semantic_files(registry: Any, *, private_tier: bool = False) -> dict[str, Any]:
+    from health_data_registry.transform_gen import private_tier as private_sources
     from health_data_registry.transform_gen import stored
 
     return {
@@ -245,7 +285,7 @@ def semantic_files(registry: Any) -> dict[str, Any]:
             "path": Path(ds.entry.semantic_model).as_posix(),
             "sha256": sha256_file(registry.root / ds.entry.semantic_model),
         }
-        for ds in stored(registry)
+        for ds in [*stored(registry), *(private_sources(registry) if private_tier else [])]
     }
 
 
@@ -319,20 +359,23 @@ def pin(
     code: Mapping[str, Any],
     engine_versions: Mapping[str, Any] | None = None,
     live_only_fixtures: bool = False,
+    private_tier: bool = False,
 ) -> dict[str, Any]:
     """The build's pinned part. `code` is code_state's record of the checkout; `engine_versions` replaces what this
-    machine reports (tests; the gate passes its own, with the pin's Python version); `live_only_fixtures` as for
-    resolve_inputs."""
+    machine reports (tests; the gate passes its own, with the pin's Python version); `live_only_fixtures` and
+    `private_tier` as for resolve_inputs."""
     import yaml
 
     root = registry.root
     try:
         return {
             "manifest_version": MANIFEST_VERSION,
-            "inputs": resolve_inputs(registry, lake, live_only_fixtures=live_only_fixtures),
+            "inputs": resolve_inputs(
+                registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
+            ),
             "control_plane": control_plane_files(root),
-            "contracts": contract_files(registry),
-            "semantic": semantic_files(registry),
+            "contracts": contract_files(registry, private_tier=private_tier),
+            "semantic": semantic_files(registry, private_tier=private_tier),
             "transform": transform_files(root),
             "code": dict(code),
             "engines": dict(engine_versions) if engine_versions is not None else engines(),
@@ -597,6 +640,13 @@ def summary(pinned: Mapping[str, Any]) -> Sequence[str]:
     """One line per input, for the CLI."""
     lines = []
     for ds_id, entry in sorted(pinned["inputs"].items()):
+        store = entry.get("private_store")
+        if isinstance(store, dict):
+            read = len(store.get("partitions") or [])
+            lines.append(
+                f"  {ds_id}: private store {store.get('version') or 'empty'} ({read} complete partitions)"
+            )
+            continue
         lines.append(
             f"  {ds_id}: {entry['snapshot_id'] or 'no load'}" + ("" if entry["records"] else " (empty)")
         )

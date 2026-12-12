@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, and the analysis
-tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, caps-report, and
+the analysis tools."""
 
 from __future__ import annotations
 
@@ -221,6 +221,7 @@ def pin_build(a: Any) -> int:
             lake_root(),
             code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA")),
             live_only_fixtures=a.live_only_fixtures,
+            private_tier=a.private_tier,
         )
         build_id = bm.write_pin(a.out, pinned)
     except (RegistryError, bm.BuildManifestError) as e:
@@ -552,6 +553,44 @@ def choose_output_format(a: argparse.Namespace) -> int:
         return 1 if "refused" in out else 0
     print(out.rstrip("\n"))
     return 0 if out.startswith("row,") else 1  # a plain-words refusal is not a table
+
+
+def caps_report(a: argparse.Namespace) -> int:
+    """The maintainer's report from the hosted server's log: per tool and source_id, how often a call read 5,000
+    rows or more and how often its answer was over HDR_MAX_RESULT_CHARS. A source near the top needs its marts
+    aggregated further (the maintainer's decision of 12 Dec 2026)."""
+    from health_data_registry.hosted import caps_report as report
+
+    if a.log is None:
+        if sys.stdin.isatty():
+            print(
+                "Give a saved copy of the hosted server's log: health-data-registry caps-report <log file>, or "
+                "pipe the log in on standard input.",
+                file=sys.stderr,
+            )
+            return 1
+        hits = report(sys.stdin)
+    else:
+        try:
+            with a.log.open(encoding="utf-8", errors="replace") as f:
+                hits = report(f)
+        except OSError as e:
+            print(
+                f"Couldn't read {a.log}: {e.strerror or e}. Check the path, or pipe the log in on standard input.",
+                file=sys.stderr,
+            )
+            return 1
+    if not hits:
+        print(
+            "This log has no 'answer shapes in the hour from' lines, so there is nothing to report. A server "
+            "older than this command writes none; save the log of a newer server after at least one full hour.",
+            file=sys.stderr,
+        )
+        return 1
+    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers")
+    for h in hits:
+        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large}")
+    return 0
 
 
 def contract_path(root: Path, contract_id: str) -> Path:
@@ -949,6 +988,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="CI's synthetic fixture lake only (make transform): also pin the live-only sources' synthetic loads, "
         "so their models are built and tested; any other load of them is refused",
     )
+    pb.add_argument(
+        "--private-tier",
+        action="store_true",
+        help="also pin each private-tier source's complete private partitions (lake/private/<id>/), for a build "
+        "run with --vars '{private_tier: true}' (make transform, or the maintainer's own build); never released",
+    )
     dc = sub.add_parser(
         "decide",
         help="the maintainer only: record an owner decision in the append-only control-plane log (audited), and "
@@ -1027,7 +1072,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--export", type=Path, default=None, help="the export folder (control_plane/readiness_runs)"
     )
     re_.add_argument("--check", action="store_true", help="fail if the export differs from the log")
+    cr = sub.add_parser(
+        "caps-report",
+        help="from the hosted server's log: per tool and source_id, how often the row cap or the size cap was hit",
+    )
+    cr.add_argument(
+        "log",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="a saved copy of the server's log (default: standard input)",
+    )
     a = p.parse_args(argv)
+    if a.cmd == "caps-report":  # reads only the log it is given, not the registry
+        return caps_report(a)
     if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
         return publication_outlook(a)
     if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates

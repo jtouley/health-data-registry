@@ -1226,6 +1226,143 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_atlasplus_hiv_historic
+    description: 'Raw records of NCHHSTP AtlasPlus Historical Data Extract: national HIV surveillance and Medical
+      Monitoring Project indicators by gender identity, age group, race/ethnicity and transmission category, 2014-2024
+      (as of January 20, 2025; no longer updated) as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Age Group
+      - Cases
+      - Geography
+      - Indicator
+      - Population
+      - Race/Ethnicity
+      - Rate LCI
+      - Rate UCI
+      - Rate per 100000
+      - Sex
+      - Transmission Category
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Age Group
+      data_type: varchar
+      description: 'Publisher field Age Group, as text; read into age_group (The age group, as CDC writes it, hyphen
+        or en dash included: ''Ages 13 years and older'' (all ages in the file), the 10-year groups ''13-24'', ''25-34'',
+        ''35-44'', ''45-54'', ''55-64'', ''65+'' (hyphens), and the 5-year groups ''13–19'', ''20–24'', ''50–54'',
+        ''55–59'', ''60–64'', ''65–69'', ''70–74'', ''75–79'', ''80–84'', ''85+'' (en dashes). The groups overlap
+        and are never added. Age is at diagnosis for diagnoses, at year-end for prevalence and care, and at death
+        for deaths (AtlasPlus technical notes). MMP rows are for adults 18 and over, shown under ''Ages 13 years
+        and older'' (the ReadMe).)'
+    - name: Cases
+      data_type: varchar
+      description: 'Publisher field Cases, as text; read into cases (CDC''s count for the row, as published: persons
+        diagnosed, deaths, persons living with diagnosed HIV or AIDS classifications in the year; for linkage, receipt
+        of care and viral suppression the persons who met the measure (the numerator of the percentage). Empty where
+        CDC wrote ''Data not available''; that text is in cases_flag, never a zero. MMP rows have no count.); cases_flag
+        (CDC''s text where it published no count, as written: ''Data not available''. Empty beside a published count.
+        Any text in the Cases field that is not a plain number is kept here, so a new code is reported, never lost.)'
+    - name: Geography
+      data_type: varchar
+      description: 'Publisher field Geography, as text; read into geography (The place, as CDC writes it: ''US'',
+        the United States, on every row of the file.)'
+    - name: Indicator
+      data_type: varchar
+      description: 'Publisher field Indicator, as text; read into indicator (Which figure the row holds, as CDC
+        writes it. NHSS: ''HIV diagnoses'', ''HIV deaths'', ''HIV prevalence'' (persons living with diagnosed HIV
+        at year-end), ''AIDS classifications'', ''AIDS deaths'', ''AIDS prevalence'', ''Linkage to HIV care'' (based
+        on cases diagnosed during the year), ''Receipt of HIV medical care'' and ''HIV viral suppression'' (persons
+        living with diagnosed HIV at the end of the year). MMP: ''HIV Stigma'' (a median score) and ''Unstable Housing
+        or Homelessness'' (a weighted percentage).)'
+    - name: Population
+      data_type: varchar
+      description: 'Publisher field Population, as text; read into population (The denominator CDC gives beside
+        its figure, as published: the population for a rate per 100,000, or the persons the care percentage is of
+        (for linkage, persons diagnosed in the year). Empty where CDC wrote NULL (most rows: every row without a
+        published rate, and the MMP rows).)'
+    - name: Race/Ethnicity
+      data_type: varchar
+      description: 'Publisher field Race/Ethnicity, as text; read into race_ethnicity (The race/ethnicity group,
+        as CDC writes it: ''All races/ethnicities'', ''American Indian/Alaska Native'', ''Asian'', ''Black/African
+        American'', ''Hispanic/Latino'', ''Multiracial'', ''Native Hawaiian/Other Pacific Islander'' or ''White''.
+        AtlasPlus''s technical notes: each race category is non-Hispanic, Hispanic/Latino persons can be of any
+        race, and unknown race is not displayed, so the groups may not add up to ''All races/ethnicities''.)'
+    - name: Rate LCI
+      data_type: varchar
+      description: 'Publisher field Rate LCI, as text; read into rate_lci (The lower end of CDC''s 95% confidence
+        interval for the figure. CDC: ''reported for estimated indicators only'' (the MMP rows, 30 rows on 2026-12-12).
+        Empty where CDC wrote NULL.)'
+    - name: Rate UCI
+      data_type: varchar
+      description: Publisher field Rate UCI, as text; read into rate_uci (The upper end of CDC's 95% confidence
+        interval for the figure, for estimated indicators only (the MMP rows). Empty where CDC wrote NULL.)
+    - name: Rate per 100000
+      data_type: varchar
+      description: 'Publisher field Rate per 100000, as text; read into rate (CDC''s figure in the column it names
+        ''Rate per 100000'', as published: a rate per 100,000 population for diagnoses, deaths, prevalence and AIDS
+        rows; a percentage for linkage to HIV care, receipt of HIV medical care, HIV viral suppression and unstable
+        housing or homelessness; a median score for HIV stigma (CDC''s footnotes: ''MMP estimates ... are presented
+        as weighted percentages and not rates, except for HIV stigma, for which median scores are reported''). Empty
+        where CDC wrote ''Data not available'' (the text is in rate_flag). CDC computed it; it is never recomputed
+        here.); rate_flag (CDC''s text where it published no rate, percentage or score, as written: ''Data not available''.
+        Empty beside a published figure.)'
+    - name: Sex
+      data_type: varchar
+      description: 'Publisher field Sex, as text; read into sex (CDC''s gender identity category, in the column
+        CDC names ''Sex'' (CDC''s footnote: ''The ''Sex'' column is used for either sex assigned at birth or gender
+        identity''; in this file every value is a gender identity category): ''All gender identities'', ''Man'',
+        ''Woman'', ''Transgender woman'' (assigned male sex, identifies as a woman), ''Transgender man'' (assigned
+        female sex, identifies as a man), ''Additional gender identity (AGI)'' (assigned male or female sex, identifies
+        as none of those, e.g. nonbinary, gender queer, two-spirit), and, on the MMP rows only, ''Transgender''
+        (not split into men and women). NHSS reads gender status from sex assigned at birth and current gender identity;
+        MMP from current identity at interview (CDC''s ReadMe glossary).)'
+    - name: Transmission Category
+      data_type: varchar
+      description: 'Publisher field Transmission Category, as text; read into transmission_category (The transmission
+        category, as CDC writes it: ''All transmission categories'', ''Male-to-male sexual contact'', ''Injection
+        drug use'', ''Male-to-male sexual contact and injection drug use'', ''Heterosexual contact'' or ''Other''.
+        CDC: ''presented based on sex assigned at birth and are adjusted for missing transmission category''; AtlasPlus''s
+        technical notes: categories are imputed for missing risk, so ''manual calculations of reported data by transmission
+        category are inaccurate and discouraged''.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The data year, 2014 to 2024: the year of diagnosis,
+        death or AIDS classification, or the year at whose end prevalence, receipt of care and viral suppression
+        are counted (CDC''s footnotes). 2023 and 2024 are preliminary, and 2022 for deaths and prevalence (the ReadMe).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_beam_report
     description: 'Raw records of BEAM Dashboard - Report Data as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
@@ -5055,6 +5192,102 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nis_child_coverage
+    description: 'Raw records of Vaccination Coverage among Young Children (0-35 Months) as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nis_child_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - _95_ci
+      - coverage_estimate
+      - dimension
+      - dimension_type
+      - dose
+      - geography
+      - geography_type
+      - population_sample_size
+      - vaccine
+      - year_season
+      live_only: false
+    columns:
+    - name: _95_ci
+      data_type: varchar
+      description: 'Publisher field _95_ci, as text; read into ci_95 (CDC''s 95% confidence interval for the coverage
+        estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, ''lower to upper''
+        (column ''95% CI (%)''). An example is ''92.2 to 96.1''. Kept as sent: splitting it into two numbers changes
+        the value, so it waits for a staging extension (#172). No value when CDC gives no interval.)'
+    - name: coverage_estimate
+      data_type: varchar
+      description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Estimated percent of
+        children in the group vaccinated with the vaccine and dose by the given age (a weighted survey estimate;
+        column ''Estimate (%)'', description ''The estimated percent of children vaccinated''). NA is stored as
+        no value, never as zero; CDC doesn''t define NA for this table (an open question in the contract).); estimate_as_published
+        (The estimate exactly as CDC published it, a number or NA (column ''Estimate (%)''). Kept so NA is never
+        lost when coverage_estimate is empty. Required because no row left the estimate out on 2026-12-11 (SoQL
+        count of rows where coverage_estimate is null: 0; the only non-numeric value published was NA, 2,114 rows),
+        so a vanished or renamed estimate field fails the load rather than passing the percent range check over
+        an empty column.)'
+    - name: dimension
+      data_type: varchar
+      description: 'Publisher field dimension, as text; read into dimension (The age by which the dose was given
+        (e.g. ''24 Months'', ''35 Months'', ''8 Months'' for rotavirus, ''0-3 Days'' for the hepatitis B birth dose),
+        or the population group within dimension_type for the four-year cohorts (e.g. ''Any Medicaid'', ''Hispanic'',
+        ''<133% FPL''). CDC''s column description: the ages vary by vaccine and dose. Ages and groups overlap, so
+        estimates are never added or averaged across them.)'
+    - name: dimension_type
+      data_type: varchar
+      description: 'Publisher field dimension_type, as text; read into dimension_type (What the age or population
+        group is defined by. CDC''s column description: estimates are by age for every birth year and cohort except
+        the four-year cohort, which is given overall and by insurance coverage, urbanicity, race/ethnicity and poverty.)'
+    - name: dose
+      data_type: varchar
+      description: 'Publisher field dose, as text; read into dose (The dose or series the coverage counts (column
+        description: the dose of vaccine, ≥1 to ≥4). Examples are ''≥3 Doses'', ''≥4 Doses'', ''Full Series'' or
+        ''Primary Series'' for Hib, and ''≥1 Dose, 3 Day (Birth Dose)'' for hepatitis B. No value when the vaccine
+        name carries it (MMR, varicella) or for the Combined 7 Series, influenza and rotavirus. What each series
+        counts is an open question until the codebook is read.)'
+    - name: geography
+      data_type: varchar
+      description: 'Publisher field geography, as text; read into geography (The place the estimate is for: United
+        States, an HHS region (''Region 1'' to ''Region 10''), a state, DC, a territory, or a local area named with
+        its state''s postal code (''IL-City of Chicago'', ''TX-Bexar County''); ''Rest of state'' areas are the
+        state without its listed local areas.)'
+    - name: geography_type
+      data_type: varchar
+      description: 'Publisher field geography_type, as text; read into geography_type (The kind of place: ''HHS
+        Regions/National'' (the United States and the ten HHS regions) or ''States/Local Areas'' (states, DC, territories
+        and selected local areas).)'
+    - name: population_sample_size
+      data_type: varchar
+      description: Publisher field population_sample_size, as text; read into population_sample_size (Number of
+        children in the survey sample behind the estimate (column 'Sample Size'); not the number vaccinated and
+        not a population count.)
+    - name: vaccine
+      data_type: varchar
+      description: 'Publisher field vaccine, as text; read into vaccine (The vaccine the coverage is for, as CDC
+        names it (column description: ''The name of the vaccine for which estimates are calculated''); for MMR and
+        varicella the dose is part of the name (''≥1 Dose MMR''). What the Combined 7 Series counts is not yet read
+        from CDC''s codebook (an open question in the contract).)'
+    - name: year_season
+      data_type: varchar
+      description: 'Publisher field year_season, as text; read into year_season (The birth year, two-year birth
+        cohort or four-year birth cohort of the children (column ''Birth Year/Birth Cohort''), as CDC writes it,
+        e.g. ''2021'', ''2020-2021'', ''2016-2019''. Not the year of vaccination: CDC''s column description says
+        the newest data are for children born about three years before publication.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nis_teen_coverage
     description: 'Raw records of Vaccination Coverage among Adolescents (13-17 Years) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -8551,3 +8784,897 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+- name: private_raw
+  description: 'Rows of the private-tier sources (private_store: true) as their harvester stored them, every value
+    as text, read by the dbt_raw plugin from each source''s own private store on this machine (lake/private/<id>/<partition>.jsonl,
+    complete partitions only, each checked against its sha256), never from the lake or a release. Only models built
+    with the private_tier var read it.'
+  schema: private_raw
+  tables:
+  - name: apic_abstracts
+    description: 'Raw records of APIC Annual Conference abstracts (AJIC supplement) as its harvester stored them,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
+      private store on this machine, complete partitions only, and only by a build that turns the private tier on
+      (the private_tier var).'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/apic_abstracts.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - abstract_licence
+      - abstract_number
+      - abstract_text
+      - abstract_tier
+      - authors
+      - category
+      - condition_tags
+      - conference
+      - data_source_tags
+      - design_tags
+      - doi
+      - doi_url
+      - europepmc_raw_sha256
+      - europepmc_retrieved_at
+      - europepmc_source_url
+      - geography_tags
+      - granularity
+      - issue
+      - journal
+      - metadata_sources
+      - metadata_terms
+      - openalex_raw_sha256
+      - openalex_retrieved_at
+      - openalex_source_url
+      - page_url
+      - pages
+      - pmcid
+      - poster_url
+      - published
+      - pubmed_pmid
+      - raw_sha256
+      - retrieved_at
+      - session_title
+      - session_type
+      - source_url
+      - title
+      - volume
+      - year
+      live_only: false
+      private_store: true
+    columns:
+    - name: abstract_licence
+      data_type: varchar
+      description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
+        as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
+        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        empty when no API gives one.)
+    - name: abstract_number
+      data_type: varchar
+      description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
+        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+    - name: abstract_text
+      data_type: varchar
+      description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
+        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
+        link-only rows.)
+    - name: abstract_tier
+      data_type: varchar
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
+        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
+        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+    - name: authors
+      data_type: varchar
+      description: Publisher field authors, as text; read into authors (Authors in published order, as the first
+        API that lists them gives them, separated by '; '.)
+    - name: category
+      data_type: varchar
+      description: Publisher field category, as text; read into category (The conference's own topic track for the
+        abstract; empty because the bibliographic APIs don't carry it. Kept so every conference shares the CROI
+        index's columns.)
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or abstract by our fixed word rules (research_tags.py), separated by '; '.)
+    - name: conference
+      data_type: varchar
+      description: Publisher field conference, as text; read into conference (The conference whose abstract this
+        is, as named in the catalog entry.)
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or abstract by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or abstract by our fixed word rules.)
+    - name: doi
+      data_type: varchar
+      description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
+        prefix (e.g. 10.1093/ofid/ofaf695.177). One row per DOI.)
+    - name: doi_url
+      data_type: varchar
+      description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
+        through doi.org.)
+    - name: europepmc_raw_sha256
+      data_type: varchar
+      description: Publisher field europepmc_raw_sha256, as text; read into europepmc_raw_sha256 (SHA-256 of that
+        Europe PMC response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: europepmc_retrieved_at
+      data_type: varchar
+      description: Publisher field europepmc_retrieved_at, as text; read into europepmc_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from Europe PMC, stored as text like retrieved_at; empty
+        when Europe PMC had no record for this abstract.)
+    - name: europepmc_source_url
+      data_type: varchar
+      description: Publisher field europepmc_source_url, as text; read into europepmc_source_url (The Europe PMC
+        request whose answer gave this DOI's Europe PMC record; empty when Europe PMC gave none.)
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or abstract by our fixed word rules.)
+    - name: granularity
+      data_type: varchar
+      description: 'Publisher field granularity, as text; read into granularity (What one DOI is in this conference
+        year, from the catalog''s supplement: abstract (one DOI per abstract) or congress (one DOI for the whole
+        abstract book).)'
+    - name: issue
+      data_type: varchar
+      description: Publisher field issue, as text; read into issue (Journal issue or supplement, as Crossref gives
+        it (e.g. Supplement_1, S1); empty when Crossref gives none.)
+    - name: journal
+      data_type: varchar
+      description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: metadata_sources
+      data_type: varchar
+      description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
+        this DOI (crossref; openalex; europepmc), in the order their values are used.)
+    - name: metadata_terms
+      data_type: varchar
+      description: Publisher field metadata_terms, as text; read into metadata_terms (The terms of each API's metadata,
+        as each API's documentation states them.)
+    - name: openalex_raw_sha256
+      data_type: varchar
+      description: Publisher field openalex_raw_sha256, as text; read into openalex_raw_sha256 (SHA-256 of that
+        OpenAlex response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: openalex_retrieved_at
+      data_type: varchar
+      description: Publisher field openalex_retrieved_at, as text; read into openalex_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from OpenAlex, stored as text like retrieved_at; empty when
+        OpenAlex had no record for this abstract.)
+    - name: openalex_source_url
+      data_type: varchar
+      description: Publisher field openalex_source_url, as text; read into openalex_source_url (The OpenAlex request
+        whose answer gave this DOI's OpenAlex record; empty when OpenAlex gave none.)
+    - name: page_url
+      data_type: varchar
+      description: Publisher field page_url, as text; read into page_url (The abstract's own page, the same doi.org
+        link as doi_url; the column every conference in the research index shares with CROI.)
+    - name: pages
+      data_type: varchar
+      description: Publisher field pages, as text; read into pages (Page or page range in the supplement, as Crossref
+        gives it (e.g. S176).)
+    - name: pmcid
+      data_type: varchar
+      description: Publisher field pmcid, as text; read into pmcid (PubMed Central id Europe PMC gives, when there
+        is one.)
+    - name: poster_url
+      data_type: varchar
+      description: Publisher field poster_url, as text; read into poster_url (Link to a poster; always empty here,
+        since no poster is ever requested.)
+    - name: published
+      data_type: varchar
+      description: Publisher field published, as text; read into published (When the journal published it (YYYY-MM
+        or YYYY-MM-DD), as Crossref gives it.)
+    - name: pubmed_pmid
+      data_type: varchar
+      description: Publisher field pubmed_pmid, as text; read into pubmed_pmid (PubMed id Europe PMC gives for this
+        abstract, when it indexes it.)
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that Crossref response
+        as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read the abstract's listing from Crossref; the 'accessed' date to cite. Always filled, stored as text such
+        as 2026-11-24T12:00:00+00:00.)
+    - name: session_title
+      data_type: varchar
+      description: Publisher field session_title, as text; read into session_title (Session title; empty for the
+        same reason as session_type.)
+    - name: session_type
+      data_type: varchar
+      description: Publisher field session_type, as text; read into session_type (Kind of session; the journal supplements
+        don't say, so it is empty (kept so every conference has the same columns as CROI's).)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The Crossref request that listed this
+        DOI.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
+        removed), number included when the title carries one.)
+    - name: volume
+      data_type: varchar
+      description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: icid_abstracts
+    description: 'Raw records of ICID abstracts (IJID supplement) as its harvester stored them, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
+      complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/icid_abstracts.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - abstract_licence
+      - abstract_number
+      - abstract_text
+      - abstract_tier
+      - authors
+      - category
+      - condition_tags
+      - conference
+      - data_source_tags
+      - design_tags
+      - doi
+      - doi_url
+      - europepmc_raw_sha256
+      - europepmc_retrieved_at
+      - europepmc_source_url
+      - geography_tags
+      - granularity
+      - issue
+      - journal
+      - metadata_sources
+      - metadata_terms
+      - openalex_raw_sha256
+      - openalex_retrieved_at
+      - openalex_source_url
+      - page_url
+      - pages
+      - pmcid
+      - poster_url
+      - published
+      - pubmed_pmid
+      - raw_sha256
+      - retrieved_at
+      - session_title
+      - session_type
+      - source_url
+      - title
+      - volume
+      - year
+      live_only: false
+      private_store: true
+    columns:
+    - name: abstract_licence
+      data_type: varchar
+      description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
+        as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
+        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        empty when no API gives one.)
+    - name: abstract_number
+      data_type: varchar
+      description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
+        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+    - name: abstract_text
+      data_type: varchar
+      description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
+        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
+        link-only rows.)
+    - name: abstract_tier
+      data_type: varchar
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
+        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
+        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+    - name: authors
+      data_type: varchar
+      description: Publisher field authors, as text; read into authors (Authors in published order, as the first
+        API that lists them gives them, separated by '; '.)
+    - name: category
+      data_type: varchar
+      description: Publisher field category, as text; read into category (The conference's own topic track for the
+        abstract; empty because the bibliographic APIs don't carry it. Kept so every conference shares the CROI
+        index's columns.)
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or abstract by our fixed word rules (research_tags.py), separated by '; '.)
+    - name: conference
+      data_type: varchar
+      description: Publisher field conference, as text; read into conference (The conference whose abstract this
+        is, as named in the catalog entry.)
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or abstract by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or abstract by our fixed word rules.)
+    - name: doi
+      data_type: varchar
+      description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
+        prefix (e.g. 10.1093/ofid/ofaf695.177). One row per DOI.)
+    - name: doi_url
+      data_type: varchar
+      description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
+        through doi.org.)
+    - name: europepmc_raw_sha256
+      data_type: varchar
+      description: Publisher field europepmc_raw_sha256, as text; read into europepmc_raw_sha256 (SHA-256 of that
+        Europe PMC response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: europepmc_retrieved_at
+      data_type: varchar
+      description: Publisher field europepmc_retrieved_at, as text; read into europepmc_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from Europe PMC, stored as text like retrieved_at; empty
+        when Europe PMC had no record for this abstract.)
+    - name: europepmc_source_url
+      data_type: varchar
+      description: Publisher field europepmc_source_url, as text; read into europepmc_source_url (The Europe PMC
+        request whose answer gave this DOI's Europe PMC record; empty when Europe PMC gave none.)
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or abstract by our fixed word rules.)
+    - name: granularity
+      data_type: varchar
+      description: 'Publisher field granularity, as text; read into granularity (What one DOI is in this conference
+        year, from the catalog''s supplement: abstract (one DOI per abstract) or congress (one DOI for the whole
+        abstract book).)'
+    - name: issue
+      data_type: varchar
+      description: Publisher field issue, as text; read into issue (Journal issue or supplement, as Crossref gives
+        it (e.g. Supplement_1, S1); empty when Crossref gives none.)
+    - name: journal
+      data_type: varchar
+      description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: metadata_sources
+      data_type: varchar
+      description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
+        this DOI (crossref; openalex; europepmc), in the order their values are used.)
+    - name: metadata_terms
+      data_type: varchar
+      description: Publisher field metadata_terms, as text; read into metadata_terms (The terms of each API's metadata,
+        as each API's documentation states them.)
+    - name: openalex_raw_sha256
+      data_type: varchar
+      description: Publisher field openalex_raw_sha256, as text; read into openalex_raw_sha256 (SHA-256 of that
+        OpenAlex response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: openalex_retrieved_at
+      data_type: varchar
+      description: Publisher field openalex_retrieved_at, as text; read into openalex_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from OpenAlex, stored as text like retrieved_at; empty when
+        OpenAlex had no record for this abstract.)
+    - name: openalex_source_url
+      data_type: varchar
+      description: Publisher field openalex_source_url, as text; read into openalex_source_url (The OpenAlex request
+        whose answer gave this DOI's OpenAlex record; empty when OpenAlex gave none.)
+    - name: page_url
+      data_type: varchar
+      description: Publisher field page_url, as text; read into page_url (The abstract's own page, the same doi.org
+        link as doi_url; the column every conference in the research index shares with CROI.)
+    - name: pages
+      data_type: varchar
+      description: Publisher field pages, as text; read into pages (Page or page range in the supplement, as Crossref
+        gives it (e.g. S176).)
+    - name: pmcid
+      data_type: varchar
+      description: Publisher field pmcid, as text; read into pmcid (PubMed Central id Europe PMC gives, when there
+        is one.)
+    - name: poster_url
+      data_type: varchar
+      description: Publisher field poster_url, as text; read into poster_url (Link to a poster; always empty here,
+        since no poster is ever requested.)
+    - name: published
+      data_type: varchar
+      description: Publisher field published, as text; read into published (When the journal published it (YYYY-MM
+        or YYYY-MM-DD), as Crossref gives it.)
+    - name: pubmed_pmid
+      data_type: varchar
+      description: Publisher field pubmed_pmid, as text; read into pubmed_pmid (PubMed id Europe PMC gives for this
+        abstract, when it indexes it.)
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that Crossref response
+        as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read the abstract's listing from Crossref; the 'accessed' date to cite. Always filled, stored as text such
+        as 2026-11-24T12:00:00+00:00.)
+    - name: session_title
+      data_type: varchar
+      description: Publisher field session_title, as text; read into session_title (Session title; empty for the
+        same reason as session_type.)
+    - name: session_type
+      data_type: varchar
+      description: Publisher field session_type, as text; read into session_type (Kind of session; the journal supplements
+        don't say, so it is empty (kept so every conference has the same columns as CROI's).)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The Crossref request that listed this
+        DOI.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
+        removed), number included when the title carries one.)
+    - name: volume
+      data_type: varchar
+      description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: idweek_abstracts
+    description: 'Raw records of IDWeek abstracts (Open Forum Infectious Diseases supplement) as its harvester stored
+      them, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
+      private store on this machine, complete partitions only, and only by a build that turns the private tier on
+      (the private_tier var).'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/idweek_abstracts.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - abstract_licence
+      - abstract_number
+      - abstract_text
+      - abstract_tier
+      - authors
+      - category
+      - condition_tags
+      - conference
+      - data_source_tags
+      - design_tags
+      - doi
+      - doi_url
+      - europepmc_raw_sha256
+      - europepmc_retrieved_at
+      - europepmc_source_url
+      - geography_tags
+      - granularity
+      - issue
+      - journal
+      - metadata_sources
+      - metadata_terms
+      - openalex_raw_sha256
+      - openalex_retrieved_at
+      - openalex_source_url
+      - page_url
+      - pages
+      - pmcid
+      - poster_url
+      - published
+      - pubmed_pmid
+      - raw_sha256
+      - retrieved_at
+      - session_title
+      - session_type
+      - source_url
+      - title
+      - volume
+      - year
+      live_only: false
+      private_store: true
+    columns:
+    - name: abstract_licence
+      data_type: varchar
+      description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
+        as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
+        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        empty when no API gives one.)
+    - name: abstract_number
+      data_type: varchar
+      description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
+        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+    - name: abstract_text
+      data_type: varchar
+      description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
+        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
+        link-only rows.)
+    - name: abstract_tier
+      data_type: varchar
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
+        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
+        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+    - name: authors
+      data_type: varchar
+      description: Publisher field authors, as text; read into authors (Authors in published order, as the first
+        API that lists them gives them, separated by '; '.)
+    - name: category
+      data_type: varchar
+      description: Publisher field category, as text; read into category (The conference's own topic track for the
+        abstract; empty because the bibliographic APIs don't carry it. Kept so every conference shares the CROI
+        index's columns.)
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or abstract by our fixed word rules (research_tags.py), separated by '; '.)
+    - name: conference
+      data_type: varchar
+      description: Publisher field conference, as text; read into conference (The conference whose abstract this
+        is, as named in the catalog entry.)
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or abstract by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or abstract by our fixed word rules.)
+    - name: doi
+      data_type: varchar
+      description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
+        prefix (e.g. 10.1093/ofid/ofaf695.177). One row per DOI.)
+    - name: doi_url
+      data_type: varchar
+      description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
+        through doi.org.)
+    - name: europepmc_raw_sha256
+      data_type: varchar
+      description: Publisher field europepmc_raw_sha256, as text; read into europepmc_raw_sha256 (SHA-256 of that
+        Europe PMC response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: europepmc_retrieved_at
+      data_type: varchar
+      description: Publisher field europepmc_retrieved_at, as text; read into europepmc_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from Europe PMC, stored as text like retrieved_at; empty
+        when Europe PMC had no record for this abstract.)
+    - name: europepmc_source_url
+      data_type: varchar
+      description: Publisher field europepmc_source_url, as text; read into europepmc_source_url (The Europe PMC
+        request whose answer gave this DOI's Europe PMC record; empty when Europe PMC gave none.)
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or abstract by our fixed word rules.)
+    - name: granularity
+      data_type: varchar
+      description: 'Publisher field granularity, as text; read into granularity (What one DOI is in this conference
+        year, from the catalog''s supplement: abstract (one DOI per abstract) or congress (one DOI for the whole
+        abstract book).)'
+    - name: issue
+      data_type: varchar
+      description: Publisher field issue, as text; read into issue (Journal issue or supplement, as Crossref gives
+        it (e.g. Supplement_1, S1); empty when Crossref gives none.)
+    - name: journal
+      data_type: varchar
+      description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: metadata_sources
+      data_type: varchar
+      description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
+        this DOI (crossref; openalex; europepmc), in the order their values are used.)
+    - name: metadata_terms
+      data_type: varchar
+      description: Publisher field metadata_terms, as text; read into metadata_terms (The terms of each API's metadata,
+        as each API's documentation states them.)
+    - name: openalex_raw_sha256
+      data_type: varchar
+      description: Publisher field openalex_raw_sha256, as text; read into openalex_raw_sha256 (SHA-256 of that
+        OpenAlex response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: openalex_retrieved_at
+      data_type: varchar
+      description: Publisher field openalex_retrieved_at, as text; read into openalex_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from OpenAlex, stored as text like retrieved_at; empty when
+        OpenAlex had no record for this abstract.)
+    - name: openalex_source_url
+      data_type: varchar
+      description: Publisher field openalex_source_url, as text; read into openalex_source_url (The OpenAlex request
+        whose answer gave this DOI's OpenAlex record; empty when OpenAlex gave none.)
+    - name: page_url
+      data_type: varchar
+      description: Publisher field page_url, as text; read into page_url (The abstract's own page, the same doi.org
+        link as doi_url; the column every conference in the research index shares with CROI.)
+    - name: pages
+      data_type: varchar
+      description: Publisher field pages, as text; read into pages (Page or page range in the supplement, as Crossref
+        gives it (e.g. S176).)
+    - name: pmcid
+      data_type: varchar
+      description: Publisher field pmcid, as text; read into pmcid (PubMed Central id Europe PMC gives, when there
+        is one.)
+    - name: poster_url
+      data_type: varchar
+      description: Publisher field poster_url, as text; read into poster_url (Link to a poster; always empty here,
+        since no poster is ever requested.)
+    - name: published
+      data_type: varchar
+      description: Publisher field published, as text; read into published (When the journal published it (YYYY-MM
+        or YYYY-MM-DD), as Crossref gives it.)
+    - name: pubmed_pmid
+      data_type: varchar
+      description: Publisher field pubmed_pmid, as text; read into pubmed_pmid (PubMed id Europe PMC gives for this
+        abstract, when it indexes it.)
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that Crossref response
+        as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read the abstract's listing from Crossref; the 'accessed' date to cite. Always filled, stored as text such
+        as 2026-11-24T12:00:00+00:00.)
+    - name: session_title
+      data_type: varchar
+      description: Publisher field session_title, as text; read into session_title (Session title; empty for the
+        same reason as session_type.)
+    - name: session_type
+      data_type: varchar
+      description: Publisher field session_type, as text; read into session_type (Kind of session; the journal supplements
+        don't say, so it is empty (kept so every conference has the same columns as CROI's).)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The Crossref request that listed this
+        DOI.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
+        removed), number included when the title carries one.)
+    - name: volume
+      data_type: varchar
+      description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: shea_abstracts
+    description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
+      private store on this machine, complete partitions only, and only by a build that turns the private tier on
+      (the private_tier var).'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/shea_abstracts.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - abstract_licence
+      - abstract_number
+      - abstract_text
+      - abstract_tier
+      - authors
+      - category
+      - condition_tags
+      - conference
+      - data_source_tags
+      - design_tags
+      - doi
+      - doi_url
+      - europepmc_raw_sha256
+      - europepmc_retrieved_at
+      - europepmc_source_url
+      - geography_tags
+      - granularity
+      - issue
+      - journal
+      - metadata_sources
+      - metadata_terms
+      - openalex_raw_sha256
+      - openalex_retrieved_at
+      - openalex_source_url
+      - page_url
+      - pages
+      - pmcid
+      - poster_url
+      - published
+      - pubmed_pmid
+      - raw_sha256
+      - retrieved_at
+      - session_title
+      - session_type
+      - source_url
+      - title
+      - volume
+      - year
+      live_only: false
+      private_store: true
+    columns:
+    - name: abstract_licence
+      data_type: varchar
+      description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
+        as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
+        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        empty when no API gives one.)
+    - name: abstract_number
+      data_type: varchar
+      description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
+        at the start of the published title, when the title starts with one (e.g. 568 or P-1589); empty otherwise.)
+    - name: abstract_text
+      data_type: varchar
+      description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
+        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
+        link-only rows.)
+    - name: abstract_tier
+      data_type: varchar
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
+        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
+        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+    - name: authors
+      data_type: varchar
+      description: Publisher field authors, as text; read into authors (Authors in published order, as the first
+        API that lists them gives them, separated by '; '.)
+    - name: category
+      data_type: varchar
+      description: Publisher field category, as text; read into category (The conference's own topic track for the
+        abstract; empty because the bibliographic APIs don't carry it. Kept so every conference shares the CROI
+        index's columns.)
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or abstract by our fixed word rules (research_tags.py), separated by '; '.)
+    - name: conference
+      data_type: varchar
+      description: Publisher field conference, as text; read into conference (The conference whose abstract this
+        is, as named in the catalog entry.)
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or abstract by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or abstract by our fixed word rules.)
+    - name: doi
+      data_type: varchar
+      description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
+        prefix (e.g. 10.1093/ofid/ofaf695.177). One row per DOI.)
+    - name: doi_url
+      data_type: varchar
+      description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
+        through doi.org.)
+    - name: europepmc_raw_sha256
+      data_type: varchar
+      description: Publisher field europepmc_raw_sha256, as text; read into europepmc_raw_sha256 (SHA-256 of that
+        Europe PMC response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: europepmc_retrieved_at
+      data_type: varchar
+      description: Publisher field europepmc_retrieved_at, as text; read into europepmc_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from Europe PMC, stored as text like retrieved_at; empty
+        when Europe PMC had no record for this abstract.)
+    - name: europepmc_source_url
+      data_type: varchar
+      description: Publisher field europepmc_source_url, as text; read into europepmc_source_url (The Europe PMC
+        request whose answer gave this DOI's Europe PMC record; empty when Europe PMC gave none.)
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or abstract by our fixed word rules.)
+    - name: granularity
+      data_type: varchar
+      description: 'Publisher field granularity, as text; read into granularity (What one DOI is in this conference
+        year, from the catalog''s supplement: abstract (one DOI per abstract) or congress (one DOI for the whole
+        abstract book).)'
+    - name: issue
+      data_type: varchar
+      description: Publisher field issue, as text; read into issue (Journal issue or supplement, as Crossref gives
+        it (e.g. Supplement_1, S1); empty when Crossref gives none.)
+    - name: journal
+      data_type: varchar
+      description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: metadata_sources
+      data_type: varchar
+      description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
+        this DOI (crossref; openalex; europepmc), in the order their values are used.)
+    - name: metadata_terms
+      data_type: varchar
+      description: Publisher field metadata_terms, as text; read into metadata_terms (The terms of each API's metadata,
+        as each API's documentation states them.)
+    - name: openalex_raw_sha256
+      data_type: varchar
+      description: Publisher field openalex_raw_sha256, as text; read into openalex_raw_sha256 (SHA-256 of that
+        OpenAlex response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: openalex_retrieved_at
+      data_type: varchar
+      description: Publisher field openalex_retrieved_at, as text; read into openalex_retrieved_at (Date and time
+        (UTC) this registry read the abstract's record from OpenAlex, stored as text like retrieved_at; empty when
+        OpenAlex had no record for this abstract.)
+    - name: openalex_source_url
+      data_type: varchar
+      description: Publisher field openalex_source_url, as text; read into openalex_source_url (The OpenAlex request
+        whose answer gave this DOI's OpenAlex record; empty when OpenAlex gave none.)
+    - name: page_url
+      data_type: varchar
+      description: Publisher field page_url, as text; read into page_url (The abstract's own page, the same doi.org
+        link as doi_url; the column every conference in the research index shares with CROI.)
+    - name: pages
+      data_type: varchar
+      description: Publisher field pages, as text; read into pages (Page or page range in the supplement, as Crossref
+        gives it (e.g. S176).)
+    - name: pmcid
+      data_type: varchar
+      description: Publisher field pmcid, as text; read into pmcid (PubMed Central id Europe PMC gives, when there
+        is one.)
+    - name: poster_url
+      data_type: varchar
+      description: Publisher field poster_url, as text; read into poster_url (Link to a poster; always empty here,
+        since no poster is ever requested.)
+    - name: published
+      data_type: varchar
+      description: Publisher field published, as text; read into published (When the journal published it (YYYY-MM
+        or YYYY-MM-DD), as Crossref gives it.)
+    - name: pubmed_pmid
+      data_type: varchar
+      description: Publisher field pubmed_pmid, as text; read into pubmed_pmid (PubMed id Europe PMC gives for this
+        abstract, when it indexes it.)
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that Crossref response
+        as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read the abstract's listing from Crossref; the 'accessed' date to cite. Always filled, stored as text such
+        as 2026-11-24T12:00:00+00:00.)
+    - name: session_title
+      data_type: varchar
+      description: Publisher field session_title, as text; read into session_title (Session title; empty for the
+        same reason as session_type.)
+    - name: session_type
+      data_type: varchar
+      description: Publisher field session_type, as text; read into session_type (Kind of session; the journal supplements
+        don't say, so it is empty (kept so every conference has the same columns as CROI's).)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The Crossref request that listed this
+        DOI.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
+        removed), number included when the title carries one.)
+    - name: volume
+      data_type: varchar
+      description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.

@@ -375,7 +375,7 @@ def test_the_read_path_serves_private_sources_from_their_store(reg: Registry, tm
     out = eng.query_sql(f"SELECT doi, year FROM {ds.id}")
     assert out["rows"] == [[DOI_A, "2025"]] or out["rows"] == [[DOI_A, 2025]]
     assert any("Licence:" in c for c in out["caveats"])
-    assert eng.provenance(ds.id)["data_from"].startswith("the source's private store, version private-")
+    assert eng.provenance(ds.id)["data_from"].startswith("the source's private store, copy private-")
 
 
 def _store(reg: Registry, lake: Path, source: str = "idweek_abstracts", n: int = 3) -> Engine:
@@ -626,3 +626,140 @@ def test_purge_deletes_every_private_copy(
         "the private hub dataset org/health-data-registry-private-idweek-abstracts was not deleted: set HF_TOKEN "
         "to a write token and rerun"
     ]
+
+
+def _hub_error(status: int, **headers: str) -> Exception:
+    """The error huggingface_hub itself raises for a hub response (hf_raise_for_status), built offline."""
+    import httpx2
+    from huggingface_hub.errors import HfHubHTTPError
+    from huggingface_hub.utils import hf_raise_for_status
+
+    request = httpx2.Request("GET", "https://huggingface.co/api/datasets/org/health-data-registry-private-x")
+    try:
+        hf_raise_for_status(httpx2.Response(status, headers=headers, request=request))
+    except HfHubHTTPError as e:  # the library's own error is what the test is about
+        return e
+    raise AssertionError(f"{status} raised nothing")
+
+
+INVALID = {"X-Error-Message": "Invalid credentials in Authorization header"}
+
+
+def _hub_read(monkeypatch: pytest.MonkeyPatch, value: str = "secret") -> None:
+    """Set the owner and a read token (`value`), and forget every earlier hub read and refusal."""
+    monkeypatch.setenv(naming.OWNER_ENV, "org")
+    monkeypatch.setenv(private.HF_TOKEN_ENV, value)
+    private._hub_read_at.clear()
+    private._hub_refused.clear()
+
+
+@pytest.mark.parametrize(("status", "headers"), [(401, INVALID), (403, {})])
+def test_a_token_the_hub_refuses_is_refused_not_read_as_unreachable(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int, headers: dict[str, str]
+) -> None:
+    """#769: a wrong, expired or unpermitted read token is refused in plain words, so the maintainer hears of it,
+    rather than looking like a store not reached, which would quietly send every question to the publisher."""
+    ds = reg.get("idweek_abstracts")
+    _hub_read(monkeypatch, "expired")
+    error = _hub_error(status, **headers)
+
+    def refused(repo: str, token: str, local: Path) -> str:
+        raise RuntimeError("the hub client's own wrapper") from error  # found through the chain of causes
+
+    with pytest.raises(private.PrivateRefused) as e:
+        private.read_rows(tmp_path, ds, downloader=refused)
+    assert e.value.code == "hub_token_refused" and private.HF_TOKEN_ENV in str(e.value)
+    assert "expired" not in str(e.value)  # the token itself is never shown
+    # Kept for the hub TTL: the next question is refused without sending the bad token again.
+    asked: list[str] = []
+
+    def again(repo: str, token: str, local: Path) -> str:
+        asked.append(repo)
+        raise error
+
+    with pytest.raises(private.PrivateRefused):
+        private.read_rows(tmp_path, ds, downloader=again)
+    assert asked == []
+    # A renewed token is tried at once: the cache is keyed by a digest of the token, never the token itself.
+    monkeypatch.setenv(private.HF_TOKEN_ENV, "renewed")
+    assert all("expired" not in k[1] for k in private._hub_refused)
+    with pytest.raises(private.PrivateRefused):
+        private.read_rows(tmp_path, ds, downloader=again)
+    assert len(asked) == 1
+    _hub_read(monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _hub_error(401, **{"X-Error-Code": "RepoNotFound"}),  # the hub's answer for a dataset not created yet
+        _hub_error(404, **{"X-Error-Code": "RepoNotFound"}),  # ...or one this token can't see
+        _hub_error(401),  # a repo URL refused without "Invalid credentials": RepositoryNotFoundError too
+        _hub_error(403, **{"X-Error-Message": "Access to this resource is disabled."}),
+        _hub_error(500),
+        OSError("no route"),
+    ],
+)
+def test_a_dataset_not_there_yet_or_a_hub_down_is_still_unreachable(
+    reg: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ds = reg.get("idweek_abstracts")
+    _hub_read(monkeypatch)
+
+    def failing(repo: str, token: str, local: Path) -> str:
+        raise error
+
+    assert private.read_rows(tmp_path, ds, downloader=failing) is None
+    assert "couldn't be read" in caplog.text  # never passes unseen
+    _hub_read(monkeypatch)
+
+
+def test_a_refusal_suppressed_earlier_in_the_chain_is_not_taken_for_the_token(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`raise ... from None` hides the context: an earlier 401 handled on the way doesn't make a later network error
+    read as a refused token."""
+    ds = reg.get("idweek_abstracts")
+    _hub_read(monkeypatch)
+
+    def failing(repo: str, token: str, local: Path) -> str:
+        from huggingface_hub.errors import HfHubHTTPError
+
+        try:
+            raise _hub_error(401, **INVALID)
+        except HfHubHTTPError:  # handled, then a different failure
+            raise OSError("no route") from None
+
+    assert private.read_rows(tmp_path, ds, downloader=failing) is None
+    _hub_read(monkeypatch)
+
+
+def test_a_refused_token_never_sends_a_question_to_the_publisher_instead(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """For a store whose places can be read live as a fallback, a refused token is still a refusal, under its own code
+    so the hosted counters show it: the answer says the store isn't set up safely and names the publisher's page, and
+    no page is fetched."""
+    from health_data_registry import hosted
+    from tests.adapters.helpers import Site
+    from tests.mdhhs_sti_pages import site_pages
+
+    _hub_read(monkeypatch, "expired")
+    error = _hub_error(401, **INVALID)
+
+    def refused(*_a: Any) -> str:
+        raise error
+
+    monkeypatch.setattr(private, "_hf_download", refused)
+    site = Site(site_pages())
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=True, getter=site)
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("mdhhs_sti_county")
+    assert e.value.code == "private_store_token_refused" and "https://www.michigan.gov/HIVSTI" in str(e.value)
+    assert hosted.outcome_of_exception(e.value) == ("refused", "private_store_token_refused")
+    assert site.calls == []
+    _hub_read(monkeypatch)
