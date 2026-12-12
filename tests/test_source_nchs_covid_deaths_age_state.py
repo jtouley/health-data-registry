@@ -220,7 +220,7 @@ def test_a_group_the_source_does_not_publish_is_not_claimed(
     out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, group_by=group_by,
                                  group="a", other_group="b", source_id=DS, fmt="json")  # fmt: skip
     assert isinstance(out, dict) and out.get("refused") != "no_population_by_group", out
-    assert f"published as counts of deaths or cases by {group_by}" not in str(out), out
+    assert f"published as counts (cases, deaths or hospitalized patients) by {group_by}" not in str(out), out
 
 
 def test_a_group_comparison_without_both_groups_asks_for_them(real: tuple[Registry, Engine]) -> None:
