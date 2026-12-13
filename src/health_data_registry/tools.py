@@ -2888,14 +2888,15 @@ def _all_groups_labels(ds: Dataset, b: Breakdown) -> set[str]:
     """The labels a breakdown's all-groups rows carry (CDC's 'Total cases'): the value its all-groups series pin on
     its dimension. Never one group, so never listed, matched or bound as one.
 
-    A series the breakdown reads through its own metric (metrics maps it to itself, as cdc_sti_annual's stage files
-    do) is one group's own rows, not an all-groups row: the value it pins (Sex: Female) is one of the groups the
-    breakdown binds, so it is never counted here."""
+    Only a series the breakdown re-reads through another metric (CDC's TB 'Total cases', read by group through
+    tb_cases_by_group) is an all-groups row. A series read through its own metric (metrics maps it to itself, as
+    cdc_sti_annual's stage files do) or pinned with no metrics at all (NCHS's '65+ years') is one group's own rows:
+    the value it pins is one of the groups the breakdown binds, so it is never counted here."""
     return {
         str(v)
         for x in ds.semantic.series
         if b.applies_to(x)
-        and b.metrics.get(x.metric) != x.metric
+        and b.metrics.get(x.metric, x.metric) != x.metric
         and (v := x.filters.get(b.dimension)) is not None
         and not isinstance(v, list)
     }
