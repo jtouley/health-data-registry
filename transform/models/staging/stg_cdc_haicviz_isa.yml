@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_haicviz_isa.odcs.yaml
     contract_id: cdc_haicviz_isa
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - yearname

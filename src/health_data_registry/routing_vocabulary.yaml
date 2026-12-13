@@ -20,7 +20,8 @@ generic_words:
    show, studying, what, women, asian, black, hispanic, white, female, females, male, males, non, non-white,
    patients, over, under]
 
-# Clinical abbreviations a question may use for a condition, read as the condition's own words.
+# Clinical abbreviations and other common names a question may use for a condition, read as the condition's own
+# words (Legionnaires' disease is legionellosis).
 abbreviations:
   tb: tuberculosis
   hcv: hepatitis c
@@ -28,6 +29,7 @@ abbreviations:
   flu: influenza
   mrsa: methicillin-resistant staphylococcus aureus
   cdi: clostridioides difficile
+  legionnaires: legionellosis
 
 # Measures only GBD models: no source here holds them, so a question about one is handed to the IHME GBD connector.
 gbd_measures:
@@ -80,3 +82,7 @@ question_words:
 
 # Words that ask about population itself, which a population denominator answers whatever the condition.
 population_words: [population, populations, denominator, denominators, residents]
+
+# Words that, right after a capitalised word, make it part of a condition's name, never a place ("for Legionnaires
+# disease", "in Chagas disease").
+condition_heads: [disease, diseases, fever, infection, infections, syndrome, virus, pneumonia]

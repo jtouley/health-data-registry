@@ -2149,7 +2149,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_haicviz_cdi.odcs.yaml
       load: snapshot
       load_key: []
@@ -2204,7 +2204,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_haicviz_isa.odcs.yaml
       load: snapshot
       load_key: []
@@ -2255,7 +2255,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_haicviz_mugsi.odcs.yaml
       load: snapshot
       load_key: []
@@ -5471,7 +5471,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -6108,7 +6108,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
@@ -6131,9 +6131,11 @@ sources:
     columns:
     - name: age_category
       data_type: varchar
-      description: Publisher field age_category, as text; read into age_category (Age group of hospitalized patients;
-        Overall (rates) or All (clinical rows) for all ages. Labels differ between rate rows (e.g. '65+ yr') and
-        clinical rows (e.g. '≥65 years').)
+      description: Publisher field age_category, as text; read into age_category (Age group of hospitalized patients.
+        The all-ages label is Overall on every rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome
+        rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation,
+        in-hospital death, underlying condition), as the published rows show. Labels differ between rate rows (e.g.
+        '65+ yr') and clinical rows (e.g. '≥65 years').)
     - name: data_type
       data_type: varchar
       description: 'Publisher field data_type, as text; read into data_type (What the estimate is: Weekly Rate or
@@ -7340,7 +7342,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.3.0
       contract: contracts/census_county_pop.odcs.yaml
       load: snapshot
       load_key: []
@@ -7831,7 +7833,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -8801,7 +8803,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9022,7 +9024,7 @@ sources:
       model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
       complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9244,7 +9246,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9466,7 +9468,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
