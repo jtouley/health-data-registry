@@ -273,7 +273,7 @@ TOOL_KINDS = frozenset({
     "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
-    "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
+    "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tag_rules_unavailable", "tls_error",
     "slow_function", "too_complex", "too_long", "too_many_pages", "too_many_redirects", "totals_disagree",
     "undeclared_field",
     "undeclared_join", "undeclared_request",

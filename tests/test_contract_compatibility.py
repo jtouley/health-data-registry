@@ -997,6 +997,29 @@ def test_the_limits_config_lands_alone(tmp_path: Path) -> None:
     assert any("the limits config" in f and "pull request of its own" in f for f in found)
 
 
+def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#723): control_plane/research_tags.yaml changes only in a pull request that changes nothing
+    else."""
+    from health_data_registry import research_tags
+
+    root, base = _repo(tmp_path)
+    path = root / research_tags.CONFIG_PATH
+    if not path.exists():  # the registry copy may leave control_plane/ out
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((REPO / research_tags.CONFIG_PATH).read_text())
+        base = _commit(root, "the tag rules config")
+    text, old = path.read_text(), "syphilis: ['syphilis']"
+    assert old in text  # the edit below must happen, or the first check would test nothing
+    path.write_text(text.replace(old, "syphilis: ['syphilis', 'treponema']"))
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("tag rules" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
+
+
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     ds_id = HOSTED[0]
