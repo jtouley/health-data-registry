@@ -108,6 +108,10 @@ def test_main_pushes_share_a_group_and_nothing_running_is_cancelled(workflow: st
         # A group per commit: every merged commit gets its own full run, never replaced by a later push (the
         # maintainer's decision of 13 Dec 2026).
         assert group["main"] != group["main again"]
+        # Keyed by the commit itself, so a re-run of a commit's run joins only that commit's group.
+        assert group["main"].endswith(EVENTS["main"]["sha"]) and group["main again"].endswith(
+            EVENTS["main again"]["sha"]
+        )
     else:
         # One group for pushes to main: GitHub keeps the running run and one pending run, so a newer push replaces
         # only a run still waiting to start.

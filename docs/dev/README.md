@@ -421,8 +421,7 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
-actors. A merge that bypasses it is tested by the next full run on main, too late to block it: its own run, or a
-its own push run (below).
+actors. A merge that bypasses it is tested by its own push run on main, too late to block it (below).
 
 **Every commit on main gets its own CI run.** Each push to main has a concurrency group of its own (keyed by
 commit), so no push cancels or replaces another's run, and two merges that break only together show red on the
