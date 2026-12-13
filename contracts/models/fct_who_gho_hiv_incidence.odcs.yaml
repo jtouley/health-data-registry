@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_who_gho_hiv_incidence
 name: Fact - New HIV infections (per 1000 uninfected population)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -171,8 +171,8 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: True on the publisher's total and summary rows (the contract's totalRows), which are never added to the rows
-      they sum (hard rule 2).
+    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
+      adding one to the rows it totals counts those cases twice.
     customProperties:
     - property: role
       value: attribute

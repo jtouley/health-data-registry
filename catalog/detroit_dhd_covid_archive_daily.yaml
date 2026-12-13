@@ -45,7 +45,7 @@ source:
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes
 caveats:
   - "An archived dashboard: its data end in May 2026 (last date 2026-05-23; the dashboard's timestamp reads 'Wednesday, May 27')."
-  - "Days the dashboard shows as '<16' are suppressed: their count is empty, and any total over a period that includes one is not given."
+  - "Days the dashboard shows as '<16' are suppressed: their count is empty, never 0, and a total over a period that includes one adds the other days only: it is at least that many, and the answer says how many days had no number."
   - "Cases are placed on the dashboard's 'disease date'; how that date is chosen (onset, test or report) is not stated in the data."
   - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."
 gbd:
