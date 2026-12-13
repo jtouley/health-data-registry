@@ -34,6 +34,7 @@ from health_data_registry.query import (
     Engine,
     QueryRefused,
     _q,
+    breakdown_notes,
     next_step_for,
 )
 from health_data_registry.registry import (
@@ -169,10 +170,11 @@ PRESENTATION_RULES = [
     "A total, change, ratio or difference is given only when a tool returned it (get_rate, compare_rates, get_trend "
     "and the others); when the doctor asks for one, call the tool that works it out, and quote it as returned, "
     "labelled as worked out here, with the notes that came with it.",
-    "Never add up rates, percents or estimates, and never add year-to-date (running) totals across weeks: a "
-    "year-to-date figure is read at one week.",
+    "Never add up rates, percents, estimates or year-to-date (running) totals yourself: ask a tool, which works out "
+    "a sum when asked and says in a note what it can't mean. A year-to-date figure is read at one week.",
     "Different condition labels (clinical and screening, confirmed and probable, or any two labels) are different "
-    "things: show them apart and never add them.",
+    "things: show them apart, and if a figure across them is asked for, give the tool's note with it (for C. auris "
+    "screening: screening detections, not incidence).",
     "Name the source of every number in plain words: the publisher and the data set, as the 'Name the source' line "
     "gives them, with the caveats that came with it. Give the finished citation (publisher, data set, URL and "
     "retrieved date) only when asked where the data came from or how to cite it. Never quote the audit record "
@@ -360,10 +362,18 @@ NOT_LIVE_HERE = "not yet live"
 
 
 def not_live_here(ds: Dataset, engine: Engine | None) -> bool:
-    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate. Discovery
-    names it when it matches, with its publisher's own page, so the physician can get the primary data there; it
-    never gives a figure on this server (hard rule 17: the engine refuses every read of it)."""
-    return engine is not None and engine.require_live and not ds.golive.served_hosted
+    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate, or whose
+    hub release fails the release's own go-live check (Engine.not_live_reason, #814). Discovery names it when it
+    matches, with its publisher's own page, so the physician can get the primary data there; it never gives a figure
+    on this server (hard rule 17: the engine refuses every read of it)."""
+    return not_live_reason(ds, engine) is not None
+
+
+def not_live_reason(ds: Dataset, engine: Engine | None) -> str | None:
+    """Why a source isn't live on this server, in the go-live check's words, or None (Engine.not_live_reason)."""
+    # Only a server that serves live sources alone asks (require_live first, as before #814): every other engine
+    # reads every source, and needs nothing more than that flag.
+    return None if engine is None or not engine.require_live else engine.not_live_reason(ds)
 
 
 def not_live_here_words(ds: Dataset, *middle: str) -> str:
@@ -540,10 +550,12 @@ def meaning_notes(
     the sources that count the condition's cases, found in the catalog."""
     said = set(norm_label(condition).split())
     out: list[str] = []
+    # A source whose answered series include a count of cases does count them, whatever else it also answered.
+    counts_cases = {ds.id for ds, s in answered if s.measure == "cases"}
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
-        if s.asked_with and not asks_for(s, said, ds.matching):
+        if s.asked_with and not asks_for(s, said, ds.matching) and ds.id not in counts_cases:
             out.append(case_count_pointer(registry, ds, condition))
     return list(dict.fromkeys(out))
 
@@ -2607,7 +2619,8 @@ def series_rows(
     running = "period_status" in at
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    for r in out["rows"]:
+    told = breakdown_notes(out["rows"], out["columns"], n_keys)
+    for r, apart in zip(out["rows"], told, strict=True):
         label, partial = s.place_coverage or "as published", None
         if loc_col is not None:
             raw = str(r[0])
@@ -2621,10 +2634,15 @@ def series_rows(
         also = f"; {mark}" if mark else ""
         if get(r, "suppressed_rows"):
             n_empty = int(get(r, "suppressed_rows"))
+            why = " (the flag column says why)" if "flag" in at else ""
             status = (
-                f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
-                + also
-            )
+                f"sum of the reported values only: {n_empty} value{'s' if n_empty != 1 else ''} with no number "
+                f"in the source{why}, not counted (never as 0)"
+                if r[n_keys] is not None
+                else f"no total: its one value has no number in the source{why}"
+                if n_empty == 1
+                else f"no total: all {n_empty} values have no number in the source{why}"
+            ) + also
         elif get(r, "not_listed"):
             # The newest release for this period doesn't list it on its own: a gap with its reason, never an older
             # release's figure. Why the publisher stopped listing it is the catalog's caveat, not said here.
@@ -2634,7 +2652,7 @@ def series_rows(
                 "grouping" + also
             )
         elif get(r, "not_published"):
-            # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
+            # A published cell left empty is a gap, never a blank read as a value (hard rule 2, ADR 0018).
             status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
@@ -2644,6 +2662,7 @@ def series_rows(
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
                 "earlier releases' figures for it are in the table (query_sql)"
             )
+        status += apart  # which of two published figures for one place and year this is
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -2794,7 +2813,8 @@ def _dataset_notes(
             + (
                 f" '{zero}' is {who}'s 'no reported cases': the area did not submit any cases. It is read as not "
                 f"reported (the maintainer's declaration in the contract), so a count flagged '{zero}' has no number "
-                "and is never counted as 0: no total, rate or trend point is worked out from it."
+                "and is never counted as 0: a sum leaves it out and says how many had no number, and no rate or "
+                "trend point is worked out from it."
                 if zero
                 else ""
             )
@@ -2945,7 +2965,15 @@ def with_breakdowns(
             own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
             where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                values = [str(v) for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)]
+                # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
+                # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
+                # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
+                # beside a survey that publishes only 'Transgender') is never offered for it (#818).
+                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
+                values = [
+                    str(v)
+                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
+                ]
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -3112,39 +3140,48 @@ def get_series(
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
-    for ds, s in matches:
-        if ds.id in failed or ds.id in not_read:
-            continue  # one refusal per source: its other series are never tried again in the same answer
-        if s.location_dimension is None and locations:
-            placeless.append((ds, s))  # one figure for the publisher's whole area: never shown as a place's
-            continue
-        if (why := not_read_live(ds, locations)) is not None:
-            not_read[ds.id] = why
-            continue
-        try:
-            got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
-            m = engine.manifest(ds.id)
-        except DeadlineExceeded:
-            raise  # out of time: no partial answer, whose pages could not be matched up later
-        except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
-            notes.append(_failure_note(ds, e))
-            refused = True
-            if not _series_only(e):
-                failed.add(ds.id)
-            continue
-        ran.append((ds, s, unmatched))
-        if got:
-            answered.append((ds, s))
-        for r in got:
-            rows.append(
-                [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19]]
-            )  # fmt: skip
-        if unmatched and got:
-            notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
-        for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
-            notes.append(f"{ds.id}: '{place}' here is {note}.")
-        if got:
-            notes += _dataset_notes(ds, m, method, got, [s.condition])
+    # The live sources this question will read, read from their publishers at the same time first (bounded).
+    with engine.prefetched_live(
+        [
+            ds
+            for ds, s in matches
+            if not (s.location_dimension is None and locations) and not_read_live(ds, locations) is None
+        ]
+    ):
+        for ds, s in matches:
+            if ds.id in failed or ds.id in not_read:
+                continue  # one refusal per source: its other series are never tried again in the same answer
+            if s.location_dimension is None and locations:
+                # one figure for the publisher's whole area: never shown as a place's
+                placeless.append((ds, s))
+                continue
+            if (why := not_read_live(ds, locations)) is not None:
+                not_read[ds.id] = why
+                continue
+            try:
+                got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
+                m = engine.manifest(ds.id)
+            except DeadlineExceeded:
+                raise  # out of time: no partial answer, whose pages could not be matched up later
+            except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
+                notes.append(_failure_note(ds, e))
+                refused = True
+                if not _series_only(e):
+                    failed.add(ds.id)
+                continue
+            ran.append((ds, s, unmatched))
+            if got:
+                answered.append((ds, s))
+            for r in got:
+                rows.append(
+                    [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19]]
+                )  # fmt: skip
+            if unmatched and got:
+                notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
+            for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
+                notes.append(f"{ds.id}: '{place}' here is {note}.")
+            if got:
+                notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
@@ -3189,14 +3226,17 @@ def get_series(
     # Counted over the rows returned, never over series that matched but gave none (#112).
     if len({r[columns.index("measure")] for r in rows}) > 1:
         notes.insert(
-            0, "Rows mix measures (see the measure column); never compare or add them across measures."
+            0,
+            "Rows mix measures (see the measure column): a count, a rate and an estimate are different kinds of "
+            "number, so a sum or comparison across them is not a count, rate or estimate of anything.",
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
     if len({spelling_key(x) for x in labels}) > 1:
         notes.insert(
             0,
             f"Rows cover {len({spelling_key(x) for x in labels})} different condition labels (see the condition "
-            "column): they are different things, so never add them together.",
+            "column): they are different things, so a sum of them is not a count of any one of them (C. auris "
+            "screening counts screening detections, not incidence).",
         )
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
@@ -3425,105 +3465,112 @@ def get_aligned_with_gbd(
     skipped: set[str] = set()
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
-    for ds, s in matches:
-        xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
-        if ds.id in skipped:
-            continue  # one refusal per source: its other series are never tried again in the same answer
-        if s.location_dimension is None and locations:
-            notes.append(
-                f"Also served, as one figure for a whole area rather than by place (ask again without places to see "
-                f"it): {s.label} ({ds.id})."
-            )
-            continue
-        if (why := not_read_live(ds, locations)) is not None:
-            notes.append(why)
-            skipped.add(ds.id)
-            continue
-        try:
-            got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
-            m = engine.manifest(ds.id)
-        except DeadlineExceeded:
-            raise  # out of time: no partial answer, whose pages could not be matched up later
-        except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
-            notes.append(_failure_note(ds, e))
-            failed_any = True
-            if not _series_only(e):
+    with engine.prefetched_live(
+        [
+            ds
+            for ds, s in matches
+            if not (s.location_dimension is None and locations) and not_read_live(ds, locations) is None
+        ]
+    ):
+        for ds, s in matches:
+            xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
+            if ds.id in skipped:
+                continue  # one refusal per source: its other series are never tried again in the same answer
+            if s.location_dimension is None and locations:
+                notes.append(
+                    f"Also served, as one figure for a whole area rather than by place (ask again without places to see "
+                    f"it): {s.label} ({ds.id})."
+                )
+                continue
+            if (why := not_read_live(ds, locations)) is not None:
+                notes.append(why)
                 skipped.add(ds.id)
-            continue
-        read_any = True
-        # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
-        # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
-        blocked = ds.contract.geography_basis_unresolved
-        keyed = {
-            r.place
-            for r in got
-            if xw is not None
-            and r.partial is None
-            and s.location_dimension
-            and geo.place(r.place)
-            and not blocked
-        }
-        gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
-        call = (
-            gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
-            if keyed and xw is not None and gbd_measure
-            else ""
-        )
-        no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
-        if xw is not None and no_gbd and got:
-            # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
-            # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
-            notes.append(
-                f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
+                continue
+            try:
+                got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
+                m = engine.manifest(ds.id)
+            except DeadlineExceeded:
+                raise  # out of time: no partial answer, whose pages could not be matched up later
+            except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
+                notes.append(_failure_note(ds, e))
+                failed_any = True
+                if not _series_only(e):
+                    skipped.add(ds.id)
+                continue
+            read_any = True
+            # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
+            # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
+            blocked = ds.contract.geography_basis_unresolved
+            keyed = {
+                r.place
+                for r in got
+                if xw is not None
+                and r.partial is None
+                and s.location_dimension
+                and geo.place(r.place)
+                and not blocked
+            }
+            gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
+            call = (
+                gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
+                if keyed and xw is not None and gbd_measure
+                else ""
             )
-        elif keyed and xw is not None and not gbd_measure:
-            # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
-            # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
-            notes.append(
-                f"{ds.id}: '{s.label}' is a {s.measure} figure, and which GBD measure matches it isn't declared, so "
-                f"its rows name the GBD cause ({xw.cause}) but suggest no call. Choose the GBD measure that "
-                "counts what this figure counts before you compare."
-            )
-        for r in got:
-            p = geo.place(r.place) if r.place in keyed else None
-            rows.append(
-                [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper,
-                 r.observation_type,
-                 r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19],
-                 xw.cause if xw else "", (xw.pathogen or "") if xw else "", call if p else ""]
-            )  # fmt: skip
-        if xw is None:
-            # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
-            why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
-            notes.append(
-                f"{ds.id}: '{s.label}' has no GBD cause here ({why}), so its rows are shown without a GBD location "
-                "or call."
-            )
-        elif got and blocked:
-            notes.append(
-                f"{ds.id}: no row is keyed to a GBD location, because it isn't settled whether places here are by "
-                "facility location or patient residence (GBD is by residence). Comparison is blocked until a "
-                "maintainer resolves it."
-            )
-        elif got and not s.location_dimension:
-            notes.append(
-                f"{ds.id}: {s.label} is one figure for {s.place_coverage or 'the publisher areas combined'}, so it "
-                "has no GBD location and no suggested call."
-            )
-        for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
-            notes.append(f"{ds.id}: '{place}' is {note}, so it is not keyed to a GBD location.")
-        if s.location_dimension and not blocked:
-            for place in sorted({r.place for r in got if r.partial is None and r.place not in keyed}):
-                notes.append(f"{ds.id}: '{place}' has no GBD location name here, so it is not keyed.")
-        if xw is not None and xw.pathogen:
-            notes.append(
-                f"{s.label}: GBD models {xw.pathogen} as a share of {xw.cause}; pathogen shares don't add up to "
-                "the cause total."
-            )
-        if unmatched:
-            notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
-        if got:
-            notes += _dataset_notes(ds, m, method, got, [s.condition])
+            no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
+            if xw is not None and no_gbd and got:
+                # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
+                # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
+                notes.append(
+                    f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
+                )
+            elif keyed and xw is not None and not gbd_measure:
+                # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
+                # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
+                notes.append(
+                    f"{ds.id}: '{s.label}' is a {s.measure} figure, and which GBD measure matches it isn't declared, so "
+                    f"its rows name the GBD cause ({xw.cause}) but suggest no call. Choose the GBD measure that "
+                    "counts what this figure counts before you compare."
+                )
+            for r in got:
+                p = geo.place(r.place) if r.place in keyed else None
+                rows.append(
+                    [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper,
+                     r.observation_type,
+                     r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19],
+                     xw.cause if xw else "", (xw.pathogen or "") if xw else "", call if p else ""]
+                )  # fmt: skip
+            if xw is None:
+                # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
+                why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
+                notes.append(
+                    f"{ds.id}: '{s.label}' has no GBD cause here ({why}), so its rows are shown without a GBD location "
+                    "or call."
+                )
+            elif got and blocked:
+                notes.append(
+                    f"{ds.id}: no row is keyed to a GBD location, because it isn't settled whether places here are by "
+                    "facility location or patient residence (GBD is by residence). Comparison is blocked until a "
+                    "maintainer resolves it."
+                )
+            elif got and not s.location_dimension:
+                notes.append(
+                    f"{ds.id}: {s.label} is one figure for {s.place_coverage or 'the publisher areas combined'}, so it "
+                    "has no GBD location and no suggested call."
+                )
+            for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
+                notes.append(f"{ds.id}: '{place}' is {note}, so it is not keyed to a GBD location.")
+            if s.location_dimension and not blocked:
+                for place in sorted({r.place for r in got if r.partial is None and r.place not in keyed}):
+                    notes.append(f"{ds.id}: '{place}' has no GBD location name here, so it is not keyed.")
+            if xw is not None and xw.pathogen:
+                notes.append(
+                    f"{s.label}: GBD models {xw.pathogen} as a share of {xw.cause}; pathogen shares don't add up to "
+                    "the cause total."
+                )
+            if unmatched:
+                notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
+            if got:
+                notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):
@@ -3760,7 +3807,6 @@ def list_caveats(
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 
-PRIOR_WORK_AREA = "research_landscape"  # the catalog research area of every abstract source in the index
 PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")
 _TAG_KINDS = (
     ("condition", "condition_tags"),
@@ -3869,7 +3915,11 @@ def find_prior_work(
     from its own private store), found by condition or topic or tag, the data set used, place, conference and
     years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
     always with its authors, journal and licence."""
-    sources = [ds for ds in registry if PRIOR_WORK_AREA in ds.entry.research_areas]
+    from health_data_registry import research_tags
+
+    # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
+    area = research_tags.tables()["PRIOR_WORK_AREA"]
+    sources = [ds for ds in registry if area in ds.entry.research_areas]
     asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))
              if v and v.strip()]  # fmt: skip
     given = dict(asked)
@@ -4118,7 +4168,7 @@ def query_sql(
     )  # fmt: skip
 
 
-_SUM_RULE_CODES = frozenset({"weekly_sum", "empty_in_sum", "sum_over_subquery"})
+_SUM_RULE_CODES = frozenset({"sum_over_subquery"})
 
 
 def _names_a_column(code: str, text: str) -> bool:
