@@ -57,10 +57,12 @@ breakdowns:
   - by: race_ethnicity
     dimension: group
     filters: {group_kind: "Race and Ethnicity"}
+    # The RSV series don't pin group (CDC's Overall rows carry none), so the breakdown names the metric it applies
+    # to; without this map applies_to would match no series. The metric is the same, read for one group.
     metrics: {weekly_vaccination_coverage: weekly_vaccination_coverage}
     label: "{label}, {value}"
     source: "the contract's demographic_level column (value Race and Ethnicity) and demographic_name column (CDC's race and ethnicity groups), within the series' age group"
   - by: age_group
     dimension: age
-    label: "{condition} coverage, ages {value} (ever vaccinated, NIS-FRVM survey, weekly cumulative; a proportion from 0 to 1 as CDC publishes it)"
+    label: "{condition} coverage, CDC age group '{value}' (ever vaccinated, NIS-FRVM survey, weekly cumulative; a proportion from 0 to 1 as CDC publishes it)"
     source: "the contract's age_group column ('75+ years', '50-74 years (high risk)')"

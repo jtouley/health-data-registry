@@ -1,7 +1,7 @@
 dataset: cdc_abcs_haemophilus_influenzae
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only
 # as published). The time dimension declares its grain (year), as the pneumococcal model's 0.2.0 does.
-# 0.2.0: CDC's case rates by race (its Race view: Black, White, Other, with no ethnicity), declared as a breakdown read through the by-race metric, under CDC's own labels. The by-age, by-race and by-sex metrics pin units = 'Per 100,000 population', as the overall metric does (#833).
+# 0.2.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric. The by-age, by-race and by-sex metrics pin units = 'Per 100,000 population', as the overall metric does (#833).
 version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype-by-age rows are 2024 only)."}
@@ -156,5 +156,5 @@ breakdowns:
     dimension: stratum
     filters: {view: "Race"}
     metrics: {hi_case_rate: hi_case_rate_by_race}
-    label: "{label}, {value}"
-    source: "the contract's viewby column (value Race) and viewby2 column (CDC's race groups: Black, White, Other; ABCs publishes race without ethnicity)"
+    label: "{label}, {value} (CDC's race label; the data don't say whether it counts Hispanic patients)"
+    source: "the contract's viewby column (value Race) and viewby2 column (CDC's race groups, as CDC labels them; the contract records no codebook statement on whether they include Hispanic people)"

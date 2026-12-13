@@ -616,7 +616,7 @@ def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(
     assert can == "unknown"
     assert "get_series can't split them by sex yet" in why
     can, why = _why(reg, "new HIV infections in Kenya, women and men")["who_gho_hiv_incidence"]
-    assert "split them by sex" not in why and "by sex" not in why
+    assert can == "unknown" and "by sex" not in why  # unknown only for 'Kenya', never for sex
 
 
 def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:

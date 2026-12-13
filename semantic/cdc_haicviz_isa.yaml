@@ -98,3 +98,4 @@ breakdowns:
     metrics: {isa_case_rate: isa_case_rate_by_stratum}
     label: "{label}, {value}"
     source: "the contract's viewby column (value Race) and series column (CDC's race groups, as CDC labels them)"
+    note: "CDC's table has no Race rows for 2021 (16 race rows per series against 17 years; the contract's open question: not published or withheld is not stated), so a race group's figures stop at 2020 while the all-cases series runs through 2021."

@@ -76,5 +76,6 @@ breakdowns:
     source: "the contract's dimension column: Overall or a race and Hispanic origin group within the series' age group, as CDC labels it (e.g. 'Hispanic', 'Black, Non-Hispanic')"
   - by: age_group
     dimension: age
-    label: "{condition} coverage, ages {value} (BRFSS, by year)"
+    label: "{condition} coverage, CDC age group '{value}' (BRFSS, by year)"
     source: "the contract's dimension_type column (CDC's age groups, e.g. '>=65 Years', '18-64 Years at Increased Risk')"
+    note: "CDC's column description calls this column the kind of group (Age or Race/ethnicity), but every value it publishes is an age group, so it is read as the age group as published (the contract's open question 'Dimensions')."

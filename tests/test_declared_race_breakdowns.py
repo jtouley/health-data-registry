@@ -21,7 +21,16 @@ from tests import (
     test_source_cdc_abcs_group_a_strep as gas,
 )
 from tests import (
+    test_source_cdc_abcs_group_b_strep as gbs,
+)
+from tests import (
     test_source_cdc_abcs_haemophilus_influenzae as hi,
+)
+from tests import (
+    test_source_cdc_abcs_meningococcal as men,
+)
+from tests import (
+    test_source_cdc_abcs_pneumococcal as pneumo,
 )
 from tests import (
     test_source_cdc_adult_vax_coverage as adult,
@@ -73,18 +82,36 @@ def _abcs_race(records: list[dict[str, Any]], year: str, value: str, label: str)
 
 @pytest.mark.parametrize(
     ("mod", "condition", "year", "asked"),
-    [(gas, gas.BUG, "2022", "Black"), (hi, hi.BUG, "2023", "Black or African American")],
+    [
+        (gas, gas.BUG, "2022", "Black"),
+        (gbs, gbs.LABEL, "2020", "Black"),
+        (men, men.BUG, "2019", "Black"),
+        (pneumo, pneumo.BUG, "2023", "Black"),  # its topic is spelled 'Case Rates'
+        (hi, hi.BUG, "2023", "Black or African American"),
+    ],
 )
 def test_abcs_reads_cdcs_own_race_row(
     tmp_path: Path, mod: Any, condition: str, year: str, asked: str
 ) -> None:
-    # "Black or African American" is another spelling of CDC's "Black" (ABCs records race without ethnicity).
+    # "Black or African American" is another spelling of the group "Black" (_question_words.yaml); the label says
+    # that CDC's race label doesn't say whether it counts Hispanic patients, so it is never read as non-Hispanic.
     eng = _engine(tmp_path, mod.DS, _abcs_race(mod.RECORDS, year, "12.5", "Black"))
     out = tools.get_series(REG, eng, condition=condition, measure="rate", source_id=mod.DS, race_ethnicity=asked,
                            fmt="json")  # fmt: skip
     got = _rows(out)
     assert [(r["year"], r["value"]) for r in got] == [(int(year), 12.5)]  # never the view's Overall row
-    assert all(r["condition"].endswith(", Black") for r in got)
+    assert all(r["condition"].endswith(", Black (CDC's race label; the data don't say whether it counts Hispanic "
+                                       "patients)") for r in got)  # fmt: skip
+
+
+def test_haemophilus_race_rates_are_read_only_per_100000(tmp_path: Path) -> None:
+    # #833: a Race-view row in other units (a 2022 count) is never read as the group's rate.
+    records = _abcs_race(hi.RECORDS, "2023", "12.5", "Black")
+    base = next(r for r in records if r.get("viewby") == "Race" and r.get("viewby2") == "Black")
+    eng = _engine(tmp_path, hi.DS, [*records, {**base, "year": "2022", "units": "Counts", "value": "40"}])
+    out = tools.get_series(REG, eng, condition=hi.BUG, measure="rate", source_id=hi.DS, race_ethnicity="Black",
+                           fmt="json")  # fmt: skip
+    assert [r["value"] for r in _rows(out)] == [12.5]
 
 
 def test_abcs_black_is_never_read_as_non_hispanic_black(tmp_path: Path) -> None:
@@ -95,11 +122,13 @@ def test_abcs_black_is_never_read_as_non_hispanic_black(tmp_path: Path) -> None:
 
 
 def test_isa_reads_cdcs_own_race_row(tmp_path: Path) -> None:
-    records = [*isa.RECORDS, isa._row("2021", "Case rates", "Race", "Black", "40.0")]
+    # 2020: CDC's table has no Race rows for 2021 (the contract's open question), and the note says so.
+    records = [*isa.RECORDS, isa._row("2020", "Case rates", "Race", "Black", "40.0")]
     eng = _engine(tmp_path, isa.DS, records)
     out = tools.get_series(REG, eng, condition=isa.BUG, measure="rate", source_id=isa.DS, race_ethnicity="Black",
                            fmt="json")  # fmt: skip
-    assert [(r["year"], r["value"]) for r in _rows(out)] == [(2021, 40.0)]
+    assert [(r["year"], r["value"]) for r in _rows(out)] == [(2020, 40.0)]
+    assert any("no Race rows for 2021" in n for n in out["notes"])
 
 
 def test_nchs_reads_its_race_row_by_a_declared_spelling(tmp_path: Path) -> None:
@@ -135,7 +164,7 @@ def test_flu_race_rows_say_their_ages_are_not_stated(tmp_path: Path) -> None:
                            race_ethnicity="Asian, NH", fmt="json")  # fmt: skip
     got = _rows(out)
     assert [r["value"] for r in got] == [22.5]
-    assert "Asian, Non-Hispanic" in got[0]["condition"] and "don't say which ages" in got[0]["condition"]
+    assert "Asian, Non-Hispanic" in got[0]["condition"] and "ages not stated by CDC" in got[0]["condition"]
 
 
 def test_flu_race_and_age_together_are_never_read_from_one_column(tmp_path: Path) -> None:
@@ -177,4 +206,33 @@ def test_who_reads_its_own_estimate_for_one_sex(tmp_path: Path, asked: str, valu
     )
     got = _rows(out)
     assert [(r["year"], r["value"]) for r in got] == [(2023, value)]
-    assert "WHO's code" in got[0]["condition"]
+    assert got[0]["condition"].endswith(
+        "female (WHO's code SEX_FMLE)" if value == 5.0 else "male (WHO's code SEX_MLE)"
+    )
+
+
+def test_covid_coverage_by_age_keeps_the_season_warning_and_says_where_all_adults_sit(tmp_path: Path) -> None:
+    eng = _engine(tmp_path, covid.DS, covid.RECORDS)
+    out = tools.get_series(
+        REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group="65+", fmt="json"
+    )
+    got = _rows(out)
+    assert got and all("starts again from zero each autumn" in r["condition"] for r in got)
+    assert all("CDC age group '65+ years'" in r["condition"] for r in got)
+    out = tools.get_series(
+        REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group="18+", fmt="json"
+    )
+    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+    assert "ask again without age_group" in str(
+        out
+    )  # CDC's all-adults row is its Overall row, not an age group
+
+
+def test_a_label_naming_the_group_needs_label_groups() -> None:
+    from health_data_registry.registry import Breakdown
+
+    with pytest.raises(ValueError, match="label_groups"):
+        Breakdown(by="sex", dimension="sex", label="{label}, {group}", source="the contract's sex column")
+    b = Breakdown(by="sex", dimension="sex", label="{label}, {group} ({value})", source="x",
+                  label_groups={"F": "female"})  # fmt: skip
+    assert b.label_groups["F"] == "female"

@@ -27,8 +27,8 @@ metrics:
     exclude_total_rows: false
     filters: ["dim1 = 'SEX_BTSX'"]
     uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
-  # No series reads this metric yet: it serves query_sql and query_metric readers who ask by sex, and the test that
-  # female and male are never added. A by-sex series would need get_series to split by sex (it doesn't yet).
+  # The sex breakdown reads this metric (get_series with sex), and it serves query_sql and query_metric readers who
+  # ask by sex; female and male are never added.
   - name: hiv_incidence_rate_by_sex
     description: "WHO's estimated new HIV infections per 1000 uninfected people per year for one sex (female or male), with its uncertainty range; never added to make both sexes."
     measure: hiv_incidence
@@ -50,5 +50,5 @@ breakdowns:
     dimension: sex
     metrics: {hiv_incidence_rate: hiv_incidence_rate_by_sex}
     label_groups: {SEX_FMLE: female, SEX_MLE: male}
-    label: "New HIV infections per 1000 uninfected people (WHO estimate), sex {value} (WHO's code: SEX_FMLE female, SEX_MLE male)"
+    label: "New HIV infections per 1000 uninfected people (WHO estimate), {group} (WHO's code {value})"
     source: "the contract's dim1 column (WHO's sex codes: SEX_FMLE female, SEX_MLE male; SEX_BTSX both sexes)"

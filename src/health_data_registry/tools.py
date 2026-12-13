@@ -2970,6 +2970,8 @@ def with_breakdowns(
                         f"none of its rows is shown for '{text}'. Next step: ask again without {kind} to see its "
                         "rows for everyone."
                     )
+                    if b.note:  # what the groups leave out is said here too, e.g. where an all-ages row sits
+                        notes.append(f"{ds.id}: {b.note}")
                 bound = []
                 break
             bound = [b.bind(x, v) for x in bound for v in hits]

@@ -56,10 +56,11 @@ breakdowns:
   - by: race_ethnicity
     dimension: group
     filters: {group_kind: "Race and Ethnicity"}
-    label: "{condition} coverage, {value}, all adults the survey covers (up to date this season, NIS-FRVM survey, weekly cumulative)"
+    label: "{condition} coverage, {value}, all adults the survey covers (up to date this season, NIS-FRVM survey, weekly cumulative; starts again from zero each autumn when a new season begins)"
     source: "the contract's demographic_level column (value Race and Ethnicity) and demographic_name column (CDC's race and ethnicity groups); these rows are for all adults, not one age group"
   - by: age_group
     dimension: group
     filters: {group_kind: "Age (3 Level)"}
-    label: "{condition} coverage, ages {value} (up to date this season, NIS-FRVM survey, weekly cumulative)"
+    label: "{condition} coverage, CDC age group '{value}' (up to date this season, NIS-FRVM survey, weekly cumulative; starts again from zero each autumn when a new season begins)"
     source: "the contract's demographic_level column (value Age (3 Level)) and demographic_name column (CDC's age groups)"
+    note: "CDC's figure for all adults ('18+ years') sits beside these age groups as its Overall row, not among them; to read it, ask again without age_group."
