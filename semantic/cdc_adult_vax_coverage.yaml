@@ -4,7 +4,8 @@ dataset: cdc_adult_vax_coverage
 # vaccination (asked_with). The series read the nation, HHS regions, states and local areas, never counties, whose
 # names repeat across states (query_sql reads them by fips). Survey years are four-digit text (a warn rule
 # reports any other form), so a year filter never mixes a pooled period with a single year.
-version: 0.1.0
+# 0.2.0: CDC's race and Hispanic origin groups (within each age group) and its age groups declared as breakdowns, under CDC's own labels.
+version: 0.2.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "Pneumococcal, Tetanus or Zoster (Shingles)."}
   - {name: dose, column: dose, type: categorical, non_additive: true, non_additive_reason: "Tdap is part of Td or Tdap", description: "'Td or Tdap' or 'Tdap' for tetanus; an empty text ('') for the other vaccines."}
@@ -66,3 +67,14 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: ["vaccination", "vaccinated", "vaccine", "coverage", "up to date", "immunization", "uptake"]
+# CDC publishes each estimate for Overall and for each race and Hispanic origin group within an age group, so a race
+# group keeps the series' age group; an age group is read in place of the series' own.
+breakdowns:
+  - by: race_ethnicity
+    dimension: group
+    label: "{label}, {value}"
+    source: "the contract's dimension column: Overall or a race and Hispanic origin group within the series' age group, as CDC labels it (e.g. 'Hispanic', 'Black, Non-Hispanic')"
+  - by: age_group
+    dimension: age
+    label: "{condition} coverage, ages {value} (BRFSS, by year)"
+    source: "the contract's dimension_type column (CDC's age groups, e.g. '>=65 Years', '18-64 Years at Increased Risk')"

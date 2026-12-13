@@ -610,16 +610,21 @@ def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series
 
 
 def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:
-    # WHO's HIV incidence holds a sex dimension but declares no breakdown, so get_series can't split it by sex.
-    can, why = _why(reg, "new HIV infections in Kenya, women and men")["who_gho_hiv_incidence"]
+    # The Census population table holds a sex dimension but declares no breakdown, so get_series can't split it by
+    # sex. (WHO's HIV incidence was this example until who_gho_hiv_incidence 0.3.0 declared its sex breakdown.)
+    can, why = _why(reg, "Michigan population by sex")["census_state_pop_age"]
     assert can == "unknown"
     assert "get_series can't split them by sex yet" in why
+    can, why = _why(reg, "new HIV infections in Kenya, women and men")["who_gho_hiv_incidence"]
+    assert "split them by sex" not in why and "by sex" not in why
 
 
 def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:
-    # COVID vaccine coverage has one series for all adults and one for 65+ (two filters differ): no age split.
+    # COVID vaccine coverage has one series for all adults and one for 65+ (two filters differ), which alone is no
+    # age split. Since cdc_covid_adult_coverage 0.3.0 an age breakdown declares the survey's own age groups, so the
+    # source fits; it stays "unknown" only for its undeclared place coverage.
     can, why = _why(reg, "COVID-19 vaccination coverage by age group")["cdc_covid_adult_coverage"]
-    assert can == "no" and "doesn't publish its figures by age group" in why
+    assert (can, why) == ("unknown", "this source doesn't declare which places it covers yet")
 
 
 def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -> None:

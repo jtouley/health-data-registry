@@ -9,7 +9,8 @@ dataset: cdc_abcs_pneumococcal
 # doesn't confirm (place_unconfirmed), so a question for it is told the figure isn't shown as the nation's, never
 # that it is not for the nation (#747).
 # 0.5.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
-version: 0.5.0
+# 0.6.0: CDC's case rates by race (its Race view: Black, White, Other, with no ethnicity), declared as a breakdown read through the by-race metric, under CDC's own labels.
+version: 0.6.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Streptococcus pneumoniae."}
@@ -159,3 +160,9 @@ breakdowns:
     metrics: {ipd_case_rate: ipd_case_rate_by_age}
     label: "{label}, ages {value}"
     source: "the contract's viewby column (value Age) and viewby2 column (CDC's age groups)"
+  - by: race_ethnicity
+    dimension: stratum
+    filters: {view: "Race"}
+    metrics: {ipd_case_rate: ipd_case_rate_by_race}
+    label: "{label}, {value}"
+    source: "the contract's viewby column (value Race) and viewby2 column (CDC's race groups: Black, White, Other; ABCs publishes race without ethnicity)"
