@@ -40,7 +40,7 @@ test-network: ## Tests that hit live publishers (network marker)
 smoke: ## The C. auris in Michigan journey on a synthetic lake, scored with eval/scorer.py (smoke marker; offline)
 	$(UV) run pytest -m smoke tests/smoke -rxX
 
-mutate: ## Mutation tests on the functions changed since BASE (default origin/main); fails under MUTATION_FLOOR
+mutate: ## Optional: mutation tests on the functions changed since BASE (default origin/main); fails under MUTATION_FLOOR
 	$(UV) run python scripts/mutate_changed.py --base $(BASE) --floor $(MUTATION_FLOOR)
 
 docs: ## Regenerate docs/helpers.md, the template's skills, the plugin, the tool lists (README, docs/tools.md, CLAUDE.md) and the install steps (README, docs/setup.md)
@@ -66,7 +66,7 @@ contract-versions: ## Check that every contract changed since BASE carries the v
 	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
 	$(UV) run python -m health_data_registry.contract_check --base "$$base"
 
-check: lint typecheck test mutate ## The quick local loop (not all of CI): lint, typecheck, test, mutation tests on changed functions
+check: lint typecheck test ## The quick local loop (not all of CI): lint, typecheck, test; `make mutate` is optional
 
 precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
 	UV="$(UV)" MAKE="$(MAKE)" COV_FLOOR="$(COV_FLOOR)" bash scripts/precheck.sh

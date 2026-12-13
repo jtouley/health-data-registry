@@ -442,18 +442,22 @@ def test_a_signal_uses_the_years_the_data_holds_and_says_so(env_counts: tuple[Re
     assert "mean of 6 historical 4-week totals" in method and "each past year the data holds" in method
     none = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2015, week=30,
                                  fmt="json")  # fmt: skip
-    assert none["refused"] == "incomplete_history" and "no year before 2015" in none["message"]
+    # No past year: no baseline, so no signal; the weekly counts held come back with a next question (ADR 0018).
+    assert "refused" not in none and "no year before 2015 is in the data" in " ".join(none["notes"])
+    assert none["columns"][:4] == ["location", "condition", "year", "week"]
 
 
 def test_a_signal_never_skips_a_year_missing_inside_its_baseline(tmp_path: Path) -> None:
-    """code-review on #400: with 2018 missing between 2016 and 2019, the baseline is never quietly 3 years."""
+    """code-review on #400: with 2018 missing between 2016 and 2019, the baseline is never quietly 3 years: the
+    missing year's periods are named as left out of the baseline (ADR 0018)."""
     gap = [r for r in case_records() if r["year"] != 2018]
     assert len(gap) < len(case_records())
     reg, eng = _registry(tmp_path, {OTHER: (*_other()[:2], gap)}, with_weekly=False)
     out = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2020, week=30,
                                 fmt="json")  # fmt: skip
-    assert out["refused"] == "incomplete_history" and "2018 weeks" in out["message"]
-    assert "Use get_series for what is there" not in out["message"]
+    assert "refused" not in out, out
+    (left,) = [n for n in out["notes"] if "historical 4-week periods have no week with a number" in n]
+    assert left.startswith("3 of the 15 historical") and "2018 weeks" in left
 
 
 US_WEEKLY = CASES_SEMANTIC.replace(
@@ -581,7 +585,8 @@ def test_a_comparison_of_two_kinds_of_figure_blames_neither_side(
     env_counts: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """code-review on #400: one year has a rate only as a restatement and the other only as a year-end figure.
-    Neither side lacks a rate, so the refusal says the kinds differ, never that one side's rate can't be worked out."""
+    Neither side lacks a rate, so the answer says the kinds differ, never that one side's rate can't be worked out;
+    it gives no ratio and returns each side's rate as held (ADR 0018)."""
     reg, eng = env_counts
     real = analysis._rate_rows
 
@@ -594,10 +599,13 @@ def test_a_comparison_of_two_kinds_of_figure_blames_neither_side(
     monkeypatch.setattr(analysis, "_rate_rows", rate_rows)
     out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2022,
                                  other_year=2023, fmt="json")  # fmt: skip
-    assert out["refused"] == "no_rate"
-    assert "Michigan in 2022 has a rate only as subsequent_year_restatement" in out["message"]
-    assert "Michigan in 2023 only as year_end_ytd" in out["message"]
-    assert "can't be worked out" not in out["message"]
+    assert "refused" not in out
+    notes = " ".join(out["notes"])
+    assert "No rate ratio or difference is worked out" in notes
+    assert "Michigan in 2022 has a rate only as subsequent_year_restatement" in notes
+    assert "Michigan in 2023 only as year_end_ytd" in notes
+    assert "can't be worked out" not in notes
+    assert not any(str(r[0]).startswith("rate ratio") for r in out["rows"])
 
 
 def test_an_isolate_series_says_its_rate_counts_isolates_not_cases(tmp_path: Path) -> None:

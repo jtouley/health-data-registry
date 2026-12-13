@@ -671,7 +671,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
@@ -994,7 +994,7 @@ datasets:
         column: raw_sha256
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)

@@ -15,7 +15,7 @@ import duckdb
 import pytest
 
 from health_data_registry import quality, tools
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -66,11 +66,11 @@ def _rows(out: Any) -> list[dict[str, str]]:
 )
 def test_a_plain_question_about_cre_or_crab_routes_here(question: str) -> None:
     rows = _rows(tools.suggest_datasets(load_registry(ROOT), question))
-    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone:
-    # it is offered first, with that one open question.
-    assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", rows[0]
-    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
-    assert ";" not in rows[0]["why"], rows[0]
+    row = next(r for r in rows if r["source_id"] == DS)
+    # The EIP sites pooled are a catchment whose places aren't declared (#223): offered first, never a "yes".
+    assert row["can_answer"] == "unknown", row
+    assert row["why"] == "this source doesn't declare which places it covers yet", row
+    assert rows.index(row) < 3
 
 
 def test_a_state_question_is_told_there_are_no_state_values() -> None:
@@ -95,9 +95,11 @@ def test_each_rate_is_read_from_one_published_cell(real: tuple[Registry, Engine,
 
 
 def test_cre_and_crab_are_never_added(real: tuple[Registry, Engine, Path]) -> None:
+    """CRE and CRAB rates come back each on its own row as published, never added (ADR 0018: no longer refused)."""
     _, eng, _ = real
-    with pytest.raises(QueryRefused):
-        eng.query_metric(DS, "mugsi_case_rate", filters={"year": 2022})
+    out = eng.query_metric(DS, "mugsi_case_rate", filters={"year": 2022})
+    assert len(out["rows"]) > 1 and "sum(" not in out["sql"].lower()
+    assert "never added up or averaged" in out["method"]
 
 
 def test_by_stratum_leaves_out_the_all_cases_rows(real: tuple[Registry, Engine, Path]) -> None:

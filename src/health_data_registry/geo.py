@@ -6,8 +6,15 @@ GBD location names for US states are the plain state names, and "United States" 
 
 from __future__ import annotations
 
+import functools
+import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+import yaml
 
 
 @dataclass(frozen=True)
@@ -18,47 +25,46 @@ class Place:
     level: str  # nation | state
 
 
-_STATES = [
-    ("Alabama", "AL", "01"), ("Alaska", "AK", "02"), ("Arizona", "AZ", "04"), ("Arkansas", "AR", "05"),
-    ("California", "CA", "06"), ("Colorado", "CO", "08"), ("Connecticut", "CT", "09"), ("Delaware", "DE", "10"),
-    ("District of Columbia", "DC", "11"), ("Florida", "FL", "12"), ("Georgia", "GA", "13"), ("Hawaii", "HI", "15"),
-    ("Idaho", "ID", "16"), ("Illinois", "IL", "17"), ("Indiana", "IN", "18"), ("Iowa", "IA", "19"),
-    ("Kansas", "KS", "20"), ("Kentucky", "KY", "21"), ("Louisiana", "LA", "22"), ("Maine", "ME", "23"),
-    ("Maryland", "MD", "24"), ("Massachusetts", "MA", "25"), ("Michigan", "MI", "26"), ("Minnesota", "MN", "27"),
-    ("Mississippi", "MS", "28"), ("Missouri", "MO", "29"), ("Montana", "MT", "30"), ("Nebraska", "NE", "31"),
-    ("Nevada", "NV", "32"), ("New Hampshire", "NH", "33"), ("New Jersey", "NJ", "34"), ("New Mexico", "NM", "35"),
-    ("New York", "NY", "36"), ("North Carolina", "NC", "37"), ("North Dakota", "ND", "38"), ("Ohio", "OH", "39"),
-    ("Oklahoma", "OK", "40"), ("Oregon", "OR", "41"), ("Pennsylvania", "PA", "42"), ("Rhode Island", "RI", "44"),
-    ("South Carolina", "SC", "45"), ("South Dakota", "SD", "46"), ("Tennessee", "TN", "47"), ("Texas", "TX", "48"),
-    ("Utah", "UT", "49"), ("Vermont", "VT", "50"), ("Virginia", "VA", "51"), ("Washington", "WA", "53"),
-    ("West Virginia", "WV", "54"), ("Wisconsin", "WI", "55"), ("Wyoming", "WY", "56"), ("Puerto Rico", "PR", "72"),
-]  # fmt: skip
+PLACE_CONTRACT = Path("contracts") / "models" / "dim_place.odcs.yaml"
 
-PLACES: tuple[Place, ...] = (Place("United States", "US", "00", "nation"),) + tuple(
-    Place(n, p, f, "state") for n, p, f in _STATES
-)
 
-# No "total": a publisher's TOTAL row (NNDSS) also counts territories and non-US residents, so it isn't the US.
-_ALIASES = {"usa": "US", "us": "US", "u.s.": "US", "united states": "US", "us residents": "US", "u.s. residents": "US",
-            "national": "US", "nation": "US", "new york state": "NY"}  # fmt: skip
+def _place_contract() -> Path:
+    """dim_place's contract: under HDR_REGISTRY when it has one, else the repo checkout, else the copy the wheel
+    carries (pyproject force-includes contracts/ as health_data_registry/_registry/contracts, the same place
+    registry.default_root reads every other contract from)."""
+    here = Path(__file__).resolve()
+    env = os.environ.get("HDR_REGISTRY")
+    roots = ([Path(env)] if env else []) + [here.parents[2], here.parent / "_registry"]
+    for root in roots:
+        if (root / PLACE_CONTRACT).is_file():
+            return root / PLACE_CONTRACT
+    raise RuntimeError(
+        f"no {PLACE_CONTRACT} found: the place keys are defined there, and the package carries it under _registry/"
+    )
 
-_BY_KEY: dict[str, Place] = {}
-for _p in PLACES:
-    for _k in (_p.name, _p.postal, _p.fips):
-        _BY_KEY[_k.lower()] = _p
+
+def _declared_places() -> Mapping[str, Any]:
+    """The `places` property of contracts/models/dim_place.odcs.yaml: the one list of fixed place keys."""
+    doc = yaml.safe_load(_place_contract().read_text(encoding="utf-8"))
+    for cp in doc.get("customProperties") or []:
+        if cp.get("property") == "places":
+            return cast(Mapping[str, Any], cp["value"])
+    raise RuntimeError(f"{PLACE_CONTRACT} declares no places")
 
 
 def names_of(p: Place) -> list[str]:
-    """Every way a question may name this place: its name, and the aliases that mean it."""
-    return [p.name, *(a for a, key in _ALIASES.items() if key == p.postal)]
+    """Every way a question may name this place: its name, and the aliases dim_place declares are read in questions."""
+    key, own = key_of(p), p.name.lower()
+    return [p.name, *(a for a, _name, k in _load().named if k == key and a != own)]
 
 
 def place(text: str) -> Place | None:
     """The place a publisher's or a clinician's label means, or None if it isn't a US state or the nation."""
     key = " ".join(str(text).strip().lower().replace("_", " ").split())
-    if key in _ALIASES:
-        key = _ALIASES[key].lower()
-    return _BY_KEY.get(key)
+    loaded = _load()
+    if key in loaded.label_aliases:
+        return loaded.by_place_key.get(loaded.label_aliases[key])
+    return loaded.by_key.get(key)
 
 
 def containing_state(text: str) -> Place | None:
@@ -84,9 +90,13 @@ def containing_state(text: str) -> Place | None:
 # --------------------------------------------------------------------------------------------- place keys
 
 # Conformed place keys: USA for the nation, US-<state FIPS> for a state, US-<state FIPS><county FIPS> for a county,
-# and <bigger place's key>/<name> for a declared part of one. This module is their only definition for now: no
-# dim_place model declares them yet, and when one does (#223) it becomes the one definition this module reads.
+# <bigger place's key>/<name> for a declared part of one, an ISO 3166-1 alpha-3 code for any other country, and
+# WHO-<region code> for a WHO region. The fixed keys are declared once, in dim_place's contract, read on first use
+# (never at import, so a module that imports this one runs without the contract until it asks for a place); county
+# keys follow the grammar, and dim_place lists the ones the Census file has. The nation's key is the grammar's own
+# USA, and the contract must say the same.
 NATION_KEY = "USA"
+KEY_GRAMMAR = re.compile(r"^(?:USA|US-\d{2}(?:\d{3})?(?:/[a-z0-9-]+)?|[A-Z]{3}|WHO-[A-Z]{3,4})$")
 
 
 @dataclass(frozen=True)
@@ -96,12 +106,92 @@ class City:
     aliases: tuple[str, ...] = ()
 
 
-# Only the cities a catalogued source reports apart from its state. Detroit's key names its county (Wayne); New
-# York City's says only that it is part of New York State, which is all a coverage check needs.
-CITIES: tuple[City, ...] = (
-    City("Detroit", "US-26163/detroit", ("city of detroit",)),
-    City("New York City", "US-36/nyc", ("nyc", "new york city")),
-)
+@dataclass(frozen=True)
+class _Places:
+    places: tuple[Place, ...]
+    cities: tuple[City, ...]
+    who_regions: tuple[tuple[str, str], ...]
+    countries: tuple[tuple[str, str], ...]
+    territories: tuple[tuple[str, str], ...]
+    by_key: Mapping[str, Place]
+    by_place_key: Mapping[str, Place]
+    label_aliases: Mapping[str, str]  # a publisher's label for a place -> its conformed key
+    named: tuple[tuple[str, str, str], ...]
+    names: Mapping[str, str]
+
+
+@functools.cache
+def _load() -> _Places:
+    """Read dim_place's contract once, on first use."""
+    d = _declared_places()
+    n = d["nation"]
+    if str(n["key"]) != NATION_KEY:
+        raise RuntimeError(f"{PLACE_CONTRACT}: the nation's key must be {NATION_KEY}")
+    places = (
+        Place(str(n["name"]), str(n["postal"]), str(n["fips"]), "nation"),
+        *(Place(str(a), str(b), str(c), "state") for a, b, c in d["states"]),
+    )
+    # Only the cities a catalogued source reports apart from its state (the contract says why each key is so).
+    cities = tuple(
+        City(str(c["name"]), str(c["key"]), tuple(str(a) for a in c.get("aliases") or ()))
+        for c in d["cities"]
+    )
+    who = tuple((str(r["key"]), str(r["name"])) for r in d["whoRegions"])
+    countries = tuple((str(k), str(v)) for k, v in d["countries"])
+    # Territories other than Puerto Rico: keys only, never read from a question's words (GBD names unconfirmed).
+    territories = tuple((f"US-{f}", str(v)) for v, _p, f in d["territories"])
+    by_key = {k.lower(): p for p in places for k in (p.name, p.postal, p.fips)}
+    by_place_key = {key_of(p): p for p in places}
+    # Other names for a place (dim_place's `aliases`), each read in publishers' labels, questions or both.
+    aliases = [
+        (str(a["alias"]).lower(), str(a["key"]), frozenset(str(r) for r in a["readIn"])) for a in d["aliases"]
+    ]
+    unknown = sorted({k for _, k, _ in aliases if k not in by_place_key})
+    if unknown:
+        raise RuntimeError(
+            f"{PLACE_CONTRACT}: aliases name keys that aren't a nation, state, DC or territory: {unknown}"
+        )
+    label_aliases = {a: k for a, k, read in aliases if "labels" in read}
+    # Names written out in full, matched as whole words in any case; postal codes only as written ("US", "U.S.").
+    named = tuple(
+        sorted(
+            [(p.name.lower(), p.name, key_of(p)) for p in places]
+            + [(a, by_place_key[k].name, k) for a, k, read in aliases if "questions" in read]
+            + [(x.lower(), c.name, c.key) for c in cities for x in (c.name, *c.aliases)],
+            key=lambda t: -len(t[0]),
+        )
+    )
+    names = {
+        **{key_of(p): p.name for p in places},
+        **{c.key: c.name for c in cities},
+        **dict(who),
+        **dict(countries),
+        **dict(territories),
+    }
+    return _Places(
+        places, cities, who, countries, territories, by_key, by_place_key, label_aliases, named, names
+    )
+
+
+def places() -> tuple[Place, ...]:
+    """The nation, then each state, DC and Puerto Rico (the places a question can name)."""
+    return _load().places
+
+
+def cities() -> tuple[City, ...]:
+    """The cities a catalogued source reports apart from their states."""
+    return _load().cities
+
+
+_LAZY = {"PLACES": "places", "CITIES": "cities", "WHO_REGIONS": "who_regions", "COUNTRIES": "countries",
+         "TERRITORIES": "territories"}  # fmt: skip
+
+
+def __getattr__(name: str) -> Any:
+    """PLACES, CITIES, WHO_REGIONS, COUNTRIES and TERRITORIES, read from dim_place's contract on first use."""
+    if name in _LAZY:
+        return getattr(_load(), _LAZY[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def key_of(p: Place) -> str:
@@ -115,9 +205,23 @@ def parent_key(key: str) -> str | None:
         return key.rsplit("/", 1)[0]
     if len(key) == 8 and key.startswith("US-"):  # a county: US-<2-digit state><3-digit county>
         return key[:5]
-    if len(key) == 5 and key.startswith("US-"):  # a state
-        return NATION_KEY
+    if len(key) == 5 and key.startswith("US-"):  # a state, DC or a territory
+        # A territory (FIPS above 56: Puerto Rico, Guam, ...) is its own place, related to USA (territory_of) but
+        # never part of it here, so coverage never sums it into USA or takes it out of USA. USA itself is the
+        # nation as each publisher reports it; what a source's national row includes is in its contract
+        # (coverage.nationalScope), never assumed here.
+        return None if is_territory(key) else NATION_KEY
     return None
+
+
+def is_territory(key: str) -> bool:
+    """Is the conformed key a US territory (state-level FIPS above 56)?"""
+    return len(key) == 5 and key.startswith("US-") and key[3:].isdigit() and int(key[3:]) > 56
+
+
+def territory_of(key: str) -> str | None:
+    """The nation a territory belongs to (USA), or None: a relation, never containment."""
+    return NATION_KEY if is_territory(key) else None
 
 
 def is_city(key: str) -> bool:
@@ -135,19 +239,44 @@ def within(outer: str, inner: str) -> bool:
     return False
 
 
-# Names written out in full, matched as whole words in any case; postal codes only as written ("US", "U.S.").
-_NAMED: tuple[tuple[str, str, str], ...] = tuple(
-    sorted(
-        [(p.name.lower(), p.name, key_of(p)) for p in PLACES]
-        + [("usa", "United States", NATION_KEY), ("new york state", "New York", "US-36")]
-        + [
-            ("washington dc", "District of Columbia", "US-11"),
-            ("washington, dc", "District of Columbia", "US-11"),
-        ]
-        + [(n.lower(), c.name, c.key) for c in CITIES for n in (c.name, *c.aliases)],
-        key=lambda t: -len(t[0]),
-    )
-)
+def fixed_keys() -> frozenset[str]:
+    """Every key dim_place's contract lists itself: the nation, states, cities, countries and WHO regions."""
+    return frozenset(_load().names)
+
+
+def is_place_key(key: str) -> bool:
+    """Is `key` a conformed place key: one dim_place's contract lists, or a county key inside a listed state?
+
+    A county's own existence is checked in dbt, against the Census file dim_place reads (its relationships test)."""
+    fixed = _load().names
+    if key in fixed:
+        return True
+    return bool(re.fullmatch(r"US-\d{5}", key)) and key[:5] in fixed
+
+
+def level_of(key: str) -> str:
+    """The kind of place a conformed key names: nation, state, county, city, country or who_region."""
+    if key == NATION_KEY:
+        return "nation"
+    if "/" in key:
+        return "city"
+    if key.startswith("WHO-"):
+        return "who_region"
+    if key.startswith("US-"):
+        return "county" if len(key) == 8 else "state"
+    return "country"
+
+
+def name_of(key: str) -> str:
+    """A conformed key's place name, or the key itself when it names no listed place (a county)."""
+    return _load().names.get(key, key)
+
+
+def label_aliases() -> Mapping[str, str]:
+    """The other names dim_place declares for a place in publishers' labels ("US RESIDENTS"): alias -> its key."""
+    return _load().label_aliases
+
+
 _NATION_MARKS = re.compile(r"(?<![\w.])(?:US|U\.S\.|USA|U\.S\.A\.)(?![\w])")
 
 
@@ -158,7 +287,7 @@ def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
     """
     found: list[tuple[str, str]] = []
     rest = text
-    for low, name, key in _NAMED:
+    for low, name, key in _load().named:
         pat = re.compile(rf"(?<![\w-]){re.escape(low)}(?![\w-])", re.IGNORECASE)
         if pat.search(rest):
             found.append((name, key))
@@ -176,7 +305,7 @@ def key_for(text: str) -> str | None:
     if p is not None:
         return key_of(p)
     low = " ".join(str(text).strip().lower().split())
-    for c in CITIES:
+    for c in _load().cities:
         if low in (c.name.lower(), *c.aliases):
             return c.key
     st = containing_state(text)

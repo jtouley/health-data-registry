@@ -8,7 +8,7 @@
 #         in `path`), assignment (a line right after the line that starts `assigns` in `path`), or new_file (`path`
 #         with `text`).
 #   expect: the jobs a pull request's run selects while main has a merge queue (Changes, Checks and CI result
-#           always run), whether dbt runs in Checks, and whether the nightly mutation run makes shards for it.
+#           always run), whether dbt runs in Checks, and whether the manual mutation run makes shards for it.
 #   budget: seconds, push to every job done, queue excluded (ci/budgets.yml holds the per-job budgets).
 probes:
   - name: docs-only

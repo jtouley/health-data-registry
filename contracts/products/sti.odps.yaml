@@ -8,13 +8,14 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: sti
 name: Sexually transmitted infections (and mpox)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: >-
     Answers "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?" from the sources already loaded: CDC's NNDSS
-    weekly provisional counts by state, and CDC's STI Surveillance national counts by year, each in its own port
+    weekly provisional counts by state, and CDC's STI Surveillance national counts and rates by year, by sex and
+    (for syphilis) by stage, each in its own port
     with its source, flags and snapshot on every row.
   usage: >-
     Read one port at a time, and show ports side by side: a weekly NNDSS count and an annual STI Surveillance count
@@ -30,7 +31,7 @@ inputPorts:
     version: 0.2.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_sti_annual
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_sti_annual
 outputPorts:
   - name: sti_nndss_weekly
@@ -44,10 +45,11 @@ outputPorts:
       - {property: firstPort, value: true}
   - name: sti_us_annual
     description: >-
-      Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015 to 2024, 2024
-      provisional (CDC STI Surveillance).
+      Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and
+      secondary syphilis for men, women and in total, and syphilis cases by stage among women and among men, in the
+      United States by year, 2015 to 2024, 2024 provisional (CDC STI Surveillance).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: sti_us_annual
 customProperties:
   - property: question
