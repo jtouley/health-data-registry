@@ -64,7 +64,7 @@ class HubError(ValueError):
     server (...)"); every refusal Hub.why_unreadable gives has one, so describing a source and reading its
     numbers always agree."""
 
-    def __init__(self, code: str, message: str, phrase: str | None = None) -> None:
+    def __init__(self, code: str, message: str, *, phrase: str | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.phrase = phrase
@@ -582,7 +582,7 @@ class Hub:
         if not isinstance(sources, dict) or not isinstance(files, dict) or not isinstance(sm, dict | None):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
         if not sm or not sm.get("hosted") or not sm.get("snapshot"):
-            return HubError("not_on_hub", not_on_hub_message(ds), NOT_ON_HUB_PHRASE)
+            return HubError("not_on_hub", not_on_hub_message(ds), phrase=NOT_ON_HUB_PHRASE)
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
@@ -596,7 +596,7 @@ class Hub:
         release_sha = contract.get("sha256")
         if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
             return HubError(
-                "contract_mismatch", mismatch_message(ds, release_cv), mismatch_phrase(ds, release_cv)
+                "contract_mismatch", mismatch_message(ds, release_cv), phrase=mismatch_phrase(ds, release_cv)
             )
         return None
 

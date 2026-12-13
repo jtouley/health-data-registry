@@ -341,7 +341,7 @@ class _Release:
         """As Hub.why_unreadable answers for a source the release doesn't hold."""
         if ds.id == "cdc_nndss_weekly":
             return None
-        return HubError("not_on_hub", not_on_hub_message(ds), NOT_ON_HUB_PHRASE)
+        return HubError("not_on_hub", not_on_hub_message(ds), phrase=NOT_ON_HUB_PHRASE)
 
 
 def test_a_hosted_server_offers_only_what_its_release_serves(reg: Registry, tmp_path: Path) -> None:

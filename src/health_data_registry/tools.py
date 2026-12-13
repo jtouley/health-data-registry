@@ -517,10 +517,12 @@ def meaning_notes(
     the sources that count the condition's cases, found in the catalog."""
     said = set(norm_label(condition).split())
     out: list[str] = []
+    # A source whose answered series include a count of cases does count them, whatever else it also answered.
+    counts_cases = {ds.id for ds, s in answered if s.measure == "cases"}
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
-        if s.asked_with and not asks_for(s, said, ds.matching):
+        if s.asked_with and not asks_for(s, said, ds.matching) and ds.id not in counts_cases:
             out.append(case_count_pointer(registry, ds, condition))
     return list(dict.fromkeys(out))
 
@@ -2884,7 +2886,15 @@ def with_breakdowns(
             own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
             where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                values = [str(v) for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)]
+                # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
+                # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
+                # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
+                # beside a survey that publishes only 'Transgender') is never offered for it (#818).
+                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
+                values = [
+                    str(v)
+                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
+                ]
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -3713,7 +3723,6 @@ def list_caveats(
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 
-PRIOR_WORK_AREA = "research_landscape"  # the catalog research area of every abstract source in the index
 PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")
 _TAG_KINDS = (
     ("condition", "condition_tags"),
@@ -3822,7 +3831,11 @@ def find_prior_work(
     from its own private store), found by condition or topic or tag, the data set used, place, conference and
     years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
     always with its authors, journal and licence."""
-    sources = [ds for ds in registry if PRIOR_WORK_AREA in ds.entry.research_areas]
+    from health_data_registry import research_tags
+
+    # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
+    area = research_tags.tables()["PRIOR_WORK_AREA"]
+    sources = [ds for ds in registry if area in ds.entry.research_areas]
     asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))
              if v and v.strip()]  # fmt: skip
     given = dict(asked)

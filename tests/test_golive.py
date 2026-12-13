@@ -738,3 +738,50 @@ def test_a_release_built_from_another_contract_text_carries_the_note(tmp_path: P
     assert release_checks_note(ds, other) == [golive.CHECKS_PENDING]
     pending = dataclasses.replace(ds, golive=golive.GoLive(False, ("x",)))
     assert release_checks_note(pending, other) == []  # standing_notes says it already; never twice
+
+
+def test_hosted_discovery_shows_a_release_published_before_it_passed_as_servable(tmp_path: Path) -> None:
+    """#814, under ADR 0024: a hub release published before its source passed the go-live checks is read like any
+    other, so discovery never marks it not yet live (#868 made discovery and reads agree by refusing both; now
+    neither refuses)."""
+    from health_data_registry import tools
+    from tests.test_contract_compatibility import _release
+
+    ds_id = "cdc_arbonet_wnv"
+    reg = _served(load_registry(REPO), {ds_id: True})
+    ds = reg.get(ds_id)
+    release = _release(tmp_path / "release", ds_id, ds.contract.version, ds.contract_sha256)
+    assert golive.STAMP_KEY not in json.loads((release / "manifest.json").read_text())["sources"][ds_id]
+    hub = Hub(url=str(release), cache=tmp_path / "c")
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=hub, fetch_at_run_time=False, hosted=True)
+    assert hub.why_unreadable(ds) is None and eng.not_served_reason(ds_id) is None
+    found = tools.search_datasets(reg, topic="West Nile virus", engine=eng, fmt="json")
+    asked = tools.suggest_datasets(reg, "West Nile virus cases in Michigan by year", engine=eng, fmt="json")
+    listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
+    assert isinstance(found, dict) and isinstance(asked, dict) and isinstance(listed, dict)
+    assert any(r[0] == ds_id for r in found["rows"])
+    assert next(r for r in asked["rows"] if r[0] == ds_id)[1] in ("yes", "unknown", "no")
+    row = next(r for r in listed["rows"] if r[0] == ds_id)
+    assert row[listed["columns"].index("automated_checks")] == "passed"
+    for out in (found, asked, listed):
+        assert "not yet live" not in json.dumps(out)
+
+
+def test_hosted_discovery_fails_closed_under_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#868's review, kept: running out of time while discovery asks the hub release about a source stops the call
+    (deadline.DeadlineExceeded), never reads as servable."""
+    from health_data_registry import deadline
+    from tests.test_contract_compatibility import _release
+
+    reg = _served(load_registry(REPO), {"cdc_arbonet_wnv": True})
+    ds = reg.get("cdc_arbonet_wnv")
+    release = _release(tmp_path / "release", ds.id, ds.contract.version, ds.contract_sha256)
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=Hub(url=str(release), cache=tmp_path / "c"),
+                 fetch_at_run_time=False, hosted=True)  # fmt: skip
+
+    def out_of_time(self: Hub, d: Any) -> None:
+        raise deadline.DeadlineExceeded()
+
+    monkeypatch.setattr(Hub, "why_unreadable", out_of_time)
+    with deadline.call_deadline(60), pytest.raises(deadline.DeadlineExceeded):
+        eng.not_served_reason(ds.id)
