@@ -2410,7 +2410,8 @@ class Breakdown(_Strict):
     dimension: str
     filters: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, str] = Field(default_factory=dict)
-    # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    # How a subgroup row names itself, with {label} (the series' label), {condition}, {value} (the subgroup as the
+    # publisher labels it) and {group} (the group label_groups names it as, e.g. "female" for WHO's "SEX_FMLE").
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
@@ -2423,6 +2424,14 @@ class Breakdown(_Strict):
     # Said beside every answer that reads this breakdown, in plain words: what its groups leave out (e.g. cases whose
     # sex the publisher suppressed are in no group), so a group's figure is never read as more than it is (hard rule 2).
     note: str | None = None
+
+    @model_validator(mode="after")
+    def _group_needs_label_groups(self) -> Breakdown:
+        if "{group}" in self.label and not self.label_groups:
+            raise ValueError(
+                "a breakdown label with {group} needs label_groups, which names each label's group"
+            )
+        return self
 
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
@@ -2441,6 +2450,7 @@ class Breakdown(_Strict):
         fields["label"] = (
             self.label.replace("{label}", s.label)
             .replace("{condition}", s.condition)
+            .replace("{group}", self.label_groups.get(value, value))
             .replace("{value}", value)
         )
         if s.count_of_group is not None:  # a group's count, bound to another group, counts in that one

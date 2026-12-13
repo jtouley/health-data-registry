@@ -373,8 +373,8 @@ def test_nchs_declares_weekly_deaths_additive_and_suppressed_from_1_to_9(reg: Re
     assert additive_across(ds) == {"weekending_date": frozenset({"deaths", "total_deaths"})}
     assert sum_rules(ds).lower_bound == {"deaths": Suppressed(1, 9, "suppressed")}
     assert (
-        ds.semantic.version == "0.5.0"
-    )  # 0.3.0 additive weekly deaths; 0.4.0 breakdown by sex; 0.5.0 by age
+        ds.semantic.version == "0.6.0"
+    )  # 0.3.0 additive weekly deaths; 0.4.0 breakdown by sex; 0.5.0 by age; 0.6.0 by race and ethnicity
 
 
 def test_the_suppressed_range_and_flag_must_match_the_contract(reg: Registry) -> None:

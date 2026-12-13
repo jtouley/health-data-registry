@@ -5,7 +5,8 @@ dataset: cdc_rsv_adult_coverage
 # The series' measure is "estimate", not "percent": the values read as proportions (0 to 1), so a measure column
 # saying percent beside 0.41 would understate coverage a hundredfold.
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: CDC's race and ethnicity groups (within each age group) and its two age groups declared as breakdowns, under CDC's own labels.
+version: 0.3.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
   - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "each age group's coverage is its own share", description: "75+ years, or 50-74 years (high risk)."}
@@ -51,3 +52,18 @@ series:
     location_dimension: place
     time_dimension: week_ending
     asked_with: ["vaccination", "vaccinated", "vaccine", "coverage", "up to date", "immunization", "uptake"]
+# CDC publishes each age group's coverage again by race and ethnicity (demographic_level Race and Ethnicity).
+breakdowns:
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_kind: "Race and Ethnicity"}
+    # The RSV series don't pin group (the contract doesn't record what CDC writes there on its Overall rows), so the
+    # breakdown names the metric it applies to; without this map applies_to would match no series. The metric is the
+    # same, read for one group.
+    metrics: {weekly_vaccination_coverage: weekly_vaccination_coverage}
+    label: "{label}, {value}"
+    source: "the contract's demographic_level column (value Race and Ethnicity) and demographic_name column (CDC's race and ethnicity groups), within the series' age group"
+  - by: age_group
+    dimension: age
+    label: "{condition} coverage, CDC age group '{value}' (ever vaccinated, NIS-FRVM survey, weekly cumulative; a proportion from 0 to 1 as CDC publishes it)"
+    source: "the contract's age_group column ('75+ years', '50-74 years (high risk)')"

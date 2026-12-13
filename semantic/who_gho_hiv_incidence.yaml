@@ -1,6 +1,7 @@
 dataset: who_gho_hiv_incidence
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: WHO's estimates by sex declared as a breakdown read through hiv_incidence_rate_by_sex; WHO's codes SEX_FMLE and SEX_MLE (the dimension's own codebook: SEX_FMLE female, SEX_MLE male) are matched by the words for female and male.
+version: 0.3.0
 dimensions:
   - {name: place, column: spatial_dim, type: categorical, non_additive: true, non_additive_reason: "WHO regions and the globe are aggregates of the countries beside them, and rates are never added", description: "Country (ISO3), WHO region or GLOBAL."}
   - {name: place_type, column: spatial_dim_type, type: categorical, non_additive: true, non_additive_reason: "a region or the globe contains the countries, and rates are never added", description: "COUNTRY, REGION or GLOBAL."}
@@ -26,8 +27,8 @@ metrics:
     exclude_total_rows: false
     filters: ["dim1 = 'SEX_BTSX'"]
     uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
-  # No series reads this metric yet: it serves query_sql and query_metric readers who ask by sex, and the test that
-  # female and male are never added. A by-sex series would need get_series to split by sex (it doesn't yet).
+  # The sex breakdown reads this metric (get_series with sex), and it serves query_sql and query_metric readers who
+  # ask by sex; female and male are never added.
   - name: hiv_incidence_rate_by_sex
     description: "WHO's estimated new HIV infections per 1000 uninfected people per year for one sex (female or male), with its uncertainty range; never added to make both sexes."
     measure: hiv_incidence
@@ -42,3 +43,12 @@ series:
     measure: estimate
     location_dimension: place
     time_dimension: year
+# WHO publishes each estimate again for women and men (dim1 SEX_FMLE, SEX_MLE), each its own estimate with its own
+# uncertainty range, never added to make both sexes.
+breakdowns:
+  - by: sex
+    dimension: sex
+    metrics: {hiv_incidence_rate: hiv_incidence_rate_by_sex}
+    label_groups: {SEX_FMLE: female, SEX_MLE: male}
+    label: "New HIV infections per 1000 uninfected people (WHO estimate), {group} (WHO's code {value})"
+    source: "the contract's dim1 column (WHO's sex codes: SEX_FMLE female, SEX_MLE male; SEX_BTSX both sexes)"

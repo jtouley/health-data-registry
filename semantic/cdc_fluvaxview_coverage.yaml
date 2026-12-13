@@ -1,5 +1,6 @@
 dataset: cdc_fluvaxview_coverage
-version: 0.1.0
+# 0.2.0: CDC's race and ethnicity groups and its age groups declared as breakdowns, under CDC's own labels. The race and ethnicity rows carry no age group, so their label says so.
+version: 0.2.0
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Coverage is cumulative
 # through the month shown, so months are never added either; each other dimension says why it can't be added.
 dimensions:
@@ -97,3 +98,16 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+# CDC publishes coverage by age group and, separately, by race and ethnicity; each is read under CDC's own label,
+# and the two are never combined (they sit in the same column).
+breakdowns:
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_type: "Race and Ethnicity"}
+    label: "{condition}: coverage by the end of the season (through May), {value}, ages not stated by CDC"
+    source: "the contract's dimension_type column (value Race and Ethnicity) and dimension column (CDC's race and ethnicity groups, e.g. 'Hispanic', 'Black, Non-Hispanic'); these rows name no age group"
+  - by: age_group
+    dimension: group
+    filters: {group_type: "Age"}
+    label: "{condition}: coverage by the end of the season (through May), CDC age group '{value}'"
+    source: "the contract's dimension_type column (value Age) and dimension column (CDC's age groups, e.g. '>=6 Months', '>=65 Years')"
