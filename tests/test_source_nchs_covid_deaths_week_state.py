@@ -206,10 +206,12 @@ def test_a_suppressed_count_is_never_zero_and_gets_no_rate(real: tuple[Registry,
 
 
 def test_new_york_without_new_york_city_gets_no_whole_state_rate(real: tuple[Registry, Engine]) -> None:
+    """New York without New York City against the whole state's population: worked out when asked, labelled
+    "catchment area only" with what the count covers (ADR 0018), never given as the whole state's rate."""
     reg, eng = real
     row = _rate(reg, eng, "COVID-19 deaths", 2025, "New York")
-    assert row["cases"] == 300 and row["rate_per_100k"] is None, row
-    assert "only part of New York" in row["flags"], row
+    assert row["cases"] == 300 and row["rate_per_100k"] is not None, row
+    assert "catchment area only" in row["flags"] and "only part of New York" in row["flags"], row
 
 
 def test_the_nation_reads_its_own_row(real: tuple[Registry, Engine]) -> None:

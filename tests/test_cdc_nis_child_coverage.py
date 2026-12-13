@@ -14,7 +14,7 @@ import duckdb
 import pytest
 
 from health_data_registry import quality, tools
-from health_data_registry.query import Engine, QueryRefused, compile_metric
+from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -126,20 +126,26 @@ def test_places_are_never_added(built: tuple[Registry, Engine]) -> None:
     # Every other dimension pinned to one value, so only the place varies (Michigan and Ohio, 2022).
     pinned = {"birth_year": "2022", "vaccine": MMR, "dose": "", "place_type": "States/Local Areas",
               "group_type": "Age", "group": "24 Months"}  # fmt: skip
-    with pytest.raises(QueryRefused) as refused:
-        eng.query_metric(DS, "vaccination_coverage", filters=pinned)
-    assert refused.value.code == "would_combine_rates"
+    # ADR 0018: each place's published percent comes back on its own row with its place beside it, never added.
+    both = eng.query_metric(DS, "vaccination_coverage", filters=pinned)
+    assert both["columns"][-1] == "breakdown_place" and "sum(" not in both["sql"].lower()
+    assert sorted((r[-1], r[0]) for r in both["rows"]) == [("Michigan", 93.4), ("Ohio", 90.1)]
+    assert "never added up or averaged" in both["method"]
     one = eng.query_metric(DS, "vaccination_coverage", filters={**pinned, "place": "Michigan"})
     assert [r[0] for r in one["rows"]] == [93.4]
 
 
-def test_the_generic_series_declines_a_vaccine_at_several_doses(built: tuple[Registry, Engine]) -> None:
+def test_the_generic_series_shows_each_dose_of_a_vaccine_apart(built: tuple[Registry, Engine]) -> None:
     reg, eng = built
     ds = reg.get(DS)
     (generic,) = ds.condition_series("DTaP")  # doses not pinned: DTaP has three and four doses by 24 months
-    with pytest.raises(QueryRefused) as refused:
-        tools.series_rows(eng, ds, generic, ["Michigan"], 2022, 2022)
-    assert refused.value.code == "would_combine_rates"
+    # ADR 0018: each dose's published percent is its own row, told apart by its dose, never added or averaged.
+    rows, _, method = tools.series_rows(eng, ds, generic, ["Michigan"], 2022, 2022)
+    assert sorted((r.value, r.status.split("dose: ")[1].split(",")[0]) for r in rows) == [
+        (80.5, "≥4 Doses"),
+        (93.9, "≥3 Doses"),
+    ]
+    assert "never added up or averaged" in method
 
 
 def test_a_disease_question_gets_coverage_only_when_it_asks_about_vaccination(

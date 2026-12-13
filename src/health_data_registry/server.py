@@ -92,11 +92,14 @@ publisher in plain words, and offer the publisher's page that comes with it as w
 next step, like served_elsewhere, not a citation.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
-  "so far this year", "year to date": a running total read at ONE week (the latest); never add weeks or running \
-totals together.
+  "so far this year", "year to date": a running total read at ONE week (the latest). Don't add weeks or running \
+totals together yourself: weekly counts undercount the year, and a tool that adds them says so.
   "this year" for a running total is provisional; say so.
-  clinical vs screening, confirmed vs probable, or any two condition labels: different series; never add them.
-  rates, percents and estimates are never added up, across places or years.
+  clinical vs screening, confirmed vs probable, or any two condition labels: different series; keep them apart, \
+and if a figure across them is asked for, give the tool's note with it (C. auris screening: screening detections, \
+not incidence).
+  rates, percents and estimates: don't add them up yourself; a tool that works out such a figure says what it \
+can't mean.
   a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
 source that stops at the state declines with nearest_served (for example "Travis County, Texas" → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
@@ -512,9 +515,10 @@ def build_server(
         change), the method named in the answer. For counts: split where the case definition changed; a year still in progress is never fitted (its
         count so far is its own row); needs at least 3 usable years; fit_on "rates" (default) needs Census
         population for every year and refuses otherwise, "counts" is a trend in the counts that ignores population
-        change. weeks: for a weekly series, how many of the latest weeks to fit (default 8). include_provisional:
-        for counts, kept for older calls (it adds nothing); for a publisher's own figures, true also fits a period
-        still in progress.
+        change. Rates from counts that are not incidence (C. auris screening) are fitted when asked and labelled
+        so, with the clinical trend beside. weeks: for a weekly series, how many of the latest weeks to fit
+        (default 8). include_provisional: for counts, kept for older calls (it adds nothing); for a publisher's own
+        figures, true also fits a period still in progress.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
@@ -575,7 +579,8 @@ def build_server(
         percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the
         data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable
         diseases. A signal is not an outbreak. A week with no number (the publisher's flag says why) is never
-        counted as zero, so it refuses any window that includes one, which is common for rare conditions.
+        counted as zero: for weekly cases, the 4-week totals add the weeks that have a number and name the ones
+        that don't, and the signal says when the current total may be too low.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(

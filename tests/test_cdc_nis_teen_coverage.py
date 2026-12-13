@@ -14,7 +14,7 @@ import pytest
 
 from health_data_registry import tools
 from health_data_registry.quality import QualityBlocked
-from health_data_registry.query import Engine, QueryRefused, compile_metric
+from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import Manifest, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -114,9 +114,14 @@ def test_na_is_no_value_and_the_interval_comes_back_as_sent(built: tuple[Registr
 
 
 def test_places_are_never_added(built: tuple[Registry, Engine]) -> None:
+    """Asked with no place, each place's published percent comes back on its own row with its place beside it
+    (ADR 0018), never added up or averaged into one."""
     _reg, eng = built
-    with pytest.raises(QueryRefused):
-        eng.query_metric(DS, "vaccination_coverage", filters={"survey_year": "2024", "dose": UTD})
+    out = eng.query_metric(DS, "vaccination_coverage", filters={"survey_year": "2024", "dose": UTD})
+    place = [c for c in out["columns"] if c.startswith("breakdown_")]
+    assert len(out["rows"]) == 3 and place, out["columns"]
+    assert sorted(r[0] for r in out["rows"]) == [58.0, 61.0, 65.6]
+    assert "never added up" in out["method"]
 
 
 @pytest.mark.parametrize(
