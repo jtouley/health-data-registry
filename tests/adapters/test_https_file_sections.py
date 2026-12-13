@@ -13,7 +13,7 @@ import pytest
 from health_data_registry.adapters import LayoutError, method_digest, pages, publisher_fields
 from health_data_registry.adapters.extensions import ExtensionRefused
 from health_data_registry.adapters.extensions import wide_to_long as wtl
-from tests.adapters.helpers import HOST, Site, entry, xlsx_bytes
+from tests.adapters.helpers import HOST, Site, entry, xlsx_bytes, zip_bytes
 
 URL = f"https://{HOST}/toy/data"
 SP = ("str", " ", 0)  # the publisher's heading rows hold a space in every figure cell
@@ -267,6 +267,29 @@ def test_each_heading_row_read_is_recorded_with_the_files_provenance() -> None:
     assert got[0].provenance["heading_rows"] == "4,7,8,11"  # Sex, Transmission category, Male (≥ 13), Region
     plain = {k: v for k, v in BLOCK.items() if k != "section_rows"}
     assert "heading_rows" not in next(iter(pages(entry("https_file", plain), Site({URL: BOOK})))).provenance
+
+
+def test_heading_rows_are_recorded_for_each_zip_member() -> None:
+    """Several members of one zip: with one shared header, the heading rows are one list, each named by its member;
+    with member_field, each member's own heading rows are numbered as its other provenance is."""
+    short = _book([*BODY[:3], *BODY[7:]])  # Sex, then Region: heading rows 4 and 7
+    content = zip_bytes({"a.xlsx": BOOK, "b.xlsx": short})
+    block = {**BLOCK, "zip_members": ["a.xlsx", "b.xlsx"]}
+    one = list(pages(entry("https_file", block), Site({URL: content})))
+    assert one[0].provenance["heading_rows"] == "a.xlsx:4,a.xlsx:7,a.xlsx:8,a.xlsx:11,b.xlsx:4,b.xlsx:7"
+    each = list(pages(entry("https_file", {**block, "member_field": "data_file"}), Site({URL: content})))
+    assert each[0].provenance["heading_rows_1"] == "4,7,8,11"
+    assert each[0].provenance["heading_rows_2"] == "4,7"
+    assert "heading_rows" not in each[0].provenance
+    assert {r["data_file"] for r in each[0].records} == {"a.xlsx", "b.xlsx"}
+    # max_rows counts the members together, each read with the rows the earlier ones left
+    with pytest.raises(LayoutError, match="more than 10 rows together"):
+        list(
+            pages(
+                entry("https_file", {**block, "member_field": "data_file", "max_rows": 10}),
+                Site({URL: content}),
+            )
+        )
 
 
 def test_a_label_printed_above_the_label_columns_header_row_is_refused() -> None:

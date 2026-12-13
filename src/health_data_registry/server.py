@@ -238,7 +238,7 @@ def _value_problem(tool: str, schema: dict[str, Any], e: ValidationError) -> str
 class _Server(MCPServer):
     """MCPServer whose tool calls never answer a misnamed, missing or unreadable argument, or an unknown tool, with
     a raw error or by silently dropping an argument: each becomes a plain-words decline (hard rule 12), run through
-    the same guard as every tool body (`safe`, required), so the hosted server counts it and caps its size."""
+    the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
     def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
         super().__init__(*args, **kw)
@@ -286,7 +286,7 @@ class _Server(MCPServer):
 
 
 # Runs one tool's body and returns its answer, or a plain-words refusal; it never raises. The hosted server's guard
-# (hosted.CallGuard) adds one deadline per call, one engine user at a time, the result-size cap and counters.
+# (hosted.CallGuard) adds one deadline per call, one engine user at a time and counters.
 Guard = Callable[[str, Callable[[], Out], Fmt], Out]
 
 

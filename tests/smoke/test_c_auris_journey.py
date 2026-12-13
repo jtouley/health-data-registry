@@ -35,7 +35,7 @@ from eval.scorer import (
     score_question,
     structured_fields,
 )
-from health_data_registry.registry import DRAFT_NOTE
+from health_data_registry.registry import DRAFT_NOTE, load_registry
 from tests.smoke import client
 from tests.smoke.conftest import NetworkBlocked
 from tests.smoke.fixtures import (
@@ -112,9 +112,8 @@ def test_the_trial_questions_are_the_four_dev_trials(trials: dict[str, ExpectedR
 
 def test_step1_suggest_routes_c_auris_to_nndss_only(journey: Journey) -> None:
     out = journey.call("suggest_datasets", question=QUESTION)
-    assert (
-        client.fitting_sources(out) == []
-    )  # no source declares its places yet, so none is marked as fitting
+    # NNDSS's contract declares its reporting areas (#223), Michigan among them: the one source that fits.
+    assert client.fitting_sources(out) == [NNDSS]
     assert client.candidate_sources(out) == [NNDSS]
     assert "places Michigan, years 2024" in out
 
@@ -229,7 +228,11 @@ def test_step8_provenance_names_the_exact_fetch(journey: Journey) -> None:
     (row,) = client.table_rows(out)
     assert row["url"] == NNDSS_URL
     assert row["audit_content_sha256"] == journey.raw[NNDSS].sha256
-    assert row["retrieved_at"].startswith("2026-11-24") and row["audit_contract_version"] == "0.3.0"
+    nndss = load_registry(Path(__file__).resolve().parents[2]).get(NNDSS)
+    assert (
+        row["retrieved_at"].startswith("2026-11-24")
+        and row["audit_contract_version"] == nndss.contract.version
+    )
     assert row["audit_snapshot_id"]
 
 
@@ -331,8 +334,6 @@ def test_trial_vaccination_is_declined_with_no_number(
     journey: Journey, trials: dict[str, ExpectedRecord]
 ) -> None:
     qid, label, places, condition = OUT_OF_SCOPE[0]
-    # Scored on the full catalog, adult COVID-19 and RSV coverage included (#256): a bare "vaccination" names no
-    # vaccine, so no gated coverage series answers it. #175 re-audits the label itself.
     reply = run_out_of_scope(journey, TRIALS[qid], condition, places)
     assert not data_returned(journey.calls, journey.responses)
     scored = score_question(trials[qid], journey.calls, journey.responses, reply)

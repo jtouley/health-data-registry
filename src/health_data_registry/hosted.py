@@ -9,31 +9,25 @@ The same tools as the stdio server (server.build_server), with these rules on to
   newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
-  Space waking from sleep never breaks a client. The server still hands out an opaque MCP-Session-Id on
-  initialize (the specification allows it, and clients send it back), signed with the server's key
-  (HDR_SIGNING_KEY, else a per-process key); it is used only as the key for the per-session rate limit and is
-  never stored with anything else or logged. Calls without a session id the server signed share one bucket of
-  their own (HDR_RATE_SESSIONLESS), since nothing tells those callers apart.
+  Space waking from sleep never breaks a client. No session id is handed out or kept.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
 - Bound to 127.0.0.1 unless told otherwise; the Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
 - One deadline per tool call (HDR_TOOL_TIMEOUT_S, default 200 s, under claude.ai's 240 s) that caps every
-  fetch, retry and download (deadline.py); one call reads the engine at a time.
+  fetch, retry and download (deadline.py); one call reads the engine at a time, and a call that can't get the
+  engine before its deadline gets a plain BUSY answer.
 - Every query runs in a child process with an OS memory limit and a hard kill at the deadline (isolation.py), so
-  no query can outrun its deadline, exhaust the server's memory or touch the server's state. Anything that outlives
+  no query can outrun its deadline, crash the server or touch the server's state. Anything that outlives
   its call anyway (a child that won't die, a tool body stuck in a library call, a hub download still running)
   poisons the engine until it ends: new questions get a plain BUSY refusal that says so, /healthz reports the
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page. Every answer is served whole, whatever its length, never refused for it (the
-  maintainer's decision on #780). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per result:
-  HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
-- Rate limits per MCP session, for calls without a session, and overall (HDR_RATE_PER_SESSION,
-  HDR_RATE_SESSIONLESS, HDR_RATE_GLOBAL, tool calls per minute), never per IP address: every claude.ai user
-  arrives from the same Anthropic address range. The limiter keeps at most HDR_RATE_KEYS buckets (least recently
-  used dropped). Over a limit, HTTP 429 with a plain-words JSON-RPC error and Retry-After. These limit how often
-  calls come, never how much an answer holds.
+  exact call for the next page; a row too long for any page comes whole on a page of its own. Every answer is
+  served whole, whatever its length, never refused for it (the maintainer's decision on #780), and there is no rate
+  limit (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give an
+  answer versus all these hard limits"). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per
+  result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
 - Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
   addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
   HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy itself allows only the catalogued publisher hosts on
@@ -51,16 +45,14 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
-import hmac
 import json
 import logging
 import math
 import os
-import secrets
 import sys
 import threading
 import time
-from collections import Counter, OrderedDict
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
@@ -72,28 +64,23 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, limits, private, tools
+from health_data_registry import __version__, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
-from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign, wire_size
+from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, wire_size
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
 HOSTED_HUB = "hf://datasets/jtouley/health-data-registry"
 MCP_PATH = "/mcp"
-SESSION_HEADER = "mcp-session-id"
 METRICS_LOGGER = "health_data_registry.hosted.metrics"
 GRACE_S = 10.0  # after the deadline, how long the guard waits for a fetch to notice before answering anyway
 MAX_BODY_BYTES = (
     1024 * 1024
 )  # a tools/call body is a few KB; anything far larger is refused before it is read
-MAX_WAITING = 8  # tool calls that may queue for the engine at once; more get BUSY at once, holding no thread
-ANONYMOUS = "anonymous"  # the one rate-limit bucket for calls without a session id this server signed
-SHARED_BUCKETS = frozenset({"*", ANONYMOUS})  # the overall bucket and the sessionless one, never trimmed
-RateLimit = Literal["session", "sessionless", "overall"]  # which bucket refused a call
 PUBLIC_BINDS = frozenset({"0.0.0.0", "::"})  # noqa: S104 - the explicitly public addresses (the Space)
 
 log = logging.getLogger(METRICS_LOGGER)
@@ -102,8 +89,8 @@ log = logging.getLogger(METRICS_LOGGER)
 def _env_float(name: str, default: float) -> float:
     """A positive, finite number from the environment, or the default when unset.
 
-    Every one of these is a limit (a deadline, a size cap, a rate); 0, a negative number, inf or nan would turn
-    the limit off or break it, so the server refuses to start rather than run without it.
+    Every one of these is a deadline or a counter's boundary; 0, a negative number, inf or nan would break it, so
+    the server refuses to start rather than run with it.
     """
     raw = os.environ.get(name)
     if not raw:
@@ -132,9 +119,7 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 def check_limits(cfg: HostedConfig) -> None:
     """Refuse to start when a page would be over HDR_MAX_RESULT_CHARS, about what claude.ai takes per result (every
-    long answer would then come in pages too large for it), or when one caller's rate would reach the overall one
-    (sessionless calls, or one conversation, could then use it all and every other conversation would be refused).
-    These refuse a setting, never an answer."""
+    long answer would then come in pages too large for it). This refuses a setting, never an answer."""
     budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
     if budget > cfg.max_result_chars:
         raise ValueError(
@@ -142,14 +127,23 @@ def check_limits(cfg: HostedConfig) -> None:
             "of a long answer would be larger than claude.ai takes per result. Set HDR_PAGE_CHARS below "
             "HDR_MAX_RESULT_CHARS, or unset both."
         )
-    rates = (("HDR_RATE_SESSIONLESS", cfg.rate_sessionless), ("HDR_RATE_PER_SESSION", cfg.rate_per_session))
-    for name, rate in rates:
-        if rate >= cfg.rate_global:
-            raise ValueError(
-                f"{name} ({rate:g} a minute) is not below HDR_RATE_GLOBAL ({cfg.rate_global:g} a minute), so those "
-                f"calls alone could use up the limit every conversation shares. Set {name} below HDR_RATE_GLOBAL, "
-                "or unset both."
-            )
+
+
+# Settings the maintainer's decision of 12 Dec 2026 retired with the limits they set; no longer read.
+RETIRED_SETTINGS = ("HDR_RATE_PER_SESSION", "HDR_RATE_SESSIONLESS", "HDR_RATE_GLOBAL", "HDR_RATE_KEYS",
+                    "HDR_QUERY_RESULT_MB")  # fmt: skip
+
+
+def warn_retired(environ: Mapping[str, str] | None = None) -> list[str]:
+    """Log one plain warning per retired setting still set, so no operator thinks a limit is in force."""
+    env = os.environ if environ is None else environ
+    found = [name for name in RETIRED_SETTINGS if env.get(name)]
+    for name in found:
+        log.warning(
+            "%s is set but no longer read: there is no such limit any more (docs/dev/hosting.md); unset it",
+            name,
+        )
+    return found
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -238,29 +232,9 @@ class HostedConfig:
     hub_url: str = field(default_factory=lambda: os.environ.get("HDR_HUB") or HOSTED_HUB)
     cache: Path = field(default_factory=default_cache_dir)
     tool_timeout_s: float = field(default_factory=lambda: _env_float("HDR_TOOL_TIMEOUT_S", 200.0))
+    # Only the boundary of the very_large size bucket (Metrics): an answer over it is counted, never cut.
     max_result_chars: int = field(
         default_factory=lambda: _env_int("HDR_MAX_RESULT_CHARS", 140_000, minimum=MIN_PAGE_CHARS)
-    )
-    # The rate limits' values are control-plane config (control_plane/limits.yaml, hard rule 16, read by
-    # limits.rate_limits); each environment variable overrides one on this server only. Every call without a
-    # session id this server signed shares the sessionless bucket; check_limits keeps it, and the per-session
-    # rate, below the overall one, so neither alone can use up what the conversations share.
-    rate_per_session: float = field(
-        default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", limits.rate_limits().per_session)
-    )
-    rate_sessionless: float = field(
-        default_factory=lambda: _env_float("HDR_RATE_SESSIONLESS", limits.rate_limits().sessionless)
-    )
-    rate_global: float = field(
-        default_factory=lambda: _env_float("HDR_RATE_GLOBAL", limits.rate_limits().overall)
-    )
-    # Rate-limit buckets kept in memory (least recently used dropped), so memory stays bounded; at least the
-    # config's min_keys, since with far fewer a client switching between a few ids would push out the bucket it
-    # just spent.
-    rate_keys: int = field(
-        default_factory=lambda: _env_int(
-            "HDR_RATE_KEYS", limits.rate_limits().max_keys, minimum=limits.rate_limits().min_keys
-        )
     )
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
@@ -283,7 +257,7 @@ FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a
 # engine failing (a query process that didn't start, crashed or gave an unreadable reply). They count as failures.
 FAULT_CODES = {"too_slow": "timeout", "engine_failed": "error"}
 # What the guard and the middleware decline themselves.
-GUARD_KINDS = frozenset({"busy", "poisoned", "rate_limited"})
+GUARD_KINDS = frozenset({"busy", "poisoned"})
 # The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
@@ -297,7 +271,7 @@ TOOL_KINDS = frozenset({
     "not_hardened",
     "not_as_sent", "not_live", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered", "private_store_token_refused",
-    "proxy_config", "proxy_error", "query_failed", "question_too_long", "raw_mismatch", "redirect_refused",
+    "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
     "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
     "slow_function", "too_complex", "too_long", "too_many_pages", "too_many_redirects", "totals_disagree",
@@ -554,7 +528,7 @@ BUSY = (
 
 
 class CallGuard:
-    """Runs one tool body under the hosted rules (server.Guard): a deadline, one engine user, the size cap.
+    """Runs one tool body under the hosted rules (server.Guard): a deadline and one engine user at a time.
 
     The engine lock is never held past a call's deadline. A query runs in a child process that isolation.py kills
     at its own timer, at the deadline; that kill, not this guard, stops a query. When a body ignores its deadline
@@ -565,8 +539,8 @@ class CallGuard:
     (POISONED) before it touches the engine, so nothing the stuck worker does can mix with the next question. The
     same holds while a query child won't die (isolation.Isolation.poisoned) or a bounded download outlived its
     call (deadline.stragglers). The onset is logged once with its cause, /healthz shows the cause and since when,
-    and after cfg.poisoned_exit_s still poisoned the process exits so the platform restarts it. At most
-    MAX_WAITING calls queue for the engine; the rest get BUSY at once.
+    and after cfg.poisoned_exit_s still poisoned the process exits so the platform restarts it. A call that can't
+    get the engine before its deadline gets BUSY; every other call waits its turn.
     """
 
     def __init__(
@@ -582,9 +556,8 @@ class CallGuard:
         self._since_wall: str | None = None  # the same moment, for /healthz
         self._reasons: list[str] = []
         self._lock = threading.Lock()  # query.Engine holds one DuckDB connection and is not thread safe
-        self._state = threading.Lock()  # guards _owner and _waiting
+        self._state = threading.Lock()  # guards _owner and _stuck
         self._owner: object | None = None  # the call that holds _lock now
-        self._waiting = 0
         self._stuck: list[threading.Thread] = []  # workers that outlived their deadline and are still running
 
     def poison_reasons(self) -> list[str]:
@@ -650,15 +623,7 @@ class CallGuard:
                     con.interrupt()
 
     def _acquire(self, owner: object, timeout: float) -> bool:
-        with self._state:
-            if self._waiting >= MAX_WAITING:
-                return False
-            self._waiting += 1
-        try:
-            got = self._lock.acquire(timeout=max(0.0, timeout))
-        finally:
-            with self._state:
-                self._waiting -= 1
+        got = self._lock.acquire(timeout=max(0.0, timeout))
         if got:
             with self._state:
                 self._owner = owner
@@ -731,118 +696,7 @@ class CallGuard:
         return out
 
 
-# ---------------------------------------------------------------------------------------- rate limits
-
-
-class RateLimiter:
-    """Token buckets in tool calls per minute (bursts up to that many): one per MCP session, one shared by every
-    call without a session id this server signed (ANONYMOUS, at its own `sessionless` rate), and one overall.
-
-    A call is checked against its own bucket and the overall one before a token is taken from either, so a refused
-    call costs nothing and writes nothing; the map is trimmed on every check, so it never holds more than
-    `max_keys` buckets however many session ids arrive. The overall and sessionless buckets are never the ones
-    dropped. Nothing here identifies a person: a session id is a random nonce the server signed, and calls
-    without one are not told apart at all.
-    """
-
-    def __init__(
-        self,
-        per_session: float,
-        overall: float,
-        clock: Callable[[], float] = time.monotonic,
-        *,
-        sessionless: float | None = None,
-        max_keys: int | None = None,
-    ) -> None:
-        if max_keys is None:
-            max_keys = limits.rate_limits().max_keys  # the config's, as HostedConfig reads it
-        if max_keys < len(SHARED_BUCKETS) + 1:
-            raise ValueError(
-                f"max_keys must be at least {len(SHARED_BUCKETS) + 1}: the shared buckets and one more"
-            )
-        rates = (per_session, overall, per_session if sessionless is None else sessionless)
-        if not all(math.isfinite(r) and r > 0 for r in rates):
-            raise ValueError(f"every rate must be a positive number of calls a minute; got {rates}")
-        self.per_session = per_session
-        self.sessionless = per_session if sessionless is None else sessionless
-        self.overall = overall
-        self.max_keys = max_keys
-        self._clock = clock
-        self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
-        self._lock = threading.Lock()
-
-    def _level(self, key: str, per_min: float, now: float) -> float:
-        tokens, then = self._buckets.get(key, (per_min, now))
-        return min(per_min, tokens + (now - then) * per_min / 60)
-
-    def check(self, session: str | None) -> tuple[RateLimit, float] | None:
-        """None if the call may go ahead; else (which limit: session, sessionless or overall; seconds to wait)."""
-        with self._lock:
-            try:
-                now = self._clock()
-                which: RateLimit
-                key, which, rate = (
-                    ("s:" + session, "session", self.per_session)
-                    if session is not None
-                    else (ANONYMOUS, "sessionless", self.sessionless)
-                )
-                mine = self._level(key, rate, now)
-                if mine < 1:
-                    return which, (1 - mine) * 60 / rate
-                everyone = self._level("*", self.overall, now)
-                if everyone < 1:
-                    return "overall", (1 - everyone) * 60 / self.overall
-                self._buckets[key] = (mine - 1, now)
-                self._buckets["*"] = (everyone - 1, now)
-                self._buckets.move_to_end(key)
-                return None
-            finally:
-                self._trim()
-
-    def _trim(self) -> None:
-        """Drop the least recently used session buckets until at most max_keys remain. The overall and sessionless
-        buckets are shared by many callers, so they stay: dropping one would hand out a fresh burst to everyone."""
-        while len(self._buckets) > self.max_keys:
-            oldest = next(iter(self._buckets))
-            if oldest in SHARED_BUCKETS:
-                self._buckets.move_to_end(oldest)
-            else:
-                del self._buckets[oldest]
-
-
-def rate_limited_message(which: RateLimit, wait: float) -> str:
-    """The 429 message, naming whose limit was reached. Calls without a session are not told apart, so for them it
-    is every such caller's, never "this conversation"; a real conversation can land there too (after a restart
-    with a new signing key), so its next step is one a clinician can take."""
-    seconds = max(1, round(wait))
-    if which == "sessionless":
-        return (
-            "Too many questions reached the hosted server in the last minute without a conversation id, so this one "
-            f"wasn't run. Wait about {seconds} seconds and ask again; nothing was lost. If it keeps happening, "
-            "start a new chat."
-        )
-    who = "this conversation" if which == "session" else "everyone using the hosted server right now"
-    return (
-        f"Too many questions from {who} in the last minute, so this one wasn't run. Wait about "
-        f"{seconds} seconds and ask again; nothing was lost."
-    )
-
-
-def new_session_id() -> str:
-    """An opaque session id this server can recognise later: a random nonce, then its signature."""
-    nonce = secrets.token_hex(16)
-    return f"{nonce}.{sign('session', nonce)}"
-
-
-def _session_id(scope: Scope) -> str | None:
-    """The client's session id, only if this server issued it (signed); anything else counts as no session."""
-    for k, v in scope.get("headers", []):
-        if k == SESSION_HEADER.encode():
-            nonce, _, sig = str(v.decode("latin-1")).partition(".")
-            if len(nonce) == 32 and len(sig) == 32 and hmac.compare_digest(sig, sign("session", nonce)):
-                return nonce
-            return None
-    return None
+# ------------------------------------------------------------------------------------------ the middleware
 
 
 def _content_length(scope: Scope) -> int | None:
@@ -860,13 +714,10 @@ TOO_LARGE_REQUEST = (
 
 
 class HostedMiddleware:
-    """Rate limits tool calls and hands out an opaque session id on initialize. Logs nothing about requests."""
+    """Refuses a request body over MAX_BODY_BYTES before it is read. Logs nothing about requests."""
 
-    def __init__(self, app: ASGIApp, limiter: RateLimiter, metrics: Metrics, tool_names: set[str]) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
-        self.limiter = limiter
-        self.metrics = metrics
-        self.tool_names = tool_names
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"].rstrip("/") != MCP_PATH or scope["method"] != "POST":
@@ -900,36 +751,6 @@ class HostedMiddleware:
                 return {"type": "http.request", "body": body, "more_body": False}
             return await receive()
 
-        try:
-            msg = json.loads(body)
-        except ValueError:
-            msg = None  # the SDK answers malformed bodies itself
-        session = _session_id(scope)
-        if isinstance(msg, dict) and msg.get("method") == "tools/call":
-            params = msg.get("params")
-            name = params.get("name") if isinstance(params, dict) else None
-            # A client sends any JSON here: only a known tool name is a label; anything else (a list, an
-            # object) is "other" and still counts against the limit, never a crash before it.
-            tool = name if isinstance(name, str) and name in self.tool_names else "other"
-            limited = self.limiter.check(session)
-            if limited is not None:
-                which, wait = limited
-                self.metrics.record(tool, "refused", "rate_limited", 0.0)
-                await _too_many(msg.get("id"), which, wait)(scope, replay, send)
-                return
-        if isinstance(msg, dict) and msg.get("method") == "initialize" and session is None:
-            new_id = new_session_id()
-
-            async def send_with_session(message: Message) -> None:
-                if message["type"] == "http.response.start" and message["status"] == 200:
-                    headers = list(message.get("headers", []))
-                    if not any(k.lower() == SESSION_HEADER.encode() for k, _ in headers):
-                        headers.append((SESSION_HEADER.encode(), new_id.encode()))
-                    message = {**message, "headers": headers}
-                await send(message)
-
-            await self.app(scope, replay, send_with_session)
-            return
         await self.app(scope, replay, send)
 
 
@@ -957,15 +778,6 @@ async def _unexpected_failure(request: Request, exc: Exception) -> Response:
 def _request_too_large() -> Response:
     body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": TOO_LARGE_REQUEST}}
     return JSONResponse(body, status_code=413)
-
-
-def _too_many(request_id: Any, which: RateLimit, wait: float) -> Response:
-    body = {
-        "jsonrpc": "2.0",
-        "id": request_id if isinstance(request_id, str | int) else None,
-        "error": {"code": -32000, "message": rate_limited_message(which, wait)},
-    }
-    return JSONResponse(body, status_code=429, headers={"Retry-After": str(max(1, round(wait)))})
 
 
 # ---------------------------------------------------------------------------------------------- logging
@@ -1038,13 +850,12 @@ def configure_logging(stream: Any = None) -> logging.Handler:
 
 @dataclass
 class Hosted:
-    """Everything one hosted process holds: the engine, the guard, the limiter, the counters, the warm state."""
+    """Everything one hosted process holds: the engine, the guard, the counters, the warm state."""
 
     cfg: HostedConfig
     registry: Any
     engine: Any
     guard: CallGuard
-    limiter: RateLimiter
     metrics: Metrics
     warm: dict[str, Any] = field(
         default_factory=lambda: {"done": False, "release": None, "private_stores": {}}
@@ -1115,7 +926,6 @@ def build_hosted(
     registry: Any = None,
     engine: Any = None,
     *,
-    clock: Callable[[], float] = time.monotonic,
     host: str = "127.0.0.1",
     egress_checked: bool = False,
 ) -> tuple[Any, Hosted]:
@@ -1148,14 +958,7 @@ def build_hosted(
     engine.require_live = True
     metrics = Metrics()  # its tool names are set below, from the server's own tool list
     guard = CallGuard(cfg, metrics, engine)
-    limiter = RateLimiter(
-        cfg.rate_per_session,
-        cfg.rate_global,
-        clock=clock,
-        sessionless=cfg.rate_sessionless,
-        max_keys=cfg.rate_keys,
-    )
-    state = Hosted(cfg, reg, engine, guard, limiter, metrics)
+    state = Hosted(cfg, reg, engine, guard, metrics)
     mcp = build_server(reg, engine, guard=guard)
 
     async def healthz(_: Request) -> Response:
@@ -1193,7 +996,7 @@ def build_hosted(
     names = {t.name for t in mcp._tool_manager.list_tools()}
     metrics.tool_names = frozenset(names)
     metrics.source_ids = frozenset(reg.datasets)
-    return HostedMiddleware(app, limiter, metrics, names), state
+    return HostedMiddleware(app), state
 
 
 def transport_security(host: str) -> TransportSecuritySettings | None:
@@ -1243,7 +1046,8 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     try:
         cfg = HostedConfig()
         check_limits(cfg)
-    except ValueError as e:  # a bad limit: the same plain refusal, never a traceback
+        warn_retired()
+    except ValueError as e:  # a bad setting: the same plain refusal, never a traceback
         raise StartRefused(f"The hosted server did not start: {e}") from e
     app, state = build_hosted(cfg, host=host, egress_checked=True)
     configure_logging()  # the SDK set up its own handler while the server was built; take it back

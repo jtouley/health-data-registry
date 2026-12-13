@@ -9,7 +9,9 @@ dataset: nchs_resp_deaths_pct
 # from 1 to 9 are suppressed, and the note marks the row; the contract's unreliableRule threshold is 10), so such a
 # sum is a lower bound with the flagged rows counted beside it; an empty count without the note still stops it.
 # 0.4.0: a breakdown by sex (NCHS's Sex rows), so get_series answers a question about women or men.
-version: 0.4.0
+# 0.5.0: NCHS's age groups declared as a breakdown too, so get_series' age_group picks one age group's series
+# (each was already its own series, returned side by side).
+version: 0.5.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
   - {name: week_ending, column: weekending_date, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's (a week's deaths, and its deaths from all causes, can be: they are that week's only)", additive_measures: [deaths_involving, all_cause_deaths], description: "The Saturday that ends the week of reporting."}
@@ -143,3 +145,8 @@ breakdowns:
     filters: {group_kind: "Sex"}
     label: "{condition} as a percent of all deaths, {value}, all ages (NCHS, national, weekly, provisional)"
     source: "the contract's demographic_type column (value Sex) and demographic_values column (Female, Male)"
+  - by: age_group
+    dimension: group
+    filters: {group_kind: "Age Group"}
+    label: "{condition} as a percent of all deaths, ages {value} (NCHS, national, weekly, provisional)"
+    source: "the contract's demographic_type column (value Age Group) and demographic_values column (0-17 years, 18-64 years, 65+ years)"
