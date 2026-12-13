@@ -991,7 +991,7 @@ NO_MUTANT = "health_data_registry.x_no_such_function_for_stats__mutmut_*"
 
 def collect_stats(out: Path) -> int:
     """Run mutmut's stats pass over every module and every test, mutating nothing, and copy the stats to `out`.
-    The nightly mutation run (.github/workflows/mutation.yml) does this once, on the commit it mutates, and hands
+    The manual mutation run (.github/workflows/mutation.yml) does this once, on the commit it mutates, and hands
     the file to every shard of the same run, so each shard starts from it (warm_stats)."""
     shutil.rmtree(ROOT / "mutants", ignore_errors=True)
     run = subprocess.run(

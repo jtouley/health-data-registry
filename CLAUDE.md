@@ -15,13 +15,13 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
+| `make check` | lint, typecheck, test: the quick local loop, not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
 | `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
-| `make mutate` | Mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); CI runs them nightly on main |
+| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); gates nothing |
 | `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, and the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
@@ -362,11 +362,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
     `make docs` (a test fails if `docs/helpers.md` drifts). The main path in the README never needs a terminal.
-13. **Mutation tests run nightly on everything changed on main, and block nothing**; floor 70%. Every survivor is
-    filed as an issue (label `mutation-survivors`): kill it with a test or explain it there. No data refresh, hub
-    publish, tag, release or Space deploy waits for a mutation run (`.github/workflows/mutation.yml`; the
-    maintainer's decisions of 25 Nov 2026 and 2 Dec 2026: "Mutation shouldn't block pulling data", and "If you're
-    going to block on mutation then PRs need to be opened. If not then issues is fine."; issues were chosen).
+13. **Mutation tests are an optional manual run (workflow_dispatch, make mutate); they gate nothing.** Floor 70%.
+    `.github/workflows/mutation.yml` has no schedule; a run, when someone starts one, files each survivor as an
+    issue (label `mutation-survivors`) to kill with a test or explain there. No pull request, merge, data refresh,
+    hub publish, tag, release or Space deploy waits for a mutation run or a survivor issue, and `make check` does
+    not run them (the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule.").
 14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, and never change prompts, contracts or
     metrics because of a held-out result.
 15. **ELT, not ETL** ([ADR 0015](docs/adr/0015-elt-raw-data-stored-as-sent.md), proposed; audit in
@@ -399,7 +399,7 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
       (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.
     - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
       a hash, snapshot id or contract version (the rubric marks each as a defect).
-    - Mutation tests block nothing here (rule 13 runs them nightly).
+    - Mutation tests gate nothing here (rule 13: an optional manual run).
 
 ## Skills and how to use them
 
