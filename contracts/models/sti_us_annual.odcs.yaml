@@ -3,15 +3,18 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: sti_us_annual
-name: Data product view - STI national cases by year from CDC STI Surveillance
-version: 0.1.1
+name: Data product view - STI national cases by year, rates by sex and syphilis cases by stage and sex from CDC STI Surveillance
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: 'An output port of the STI data product (contracts/products/sti.odps.yaml), for the question ''Syphilis, gonorrhea,
     chlamydia: US, Michigan, Detroit?'': every row of fct_cdc_sti_annual, the reported cases of chlamydia, gonorrhea and total
-    syphilis in the United States by year, with whether the year is provisional and the row''s source and snapshot.'
-  usage: 'Read one infection''s national count for one year. Never add infections together, and never add these counts to
+    syphilis, CDC''s rates of chlamydia, gonorrhea and primary and secondary syphilis for men, women and in total, and syphilis
+    cases by stage among women and among men, in the United States by year, with the spreadsheet each row came from, whether
+    the year is provisional and the row''s source and snapshot.'
+  usage: 'Read one figure from one spreadsheet (data_file) for one infection, sex or stage and one year. Never add infections,
+    sexes, stages or spreadsheets together, never add Men and Women to make the Total, and never add these counts to
     NNDSS''s (sti_nndss_weekly): the two are different counts of different case groupings, shown side by side. Built by transform/models/marts/sti_us_annual.sql,
     generated from this contract''s view of fct_cdc_sti_annual.'
   limitations: 'The same limits as the source contract: national only (50 states and DC), 2024 provisional. No
@@ -28,7 +31,8 @@ schema:
   physicalName: sti_us_annual
   physicalType: table
   logicalType: object
-  description: 'One row per infection and year: every row of fct_cdc_sti_annual, none removed, changed or added.'
+  description: 'One row per spreadsheet, infection, year, sex and stage: every row of fct_cdc_sti_annual, none removed, changed
+    or added.'
   customProperties:
   - property: layer
     value: marts
@@ -63,12 +67,21 @@ schema:
     - property: derivedBy
       value:
         value: cdc_sti_annual
-  - name: sti
+  - name: data_file
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, or Total syphilis (all stages and congenital syphilis).
-      The key to the condition dimension.'
+    description: "The spreadsheet in CDC's zip the row was read from (added by the adapter): cases by infection, rates by sex for one infection, or syphilis cases by stage for one sex."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: data_file
+  - name: sti
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital syphilis) or Primary and secondary syphilis. Empty on the stage files' rows, which are syphilis throughout. The key to the condition dimension."
     customProperties:
     - property: role
       value: dimension
@@ -78,7 +91,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark.
+    description: "The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark."
     customProperties:
     - property: role
       value: dimension
@@ -88,8 +101,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether CDC calls the year''s count final or provisional: ''provisional as of August 14, 2025'' for ''2024*''
-      (the file''s footnote), else ''as published''. It qualifies the row and removes nothing.'
+    description: "Whether CDC calls the year's count final or provisional: 'provisional as of August 14, 2025' for '2024*' (the file's footnote), else 'as published'. It qualifies the row and removes nothing."
     customProperties:
     - property: role
       value: attribute
@@ -99,18 +111,37 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The conformed place key of the United States (USA, dim_place''s key grammar): every row is a national count
-      for the 50 states and DC.'
+    description: "The conformed place key of the United States (USA, dim_place's key grammar): every row is a national count for the 50 states and DC."
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: place_key
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing information on sex), Female or Male in the stage files; empty on the cases file's rows."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sex
+  - name: syphilis_stage
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "Stage files only: Primary and secondary, Early non-primary non-secondary, or Unknown duration or late, as CDC writes it."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: syphilis_stage
   - name: cases
     physicalType: BIGINT
     logicalType: integer
-    required: true
-    description: Reported cases of the infection in the United States (50 states and DC) in the year, as published.
+    required: false
+    description: "Reported cases in the United States (50 states and DC) in the year, as published: of the infection (cases file) or of the syphilis stage among women or among men (stage files). Empty on the rate files' rows."
     customProperties:
     - property: role
       value: measure
@@ -118,11 +149,23 @@ schema:
       value: cases
     - property: sourceField
       value: cases
+  - name: rate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "Rate files only: CDC's rate of reported cases per 100,000 population for the infection, sex and year, as published, never recomputed."
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: per 100,000 population
+    - property: sourceField
+      value: rate
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: 'Always false: no row in this table totals others (the source contract''s totalRows is none).'
+    description: "True on the rate files' Total rows (the source contract's totalRows: sex = 'Total'), CDC's rate for everyone, which sits beside the Men and Women rows and is never their sum; false on every other row."
     customProperties:
     - property: role
       value: attribute
@@ -132,8 +175,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address,
-      retrieval time and dataset version that go with every answer built on this row.
+    description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
     customProperties:
     - property: role
       value: attribute
@@ -143,7 +185,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
+    description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent."
     customProperties:
     - property: role
       value: attribute

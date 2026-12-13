@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, pages, publisher_fields
-from health_data_registry.adapters.archive import ArchiveRefused, Caps, SafeZip, read_member
+from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, archive, pages, publisher_fields
+from health_data_registry.adapters.archive import ArchiveRefused, Caps, SafeZip, read_member, read_members
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.adapters.xlsx import XlsxRefused
 from tests.adapters.helpers import HOST, Site, entry, published, xlsx_bytes, zip_bytes
@@ -725,14 +725,25 @@ def _big_workbook(label: str) -> bytes:
     return xlsx_bytes([[("s", 0, 0)], [("s", 1, 0)]], sheet="Data", shared=["A", label * 20_000])
 
 
-def test_xlsx_zip_members_share_one_inflate_budget() -> None:
+@pytest.mark.parametrize(
+    "member_field", [{}, {"member_field": "data_file"}], ids=["one header", "member_field"]
+)
+def test_xlsx_zip_members_share_one_inflate_budget(member_field: dict[str, str]) -> None:
     # each workbook alone inflates under the cap, both together do not: the cap is one budget across every
-    # workbook read, never the full cap again for each member
+    # workbook read, never the full cap again for each member, with or without a header per member
     content = zip_bytes({"d/a.xlsx": _big_workbook("x"), "d/b.xlsx": _big_workbook("y")})
-    block = {"format": "xlsx", "sheet": "Data", "zip_members": ["d/a.xlsx", "d/b.xlsx"], "max_ratio": 1_000}
+    block = {
+        "format": "xlsx", "sheet": "Data", "zip_members": ["d/a.xlsx", "d/b.xlsx"], "max_ratio": 1_000, **member_field,
+    }  # fmt: skip
     one = entry(
         "https_file",
-        {**block, "zip_members": None, "zip_member": "d/a.xlsx", "max_uncompressed_bytes": 30_000},
+        {
+            **block,
+            "zip_members": None,
+            "member_field": None,
+            "zip_member": "d/a.xlsx",
+            "max_uncompressed_bytes": 30_000,
+        },
     )
     assert [r["A"] for r in published(list(pages(one, Site({URL: content})))[0])] == ["x" * 20_000]
     both = entry("https_file", {**block, "max_uncompressed_bytes": 30_000})
@@ -934,3 +945,124 @@ def test_added_fields_and_the_separator_are_checked_when_the_catalog_loads(
 ) -> None:
     with pytest.raises(ValueError, match=match):
         entry("https_file", {**HEADED_BLOCK, **block})
+
+
+# zip_members: several members of one zip, each with its own header, read as one table.
+MEMBERS = {"cases.csv": b"STI,Year,Cases\nChlamydia,2023,10\nnote\n", "rates.csv": b"STI,Year,Sex,Rate\nChlamydia,2023,Women,5.5\nnote\n"}  # fmt: skip
+MEMBERS_BLOCK = {"format": "csv", "zip_members": ["cases.csv", "rates.csv"], "member_field": "data_file", "skip_footer_rows": 1}  # fmt: skip
+
+
+def test_zip_members_are_one_table_each_row_naming_its_member() -> None:
+    content = zip_bytes({**MEMBERS, "other.csv": b"X\n1\n"})
+    got = list(pages(entry("https_file", MEMBERS_BLOCK), Site({URL: content})))
+    assert len(got) == 1 and got[0].fetch.content == content  # one fetch: the zip as sent
+    # Each member's own columns, as written; a column one member lacks is absent from its rows, never filled.
+    assert published(got[0]) == [
+        {"STI": "Chlamydia", "Year": "2023", "Cases": "10", "data_file": "cases.csv"},
+        {"STI": "Chlamydia", "Year": "2023", "Sex": "Women", "Rate": "5.5", "data_file": "rates.csv"},
+    ]
+    sha = {m: hashlib.sha256(b).hexdigest() for m, b in MEMBERS.items()}
+    assert got[0].provenance == {
+        "zip_member_1": "cases.csv", "member_sha256_1": sha["cases.csv"], "skipped_footer_rows_1": "1",
+        "zip_member_2": "rates.csv", "member_sha256_2": sha["rates.csv"], "skipped_footer_rows_2": "1",
+    }  # fmt: skip
+    fields = publisher_fields(entry("https_file", MEMBERS_BLOCK), Site({URL: content}))
+    assert fields == {"STI", "Year", "Cases", "Sex", "Rate", "data_file", *DOCUMENT_FIELDS}
+
+
+@pytest.mark.parametrize(
+    ("members", "block", "refused", "match"),
+    [
+        ({"cases.csv": MEMBERS["cases.csv"]}, {}, ArchiveRefused, "no entry"),  # a declared member is missing
+        ({**MEMBERS, "rates.csv": b"STI,Year,data_file\nx,1,y\nnote\n"}, {}, LayoutError, "already a column"),
+        ({**MEMBERS, "rates.csv": b"sti,Year\nx,1\nnote\n"}, {}, LayoutError, "unlike an earlier member"),
+        ({**MEMBERS, "rates.csv": b"A,\n1,2\nnote\n"}, {}, LayoutError, r"\(rates\.csv\): "),
+        (MEMBERS, {"max_rows": 1}, LayoutError, "more than 1 rows together"),
+    ],
+)
+def test_zip_members_with_member_field_refusals(
+    members: dict[str, bytes], block: dict[str, Any], refused: type[Exception], match: str
+) -> None:
+    with pytest.raises(refused, match=match):
+        list(pages(entry("https_file", {**MEMBERS_BLOCK, **block}), Site({URL: zip_bytes(members)})))
+
+
+def test_zip_members_share_one_inflation_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One archive is opened for every member, so its cap on what is inflated counts the members together: two
+    members that each fit under the cap alone are refused when, together, they pass it. (A header that lies about
+    its sizes is simulated, as above, by tightening the caps after the archive's own checks.)"""
+    opened: list[SafeZip] = []
+
+    class Lying(SafeZip):
+        def __init__(self, content: bytes, caps: Caps, **kw: Any) -> None:
+            super().__init__(content, caps, **kw)
+            self.caps = Caps(10_000, caps.max_ratio, caps.max_members)
+            opened.append(self)
+
+    monkeypatch.setattr(archive, "SafeZip", Lying)
+    content = zip_bytes({"a.csv": b"x" * 6_000, "b.csv": b"y" * 6_000})
+    got = read_members(content, ["a.csv"], Caps(100_000, 10_000, 3))
+    assert [len(b) for b in got] == [6_000]
+    with pytest.raises(ArchiveRefused, match="'b.csv' expands past its cap"):
+        list(read_members(content, ["a.csv", "b.csv"], Caps(100_000, 10_000, 3)))
+    assert len(opened) == 2  # one archive per call, never one per member
+
+
+def test_zip_members_read_each_member_with_the_rows_left() -> None:
+    """max_rows caps the members together, and each member is read with what the earlier ones left: rows up to the
+    cap load, and a member that would pass it is refused before its rows are kept."""
+    two = {
+        **MEMBERS,
+        "rates.csv": b"STI,Year,Sex,Rate\nChlamydia,2023,Women,5.5\nChlamydia,2023,Men,4.5\nnote\n",
+    }
+    ok = list(pages(entry("https_file", {**MEMBERS_BLOCK, "max_rows": 3}), Site({URL: zip_bytes(two)})))
+    assert len(published(ok[0])) == 3
+    with pytest.raises(LayoutError, match="more than 2 rows together"):
+        list(pages(entry("https_file", {**MEMBERS_BLOCK, "max_rows": 2}), Site({URL: zip_bytes(two)})))
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"zip_members": ["a.csv"], "member_field": "f"}, "at least 2"),
+        ({"zip_members": ["a.csv", "b.csv"], "member_field": "f", "zip_member": "a.csv"}, "not both"),
+        ({"member_field": "f"}, "needs zip_members"),
+        ({"zip_members": ["a.csv", "a.csv"], "member_field": "f"}, "twice"),
+        ({"zip_members": ["a.csv", "../a.csv"], "member_field": "f"}, "plain relative path"),
+        ({"zip_members": ["a.csv", "b.csv"], "member_field": "document_url"}, "adapter itself adds"),
+        ({"zip_members": ["a.csv", "b.csv"], "member_field": "f", "row_field": "f"}, "twice"),
+        (
+            {
+                "zip_members": ["a.csv", "b.csv"],
+                "member_field": "f",
+                "request": {"method": "POST", "encoding": "form", "bodies": [{"a": "b"}]},
+            },
+            "declared POST",
+        ),  # fmt: skip
+    ],
+)
+def test_member_field_config_refusals(block: dict[str, Any], match: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match=match):
+        entry("https_file", {"format": "csv", **block})
+    with pytest.raises(ValidationError, match="csv and xlsx only"):
+        entry("https_file", {**JSON_BLOCK, "zip_members": ["a.json", "b.json"], "member_field": "f"})
+
+
+def test_member_field_is_optional_with_zip_members() -> None:
+    """Without member_field, zip_members reads members that share one header (and a declared POST is not refused);
+    member_field opts in to a header per member."""
+    shared = entry("https_file", {"format": "csv", "zip_members": ["a.csv", "b.csv"]}).source.config()
+    assert shared.member_field is None and "member_field" not in shared.model_dump()
+    post = {"method": "POST", "encoding": "form", "bodies": [{"a": "b"}]}
+    assert entry("https_file", {"format": "csv", "zip_members": ["a.csv", "b.csv"], "request": post})
+
+
+def test_a_one_file_sources_config_is_dumped_as_before() -> None:
+    """zip_members and member_field are left out of the dump when unused, so no other source's method digest (and
+    snapshot id) changes; a source that uses them dumps them."""
+    one = entry("https_file", {"format": "csv"}).source.config().model_dump()
+    assert "zip_members" not in one and "member_field" not in one
+    many = entry("https_file", MEMBERS_BLOCK).source.config().model_dump()
+    assert many["zip_members"] == ["cases.csv", "rates.csv"] and many["member_field"] == "data_file"

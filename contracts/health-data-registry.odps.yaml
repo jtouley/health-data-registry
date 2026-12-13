@@ -425,9 +425,9 @@ outputPorts:
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_sti_annual
-    description: Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
+    description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_sti_annual
     customProperties:
       - {property: hosted, value: true}

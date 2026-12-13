@@ -1,5 +1,5 @@
 id: cdc_sti_annual
-title: "Sexually Transmitted Infections Surveillance, 2024 (Provisional): STI cases by year, United States, 2015-2024"
+title: "Sexually Transmitted Infections Surveillance, 2024 (Provisional): STI cases by year, rates by sex and syphilis cases by stage and sex, United States, 2015-2024"
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention, Division of STD Prevention
 level: federal
@@ -9,7 +9,7 @@ id_areas: [stis]
 years: {start: 2015, end: 2024}
 geography: [nation]
 shape: surveillance_series
-grain: "One row is one sexually transmitted infection (chlamydia, gonorrhea or total syphilis) in one year, 2015 to 2024, with the number of cases reported in the United States, as CDC published it in the 2024 (provisional) STI Surveillance data files."
+grain: "One row is one published cell of one of six spreadsheets in CDC's 2024 (provisional) STI Surveillance data files, 2015 to 2024, United States, each row naming the spreadsheet it came from: reported cases of chlamydia, gonorrhea or total syphilis in one year; the rate per 100,000 of chlamydia, gonorrhea or primary and secondary syphilis in one year for men, for women or in total; or reported syphilis cases of one stage (primary and secondary, early non-primary non-secondary, unknown duration or late) in one year among women or among men."
 refresh: annual
 licence:
   # Neither the zip nor the page states a licence (read 2026-12-05); public-domain-us-federal is assumed from its
@@ -28,22 +28,38 @@ source:
   host: www.cdc.gov
   dataset: sti-surveillance-2024-provisional-cases-by-year
   # The data-files zip the report page links ('STI-Surveillance-Report-2024-Provisional_data-files.zip', read
-  # 2026-12-05); one member of it is read, by exact path.
+  # 2026-12-05); six of its nine members are read, by exact path.
   landing_url: https://www.cdc.gov/sti-statistics/annual/index.html
   api_url: https://www.cdc.gov/sti-statistics/media/files/2025/09/STI-Surveillance-Report-2024-Provisional_data-files.zip
   https_file:
     format: xlsx
-    zip_member: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx"
+    # Every member of the zip, read 2026-12-12 (the same bytes as the pin below): nine spreadsheets, each with one
+    # sheet 'Data'. Six are read, each with its own header, as one table; each row carries its member's path in
+    # data_file (metadata the adapter adds, declared in the contract). Not read yet, kept in the raw store as sent:
+    # 'CS - Cases by Year of Birth and Syphilis Rates Women 15-44', 'PS Syphilis - Cases by Sex and Sex of Sex
+    # Partners' and 'Syphilis - Cases by Stage and Year' (whose sheet has two unlabelled columns beside its cases, a
+    # yearly total and a percent change, which the adapter refuses rather than guess a name for).
+    zip_members:
+      - "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx"
+      - "Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx"
+      - "Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx"
+      - "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx"
+      - "Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx"
+      - "Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx"
+    member_field: data_file
     sheet: Data
-    # The sheet ends with a blank row and CDC's note '* 2024 data are provisional as of August 14, 2025.' (read
-    # 2026-12-05): two footer rows, not data. The note's fact is in the contract (the year column's '*').
+    # Each of the six sheets ends with a blank row and CDC's note '* 2024 data are provisional as of August 14,
+    # 2025.' (read 2026-12-12): two footer rows, not data. The note's fact is in the contract (the year column's '*').
     skip_footer_rows: 2
     # The bytes read on 2026-12-11. The 2024 footnote ('2024 data are provisional as of August 14, 2025') is read
     # only with this file: a changed file at the same address is refused until a maintainer reviews it.
     expected_sha256: b02c137cd63cd25a49a896a7cbf0fcf0ca614b58e4ec09b86969b3fc65f82439
 codebook_url: https://www.cdc.gov/sti-statistics/annual/index.html
 caveats:
-  - "National figures only, the 50 states and DC (CDC: 'Cases and rates shown in this table include District of Columbia but exclude US territories'). No state, county or demographic rows: CDC postponed publishing 2024 NNDSS case data during its move to the One CDC Data Platform and published some national STI data as provisional."
+  - "National figures only, the 50 states and DC (CDC: 'Cases and rates shown in this table include District of Columbia but exclude US territories'). No state or county rows, and no race or ethnicity rows in these files: CDC postponed publishing 2024 NNDSS case data during its move to the One CDC Data Platform and published some national STI data as provisional."
+  - "Rates by sex are CDC's own, per 100,000 population (the report page's table: 'Rates per 100,000 Population', whose 2020-2024 rates equal these files'), for men, for women and in total. CDC: 'Total includes cases reported with missing information on sex', so the Total row sits beside the two and is never their sum or average. Provisional 2024 rates use 2024 population denominators (CDC). Only chlamydia, gonorrhea and primary and secondary syphilis have rates by sex here; total syphilis has counts only."
+  - "Syphilis cases by stage come for women and for men separately (CDC writes the sex 'Female' and 'Male' in these two files, and 'Women' and 'Men' in the rate files). The files have no all-sexes row by stage, and the stages and sexes are never added up here: CDC's own all-sexes stage file is not read yet, and its totals include cases of missing or unknown sex."
+  - "Primary and secondary syphilis is one stage of syphilis, not all of it; total syphilis is every stage and congenital syphilis. The two are different figures, never compared as if they counted the same cases."
   - "2024 is provisional: CDC writes the year as '2024*', with the note '* 2024 data are provisional as of August 14, 2025.' CDC: 'Once finalized, case counts will likely change slightly but CDC does not anticipate substantial changes to rates and national trends.'"
   - "Total syphilis includes cases of syphilis (all stages) and congenital syphilis (CDC's footnote to the same figures on the report page, whose 2020-2024 totals equal this file's). Chlamydia, gonorrhea and total syphilis are different infections and are never added together."
   - "CDC: 'This report includes data from years that coincide with the COVID-19 pandemic, which introduced uncertainty and difficulty in interpreting case data.'"
@@ -55,12 +71,14 @@ gbd:
     - {condition: "Total syphilis", cause: "Syphilis", pathogen: null}
 conditions:
   dimension: sti
-  # Provenance: every value of the STI column in the zip member, read 2026-12-05 (an exact structural fact).
-  source: "CDC's own names in the STI column of 'STI - Cases by Year (US 2015-2024).xlsx', exactly as published in the 2024 (provisional) data files (checked 5 Dec 2026)."
+  # Provenance: every value of the STI column in the zip members read, 2026-12-05 and 2026-12-12 (an exact
+  # structural fact). The stage files have no STI column: they are syphilis throughout (their file names).
+  source: "CDC's own names in the STI column of 'STI - Cases by Year (US 2015-2024).xlsx', 'CT - Rates by Sex', 'GC - Rates by Sex' and 'PS Syphilis - Rates by Sex', exactly as published in the 2024 (provisional) data files (checked 12 Dec 2026)."
   labels:
     - "Chlamydia"
     - "Gonorrhea"
     - "Total syphilis"
+    - "Primary and secondary syphilis"
 contract: contracts/cdc_sti_annual.odcs.yaml
 semantic_model: semantic/cdc_sti_annual.yaml
 status: draft
