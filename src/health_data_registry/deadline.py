@@ -48,6 +48,12 @@ def call_deadline(seconds: float) -> Iterator[None]:
         _DEADLINE.reset(token)
 
 
+def current() -> float | None:
+    """The current call's deadline (a time.monotonic() value), or None outside one: what tells one call from the
+    next, so a value worked out once per call (Engine.not_live_reason) is never reused by a later call."""
+    return _DEADLINE.get()
+
+
 def remaining() -> float | None:
     """Seconds left in the current call's budget, or None when no deadline is set."""
     end = _DEADLINE.get()
