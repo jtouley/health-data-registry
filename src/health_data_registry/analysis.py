@@ -625,6 +625,19 @@ def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id:
     return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 
+def not_a_human_count(ds: Dataset, s: Series) -> str | None:
+    """The catalog's not_a_human_case_count reason for this series, or None. The catalog keys it by the publisher's
+    condition label (conditions.labels), so the series is looked up by its condition, its label, and the condition
+    label its filter pins on the condition dimension (#645): a series whose label is a longer description, or whose
+    condition adds words to the publisher's label (CMS's '... SIR'), still carries it."""
+    dim = ds.entry.conditions.dimension
+    pinned = s.filters.get(dim) if dim else None
+    for label in (s.condition, s.label, *([pinned] if isinstance(pinned, str) else [])):
+        if label and (why := ds.not_a_human_case_count(label)):
+            return why
+    return None
+
+
 def not_incidence_note(ds: Dataset, s: Series) -> str | None:
     """What a rate per 100,000 people from this series' counts is not, citing the declaration, or None.
 
@@ -633,7 +646,7 @@ def not_incidence_note(ds: Dataset, s: Series) -> str | None:
     The rate is still worked out when asked; this is the note beside it (ADR 0018). A count of one published group
     with no population of its own is group_only_reason's, not this note's.
     """
-    if why := ds.not_a_human_case_count(s.label):
+    if why := not_a_human_count(ds, s):
         return (
             f"not a rate of disease in people: '{s.label}' counts {why} (the catalog's not_a_human_case_count for "
             f"{ds.id}), so this is that count per 100,000 people"
@@ -698,7 +711,7 @@ def _qualified_notes(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
     declaration, and where the incidence counterpart's figure is."""
     out: list[str] = []
     for ds, s in matches:
-        if why := ds.not_a_human_case_count(s.label):
+        if why := not_a_human_count(ds, s):
             out.append(
                 f"A rate from '{s.label}' is not a rate of disease in people: it counts {why}, per 100,000 people "
                 f"({ds.id} catalog, not_a_human_case_count)."

@@ -1184,3 +1184,36 @@ def test_counts_of_names_one_measure_or_all_three() -> None:
     assert analysis._counts_of(["cases"]) == "case counts"
     assert analysis._counts_of(["cases", "deaths"]) == "counts of cases, deaths or hospitalized patients"
     assert analysis._counts_of([]) == "counts of cases, deaths or hospitalized patients"
+
+
+# ---------------------------------------------------------------------------------- not a human case count (#645)
+
+
+def test_not_a_human_count_is_read_by_the_series_condition_as_well_as_its_label() -> None:
+    """The catalog keys not_a_human_case_count by the publisher's condition label, and a series' label is often a
+    longer description: the declaration applies through the series' condition too, as notIncidence does (#645)."""
+    from health_data_registry.registry import load_registry
+    from tests.smoke.fixtures import ROOT
+
+    ds = load_registry(ROOT).get("cdc_arln_cauris")
+    declared = ds.not_a_human_case_count("Candida auris")
+    assert declared and "isolates" in declared
+    s = ds.semantic.series[0]
+    assert s.condition == "Candida auris" and s.label != s.condition  # the label alone never matched
+    assert analysis.not_a_human_count(ds, s) == declared
+    # A label that is itself the declared condition label still matches, whatever the condition says.
+    by_label = s.model_copy(update={"condition": "something else", "label": "Candida auris"})
+    assert analysis.not_a_human_count(ds, by_label) == declared
+    # Neither declared: no reason, never a guess from the label's words.
+    other = s.model_copy(
+        update={"condition": "Candida auris, clinical", "label": "C. auris isolates, not cases"}
+    )
+    assert analysis.not_a_human_count(ds, other) is None
+    note = analysis.not_incidence_note(ds, s)
+    assert note and note.startswith("not a rate of disease in people:") and declared in note
+    # CMS's series condition adds ' SIR' to the publisher's label; the label its filter pins is the catalog's key.
+    cms = load_registry(ROOT).get("cms_hai_state")
+    (sir,) = [x for x in cms.semantic.series if x.metric == "sir" and x.condition.startswith("MRSA")]
+    assert cms.not_a_human_case_count(sir.condition) is None and cms.not_a_human_case_count(sir.label) is None
+    reason = analysis.not_a_human_count(cms, sir)
+    assert reason and "standardized infection ratio" in reason
