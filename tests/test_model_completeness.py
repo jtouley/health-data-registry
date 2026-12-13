@@ -31,12 +31,19 @@ MODELS = REPO / "transform" / "models"
 LAYERS = ("staging", "intermediate", "marts")
 
 
+# The conformed dimensions themselves (ADR 0020): built from many sources (dim_place lists the counties the Census
+# load names), never one source's mart, so they are not checked as one.
+CONFORMED_DIMENSIONS = frozenset({"dim_place"})
+
+
 def marts_reading(dataset_id: str, models: Path = MODELS) -> list[Path]:
     """Every mart model whose SQL reads int_<id>, or one of its generated period models int_<id>_by_<period>, with
     ref(): a mart reading a period model (sourceModel) is still that source's mart and is checked the same way."""
     reads = re.compile(r"""ref\(\s*['"]int_""" + re.escape(dataset_id) + r"""(_by_[a-z0-9_]+)?['"]\s*\)""")
     return [
-        p for p in sorted((models / "marts").rglob("*.sql")) if reads.search(p.read_text(encoding="utf-8"))
+        p
+        for p in sorted((models / "marts").rglob("*.sql"))
+        if p.stem not in CONFORMED_DIMENSIONS and reads.search(p.read_text(encoding="utf-8"))
     ]
 
 

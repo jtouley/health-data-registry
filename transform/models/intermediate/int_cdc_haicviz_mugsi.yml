@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_haicviz_mugsi.odcs.yaml
     contract_id: cdc_haicviz_mugsi
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:

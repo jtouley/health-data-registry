@@ -3,11 +3,15 @@
 -- selected from the mart as its contract's sourceField says, or one declared value on every row.
 select
   'cdc_sti_annual' as "source_id",
+  "data_file" as "data_file",
   "sti" as "sti",
   "year" as "year",
   "year_status" as "year_status",
   "place_key" as "place_key",
+  "sex" as "sex",
+  "syphilis_stage" as "syphilis_stage",
   "cases" as "cases",
+  "rate" as "rate",
   "is_total_row" as "is_total_row",
   "snapshot_id" as "snapshot_id",
   "raw_sha256" as "raw_sha256"

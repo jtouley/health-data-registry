@@ -3,7 +3,8 @@ dataset: cdc_haicviz_mugsi
 # is ever added.
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
 # 0.3.0: condition_synonyms: the spelled-out names of CRE and CRAB, moved here from the catalog's aliases.
-version: 0.3.0
+# 0.4.0: CDC's case rates by age group and by sex, declared as breakdowns read through mugsi_case_rate_by_stratum, so get_series answers a question about an age group or women from CDC's own rows. CDC publishes no race view of this table.
+version: 0.4.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: organism
@@ -98,6 +99,21 @@ generic_series:
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
+# The publisher's own subgroup rows for each organism's case rate: CDC's Age and Sex views (viewby), one row per age
+# group or sex (series), read through mugsi_case_rate_by_stratum, which leaves out the All cases rows.
+breakdowns:
+  - by: age_group
+    dimension: stratum
+    filters: {view: "Age"}
+    metrics: {mugsi_case_rate: mugsi_case_rate_by_stratum}
+    label: "{label}, ages {value}"
+    source: "the contract's viewby column (value Age) and series column (CDC's age groups)"
+  - by: sex
+    dimension: stratum
+    filters: {view: "Sex"}
+    metrics: {mugsi_case_rate: mugsi_case_rate_by_stratum}
+    label: "{label}, {value}"
+    source: "the contract's viewby column (value Sex) and series column (Female, Male)"
 
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).

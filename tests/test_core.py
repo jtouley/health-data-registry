@@ -246,7 +246,7 @@ def test_get_series_refusals(lake: Path, registry: Registry) -> None:
     )
     # A source that declares no breakdown by sex says so for its own series, never that no source has one.
     no_split = tools.get_series(registry, eng, condition="syphilis", sex="female")
-    assert "refused: no_breakdown" in no_split and "Syphilis isn't published by sex" in no_split
+    assert "refused: no_breakdown" in no_split and "get_series can't read Syphilis by sex" in no_split
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
