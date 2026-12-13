@@ -625,14 +625,30 @@ def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id:
     return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 
+def _pinned_labels(ds: Dataset, s: Series) -> list[str]:
+    """The condition labels the series' filter pins on the catalog's condition dimension: one label, or each label
+    of a list."""
+    dim = ds.entry.conditions.dimension
+    pinned = s.filters.get(dim) if dim else None
+    values = pinned if isinstance(pinned, list) else [pinned]
+    return [v for v in values if isinstance(v, str)]
+
+
 def not_a_human_count(ds: Dataset, s: Series) -> str | None:
     """The catalog's not_a_human_case_count reason for this series, or None. The catalog keys it by the publisher's
     condition label (conditions.labels), so the series is looked up by its condition, its label, and the condition
-    label its filter pins on the condition dimension (#645): a series whose label is a longer description, or whose
-    condition adds words to the publisher's label (CMS's '... SIR'), still carries it."""
-    dim = ds.entry.conditions.dimension
-    pinned = s.filters.get(dim) if dim else None
-    for label in (s.condition, s.label, *([pinned] if isinstance(pinned, str) else [])):
+    labels its filter pins on the condition dimension (#645): a series whose label is a longer description, or whose
+    condition adds words to the publisher's label (CMS's '... SIR'), still carries it. A published confidence limit
+    (limit_of) carries its figure's reason: the figure is the series of the same condition whose metric limit_of
+    names, as the semantic model declares it."""
+    figures = [x for x in ds.semantic.series if x.condition == s.condition and x.metric == s.limit_of]
+    labels = [
+        s.condition,
+        s.label,
+        *_pinned_labels(ds, s),
+        *(p for f in figures for p in _pinned_labels(ds, f)),
+    ]
+    for label in labels:
         if label and (why := ds.not_a_human_case_count(label)):
             return why
     return None
@@ -646,15 +662,18 @@ def not_incidence_note(ds: Dataset, s: Series) -> str | None:
     The rate is still worked out when asked; this is the note beside it (ADR 0018). A count of one published group
     with no population of its own is group_only_reason's, not this note's.
     """
+    notes: list[str] = []
     if why := not_a_human_count(ds, s):
-        return (
+        notes.append(
             f"not a rate of disease in people: '{s.label}' counts {why} (the catalog's not_a_human_case_count for "
             f"{ds.id}), so this is that count per 100,000 people"
         )
-    for label in (s.condition, s.label):
-        if why := ds.not_incidence(label):
-            return f"{ds.not_incidence_label(label)}: '{s.label}' counts {why} (the contract's notIncidence for {ds.id})"
-    return None
+    if label := next((x for x in (s.condition, s.label) if ds.not_incidence(x)), None):
+        notes.append(
+            f"{ds.not_incidence_label(label)}: '{s.label}' counts {ds.not_incidence(label)} (the contract's "
+            f"notIncidence for {ds.id})"
+        )
+    return "; ".join(notes) or None
 
 
 def group_only_reason(s: Series) -> str | None:
@@ -716,7 +735,6 @@ def _qualified_notes(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
                 f"A rate from '{s.label}' is not a rate of disease in people: it counts {why}, per 100,000 people "
                 f"({ds.id} catalog, not_a_human_case_count)."
             )
-            continue
         label = next((x for x in (s.condition, s.label) if ds.not_incidence(x)), None)
         if label is None:
             continue
