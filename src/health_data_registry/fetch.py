@@ -494,7 +494,11 @@ class _BoundedBody:
 
 
 def _read_body(
-    response: http.client.HTTPResponse, sock: socket.socket | None, deadline: _Deadline, max_bytes: int
+    response: http.client.HTTPResponse,
+    sock: socket.socket | None,
+    deadline: _Deadline,
+    max_bytes: int,
+    read_timeout: float,
 ) -> bytes:
     length = response.getheader("Content-Length")
     if length is not None and length.strip().isdigit() and int(length) > max_bytes:
@@ -502,7 +506,7 @@ def _read_body(
     body = _BoundedBody(response.getheader("Content-Encoding"), max_bytes)
     while not response.isclosed():  # http.client closes it once the whole body is read
         if sock is not None and sock.fileno() != -1:
-            sock.settimeout(min(READ_TIMEOUT_S, deadline.remaining()))
+            sock.settimeout(min(read_timeout, deadline.remaining()))
         chunk = response.read(CHUNK_BYTES)
         if not chunk:
             break
@@ -543,6 +547,7 @@ def fetch(
     method: Literal["GET", "POST"] = "GET",
     body: bytes | None = None,
     content_type: str | None = None,
+    read_timeout: float | None = None,
 ) -> FetchResult:
     """GET ``url`` from a catalogued host over HTTPS, following checked redirects. See the module doc.
 
@@ -558,6 +563,9 @@ def fetch(
             ``MAX_POST_BODY`` bytes) and a ``content_type`` from ``POST_CONTENT_TYPES``, is sent to that one URL
             only, and is never redirected: any 3xx raises ``redirect_refused``, so it is never re-sent elsewhere
             and never turned into a GET. Callers pass ``max_redirects=0`` with it; anything else is refused.
+        read_timeout: the longest wait for the next bytes of the answer, in seconds, at most ``timeout`` in effect
+            (the whole fetch's deadline still caps every wait). ``READ_TIMEOUT_S`` unless a source's catalog entry
+            sets its own (``source.read_timeout_s``, ADR 0023: a publisher that answers only after a long query).
 
     Raises:
         FetchRefused: with a ``code`` and a plain-language ``message``.
@@ -567,6 +575,10 @@ def fetch(
         raise ValueError(f"max_bytes must be positive, got {max_bytes!r}")
     if not timeout > 0:
         raise ValueError(f"timeout must be positive, got {timeout!r}")
+    if read_timeout is None:
+        read_timeout = READ_TIMEOUT_S  # read at call time, so the module's value is the one in force
+    if not read_timeout > 0:
+        raise ValueError(f"read_timeout must be positive, got {read_timeout!r}")
     if not 0 <= max_redirects <= MAX_REDIRECTS:
         raise ValueError(f"max_redirects must be between 0 and {MAX_REDIRECTS}, got {max_redirects!r}")
     post: dict[str, str] = {}
@@ -614,7 +626,7 @@ def fetch(
         try:
             connection.request(method, target, body=body, headers=request_headers)
             if connection.live_socket is not None:
-                connection.live_socket.settimeout(min(READ_TIMEOUT_S, deadline.remaining()))
+                connection.live_socket.settimeout(min(read_timeout, deadline.remaining()))
             response = connection.getresponse()
             status = response.status
             if status in REDIRECT_STATUSES:
@@ -652,7 +664,7 @@ def fetch(
                     else None,
                 )
             content_type = response.getheader("Content-Type")
-            content = _read_body(response, connection.live_socket, deadline, max_bytes)
+            content = _read_body(response, connection.live_socket, deadline, max_bytes, read_timeout)
             if watchdog.fired:  # the read ended because the watchdog cut it, not at the end
                 raise _timed_out()
         except FetchRefused:

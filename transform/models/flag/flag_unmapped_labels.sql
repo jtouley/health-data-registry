@@ -128,7 +128,7 @@ group by "vaccine"
 union all
 select 'cdc_sti_annual' as dataset, "sti" as label, count(*) as row_count
 from {{ ref('int_cdc_sti_annual') }}
-where "sti" is not null and "sti" not in ('Chlamydia', 'Gonorrhea', 'Total syphilis')
+where "sti" is not null and "sti" not in ('Chlamydia', 'Gonorrhea', 'Total syphilis', 'Primary and secondary syphilis')
 group by "sti"
 union all
 select 'cdc_sti_state_rates' as dataset, "condition" as label, count(*) as row_count

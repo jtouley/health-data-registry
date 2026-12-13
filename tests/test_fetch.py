@@ -70,6 +70,7 @@ class Canned:
     headers: dict[str, str] = field(default_factory=dict)
     body: bytes = b""
     delay_before_body_s: float = 0.0
+    delay_before_headers_s: float = 0.0  # a publisher that answers only after a long query (ADR 0023)
     trickle_chunks: int = 0
     trickle_pause_s: float = 0.0
     chunked: bool = False
@@ -108,6 +109,8 @@ class LocalHttpsSource:
                 seen = {"path": self.path, **{k.lower(): v for k, v in self.headers.items()}}
                 source.requests.append({**seen, "method": method} if method != "GET" else seen)
                 canned = source.routes.get(self.path, Canned(status=404, body=b"no such file"))
+                if canned.delay_before_headers_s:
+                    time.sleep(canned.delay_before_headers_s)
                 self.send_response(canned.status)
                 for name, value in canned.headers.items():
                     self.send_header(name, value)
@@ -761,6 +764,29 @@ def test_fetch_serverStallsBeforeBody_timeout(
     with pytest.raises(FetchRefused) as caught:
         _get(source.url("/slow.csv"))
     assert caught.value.code == "timeout"
+
+
+@pytest.mark.parametrize("where", ["delay_before_headers_s", "delay_before_body_s"])
+def test_fetch_readTimeout_appliesAtBothWaits(
+    source: LocalHttpsSource, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    """ADR 0023 section 4: a source's own read timeout lets a slow answer arrive (scaled down: a 1 s answer under a
+    3 s read timeout), where the default read timeout cuts it; both waits (for the headers, then for the body) use it,
+    and the whole fetch's deadline still caps it."""
+    monkeypatch.setattr(fetch_mod, "READ_TIMEOUT_S", 0.3)
+    source.routes["/slow.json"] = Canned(body=CSV, **{where: 1.0})  # type: ignore[arg-type]
+    with pytest.raises(FetchRefused) as caught:
+        _get(source.url("/slow.json"))
+    assert caught.value.code == "timeout"
+    assert _get(source.url("/slow.json"), read_timeout=3.0).content == CSV
+    with pytest.raises(FetchRefused) as capped:
+        _get(source.url("/slow.json"), read_timeout=3.0, timeout=0.5)
+    assert capped.value.code == "timeout"
+
+
+def test_fetch_readTimeout_mustBePositive() -> None:
+    with pytest.raises(ValueError, match="read_timeout"):
+        _get("https://localhost/x.csv", read_timeout=0)
 
 
 def test_fetch_tricklingServer_stoppedByOverallDeadline(source: LocalHttpsSource) -> None:

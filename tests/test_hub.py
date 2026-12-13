@@ -518,7 +518,7 @@ def test_tools_surface_release_and_contract(tmp_path: Path, reg: Registry, relea
     assert isinstance(listed, dict)
     cols = listed["columns"]
     row = next(r for r in listed["rows"] if r[0] == "toy_cases")
-    assert row[cols.index("contract_version")] == "0.1.0"
+    assert row[cols.index("audit_contract_version")] == "0.1.0"
     assert row[cols.index("data_from")].startswith("not loaded yet: the open data hub")
     prov = tools.get_provenance(reg, eng, source_id="toy_cases", fmt="json")
     assert isinstance(prov, dict)

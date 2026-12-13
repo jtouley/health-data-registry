@@ -23,6 +23,7 @@ from health_data_registry.query import (
     Engine,
     QueryRefused,
     breakdown_notes,
+    next_step_for,
 )
 from health_data_registry.registry import BREAKDOWN_AGE_GROUP, DRAFT_NOTE, AgeBand, Dataset, Registry, Series
 from health_data_registry.tools import (
@@ -621,9 +622,10 @@ def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id:
 def not_incidence_note(ds: Dataset, s: Series) -> str | None:
     """What a rate per 100,000 people from this series' counts is not, citing the declaration, or None.
 
-    From declarations only, never from the label's words: the catalog's not_a_human_case_count (animals), and the
-    contract's notIncidence on the condition column (NNDSS: C. auris screening, colonisation found by screening).
-    The rate is still worked out when asked; this is the note beside it (ADR 0018).
+    From declarations only, never from the label's words: the catalog's not_a_human_case_count (animals), the
+    contract's notIncidence on the condition column (NNDSS: C. auris screening, colonisation found by screening),
+    The rate is still worked out when asked; this is the note beside it (ADR 0018). A count of one published group
+    with no population of its own is group_only_reason's, not this note's.
     """
     if why := ds.not_a_human_case_count(s.label):
         return (
@@ -634,6 +636,32 @@ def not_incidence_note(ds: Dataset, s: Series) -> str | None:
         if why := ds.not_incidence(label):
             return f"{ds.not_incidence_label(label)}: '{s.label}' counts {why} (the contract's notIncidence for {ds.id})"
     return None
+
+
+def group_only_reason(s: Series) -> str | None:
+    """Why a count of one published group (the series' count_of_group, such as women) takes no rate here: no
+    population of that group is loaded, and a group's count divided by the whole population would understate its
+    rate. The publisher's own rate for the group answers instead, where it has one (main's #816, kept as it is)."""
+    if s.count_of_group is None:
+        return None
+    return (
+        f"cases in one group only ('{s.count_of_group}'), and no population of that group is loaded: a group's "
+        "count divided by the whole population would understate its rate"
+    )
+
+
+def _all_group_only(condition: str, matches: Sequence[tuple[Dataset, Series]], fmt: Fmt) -> Out | None:
+    """The refusal when every series the condition matches is a count of one group, so published.either answers
+    with the publisher's own rate where there is one; None when any series takes a rate."""
+    whys = [f"'{s.label}' counts {why}" for _, s in matches if (why := group_only_reason(s))]
+    if len(whys) < len(matches):
+        return None
+    return message(
+        f"No rate per 100,000 people is given for '{condition}': " + "; ".join(dict.fromkeys(whys)) + ".",
+        fmt,
+        refused="no_population_by_group",
+        next_step=next_step_for("no_population_by_group"),
+    )
 
 
 def counterpart_series(ds: Dataset, s: Series) -> Series | None:
@@ -884,7 +912,9 @@ def _rate_rows(
             est = None
             part = partial_area(ds, s, o.raw_place)
             qualified = not_incidence_note(ds, s)
-            if o.not_total:
+            if group_only := group_only_reason(s):
+                flags.append(f"counts {group_only}, so no rate per 100,000 people")
+            elif o.not_total:
                 flags.append(f"{o.not_total}; no rate")
             elif o.value is None and o.suppressed:
                 flags.append(
@@ -1082,6 +1112,8 @@ def _get_rate_counts(
         return _unknown(
             registry, condition, "counts of cases, deaths or hospitalized patients", fmt, source_id
         )
+    if (only := _all_group_only(condition, matches, fmt)) is not None:
+        return only
     unread = Unread()
     try:
         rows, unmatched, used = _rate_rows(
@@ -1170,6 +1202,8 @@ def _compare_rates_counts(
         return _unknown(
             registry, condition, "counts of cases, deaths or hospitalized patients", fmt, source_id
         )
+    if (only := _all_group_only(condition, matches, fmt)) is not None:
+        return only
     unread = Unread()
     try:
         a_rows, _, used_a = _rate_rows(
@@ -1470,6 +1504,10 @@ def _get_trend_counts(
         )
     asked = matches
     on_rates = fit_on == "rates"
+    if on_rates:
+        if (only := _all_group_only(condition, matches, fmt)) is not None:
+            return only
+        matches = [(ds, s) for ds, s in matches if not group_only_reason(s)]
     if on_rates:
         # A notIncidence series' incidence counterpart is fitted beside it (ADR 0018).
         matches = _with_counterparts(matches)

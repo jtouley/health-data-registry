@@ -250,7 +250,7 @@ def test_get_series_refusals(lake: Path, registry: Registry) -> None:
     )
     # A source that declares no breakdown by sex says so for its own series, never that no source has one.
     no_split = tools.get_series(registry, eng, condition="syphilis", sex="female")
-    assert "refused: no_breakdown" in no_split and "Syphilis isn't published by sex" in no_split
+    assert "refused: no_breakdown" in no_split and "get_series can't read Syphilis by sex" in no_split
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
@@ -289,7 +289,7 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
 
 def test_list_sources(lake: Path, registry: Registry) -> None:
     out = tools.list_sources(registry, Engine(registry=registry, lake=lake), fmt="json")
-    assert out["rows"][0][0] == "toy_cases" and out["rows"][0][6] == "2026-11-24"
+    assert out["rows"][0][0] == "toy_cases" and out["rows"][0][6] == "2026-11-24T12:00:00"
     assert tools.list_sources(registry, condition="mumps", fmt="json")["rows"] == []
 
 
