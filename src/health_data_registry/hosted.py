@@ -3,8 +3,9 @@
 `health-data-registry serve --http` runs it (a Hugging Face Docker Space in production; see docs/dev/hosting.md).
 The same tools as the stdio server (server.build_server), with these rules on top:
 
-- Serves only datasets that passed the go-live gate, or that a maintainer kept live until they pass (golive.py,
-  hard rule 17); any other dataset is refused in plain words, with a next step.
+- Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
+  17) is answered all the same, with a short note saying so (ADR 0024). A restricted source (read live or from a
+  private store) that hasn't passed is still not read here, until the maintainer decides (query.RESTRICTED_NOT_CHECKED).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
@@ -269,7 +270,7 @@ TOOL_KINDS = frozenset({
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
-    "not_as_sent", "not_live", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
+    "not_as_sent", "not_checked_yet", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
@@ -900,7 +901,8 @@ class Hosted:
     def _private_store_states(self) -> dict[str, private.HubState]:
         if self.registry is None:
             return {}
-        served = [d.id for d in self.registry if d.entry.private_store and d.golive.served_hosted]
+        # The private stores this server reads: a restricted source only once it has passed (query.Engine.hosted).
+        served = [d.id for d in self.registry if d.entry.private_store and d.golive.ready]
         return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
 
 
@@ -951,11 +953,8 @@ def build_hosted(
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
-                        isolation=Isolation(), require_live=True)  # fmt: skip
-    # Hard rule 17: the hosted server serves only datasets that passed the go-live gate, or that a maintainer kept
-    # live until they pass (golive.py); every other one is refused in plain words. Set here as well, so an engine
-    # passed in (tests, another entry point) is held to the same rule; pinned engines for later pages inherit it.
-    engine.require_live = True
+                        isolation=Isolation(), hosted=True)  # fmt: skip
+    engine.hosted = True  # an engine passed in (tests, another entry point) is held to the same rule
     metrics = Metrics()  # its tool names are set below, from the server's own tool list
     guard = CallGuard(cfg, metrics, engine)
     state = Hosted(cfg, reg, engine, guard, metrics)

@@ -259,11 +259,11 @@ def test_cdi_empty_total_says_suppressed_or_not_published(cdi_lake: tuple[Regist
 
 def test_cdi_second_total_row_is_refused_in_plain_words(tmp_path: Path) -> None:
     _, eng = _lake(tmp_path, "cdc_haicviz_cdi", [*CDI_ROWS, cdi(2019, "Total", "all cases", "Total", "1")])
-    with pytest.raises(QueryRefused) as e:
-        eng.query_metric("cdc_haicviz_cdi", "cdi_cases_total", group_by=["year"])
-    assert e.value.code == "would_combine_rates"
-    assert "Rates and estimates" not in str(e.value) and "cdi_cases_total" not in str(e.value)
-    assert str(e.value).startswith("More than one published figure matches")
+    # Both published Totals come back, each on its own row, with the note (was refused; ADR 0018).
+    out = eng.query_metric("cdc_haicviz_cdi", "cdi_cases_total", group_by=["year"])
+    assert [r[0] for r in out["rows"]].count(2019) == 2
+    assert "More than one published figure matches some of the groups asked for" in out["method"]
+    assert "cdi_cases_total" not in out["method"].split("More than one")[1]
 
 
 def test_cdi_epi_class_counts_each_stratum_with_total_excluded(cdi_lake: tuple[Registry, Engine]) -> None:
@@ -495,7 +495,8 @@ def _ruled(sql: str) -> Any:
 
 def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> None:
     """A row-count sum passes the non-additive check as count_if does, but it is still a sum: on a table with total
-    rows it leaves them out and says so, so no area is counted twice. count_if is not a sum and counts them (#166).
+    rows it takes them in and says so, with the count without them beside it (ADR 0018). count_if is not a sum and
+    counts them (#166).
     """
     for sql in (
         "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM n",
@@ -507,10 +508,10 @@ def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> N
         assert "ERROR(" not in q.sql  # m1 is only tested, so an empty m1 doesn't stop the count
     plain = _ruled("SELECT count_if(m1 > 0) FROM n")
     assert "FILTER" not in plain.sql and not plain.notes
-    # A sum that adds m1 itself is still checked against every rule.
-    with pytest.raises(SqlRefused) as e:
-        _ruled("SELECT sum(CASE m1 WHEN 0 THEN m1 ELSE 0 END) FROM n")
-    assert e.value.code == "weekly_sum"
+    # A sum that adds m1 itself is still checked against every rule: across weeks it is worked out with the
+    # weekly-count note (ADR 0018), never treated as a row count.
+    added = _ruled("SELECT sum(CASE m1 WHEN 0 THEN m1 ELSE 0 END) FROM n")
+    assert any("adds up weekly counts (m1) across weeks" in n for n in added.notes)
     # A row-count sum over an inner query of a ruled table can't be checked against its total rows, so it is
     # refused, as any sum is there.
     with pytest.raises(SqlRefused) as e:
@@ -530,7 +531,8 @@ def test_engine_query_sql_uses_the_models_flags(nndss_lake: tuple[Registry, Engi
         "SELECT label, sum(m1) FROM cdc_nndss_weekly WHERE year = 2024 AND week = 52 AND location2 IS NULL "
         "GROUP BY label ORDER BY label"
     )
-    assert out["rows"][0] == ["Coccidioidomycosis, Confirmed", 7]
+    # The sum, then the columns beside it: without the total rows, and how many values had no number (ADR 0018).
+    assert out["rows"][0] == ["Coccidioidomycosis, Confirmed", 7, 7, 0]
     # Declared columns, and every categorical column a model leaves undeclared (fail closed).
     assert non_additive_columns(reg.get("cdc_nndss_weekly")) == frozenset({"label"})
     # RESP-NET's week is the period its cumulative rate runs along (within_period), but sum_rules guards only
@@ -586,9 +588,13 @@ def test_changed_models_carry_a_new_version() -> None:
     assert (
         reg.get("cdc_haicviz_cdi").semantic.version == "0.6.0"
     )  # 0.4.0: a series per patient group; 0.5.0: grain; 0.6.0: condition synonyms
-    assert reg.get("cdc_nndss_weekly").semantic.version == "0.5.0"  # condition synonyms, after 0.3.1's grains
-    for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
-        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id  # 0.2.0: declared time grain
+    # 0.3.0: weeks non-additive, '-' never 0 (#173); 0.4.0: sums across weeks qualified, not refused (#226);
+    # 0.5.0: condition synonyms, after 0.3.1's grains; 0.6.0: 0.4.0's changes merged on top of 0.5.0
+    assert reg.get("cdc_nndss_weekly").semantic.version == "0.6.0"
+    # 0.2.0: declared time grain; detroit_dhd_epi_annual 0.2.1: a sum with a suppressed row gives the reported
+    # rows' sum (#226)
+    assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.2.1"
+    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.2.0"
 
 
 PCT = SEMANTIC.replace(

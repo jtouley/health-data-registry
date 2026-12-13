@@ -185,10 +185,10 @@ models:
     description: 'The notifiable condition as printed in the column header, its lines joined with a space and footnote
       marks (†, ‡, §, ¶ and others) kept. Some headers name a case status ('', Confirmed'', '', Probable'') or a
       total ('', Total''); each is its own series. The footnotes say, for example, that Salmonella Paratyphi infection
-      was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note 2). Not new
-      cases of disease, so no rate per 100,000 people: ''Candida auris, Screening‡'' counts people found to carry
-      C. auris on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the
-      clinical cases take a rate.'
+      was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note 2). Labels
+      whose counts are not new cases of disease: ''Candida auris, Screening‡'' counts people found to carry C. auris
+      on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical
+      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence'').'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -294,8 +294,8 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows), which are never added
-      to the rows they sum (hard rule 2).
+    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
+      adding one to the rows it totals counts those cases twice.
     meta:
       derived_from_contract: true
   - name: reporting_area_key
