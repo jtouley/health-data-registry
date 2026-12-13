@@ -1,6 +1,7 @@
-"""Concurrency of the CI and CodeQL workflows: a pull request's newer push cancels its older run; pushes to main
-share one group, so a newer push replaces a run still waiting to start but never cancels a running one; merge-queue,
-nightly and manual runs each keep a group of their own. The routing check keeps a run per push to main, since it
+"""Concurrency of the CI and CodeQL workflows: a pull request's newer push cancels its older run; CI gives every push
+to main a group of its own, so every merged commit gets its own run; CodeQL's pushes to main share one group, so a
+newer push replaces a run still waiting to start but never cancels a running one; merge-queue, nightly and manual
+runs each keep a group of their own. The routing check keeps a run per push to main, since it
 compares each push's tip with the one before it; tests/test_routing_workflow.py::test_every_main_commit_gets_a_run_of_its_own
 pins that."""
 
@@ -102,9 +103,15 @@ def test_main_pushes_share_a_group_and_nothing_running_is_cancelled(workflow: st
     group = {k: _resolve(conc["group"], ctx) for k, ctx in EVENTS.items()}
     cancel = {k: _resolve(str(conc["cancel-in-progress"]), ctx) for k, ctx in EVENTS.items()}
     assert group["pr 1"] == group["pr 1 again"] and cancel["pr 1"] == "true"
-    # One group for pushes to main, and no cancel-in-progress: GitHub keeps the running run and one pending run, so
-    # a newer push replaces only a run still waiting to start.
-    assert group["main"] == group["main again"] and cancel["main"] == "false"
+    assert cancel["main"] == "false"
+    if workflow == "ci.yml":
+        # A group per commit: every merged commit gets its own full run, never replaced by a later push (the
+        # maintainer's decision of 13 Dec 2026).
+        assert group["main"] != group["main again"]
+    else:
+        # One group for pushes to main: GitHub keeps the running run and one pending run, so a newer push replaces
+        # only a run still waiting to start.
+        assert group["main"] == group["main again"]
     for other in ("queue", "nightly", "by hand"):
         assert cancel[other] == "false"
         assert group[other] not in (group["main"], group["pr 1"])
