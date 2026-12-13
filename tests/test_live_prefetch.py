@@ -167,9 +167,13 @@ def test_the_calls_own_deadline_running_out_is_raised(reg: Registry, monkeypatch
 def test_a_dataset_the_hosted_server_does_not_serve_is_not_read(
     reg: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A restricted source that hasn't passed the go-live checks is not read on the hosted server (ADR 0024 keeps
+    query.RESTRICTED_NOT_CHECKED), so prefetching it reads nothing."""
     pub = Publishers()
-    eng = engine(reg, monkeypatch, pub, require_live=True)
-    prefetch(eng, [ds for ds in sources(reg, DETROIT, AHEAD, *WHO) if not ds.golive.served_hosted])
+    eng = engine(reg, monkeypatch, pub, hosted=True)
+    held = [ds for ds in sources(reg, DETROIT, AHEAD, *WHO) if not ds.entry.hosted and not ds.golive.ready]
+    assert held
+    prefetch(eng, held)
     assert pub.read == []
 
 

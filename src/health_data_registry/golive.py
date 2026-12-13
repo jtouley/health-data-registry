@@ -1,4 +1,4 @@
-"""The go-live gate (hard rule 17, the maintainer's rule of 2 Dec 2026): what a dataset needs before it goes live.
+"""The go-live checks (hard rule 17, the maintainer's rule of 2 Dec 2026, amended by ADR 0024 on 12 Dec 2026).
 
 "For each dataset, before it goes live, the semantic model, dbt, tools and contracts must be in, reviewed, and an
 MCP agent run with 3 separate newly created question sets must run and pass 80% and give answers." And, the same
@@ -6,9 +6,11 @@ day: "If it's not in CI for new datasets then it's never going to get done, this
 review these". So the passing runs are the review: a contract is reviewed when its exact text passes this gate,
 and `decide review` is available but not required. The runs happen in CI (.github/workflows/golive-eval.yml).
 
-Live means in a published hub release and served by the hosted server. The local stdio server still shows a
-dataset that is not live, marked "not yet live" with what it is missing. Readiness is per dataset and per exact
-contract text (its sha256); every part must hold:
+Since ADR 0024 (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give
+an answer versus all these hard limits ... Our goal is to be a trusted partner with doctors.") the checks qualify an
+answer and no longer block one: every `hosting: public` dataset is in the hub release and served by the hosted
+server, and an answer from a dataset whose contract text hasn't passed carries one short note (CHECKS_PENDING),
+nothing more (ADR 0022). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
 
     models     the contract and semantic model (the registry loads both), and each dbt layer the config names
                (staging, intermediate, mart) exist. Checked where transform/ is (the release, the run tooling);
@@ -29,10 +31,10 @@ holds only the rules that read them. The runs are an append-only log, kept as de
                  from a log that holds every run it already has, and committed through a pull request that changes
                  nothing else. It ships in the package, so the hosted server reads it.
 
-Who enforces it: export-public leaves a dataset that is not ready out of the release (listed, with why) and stamps
-each hosted source's manifest with what made it ready; the release gate records the ready and not-ready datasets
-with each build; hub.py refuses a source whose release stamp or readiness doesn't hold; the hosted server refuses
-any dataset that isn't ready. Everything fails closed: an unreadable config or export makes nothing ready.
+Who reads it: export-public publishes every `hosting: public` dataset and stamps each source's manifest with
+whether it passed and, if not, what it still needs; the release gate records both lists with each build; every
+answer from a dataset that hasn't passed carries CHECKS_PENDING (registry.standing_notes). An unreadable config or
+export makes nothing ready: every answer then carries the note, and `validate` fails.
 """
 
 from __future__ import annotations
@@ -72,7 +74,12 @@ _EVENT_FILE = re.compile(r"^(\d{8})\.json$")
 REWRITE_EXPORT = "Write it again from the ops log with `health-data-registry readiness export`"
 # What a clinician sees when the gate's own records can't be read (hard rule 12): one plain sentence. The technical
 # reason goes to the log and to `validate` (Registry.golive_problems), never into an answer.
-UNREADABLE = "this server's go-live records can't be read, so no dataset is treated as live until a maintainer repairs them"
+UNREADABLE = "this server's go-live records can't be read, so no dataset counts as checked until a maintainer repairs them"
+# The one note an answer from a dataset that hasn't passed carries (ADR 0024): short, and nothing more (ADR 0022).
+CHECKS_PENDING = (
+    "This source hasn't yet passed the registry's automated test questions for how its figures are read; the "
+    "figures themselves are the publisher's own."
+)
 RESTORE_LOG = "Restore the readiness/ folder of the lake's ops log from its backup"
 
 
@@ -110,7 +117,7 @@ class Grandfathered(BaseModel):
 
 
 class GrandfatheredSet(BaseModel):
-    """The datasets a maintainer kept live while they go through the gate (the decision, its date, the release)."""
+    """The datasets a maintainer kept, carried forward, until they pass the go-live checks (the decision, its date, the release)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -237,7 +244,9 @@ def load_config(root: Path) -> Config:
         return Config.model_validate(doc)
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise GoLiveError(
-            f"the go-live config ({CONFIG_PATH}) can't be read, so no dataset is live: {e}".split("\n")[0]
+            f"the go-live config ({CONFIG_PATH}) can't be read, so no dataset counts as passed: {e}".split(
+                "\n"
+            )[0]
         ) from e
 
 
@@ -470,7 +479,7 @@ def validate_export(text: str, manifest: Mapping[str, Any]) -> RunLog:
 
 
 def load_export(root: Path) -> RunLog:
-    """The runs every reader uses. No export beside the registry is an empty log (nothing is live); a damaged one,
+    """The runs every reader uses. No export beside the registry is an empty log (nothing has passed); a damaged one,
     or a missing one under $HDR_CONTROL_PLANE, is refused (GoLiveError)."""
     where = export_dir(root)
     found = read_export(where)
@@ -489,9 +498,10 @@ def load_export(root: Path) -> RunLog:
 
 @dataclass(frozen=True)
 class GoLive:
-    """Whether one dataset passed the gate, and if not, everything it is missing, in plain words. `grandfathered`
-    is set for a dataset a maintainer kept live, unchanged, until it passes (control_plane/golive.yaml): it is
-    served only as the earlier release holds it, never rebuilt under a newer contract."""
+    """Whether one dataset passed the go-live checks, and if not, everything it is missing, in plain words (for
+    maintainers: `readiness status`, the release log). Every `hosting: public` dataset is served either way (ADR
+    0023). `grandfathered` is set for a dataset a maintainer kept, unchanged, until it passes
+    (control_plane/golive.yaml): a release carries it forward as the earlier release holds it."""
 
     ready: bool
     missing: tuple[str, ...] = ()
@@ -503,20 +513,15 @@ class GoLive:
     def status(self) -> str:
         if self.ready:
             return "live"
-        return "grandfathered" if self.grandfathered is not None else "not_live"
-
-    @property
-    def served_hosted(self) -> bool:
-        """The hosted server may serve it: it passed, or a maintainer kept it live until it does."""
-        return self.status != "not_live"
+        return "grandfathered" if self.grandfathered is not None else "pending"
 
     def summary(self) -> str:
+        """The short answer a physician sees (list_sources): passed or not passed yet, never the details."""
         if self.ready:
-            return "live"
-        why = "; ".join(self.missing)
+            return "passed"
         if self.grandfathered is not None:
-            return f"live, not yet passed the go-live checks (kept from {copy_words(self.grandfathered_from)}): {why}"
-        return "not yet live: " + why
+            return f"not passed yet (served from {copy_words(self.grandfathered_from)})"
+        return "not passed yet"
 
 
 NOT_ASSESSED = GoLive(False, ("its go-live readiness was not assessed",))
@@ -610,9 +615,9 @@ def stamp(ds: Dataset, ready: GoLive) -> dict[str, Any]:
 
 
 def grandfathered_match(ds: Dataset, source_manifest: Mapping[str, Any], files: Mapping[str, Any]) -> bool:
-    """This release's source is exactly what the maintainer kept live: the same contract version, snapshot and data
+    """This release's source is exactly what the maintainer kept: the same contract version, snapshot and data
     file, and the same contract text when the release names one (releases before 26 Nov 2026 name none). Only then
-    is it read without the gate (and without the contract-version check: the earlier release is served as it was).
+    is it read without the contract-version check (the earlier release is served as it was).
     It holds after the dataset passes too, while the config still lists it, so a release made before it passed
     keeps serving until the next one publishes it from the lake."""
     gf = ds.golive.grandfathered
@@ -629,52 +634,6 @@ def grandfathered_match(ds: Dataset, source_manifest: Mapping[str, Any], files: 
         and (text is None or text == gf.contract_sha256)
         and snapshot.get("snapshot_id") == gf.snapshot_id
         and data.get("sha256") == gf.data_sha256
-    )
-
-
-def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None:
-    """Why a hub release's source may not be served under the go-live gate, or None. The release must say it was
-    ready for this exact contract text, and the readiness every reader checks must hold now too."""
-    # A release stamped ready while this server's packaged export doesn't hold those runs yet (the server is older
-    # than the release) is refused by the last check: fail closed until the server is redeployed from main.
-    st = source_manifest.get(STAMP_KEY)
-    if not isinstance(st, Mapping) or st.get("ready") is not True:
-        return "the release it is in was published before it passed the go-live checks"
-    if st.get("contract_sha256") != ds.contract_sha256:
-        return "the release passed the go-live checks for an earlier way of reading this source, not the current one"
-    if not ds.golive.ready:
-        return "; ".join(ds.golive.missing)
-    return None
-
-
-def page_words(agency: str, page: str) -> str:
-    """Where the publisher has the figures, as one clause that ends with the link (so no punctuation runs into it):
-    the short agency name (the catalog's `agency`, e.g. CDC) and its own page for the data (`landing_url`)."""
-    return f"the figures are on the publisher's page for this data ({agency}): {page}"
-
-
-def page_words_for(ds: Dataset) -> str:
-    return page_words(ds.entry.agency, ds.entry.source.landing_url)
-
-
-def not_live_message(title: str, why: str, *, agency: str = "", page: str = "") -> str:
-    """The clinician's refusal for a dataset that isn't live (hosted server, hub), with a next step. With a page,
-    it ends with where to get the figures now: the publisher's own page for the data, last so the link ends it."""
-    now = f" To get the figures now: {page_words(agency, page)}" if page else ""
-    return (
-        f"{title} is not yet live on this server: {why}. Every dataset is checked, reviewed and tested with "
-        "physicians' questions before it is served here. Next step: use list_sources to see the sources that are "
-        f"live now, or run the server on your own computer, where it is shown marked 'not yet live'.{now}"
-    )
-
-
-def not_live_message_for(ds: Dataset, why: str | None = None) -> str:
-    """not_live_message for one catalogued dataset, naming its publisher and its own page for the data."""
-    return not_live_message(
-        ds.entry.title,
-        "; ".join(ds.golive.missing) if why is None else why,
-        agency=ds.entry.agency,
-        page=ds.entry.source.landing_url,
     )
 
 
@@ -850,7 +809,8 @@ def kept_note(ds: Dataset) -> str:
             f"This source has passed the go-live checks; these numbers are still served from {copy}, read the way "
             "they were read then, so a figure quoted from them may change at the next update."
         )
+    # CHECKS_PENDING says the rest beside it (registry.standing_notes).
     return (
-        f"These numbers are served from {copy}, read the way they were read then, and this source hasn't passed "
-        "the go-live checks yet. Compare them with the publisher's page before relying on them."
+        f"These numbers are served from {copy}, read the way they were read then, so a figure quoted from them may "
+        "change at the next update."
     )

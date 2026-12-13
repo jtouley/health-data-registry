@@ -75,6 +75,18 @@ DRAFT_NOTE = (
 )
 
 
+def standing_notes(ds: Dataset) -> list[str]:
+    """The notes every answer from this source carries, whatever the tool: not yet reviewed (hard rule 3), and the
+    go-live checks not yet passed for how its figures are read now (hard rule 17, ADR 0024: a qualification, never a
+    refusal)."""
+    return [
+        *(
+            [DRAFT_NOTE] if ds.entry.status != "reviewed" else []
+        ),  # the maintainer's recorded review (decisions.py)
+        *([golive.CHECKS_PENDING] if not ds.golive.ready else []),
+    ]
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
@@ -670,8 +682,8 @@ class Conditions(_Strict):
     labels: list[str] = Field(default_factory=list)
     aliases: list[ConditionAlias] = Field(default_factory=list)
     # Labels whose counts are not cases in people (animals, screening swabs), each with the reason in plain words,
-    # read from the label itself: get_rate, compare_rates and get_trend(fit_on="rates") give no rate per 100,000
-    # people for them.
+    # read from the label itself: get_rate, compare_rates and get_trend(fit_on="rates") label a rate per 100,000
+    # people from them as not a rate of disease in people (ADR 0018).
     not_a_human_case_count: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -1031,8 +1043,15 @@ class Column:
     no_cases_code: str | None = None
     # Condition labels whose counts are not new cases of disease in the population (NNDSS: C. auris screening,
     # which counts colonisation found by screening), each with the reason in plain words: (label, why). Declared
-    # on the condition column; get_rate, compare_rates and get_trend on rates give no rate per 100,000 for them.
+    # on the condition column; a rate per 100,000 from them is worked out when asked and labelled with
+    # notIncidenceLabel's words (or "not incidence" when it gives none) and this reason (ADR 0018).
     not_incidence: tuple[tuple[str, str], ...] = ()
+    # For a notIncidence label, the words its rates are labelled with (NNDSS: 'Candida auris, screening' ->
+    # 'screening detections, not incidence', ADR 0018): (label, words).
+    not_incidence_label: tuple[tuple[str, str], ...] = ()
+    # For a notIncidence label, the label of the same source whose counts are the incidence figure to put beside
+    # it (NNDSS: 'Candida auris, screening' -> 'Candida auris, clinical'): (label, counterpart label).
+    incidence_counterpart: tuple[tuple[str, str], ...] = ()
     # customProperties.mayBeEmpty: true when the contract says this field can be absent or empty in a whole
     # load (e.g. a field the publisher leaves empty in every row). Every other declared field must appear, and
     # it gets no fill-rate check (quality.fill_rate_rules).
@@ -1587,7 +1606,15 @@ def _custom(props: Any) -> dict[str, Any]:
     return out
 
 
-_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "notIncidence", "codeList")
+_PAIR_PROPS = (
+    "flagCodes",
+    "partialPlaces",
+    "renamedLabels",
+    "notIncidence",
+    "notIncidenceLabel",
+    "incidenceCounterpart",
+    "codeList",
+)
 
 
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
@@ -1818,6 +1845,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
+                not_incidence_label=pairs["notIncidenceLabel"],
+                incidence_counterpart=pairs["incidenceCounterpart"],
                 code_list=pairs["codeList"],
                 label_links=_label_links(cp.get("labelCrosswalk"), f"{expected_id}.{name}.labelCrosswalk"),
                 no_cases_code=None if zero is None else str(zero),
@@ -1958,8 +1987,9 @@ def _text(value: Any) -> str | None:
 
 # --------------------------------------------------------------------------------------------- semantic
 
-# count: a frequency count, added up. running_count: a running total (year to date), added across places only at
-# a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# count: a frequency count, added up. running_count: a running total (year to date), read at a single value of the
+# dimensions in the metric's single_value_of; asked across several, the running totals are added with a note that
+# each case is counted again for each value (ADR 0018). maximum: a published maximum, never added.
 # running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
 # cumulative_latest metric reads it at the period's last week, as it reads a running_count. record_count: how many
 # records there are, one per distinct value of its column (the record's key, e.g. an abstract's DOI), never a
@@ -1987,7 +2017,8 @@ class Dimension(_Strict):
     description: str = ""
     # True when the dimension's values overlap (a Total or All row beside its parts, Confirmed + Probable = Total)
     # or count different things (different conditions, a count beside a rate): a summed metric must then pin it to
-    # one value or group by it, never add across it (hard rule 2). A model with a summed metric says true or false
+    # one value or group by it, never add across it; the time dimension a running total is kept along (weeks) is
+    # the one exception, added when asked, with a note (ADR 0018). A model with a summed metric says true or false
     # for every dimension, so a new model can't forget; so does any model that declares one (query_sql reads them).
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
@@ -2045,9 +2076,9 @@ class Measure(_Strict):
     added_up: str | None = None
     # A count the publisher leaves empty when it falls in a range its codebook gives, on rows it marks in a flag
     # column (NCHS: death counts from 1 to 9, the suppressed note). query_sql then sums the column as a lower
-    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound), instead of
-    # refusing the sum; an empty value without the flag still stops it. validate checks the range against the
-    # contract's unreliableRule and the flag against its columns.
+    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound); an empty value
+    # without the flag is left out too and counted with the other values that have no number (ADR 0018). validate
+    # checks the range against the contract's unreliableRule and the flag against its columns.
     suppressed: Suppression | None = None
 
     @model_validator(mode="after")
@@ -2097,10 +2128,11 @@ class Metric(_Strict):
     uncertainty_reason: str | None = None
     order_by: str | None = None
     restated_by: Restatement | None = None
-    # Dimensions a summed running total must be filtered to one value of (NNDSS year to date: the week), so
-    # every week's running total is never added up. For a plain count, the dimensions whose values overlap or
-    # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
-    # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
+    # Dimensions a summed running total is read at one value of (NNDSS year to date: the week). Asked across several,
+    # the compiler adds the running totals up with a note that each case is counted again for each value (ADR
+    # 0018; across weeks, the running total at the last week goes beside them). For a plain count, the dimensions whose values overlap
+    # or count different things (Detroit within Michigan; one condition and another): each answer row then holds
+    # one value of them, by a filter or by grouping, and the compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
     # The dimension naming the publisher's release (CDC's variant table: creation_date), for a table that publishes
     # every period again in each release, each time as a new estimate. A reading of one period is the figure from
@@ -2883,8 +2915,8 @@ class Dataset:
     compatible_from: frozenset[tuple[str, str]] = frozenset()
     # How words are matched to condition labels (config/condition_matching.yaml), shared by every dataset.
     matching: ConditionMatching = field(default_factory=ConditionMatching)
-    # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
-    # review and the runs every reader can check. Not assessed (never live) until load_registry sets it.
+    # Whether it passed the go-live checks for this contract text, and what it lacks (golive.py, hard rule 17): the
+    # runs every reader can check. Not assessed (never counted as passed) until load_registry sets it.
     golive: GoLive = NOT_ASSESSED
 
     @property
@@ -2903,19 +2935,33 @@ class Dataset:
         return self.contract.column(column).meaning if column in self.contract.column_names else None
 
     def not_a_human_case_count(self, label: str) -> str | None:
-        """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
+        """Why this label's counts are not cases in people (a rate from them is labelled so), or None."""
         return self.entry.conditions.not_a_human_case_count.get(label)
 
+    def _condition_column(self) -> Column | None:
+        dim = self.entry.conditions.dimension
+        return None if dim is None else self.contract.column(self.semantic.dimension(dim).column)
+
     def not_incidence(self, label: str) -> str | None:
-        """Why this publisher label's counts are not new cases of disease (so no rate per 100,000 people), or None.
+        """Why this publisher label's counts are not new cases of disease, or None. A rate from them is still
+        worked out when asked, labelled with this reason (ADR 0018).
 
         Read only from the contract's notIncidence on the condition column, never guessed from the label's words.
         """
-        dim = self.entry.conditions.dimension
-        if dim is None:
-            return None
-        column = self.contract.column(self.semantic.dimension(dim).column)
-        return dict(column.not_incidence).get(label)
+        column = self._condition_column()
+        return None if column is None else dict(column.not_incidence).get(label)
+
+    def not_incidence_label(self, label: str) -> str:
+        """The words a rate from this notIncidence label is labelled with: the contract's notIncidenceLabel, or
+        "not incidence" when it gives none."""
+        column = self._condition_column()
+        return (None if column is None else dict(column.not_incidence_label).get(label)) or "not incidence"
+
+    def incidence_counterpart(self, label: str) -> str | None:
+        """The label whose counts are the incidence figure beside a notIncidence label's (the contract's
+        incidenceCounterpart on the condition column), or None. Never guessed from the label's words."""
+        column = self._condition_column()
+        return None if column is None else dict(column.incidence_counterpart).get(label)
 
     def condition_series(self, label: str) -> list[Series]:
         """Series for one catalogued label: the generic templates pinned to it, or, for a dataset that is one
@@ -2953,7 +2999,7 @@ class Registry:
     # or a catalog review no decision records. The server still loads (every answer carries a caveat);
     # `validate` and the CI check fail on any of these.
     decision_problems: tuple[str, ...] = ()
-    # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
+    # Why the go-live config or run export couldn't be used (golive.py): nothing counts as passed; `validate` fails.
     golive_problems: tuple[str, ...] = ()
 
     @property
@@ -3392,6 +3438,41 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                     f"{entry.id}: notIncidence names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
 
+    # After every column's own checks, so a misplaced notIncidence is named first.
+    for c in contract.columns:
+        undeclared = [label for label, _ in c.not_incidence_label if label not in dict(c.not_incidence)]
+        if undeclared:
+            raise RegistryError(
+                f"{entry.id}: notIncidenceLabel names {undeclared[0]!r}, which notIncidence on the same column "
+                "doesn't declare"
+            )
+        if c.incidence_counterpart:
+            declared = dict(c.not_incidence)
+            for label, other in c.incidence_counterpart:
+                if label not in declared:
+                    raise RegistryError(
+                        f"{entry.id}: incidenceCounterpart names {label!r}, which notIncidence on the same column "
+                        "doesn't declare"
+                    )
+                if other not in cond.labels or other in declared:
+                    raise RegistryError(
+                        f"{entry.id}: incidenceCounterpart gives {other!r} for {label!r}; it must be a catalogued "
+                        "condition label that is not itself declared notIncidence"
+                    )
+                # Each of the label's series needs one of the counterpart's, read the same way (same metric), or
+                # the figure promised beside it would silently be missing.
+                generic = {g.metric for g in semantic.generic_series}
+                for ser in semantic.series:
+                    if ser.condition != label:
+                        continue
+                    if ser.metric not in generic and not any(
+                        o.condition == other and o.metric == ser.metric for o in semantic.series
+                    ):
+                        raise RegistryError(
+                            f"{entry.id}: incidenceCounterpart gives {other!r} for {label!r}, but the semantic "
+                            f"model has no {other!r} series on {ser.metric} to put beside {ser.label!r}"
+                        )
+
 
 def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
     """A declared interval lies inside the catalog's years: coverage never claims a year the source doesn't have."""
@@ -3527,7 +3608,7 @@ def load_registry(root: Path | None = None) -> Registry:
     for why in problems:
         logger.warning("owner decisions: %s", why)
     for why in state.problems:
-        logger.warning("go-live gate: %s", why)
+        logger.warning("go-live checks: %s", why)
     return Registry(
         root=root,
         datasets={k: _passed(ds, ready[k]) for k, (ds, _) in decided.items()},

@@ -152,7 +152,8 @@ def test_gonorrhea_in_men_is_cdcs_own_rate_for_men(real: tuple[Registry, Engine]
     assert all(str(r["condition"]).endswith(", Men") for r in rows), rows
     # The national count has no sex split here, and the answer says so rather than showing it as the men's figure.
     assert any(
-        "get_series can't read" in n and "by sex" in n and "reported cases" in n for n in out["notes"]
+        "can't read" in n and "reported cases" in n and "by sex" in n and "isn't shown" in n
+        for n in out["notes"]
     ), out["notes"]
 
 
