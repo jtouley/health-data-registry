@@ -11,7 +11,7 @@
 version: 1
 
 # The catalog research area of every abstract source in the research index: find_prior_work reads the sources
-# whose catalog entry lists it (tools.PRIOR_WORK_AREA today).
+# whose catalog entry lists it.
 prior_work_area: research_landscape
 
 # The stored tag columns, each filled by its own word rules: tag -> the patterns, any of which tags an abstract.
