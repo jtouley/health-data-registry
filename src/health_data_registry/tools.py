@@ -360,10 +360,18 @@ NOT_LIVE_HERE = "not yet live"
 
 
 def not_live_here(ds: Dataset, engine: Engine | None) -> bool:
-    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate. Discovery
-    names it when it matches, with its publisher's own page, so the physician can get the primary data there; it
-    never gives a figure on this server (hard rule 17: the engine refuses every read of it)."""
-    return engine is not None and engine.require_live and not ds.golive.served_hosted
+    """On the hosted server (engine.require_live), a catalogued source that hasn't passed the go-live gate, or whose
+    hub release fails the release's own go-live check (Engine.not_live_reason, #814). Discovery names it when it
+    matches, with its publisher's own page, so the physician can get the primary data there; it never gives a figure
+    on this server (hard rule 17: the engine refuses every read of it)."""
+    return not_live_reason(ds, engine) is not None
+
+
+def not_live_reason(ds: Dataset, engine: Engine | None) -> str | None:
+    """Why a source isn't live on this server, in the go-live check's words, or None (Engine.not_live_reason)."""
+    # Only a server that serves live sources alone asks (require_live first, as before #814): every other engine
+    # reads every source, and needs nothing more than that flag.
+    return None if engine is None or not engine.require_live else engine.not_live_reason(ds)
 
 
 def not_live_here_words(ds: Dataset, *middle: str) -> str:
@@ -540,10 +548,12 @@ def meaning_notes(
     the sources that count the condition's cases, found in the catalog."""
     said = set(norm_label(condition).split())
     out: list[str] = []
+    # A source whose answered series include a count of cases does count them, whatever else it also answered.
+    counts_cases = {ds.id for ds, s in answered if s.measure == "cases"}
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
-        if s.asked_with and not asks_for(s, said, ds.matching):
+        if s.asked_with and not asks_for(s, said, ds.matching) and ds.id not in counts_cases:
             out.append(case_count_pointer(registry, ds, condition))
     return list(dict.fromkeys(out))
 
@@ -2945,7 +2955,15 @@ def with_breakdowns(
             own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
             where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                values = [str(v) for v in engine.distinct_values(ds.id, dim(b.dimension).column, where)]
+                # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
+                # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
+                # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
+                # beside a survey that publishes only 'Transgender') is never offered for it (#818).
+                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
+                values = [
+                    str(v)
+                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
+                ]
             except (
                 QueryRefused,
                 duckdb.Error,

@@ -163,6 +163,12 @@ NEXT_STEPS: dict[str, str] = {
 # What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
 # (hub.HubError.phrase): never "fits" for a source whose numbers would be refused.
 NOT_SERVED_OTHERWISE = "can't be read on this server right now (its open data release can't serve it)"
+# The not-live reason when the go-live check gives no words of its own: it still says what is needed.
+NOT_LIVE_FALLBACK = "it hasn't passed the go-live checks for the copy this server would read"
+# Engine.not_live_reason's answers for the current call: (the call's deadline, reason by source id).
+_NOT_LIVE_MEMO: ContextVar[tuple[float, dict[str, str | None]] | None] = ContextVar(
+    "hdr_not_live", default=None
+)
 
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
 # the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
@@ -1065,9 +1071,9 @@ class Engine:
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
     # pairs), kept while the connection is (distinct_values).
-    _distinct: dict[tuple[str, str, str, str | None, tuple[tuple[str, str], ...]], tuple[Any, ...]] = field(
-        default_factory=dict
-    )
+    _distinct: dict[
+        tuple[str, str, str, str | None, tuple[tuple[str, str], ...], str | None], tuple[Any, ...]
+    ] = field(default_factory=dict)
     # Row profiles by (dataset, "", snapshot, release), kept while the connection is (row_profile).
     _profiles: dict[tuple[str, str, str, str | None], dict[str, Any]] = field(default_factory=dict)
 
@@ -1770,6 +1776,52 @@ class Engine:
         if release_hub and hasattr(self.hub, "release_files"):
             self.hub.release_files()
 
+    def not_live_reason(self, ds: Dataset) -> str | None:
+        """On a server that serves only live sources (require_live), why this source isn't live here, in plain
+        words that always say what is still needed, or None when it is: the go-live state first, then the hub
+        release's own stamp check (golive.stamp_problem, as Hub.snapshot applies it), from the release manifest
+        alone, so a source discovery shows as fitting is never refused as not live when its numbers are read (#814).
+        A source this engine already reads from elsewhere (its lake copy, or a release it read) is answered as read.
+        Worked out once per source per call (a hosted call always has a deadline), so an unreachable hub is asked
+        once, not once per row; running out of time stops the call (deadline.DeadlineExceeded), never reads as live;
+        a release that can't be read at all is told when a figure is asked, not here."""
+        if not self.require_live:
+            return None
+        end = deadline.current()
+        memo = _NOT_LIVE_MEMO.get()
+        if end is not None and memo is not None and memo[0] == end and ds.id in memo[1]:
+            return memo[1][ds.id]
+        why = self._not_live_reason(ds)
+        if end is not None:
+            if memo is None or memo[0] != end:
+                memo = (end, {})
+                _NOT_LIVE_MEMO.set(memo)
+            memo[1][ds.id] = why
+        return why
+
+    def _not_live_reason(self, ds: Dataset) -> str | None:
+        missing = "; ".join(ds.golive.missing)
+        if not ds.golive.served_hosted:
+            return f"still needs: {missing}" if missing else NOT_LIVE_FALLBACK
+        if self.hub is None or ds.entry.tier == "private" or not ds.entry.licence.redistribution:
+            return None  # read from its private store or live from the publisher, never from a hub release
+        from health_data_registry.hub import HubError
+
+        try:
+            self.connect()
+            if ds.id in self.manifests:
+                return None  # read from the lake, or from a release already checked (Hub.snapshot)
+            why = self.hub.why_unreadable(ds)
+        except deadline.DeadlineExceeded:
+            raise  # out of time is not "live" (DeadlineExceeded is an OSError)
+        except (HubError, OSError, ValueError, duckdb.Error, QueryRefused):
+            return None
+        if why is None or why.code != "not_live":
+            return None
+        reason = why.reason or why.phrase or NOT_LIVE_FALLBACK  # a not_live refusal never reads as live
+        # golive.stamp_problem's last branch is the bare list of what is missing: say it is still needed.
+        return f"still needs: {reason}" if missing and reason == missing else reason
+
     def not_served_reason(self, dataset_id: str) -> str | None:
         """Why this server can't read a source at all, in plain words, or None when it can (or it can't tell
         without reading the publisher). Never downloads data: at most the hub release's manifest, which a hosted
@@ -1798,6 +1850,8 @@ class Engine:
 
         try:
             why = self.hub.why_unreadable(ds)
+        except deadline.DeadlineExceeded:
+            raise  # out of time is not "servable" (DeadlineExceeded is an OSError)
         except (
             HubError,
             OSError,
@@ -1904,10 +1958,19 @@ class Engine:
         return cols, rows
 
     def distinct_values(
-        self, dataset_id: str, column: str, where: Mapping[str, str] | None = None
+        self,
+        dataset_id: str,
+        column: str,
+        where: Mapping[str, str] | None = None,
+        *,
+        metric: str | None = None,
     ) -> list[Any]:
         """Every value a dimension column takes in the snapshot (for matching place names and subgroups), only in
-        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows).
+        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows), and,
+        given a metric's name, only in that metric's own rows: its reviewed filters and its total-row exclusion,
+        looked up here from the semantic model (checked by check_predicate when the registry loads) and put in SQL
+        as compile_metric puts them, so a series' subgroup labels are read from its own rows only (#818). No caller
+        passes SQL text: only a metric name, which must be one of the dataset's own.
 
         Kept per snapshot for the life of the connection: one question reads the same place column once for each
         series it matches (a condition can match a dozen), and a large table makes each read slow under load."""
@@ -1917,14 +1980,22 @@ class Engine:
         for c in [column, *(c for c, _ in pinned)]:
             if c not in ds.contract.column_names:
                 raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
-        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned))
+        predicates: list[str] = []
+        if metric is not None:
+            met = ds.semantic.metric(metric)  # raises on a name the semantic model doesn't declare
+            predicates = [f"({f})" for f in met.filters]
+            if (
+                met.exclude_total_rows and ds.contract.total_rows
+            ):  # as compile_metric leaves the total rows out
+                predicates.append(f"NOT coalesce(({ds.contract.total_rows}), false)")
+        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned), metric)
         if key in self._distinct:
             return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
-        if pinned:  # quoted contract identifiers again, each value bound
-            sql = sql.replace(
-                " ORDER BY", " WHERE " + " AND ".join(f"{_q(c)} = ?" for c, _ in pinned) + " ORDER BY"
-            )
+        # Quoted contract identifiers again, each value bound; the metric's reviewed predicates as compiled.
+        conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
+        if conditions:
+            sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
         if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept

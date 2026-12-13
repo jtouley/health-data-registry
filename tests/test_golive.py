@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -682,3 +683,108 @@ def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: P
         "runs of new physicians' questions have passed for how this source's figures are read now" in m
         for m in ds.golive.missing
     )
+
+
+def test_hosted_discovery_applies_the_hub_releases_own_go_live_check(tmp_path: Path) -> None:
+    """#814: a source the go-live state lets the hosted server serve, whose hub release fails the release's own
+    go-live check (here: published before it passed), was shown as fitting by search_datasets and suggest_datasets,
+    then refused as not live by get_series. Discovery now applies the same check, from the release manifest alone,
+    and marks it not yet live with its publisher's page; get_series still refuses it. A release stamped ready for
+    the current contract text is unchanged: shown as fitting."""
+    from health_data_registry import tools
+    from tests.test_contract_compatibility import _release
+
+    ds_id = "cdc_arbonet_wnv"
+    reg = _served(load_registry(REPO), {ds_id: True})
+    ds = reg.get(ds_id)
+    page = ds.entry.source.landing_url
+    release = _release(tmp_path / "release", ds_id, ds.contract.version, ds.contract_sha256)
+
+    def engine(at: Path, cache: str) -> Engine:
+        hub = Hub(url=str(at), cache=tmp_path / cache)
+        return Engine(
+            registry=reg, lake=tmp_path / "none", hub=hub, fetch_at_run_time=False, require_live=True
+        )
+
+    eng = engine(release, "c1")
+    why = eng.not_live_reason(ds)
+    assert why == "the release it is in was published before it passed the go-live checks", why
+    found = tools.search_datasets(reg, topic="West Nile virus", engine=eng, fmt="json")
+    assert isinstance(found, dict)
+    reason = next(r for r in found["rows"] if r[0] == ds_id)[5]
+    assert reason.startswith(tools.NOT_LIVE_HERE) and reason.endswith(page), reason
+    asked = tools.suggest_datasets(reg, "West Nile virus cases in Michigan by year", engine=eng, fmt="json")
+    assert isinstance(asked, dict)
+    row = next(r for r in asked["rows"] if r[0] == ds_id)
+    assert row[1].startswith(tools.NOT_LIVE_HERE) and row[2].endswith(page), row
+    listed = tools.list_sources(reg, eng, condition="West Nile virus", fmt="json")
+    assert isinstance(listed, dict)
+    live = next(r for r in listed["rows"] if r[0] == ds_id)[listed["columns"].index("live")]
+    assert live.startswith(tools.NOT_LIVE_HERE) and live.endswith(page), live
+    series = tools.get_series(reg, eng, condition="West Nile virus", locations=["Michigan"], fmt="json")
+    assert isinstance(series, dict) and not series.get("rows") and "not yet live" in json.dumps(series), (
+        series
+    )
+
+    # Stamped ready for this exact contract text: the release check passes, so discovery doesn't mark it.
+    manifest = json.loads((release / "manifest.json").read_text())
+    manifest["sources"][ds_id][golive.STAMP_KEY] = {"ready": True, "contract_sha256": ds.contract_sha256}
+    stamped = tmp_path / "stamped"
+    shutil.copytree(release, stamped)
+    (stamped / "manifest.json").write_text(json.dumps(manifest))
+    ok = engine(stamped, "c2")
+    assert ok.not_live_reason(ds) is None
+    found = tools.search_datasets(reg, topic="West Nile virus", engine=ok, fmt="json")
+    assert isinstance(found, dict)
+    assert not next(r for r in found["rows"] if r[0] == ds_id)[5].startswith(tools.NOT_LIVE_HERE)
+
+
+def test_hosted_discovery_fails_closed_under_time_and_asks_the_hub_once_per_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#868's reviews: running out of time inside discovery stops the call (DeadlineExceeded), never reads as live;
+    an unreachable hub is asked once per source per call, not once per row; a source this engine reads from its
+    lake is answered as read; and a not_live refusal with no words of its own still says it isn't live."""
+    from health_data_registry import deadline, tools
+    from health_data_registry.query import NOT_LIVE_FALLBACK
+    from tests.smoke.fixtures import build_journey
+    from tests.test_contract_compatibility import _release
+
+    reg = _served(load_registry(REPO), {"cdc_arbonet_wnv": True})
+    ds = reg.get("cdc_arbonet_wnv")
+    release = _release(tmp_path / "release", ds.id, ds.contract.version, ds.contract_sha256)
+    hub = Hub(url=str(release), cache=tmp_path / "c")
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=hub, fetch_at_run_time=False, require_live=True)
+    with deadline.call_deadline(60), pytest.raises(deadline.DeadlineExceeded):
+        monkeypatch.setattr(deadline, "current", lambda: 0.0)  # a distinct call key, no cached answer
+        monkeypatch.setattr(
+            Hub, "why_unreadable", lambda self, d: (_ for _ in ()).throw(deadline.DeadlineExceeded())
+        )
+        eng.not_live_reason(ds)
+    monkeypatch.undo()
+
+    asked: list[str] = []
+
+    def unreachable(self: Hub, d: Any) -> None:
+        asked.append(d.id)
+        raise HubError("hub_unreachable", "down")
+
+    monkeypatch.setattr(Hub, "why_unreadable", unreachable)
+    with deadline.call_deadline(60):
+        out = tools.list_sources(reg, eng, fmt="json")
+    assert isinstance(out, dict) and asked and len(asked) == len(set(asked)), asked  # once per source
+
+    # A not_live refusal without its own reason still reads as not live, never as live.
+    monkeypatch.setattr(Hub, "why_unreadable", lambda self, d: HubError("not_live", "m"))
+    assert eng.not_live_reason(ds) == NOT_LIVE_FALLBACK
+    monkeypatch.undo()
+
+    # A lake copy is what this engine reads, whatever its hub release says: never marked not live.
+    (tmp_path / "j").mkdir()
+    j = build_journey(tmp_path / "j")
+    lake_reg = _served(j.registry, {"cdc_nndss_weekly": True})
+    weekly = lake_reg.get("cdc_nndss_weekly")
+    unstamped = _release(tmp_path / "r2", weekly.id, weekly.contract.version, weekly.contract_sha256)
+    lake_eng = Engine(registry=lake_reg, lake=tmp_path / "j" / "lake", hub=Hub(url=str(unstamped), cache=tmp_path / "c2"),
+                      fetch_at_run_time=False, require_live=True)  # fmt: skip
+    assert lake_eng.not_live_reason(weekly) is None
