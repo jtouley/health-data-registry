@@ -1,8 +1,8 @@
 # Checking compare_publications against CDC's own tables
 
-`compare_publications` (`revisions.py`) sets one year's NNDSS count beside itself as CDC printed it again: the
-year's weekly table, the next year's weekly table (its prior-year column) and, for a whole year, CDC's finalized
-annual table. This page is the repeatable QA for that comparison (#903): an optional network check, then a short
+`compare_publications` (`revisions.py`) sets a year's NNDSS count, as CDC first printed it, beside CDC's later
+printings of it: the year's weekly table, the next year's weekly table (its prior-year column) and, for a whole
+year, CDC's finalized annual table. This page is the repeatable QA for that comparison (#903): an optional network check, then a short
 procedure that compares the tool's own answer with what the check printed. Both read CDC's tables at the time they
 run. No CDC figure is ever committed (hard rule 5), and the tests in git stay synthetic
 (`tests/test_compare_publications.py`).
@@ -15,7 +15,7 @@ probable cases through 2022, confirmed cases only from 2023; `caseStatusByCondit
 | Printing | Where | What it holds for 2023 |
 |---|---|---|
 | The original weekly figure | 2023 week 52 weekly table (`cdc_nndss_weekly`, the current-year running total, `m3`) | Cases reported in weeks 1-52 of 2023, as of that table |
-| The later weekly figure | 2024 week 52 weekly table (the prior-year running total, `m4`) | The same weeks of 2023, as printed a year later |
+| The later weekly figure | 2024 week 52 weekly table (the prior-year running total, `m4`) | CDC's figure for 2023 to week 52, printed a year later (whether it counts exactly what `m3` counts is an open question in the weekly contract) |
 | The finalized figure | 2023 annual Table 2d (`cdc_nndss_annual_tables`, [CDC Stacks 251101](https://stacks.cdc.gov/view/cdc/251101)) | CDC's finalized count for 2023 |
 
 2023 has 52 MMWR weeks, so week 52 covers the whole year. That is the only comparison the finalized table belongs
@@ -68,7 +68,7 @@ For each area in step 1's table, check that:
    the finalized figure minus each, only where both figures are numbers. A code never becomes 0.
 3. The publisher's national row (`US RESIDENTS`) is shown apart from the areas, and summary rows (census
    divisions, `TOTAL`) aren't counted as areas.
-4. Every area that step 1 doesn't list says in `final_state` that it isn't matched, and the answer's notes name the
+4. Every area that step 1 doesn't list has a `final_state` that starts "not matched", and the answer's notes name the
    finalized rows left unmatched. They are the census divisions, `Total` and the territories other than Puerto
    Rico, which no declaration links yet.
 

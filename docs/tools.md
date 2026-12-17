@@ -28,7 +28,7 @@ Every tool only reads data. None of them can change anything, upload anything or
 | [`get_trend`](#get_trend) | Is it rising? |
 | [`age_adjust`](#age_adjust) | Does age explain the difference? |
 | [`check_signal`](#check_signal) | Is this week unusual? |
-| [`compare_publications`](#compare_publications) | Did this year's figure change when CDC printed it again? |
+| [`compare_publications`](#compare_publications) | Did a year's figure change when CDC printed it again? |
 | [`query_sql`](#last-resort-query_sql) | Anything the others can't do |
 
 The same list, as the server itself describes each tool to Claude:
@@ -354,8 +354,9 @@ the contract is still a draft, and the place traps that apply everywhere.
 ### `compare_publications`
 
 **Did a year's figure change when CDC printed it again?** CDC's weekly NNDSS tables print each year's cases so far,
-and the next year's tables print the same weeks again beside the new year. This tool sets the two printings side
-by side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual figure where
+and the next year's tables print a figure for the same year to the same week beside the new year. CDC doesn't say
+whether that later figure counts exactly what the first printing counted. This tool sets the two printings side by
+side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual figure where
 the registry holds it. Today that is clinical *C. auris* for 2023.
 
 | Parameter | Required | What it does |
@@ -372,26 +373,28 @@ in plain words. When the comparison covers the whole year, CDC's finalized figur
 them, with its own source and date. `pairing_summary` counts the areas by what changed. The national row and the
 census-division rows are shown apart from the areas and never counted with them.
 
-All three are CDC's own figures. The tool shows them side by side and never picks one. A code such as `-` (no
-reported cases) or `N` (not reportable) is never turned into 0. A change between printings isn't an error, an
-outbreak or a cause: CDC keeps updating its weekly figures as reports arrive, and it closes the year's data before
-the finalized table.
+All three are CDC's own figures. The tool shows them side by side and never picks one. A code such as `-` (CDC's "no
+reported cases": the jurisdiction sent no cases, read as not reported) or `N` (not reportable) is never turned into
+0. A change between printings isn't an error, an outbreak or a cause, and the tool gives no reason for one: CDC
+doesn't say why a later printing differs.
 
-**Example.** An infectious diseases fellow is writing up clinical *C. auris* in their state for 2023 and has the
+**Example.** An infectious diseases fellow is writing up clinical *C. auris* in Michigan for 2023 and has the
 week-52 figure from the 2023 weekly table. They ask:
 
-> "Did our state's 2023 C. auris (clinical) count change when CDC printed it again, and what is CDC's final number?"
+> "Did Michigan's 2023 C. auris (clinical) count change when CDC printed it again, and what is CDC's final
+> number?"
 
-Claude calls `compare_publications` with `condition` "Candida auris, clinical", `year` 2023 and `week` 52 (2023
-has 52 MMWR weeks, so week 52 covers the whole year), and answers along these lines. The figures here are invented
+Claude calls `compare_publications` with `condition` "Candida auris, clinical", `year` 2023, `week` 52 and
+`locations` ["Michigan"] (2023 has 52 MMWR weeks, so week 52 covers the whole year), and answers along these lines. The figures here are invented
 to show the shape of the answer; they aren't CDC's:
 
-> In CDC's 2023 week-52 weekly table, your state had 40 clinical *C. auris* cases so far that year. The 2024
-> week-52 table printed 2023's figure again as 52, which is 12 more. CDC's finalized 2023 annual table (Table 2d)
+> In CDC's 2023 week-52 weekly table, Michigan had 40 clinical *C. auris* cases so far that year. The 2024
+> week-52 table printed 52 for 2023 to the same week, 12 more; CDC doesn't say whether the two count exactly the
+> same thing. CDC's finalized 2023 annual table (Table 2d)
 > gives 52, the same as the later printing and 12 more than the first. Both weekly figures are provisional; the
 > finalized table is CDC's count once it closed the year's data. Whichever figure you report, say which printing it
-> comes from. These figures count confirmed cases only: CDC stopped counting probable cases of clinical *C. auris* in 2023, so a comparison with
-> 2022 or earlier compares different case definitions.
+> comes from. These figures count confirmed cases only: CDC stopped counting probable cases of clinical
+> *C. auris* in 2023, so a comparison with 2022 or earlier compares different case definitions.
 
 **Try:** "Did Michigan's 2023 C. auris (clinical) count change between CDC's 2023 and 2024 weekly tables?"
 
