@@ -1752,6 +1752,10 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
+        # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
+        # from the field its sourceField names, so hand each value on under that field (the same name, unless the
+        # contract maps a printed label such as CROI's "Abstract Number" to it).
+        records = [{c.source_field: r.get(c.name) for c in ds.contract.columns} for r in records]
         urls: list[str] = []
         shas: list[str] = []
         cols = [("source_url", "raw_sha256")] + [

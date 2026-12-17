@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, caps-report, and
-the analysis tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
+caps-report, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -421,6 +421,48 @@ def harvest_doi(
     for line in summary.lines():
         print(line)
     return 0
+
+
+def parse_years(text: str | None) -> list[int] | None:
+    """--years: a year (2025) or a range (2022-2026); None for every year the catalog lists."""
+    if text is None or not text.strip():
+        return None
+    first, sep, last = text.strip().partition("-")
+    try:
+        lo, hi = int(first), int(last) if sep else int(first)
+    except ValueError:
+        raise ValueError(f"Give a year (2025) or a range of years (2022-2026), not {text!r}") from None
+    if lo > hi:
+        raise ValueError(f"The range {text!r} runs backwards; give it as first-last, e.g. 2022-2026")
+    if hi - lo >= MAX_YEARS_SPAN:  # checked before the list is built, so a huge range costs nothing
+        raise ValueError(
+            f"The range {text!r} spans more than {MAX_YEARS_SPAN} years; give the years the catalog lists"
+        )
+    return list(range(lo, hi + 1))
+
+
+MAX_YEARS_SPAN = 60  # source_config's listing years run at most 60 years
+
+
+def crawl_listing(
+    registry: Registry, source_id: str, years: str | None, *, max_requests: int | None, lake: Path
+) -> int:
+    """A private-store listing source (html_table, shape listing), year by year, into its private stores. Exit 0
+    when every year asked for is stored, or when the slice stopped only because its requests were spent."""
+    from health_data_registry.private import PrivateRefused
+    from health_data_registry.private_listing import crawl_into_private
+    from health_data_registry.registry import UnknownDataset
+
+    try:
+        if max_requests is not None and max_requests < 1:
+            raise ValueError("--max-requests is a whole number of requests, 1 or more")
+        run = crawl_into_private(registry, lake, source_id, parse_years(years), max_requests=max_requests)
+    except (ValueError, PrivateRefused, UnknownDataset) as e:
+        print(f"crawl-listing stopped: {e}", file=sys.stderr)
+        return 1
+    for line in run.lines():
+        print(line)
+    return 0 if run.ok else 1
 
 
 def run_eval(sealed: Path, run: Path | None) -> int:
@@ -917,6 +959,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     hd.add_argument("--year", type=int, default=None, help="conference year; default the latest catalogued")
     hd.add_argument("--max-records", type=int, default=None, help="stop after this many DOIs (a sample)")
     hd.add_argument("--no-enrich", action="store_true", help="Crossref only; skip OpenAlex and Europe PMC")
+    cl = sub.add_parser(
+        "crawl-listing",
+        help="crawl a private-store listing source (e.g. croi_abstracts_index) into its private stores, year by "
+        "year, at the site's own pace; resumable, in slices",
+    )
+    cl.add_argument("source_id")
+    cl.add_argument(
+        "--years", help="a year (2025) or a range (2022-2026); default: every year its catalog lists"
+    )
+    cl.add_argument(
+        "--max-requests", type=int, default=None,
+        help="send at most this many requests this run, then stop with everything kept (the next run carries on)",
+    )  # fmt: skip
     po = sub.add_parser(
         "publication-outlook",
         help="how often presented abstracts became full papers, per conference and stage (base rate only)",
@@ -1188,6 +1243,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,
             lake=lake_root(),
         )  # fmt: skip
+    if a.cmd == "crawl-listing":
+        return crawl_listing(registry, a.source_id, a.years, max_requests=a.max_requests, lake=lake_root())
     if a.cmd == "export-public":
         return export_public(
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build

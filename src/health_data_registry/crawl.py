@@ -904,6 +904,8 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
 
     if ds.entry.tier == "private":
         command = capabilities(ds.entry).build_command
+        if command is None and getattr(ds.entry.source.config(), "listing", None) is not None:
+            command = f"health-data-registry crawl-listing {ds.id}"  # a private listing (private_listing.py)
         raise PrivateTier(
             f"{ds.id} is kept only in its private store (lake/private/{ds.id}/), never in the public lake; "
             + (
