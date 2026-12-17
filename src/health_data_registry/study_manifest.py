@@ -453,3 +453,25 @@ def step_problems(manifest: Mapping[str, Any], registered: Mapping[str, set[str]
             continue
         out += [f"{tool} has no argument {a!r}" for a in step["arguments"] if a not in registered[tool]]
     return out
+
+
+# Replay and verification (#905, second slice): stubs until the next commit of this branch; the tests come first.
+REPLAY_FINDINGS = (
+    "release_missing",
+    "source_changed",
+    "definitions_changed",
+    "analysis_changed",
+    "formatting_only",
+    "values_changed",
+    "values_changed_same_inputs",
+)
+
+
+def verify(
+    recorded: Mapping[str, Any], replayed: Mapping[str, Any], *, names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
+    raise NotImplementedError("replay: not built yet (#905)")
+
+
+def new_revision(original: Mapping[str, Any], replayed: Mapping[str, Any]) -> dict[str, Any]:
+    raise NotImplementedError("replay: not built yet (#905)")
