@@ -2,7 +2,7 @@
 
     health-data-registry crawl-listing <source> [--years 2025 | 2022-2026] [--max-requests N]
 
-A source whose terms forbid public copies (``private_store: true``) and that is read as a paginated listing of item
+A source whose terms forbid public copies (``private_store: rows``) and that is read as a paginated listing of item
 pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the core's resumable listing runner
 (listing.py) and stored only in its own private store (private.py), never in the public lake or a release:
 
@@ -132,7 +132,7 @@ def listing_config(entry: CatalogEntry) -> ListingConfig:
     cfg = entry.source.config()
     if entry.tier != "private" or not isinstance(cfg, HtmlTableConfig) or cfg.listing is None:
         raise NotAListing(
-            f"{entry.id} is not a private-store listing (type html_table, shape listing, private_store: true), "
+            f"{entry.id} is not a private-store listing (type html_table, shape listing, private_store: rows), "
             "so crawl-listing does not build it"
         )
     return cfg.listing
@@ -173,7 +173,7 @@ def _stored_whole(lake: Path, members: list[Dataset], year: int) -> int | None:
     rows: set[int] = set()
     for d in members:
         try:
-            parts = private.complete_partitions(lake, d.id)
+            parts = private.complete_partitions(lake, d.id, kind=str(d.entry.private_store))
         except private.PrivateStoreChanged:
             return None
         found = [p for p in parts.read if p["file"] == f"{partition(year)}.jsonl"]

@@ -16,7 +16,7 @@ licence:
   redistribution: false
   terms_url: https://www.croiconference.org/
 hosting: private
-private_store: true
+private_store: rows
 # Its rows are read by the tools themselves (find_prior_work), as the DOI conferences' are. It stays out of the
 # research-abstracts mart until that mart is keyed for an abstract without a DOI (#300).
 dbt_models:

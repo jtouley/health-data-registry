@@ -279,8 +279,10 @@ def _render_page(res: Result, lo: int, hi: int, page: int, bounds: Sequence[tupl
         else ["This is the last page: with every page saved, the answer is complete."]
     )
     guidance = [PAGING_GUIDANCE.format(pages=pages, total=f"{total:,}")]
-    notes = [*nxt, *guidance, *res.notes, *extra]
-    body = Result(res.columns, res.rows[lo:hi], notes, dict(res.extra)).render(fmt)
+    kept = {k: v for k, v in res.extra.items() if page == 1 or k not in res.first_page_only}
+    on_first = [f"{k} is on page 1." for k in sorted(res.first_page_only) if k in res.extra and page > 1]
+    notes = [*nxt, *guidance, *res.notes, *extra, *on_first]
+    body = Result(res.columns, res.rows[lo:hi], notes, kept).render(fmt)
     if isinstance(body, dict):
         info = {
             "page": page,

@@ -616,6 +616,8 @@ def build_server(
         week: int | None = None,
         locations: list[str] | None = None,
         source_id: str | None = None,
+        worksheet: bool = False,
+        drop_largest: list[int] | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -631,6 +633,10 @@ def build_server(
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
         For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
         condition and year, is shown beside both (final_value, with its own source), never in place of either.
+        worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
+        changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
+        cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
+        largest changes. It describes; it concludes nothing.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
@@ -645,6 +651,8 @@ def build_server(
                 week=week,
                 locations=locations or [],
                 source_id=source_id,
+                worksheet=worksheet,
+                drop_largest=drop_largest or [],
                 page=page,
                 pin=pin,
                 fmt=fmt,

@@ -18,7 +18,7 @@ licence:
   redistribution: false
   terms_url: https://www.croiconference.org/
 hosting: private
-private_store: true
+private_store: rows
 dbt_models:
   status: pending
   tracked_in: "#300"
