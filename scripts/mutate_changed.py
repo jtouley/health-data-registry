@@ -128,11 +128,9 @@ SEP = "ǁ"
 # to 241 shards at 360, 15 under MAX_SHARDS and so past the headroom, and is 224 at 400 (main alone 232 at 360, 215
 # at 400). registry.py's own target was no help: 90 to 130 gives only 233, as most of the new shards come from other
 # modules. 400 mutants take about 7.4 minutes at the slowest ordinary rate (400 / 54), and crawl.py's slowest shard
-# scales to about 29 minutes, still well inside 60.
-# It went from 400 to 440 when #903's compare_publications (revisions.py, a new module on top of #919) met main:
-# `--list --all` on that branch came to 242 shards at 400, 14 under MAX_SHARDS and so past the headroom, and is 227
-# at 440 (main alone 238 at 400, 223 at 440). 440 mutants take about 8.1 minutes at the slowest ordinary rate
-# (440 / 54), and crawl.py's slowest shard scales to about 32 minutes, still well inside 60.
+# scales to about 29 minutes, still well inside 60. It went from 400 to 440 when the dataset-discovery module
+# (ADR 0025) came to 241 shards at 400 (main alone 238 at 400, 223 at 440; with discovery 226 at 440). 440 mutants
+# take about 8.1 minutes at the slowest ordinary rate (440 / 54), and crawl.py's slowest shard about 32 minutes.
 SHARD_TARGET = 440
 # registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
 # estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the

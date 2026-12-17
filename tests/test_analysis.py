@@ -935,11 +935,13 @@ def test_a_negative_count_is_never_turned_into_a_rate(
 
 
 def test_a_malformed_case_definition_is_a_plain_refusal(tmp_path: Path) -> None:
+    """Since #919 a malformed caseDefinitions entry is refused when the contract loads (validate and CI), in plain
+    words naming the field, so it never reaches an answer at all."""
+    from health_data_registry.registry import RegistryError
+
     rules = CASES_RULES.replace("effectiveYear: 2020", "effectiveYear: soon")
-    reg, eng = build(tmp_path, rules=rules)
-    out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2021,
-                                 other_year=2018, fmt="json")  # fmt: skip
-    assert out["refused"] == "bad_contract_rule" and "effectiveYear" in out["message"]
+    with pytest.raises(RegistryError, match="effectiveYear is a whole year"):
+        build(tmp_path, rules=rules)
 
 
 def test_nhsn_declares_the_publishers_suppression_rule() -> None:

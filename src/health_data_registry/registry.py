@@ -1537,6 +1537,83 @@ def parse_coverage(value: Any, where: str, version: str) -> CoverageDeclaration:
 
 
 @dataclass(frozen=True)
+class CaseStatusSpan:
+    """The case statuses the publisher says one condition label's counts hold over a span of years (the contract's
+    caseStatusByCondition, from the publisher's own notes): None for an open end."""
+
+    condition: str
+    from_year: int | None
+    to_year: int | None
+    status: str
+
+    def covers(self, year: int) -> bool:
+        return (self.from_year is None or self.from_year <= year) and (
+            self.to_year is None or year <= self.to_year
+        )
+
+    @property
+    def years(self) -> str:
+        """The span in words, e.g. "through 2022", "from 2023" or "2023-2024"."""
+        if self.from_year is None:
+            return f"through {self.to_year}"
+        if self.to_year is None:
+            return f"from {self.from_year}"
+        return f"{self.from_year}-{self.to_year}" if self.from_year != self.to_year else str(self.from_year)
+
+
+def _year_or_none(value: Any, where: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise RegistryError(f"{where}: a year is a whole number or null (an open end), not {value!r}")
+    return value
+
+
+def _case_status_by_condition(value: Any, where: str) -> tuple[CaseStatusSpan, ...]:
+    """caseStatusByCondition: a list of {condition, fromYear, toYear, caseStatus}, each from the publisher's own
+    notes (the property's description cites them). Spans of one condition never overlap, so a year has one status."""
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise RegistryError(
+            f"{where}: caseStatusByCondition is a list of {{condition, fromYear, toYear, caseStatus}}"
+        )
+    spans: list[CaseStatusSpan] = []
+    for i, item in enumerate(value):
+        at = f"{where}: caseStatusByCondition[{i}]"
+        if not isinstance(item, Mapping) or set(item) != {"condition", "fromYear", "toYear", "caseStatus"}:
+            raise RegistryError(f"{at} has exactly the keys condition, fromYear, toYear and caseStatus")
+        cond, status = str(item["condition"] or "").strip(), str(item["caseStatus"] or "").strip()
+        lo, hi = _year_or_none(item["fromYear"], at), _year_or_none(item["toYear"], at)
+        if not cond or not status:
+            raise RegistryError(f"{at}: condition and caseStatus are words, never empty")
+        if lo is None and hi is None:
+            raise RegistryError(
+                f"{at}: give fromYear, toYear or both (a status for every year is the series' own)"
+            )
+        if lo is not None and hi is not None and lo > hi:
+            raise RegistryError(f"{at}: fromYear {lo} is after toYear {hi}")
+        spans.append(CaseStatusSpan(cond, lo, hi, status))
+    for a_i, a in enumerate(spans):
+        for b in spans[a_i + 1 :]:
+            if a.condition == b.condition and _overlap(a, b):
+                raise RegistryError(
+                    f"{where}: caseStatusByCondition gives {a.condition!r} two statuses for some year ({a.years} and "
+                    f"{b.years}); one year has one status"
+                )
+    return tuple(spans)
+
+
+def _overlap(a: CaseStatusSpan, b: CaseStatusSpan) -> bool:
+    lo = max(
+        a.from_year if a.from_year is not None else -(10**9),
+        b.from_year if b.from_year is not None else -(10**9),
+    )
+    hi = min(a.to_year if a.to_year is not None else 10**9, b.to_year if b.to_year is not None else 10**9)
+    return lo <= hi
+
+
+@dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
 
@@ -1568,6 +1645,19 @@ class Contract:
     conformed: ConformedDimensions | None = None
     # Which places the source covers, how and when (the coverage block); None when not declared yet.
     coverage: CoverageDeclaration | None = None
+    # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
+    case_status_spans: tuple[CaseStatusSpan, ...] = ()
+
+    def case_status_in(self, condition: str, year: int) -> str | None:
+        """The case status the publisher says this label's counts hold in this year, if the contract declares one."""
+        return next(
+            (s.status for s in self.case_status_spans if s.condition == condition and s.covers(year)), None
+        )
+
+    def case_status_spans_of(self, condition: str) -> list[CaseStatusSpan]:
+        """The declared spans of one condition label, oldest first."""
+        mine = [s for s in self.case_status_spans if s.condition == condition]
+        return sorted(mine, key=lambda s: -(10**9) if s.from_year is None else s.from_year)
 
     @property
     def conformed_places(self) -> tuple[ConformedPlace, ...]:
@@ -1879,6 +1969,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
+    _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
     if "conformedDimensions" in top_custom:
         raise RegistryError(
@@ -1931,7 +2022,26 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         ),
         conformed=conformed,
         coverage=coverage,
+        case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
     )
+
+
+def _check_case_definitions(value: Any, where: str) -> None:
+    """caseDefinitions: a list of {condition, effectiveYear (a whole year), definition}, checked when the contract
+    loads, so a bad entry fails validate rather than refusing every answer that reads it (analysis.py)."""
+    if value is None:
+        return
+    if not isinstance(value, list):
+        raise RegistryError(f"{where}: caseDefinitions is a list of {{condition, effectiveYear, definition}}")
+    for i, item in enumerate(value):
+        at = f"{where}: caseDefinitions[{i}]"
+        if not isinstance(item, Mapping) or not {"condition", "effectiveYear", "definition"} <= set(item):
+            raise RegistryError(f"{at} gives condition, effectiveYear and definition")
+        year = item["effectiveYear"]
+        if isinstance(year, bool) or not isinstance(year, int):
+            raise RegistryError(f"{at}: effectiveYear is a whole year, not {year!r}")
+        if not str(item["condition"] or "").strip() or not str(item["definition"] or "").strip():
+            raise RegistryError(f"{at}: condition and definition are words, never empty")
 
 
 # The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
@@ -3054,6 +3164,8 @@ class QuestionWords(_Strict):
     no_subgroup_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
+    # Words that ask about laboratory isolates or specimens, not people (suggest_datasets' roles, #904).
+    not_people_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:
@@ -3302,6 +3414,13 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             f"{entry.id}: condition_caveats names {', '.join(map(repr, unknown))}, which no series answers; key each "
             "condition's caveats by a series' condition in the semantic model (or, with generic series, a label in "
             "conditions.labels)"
+        )
+    # A case status is looked up by the label a row's series carries (tools.row_case_status), so each must be one.
+    labels = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    if stray := sorted({s.condition for s in contract.case_status_spans} - labels):
+        raise RegistryError(
+            f"{entry.id}: caseStatusByCondition names {', '.join(map(repr, stray))}, which is no condition label "
+            "of the catalog or the semantic model"
         )
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:

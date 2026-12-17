@@ -1,0 +1,7 @@
+task_id,agency_id,geography_id,question,period
+t_c1,cty_1,county_1,reported chlamydia cases in the county,2023
+t_c2,cty_2,county_2,reported chlamydia cases in the county,2023
+t_cx,city_x,city_x,reported chlamydia cases in the city,2023
+t_c3,cty_3,county_3,reported chlamydia cases in the county,2023
+t_c3b,cty_3,county_3,reported gonorrhea cases in the county,2023
+t_c4,cty_4,county_4,reported chlamydia cases in the county,2023
