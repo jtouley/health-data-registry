@@ -36,7 +36,10 @@ scored as current), so how current a dataset is has to come from the publisher's
    question left to [#923](https://github.com/jtouley/health-data-registry/issues/923). It never reads a data row
    and never loads a dataset: adding one is still a reviewed catalog entry and contract.
 2. **One new host, the screen's, named in the config and reached only through the shared fetch core** (hard
-   rule 6). The listing comes from the publisher's own host, so it needs no exception. The screen,
+   rule 6). The listing comes from the publisher's own host, so it needs no exception. Which hosts are listed is
+   the config's `portals`, and nothing in code checks them against the catalog's publisher hosts: adding a portal is
+   itself the rule-6 decision, made in a config-only pull request for the maintainer to approve, and fetch.py's
+   checks (HTTPS, a public address, that one host) still apply to it. The screen,
    `generativelanguage.googleapis.com`, is not a publisher and receives no data row: this ADR makes it the one
    exception to "catalogued publisher hosts only", limited to what follows. POST only, one request per dataset, to
    the config's `screen.url` host alone (fetch.py's `allowed_hosts`), over HTTPS, with no redirect followed, the key
@@ -60,7 +63,11 @@ scored as current), so how current a dataset is has to come from the publisher's
    above the config's cut-off, so an unscreened, over-cap, failed or out-of-date answer leaves it marked. It does
    not rest on the model alone: the publisher's own name, description or column names using one of the config's
    `person_level_terms` ("public use", "line list", "microdata" and others) mark it whatever the screen said, which
-   catches CDC's COVID-19 Case Surveillance Public Use Data. The mark is stored with each dataset.
+   catches CDC's COVID-19 Case Surveillance Public Use Data. The mark is stored with each dataset. An unmarked
+   dataset is "not flagged", never "confirmed population-level": the screen reads the publisher's own free text, which
+   can steer its answer, so no tool or loader treats the absence of the mark as clearance, and a reviewed catalog
+   entry stays the only way a dataset is loaded. A dataset already in the catalog is a reviewed entry, is not
+   screened, and has the mark left empty (not assessed here).
 6. **Suppression is recorded, never worked around.** The screen is asked whether the publisher's description says
    small counts are suppressed, and the answer is kept beside the dataset (with whether the description sent was
    cut, since such notes often come late in it). Nothing tries to recover a suppressed value.
@@ -68,17 +75,25 @@ scored as current), so how current a dataset is has to come from the publisher's
    per-run cap, the retries, the longest single wait and the run's minutes, the person-level cut-off and terms and
    the currency day counts are in `control_plane/discovery.yaml` (#910), read strictly, which changes only in a pull
    request of its own (`contract_check.isolation`, #911). A wait longer than the config allows, or a run that reaches
-   its minutes, stops the run's screening and says so; the rest wait for the next run.
+   its minutes, stops the run's screening and says so; the rest wait for the next run. No wait runs past the run's
+   minutes, and the workflow's job timeout leaves room beyond them for setup, the listing and the upload (a test
+   checks it against the config), so a slow week is cut short and kept, never killed unsaved. A screen still busy
+   after its last retry stops the screening the same way.
 8. **Where the runs go.** Each run is written to the private ops dataset `health-data-registry-ops-source-index`
    (`naming.ops_dataset`) as `discovery/<date>/` and `discovery/latest/`: `candidates.json` (the publisher's
    metadata), `scored.csv` (the screen's answers), `questions.json` (what was asked) and `run.json` (what the run did
-   and didn't do: listings cut short, datasets not yet screened, a screen that stopped). Only datasets new since the
+   and didn't do: listings cut short or failed, datasets not yet screened, a screen that stopped). A portal whose
+   listing fails keeps its rows from the last run, and the other portals go on. Only datasets new since the
    last run, or whose publisher's date changed, are screened; the rest keep their answers. The upload refuses a
    repository that isn't the owner's private ops dataset. The Michigan source index in the same dataset
    (`latest/sources.csv`) is never touched.
-9. **The secrets live in a `discovery` GitHub environment** the maintainer creates: `GEMINI_API_KEY` (set only on
-   the step that runs the screen) and `HF_TOKEN` (a write token for the ops dataset, set only on the download and
-   upload steps). The job runs only on main's code. Without the key the run lists and uploads, and screens nothing.
+9. **The secrets live in a `discovery` GitHub environment** the maintainer creates: `DISCOVERY_SCREEN_KEY` (the
+   screen's key, set only on the step that runs the screen) and `DISCOVERY_HF_TOKEN` (a write token for the ops
+   dataset, set only on the download and upload steps). Their names are used nowhere else, so no repository or
+   organization secret can stand in for them if the environment is missing or lacks one (GitHub creates a missing
+   environment on a job's first run, with no rules). The job runs only on main's code. Without the key the run lists
+   and uploads, and screens nothing. A refused key or a failed listing fails the run after its upload, and the
+   workflow opens or comments on the issue "Dataset discovery needs attention".
 10. **The MCP tool that shows this comes after** (a later pull request): per dataset, the publisher's own
     description and use, its last-updated date and currency, whether it may be person-level, whether it is already
     loaded, and the screen's suggestion labelled as such, in plain clinical words.

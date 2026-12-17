@@ -467,6 +467,13 @@ class ScreenError(RuntimeError):
     """The screen gave no usable answer for one dataset (the run records why and goes on)."""
 
 
+REFUSED_KEY: Final = "the screen refused the key"
+
+
+def run_minutes_reached(config: Config) -> str:
+    return f"the run reached its {config.max_run_minutes} minutes"
+
+
 class ScreenStopped(RuntimeError):
     """The screen can't be asked any more this run (refused the key, or asked for a wait longer than the run
     allows); the datasets not yet asked wait for the next run."""
@@ -565,35 +572,45 @@ def screen_one(
     *,
     post: Poster | None = None,
     sleep: Callable[[float], None] = time.sleep,
-) -> tuple[dict[str, Any], int]:
-    """The screen's answers for one dataset and the tokens it reports using. The key goes in a header only."""
+    clock: Callable[[], float] = time.monotonic,
+    deadline: float | None = None,
+) -> tuple[dict[str, Any], int, bool]:
+    """The screen's answers for one dataset, the tokens it reports using, and whether the description sent was cut.
+    The key goes in a header only. A wait that would end after the run's deadline stops the screen instead, so the
+    run's minutes hold inside the retries too."""
     post = post or _post(config.screen_host)
-    body, _ = request_body(c, config)
-    for attempt in range(config.max_retries + 1):
+    body, cut = request_body(c, config)
+    attempt = 0
+    while True:
         try:
             reply = post(config.screen_url, body, {KEY_HEADER: key})
         except fetch.FetchRefused as e:
             if e.status in (401, 403):
-                raise ScreenStopped(f"the screen refused the key (status {e.status})") from None
-            if e.status in fetch.RETRY_AFTER_STATUSES and attempt < config.max_retries:
-                wait = e.retry_after if e.retry_after is not None else min(60.0, 5.0 * 2**attempt)
-                if wait > config.max_wait_seconds:
-                    raise ScreenStopped(f"the screen asked to wait {wait:.0f} s") from None
-                sleep(wait)
-                continue
-            raise ScreenError(
-                f"the screen answered {e.code}" + (f" {e.status}" if e.status else "")
-            ) from None
+                raise ScreenStopped(f"{REFUSED_KEY} (status {e.status})") from None
+            if e.status not in fetch.RETRY_AFTER_STATUSES:
+                raise ScreenError(
+                    f"the screen answered {e.code}" + (f" {e.status}" if e.status else "")
+                ) from None
+            if attempt >= config.max_retries:
+                raise ScreenStopped(
+                    f"the screen was still busy (status {e.status}) after {attempt} retries"
+                ) from None
+            wait = e.retry_after if e.retry_after is not None else min(60.0, 5.0 * 2**attempt)
+            if wait > config.max_wait_seconds:
+                raise ScreenStopped(f"the screen asked to wait {wait:.0f} s") from None
+            if deadline is not None and clock() + wait > deadline:
+                raise ScreenStopped(run_minutes_reached(config)) from None
+            sleep(wait)
+            attempt += 1
+            continue
         try:
             doc = json.loads(reply)
         except json.JSONDecodeError:
             raise ScreenError("the reply was not JSON") from None
         usage = doc.get("usage") if isinstance(doc, Mapping) else None
         tokens = usage.get("total_tokens") if isinstance(usage, Mapping) else None
-        return parse_answers(doc, config), tokens if isinstance(tokens, int) and not isinstance(
-            tokens, bool
-        ) else 0
-    raise ScreenError("the screen was still busy after every retry")
+        used = tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else 0
+        return parse_answers(doc, config), used, cut
 
 
 # ---------------------------------------------------------------------------------------------------- one run
@@ -607,6 +624,8 @@ class RunReport:
     model: str
     portals: dict[str, int] = field(default_factory=dict)
     listings_cut_short: list[str] = field(default_factory=list)
+    # A portal whose listing failed, with why: its rows from the last run are kept as they were, unscreened.
+    listings_failed: dict[str, str] = field(default_factory=dict)
     listed: int = 0
     known: int = 0
     screened: int = 0
@@ -656,8 +675,15 @@ def run(
     started = (now or datetime.now(UTC)).isoformat(timespec="seconds")
     report = RunReport(started_at=started, model=config.model, no_key=not key)
     candidates: list[Candidate] = []
+    carried: list[dict[str, Any]] = []
     for domain in config.portals:
-        listed, cut = list_portal(domain, config, get=get)
+        try:
+            listed, cut = list_portal(domain, config, get=get)
+        except (fetch.FetchRefused, DiscoveryError) as e:
+            # One portal's outage doesn't cost the others' results, and its last answers are kept for next week.
+            report.listings_failed[domain] = str(e)
+            carried += [dict(r) for (d, _), r in previous.items() if d == domain]
+            continue
         report.portals[domain] = len(listed)
         if cut:
             report.listings_cut_short.append(domain)
@@ -682,7 +708,7 @@ def run(
         elif c.known:
             row["screen_note"] = "already in the registry's catalog; not screened"
         elif key and not report.screen_stopped and clock() > deadline:
-            report.screen_stopped = f"the run reached its {config.max_run_minutes} minutes"
+            report.screen_stopped = run_minutes_reached(config)
             row["screen_note"] = f"not screened yet ({report.screen_stopped})"
             report.not_screened += 1
         elif not key or report.screen_stopped or asked >= config.max_per_run:
@@ -697,7 +723,9 @@ def run(
         else:
             asked += 1
             try:
-                answers, tokens = screen_one(c, config, key, post=post, sleep=sleep)
+                answers, tokens, cut = screen_one(
+                    c, config, key, post=post, sleep=sleep, clock=clock, deadline=deadline
+                )
             except ScreenStopped as e:
                 report.screen_stopped = str(e)
                 row["screen_note"] = f"not screened yet ({e})"
@@ -711,13 +739,14 @@ def run(
                     "screened_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
                     "model": config.model,
                     "screen_version": config.screen_version,
-                    "description_cut": len(c.description) > config.description_chars,
+                    "description_cut": cut,
                 }
                 report.screened += 1
                 report.tokens += tokens
-        row["possibly_person_level"] = possibly_person_level(row, config, c)
+        # A catalogued source is a reviewed entry, never screened: the mark is left empty (not assessed here).
+        row["possibly_person_level"] = "" if c.known else possibly_person_level(row, config, c)
         rows.append(row)
-    return candidates, rows, report
+    return candidates, rows + carried, report
 
 
 def write_run(
@@ -741,7 +770,7 @@ def write_run(
     writer.writeheader()
     ranked = sorted(rows, key=lambda r: (-_as_float(r.get("usefulness")), str(r.get("name", ""))))
     for r in ranked:
-        writer.writerow({k: ("true" if v is True else "false" if v is False else v) for k, v in r.items()})
+        writer.writerow({k: _cell(v) for k, v in r.items()})
     (folder / "scored.csv").write_text(buf.getvalue(), encoding="utf-8")
     (folder / "questions.json").write_text(
         json.dumps(
@@ -753,6 +782,20 @@ def write_run(
         encoding="utf-8",
     )
     (folder / "run.json").write_text(json.dumps(asdict(report), indent=1) + "\n", encoding="utf-8")
+
+
+# A spreadsheet runs a cell that starts with one of these as a formula. scored.csv is the file a maintainer opens to
+# pick what to add next, and it holds the publisher's own titles and links, so such a text cell is written with a
+# leading ' (shown as text). candidates.json keeps every value as sent.
+_FORMULA_START: Final = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _cell(value: object) -> object:
+    if value is True or value is False:
+        return "true" if value else "false"
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
 
 
 def _as_float(value: object) -> float:

@@ -7,3 +7,5 @@ r_c2_report,cty_2,report,https://county-two.example/sti-2023.pdf,search,permits_
 r_cx_page,city_x,page,https://city-x.example/health/data,search,restricts_reuse,reuse_not_allowed,live_only,live_only
 r_c3_page,cty_3,page,https://county-three.example/stats,search,not_checked,not_reviewed,maintainer_decision_pending,none
 r_c4_page,cty_4,page,https://county-four.example/stats,search,not_checked,not_reviewed,maintainer_decision_pending,none
+r_c3_table,cty_3,data_file,https://county-three.example/table.csv,search,restricts_reuse,reuse_allowed,snapshot,snapshot
+r_c3_dash,cty_3,dashboard,https://county-three.example/dash,search,not_checked,not_reviewed,maintainer_decision_pending,snapshot

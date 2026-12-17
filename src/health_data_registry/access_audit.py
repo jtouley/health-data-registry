@@ -346,34 +346,173 @@ def fetch_outcome(row: Mapping[str, Any]) -> tuple[str, list[str]]:
     return "fetch_failed", flags
 
 
+def _base(url: str) -> str:
+    """An address without its query and fragment: the pages of one paged API or listing share it."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    return f"{parts.scheme}://{parts.netloc}{parts.path}" if parts.netloc else ""
+
+
+class _Observer:
+    """Turns one automated attempt at an address into attempts per task: for every task a reviewer already tried
+    that resource for, else for the resource alone. An address matches the resource whose locator (or an address an
+    attempt used) it is; failing that, the one resource whose address it shares without its query, as a page of a
+    paged API or listing does. An address that matches no resource, or several, is not in this audit."""
+
+    def __init__(self, audit: Audit) -> None:
+        known = [(r.locator, r.resource_id) for r in audit.resources if r.locator]
+        known += [(a.locator, a.resource_id) for a in audit.attempts if a.locator]
+        self.by_locator = dict(known)
+        self.by_base: dict[str, set[str]] = defaultdict(set)
+        for locator, resource in known:
+            self.by_base[_base(locator)].add(resource)
+        self.tasks_for = _tasks_for(audit.attempts)
+
+    def resource(self, url: str) -> str | None:
+        if url in self.by_locator:
+            return self.by_locator[url]
+        same = self.by_base.get(_base(url), set())
+        return next(iter(same)) if len(same) == 1 else None
+
+    def __call__(self, ident: str, url: str, stamp: str, outcome: str, flags: Sequence[str]) -> list[Attempt]:
+        url = redact_url(url)
+        resource = self.resource(url)
+        if resource is None:
+            return []
+        return [
+            replace(
+                FETCHED,
+                attempt_id=f"{ident}:{task}",
+                resource_id=resource,
+                task_id=task,
+                attempted_at=stamp,
+                locator=url,
+                outcome=outcome,
+                flags=";".join(flags),
+            )  # fmt: skip
+            for task in sorted(self.tasks_for[resource]) or [""]
+        ]
+
+
 def attempts_from_fetch_log(rows: Iterable[Mapping[str, Any]], audit: Audit) -> list[Attempt]:
-    """Automated observations from fetch-log rows whose address is a resource's (its locator, or one an attempt
-    used). A row counts for every task a reviewer already tried that resource for, else for the resource alone."""
-    by_locator = {r.locator: r.resource_id for r in audit.resources if r.locator}
-    by_locator |= {a.locator: a.resource_id for a in audit.attempts if a.locator}
-    tasks_for = _tasks_for(audit.attempts)
+    """Automated attempts from fetch-log rows whose address is a resource's; _Observer matches the address and
+    picks the tasks."""
+    observe = _Observer(audit)
     out: list[Attempt] = []
     for i, row in enumerate(rows):
-        url = redact_url(str(row.get("url") or ""))
-        resource = by_locator.get(url)
-        if resource is None or row.get("status") == "redirected":
-            continue  # not a resource in this audit, or a hop whose next request has its own row
-        outcome, flags = fetch_outcome(row)
+        if row.get("status") == "redirected":
+            continue  # a hop whose next request has its own row
         stamp = str(row.get("attempted_at") or "")  # a row without one is refused when the attempt is checked
-        for task in sorted(tasks_for[resource]) or [""]:
-            out.append(
-                replace(
-                    FETCHED,
-                    attempt_id=f"fetch_log:{row.get('source')}:{stamp}:{i}:{task}",
-                    resource_id=resource,
-                    task_id=task,
-                    attempted_at=stamp,
-                    locator=url,
-                    outcome=outcome,
-                    flags=";".join(flags),
-                )  # fmt: skip
-            )
+        ident = f"fetch_log:{row.get('source')}:{stamp}:{i}"
+        out += observe(ident, str(row.get("url") or ""), stamp, *fetch_outcome(row))
     return out
+
+
+def _snapshot(path: Path) -> tuple[str, str, str, list[str], bool]:
+    """A manifest's dataset, snapshot id, retrieved_at, source addresses and partial mark, each checked for its
+    type: ValueError when the file is not one (damaged, or a field of the wrong kind)."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict):
+        raise ValueError("not a JSON object")
+    dataset, snapshot, stamp = doc.get("dataset"), doc.get("snapshot_id"), doc.get("retrieved_at")
+    urls, partial = doc.get("source_urls"), doc.get("partial", False)
+    if not (
+        isinstance(dataset, str)
+        and isinstance(snapshot, str)
+        and isinstance(stamp, str)
+        and dataset
+        and snapshot
+    ):
+        raise ValueError("its dataset, snapshot id or retrieved_at is missing or not text")
+    if (
+        not isinstance(urls, list)
+        or not all(isinstance(u, str) for u in urls)
+        or not isinstance(partial, bool)
+    ):
+        raise ValueError("its source addresses or partial mark are missing or of the wrong kind")
+    when(stamp)
+    return dataset, snapshot, stamp, urls, partial
+
+
+def _fetch_times(lake: Path, dataset: str, snapshot: str) -> dict[str, str]:
+    """When each address of a snapshot was fetched (its earliest fetch), from the raw load's metadata beside its
+    records (store.load_metadata); empty when there is none (a partial load) or it can't be read."""
+    try:
+        doc = json.loads(
+            (lake / "raw_records" / dataset / f"{snapshot}.meta.json").read_text(encoding="utf-8")
+        )
+        times: dict[str, str] = {}
+        for f in doc["fetches"]:
+            url, at = redact_url(f["url"]), f["retrieved_at"]
+            if url not in times or when(at) < when(times[url]):
+                times[url] = at
+        return times
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def attempts_from_manifests(lake: Path, audit: Audit) -> tuple[list[Attempt], list[str]]:
+    """Automated attempts from the lake's snapshot manifests (provenance, hard rule 8), and the manifests that
+    could not be read (paths under the lake), which are left out rather than stopping the audit.
+
+    Each address a built snapshot was read from was reached and parsed, once per snapshot whatever the number of
+    requests. Whether its rows answer a task is not judged here: the outcome is ``downloaded``, flagged
+    ``snapshot_built`` (and ``partial_snapshot`` for a snapshot cut short with --max-rows). It is dated by that
+    address's own fetch in the raw load's metadata, else by the snapshot's last fetch, flagged
+    ``dated_by_snapshot``. A snapshot kept under both lake layouts counts once."""
+    observe = _Observer(audit)
+    out: list[Attempt] = []
+    unreadable: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for path in sorted((lake / "datasets").glob("*/**/manifest.json")):
+        try:
+            dataset, snapshot, stamp, urls, partial = _snapshot(path)
+        except (OSError, ValueError):
+            unreadable.append(path.relative_to(lake).as_posix())
+            continue
+        if (dataset, snapshot) in seen:
+            continue
+        seen.add((dataset, snapshot))
+        times = _fetch_times(lake, dataset, snapshot)
+        for url in dict.fromkeys(redact_url(u) for u in urls):
+            flags = ["snapshot_built", *(["partial_snapshot"] if partial else [])]
+            flags += [] if url in times else ["dated_by_snapshot"]
+            out += observe(
+                f"manifest:{dataset}:{snapshot}:{url}", url, times.get(url, stamp), "downloaded", flags
+            )
+    return out, unreadable
+
+
+# ------------------------------------------------------------------------------------------------- conflicts
+
+# How far the registry may go with a resource (application_policy) or goes (actual_storage), least to most. A live
+# read keeps nothing, but uses more than metadata, so it ranks above it. An undecided policy allows what is always
+# kept, the fetch log's metadata, and nothing more.
+HOLDS: Final[Mapping[str, int]] = {
+    "none": 0, "not_fetched": 0, "metadata_only": 1, "maintainer_decision_pending": 1, "live_only": 2, "snapshot": 3
+}  # fmt: skip
+# A publisher's words and the institution's reading that point opposite ways.
+OPPOSED: Final = frozenset({("permits_reuse", "reuse_not_allowed"), ("restricts_reuse", "reuse_allowed")})
+
+
+def conflicts(r: Resource) -> list[str]:
+    """Where a resource's four reuse fields disagree, for the maintainer to settle. The audit settles none, and
+    terms with no reuse language located are an unknown, never a prohibition."""
+    restricted = (
+        r.publisher_terms == "restricts_reuse" or r.institutional_interpretation == "reuse_not_allowed"
+    )
+    unknown = r.publisher_terms in ("not_checked", "no_language_located") and r.institutional_interpretation in (
+        "not_reviewed", "unclear")  # fmt: skip
+    found = {
+        "held_beyond_policy": HOLDS[r.actual_storage] > HOLDS[r.application_policy],
+        "policy_beyond_reuse_terms": restricted and r.application_policy == "snapshot",
+        "stored_beyond_reuse_terms": restricted and r.actual_storage == "snapshot",
+        "interpretation_opposes_terms": (r.publisher_terms, r.institutional_interpretation) in OPPOSED,
+        "snapshot_with_reuse_unknown": unknown and "snapshot" in (r.application_policy, r.actual_storage),
+    }
+    return [name for name, hit in found.items() if hit]
 
 
 # ------------------------------------------------------------------------------------------------- report
@@ -471,6 +610,15 @@ def report(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
     }
 
 
+def policy_conflicts(audit: Audit) -> list[dict[str, Any]]:
+    """Every resource whose reuse fields disagree (conflicts), listed first in the report for the maintainer."""
+    return [
+        {"resource_id": r.resource_id, "agency_id": r.agency_id, "conflicts": found}
+        for r in sorted(audit.resources, key=lambda r: r.resource_id)
+        if (found := conflicts(r))
+    ]
+
+
 def _seen(audit: Audit, as_of: datetime | None) -> list[Attempt]:
     return [a for a in audit.attempts if as_of is None or when(a.attempted_at) <= as_of]
 
@@ -507,7 +655,9 @@ def recovery(attempts: Iterable[Attempt]) -> dict[str, Any]:
 # ------------------------------------------------------------------------------------------------- export
 
 
-def export(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
+def export(
+    audit: Audit, as_of: datetime | None = None, unreadable_manifests: Sequence[str] = ()
+) -> dict[str, Any]:
     """The report and the records it was built from (those made by ``as_of``), for the maintainer's workspace.
     Records carry only the dictionary's fields. An evidence locator leaves the workspace only as an https address
     for a resource whose publisher permits reuse and that nothing else marks restricted or live only: unknown terms
@@ -525,6 +675,8 @@ def export(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
         return asdict(replace(a, evidence_locator=a.evidence_locator if keep else ""))
 
     return {
+        "policy_conflicts": policy_conflicts(audit),
+        "unreadable_manifests": list(unreadable_manifests),
         "report": report(audit, as_of),
         "agencies": [asdict(r) for r in audit.agencies],
         "coverage": [asdict(r) for r in audit.coverage],
@@ -535,15 +687,26 @@ def export(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
 
 
 def run(folder: Path, lake: Path | None = None, as_of: datetime | None = None) -> int:
-    """`health-data-registry access-audit`: the export as JSON on standard output, with the automated observations
-    in ``lake``'s fetch log when one is given."""
+    """`health-data-registry access-audit`: the export as JSON on standard output, with the automated attempts
+    in ``lake``'s fetch log and snapshot manifests when one is given."""
+    unreadable: list[str] = []
     try:
         audit = load(folder)
-        for source in sorted((lake / "fetch_log").glob("source=*")) if lake else []:
-            rows = read_fetch_log(source.parent.parent, source.name.removeprefix("source="))
-            audit = audit.with_attempts(attempts_from_fetch_log(rows, audit))
-    except (ValueError, OSError, csv.Error) as e:  # AuditError, and a damaged table or fetch-log line
+        if lake is not None:
+            for source in sorted((lake / "fetch_log").glob("source=*")):
+                rows = read_fetch_log(lake, source.name.removeprefix("source="))
+                audit = audit.with_attempts(attempts_from_fetch_log(rows, audit))
+            found, unreadable = attempts_from_manifests(lake, audit)
+            audit = audit.with_attempts(found)
+    except (ValueError, OSError, csv.Error) as e:  # AuditError, a damaged table, fetch-log line or manifest
         print(f"The access audit could not be read: {e}", file=sys.stderr)
         return 1
-    print(json.dumps(export(audit, as_of), indent=2))
+    if unreadable:
+        print(
+            f"{len(unreadable)} snapshot manifest(s) under {lake} could not be read and were left out (listed under "
+            "unreadable_manifests). Rebuild a snapshot you still need (health-data-registry refresh <dataset>); "
+            "the rest of the audit is complete.",
+            file=sys.stderr,
+        )
+    print(json.dumps(export(audit, as_of, unreadable), indent=2))
     return 0
