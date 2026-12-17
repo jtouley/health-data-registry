@@ -71,8 +71,8 @@ original's digest. The original is never changed, so both stay citable.
 
 The version is major.minor.patch. Within one major version, a reader accepts any manifest whose fields it knows. A
 newer minor version can add optional fields: an older reader refuses a manifest that uses one, names the field and
-asks for a newer server. A reader refuses a manifest with a newer major version outright. Version 0.2.0 added the optional `revision_of`, so a
-0.1.0 manifest still loads. A later slice of #905 adds
-the migration steps between major versions, before the first one changes.
+asks for a newer server. A reader refuses a manifest with a newer major version outright. Version 0.2.0 added the
+optional `revision_of`, so a 0.1.0 manifest still loads. A later slice of #905 adds the migration steps between
+major versions, before the first one changes.
 
 Tests: `tests/test_study_manifest.py`, on one hand-written synthetic study (hard rule 5).
