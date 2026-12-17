@@ -30,11 +30,33 @@ metrics:
     # declaration for the maintainer's review (hard rule 3); compare_publications reads it, nothing is added up.
     finalizes:
       dataset: cdc_nndss_weekly
+      condition_dimension: condition
       labels:
         - provisional: "Candida auris, clinical"
           finalized: "Candida auris, Clinical\u2020"
           evidence: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html"
           quote: "Candida auris clinical Beginning in 2023, confirmed cases of Candida auris clinical are published to align with the approved CSTE position statement 22-ID-05"
+      # Areas the two tables name differently, or that no geo place names, matched only through these (never by
+      # spelling). States, DC and Puerto Rico match as geo places; New York without New York City through the same
+      # partialPlaces words in both contracts. Census divisions, the individual territories and Total are not
+      # declared yet, so they are left unmatched and named in the answer.
+      areas:
+        - provisional: "US RESIDENTS"
+          finalized: "U.S. Residents, excluding U.S. Territories"
+          evidence: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html"
+          quote: "The 2019 NNDSS data in the new Table 1 are stratified by U.S. Residents, excluding U.S. Territories; U.S. Territories; and non-U.S. Residents; based upon the reported 'country of usual residence' for the case."
+        - provisional: "US TERRITORIES"
+          finalized: "U.S. Territories"
+          evidence: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html"
+          quote: "The 2019 NNDSS data in the new Table 1 are stratified by U.S. Residents, excluding U.S. Territories; U.S. Territories; and non-U.S. Residents; based upon the reported 'country of usual residence' for the case."
+        - provisional: "NON-US RESIDENTS"
+          finalized: "Non-\u200bU.S. Residents"
+          evidence: "https://wonder.cdc.gov/wonder/help/nndss.html"
+          quote: "otherwise, the case is assigned to the Non-U.S. Residents category, beginning with cases reported in year 2020"
+        - provisional: "NEW YORK CITY"
+          finalized: "New York City"
+          evidence: "https://wonder.cdc.gov/wonder/help/nndss.html"
+          quote: "Reporting jurisdictions including 50 states, the District of Columbia, and New York City"
   - name: printed_total_annual_cases
     description: "CDC's finalized annual count of one condition from the table's own printed 'Total' row (US residents, US territories and non-US residents), as printed, never added."
     measure: finalized_cases

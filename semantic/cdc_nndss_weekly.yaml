@@ -81,6 +81,7 @@ metrics:
     restated_by: {measure: cases_prior_year_to_date, resolution_policy: require_domain_review}
     exclude_total_rows: false
     filters: ["upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS')"]
+    publication_stage: provisional
   - name: us_resident_weekly_cases
     description: "Cases among US residents reported in a given week, read from the published US RESIDENTS row; one row per week. Added across weeks only when asked, with a note and the year-to-date count beside the sum (us_resident_annual_cases reads the year)."
     measure: cases_this_week

@@ -387,8 +387,15 @@ def test_the_finalized_figure_sits_beside_both_weekly_printings(tmp_path: Path) 
     # New York without New York City matched through the same declared partial-place words; NYC by its name.
     assert got["NEW YORK"]["final_value"] == 51 and got["NEW YORK CITY"]["final_value"] == 195
     # Never in place of a weekly figure, and a weekly figure is never called final for matching.
-    assert ca["difference"] == -724 and ca["final_source_id"] == ANNUAL
-    assert any("never in place of either" in n and "never called final" in n for n in out["notes"])
+    assert ca["difference"] == -724 and ca["final_source_id"] == ANNUAL and ca["final_retrieved_at"]
+    assert ca["final_in_words"] == "715 fewer than the first printing; 9 more than the later printing"
+    assert any(
+        "never in place of either" in n and "still a provisional weekly figure" in n for n in out["notes"]
+    )
+    # The national row, through the declared link between the two tables' names (finalizes.areas).
+    us = got["US RESIDENTS"]
+    assert (us["original_value"], us["later_value"], us["final_value"]) == (3161, 3200, 3200)
+    assert us["final_minus_original"] == 39 and us["final_minus_later"] == 0
 
 
 def test_a_part_year_comparison_never_shows_the_whole_year_figure(tmp_path: Path) -> None:
@@ -399,6 +406,8 @@ def test_a_part_year_comparison_never_shows_the_whole_year_figure(tmp_path: Path
     ], [_annual("California", "560")])  # fmt: skip
     ca = _by_area(_ask(served, condition=CLIN, year=2023, week=45))["CALIFORNIA"]
     assert ca["final_value"] is None and ca["final_state"].startswith("not shown: the finalized table counts")
+    out = _ask(served, condition=CLIN, year=2023, week=45)
+    assert any("ask for week=52 to see it" in n for n in out["notes"])
 
 
 def test_a_finalized_code_is_never_a_zero_and_an_unmatched_name_is_said(tmp_path: Path) -> None:
@@ -407,7 +416,9 @@ def test_a_finalized_code_is_never_a_zero_and_an_unmatched_name_is_said(tmp_path
     assert got["CALIFORNIA"]["final_value"] is None and got["CALIFORNIA"]["final_flag"] == "U"
     assert got["CALIFORNIA"]["final_state"].startswith("no number ('U'")
     assert got["CALIFORNIA"]["final_minus_original"] is None
-    assert got["NEW YORK"]["final_state"] == "no row in the finalized table under this area's name"
+    assert got["NEW YORK"]["final_state"].startswith(
+        "not matched: the finalized table names its areas differently"
+    )
 
 
 def test_a_year_the_finalized_table_does_not_hold_is_said(tmp_path: Path) -> None:
@@ -417,6 +428,7 @@ def test_a_year_the_finalized_table_does_not_hold_is_said(tmp_path: Path) -> Non
     ], [_annual("California", "560")])  # fmt: skip
     out = _ask(served, condition=CLIN, year=2024)
     assert _by_area(out)["CALIFORNIA"]["final_state"] == "the registry's copy has no finalized table for 2024"
+    assert any("it holds CDC's finalized table for 2023. Ask for year=2023" in n for n in out["notes"])
 
 
 def test_a_condition_no_finalized_table_declares_says_so(tmp_path: Path) -> None:
@@ -441,4 +453,56 @@ def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -
     doc["metrics"][0]["finalizes"]["labels"][0]["finalized"] = "Candida auris, clinical (not a header)"
     path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
     with pytest.raises(RegistryError, match="not one of its condition labels"):
+        load_registry(tmp_path)
+
+
+def test_areas_spelled_alike_are_never_paired_without_a_declaration(tmp_path: Path) -> None:
+    """#955's data review 1: Total and the census divisions are spelled alike in both tables but not declared the
+    same; they stay unmatched, and the finalized table's rows no area claimed are named, never dropped."""
+    served = _serve_with_annual(tmp_path, [
+        *_table(2023, 52, {"CALIFORNIA": ("10", None)}, label=CLIN),
+        nndss("TOTAL", CLIN, 2023, 52, m3="99", summary=True),
+        *_table(2024, 52, {"CALIFORNIA": (None, "11")}, label=CLIN),
+        nndss("TOTAL", CLIN, 2024, 52, m4="98", summary=True),
+    ], [_annual("California", "12"), _annual("Total", "100"), _annual("East North Central", "7")])  # fmt: skip
+    out = _ask(served, condition=CLIN, year=2023)
+    got = _by_area(out)
+    assert got["TOTAL"]["final_value"] is None and got["TOTAL"]["final_state"].startswith("not matched")
+    assert got[DIVISION]["final_value"] is None  # EAST NORTH CENTRAL in both, undeclared
+    left = next(n for n in out["notes"] if "also prints these areas" in n)
+    assert "Total 100" in left and "East North Central 7" in left and "Guam no number ('\u2014')" in left
+
+
+def test_an_area_printed_twice_in_the_finalized_table_is_not_compared(tmp_path: Path) -> None:
+    served = _cauris_2023(tmp_path, [_annual("California", "560"), _annual("California", "561")])
+    ca = _by_area(_ask(served, condition=CLIN, year=2023))["CALIFORNIA"]
+    assert ca["final_value"] is None and ca["final_state"].startswith("the area appears more than once")
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        (lambda m: m.pop("publication_stage"), "only on a metric with publication_stage finalized"),
+        (lambda m: m["finalizes"]["labels"][0].update(evidence="http://cdc.gov"), "cites an https page"),
+        (lambda m: m["finalizes"]["areas"][0].update(quote=" "), "cites an https page"),
+        (
+            lambda m: m["finalizes"].update(condition_dimension="reporting_area_x"),
+            "not a categorical dimension",
+        ),
+    ],
+)
+def test_a_bad_finalizes_declaration_is_refused_at_load(tmp_path: Path, change: Any, match: str) -> None:
+    import shutil
+
+    import yaml
+
+    from health_data_registry.registry import RegistryError
+
+    for d in ("catalog", "contracts", "semantic"):
+        shutil.copytree(ROOT / d, tmp_path / d)
+    path = tmp_path / "semantic" / f"{ANNUAL}.yaml"
+    doc = yaml.safe_load(path.read_text())
+    change(doc["metrics"][0])
+    path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
+    with pytest.raises((RegistryError, ValueError), match=match):
         load_registry(tmp_path)

@@ -2235,12 +2235,25 @@ class FinalizedLabel(_Strict):
     quote: str  # the words on that page
 
 
+class FinalizedArea(_Strict):
+    """One area name of the provisional source and the name the finalized table prints for the same area, with the
+    publisher's words (hard rule 1): areas the two tables spell differently, or that no geo place names, are matched
+    only through one of these, never by spelling (#955's review)."""
+
+    provisional: str
+    finalized: str
+    evidence: str
+    quote: str
+
+
 class Finalizes(_Strict):
     """A finalized table's figures for the periods another, provisional source publishes weekly (NNDSS annual Table
     2 for the weekly tables): read beside the provisional figures, never in their place (#903, #11)."""
 
     dataset: str  # the provisional source's id
+    condition_dimension: str  # the dimension of this source the finalized label is read from
     labels: list[FinalizedLabel]
+    areas: list[FinalizedArea] = Field(default_factory=list)
 
 
 class Metric(_Strict):
@@ -2275,7 +2288,8 @@ class Metric(_Strict):
     # figure, made under a different grouping, is never read in its place.
     newest_release_across: list[str] = Field(default_factory=list)
     # Which publication of the publisher's this metric reads, where the publisher says: provisional (weekly
-    # tables revised later) or finalized (a closed year). Read by compare_publications; None where not declared.
+    # tables revised later) or finalized (a closed year). Declared beside finalizes, which may go only on a finalized
+    # metric; None means not declared, never "final".
     publication_stage: Literal["provisional", "finalized"] | None = None
     # For a finalized metric: the provisional source whose figures it finalizes, label by label (compare_publications).
     finalizes: Finalizes | None = None
@@ -2286,10 +2300,13 @@ class Metric(_Strict):
             raise ValueError(
                 f"metric {self.name}: finalizes goes only on a metric with publication_stage finalized"
             )
-        for link in self.finalizes.labels if self.finalizes else []:
+        links: list[FinalizedLabel | FinalizedArea] = (
+            [*self.finalizes.labels, *self.finalizes.areas] if self.finalizes else []
+        )
+        for link in links:
             if not link.evidence.startswith("https://") or not link.quote.strip():
                 raise ValueError(
-                    f"metric {self.name}: each finalizes label cites an https page and quotes it"
+                    f"metric {self.name}: each finalizes label and area cites an https page and quotes it"
                 )
         return self
 
@@ -3783,6 +3800,17 @@ def _check_finalizes(datasets: Mapping[str, Dataset]) -> None:
             if m.finalizes is None:
                 continue
             other = datasets.get(m.finalizes.dataset)
+            dims = {d.name: d for d in ds.semantic.dimensions}
+            cond = dims.get(m.finalizes.condition_dimension)
+            if cond is None or cond.type != "categorical":
+                raise RegistryError(
+                    f"{ds.id}: metric {m.name} reads its labels from {m.finalizes.condition_dimension!r}, which is not "
+                    "a categorical dimension of its semantic model"
+                )
+            if not any(g.metric == m.name and g.location_dimension for g in ds.semantic.generic_series):
+                raise RegistryError(
+                    f"{ds.id}: metric {m.name} finalizes figures by area but has no series by area"
+                )
             if other is None:
                 raise RegistryError(
                     f"{ds.id}: metric {m.name} finalizes {m.finalizes.dataset!r}, which is not catalogued"
