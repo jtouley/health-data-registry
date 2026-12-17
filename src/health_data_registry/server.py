@@ -624,6 +624,8 @@ def build_server(
         tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the
         registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
+        For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
+        condition and year, is shown beside both (final_value, with its own source), never in place of either.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
@@ -693,7 +695,8 @@ def build_server(
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
         SHEA, APIC or ICID. count_by (conference, year, tag) counts the abstracts instead of listing them.
         with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. The
-        answer says which years each conference covers and never presents a partial list as complete."""
+        answer says which conferences and years it searched and how many abstracts matched in each, and never
+        presents a partial list as complete; no match never shows that a topic is unstudied."""
         return safe(
             "find_prior_work",
             lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,

@@ -2225,6 +2225,37 @@ class Restatement(_Strict):
     resolution_policy: Literal["require_domain_review"]
 
 
+class FinalizedLabel(_Strict):
+    """One condition label of a provisional source and the label its finalized table prints it under, with the
+    publisher's words that make them the same condition (hard rule 1: a declaration, never a guess from spelling)."""
+
+    provisional: str  # the condition label in the provisional source's own rows
+    finalized: str  # the label this (finalized) source prints for it
+    evidence: str  # https URL of the publisher's page or table saying so
+    quote: str  # the words on that page
+
+
+class FinalizedArea(_Strict):
+    """One area name of the provisional source and the name the finalized table prints for the same area, with the
+    publisher's words (hard rule 1): areas the two tables spell differently, or that no geo place names, are matched
+    only through one of these, never by spelling (#955's review)."""
+
+    provisional: str
+    finalized: str
+    evidence: str
+    quote: str
+
+
+class Finalizes(_Strict):
+    """A finalized table's figures for the periods another, provisional source publishes weekly (NNDSS annual Table
+    2 for the weekly tables): read beside the provisional figures, never in their place (#903, #11)."""
+
+    dataset: str  # the provisional source's id
+    condition_dimension: str  # the dimension of this source the finalized label is read from
+    labels: list[FinalizedLabel]
+    areas: list[FinalizedArea] = Field(default_factory=list)
+
+
 class Metric(_Strict):
     name: str
     description: str
@@ -2256,6 +2287,28 @@ class Metric(_Strict):
     # once it falls below CDC's threshold. A variant that release doesn't list has no row; an older release's
     # figure, made under a different grouping, is never read in its place.
     newest_release_across: list[str] = Field(default_factory=list)
+    # Which publication of the publisher's this metric reads, where the publisher says: provisional (weekly
+    # tables revised later) or finalized (a closed year). Declared beside finalizes, which may go only on a finalized
+    # metric; None means not declared, never "final".
+    publication_stage: Literal["provisional", "finalized"] | None = None
+    # For a finalized metric: the provisional source whose figures it finalizes, label by label (compare_publications).
+    finalizes: Finalizes | None = None
+
+    @model_validator(mode="after")
+    def _finalizes_is_finalized(self) -> Metric:
+        if self.finalizes is not None and self.publication_stage != "finalized":
+            raise ValueError(
+                f"metric {self.name}: finalizes goes only on a metric with publication_stage finalized"
+            )
+        links: list[FinalizedLabel | FinalizedArea] = (
+            [*self.finalizes.labels, *self.finalizes.areas] if self.finalizes else []
+        )
+        for link in links:
+            if not link.evidence.startswith("https://") or not link.quote.strip():
+                raise ValueError(
+                    f"metric {self.name}: each finalizes label and area cites an https page and quotes it"
+                )
+        return self
 
 
 def _check_asked_with(words: list[str]) -> list[str]:
@@ -3716,6 +3769,7 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
+    _check_finalizes(datasets)
     _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
     state = golive.load_state(root)
@@ -3736,6 +3790,41 @@ def load_registry(root: Path | None = None) -> Registry:
         decision_problems=tuple(problems),
         golive_problems=state.problems,
     )
+
+
+def _check_finalizes(datasets: Mapping[str, Dataset]) -> None:
+    """A finalized metric names a provisional source that is catalogued, and labels each source really has, so a
+    comparison never looks for a label nobody publishes."""
+    for ds in datasets.values():
+        for m in ds.semantic.metrics:
+            if m.finalizes is None:
+                continue
+            other = datasets.get(m.finalizes.dataset)
+            dims = {d.name: d for d in ds.semantic.dimensions}
+            cond = dims.get(m.finalizes.condition_dimension)
+            if cond is None or cond.type != "categorical":
+                raise RegistryError(
+                    f"{ds.id}: metric {m.name} reads its labels from {m.finalizes.condition_dimension!r}, which is not "
+                    "a categorical dimension of its semantic model"
+                )
+            if not any(g.metric == m.name and g.location_dimension for g in ds.semantic.generic_series):
+                raise RegistryError(
+                    f"{ds.id}: metric {m.name} finalizes figures by area but has no series by area"
+                )
+            if other is None:
+                raise RegistryError(
+                    f"{ds.id}: metric {m.name} finalizes {m.finalizes.dataset!r}, which is not catalogued"
+                )
+            for link in m.finalizes.labels:
+                if link.finalized not in ds.entry.conditions.labels:
+                    raise RegistryError(
+                        f"{ds.id}: metric {m.name} names {link.finalized!r}, not one of its condition labels"
+                    )
+                theirs = set(other.entry.conditions.labels) | {s.condition for s in other.semantic.series}
+                if link.provisional not in theirs:
+                    raise RegistryError(
+                        f"{ds.id}: metric {m.name} names {link.provisional!r}, not a condition label of {other.id}"
+                    )
 
 
 def _check_label_groups(root: Path, datasets: Iterable[Dataset]) -> None:
