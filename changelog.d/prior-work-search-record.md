@@ -1,7 +1,8 @@
 ### Added
 
-- `find_prior_work` now says what it searched and what it found (#907). `search_outcome` is `found` or
-  `none_matched`, with `_coverage_partial` added when a year asked for isn't in the index or a conference's store
-  couldn't be read. Each `search_coverage` line gives one conference's matching abstracts, years searched and years
-  missing. An answer with no match says that this is not evidence the topic is unstudied, and the "Check it's new"
-  step never calls a question new on partial coverage.
+- `find_prior_work` now says, for each conference, which years it searched, how many abstracts matched and which
+  years the index doesn't hold (#907). With no years asked, it checks against the years the catalog lists. When any
+  part went unsearched, the answer says a study missing from the list may still exist. A search with no match says
+  it doesn't show the topic is unstudied, and the "Check it's new" step never calls a question new when part of the
+  index wasn't searched. In JSON, `search_outcome` and `search_coverage` carry the same record for a client's
+  search log.
