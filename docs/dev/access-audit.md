@@ -6,16 +6,17 @@ county that publishes nothing are different findings, and a later success must n
 access audit ([#908](https://github.com/jtouley/health-data-registry/issues/908)) records them apart and counts
 them without folding one into another.
 
-This is the first slice: a data dictionary, synthetic fixtures (`tests/fixtures/access_audit/`) and an offline
-report (`src/health_data_registry/access_audit.py`). It:
+It has a data dictionary, synthetic fixtures (`tests/fixtures/access_audit/`), an offline report
+(`src/health_data_registry/access_audit.py`) and a list of the policy conflicts the maintainer has to settle. It:
 
 - fetches nothing and adds no crawler;
 - changes no host permission or access rule;
 - adds nothing to the MCP server or the hub.
 
-It reads two inputs: a reviewer's tables, kept in an approved workspace outside this repository, and the fetch log
-the registry already keeps (`fetch_log/` in the lake). Publisher permissions and policy decisions stay with the
-maintainer: the audit records what was found, never what is allowed.
+It reads two inputs: a reviewer's tables, kept in an approved workspace outside this repository, and the records
+the registry already keeps in its lake: the fetch log (`fetch_log/`) and the snapshot manifests
+(`datasets/<id>/.../manifest.json`). Publisher permissions and policy decisions stay with the maintainer: the audit
+records what was found, never what is allowed.
 
 ## Running it
 
@@ -24,8 +25,8 @@ uv run health-data-registry access-audit <folder> [--lake <lake>] [--as-of 2026-
 ```
 
 `<folder>` holds the five CSV tables below, saved as UTF-8 (a spreadsheet's byte-order mark is fine). `--lake`
-adds the automated attempts in that lake's fetch log. `--as-of` counts only the observations made by then: a date
-counts the whole of that day (UTC), and a time counts up to that moment. The report and the records it was built
+adds the automated attempts in that lake's fetch log and snapshot manifests. `--as-of` counts only the
+observations made by then: a date counts the whole of that day (UTC), and a time counts up to that moment. The report and the records it was built
 from, cut at the same moment, are printed as JSON. Keep that output in the workspace too; don't commit it.
 
 ## Records
@@ -123,11 +124,12 @@ for. It can only say whether the resource was reached (one of the outcomes from 
 | `wrong_geography` | A table, but for another place or level. |
 | `no_qualifying_result` | Nothing that answers the task, including a retired resource. |
 | `success` | A result that answers the task, for the `whole` place or `partial`. |
-| `downloaded` | From the fetch log: bytes arrived, not judged yet. |
+| `downloaded` | From the fetch log or a snapshot manifest: bytes arrived, not judged yet. |
 | `fetch_failed` | From the fetch log: any other failed request. |
 
 A fetch-log row becomes an automated attempt when its address is a resource's `locator`, or an address an attempt
-used. It counts for every task a reviewer already tried that resource for, and otherwise for the resource alone.
+used. Failing that, it matches the one resource whose address it shares without its query, as each page of a paged
+API or listing does; an address two resources share that way matches neither. It counts for every task a reviewer already tried that resource for, and otherwise for the resource alone.
 Its outcome comes from the row's refusal `code` (`fetch.FetchRefused.code`), never from the wording, and every
 code the package raises is classified on purpose (`access_audit.POLICY_CODES` and `FAILED_CODES`):
 
@@ -139,10 +141,39 @@ code the package raises is classified on purpose (`access_audit.POLICY_CODES` an
 - A row with no code (logged before codes were kept, a non-200 answer, a redirect not followed) is read by its
   status only, with the flag `no_code`: 401 or 403 is `access_denied`, anything else `fetch_failed`.
 
+A snapshot manifest becomes an automated attempt for each of its source addresses that matches a resource, by the
+same address rule, and it counts for tasks as a fetch-log row does. The snapshot was built, so the address was
+reached and read into rows. Whether the rows answer a task is not judged there, so its outcome is `downloaded`,
+flagged `snapshot_built`, and also `partial_snapshot` for a snapshot cut short with `--max-rows`.
+
+- One attempt per address per snapshot, however many requests went to it, and one per snapshot even when the lake
+  holds it under both of its folder layouts.
+- It is dated by that address's own fetch, from the raw load's metadata beside its records
+  (`raw_records/<id>/<snapshot>.meta.json`). Without that (a partial load, or metadata that can't be read) it is
+  dated by the snapshot's last fetch and flagged `dated_by_snapshot`.
+- It is counted beside the fetch log's row for the same fetch, not instead of it: the row says the bytes arrived,
+  and the manifest says they were read into a snapshot.
+- A manifest that can't be read (damaged, or a field of the wrong kind) is left out, named under
+  `unreadable_manifests` in the export, and reported once on standard error; the rest of the audit runs. A key the
+  store no longer writes is ignored.
+
 Not logged yet: the crawler's final refusal after repeated 429s, a fetch it gives up because the publisher asked
 for too long a wait, and a call that runs out of time
 ([#924](https://github.com/jtouley/health-data-registry/issues/924)). Until then the audit sees only the attempts
 before them.
+
+## Policy conflicts
+
+The export lists first, under `policy_conflicts`, every resource whose four reuse fields disagree. The audit
+settles none of them and changes no field: they are for the maintainer.
+
+| Conflict | When |
+|---|---|
+| `held_beyond_policy` | `actual_storage` goes further than `application_policy` allows. From least to most: `none` or `not_fetched`, then `metadata_only`, then `live_only`, then `snapshot`. A live read keeps nothing, but it uses more than metadata, so it counts as going beyond a metadata-only policy. A policy still `maintainer_decision_pending` allows only metadata. |
+| `policy_beyond_reuse_terms` | `application_policy` is `snapshot` while `publisher_terms` is `restricts_reuse` or `institutional_interpretation` is `reuse_not_allowed`: either alone raises it. |
+| `stored_beyond_reuse_terms` | The same, for `actual_storage`. |
+| `interpretation_opposes_terms` | The institution's reading points the other way from the publisher's words (`permits_reuse` read as `reuse_not_allowed`, or `restricts_reuse` as `reuse_allowed`). |
+| `snapshot_with_reuse_unknown` | A snapshot is allowed or kept while whether reuse is allowed is still unknown: `publisher_terms` is `not_checked` or `no_language_located` (checked and found silent), and `institutional_interpretation` is `not_reviewed` or `unclear` (reviewed without a verdict). Unknown terms are not a prohibition; this only marks a question still open. |
 
 ## Report
 
