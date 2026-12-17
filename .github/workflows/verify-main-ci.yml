@@ -3,10 +3,11 @@
 #
 # Callers (each grants `actions: read` and `contents: read` and nothing more; this workflow holds no secret and
 # checks nothing out):
-#   release.yml       verify, before build (tag: true)
+#   release.yml       verify, before build (tag: true); verify-cut, before a manual run tags main (tag: false)
 #   deploy-space.yml  verify, before deploy (tag: true)
+#   npm-publish.yml   verify, before test and publish (tag: true)
 #   refresh.yml       verify, before publish (tag: false; the run is on main)
-# One copy, so the three paths can't disagree on what "passed CI on main" means (tests/test_mutation_nightly.py).
+# One copy, so the publish paths can't disagree on what "passed CI on main" means (tests/test_mutation_nightly.py).
 #
 # A commit whose push run of ci.yml has not finished yet fails here: re-run the failed job once CI is green.
 name: Verify main and CI

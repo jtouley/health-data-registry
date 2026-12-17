@@ -22,22 +22,25 @@ fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.
 ### Releasing
 
 A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed. First land, in one PR, the
-version bump in all four files above and the `## [X.Y.Z]` CHANGELOG section. Then:
+version bump in all four files above and the `## [X.Y.Z]` CHANGELOG section. Then either:
 
-1. **By hand, from GitHub (no git credentials needed).** Actions → Release → Run workflow, from `main`, with
-   `version` set to `vX.Y.Z`. The run checks that main's head commit passed CI on main (`verify-main-ci.yml`),
-   that `version` looks like `v1.2.3` and equals `pyproject.toml`'s version, and that the tag doesn't exist yet. It
-   then creates the annotated tag on that commit and carries on with the build, signatures, provenance, the GitHub
-   release and PyPI in the same run. A tag made with the run's own token starts no other workflow, so its last
-   job, **dispatch-deploys**, starts `deploy-space.yml` and `npm-publish.yml` on the new tag. Their environments
-   allow only `v*` tags, so each runs exactly as it would for a pushed tag.
+1. **Run it from GitHub (no git credentials needed).** Actions → Release → Run workflow, with "Use workflow
+   from" set to `main` and `version` set to `vX.Y.Z`. This run only checks and tags. It checks that main's head
+   commit passed CI on main (`verify-main-ci.yml`), that `version` looks like `v1.2.3` and equals `pyproject.toml`'s
+   version, that CHANGELOG.md has its section, and that the tag doesn't exist yet. Only then does it create the
+   annotated tag on that commit. A tag made with the run's own token starts no other workflow, so its last job
+   starts `release.yml`, `deploy-space.yml` and `npm-publish.yml` on the new tag, and its summary links to each.
+   From there everything runs exactly as for a pushed tag. A run started on any other ref fails at once and says
+   so.
 2. **Or push the tag yourself**, as before: `git tag -a vX.Y.Z -m "Release vX.Y.Z" <main commit>` and
-   `git push origin vX.Y.Z`. That push starts `release.yml`, `deploy-space.yml` and `npm-publish.yml` itself.
+   `git push origin vX.Y.Z`. The push starts the same three workflows.
 
-A manual run that fails before **create-tag** has tagged nothing, so you can run it again. If it fails after that,
-the tag exists. Re-run that run's failed jobs (Actions tab); don't start a new run, which would refuse the existing
-tag. If the `pypi` environment has a deployment rule, it must allow `main`: the manual run publishes from main's
-ref, not from a tag.
+Either way, every release is built, signed and attested from its tag's ref. Its Sigstore identity and SLSA source
+are `release.yml@refs/tags/vX.Y.Z`. No release job runs on main's ref, so the `pypi` environment can allow only
+`v*.*.*` tags, as `space` and `npm` do (Settings → Environments → `pypi` → Deployment branches and tags). A cut
+that fails before **create-tag** has tagged nothing, so you can fix the problem and run it again. Once the tag
+exists, a failed release run is re-run from that run's own page (Re-run failed jobs), never by cutting again: a
+new cut refuses an existing tag, and a release is never re-tagged.
 
 ### The launcher (`npm/lib/launcher.js`)
 

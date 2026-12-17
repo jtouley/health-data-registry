@@ -1,12 +1,15 @@
 # npm package and Claude Desktop extension (.mcpb) for a tagged release vX.Y.Z.
 #
+#   verify the tag is vX.Y.Z on a commit of main that passed CI (verify-main-ci.yml, as release.yml and
+#          deploy-space.yml check), before anything else runs
 #   test   the launcher's node tests; tag, npm/package.json, pyproject.toml, packaging/ versions all match
 #   npm    waits until release.yml has put health-data-registry==X.Y.Z on PyPI (the launcher pins it), then
 #          publishes npm/ by npm trusted publishing (OIDC, no stored token) with provenance, in the `npm` environment
 #   mcpb   packs packaging/mcpb with the launcher and attaches health-data-registry-X.Y.Z.mcpb to the GitHub release
 #
 # A pushed tag starts it. A release made by hand (release.yml's Run workflow) creates its tag with GITHUB_TOKEN, which
-# starts no workflow, so release.yml dispatches this one on the new tag; a dispatch on any other ref is refused.
+# starts no workflow, so release.yml dispatches this one on the new tag. Either way verify runs first; a dispatch on a
+# ref that is not a vX.Y.Z tag on main is refused there.
 #
 # See docs/dev/distribution.md. Write permissions and id-token: write are granted per job, only where needed.
 name: npm publish
@@ -23,8 +26,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # No `if:`: a run on any ref but a vX.Y.Z tag fails inside verify, with its message, rather than skipping quietly.
+  verify:
+    name: Release tag on main that passed CI
+    permissions:
+      actions: read # read CI's runs for this commit
+      contents: read # compare the tagged commit with main
+    uses: ./.github/workflows/verify-main-ci.yml
+    with:
+      tag: true
+      outcome: Nothing published.
+
   test:
     name: Launcher tests and version check
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

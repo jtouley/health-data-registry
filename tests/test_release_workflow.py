@@ -1,8 +1,9 @@
-"""release.yml's manual path: a maintainer starts "Release" with a version, and the run tags main and releases it.
+"""release.yml's manual path: a maintainer starts "Release" from main with a version, and the run checks and tags it.
 
-A tag pushed by hand still releases as before (the push path). The manual path exists because only a person with git
-credentials can push a tag, and a tag created with the run's GITHUB_TOKEN starts no other workflow, so the run
-dispatches the tag-triggered deploys itself.
+A tag pushed by hand still releases as before. The manual run ("cut") only checks and tags, then starts release.yml,
+deploy-space.yml and npm-publish.yml on the new tag, because a tag created with the run's GITHUB_TOKEN starts no
+workflow while a workflow_dispatch made with it does. So every release is built, signed and published from its tag's
+ref, and the pypi, space and npm environments stay tags-only.
 """
 
 from __future__ import annotations
@@ -19,6 +20,10 @@ WF = ROOT / ".github" / "workflows"
 
 VERSION_RE = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+CUT = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+TAG_REF = "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')"
+CUT_JOBS = {"verify-cut", "resolve", "create-tag", "dispatch"}
+RELEASE_JOBS = {"verify", "build", "provenance", "sign", "release", "pypi"}
 
 
 def _load(name: str) -> dict[Any, Any]:
@@ -36,6 +41,17 @@ def _runs(job: dict[str, Any]) -> list[str]:
     return [s["run"] for s in job.get("steps", []) if "run" in s]
 
 
+def _ancestors(jobs: dict[str, Any], name: str) -> set[str]:
+    out: set[str] = set()
+    todo = _needs(jobs[name])
+    while todo:
+        n = todo.pop()
+        if n not in out:
+            out.add(n)
+            todo += _needs(jobs[n])
+    return out
+
+
 @pytest.fixture(scope="module")
 def release() -> dict[Any, Any]:
     return _load("release.yml")
@@ -47,93 +63,104 @@ def test_release_starts_by_hand_with_a_version_or_on_a_pushed_tag(release: dict[
     version = on["workflow_dispatch"]["inputs"]["version"]
     assert version["required"] is True and version["type"] == "string"
     assert release["permissions"] == {"contents": "read"}
+    assert set(release["jobs"]) == {"check-ref"} | CUT_JOBS | RELEASE_JOBS
 
 
-def test_both_paths_check_main_and_ci_with_the_shared_workflow(release: dict[Any, Any]) -> None:
-    verify = release["jobs"]["verify"]
-    assert verify["uses"] == "./.github/workflows/verify-main-ci.yml"
-    assert verify["permissions"] == {"actions": "read", "contents": "read"}
-    # A pushed tag must be a vX.Y.Z tag; a manual run must start from main, whose head commit gets tagged.
-    assert verify["with"]["tag"] == "${{ github.event_name == 'push' }}"
-    cond = verify["if"]
-    assert (
-        "github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')"
-        in cond
-    )
-    assert "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" in cond
+def test_a_manual_run_on_the_wrong_ref_fails_loudly(release: dict[Any, Any]) -> None:
+    check = release["jobs"]["check-ref"]
+    # Every run starts here, unconditionally, with no token: a skipped run would look like a release that worked.
+    assert "if" not in check and "needs" not in check and check["permissions"] == {}
+    run = "\n".join(_runs(check))
+    assert '"$GITHUB_REF" = "refs/heads/main"' in run
+    # A run on a tag (the one a cut starts) must name that tag as its version.
+    assert '"$GITHUB_REF_TYPE" = "tag" ] && [ "$VERSION" = "$GITHUB_REF_NAME"' in run
+    assert "::error::Run Release from main" in run and "exit 1" in run
+    for name in ("verify-cut", "verify"):
+        assert _needs(release["jobs"][name]) == ["check-ref"], name
 
 
-def test_the_version_is_checked_before_anything_is_tagged(release: dict[Any, Any]) -> None:
+def test_the_release_chain_is_the_pushed_tag_chain_and_never_follows_a_skipped_job(
+    release: dict[Any, Any],
+) -> None:
     jobs = release["jobs"]
+    verify = jobs["verify"]
+    assert verify["uses"] == "./.github/workflows/verify-main-ci.yml"
+    assert verify["if"] == TAG_REF and verify["with"]["tag"] is True
+    # GitHub skips a job whose ancestor was skipped, even past an `if:` on a job between (actions/runner#491), so
+    # nothing a release needs may sit below a job that the other way in skips.
+    for name in RELEASE_JOBS - {"verify"}:
+        assert _ancestors(jobs, name) & CUT_JOBS == set(), name
+        assert "if" not in jobs[name], name
+        for step in jobs[name].get("steps", []):
+            assert step.get("env", {}).get("TAG", "${{ github.ref_name }}") == "${{ github.ref_name }}", name
+    assert _needs(jobs["build"]) == ["verify"]
+
+
+def test_a_cut_checks_everything_before_it_tags(release: dict[Any, Any]) -> None:
+    jobs = release["jobs"]
+    cut = jobs["verify-cut"]
+    assert cut["if"] == CUT
+    assert cut["uses"] == "./.github/workflows/verify-main-ci.yml" and cut["with"]["tag"] is False
+    assert cut["permissions"] == {"actions": "read", "contents": "read"}
     resolve = jobs["resolve"]
-    assert _needs(resolve) == ["verify"]
-    assert resolve["permissions"] == {"contents": "read"}
-    assert resolve["outputs"]["tag"]
+    assert _needs(resolve) == ["verify-cut"] and resolve["permissions"] == {"contents": "read"}
+    steps = resolve["steps"]
     run = "\n".join(_runs(resolve))
-    env = {k: v for s in resolve["steps"] for k, v in s.get("env", {}).items()}
-    # The input reaches the shell only through env, and is checked against vX.Y.Z before any use.
-    assert env["VERSION"] == "${{ inputs.version }}"
-    assert VERSION_RE in run
-    # pyproject.toml's version must be the input's, read without running repository code.
-    assert "tomllib" in run and '"v$version" != "$TAG"' in run
-    # An existing tag is refused: a release is never re-tagged or moved.
-    assert 'git/ref/tags/$TAG"' in run and "already exists" in run
+    # The input reaches the shell only through env and is checked against vX.Y.Z before any other use.
+    [version] = [s for s in steps if s.get("id") == "version"]
+    assert version["env"] == {"VERSION": "${{ inputs.version }}"}
+    assert VERSION_RE in version["run"]
+    # pyproject.toml read in isolated mode, so nothing in the checkout is imported.
+    assert "python3 -I -c 'import tomllib" in version["run"] and '"v$version" != "$VERSION"' in version["run"]
+    # The CHANGELOG section the release run's build will need, with no token in that step.
+    [notes] = [s for s in steps if "changelog.py notes" in s.get("run", "")]
+    assert "GH_TOKEN" not in notes.get("env", {})
+    # The tag must not exist yet; the token is in that step alone.
+    assert [s for s in steps if "GH_TOKEN" in s.get("env", {})] == [
+        s for s in steps if 'git/ref/tags/$TAG"' in s.get("run", "")
+    ]
+    assert "already exists" in run
 
 
 def test_the_tag_is_made_by_the_one_job_that_can_write(release: dict[Any, Any]) -> None:
     jobs = release["jobs"]
     tag = jobs["create-tag"]
-    assert tag["if"] == "github.event_name == 'workflow_dispatch'"
     assert _needs(tag) == ["resolve"]
     assert tag["permissions"] == {"contents": "write"}
-    # No checkout and no repository code in the job that holds contents: write.
     assert not any("checkout" in s.get("uses", "") for s in tag["steps"])
     run = "\n".join(_runs(tag))
     assert "scripts/" not in run and "uv " not in run
-    # An annotated tag object on the verified commit, then its ref; the existence check runs again just before.
     assert 'git/tags"' in run and "-f type=commit" in run and '-f object="$GITHUB_SHA"' in run
     assert 'git/refs"' in run and '-f ref="refs/tags/$TAG"' in run
-    assert "already exists" in run
-    others = {name for name, job in jobs.items() if job.get("permissions", {}).get("contents") == "write"}
+    writers = {name for name, job in jobs.items() if job.get("permissions", {}).get("contents") == "write"}
     # The provenance generator's unused upload job and the GitHub release need it too; nothing else.
-    assert others == {"create-tag", "provenance", "release"}
+    assert writers == {"create-tag", "provenance", "release"}
 
 
-def test_the_build_waits_for_the_tag_and_uses_the_checked_version(release: dict[Any, Any]) -> None:
-    jobs = release["jobs"]
-    build = jobs["build"]
-    assert {"verify", "resolve", "create-tag"} <= set(_needs(build))
-    assert "needs.resolve.result == 'success'" in build["if"]
-    assert "needs.create-tag.result == 'success'" in build["if"]
-    for name in ("build", "release"):
-        tags = [s["env"]["TAG"] for s in jobs[name]["steps"] if "TAG" in s.get("env", {})]
-        assert tags and set(tags) == {"${{ needs.resolve.outputs.tag }}"}, name
-    assert "resolve" in _needs(jobs["release"])
-
-
-def test_a_manual_release_dispatches_the_tag_triggered_deploys(release: dict[Any, Any]) -> None:
-    jobs = release["jobs"]
-    dispatch = jobs["dispatch-deploys"]
-    assert dispatch["if"] == "github.event_name == 'workflow_dispatch'"
-    assert {"resolve", "release"} <= set(_needs(dispatch))
+def test_a_cut_starts_every_tag_triggered_workflow_on_the_new_tag(release: dict[Any, Any]) -> None:
+    dispatch = release["jobs"]["dispatch"]
+    assert set(_needs(dispatch)) == {"resolve", "create-tag"}
     assert dispatch["permissions"] == {"actions": "write"}
     run = "\n".join(_runs(dispatch))
-    # Every other workflow a pushed tag starts, run on the new tag (their environments allow only v* tags).
-    pushed = {
-        p.name
-        for p in WF.glob("*.yml")
-        if p.name != "release.yml" and "tags" in (_load(p.name)[True].get("push") or {})
-    }
-    assert pushed == {"deploy-space.yml", "npm-publish.yml"}
+    pushed = {p.name for p in WF.glob("*.yml") if "tags" in (_load(p.name)[True].get("push") or {})}
+    assert pushed == {"release.yml", "deploy-space.yml", "npm-publish.yml"}
     for name in pushed:
-        assert f'gh workflow run {name} --repo "$GITHUB_REPOSITORY" --ref "$TAG"' in run
+        assert f'gh workflow run {name} --repo "$GITHUB_REPOSITORY" --ref "$TAG"' in run, name
         assert "workflow_dispatch" in _load(name)[True], name
+    assert '-f version="$TAG"' in run
+    assert "::notice::" in run  # where to follow the runs it started
 
 
-def test_npm_publish_by_hand_runs_on_a_release_tag_only() -> None:
+def test_npm_publish_checks_main_and_ci_first_however_it_starts() -> None:
     npm = _load("npm-publish.yml")
-    test = npm["jobs"]["test"]
-    run = "\n".join(_runs(test))
+    jobs = npm["jobs"]
+    verify = jobs["verify"]
+    assert verify["uses"] == "./.github/workflows/verify-main-ci.yml" and verify["with"]["tag"] is True
+    assert verify["permissions"] == {"actions": "read", "contents": "read"}
+    assert "if" not in verify  # a wrong ref fails inside verify, not by skipping
+    for name in jobs.keys() - {"verify"}:
+        assert "verify" in _ancestors(jobs, name), name
+    run = "\n".join(_runs(jobs["test"]))
     assert VERSION_RE in run and '"$GITHUB_REF_TYPE" = "tag"' in run
 
 

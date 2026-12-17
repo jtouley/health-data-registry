@@ -1,26 +1,34 @@
 # Tagged release: vX.Y.Z on a commit of main, with a "## [X.Y.Z]" section in CHANGELOG.md.
 #
 # Two ways in (docs/dev/distribution.md, "Releasing"):
-#   - by hand: Actions, Release, Run workflow from main, version vX.Y.Z. The run tags main's head commit itself, so
-#     no one needs git credentials to push a tag.
-#   - a pushed vX.Y.Z tag, as before.
+#   - a pushed vX.Y.Z tag, as before;
+#   - by hand, with no git credentials: Actions, Release, Run workflow from main, version vX.Y.Z. That run only
+#     checks and tags ("cut"), then starts this workflow, deploy-space.yml and npm-publish.yml on the new tag, as a
+#     pushed tag would (a tag made with GITHUB_TOKEN starts no workflow; a workflow_dispatch made with it does). So
+#     every release is built, signed, attested and published from its tag's ref, whichever way it began, and the
+#     pypi, space and npm environments stay tags-only.
 #
-#   verify      the commit is on main and passed CI (verify-main-ci.yml, shared with the Space deploy and the hub
-#               publish); a pushed tag must also be vX.Y.Z, and a manual run must start from main. A commit whose CI
-#               on main has not passed yet fails here: once CI is green, re-run the failed jobs of this run (Actions
-#               tab); nothing was tagged, built or released.
-#   resolve     the release's tag: the pushed tag, or the manual run's version input, checked to be vX.Y.Z and to
-#               equal pyproject.toml's version; a manual run also refuses a tag that already exists
-#   create-tag  manual runs only: the annotated tag vX.Y.Z on the verified commit, made through the API by the one
-#               job that holds contents: write for it (no checkout, no repository code)
+# Every run:
+#   check-ref   which way in this run is, from the event and the ref alone (no token, no checkout); a manual run on
+#               any ref but main, or on a tag that is not its version input, fails here with what to do instead
+# A cut (manual run on main):
+#   verify-cut  main's head passed CI on main (verify-main-ci.yml)
+#   resolve     the version input is vX.Y.Z and pyproject.toml's version, CHANGELOG.md has its section, and the tag
+#               doesn't exist yet: everything a release needs is checked before anything is written
+#   create-tag  the annotated tag on the verified commit, through the API, by the one job that holds contents: write
+#               for it (no checkout, no repository code)
+#   dispatch    starts release.yml, deploy-space.yml and npm-publish.yml on the new tag (actions: write only)
+# A release (a pushed tag, or the run a cut started on its tag):
+#   verify      the tag is vX.Y.Z on a commit of main that passed CI (verify-main-ci.yml, shared with the Space
+#               deploy, the npm publish and the hub publish). A tag pushed before CI on main has passed for its commit
+#               fails here: once CI is green, re-run the failed jobs of this run (Actions tab); nothing was built or
+#               released.
 #   build       the release notes from CHANGELOG.md (scripts/changelog.py notes), sdist + wheel (uv build), a
 #               CycloneDX SBOM of the locked runtime environment, and the Claude Projects kit (make kit), zipped
 #   provenance  SLSA v1.0 build provenance (*.intoto.jsonl) for every built file
 #   sign        Sigstore signatures (*.sigstore.json) for every built file
 #   release     GitHub release: notes from CHANGELOG.md; dists, SBOM, signatures and provenance attached
 #   pypi        PyPI upload by trusted publishing (no stored token), in the `pypi` environment
-#   dispatch-deploys  manual runs only: a tag the run creates with its GITHUB_TOKEN starts no other workflow, so this
-#               job starts the ones a pushed tag would (deploy-space.yml, npm-publish.yml), on the new tag
 #
 # Write permissions and id-token: write are granted per job, only where that job needs them.
 name: Release
@@ -31,103 +39,163 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The version to release, vX.Y.Z; it must equal pyproject.toml's version on main."
+        description: "The version to release, vX.Y.Z; it must equal pyproject.toml's version on main. Run from main."
         required: true
         type: string
 
 permissions:
   contents: read
 
-# One run per version, whichever way it started (the input is only a group name here; resolve checks it).
+# Cuts from main queue behind each other; each tag's release runs once at a time.
 concurrency:
-  group: release-${{ inputs.version || github.ref_name }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Commit on main that passed CI
-    if: >-
-      (github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v'))
-      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+  check-ref:
+    name: Which way in
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      # The input reaches the shell only through env. A cut's version is checked in full by resolve; a release run
+      # started on a tag must name that same tag, so its input can't say one version while the run builds another.
+      - name: Check the event and ref
+        env:
+          EVENT: ${{ github.event_name }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT" = "push" ]; then
+            echo "A pushed tag: release $GITHUB_REF_NAME."
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "A manual run on main: check and tag the version, then release it from its tag."
+          elif [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            echo "A manual run on its own tag: release $GITHUB_REF_NAME."
+          else
+            echo "::error::Run Release from main (Use workflow from: main) with the version to release. This run is on $GITHUB_REF_NAME. Nothing tagged or released."
+            exit 1
+          fi
+
+  verify-cut:
+    name: Main's head passed CI
+    needs: check-ref
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the commit with main
     uses: ./.github/workflows/verify-main-ci.yml
     with:
-      tag: ${{ github.event_name == 'push' }}
+      tag: false
       outcome: Nothing tagged or released.
 
   resolve:
-    name: Release version
-    needs: verify
+    name: Version, CHANGELOG and tag checked
+    needs: verify-cut
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read # read pyproject.toml; look up the tag
+      contents: read # read pyproject.toml and CHANGELOG.md; look up the tag
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The tag is the pushed ref or the manual run's input; either way it must be vX.Y.Z and match pyproject.toml,
-      # read with the runner's own Python (tomllib), so no repository code runs. The input reaches the shell only
-      # through env and is checked before it is used anywhere.
+      # The input reaches the shell only through env and is checked against vX.Y.Z before any other use.
+      # pyproject.toml is read with the runner's Python in isolated mode (-I), so nothing in the checkout is imported.
       - name: Check the version
-        id: tag
+        id: version
         env:
-          EVENT: ${{ github.event_name }}
           VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then TAG="$VERSION"; else TAG="$GITHUB_REF_NAME"; fi
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::The version must look like v1.2.3. Nothing tagged or released."
             exit 1
           fi
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          if [ "v$version" != "$TAG" ]; then
-            echo "::error::$TAG does not match pyproject.toml's version $version. Bump the version on main first. Nothing tagged or released."
+          version=$(python3 -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "v$version" != "$VERSION" ]; then
+            echo "::error::$VERSION does not match pyproject.toml's version $version. Bump the version on main first. Nothing tagged or released."
             exit 1
           fi
-          if [ "$EVENT" = "workflow_dispatch" ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            echo "::error::The tag $TAG already exists. A release is never re-tagged; bump the version for a new one. Nothing tagged or released."
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+      # The release run's build job reads the same section; checked here so a missing one stops the cut before the
+      # tag exists. No token in this step.
+      - name: Check CHANGELOG.md has the release notes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! python3 -I scripts/changelog.py notes "${TAG#v}" > /dev/null 2> notes.err; then
+            cat notes.err
+            echo "::error::Release notes for ${TAG#v}: $(tail -n 1 notes.err) Nothing tagged or released."
             exit 1
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Check the tag doesn't exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::The tag $TAG already exists. A release is never re-tagged: if its release run failed, re-run that run's failed jobs; for a new release, bump the version. Nothing tagged or released."
+            exit 1
+          fi
 
   create-tag:
     name: Tag the release
     needs: resolve
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write # create the tag object and its ref; nothing else in this job writes
     steps:
-      # The verified commit (GITHUB_SHA, main's head when the run started) gets an annotated tag. The check for an
-      # existing tag runs again here, just before the write; the ref create fails anyway if the tag appeared since.
+      # The verified commit (GITHUB_SHA, main's head when the run started) gets an annotated tag. The ref create is
+      # the real guard: it fails if the tag exists, so a race with another cut fails closed.
       - name: Create the annotated tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.resolve.outputs.tag }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            echo "::error::The tag $TAG already exists. Nothing tagged or released."
-            exit 1
-          fi
           tag_sha=$(gh api -X POST "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="Release $TAG" \
             -f type=commit -f object="$GITHUB_SHA" --jq .sha)
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$tag_sha" > /dev/null
           echo "Tagged $GITHUB_SHA as $TAG."
 
+  dispatch:
+    name: Release from the new tag
+    needs: [resolve, create-tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start workflow runs; this job reads and writes nothing else
+    steps:
+      # The three workflows a pushed tag starts, each on the new tag, so each runs exactly as for a pushed tag: its
+      # own verify, its environment's tags-only rule, and signatures and attestations that name the tag.
+      - name: Run release.yml, deploy-space.yml and npm-publish.yml on the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f version="$TAG"
+          gh workflow run deploy-space.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+          gh workflow run npm-publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+          for wf in release.yml deploy-space.yml npm-publish.yml; do
+            echo "::notice::Started $wf on $TAG. Follow it at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/$wf"
+          done
+
+  verify:
+    name: Release tag on main that passed CI
+    needs: check-ref
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      actions: read # read CI's runs for this commit
+      contents: read # compare the tagged commit with main
+    uses: ./.github/workflows/verify-main-ci.yml
+    with:
+      tag: true
+      outcome: Nothing released.
+
   build:
     name: Build dists and SBOM
-    needs: [verify, resolve, create-tag]
-    # create-tag runs on manual runs only; on a pushed tag it is skipped and the build goes on.
-    if: >-
-      !cancelled() && needs.resolve.result == 'success'
-      && (needs.create-tag.result == 'success' || (github.event_name == 'push' && needs.create-tag.result == 'skipped'))
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -146,7 +214,7 @@ jobs:
 
       - name: Check the tag matches the package version
         env:
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ github.ref_name }}
         run: |
           version=$(uv version --short)
           if [ "v$version" != "$TAG" ]; then
@@ -162,7 +230,7 @@ jobs:
       - name: Release notes from CHANGELOG.md
         id: notes
         env:
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
           if ! uv run --no-project python scripts/changelog.py notes "${version}" > notes.md 2> notes.err; then
@@ -178,7 +246,7 @@ jobs:
       # The SBOM describes the locked runtime dependencies (no dev group) plus the package itself.
       - name: CycloneDX SBOM of the locked environment
         env:
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ github.ref_name }}
         run: |
           uv sync --locked --no-dev
           mkdir -p sbom
@@ -189,7 +257,7 @@ jobs:
       # Built outside dist/ so the dist artifact stays exactly what PyPI accepts.
       - name: Claude Projects kit
         env:
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ github.ref_name }}
         run: |
           make kit KIT_DIR=kit/projects-kit
           (cd kit/projects-kit && zip -X -r "../health-data-registry-projects-kit-${TAG#v}.zip" .)
@@ -265,7 +333,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [resolve, build, provenance, sign]
+    needs: [build, provenance, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -290,7 +358,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ github.ref_name }}
         run: |
           ls -l assets/
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
@@ -312,23 +380,3 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-
-  dispatch-deploys:
-    name: Start the deploys a pushed tag would
-    needs: [resolve, release]
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write # start workflow runs; this job reads and writes nothing else
-    steps:
-      # A tag created with GITHUB_TOKEN starts no workflow, but a workflow_dispatch made with it does. Each runs on
-      # the new tag, so its own checks and its environment's tags-only rule apply exactly as for a pushed tag.
-      - name: Run deploy-space.yml and npm-publish.yml on the new tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.resolve.outputs.tag }}
-        run: |
-          gh workflow run deploy-space.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
-          gh workflow run npm-publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
-          echo "Started deploy-space.yml and npm-publish.yml on $TAG."
