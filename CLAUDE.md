@@ -159,6 +159,8 @@ src/health_data_registry/
                   own flags carried through
   revisions.py    compare_publications: one year's running total as two weekly tables printed it (NNDSS m3 in year
                   Y's table, m4 in Y+1's), paired by reporting area at one MMWR week, from declared roles only
+  worksheet.py    compare_publications(worksheet=true): the opt-in review worksheet over the reconciled pairs (#909):
+                  describes changes, ranks and leave-out views for a person; concludes nothing
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
