@@ -147,7 +147,7 @@ These hold for every change:
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
                   eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
-                  publication-outlook, choose-output-format, caps-report, and one command per data and analysis tool
+                  publication-outlook, choose-output-format, caps-report, access-audit, and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
@@ -226,6 +226,9 @@ src/health_data_registry/
   golive.py       the go-live checks (hard rule 17): readiness per dataset and exact contract text, from
                   control_plane/golive.yaml and the append-only run log exported to control_plane/readiness_runs/
   context_pack.py `context-pack <dataset>`: all a go-live question writer is given (declarations and lake stats)
+  access_audit.py `access-audit <folder>`: the offline access audit (#908, docs/dev/access-audit.md): agencies,
+                  coverage, resources, tasks and dated attempts from a reviewer's tables and the fetch log; no fetch,
+                  not on the MCP server
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as

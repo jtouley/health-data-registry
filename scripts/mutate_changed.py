@@ -91,26 +91,28 @@ SEP = "ǁ"
 # SHARD_TARGET is the size a shard starts from, and plan_shards grows it only as far as the run needs to fit one CI
 # matrix: from SHARD_TARGET in steps of SHARD_TARGET_STEP up to MAX_SHARD_TARGET, the first size whose shards number
 # at most MAX_SHARDS. Every mutant still runs; only the shards are fewer and larger. The size is chosen per run, from
-# the modules it mutates, so a growing codebase never needs a hand-raised SHARD_TARGET (that cycle, 40 to 400 in
-# PRs of their own, ended with #918 and #929). A shard job finds its size again from its id's split hash
+# the modules it mutates, so a growing codebase never needs a hand-raised SHARD_TARGET (that cycle, 40 to 440 in
+# PRs of their own, ended with #918). A shard job finds its size again from its id's split hash
 # (listed_split), so shard ids do not change format.
 #
 # Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615): mutants ran at 54 to 145 a minute, except
 # registry.py's at 13 a minute (most tests load the registry, so each of its mutants runs most of the suite). Setup
 # comes on top (3.5 to 6.5 minutes then; with mutmut_scope about 7 minutes for sql_guard, most of it mutmut's stats
-# and clean test runs). crawl.py's shards ran slowest: its slowest shard scaled to about 29 minutes at 400.
+# and clean test runs). crawl.py's shards ran slowest: its slowest shard scaled to about 29 minutes at 400 (32 at 440).
 # The shard job's timeout-minutes in .github/workflows/mutation.yml (60) is the hard stop, so MAX_SHARD_TARGET is
-# the timing guard: at 640 crawl.py's slowest shard scales to about 46 minutes, still inside 60, and an ordinary
-# shard takes about 12 minutes (640 / 54). Past it plan_shards fails and says so, rather than plan shards that
-# would hit the stop; the fix then is a second matrix or a longer timeout, not a larger shard.
-SHARD_TARGET = 400
-SHARD_TARGET_STEP = 40
-MAX_SHARD_TARGET = 640
-# registry.py's own size at SHARD_TARGET; it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
+# the timing guard, and it leaves room for setup and the estimate's error: at 520 crawl.py's slowest shard scales to
+# about 38 minutes of mutants, 49 if the estimate is 1.3 times low, and with 7 minutes of setup about 56, still
+# inside 60. An ordinary shard takes about 10 minutes at 520 (520 / 54). Past it plan_shards fails and says so,
+# rather than plan shards that would hit the stop; the fix then is a second matrix, or a longer timeout with a
+# larger MAX_SHARD_TARGET (tests/test_mutate_changed.py checks the two together).
+SHARD_TARGET = 440
+SHARD_TARGET_STEP = 20
+MAX_SHARD_TARGET = 520
+# registry.py's own size at SHARD_TARGET (440); it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
 # Its parse_contract is about 416 estimated mutants, and a function splits into at most ten last-digit parts, so a
 # size under a tenth of the heaviest function gives every part its own shard; above about 83 two parts can share a
 # shard. A shard of 90 estimated mutants holds about 63 to 117 real ones, so at registry.py's 13 a minute it takes
-# about 5 to 9 minutes plus setup (about 8 to 14 at 144, its size when SHARD_TARGET reaches 640).
+# about 5 to 9 minutes plus setup (about 6 to 11 at 107, its size when SHARD_TARGET reaches 520).
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 90}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
@@ -726,10 +728,10 @@ def plan_shards(mods: list[str]) -> tuple[int, list[str]]:
         if len(out) <= MAX_SHARDS:
             return target, out
     raise ValueError(
-        f"{len(out)} shards at the largest shard size ({MAX_SHARD_TARGET} estimated mutants) is more than one CI"
-        f" matrix runs ({MAX_SHARDS}). A larger shard would run into the shard job's 60-minute timeout, so"
-        " MAX_SHARD_TARGET in scripts/mutate_changed.py is the limit: split the run across two matrices, or raise"
-        " the timeout and MAX_SHARD_TARGET together."
+        f"The run needs {len(out)} shards even at the largest shard size ({MAX_SHARD_TARGET} estimated mutants),"
+        f" more than the {MAX_SHARDS} jobs one CI matrix can run. Larger shards would run into the shard job's"
+        " timeout-minutes in .github/workflows/mutation.yml, so MAX_SHARD_TARGET in scripts/mutate_changed.py is"
+        " the limit: split the run across two matrices, or raise that timeout and MAX_SHARD_TARGET together."
     )
 
 
@@ -1097,10 +1099,10 @@ def run_mutmut(shards: list[str], stats: Path | None = None, base: str | None = 
     result = parse_results(res.stdout, shards, globs)
     names = [line.strip().rpartition(": ")[0] for line in res.stdout.splitlines()]
     split_shards = {parse_shard_id(s)[0]: s for s in shards if shard_split(s) is not None}
-    for module, shard in sorted(split_shards.items()):
+    for module, one_shard in sorted(split_shards.items()):
         scoped = SCOPE.get(module)
         in_scope = [n for n in names if scoped is None or mutant_key(n, module) in scoped]
-        result.unassigned += unassigned_mutants(in_scope, module, listed_split(shard))
+        result.unassigned += unassigned_mutants(in_scope, module, listed_split(one_shard))
     for s in result.survivors:
         print("not killed:", s)
     for s in result.unassigned:

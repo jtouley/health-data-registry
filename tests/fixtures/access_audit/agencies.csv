@@ -1,0 +1,7 @@
+agency_id,name,level,eligible
+st_a,State A Department of Health,state,yes
+cty_1,County One Health Department,county,yes
+cty_2,County Two Health Department,county,yes
+city_x,City X Health Department,city,yes
+cty_3,County Three Health Department,county,yes
+cty_4,County Four Health Department,county,no

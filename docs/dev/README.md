@@ -94,7 +94,9 @@ The scheduled refresh, crawls, sitemap snapshots, publishing and Space deploy ru
 needs. Finished and inactive branches are archived (tagged, then deleted) by `branch-hygiene.yml`;
 [branch-hygiene.md](branch-hygiene.md) explains it and how to restore a branch. Every Hugging Face repository is named by one convention, built in `naming.py`: see [naming.md](naming.md).
 [crawler-audit.md](crawler-audit.md) lists every ingestion path and what each hard-codes for one source;
-[ADR 0016](../adr/0016-crawler-factory.md) proposes how to move that into config.
+[ADR 0016](../adr/0016-crawler-factory.md) proposes how to move that into config. [access-audit.md](access-audit.md) is the access
+audit's data dictionary and reviewer worksheet: what a failed automated read tells us about whether a clinician can
+find and reuse a table.
 
 **Checking the crawl keys.** The `crawl` environment holds `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN` and
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
@@ -372,11 +374,11 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 7 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
-  for `registry.py`; a shard's job limit is 60 minutes). When a run's shards would number more than one matrix
-  runs (256), the planner grows the shard size in steps, every module's in proportion, until they fit, up to
-  `MAX_SHARD_TARGET`, which keeps the slowest shard inside the job limit; past it the listing fails and says so.
-  No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
+  its mutant numbers, to about 8 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  for `registry.py`; a shard's job limit is 60 minutes). When a run would need more shards than the 256 jobs one
+  matrix can run, the planner grows the shard size in steps, every module's in proportion, until they fit, up to
+  `MAX_SHARD_TARGET` (about 10 minutes of mutants a shard), which keeps the slowest shard inside the job limit;
+  past it the listing fails and says so. No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`

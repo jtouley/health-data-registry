@@ -604,7 +604,7 @@ def fetcher(
                         f"https://{host}/robots.txt", ok=False, when=datetime.now(UTC), error=new, note=note
                     )
         except FetchRefused as e:
-            record(shown, ok=False, when=datetime.now(UTC), http_status=e.status, error=str(e))
+            record(shown, ok=False, when=datetime.now(UTC), http_status=e.status, error=str(e), code=e.code)
             raise
         slow = limited = 0  # failed attempts so far: slow or unreachable (RETRIES), too many requests (429s)
         while True:
@@ -613,31 +613,6 @@ def fetcher(
             try:
                 r = one(url, budget, bound, request)
             except FetchRefused as e:
-                if e.status == RATE_LIMITED:
-                    # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
-                    # blocked for the run only after RATE_LIMIT_TRIES of them, with its status recorded.
-                    limited += 1
-                    record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note)
-                    if limited >= RATE_LIMIT_TRIES:
-                        block(host, e.status)
-                        raise FetchRefused(
-                            "blocked",
-                            f"{host} kept answering that it had too many requests (status 429) after "
-                            f"{RATE_LIMIT_TRIES} tries with back-off, so nothing more is fetched from it in this run. "
-                            "This is recorded and not worked around.",
-                            status=e.status,
-                        ) from None
-                    floor = MIN_INTERVAL_S if host in paced else 0.0
-                    wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
-                    if wait > max_retry_after_s:
-                        raise FetchRefused(
-                            "rate_limited", _busy(registry, url, wait), status=e.status, retry_after=wait
-                        ) from None
-                    left = deadline.remaining()
-                    if left is not None and left <= wait:
-                        raise deadline.DeadlineExceeded() from e
-                    sleep(wait)
-                    continue
                 if (
                     e.code == "too_many_redirects"
                     and e.location is not None
@@ -661,9 +636,35 @@ def fetcher(
                         "from it in this run. This is recorded and not worked around.",
                         status=e.status,
                     )
-                if e.code == "blocked":
-                    block(host, e.status)
-                record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note)
+                if e.code == "blocked" and e.status != RATE_LIMITED:
+                    block(
+                        host, e.status
+                    )  # a 429, even one called a block (browser_fetch), is backed off below
+                record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note, code=e.code)
+                if e.status == RATE_LIMITED:
+                    # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
+                    # blocked for the run only after RATE_LIMIT_TRIES of them, with its status recorded.
+                    limited += 1
+                    if limited >= RATE_LIMIT_TRIES:
+                        block(host, e.status)
+                        raise FetchRefused(
+                            "blocked",
+                            f"{host} kept answering that it had too many requests (status 429) after "
+                            f"{RATE_LIMIT_TRIES} tries with back-off, so nothing more is fetched from it in this run. "
+                            "This is recorded and not worked around.",
+                            status=e.status,
+                        ) from None
+                    floor = MIN_INTERVAL_S if host in paced else 0.0
+                    wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
+                    if wait > max_retry_after_s:
+                        raise FetchRefused(
+                            "rate_limited", _busy(registry, url, wait), status=e.status, retry_after=wait
+                        ) from None
+                    left = deadline.remaining()
+                    if left is not None and left <= wait:
+                        raise deadline.DeadlineExceeded() from e
+                    sleep(wait)
+                    continue
                 # A slow, busy or briefly unreachable publisher is retried, never sooner than the pace allows; a
                 # refused URL or host, and a block, never are.
                 busy = e.code == "http_error" and e.status == 503

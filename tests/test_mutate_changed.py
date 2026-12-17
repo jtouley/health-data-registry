@@ -16,6 +16,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 A, B = "health_data_registry.a", "health_data_registry.b"
@@ -184,9 +185,10 @@ def test_the_planner_fails_clearly_when_no_size_fits(
     with pytest.raises(ValueError) as e:
         mc.plan_shards(mods)
     assert str(e.value) == (
-        "300 shards at the largest shard size (200 estimated mutants) is more than one CI matrix runs (256). A larger"
-        " shard would run into the shard job's 60-minute timeout, so MAX_SHARD_TARGET in scripts/mutate_changed.py"
-        " is the limit: split the run across two matrices, or raise the timeout and MAX_SHARD_TARGET together."
+        "The run needs 300 shards even at the largest shard size (200 estimated mutants), more than the 256 jobs one"
+        " CI matrix can run. Larger shards would run into the shard job's timeout-minutes in"
+        " .github/workflows/mutation.yml, so MAX_SHARD_TARGET in scripts/mutate_changed.py is the limit: split the"
+        " run across two matrices, or raise that timeout and MAX_SHARD_TARGET together."
     )
 
 
@@ -199,13 +201,14 @@ def test_a_module_s_own_shard_size_grows_in_proportion(
     assert mc.module_target(B, 520) == 520
 
 
-def test_the_largest_shard_size_stays_well_inside_the_shard_job_timeout(mc: ModuleType) -> None:
-    # The timing guard: crawl.py's slowest shard scaled to about 29 minutes at 400 estimated mutants, so the
-    # largest size the planner may choose keeps it under the 60-minute stop in .github/workflows/mutation.yml.
+def test_the_largest_shard_size_stays_inside_the_shard_job_timeout(mc: ModuleType) -> None:
+    # The timing guard: crawl.py's slowest shard scaled to about 29 minutes of mutants at 400 estimated mutants. At
+    # the largest size the planner may choose, with the estimate 1.3 times low and 7 minutes of setup, it must still
+    # end before the shard job's own timeout in .github/workflows/mutation.yml.
     assert mc.shard_targets()[0] == mc.SHARD_TARGET and mc.shard_targets()[-1] <= mc.MAX_SHARD_TARGET
-    assert 29 * mc.MAX_SHARD_TARGET / 400 < 50
-    workflow = (ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8")
-    assert "timeout-minutes: 60" in workflow
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8"))
+    timeout = workflow["jobs"]["shard"]["timeout-minutes"]
+    assert timeout > 29 * mc.MAX_SHARD_TARGET / 400 * 1.3 + 7
 
 
 @reads_real_sources
@@ -628,7 +631,7 @@ def test_a_shard_id_from_another_version_of_the_source_is_refused(mc: ModuleType
 @reads_real_sources
 def test_too_many_shards_for_one_matrix_is_an_error(mc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mc, "MAX_SHARDS", 3)
-    with pytest.raises(ValueError, match="more than one CI matrix"):
+    with pytest.raises(ValueError, match="jobs one CI matrix can run"):
         mc.list_shards(["health_data_registry.tools"])
 
 
