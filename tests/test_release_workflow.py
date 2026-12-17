@@ -175,3 +175,19 @@ def test_no_expression_reaches_a_shell_and_every_action_is_pinned(name: str) -> 
                 assert SHA_PIN.match(step["uses"]), (name, job_id, step["uses"])
         uses = job.get("uses", "")
         assert not uses or uses.startswith("./") or uses.startswith("slsa-framework/"), (name, job_id)
+
+
+def test_every_dispatched_workflow_refuses_a_ref_that_is_not_a_release_tag() -> None:
+    # A cut dispatches these with GITHUB_TOKEN, which can start workflow_dispatch; each must turn down any other ref
+    # with a visible failure, never a quiet skip.
+    space = _load("deploy-space.yml")["jobs"]
+    refuse = space["refuse"]
+    assert refuse["if"] == "github.ref_type != 'tag' || !startsWith(github.ref, 'refs/tags/v')"
+    assert refuse["permissions"] == {} and "exit 1" in "\n".join(_runs(refuse))
+    assert space["verify"]["if"] == TAG_REF and space["verify"]["with"]["tag"] is True
+    npm = _load("npm-publish.yml")["jobs"]
+    assert (
+        "if" not in npm["verify"] and npm["verify"]["with"]["tag"] is True
+    )  # verify-main-ci fails a non-tag ref
+    release = _load("release.yml")["jobs"]
+    assert "if" not in release["check-ref"] and release["verify"]["with"]["tag"] is True
