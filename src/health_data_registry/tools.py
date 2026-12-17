@@ -3661,6 +3661,8 @@ ETIOLOGY_MEASURES = ("deaths", "dalys", "ylds", "ylls")
 # The reasons a row's GBD lookup is still worth offering as background (gbd_context): another year, or a cause or
 # pathogen that covers more or less. A row with any other reason (an unsupported measure, part of a place) gets none.
 # An undeclared scope doesn't make a later year's lookup wrong, only unconfirmed, so it doesn't take the lookup away.
+# get_aligned_with_gbd's columns for client code only: the CSV a clinician reads shows each row's plain note instead.
+JSON_ONLY_COLUMNS = ("gbd_relationship", "gbd_reasons")
 BACKGROUND_REASONS = frozenset(
     {"year_outside_coverage", "broader_pathogen_scope", "narrower_pathogen_scope", "scope_undeclared"}
 )
@@ -3719,9 +3721,8 @@ def get_aligned_with_gbd(
                "suggested_gbd_call"]  # fmt: skip
     rows: list[list[Any]] = []
     notes = [
-        "This server never calls GBD and never judges GBD against local data. Where a row carries "
-        "suggested_gbd_call, run it with the IHME GBD connector and read it as that row's gbd_relationship_note "
-        "says.",
+        "This server never calls GBD and never judges GBD against local data. Where a row gives a GBD call, run "
+        "it with the IHME GBD connector and read GBD's figure as that row's note says.",
         "GBD values are modelled, with 95% uncertainty intervals; observed counts have none, and a publisher's own "
         "modelled estimate shows its published bounds in lower and upper. GBD's interval is not "
         "a test of observed surveillance data: before reading anything into a difference, establish how the two "
@@ -3950,12 +3951,12 @@ def get_aligned_with_gbd(
                 )
         elif context:
             notes.append(
-                "No suggested_gbd_call matches these rows: gbd_context lists GBD lookups to read as background only, "
-                "each with why it is not a counterpart."
+                "No GBD call here matches these rows. The GBD lookups listed below are background only, each with "
+                "why it isn't a counterpart."
             )
             if unmatched_measures:
                 notes.append(
-                    f"gbd_context's lookups are for the rows whose measure is {_listed(mapped, 'or')}; the rows "
+                    f"Those lookups are for the rows whose measure is {_listed(mapped, 'or')}; the rows "
                     f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
                     "says why)."
                 )
@@ -3985,6 +3986,12 @@ def get_aligned_with_gbd(
     if nothing:
         # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
         extra |= {k: list(v) for k, v in NOTHING_READ.items()}
+    if fmt == "csv":
+        # The CSV is what a clinician reads: each row's plain note, never the relationship and reason codes, which
+        # stay in fmt="json" for a client that sorts or joins rows by them.
+        keep = [i for i, c in enumerate(columns) if c not in JSON_ONLY_COLUMNS]
+        columns = [columns[i] for i in keep]
+        rows = [[r[i] for i in keep] for r in rows]
     return Result(columns, rows, notes, extra=extra)
 
 

@@ -192,7 +192,7 @@ def test_the_infections_still_get_their_gbd_incidence_lookup_as_background(
     context = " ".join(out.get("gbd_context", []))
     assert "measure='incidence'" in context and "Background only, not a counterpart" in context, out
     notes = " ".join(out.get("notes", []))
-    assert "gbd_context's lookups are for the rows whose measure is cases or deaths" in notes
+    assert "Those lookups are for the rows whose measure is cases or deaths" in notes
     assert "the rows whose measure is hospitalized have no GBD counterpart" in notes
     assert "GBD has no measure for that" in notes
 

@@ -178,12 +178,29 @@ def test_a_mixed_year_request_keeps_each_year_with_its_own_relationship(
     assert all(r["suggested_gbd_call"] == "" for r in rows)
 
 
-def test_csv_rows_carry_the_relationship_without_the_footer(real: tuple[Registry, Engine]) -> None:
+def test_the_csv_a_clinician_reads_shows_the_plain_note_and_no_codes(real: tuple[Registry, Engine]) -> None:
+    """Doctors never see engineering labels: the CSV carries each row's plain note, and the relationship and reason
+    codes stay in fmt="json" for client code (#913)."""
     text = _cauris(real, 2022, 2025, fmt="csv")
     table = text.split("\n\n", 1)[0]
     rows = list(csv.DictReader(io.StringIO(table)))
-    assert rows and all(r["gbd_relationship"] == "context_only" for r in rows)
-    assert all("Background only" in r["gbd_relationship_note"] for r in rows)
+    assert rows and all(
+        r["gbd_relationship_note"].startswith("Background only, not this row's GBD counterpart") for r in rows
+    )
+    assert "gbd_relationship," not in table.splitlines()[0] and "gbd_reasons" not in table.splitlines()[0]
+    for code in (
+        "context_only",
+        "comparable_candidate",
+        "unresolved",
+        "year_outside_coverage",
+        "broader_pathogen_scope",
+        "measure_unsupported",
+        "gbd_context's",
+        "gbd_relationship_note says",
+    ):
+        assert code not in text, code
+    as_json = _json(_cauris(real, 2022, 2025))
+    assert {"gbd_relationship", "gbd_reasons", "gbd_relationship_note"} <= set(as_json["columns"])
 
 
 def test_a_paged_answer_carries_the_relationship_on_every_page(
@@ -323,8 +340,9 @@ def test_a_clinician_asking_about_c_auris_in_michigan_is_not_handed_a_2023_genus
     table = list(csv.DictReader(io.StringIO(text.split("\n\n", 1)[0])))
     years = {r["year"] for r in table}
     assert {"2023", "2024", "2025"} <= years
+    assert "context_only" not in text  # the clinician reads the plain note, never the code
     for r in table:
-        assert r["gbd_relationship"] == "context_only" and r["suggested_gbd_call"] == ""
+        assert r["suggested_gbd_call"] == ""
         assert r["gbd_relationship_note"].startswith("Background only, not this row's GBD counterpart")
     assert "get_etiology(" not in text and not re.search(r"\byear=2023", text)
     assert "GBD's interval is not a test of observed surveillance data" in text

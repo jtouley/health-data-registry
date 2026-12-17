@@ -1,9 +1,10 @@
 ### Changed
 
-- `get_aligned_with_gbd` says on each row how it relates to GBD (#902). Three new columns sit before
-  `suggested_gbd_call`: `gbd_relationship` (`comparable_candidate`, `context_only` or `unresolved`), `gbd_reasons`
+- `get_aligned_with_gbd` says on each row how it relates to GBD (#902), in a plain one-sentence note
+  (`gbd_relationship_note`). With `fmt="json"`, for client code only, two more columns give the same as codes:
+  `gbd_relationship` (`comparable_candidate`, `context_only` or `unresolved`), `gbd_reasons`
   (reason codes separated by `;`, such as `year_outside_coverage`, `broader_pathogen_scope` or
-  `measure_unsupported`) and `gbd_relationship_note` (one plain sentence). A row whose year is after GBD's last
+  `measure_unsupported`). The CSV shows the note only. A row whose year is after GBD's last
   year, whose GBD cause or pathogen covers more or less than what was observed, or whose part of a place isn't the
   whole place, is `context_only` and carries no call; a GBD lookup worth reading as background is listed once in
   the new `gbd_context` section, never on a row. Every observed row is still returned.

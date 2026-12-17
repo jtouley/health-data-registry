@@ -413,8 +413,8 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """The same observed rows keyed to GBD location and cause names, each saying whether GBD's figure could be
-        its counterpart (gbd_relationship), plus the exact IHME GBD connector call to run where one fits. This
+        """The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's
+        figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. This
         server never calls GBD and never judges the two against each other."""
         return safe(
             "get_aligned_with_gbd",
