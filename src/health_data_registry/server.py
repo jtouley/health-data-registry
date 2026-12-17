@@ -621,6 +621,8 @@ def build_server(
         tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the
         registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
+        For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
+        condition and year, is shown beside both (final_value, with its own source), never in place of either.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
