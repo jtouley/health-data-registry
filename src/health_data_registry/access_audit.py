@@ -33,9 +33,10 @@ import sys
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, fields, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from health_data_registry.access import redact_url
 from health_data_registry.store import read_fetch_log
@@ -59,6 +60,12 @@ OUTCOMES: Final = frozenset(
 )
 # Outcomes that say nothing about the resource itself (access_audit._latest).
 SILENT: Final = frozenset({"downloaded", "policy_exclusion"})
+# The program or reviewer did not reach the resource. Every other outcome reached it (recovery).
+NOT_REACHED: Final = frozenset(
+    {"policy_exclusion", "timeout", "access_denied", "browser_only", "parse_failed", "fetch_failed"}
+)
+# What a row with no task may say: about the resource as a whole, never a judgement about one task.
+RESOURCE_LEVEL: Final = NOT_REACHED | {"downloaded"}
 # Manual outcomes that settle a task as not available there, short of a success.
 NOT_FOUND: Final = frozenset({"no_qualifying_result", "wrong_geography"})
 # Allowed values per field; a blank is allowed wherever a field is optional (see REQUIRED).
@@ -86,12 +93,19 @@ REQUIRED: Final = frozenset(
      "resource_type", "publisher_terms", "institutional_interpretation", "application_policy", "actual_storage"}
 )  # fmt: skip
 _CODE: Final = re.compile(r"^[a-z0-9_]+$")
-# The fetch log's refusal codes (fetch.FetchRefused.code) that name an outcome; any other failure is fetch_failed.
-FETCH_CODES: Final[Mapping[str, str]] = {
-    "robots_disallowed": "policy_exclusion",
-    "timeout": "timeout",
-    "blocked": "access_denied",
-}
+# The fetch log's refusal codes (fetch.FetchRefused.code), each classified on purpose (a test checks every code
+# raised in the package is in one of these). Our own access policy kept the request from being sent:
+POLICY_CODES: Final = frozenset(
+    {"robots_disallowed", "crawl_delay_budget", "host_not_allowed", "redirect_refused", "blocked_address",
+     "insecure_scheme", "undeclared_request", "invalid_url", "out_of_scope"}
+)  # fmt: skip
+# The request failed on the way, or the answer was unusable: fetch_failed.
+FAILED_CODES: Final = frozenset(
+    {"connect_failed", "dns_failed", "tls_error", "http_error", "too_large", "damaged", "bad_header",
+     "bad_encoding", "no_data", "proxy_config", "proxy_error", "browser_unavailable", "too_many_redirects",
+     "rate_limited"}
+)  # fmt: skip
+RATE_LIMITED: Final = 429
 NO_POLICY_INFERENCE: Final = (
     "A later success is a new observation beside the earlier one; it says nothing about a change in the "
     "publisher's policy."
@@ -164,6 +178,12 @@ TABLES: Final = (
 FETCHED: Final = Attempt("", "", "", "automated", "", "", "catalog", "", "", "", "", "", "", "unknown")
 
 
+def cutoff(stamp: str) -> datetime:
+    """``--as-of``: a date counts the whole of that day (to its last moment, UTC); a time counts up to it."""
+    at = when(stamp)
+    return at + timedelta(days=1, microseconds=-1) if len(stamp) <= len("2026-03-01") else at
+
+
 def when(stamp: str) -> datetime:
     """An ISO date or time; a date or a time without a zone is read as UTC."""
     try:
@@ -192,6 +212,9 @@ class Audit:
         places = [(c.agency_id, c.geography_id) for c in self.coverage]
         if len(set(places)) != len(places):
             raise AuditError("coverage: each agency and place appears once")
+        locators = [r.locator for r in self.resources if r.locator]
+        if len(set(locators)) != len(locators):
+            raise AuditError("resources: each locator belongs to one resource")
         agencies = {a.agency_id for a in self.agencies}
         resources = {r.resource_id for r in self.resources}
         tasks = {t.task_id for t in self.tasks}
@@ -211,9 +234,18 @@ class Audit:
                     f"task {t.task_id} asks about {t.geography_id}, outside {t.agency_id}'s service area"
                 )
         for a in self.attempts:
-            if a.outcome == SUCCESS and a.scope not in ("whole", "partial"):
+            if a.outcome == SUCCESS and (
+                a.scope not in ("whole", "partial") or a.resource_state == "retired"
+            ):
                 raise AuditError(
-                    f"attempt {a.attempt_id}: a success says whether it covers the whole place or part"
+                    f"attempt {a.attempt_id}: a success says whether it covers the whole place or part, and is "
+                    "never of a retired resource"
+                )
+            retired = a.outcome == "no_qualifying_result" and a.resource_state == "retired"
+            if not a.task_id and a.outcome not in RESOURCE_LEVEL and not retired:
+                raise AuditError(
+                    f"attempt {a.attempt_id}: an attempt with no task says only whether the resource was reached, "
+                    f"or that it was retired; {a.outcome} needs a task"
                 )
 
     def with_attempts(self, more: Iterable[Attempt]) -> Audit:
@@ -236,6 +268,29 @@ def _check_fields(record: Any) -> None:
             raise AuditError(f"{label} holds codes in lower case, digits and _ only, separated by ';'")
         if f.name == "attempted_at":
             when(value)
+        address = f.name in URL_FIELDS or (f.name == "discovery_path" and "://" in value)
+        if address and not _is_url(value, workspace=f.name == "evidence_locator"):
+            raise AuditError(
+                f"{label} is an absolute http(s) address"
+                + (
+                    ", or workspace:<path> for evidence kept in the workspace"
+                    if f.name == "evidence_locator"
+                    else ""
+                )
+            )
+
+
+URL_FIELDS: Final = frozenset({"locator", "evidence_locator"})
+
+
+def _is_url(value: str, *, workspace: bool) -> bool:
+    if workspace and value.startswith("workspace:"):
+        return True
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname) and "@" not in parts.netloc
 
 
 # ------------------------------------------------------------------------------------------------- load
@@ -243,16 +298,16 @@ def _check_fields(record: Any) -> None:
 
 def _read(path: Path, kind: type[Any]) -> list[Any]:
     names = [f.name for f in fields(kind)]
-    with path.open(newline="", encoding="utf-8") as fh:
+    with path.open(newline="", encoding="utf-8-sig") as fh:  # a spreadsheet's byte-order mark is not a header
         reader = csv.DictReader(fh)
         if missing := [n for n in names if n not in (reader.fieldnames or [])]:
             raise AuditError(f"{path.name} lacks the columns {', '.join(missing)} (docs/dev/access-audit.md)")
         # Only the dictionary's columns are read; any other column is dropped here and never stored.
         rows = [{n: (row.get(n) or "").strip() for n in names} for row in reader]
     for row in rows:
-        for key in ("locator", "evidence_locator"):
-            if row.get(key):
-                row[key] = redact_url(row[key])
+        for key in ("locator", "evidence_locator", "discovery_path"):
+            if "://" in row.get(key, ""):
+                row[key] = redact_url(row[key])  # an address that can't be parsed is refused when checked
     return [kind(**row) for row in rows]
 
 
@@ -262,20 +317,33 @@ def load(folder: Path) -> Audit:
 
 
 def fetch_outcome(row: Mapping[str, Any]) -> tuple[str, list[str]]:
-    """The outcome and flags of one fetch-log row. A row logged before codes were recorded is read only by its
-    status: 401 or 403 is a refusal, anything else a failed request flagged ``no_code``."""
+    """The outcome and flags of one fetch-log row.
+
+    - A row with no refusal code (logged before codes were kept, a non-200 answer, a redirect not followed) is read
+      by its status only and flagged ``no_code``: 401 or 403 is a refusal, anything else a failed request.
+    - Our own policy's codes are a policy exclusion, never a failed request.
+    - A ``blocked`` row with no status was never sent (the host refused earlier in the run): a policy exclusion
+      flagged ``host_blocked_this_run``. A 429 is a busy publisher, never a refusal: ``fetch_failed``, flagged
+      ``rate_limited``.
+    """
     status = row.get("http_status")
     flags = [f"http_{status}"] if isinstance(status, int) else []
     if str(row.get("note") or "").startswith("robots_overridden"):
         flags.append("robots_overridden")
+    code = row.get("code")
     if row.get("status") == "ok":
         return "downloaded", flags
-    code = row.get("code")
     if code is None:
-        flags.append("no_code")
-    if code in FETCH_CODES:
-        return FETCH_CODES[str(code)], flags
-    return ("access_denied" if status in (401, 403) else "fetch_failed"), flags
+        return ("access_denied" if status in (401, 403) else "fetch_failed"), [*flags, "no_code"]
+    if code in POLICY_CODES:
+        return "policy_exclusion", flags
+    if code == "timeout":
+        return "timeout", flags
+    if status == RATE_LIMITED:
+        return "fetch_failed", [*flags, "rate_limited"]
+    if code == "blocked":
+        return ("access_denied", flags) if status else ("policy_exclusion", [*flags, "host_blocked_this_run"])
+    return "fetch_failed", flags
 
 
 def attempts_from_fetch_log(rows: Iterable[Mapping[str, Any]], audit: Audit) -> list[Attempt]:
@@ -283,10 +351,7 @@ def attempts_from_fetch_log(rows: Iterable[Mapping[str, Any]], audit: Audit) -> 
     used). A row counts for every task a reviewer already tried that resource for, else for the resource alone."""
     by_locator = {r.locator: r.resource_id for r in audit.resources if r.locator}
     by_locator |= {a.locator: a.resource_id for a in audit.attempts if a.locator}
-    tasks_for: dict[str, set[str]] = defaultdict(set)
-    for a in audit.attempts:
-        if a.task_id:
-            tasks_for[a.resource_id].add(a.task_id)
+    tasks_for = _tasks_for(audit.attempts)
     out: list[Attempt] = []
     for i, row in enumerate(rows):
         url = redact_url(str(row.get("url") or ""))
@@ -314,6 +379,15 @@ def attempts_from_fetch_log(rows: Iterable[Mapping[str, Any]], audit: Audit) -> 
 # ------------------------------------------------------------------------------------------------- report
 
 
+def _tasks_for(attempts: Iterable[Attempt]) -> dict[str, set[str]]:
+    """The tasks each resource has an attempt for."""
+    out: dict[str, set[str]] = defaultdict(set)
+    for a in attempts:
+        if a.task_id:
+            out[a.resource_id].add(a.task_id)
+    return out
+
+
 def status(attempts: Iterable[Attempt]) -> str:
     """One task's standing from its latest observations: answered (a success for the whole place), partial_only
     (a success for part of it, never read as the whole), suppressed, not_found (a reviewer found nothing that
@@ -331,34 +405,47 @@ def status(attempts: Iterable[Attempt]) -> str:
     return "unknown"
 
 
-def _latest(attempts: Iterable[Attempt]) -> dict[tuple[str, str, str], Attempt]:
-    """The latest observation per task, resource and method: a retirement after a success ends that success. A
-    download (not judged yet) and a policy exclusion (our rule, not the publisher's answer) say nothing about the
-    resource, so neither hides an earlier observation; both stay in the record."""
-    out: dict[tuple[str, str, str], Attempt] = {}
+def _latest(attempts: Iterable[Attempt], *, by_method: bool) -> dict[str, list[Attempt]]:
+    """Per task, the latest observation of each resource.
+
+    - ``by_method``: of each method apart. A download (not judged yet) and a policy exclusion (our rule, not the
+      publisher's answer) say nothing about the resource, so neither hides an earlier observation.
+    - Otherwise, of either method, but only a judgement (success, suppressed, wrong place, nothing found or
+      retired): a program that was refused or timed out says nothing about what a reviewer found. A reviewer's
+      retirement after the program's success ends that success.
+
+    Every observation stays in the record either way.
+    """
+    skip = SILENT if by_method else RESOURCE_LEVEL
+    last: dict[tuple[str, str, str], Attempt] = {}
     for a in sorted(attempts, key=lambda a: when(a.attempted_at)):
-        if a.outcome not in SILENT:
-            out[(a.task_id, a.resource_id, a.method)] = a
+        if a.outcome not in skip:
+            last[(a.task_id, a.resource_id, a.method if by_method else "")] = a
+    out: dict[str, list[Attempt]] = defaultdict(list)
+    for (task, _, _), a in last.items():
+        out[task].append(a)
     return out
 
 
 def report(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
     """The counts #908 asks for, from the observations made up to ``as_of`` (all of them by default)."""
-    seen = [a for a in audit.attempts if as_of is None or when(a.attempted_at) <= as_of]
+    seen = _seen(audit, as_of)
     eligible = {a.agency_id for a in audit.agencies if a.eligible == "yes"}
     tasks = sorted((t for t in audit.tasks if t.agency_id in eligible), key=lambda t: t.task_id)
-    latest: dict[str, list[Attempt]] = defaultdict(list)
-    for (task, _, _), a in _latest(seen).items():
-        latest[task].append(a)
-    tried = {a.task_id for a in seen if a.method == "automated"}  # silent observations included
+    # A row with no task is about the resource, so it counts for every task that resource has an attempt for.
+    tasks_for = _tasks_for(audit.attempts)
+    judged = [
+        replace(a, task_id=t) for a in seen for t in ([a.task_id] if a.task_id else tasks_for[a.resource_id])
+    ]
+    combined, apart = _latest(judged, by_method=False), _latest(judged, by_method=True)
+    tried = {a.task_id for a in judged if a.method == "automated"}  # silent observations included
     rows = []
     for t in tasks:
-        mine = latest[t.task_id]
-        manual = status(a for a in mine if a.method == "manual")
-        automated = [a for a in mine if a.method == "automated"]
+        manual = status(a for a in apart[t.task_id] if a.method == "manual")
+        automated = [a for a in apart[t.task_id] if a.method == "automated"]
         rows.append({
             "task_id": t.task_id, "agency_id": t.agency_id, "geography_id": t.geography_id,
-            "status": status(mine), "manual": manual,
+            "status": status(combined[t.task_id]), "manual": manual,
             "machine": status(automated) if automated else ("unknown" if t.task_id in tried else "not_attempted"),
         })  # fmt: skip
     verified = [r for r in rows if r["manual"] == "answered"]
@@ -384,6 +471,10 @@ def report(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
     }
 
 
+def _seen(audit: Audit, as_of: datetime | None) -> list[Attempt]:
+    return [a for a in audit.attempts if as_of is None or when(a.attempted_at) <= as_of]
+
+
 def _count(values: Iterable[str]) -> dict[str, int]:
     out: dict[str, int] = defaultdict(int)
     for v in values:
@@ -392,15 +483,16 @@ def _count(values: Iterable[str]) -> dict[str, int]:
 
 
 def recovery(attempts: Iterable[Attempt]) -> dict[str, Any]:
-    """Resources whose first observation (per method) failed: recovery among those observed again, kept apart
-    from the transition rate over all of them, where a resource never observed again is an unknown."""
+    """Access recovery, per resource and method across its tasks: of the resources whose first observation did
+    not reach them (NOT_REACHED), how many a later observation reached (a download or any judgement), among those
+    observed again, kept apart from the transition over all of them, where one never observed again is an unknown.
+    Judgements about a task (suppressed, wrong place, nothing found) reach the resource, so they are not failures."""
     series: dict[tuple[str, str], list[Attempt]] = defaultdict(list)
     for a in sorted(attempts, key=lambda a: when(a.attempted_at)):
-        if a.outcome != "downloaded":
-            series[(a.resource_id, a.method)].append(a)
-    failed = [s for s in series.values() if s[0].outcome != SUCCESS]
+        series[(a.resource_id, a.method)].append(a)
+    failed = [s for s in series.values() if s[0].outcome in NOT_REACHED]
     rechecked = [s for s in failed if any(when(a.attempted_at) > when(s[0].attempted_at) for a in s[1:])]
-    recovered = [s for s in rechecked if any(a.outcome == SUCCESS for a in s[1:])]
+    recovered = [s for s in rechecked if any(a.outcome not in NOT_REACHED for a in s[1:])]
     return {
         "recovery_among_rechecked": {"rechecked": len(rechecked), "recovered": len(recovered)},
         "full_cohort_transition": {
@@ -408,7 +500,7 @@ def recovery(attempts: Iterable[Attempt]) -> dict[str, Any]:
             "recovered": len(recovered),
             "not_rechecked": len(failed) - len(rechecked),
         },
-        "success_after_policy_exclusion": sum(s[0].outcome == "policy_exclusion" for s in recovered),
+        "reached_after_policy_exclusion": sum(s[0].outcome == "policy_exclusion" for s in recovered),
     }
 
 
@@ -416,17 +508,20 @@ def recovery(attempts: Iterable[Attempt]) -> dict[str, Any]:
 
 
 def export(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
-    """The report and the records it was built from, for the maintainer's workspace. Records carry only the
-    dictionary's fields; an evidence locator is kept only as an https address for a resource whose terms are not
-    restricted (a path into the reviewer's workspace, or evidence about a restricted source, stays there)."""
-    restricted = {
+    """The report and the records it was built from (those made by ``as_of``), for the maintainer's workspace.
+    Records carry only the dictionary's fields. An evidence locator leaves the workspace only as an https address
+    for a resource whose publisher permits reuse and that nothing else marks restricted or live only: unknown terms
+    keep it in the workspace."""
+    shareable = {
         r.resource_id
         for r in audit.resources
-        if r.publisher_terms == "restricts_reuse" or r.actual_storage == "live_only"
+        if r.publisher_terms == "permits_reuse"
+        and r.institutional_interpretation != "reuse_not_allowed"
+        and "live_only" not in (r.application_policy, r.actual_storage)
     }
 
     def attempt(a: Attempt) -> dict[str, str]:
-        keep = a.evidence_locator.startswith("https://") and a.resource_id not in restricted
+        keep = a.evidence_locator.startswith("https://") and a.resource_id in shareable
         return asdict(replace(a, evidence_locator=a.evidence_locator if keep else ""))
 
     return {
@@ -435,7 +530,7 @@ def export(audit: Audit, as_of: datetime | None = None) -> dict[str, Any]:
         "coverage": [asdict(r) for r in audit.coverage],
         "resources": [asdict(r) for r in audit.resources],
         "tasks": [asdict(r) for r in audit.tasks],
-        "attempts": [attempt(a) for a in audit.attempts],
+        "attempts": [attempt(a) for a in _seen(audit, as_of)],
     }
 
 

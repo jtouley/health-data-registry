@@ -1070,7 +1070,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     au.add_argument("folder", type=Path, help="the folder holding the audit's five CSV tables")
     au.add_argument("--lake", type=Path, help="also read the automated attempts in this lake's fetch log")
     au.add_argument(
-        "--as-of", type=access_audit.when, help="count only observations made by this date or time"
+        "--as-of",
+        type=access_audit.cutoff,
+        help="count only observations made by this time, or by the end of this date (UTC)",
     )
     cp = sub.add_parser(
         "context-pack", help="the go-live question writer's context: declarations, models and a lake profile"

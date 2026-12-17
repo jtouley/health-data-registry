@@ -23,17 +23,21 @@ maintainer: the audit records what was found, never what is allowed.
 uv run health-data-registry access-audit <folder> [--lake <lake>] [--as-of 2026-06-30]
 ```
 
-`<folder>` holds the five CSV tables below. `--lake` adds the automated attempts in that lake's fetch log.
-`--as-of` counts only the observations made by that date. The report and the records it was built from are
-printed as JSON. Keep that output in the workspace too; don't commit it.
+`<folder>` holds the five CSV tables below, saved as UTF-8 (a spreadsheet's byte-order mark is fine). `--lake`
+adds the automated attempts in that lake's fetch log. `--as-of` counts only the observations made by then: a date
+counts the whole of that day (UTC), and a time counts up to that moment. The report and the records it was built
+from, cut at the same moment, are printed as JSON. Keep that output in the workspace too; don't commit it.
 
 ## Records
 
 Five tables, one per record type, so changing one never rewrites another. Every table needs every column listed
 for it; a blank cell is allowed only where a column says "optional". Any other column (a reviewer's name, notes,
-copied data rows) is dropped when the table is read and never reaches the report. Every `locator` and
-`evidence_locator` loses any user name, password or key in its query string (`access.redact_url`); never put a
-credential in a path.
+copied data rows) is dropped when the table is read and never reaches the report.
+
+A `locator` must be an absolute `http` or `https` address, and so must a `discovery_path` or `evidence_locator`
+that holds one; anything else is refused. Every such address loses its user name and password, its fragment, and
+the query parameters known to carry credentials, such as `api_key`, `token` and `signature` (`access.redact_url`).
+A parameter with another name is kept, so never put a credential in an address, in its query or in its path.
 
 ### `agencies.csv`: one public-health department each
 
@@ -59,7 +63,7 @@ credential in a path.
 | `resource_id` | Its identity, kept when it moves: a relocation is a new attempt with a new `locator`, not a new resource. |
 | `agency_id` | The agency that publishes it. A dashboard is a resource, never another agency. |
 | `resource_type` | `homepage`, `page`, `report`, `dashboard`, `data_file` or `api`. |
-| `locator` | Its address when it was recorded (optional). |
+| `locator` | Its address when it was recorded (optional). Two resources never share one. |
 | `discovery_path` | How it was found, such as `search`, `catalog`, `referral` or `link_from:<resource_id>` (optional). |
 | `publisher_terms` | What the publisher's own words say: `permits_reuse`, `restricts_reuse`, `no_language_located` or `not_checked`. No reuse language located is an unknown, never a prohibition. |
 | `institutional_interpretation` | How the institution reads those terms: `not_reviewed`, `reuse_allowed`, `reuse_not_allowed` or `unclear`. |
@@ -84,13 +88,18 @@ Another agency's resource can answer a task: a state-hosted table of county coun
 
 Attempts are only ever added. A retry, a relocation or a retirement is a new row; the earlier row stays as it was.
 
+A row with no `task_id` is about the resource as a whole and counts for every task that resource has an attempt
+for. It can only say whether the resource was reached (one of the outcomes from `policy_exclusion` to
+`fetch_failed` below, or `downloaded`) or that it was retired (`no_qualifying_result` with `resource_state`
+`retired`). Any other judgement needs a task.
+
 | Column | Meaning |
 |---|---|
 | `attempt_id` | Its identity. |
 | `resource_id` | The resource looked at. |
 | `task_id` | The task it was for (optional: blank means the resource as a whole). |
 | `method` | `manual` (a reviewer) or `automated` (the crawler). |
-| `attempted_at` | When: an ISO date or time. A date, or a time without a zone, is read as UTC. |
+| `attempted_at` | When: an ISO date or time. A time without a zone is read as UTC, and a date as 00:00 UTC that day, so it sorts before a timed row from the same day. Give a time when two rows on one day must be ordered. |
 | `locator` | The address used this time (optional). |
 | `discovery_path` | How the address was reached (optional). |
 | `outcome` | One of the outcomes below. |
@@ -98,8 +107,8 @@ Attempts are only ever added. A retry, a relocation or a retirement is a new row
 | `period` | The period the result covers (optional). |
 | `scope` | `whole` or `partial`: how much of the task's place the result covers. Required on a success. |
 | `flags` | Short codes separated by `;`, in lower case, digits and `_` only, such as `provisional;small_cell` (optional). |
-| `evidence_locator` | Where the evidence is (optional). Exported only as an `https` address, and never for a resource whose terms restrict reuse or that is read live only. |
-| `resource_state` | `current`, `relocated`, `retired` or `unknown` (optional). |
+| `evidence_locator` | Where the evidence is (optional): an `http(s)` address, or `workspace:<path>` for evidence kept in the workspace. It leaves the workspace only as an `https` address, and only for a resource whose `publisher_terms` are `permits_reuse`, whose `institutional_interpretation` is not `reuse_not_allowed`, and whose `application_policy` and `actual_storage` are not `live_only`. Unknown terms keep it in. Never give a link into the workspace itself (a shared drive) as an `https` address. |
+| `resource_state` | `current`, `relocated`, `retired` or `unknown` (optional). A success is never of a `retired` resource. Otherwise it is information for the reader; a retirement is counted through its outcome, `no_qualifying_result`. |
 
 ## Outcomes
 
@@ -119,9 +128,21 @@ Attempts are only ever added. A retry, a relocation or a retirement is a new row
 
 A fetch-log row becomes an automated attempt when its address is a resource's `locator`, or an address an attempt
 used. It counts for every task a reviewer already tried that resource for, and otherwise for the resource alone.
-Its outcome comes from the row's refusal `code` (`robots_disallowed`, `timeout`, `blocked`), never from the
-wording. Rows logged before codes were kept are read by status only: 401 or 403 is `access_denied`, anything else
-`fetch_failed` with the flag `no_code`.
+Its outcome comes from the row's refusal `code` (`fetch.FetchRefused.code`), never from the wording, and every
+code the package raises is classified on purpose (`access_audit.POLICY_CODES` and `FAILED_CODES`):
+
+- Our own policy's codes (`robots_disallowed`, `crawl_delay_budget`, `host_not_allowed`, `redirect_refused` and
+  the rest) are `policy_exclusion`.
+- `blocked` with a status is `access_denied`. With no status, the request was never sent because the host refused
+  earlier in the run: `policy_exclusion` with the flag `host_blocked_this_run`.
+- A 429 is a busy publisher, never a refusal: `fetch_failed` with the flag `rate_limited`.
+- A row with no code (logged before codes were kept, a non-200 answer, a redirect not followed) is read by its
+  status only, with the flag `no_code`: 401 or 403 is `access_denied`, anything else `fetch_failed`.
+
+Not logged yet: the crawler's final refusal after repeated 429s, a fetch it gives up because the publisher asked
+for too long a wait, and a call that runs out of time
+([#924](https://github.com/jtouley/health-data-registry/issues/924)). Until then the audit sees only the attempts
+before them.
 
 ## Report
 
@@ -135,14 +156,22 @@ wording. Rows logged before codes were kept are read by status only: 401 or 403 
 | `manual_success` | Tasks a reviewer answered for the whole place. |
 | `machine_given_verified_manual` | For those tasks only, what the program got: `answered`, another status, or `not_attempted`. |
 | `full_cohort`, `full_cohort_yield` | Every eligible task by status, untried ones included, and the share answered. |
-| `recovery_among_rechecked` | Resources whose first observation (per method) failed and that were observed again later: how many then succeeded. |
-| `full_cohort_transition` | The same successes over every resource whose first observation failed; `not_rechecked` stays an unknown. |
-| `success_after_policy_exclusion` | Recoveries whose first observation was a policy exclusion. |
+| `recovery_among_rechecked` | Resources of eligible agencies whose first observation (per method, across their tasks) did not reach them, and that were observed again later: how many a later observation reached. |
+| `full_cohort_transition` | The same recoveries over every such resource; `not_rechecked` stays an unknown. |
+| `reached_after_policy_exclusion` | Recoveries whose first observation was a policy exclusion. |
 | `per_task` | Each task's `status`, `manual` and `machine` standing. |
 
-A task's status comes from the latest observation of each resource for it, so a retirement after a success ends
-that success. A download and a policy exclusion say nothing about the resource, so neither hides an earlier
-observation. In order:
+Recovery is about reaching a resource. Not reaching it means `policy_exclusion`, `timeout`, `access_denied`,
+`browser_only`, `parse_failed` or `fetch_failed`. Every other outcome, a download included, reached it: a
+suppressed figure or a wrong place is the publisher's answer, not a failure to get there. Recovery counts the
+resources eligible agencies publish. Task status counts any resource that answers an eligible task, so a referral
+to an ineligible agency's table can answer a task without entering recovery.
+
+A task's status comes from the latest judgement about each resource for it (a success, a suppression, a wrong
+place, nothing found or a retirement), by either method. A retirement after a success ends that success, whoever
+recorded either. A program that was refused or timed out says nothing about what a reviewer found, so it never
+hides a judgement. `manual` and `machine` each take the latest observation by that method alone, where only a
+download or a policy exclusion is passed over. In order:
 
 1. `answered`: a success for the whole place.
 2. `partial_only`: a success for part of it. A report that leaves out a city never stands for the whole county.

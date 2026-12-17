@@ -440,6 +440,32 @@ def test_a_block_is_logged_and_never_retried(tmp_path: Path) -> None:
     assert row["code"] == "blocked"  # the access audit reads the code, never the wording (#908)
 
 
+def test_a_browser_429_is_backed_off_never_blocked_at_once(tmp_path: Path) -> None:
+    # browser_fetch calls a 429 a block; the owner decision of 25 Nov 2026 still backs it off and asks again, and
+    # blocks the host only after RATE_LIMIT_TRIES of them.
+    reg = write_registry(tmp_path / "reg")
+    busy = fetch_mod.FetchRefused("blocked", "too many requests", status=429)
+    answers: list[Exception | None] = [busy, None, None]
+
+    def browser(url: str, **kw: Any) -> BrowserResult:
+        if error := answers.pop(0):
+            raise error
+        data = result(f"https://{GOV}/vizql/bootstrapSession/sessions/1", b"2;{}")
+        return BrowserResult(page=result(url, b"<html>"), captured=(data,))
+
+    sleeps: list[float] = []
+    get = crawl.fetcher(
+        reg, FetchLog(tmp_path, "toy_dash"), sleep=sleeps.append, robots=False, browser=browser
+    )
+    assert get(VIEW).content == b"2;{}"
+    assert get(VIEW).content == b"2;{}"  # the host was not blocked for the run
+    assert len(sleeps) == 1
+    first, *rest = [
+        (r["status"], r["http_status"], r.get("code")) for r in read_fetch_log(tmp_path, "toy_dash")
+    ]
+    assert first == ("error", 429, "blocked") and rest and set(rest) == {("ok", 200, None)}
+
+
 def test_a_slow_browser_host_is_retried_at_the_pace(tmp_path: Path) -> None:
     reg = write_registry(tmp_path / "reg")
     browser = FakeBrowser([], fetch_mod.FetchRefused("timeout", "slow"))
