@@ -9,7 +9,7 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import duckdb
 import pytest
@@ -25,7 +25,9 @@ from health_data_registry.registry import load_registry
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
-ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}
+ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
+CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by abstract number and year (#300)
+PRIVATE_TIER = ABSTRACTS | CROI
 REGISTRY = load_registry(REPO)
 
 
@@ -62,17 +64,18 @@ def _source(identifier: str = "idweek_abstracts") -> SourceConfig:
 # ------------------------------------------------------------------------------------------------ generation
 
 
-def test_the_private_tier_sources_are_the_four_abstract_indexes_and_are_modelled() -> None:
-    assert {ds.id for ds in tg.private_tier(REGISTRY)} == ABSTRACTS
-    assert {ds.id for ds in tg.modelled(REGISTRY)} >= ABSTRACTS
-    assert not ABSTRACTS & {ds.id for ds in [*tg.stored(REGISTRY), *tg.live_only(REGISTRY)]}
+def test_the_private_tier_sources_are_the_abstract_indexes_and_croi_and_are_modelled() -> None:
+    assert {ds.id for ds in tg.private_tier(REGISTRY)} == PRIVATE_TIER
+    assert {ds.id for ds in tg.modelled(REGISTRY)} >= PRIVATE_TIER
+    assert not PRIVATE_TIER & {ds.id for ds in [*tg.stored(REGISTRY), *tg.live_only(REGISTRY)]}
 
 
 def test_every_private_model_is_off_unless_the_private_tier_is_on_and_in_its_own_schema() -> None:
     files = tg.generate(REGISTRY)
     names = tg.private_model_names(REGISTRY)
-    assert {f"{layer}_{i}" for i in ABSTRACTS for layer in ("stg", "int")} <= names
+    assert {f"{layer}_{i}" for i in PRIVATE_TIER for layer in ("stg", "int")} <= names
     assert {"fct_research_abstracts", "fct_research_abstract_tags"} <= names
+    assert {"fct_croi_abstracts", "fct_croi_abstract_tags", "fct_croi_abstract_texts"} <= names
     sql = {p.stem: text for p, text in files.items() if p.suffix == ".sql"}
     for name in names:
         assert tg.PRIVATE_CONFIG in sql[name].splitlines(), name
@@ -89,8 +92,8 @@ def test_every_private_model_is_off_unless_the_private_tier_is_on_and_in_its_own
 def test_the_private_sources_are_a_raw_source_of_their_own() -> None:
     doc = json.loads(json.dumps(__import__("yaml").safe_load(tg.raw_sources(REGISTRY))))
     by_name = {s["name"]: s for s in doc["sources"]}
-    assert {t["name"] for t in by_name[tg.PRIVATE_SOURCE]["tables"]} == ABSTRACTS
-    assert not ABSTRACTS & {t["name"] for t in by_name["raw"]["tables"]}
+    assert {t["name"] for t in by_name[tg.PRIVATE_SOURCE]["tables"]} == PRIVATE_TIER
+    assert not PRIVATE_TIER & {t["name"] for t in by_name["raw"]["tables"]}
     for t in by_name[tg.PRIVATE_SOURCE]["tables"]:
         assert t["meta"]["private_store"] is True and t["meta"]["live_only"] is False
 
@@ -300,12 +303,12 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
     (store / "year=2025.manifest.json").write_text(json.dumps({"complete": True, "rows": 1, "sha256": sha}))
     private_ids = {p.name for p in (lake / "private").iterdir()}
     private_dois = {
-        json.loads(line)["doi"]
+        json.loads(line).get("doi") or json.loads(line)["page_url"]  # CROI's rows have a page, no DOI
         for f in (lake / "private").rglob("*.jsonl")
         for line in f.read_text().splitlines()
         if line.strip()
     }
-    assert private_ids > ABSTRACTS and len(private_dois) > 4
+    assert private_ids > PRIVATE_TIER and len(private_dois) > 4
 
     out = tmp_path / "hub"
     rel = export_public(reg, lake, str(out), run_date=RUN)
@@ -373,22 +376,43 @@ def test_an_unnests_key_the_contract_lacks_is_refused_in_plain_words() -> None:
         tg.unnested_sql(odd, "x", {fact.id: fact})
 
 
-def test_a_private_tier_source_cannot_rename_a_stored_column() -> None:
-    from dataclasses import replace
+def test_a_private_tier_source_reads_a_renamed_field_from_the_column_its_store_writes() -> None:
+    """The store writes each row under its contract's column names (private.write_rows); a column that reads a
+    printed field (CROI's "Abstract Number") is read from that column and handed to staging under the field's name,
+    so staging reads what the read path reads (query.Engine._read_private)."""
+    doc = __import__("yaml").safe_load(tg.raw_sources(REGISTRY))
+    tables = {t["name"]: t for s in doc["sources"] for t in s["tables"]}
+    croi = tables["croi_abstracts_index"]["meta"]["stored_as"]
+    assert croi["Abstract Number"] == "abstract_number" and croi["document_url"] == "page_url"
+    assert tables["idweek_abstracts"]["meta"]["stored_as"] == {}
+    lake = FIXTURES
+    fields = ["Abstract Number", "year", "document_url", "title"]
+    sql, warning = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, croi)
+    assert warning is None
+    got = _rows(f'SELECT "Abstract Number", year, document_url, title FROM ({sql})')
+    assert got[0][:2] == ("101", "2025") and got[0][2].endswith("-101-2025/")
+    # Without the map, a renamed field reads a name no stored row has: empty, never another column's value.
+    bare, _ = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields)
+    assert {r[0] for r in _rows(f'SELECT "Abstract Number" FROM ({bare})')} == {None}
+    ds = REGISTRY.get("croi_abstracts_index")
+    renamed = [c for c in ds.contract.columns if c.source_field != c.name]
+    assert renamed and all(tg.stored_as(ds)[c.source_field] in ds.contract.column_names for c in renamed)
 
-    ds = REGISTRY.get("idweek_abstracts")
-    col = ds.contract.columns[0]
-    renamed = replace(
-        ds,
-        contract=replace(ds.contract, columns=[replace(col, source_field="DOI"), *ds.contract.columns[1:]]),
-    )
 
-    class One:
-        def __iter__(self) -> Any:
-            return iter([renamed])
-
-    with pytest.raises(ValueError, match="can't declare another sourceField"):
-        tg.raw_sources(cast(Any, One()))
+def test_the_croi_facts_are_keyed_by_number_and_year_and_never_carry_the_text() -> None:
+    files = tg.generate(REGISTRY)
+    fact = files[tg.MODELS_DIR / "marts" / "fct_croi_abstracts.sql"]
+    texts = files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.sql"]
+    research = files[tg.MODELS_DIR / "marts" / "fct_research_abstracts.sql"]
+    assert "{{ ref('int_croi_abstracts_index') }}" in fact and "{{ ref('int_croi_abstracts_text') }}" in texts
+    for sql in (fact, texts, research, files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_tags.sql"]):
+        assert '"abstract_text"' not in sql and '"body"' not in sql
+    assert "croi" not in research  # a DOI-keyed stack: CROI has no DOI, so it sits beside it, never in it
+    for name in ("fct_croi_abstracts", "fct_croi_abstract_texts"):
+        schema = files[tg.MODELS_DIR / "marts" / f"{name}.yml"]
+        assert f"{name}_one_row_per_abstract_number_year" in schema
+    research_contract = _contract(_fact_text())
+    assert {d.id for d in tg.stacked_datasets(REGISTRY, research_contract)} == ABSTRACTS
 
 
 def test_a_manifest_with_no_sha256_says_so(tmp_path: Path) -> None:

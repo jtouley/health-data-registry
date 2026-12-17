@@ -4,8 +4,8 @@ agency: CROI Foundation
 publisher: "Conference on Retroviruses and Opportunistic Infections (CROI Foundation; organised with IAS-USA)"
 level: international
 country: null
-# Not in the research_landscape area: find_prior_work reads the metadata index (croi_abstracts_index), and this
-# store only keeps the text the index's tags were read from, for the private tier.
+# Not in the research_landscape area: find_prior_work searches the metadata index (croi_abstracts_index), and reads
+# this store only for a short excerpt of each abstract it lists (through the croi_abstract entity), never whole.
 research_areas: [infectious_disease]
 id_areas: [hiv, stis, hepatitis, tb]
 years: {start: 2022, end: 2026}  # the years the crawl indexes (source.html_table.listing.years)
@@ -19,10 +19,9 @@ licence:
   terms_url: https://www.croiconference.org/
 hosting: private
 private_store: true
-dbt_models:
-  status: pending
-  tracked_in: "#300"
-  reason: "Abstract text is kept only for the private tier; no tool or model reads it yet. Its models land with find_prior_work over the whole research index (#300, PR B)."
+# Its dbt models run only in a private-tier build. Staging types the text as stored; its mart, fct_croi_abstract_texts,
+# lists which abstracts have text held and leaves the text itself out.
+models: private_tier
 citation: "Conference on Retroviruses and Opportunistic Infections (CROI) <year>, abstract <abstract_number>. Abstract text © CROI Foundation. <page_url> (accessed <retrieved_at>)."
 apa:
   author: "Conference on Retroviruses and Opportunistic Infections"
@@ -91,7 +90,7 @@ codebook_url: https://www.croiconference.org/search-abstracts/
 caveats:
   - "Abstract text © CROI Foundation: copy or print for personal, non-commercial use only. Kept only in this source's private store, never published."
   - "Poster PDFs and figures are never copied; they are linked on CROI's site."
-  - "No tool shows this text yet; find_prior_work answers from the metadata index (croi_abstracts_index) and links each abstract's page."
+  - "find_prior_work shows only a short excerpt of each abstract's text, beside its link, never the whole text; read the abstract in full on CROI's site. No other tool reads this text, and query_sql never reads this table."
 contract: contracts/croi_abstracts_text.odcs.yaml
 semantic_model: semantic/croi_abstracts_text.yaml
 status: draft

@@ -94,6 +94,11 @@ NEXT_STEPS: dict[str, str] = {
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
+    "index_incomplete": "Search the conference's own abstract site for the years not fully indexed, or search PubMed.",
+    "excerpt_only": "Use find_prior_work to find these abstracts, each with its link and a short excerpt, and read "
+    "the full text at the link.",
+    "multi_valued_running_total": "Ask without grouping by that list, or filter it to the values you want.",
+    "no_excerpt": "Read each abstract at its link.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
     "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
@@ -239,6 +244,36 @@ class CompiledMetric:
     method: str
 
 
+def _multi_alias(name: str) -> str:
+    """The column a multi-valued dimension's one value is read into, for a metric grouped by it."""
+    return f"__one_{name}"
+
+
+def _values_sql(column_sql: str, separator: str) -> str:
+    """The values a multi-valued column holds on a row, as a list, each trimmed; an empty list for an empty cell."""
+    sep = separator.replace("'", "''")
+    return f"[trim(x) for x in string_split(coalesce({column_sql}, ''), '{sep}') if trim(x) <> '']"
+
+
+def multi_valued_from(table: str, multi: Sequence[tuple[str, str, str]]) -> str:
+    """``table`` read once per value of each multi-valued column (alias, column, separator) it is grouped by, the
+    value in alias; a row holding no value is read once, with an empty value, so it is never dropped (ADR 0018)."""
+    for alias, column, sep in multi:
+        values = _values_sql(_q(column), sep)
+        one = f"unnest(CASE WHEN len({values}) = 0 THEN [NULL::VARCHAR] ELSE {values} END) AS {_q(alias)}"
+        table = "(" + _select(["*", one], table) + ") AS " + _q(alias + "_rows")
+    return table
+
+
+def multi_valued_note(dims: Sequence[Dimension]) -> str:
+    """What a figure grouped by a multi-valued dimension is, in plain words (ADR 0018: qualified, not refused)."""
+    names = ", ".join(d.name.replace("_", " ") for d in dims)
+    return (
+        f"One record can hold several values of {names}, so it is counted once under each of them: these rows "
+        "overlap and are never added up to a total. A record holding none is counted under an empty value."
+    )
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -302,8 +337,15 @@ def compile_metric(
             )
         return dims[name].column
 
+    # A dimension holding several values a row (separator, e.g. an abstract's tags) is grouped by one value at a
+    # time: the rows are read once per value they hold (multi_valued_from), so each counts under each of its values.
+    multi_grouped = [g for g in group_by if g in dims and dims[g].separator is not None]
+
     def dim_sql(name: str) -> str:
-        """A dimension as SQL: its column, or the label of the declared group its value falls in (valueBands)."""
+        """A dimension as SQL: its column, the one value of a multi-valued dimension a row is read for, or the
+        label of the declared group its value falls in (valueBands)."""
+        if name in multi_grouped:
+            return _q(_multi_alias(name))
         column = ds.contract.column(dim(name))
         return value_band_sql(column) if column.value_bands else _q(column.name)
 
@@ -331,9 +373,14 @@ def compile_metric(
                     f"{name} is answered in groups, not single values. Ask for one or more of: {', '.join(labels)}.",
                 )
         to, to_params = (late, late_params) if name in across else (where, params)
-        if isinstance(value, list | tuple):
-            if not value:
-                raise QueryRefused("empty_filter", f"filter {name} has no values")
+        if isinstance(value, list | tuple) and not value:
+            raise QueryRefused("empty_filter", f"filter {name} has no values")
+        if dims[name].separator is not None:
+            # A row holds several values: it is read when any of them is one asked for, never by the whole text.
+            asked = list(value) if isinstance(value, list | tuple) else [value]
+            to.append(f"list_has_any({_values_sql(_q(dim(name)), str(dims[name].separator))}, ?)")
+            to_params.append([str(v) for v in asked])
+        elif isinstance(value, list | tuple):
             to.append(f"{col} IN ({', '.join('?' for _ in value)})")
             to_params.extend(value)
         else:
@@ -396,14 +443,18 @@ def compile_metric(
             "to see each one on its own row.",
         )
     select_dims = [f"{dim_sql(g)} AS {_q(g)}" for g in group_by]
-    m_col = _q(measure.column)
+    # A record count keyed by several columns counts each distinct key once (the model's primary entity).
+    keyed = sem.primary_entity() if measure.entity is not None else None
+    m_col = "(" + ", ".join(_q(c) for c in keyed.columns) + ")" if keyed else _q(measure.column)
     bounds: list[tuple[str, str]] = []
     if isinstance(metric.uncertainty, Uncertainty):
         bounds = [
             ("lower", sem.measure(metric.uncertainty.lower).column),
             ("upper", sem.measure(metric.uncertainty.upper).column),
         ]
-    table = _q(ds.id)
+    table = multi_valued_from(
+        _q(ds.id), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
+    )
     flag = ds.contract.flag_column(measure.column)
     # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
     # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
@@ -414,6 +465,13 @@ def compile_metric(
     )
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
+        if multi_grouped:
+            # The running-total path reads raw columns; it can't read a row once per value it holds.
+            raise QueryRefused(
+                "multi_valued_running_total",
+                f"{metric.name} is a running total, which is read at one value a row, and {', '.join(multi_grouped)} "
+                "holds several values a row. Ask without grouping by it, or filter it to the values you want.",
+            )
         banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
         if banded:
             # The running-total path reads raw columns; grouping a banded one there would answer in single values.
@@ -497,6 +555,8 @@ def compile_metric(
                 else ""
             )
         )
+        if multi_grouped:
+            method += " " + multi_valued_note([dims[g] for g in multi_grouped])
         if across_within:
             ytd = _running_total_beside(ds, measure.column if measure.kind == "running_count" else None)
             method += " " + _across_weeks_note(ds, measure.kind == "running_count", ytd is not None)
@@ -1310,6 +1370,8 @@ class Engine:
         default_factory=dict
     )  # lake snapshots that failed their checks
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
+    # dataset id -> each partition of a private store of rows last read, and whether it was read in full
+    _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
@@ -1571,6 +1633,9 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.hub import HubError
 
+        if ds.contract.excerpt_only:
+            # A table holding text that is only ever quoted briefly is never read whole (Engine.excerpts).
+            raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
         if self.hosted and not ds.entry.hosted and not ds.golive.ready:
             raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
         fallback: str | None = None  # why a private store's source is read live for this question
@@ -1755,6 +1820,9 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
+        self._private_complete[ds.id] = {
+            str(m.get("partition")): m.get("complete") is True for m in got.manifests
+        }
         # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it).
@@ -1793,6 +1861,58 @@ class Engine:
             notes=notes,
         )
         return records, m
+
+    def private_partitions(self, dataset_id: str) -> dict[str, bool]:
+        """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
+        (its manifest says complete); empty until the store is read."""
+        return dict(self._private_complete.get(dataset_id, {}))
+
+    def excerpts(
+        self, ds: Dataset, keys: Sequence[Sequence[Any]], columns: Sequence[str]
+    ) -> tuple[dict[tuple[str, ...], str], Manifest]:
+        """Short excerpts of a private store's text (its contract's excerpt-only column, cut to the limits the
+        contract declares, registry.Excerpt), keyed by ``columns`` (the store's own key columns, or the columns of
+        the entity it shares with the caller's source) as text, for the keys asked only;
+        with the store's manifest. The text is staged and checked in a connection of its own, closed before this
+        returns, so it never reaches the tables every other tool and query_sql read, and no whole text leaves here.
+        Refuses as reading the store would: on the hosted server a store that hasn't passed the go-live checks, a
+        store that can't be read, and one whose data checks did not all run."""
+        from health_data_registry.live import load_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        texts = ds.contract.excerpt_only
+        if len(texts) != 1:
+            raise QueryRefused("no_excerpt", f"{ds.entry.title} declares no one text column to quote from.")
+        text = texts[0]
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
+        unknown = [c for c in columns if c not in ds.contract.column_names]
+        if unknown or not columns:
+            raise QueryRefused(
+                "no_excerpt", f"{ds.entry.title} has no column {', '.join(unknown) or 'to key by'}."
+            )
+        records, manifest = self._read_private(ds)
+        key = list(columns)
+        con = duckdb.connect(":memory:")
+        try:
+            staged = load_live(con, ds, records)
+            if why := unchecked_message(ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)):
+                raise QueryRefused("quality_not_run", why)
+            wanted = {tuple(str(k) for k in ks) for ks in keys}
+            read = exp.select(*(exp.column(c, quoted=True) for c in [*key, text.name])).from_(
+                exp.Table(this=exp.to_identifier(ds.id, quoted=True))
+            )
+            rows = con.execute(read.sql("duckdb")).fetchall()
+        finally:
+            con.close()
+        cut = text.excerpt
+        out: dict[tuple[str, ...], str] = {}
+        for *k, body in rows:
+            one = tuple(str(v) for v in k)
+            if one in wanted and body and cut is not None and (shown := cut.cut(str(body))):
+                out[one] = shown
+        notes = [*manifest.notes, *staged.notes()]
+        return out, replace(manifest, notes=notes)
 
     def _lacking_places(self, ds: Dataset) -> list[str]:
         """The current question's places whose pages the private store last read doesn't hold, in catalog order (none
@@ -2338,6 +2458,10 @@ class Engine:
             sum_rules=self.sum_rules(),
         )
         for t in sorted(q.tables):
+            if t in self.registry.datasets and (ds := self.registry.get(t)).contract.excerpt_only:
+                # Checked before any table is brought in: such a store is never read for query_sql at all.
+                raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
+        for t in sorted(q.tables):
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
@@ -2372,6 +2496,21 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+EXCERPT_ONLY_NEXT_STEP = (
+    "Use find_prior_work to find these abstracts: it lists each one with its link and a short excerpt. Read the full "
+    "text at the link, on the publisher's own site."
+)  # the same next step as NEXT_STEPS["excerpt_only"], with where the text is read
+
+
+def excerpt_only_message(ds: Dataset) -> str:
+    """Why a table of text that may only be quoted briefly is not read, in plain words."""
+    names = ", ".join(c.name.replace("_", " ") for c in ds.contract.excerpt_only)
+    return (
+        f"{ds.entry.title} holds {names} that its publisher's terms let this server quote only briefly, so it is "
+        f"never read as a table. Its full text is on {ds.entry.publisher}'s own site: {ds.entry.source.landing_url}"
+    )
 
 
 RESTRICTED_NOT_CHECKED = (

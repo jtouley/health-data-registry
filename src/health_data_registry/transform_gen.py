@@ -228,6 +228,17 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
     return f"Publisher field {f}, as text; read by staging ({names}) and kept as it is"
 
 
+def stored_as(ds: Dataset) -> dict[str, str]:
+    """For a private-tier source: each field a column renames, and the column its store writes it under. Two
+    columns reading one field (CROI's page_url and source_url, both the page's address) hold the same value, as
+    the crawl writes both from that field, so the field is read from the first of them, in contract order."""
+    out: dict[str, str] = {}
+    for c in ds.contract.columns:
+        if c.source_field != c.name:
+            out.setdefault(c.source_field, c.name)
+    return out
+
+
 def raw_sources(registry: Registry) -> str:
     tables: list[dict[str, Any]] = []
     private_tables: list[dict[str, Any]] = []
@@ -273,14 +284,10 @@ def raw_sources(registry: Registry) -> str:
             "live_only": is_live_only(ds),
         }
         if is_private(ds):
-            renamed = sorted(c.name for c in ds.contract.columns if c.source_field != c.name)
-            if renamed:
-                # The private store writes rows under the contract's column names (private.write_rows), so a
-                # sourceField would read a field no row has.
-                raise ValueError(
-                    f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
-                    "can't declare another sourceField"
-                )
+            # The private store writes rows under the contract's column names (private.write_rows), so a field a
+            # column renames (CROI's printed "Abstract Number") is read from that column and handed on under the
+            # field's own name (dbt_raw.private_read_sql), as the read path does (query.Engine._read_private).
+            meta["stored_as"] = stored_as(ds)
             meta["private_store"] = True
         (private_tables if is_private(ds) else tables).append(
             {
@@ -2786,7 +2793,9 @@ _LiteralDumper.add_representer(str, _literal)
 
 # A model contract may declare its SQL from the registry, so no dataset id or list is written into a model by hand:
 #   stacks: {<key>: <value>, ...}   every catalogued dataset the selector matches (`tier` against its catalog tier,
-#                                   `domain` against its contract's domain, any other key against its contract's
+#                                   `domain` against its contract's domain, `primaryKey` against its contract's
+#                                   primary key columns, a list in key order, so sources keyed differently are never
+#                                   stacked into one grain; any other key against its contract's
 #                                   schema property of that name), each read from its int_<id>, stacked on the
 #                                   model's own columns. A column reads the source column its sourceField names (or
 #                                   its own name), _dataset_id for the dataset's id, with the same type (a type
@@ -2800,6 +2809,9 @@ _LiteralDumper.add_representer(str, _literal)
 # private tier is on, into the private schema.
 STACKS = "stacks"
 UNNESTS = "unnests"
+SELECT_PRIMARY_KEY = (
+    "primaryKey"  # a stacks selector key: the source contract's primary key columns, in order
+)
 MODEL_TIER = "tier"
 DATASET_ID_FIELD = "_dataset_id"
 
@@ -2819,6 +2831,10 @@ def is_private_model(contract: Contract) -> bool:
 def _matches(ds: Dataset, select: Mapping[str, Any]) -> bool:
     props = _custom_props((ds.contract.raw.get("schema") or [{}])[0])
     for key, want in select.items():
+        if key == SELECT_PRIMARY_KEY:
+            if not isinstance(want, list) or primary_key(ds.contract) != [str(w) for w in want]:
+                return False
+            continue
         have = (
             ds.entry.tier
             if key == "tier"
