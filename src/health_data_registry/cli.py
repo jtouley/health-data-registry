@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from health_data_registry import access_audit
 from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
@@ -1105,6 +1106,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             d.add_argument(
                 "--withdraw", action="store_true", help="withdraw an earlier compatibility decision"
             )
+    au = sub.add_parser(
+        "access-audit", help="the access audit's report from a reviewer's tables (docs/dev/access-audit.md)"
+    )
+    au.add_argument("folder", type=Path, help="the folder holding the audit's five CSV tables")
+    au.add_argument("--lake", type=Path, help="also read the automated attempts in this lake's fetch log")
+    au.add_argument(
+        "--as-of",
+        type=access_audit.cutoff,
+        help="count only observations made by this time, or by the end of this date (UTC)",
+    )
     cp = sub.add_parser(
         "context-pack", help="the go-live question writer's context: declarations, models and a lake profile"
     )
@@ -1157,6 +1168,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "pin-build":
         return pin_build(a)
 
+    if (
+        a.cmd == "access-audit"
+    ):  # offline: a reviewer's tables and the fetch log, never the registry or a fetch
+        return access_audit.run(a.folder, a.lake, a.as_of)
     if a.cmd == "sitemaps":  # reads only the seed list, not the registry
         return sitemaps.snapshot(a, error=snap.error)
     if a.cmd == "decide" and a.decide_cmd == "export":  # rewrites a damaged export, so never loads it first

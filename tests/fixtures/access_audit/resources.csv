@@ -1,0 +1,9 @@
+resource_id,agency_id,resource_type,locator,discovery_path,publisher_terms,institutional_interpretation,application_policy,actual_storage
+r_st_table,st_a,data_file,https://data.state-a.example/county-table.csv,referral,permits_reuse,reuse_allowed,snapshot,snapshot
+r_c1_home,cty_1,homepage,https://county-one.example/,search,not_checked,not_reviewed,maintainer_decision_pending,none
+r_c1_report,cty_1,report,https://county-one.example/reports/2023.pdf,link_from:r_c1_home,no_language_located,unclear,maintainer_decision_pending,metadata_only
+r_c1_dash,cty_1,dashboard,https://dash.county-one.example/view,search,no_language_located,not_reviewed,not_fetched,none
+r_c2_report,cty_2,report,https://county-two.example/sti-2023.pdf,search,permits_reuse,reuse_allowed,snapshot,none
+r_cx_page,city_x,page,https://city-x.example/health/data,search,restricts_reuse,reuse_not_allowed,live_only,live_only
+r_c3_page,cty_3,page,https://county-three.example/stats,search,not_checked,not_reviewed,maintainer_decision_pending,none
+r_c4_page,cty_4,page,https://county-four.example/stats,search,not_checked,not_reviewed,maintainer_decision_pending,none
