@@ -350,7 +350,7 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
             "next_step": "Run the Something's wrong helper, which walks you through loading this source again.",
         }
         assert tools.refusal(e) == (
-            f"{msg}\nrefused: no_snapshot\nnext_step: Run the Something's wrong helper, which walks you through "
+            f"{msg}\nWhat to do next: Run the Something's wrong helper, which walks you through "
             "loading this source again."
         )
     assert tools.refusal(ValueError("x"), "json")["refused"] == "error"  # type: ignore[index]

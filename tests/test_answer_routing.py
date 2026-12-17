@@ -105,7 +105,10 @@ def test_a_source_id_decline_names_the_sources_that_do_report_it(real: Registry,
     )
     assert out["refused"] == "unknown_condition"
     assert any("cdc_lyme_county" in x for x in out["served_elsewhere"])
-    assert out["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
+    assert (
+        out["next_step"]
+        == "Ask again without source_id to get the other sources that report it, listed below."
+    )
 
 
 def test_a_bare_gate_word_hint_names_the_series_own_condition(real: Registry) -> None:

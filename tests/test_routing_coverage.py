@@ -640,11 +640,14 @@ def test_get_series_honours_source_id(reg: Registry, tmp_path: Path) -> None:
     # The whole catalog is checked first: the sources that do report it are named (served_elsewhere).
     assert (
         census["message"]
-        == "census_county_pop doesn't report 'Candida auris', but other sources here do (served_elsewhere)."
+        == "census_county_pop doesn't report 'Candida auris', but other sources here do, listed below."
     )
     assert any("cdc_nndss_weekly" in x for x in census["served_elsewhere"])
     assert not census.get("nearest_served")  # never another source's labels
-    assert census["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
+    assert (
+        census["next_step"]
+        == "Ask again without source_id to get the other sources that report it, listed below."
+    )
 
 
 def test_query_sql_on_a_private_source_offers_no_other_tool(reg: Registry, tmp_path: Path) -> None:

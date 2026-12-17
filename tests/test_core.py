@@ -245,12 +245,16 @@ def test_get_series_mixed_measures_warns(lake: Path, registry: Registry) -> None
 def test_get_series_refusals(lake: Path, registry: Registry) -> None:
     eng = Engine(registry=registry, lake=lake)
     assert tools.get_series(registry, eng, condition="mumps") == (
-        "No loaded source reports 'mumps'.\nrefused: unknown_condition\nnext_step: Open describe_dataset for a "
+        "No loaded source reports 'mumps'.\nWhat to do next: Open describe_dataset for a "
         "source search_datasets lists, pick one of its condition labels, and ask again with that label."
     )
     # A source that declares no breakdown by sex says so for its own series, never that no source has one.
     no_split = tools.get_series(registry, eng, condition="syphilis", sex="female")
-    assert "refused: no_breakdown" in no_split and "get_series can't read Syphilis by sex" in no_split
+    assert (
+        tools.declined(no_split) == "no_breakdown"
+        and "refused:" not in no_split
+        and "get_series can't read Syphilis by sex" in no_split
+    )
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
@@ -283,7 +287,8 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
     assert "CSTE 2005" in prov["notes"][0]
     cav = tools.list_caveats(registry, condition="syphilis", fmt="json")
     assert ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"] in cav["rows"]
-    assert "refused: index_not_built" in tools.find_prior_work(registry, eng, condition="C. auris")
+    not_built = tools.find_prior_work(registry, eng, condition="C. auris")
+    assert tools.declined(not_built) == "index_not_built" and "refused:" not in not_built
     assert "Use search_datasets" in tools.get_provenance(registry, eng, source_id="nope")
 
 
