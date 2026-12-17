@@ -704,5 +704,31 @@ def new_revision(original: Mapping[str, Any], replayed: Mapping[str, Any]) -> di
     return load(revised)
 
 
+# How a manifest of an older version in the same major version is brought to SCHEMA_VERSION: each version names
+# the next and the step that gets there. A step never changes the study (protocol, steps, inputs, result): it only
+# fills in what the newer version adds. A new minor version adds its step here; a new major version adds, in the
+# same change, the steps from the last minor of the major before it.
+def _to_0_2_0(doc: dict[str, Any]) -> dict[str, Any]:
+    return doc  # 0.2.0 only added the optional revision_of: nothing to fill in
+
+
+_MIGRATIONS: dict[str, tuple[str, Any]] = {"0.1.0": ("0.2.0", _to_0_2_0)}
+
+
 def migrate(doc: Mapping[str, Any]) -> dict[str, Any]:
-    raise NotImplementedError("migration: not built yet (#905)")
+    """A checked copy of a manifest at SCHEMA_VERSION, brought there one migration step at a time without changing
+    the study; the manifest given is never changed. A version with no step to the current one, or a newer major
+    version, is refused in plain words."""
+    out = copy.deepcopy(dict(doc))
+    _check_version(out)
+    version = out["schema_version"]
+    while version != SCHEMA_VERSION:
+        if version not in _MIGRATIONS:
+            raise StudyManifestError(
+                f"schema version {version} has no migration step to {SCHEMA_VERSION}: this server can't read it. "
+                "Read the manifest with the version of the server that wrote it"
+            )
+        version, step = _MIGRATIONS[version]
+        out = step(out)
+        out["schema_version"] = version
+    return load(out)

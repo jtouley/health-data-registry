@@ -1,0 +1,109 @@
+{
+ "inputs": [
+  {
+   "app_revision": "0000000000000000000000000000000000000000",
+   "contract_version": "0.1.0",
+   "dependency_ref": "uv.lock:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "licence": "public-domain-us-federal",
+   "publisher": "Centers for Disease Control and Prevention",
+   "raw_sha256": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "redistribution": true,
+   "release_commit": null,
+   "release_ref": "release-2026-12-01",
+   "replay": "exact_replay",
+   "retrieved_at": "2026-12-01T00:00:00Z",
+   "semantic_version": "0.1.0",
+   "snapshot_id": "toy_cases-20261201-abc123",
+   "source_id": "toy_cases"
+  }
+ ],
+ "protocol": {
+  "inclusion": [
+   "States: Michigan, Ohio",
+   "Years: 2022 to 2024"
+  ],
+  "population": "Reported clinical cases, all ages",
+  "title": "Clinical C. auris cases by state and year (synthetic)",
+  "version": "1"
+ },
+ "result": {
+  "caveats": [],
+  "columns": [
+   {
+    "name": "place",
+    "type": "text"
+   },
+   {
+    "name": "year",
+    "type": "integer"
+   },
+   {
+    "name": "cases",
+    "nullable": true,
+    "type": "integer"
+   },
+   {
+    "name": "rate_per_100k",
+    "nullable": true,
+    "scale": 2,
+    "type": "number"
+   }
+  ],
+  "output_sha256": "5b0992f5807e2c138e348311198536bcf8237d55be85fd0a82f7f8527d0a46d8",
+  "row_count": 5,
+  "row_keys": [
+   "place",
+   "year"
+  ],
+  "rows": [
+   [
+    "Michigan",
+    2022,
+    12,
+    "0.12"
+   ],
+   [
+    "Michigan",
+    2023,
+    30,
+    "0.30"
+   ],
+   [
+    "Michigan",
+    2024,
+    41,
+    "0.41"
+   ],
+   [
+    "Ohio",
+    2022,
+    null,
+    null
+   ],
+   [
+    "Ohio",
+    2023,
+    7,
+    "0.06"
+   ]
+  ]
+ },
+ "schema": "hdr.study-manifest",
+ "schema_version": "0.1.0",
+ "steps": [
+  {
+   "arguments": {
+    "condition": "Candida auris, clinical",
+    "locations": [
+     "Michigan",
+     "Ohio"
+    ],
+    "year_end": 2024,
+    "year_start": 2022
+   },
+   "tool": "get_series"
+  }
+ ]
+}
