@@ -16,6 +16,7 @@ SPEC_TOOLS = {
     "list_sources", "search_datasets", "describe_dataset", "suggest_datasets", "get_series",
     "get_aligned_with_gbd", "get_rate", "get_provenance", "list_caveats", "find_prior_work", "query_sql",
     "compare_rates", "get_trend", "age_adjust", "check_signal", "get_publication_outlook", "choose_output_format",
+    "compare_publications",
 }  # fmt: skip
 SPEC_HELPERS = {
     "start_here", "research_story", "scope_an_area", "find_opportunities", "refine_hypothesis", "build_story",

@@ -132,12 +132,21 @@ def test_years_the_index_lacks_are_said_not_counted_as_zero(reg: Registry, eng: 
 
 
 def test_plain_refusals_with_a_next_step(reg: Registry, eng: Engine) -> None:
-    croi = _json(tools.find_prior_work(reg, eng, conference="CROI", fmt="json"))
+    other = _json(tools.find_prior_work(reg, eng, conference="ESCMID", fmt="json"))
     assert (
-        croi["refused"] == "conference_not_indexed"
-        and "IDWeek: catalogued for 2014-2025" in croi["available"]
+        other["refused"] == "conference_not_indexed"
+        and "IDWeek: catalogued for 2014-2025" in other["available"]
+        and any(
+            a.startswith("CROI (Conference on Retroviruses") and "2022-2026" in a for a in other["available"]
+        )
     )
-    assert croi["next_step"].count("PubMed") == 1
+    assert other["next_step"].count("PubMed") == 1
+    # CROI is catalogued, read from its own private store; with none here the answer says so and links CROI's site.
+    croi = _json(tools.find_prior_work(reg, eng, conference="CROI", fmt="json"))
+    assert croi["refused"] == "private_store_unavailable"
+    assert croi["served_elsewhere"] == [
+        "CROI (Conference on Retroviruses and Opportunistic Infections): https://www.croiconference.org/search-abstracts/"
+    ]
     part = _json(tools.find_prior_work(reg, eng, conference="ID", fmt="json"))  # never part of a name
     assert part["refused"] == "conference_not_indexed"
     assert _dois(tools.find_prior_work(reg, eng, conference="IDWeek", condition="hiv", fmt="json")) == {C}

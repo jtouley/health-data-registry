@@ -66,6 +66,9 @@ LEGACY_FIELDS: Final[dict[str, str]] = {
     "conference": "doi",
     "conference_name": "doi",
 }
+# Legacy fields another type may also give: a listing of conference abstracts (html_table, shape listing) names its
+# conference on every row as the DOI conferences do, so the research index finds it by that name.
+ALSO_FOR: Final[dict[str, frozenset[str]]] = {"conference_name": frozenset({"html_table"})}
 # Legacy fields a type cannot do without.
 REQUIRED_LEGACY: Final[dict[str, tuple[str, ...]]] = {
     "tableau": ("tableau",),
@@ -895,16 +898,40 @@ class ItemNumber(Strict):
 
     ``link_text_pattern`` matches the item link's text on the listing whole, and ``field_pattern`` the item record's
     ``field`` whole; each has one group, the number. A number on one side only, or two different numbers, means
-    the listing and its item pages disagree, and the crawl is refused rather than pairing the wrong pages."""
+    the listing and its item pages disagree, and the crawl is refused rather than pairing the wrong pages.
+
+    ``also`` names other fields of the item record that print the same number (field -> pattern with one group,
+    matched whole), such as the number at the start of a page's heading beside the number in its sidebar: each
+    must give the listing's number too, so a page that prints two numbers is refused rather than read by one."""
 
     link_text_pattern: str
     field: str
     field_pattern: str
+    also: dict[str, str] = Field(default_factory=dict, max_length=5)
 
     @field_validator("link_text_pattern", "field_pattern")
     @classmethod
     def _pattern(cls, v: str) -> str:
         return safe_pattern(v, groups=1)
+
+    @field_validator("also")
+    @classmethod
+    def _also(cls, v: dict[str, str]) -> dict[str, str]:
+        for pattern in v.values():
+            safe_pattern(pattern, groups=1)
+        return v
+
+    @model_serializer(mode="wrap")
+    def _unset_also_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # also isn't written out when unset, so the method digest of a listing that doesn't use it stays as it was.
+        data: dict[str, Any] = handler(self)
+        if not data.get("also"):
+            data.pop("also", None)
+        return data
+
+    def patterns(self) -> list[tuple[str, str]]:
+        """Each record field that prints the item's number, with the pattern that reads it: ``field`` first."""
+        return [(self.field, self.field_pattern), *self.also.items()]
 
 
 class ListingConfig(Strict):

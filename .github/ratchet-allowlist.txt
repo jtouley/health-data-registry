@@ -157,3 +157,15 @@ tests/test_limits.py :: def test_the_server_takes_its_defaults_from_the_config
 tests/test_routing_coverage.py :: def test_a_long_question_is_refused_at_once
 tests/test_paging.py :: def test_a_single_row_too_wide_for_any_page_is_refused_in_plain_words
 tests/test_paging.py :: def test_a_one_row_answer_too_long_for_a_page_is_refused_never_sent
+
+# The mutation-shards commit hook goes (#918, #929), with its tests and the headroom test it mirrored, once the
+# follow-up PR makes scripts/mutate_changed.py size its shards from the mutant counts so `--list --all` always fits
+# one CI matrix. Mutation tests gate nothing (hard rule 13), so the hand-raised SHARD_TARGET and the hook that forced
+# each raise are no longer needed. If that follow-up does not land, remove these entries in a PR of their own.
+.pre-commit-config.yaml :: hook mutation-shards
+tests/test_ci_hooks.py :: def test_the_git_reading_hooks_run_on_every_commit
+tests/test_commit_checks.py :: def test_mutation_shards_runs_only_when_a_mutated_python_file_changes
+tests/test_commit_checks.py :: def test_mutation_shards_asks_mutate_changed_s_own_headroom_check
+tests/test_commit_checks.py :: def test_mutation_shards_reports_a_split_past_the_matrix_limit
+tests/test_commit_checks.py :: def test_mutation_shards_refuses_untracked_python_it_would_count
+tests/test_mutate_changed.py :: def test_headroom_failure_counts_from_max_shards

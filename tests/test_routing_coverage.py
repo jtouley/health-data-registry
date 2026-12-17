@@ -391,9 +391,10 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Texas",
     )
     assert "yes" not in {v[0] for v in got.values()}
+    # The next step, in plain words (#904): which source may have it, and how to find out for Texas.
     assert any(
-        n.startswith("Next step: no source is marked as fitting because none declares") for n in out["notes"]
-    )
+        "may have" in n and "get_series for Texas shows whether it has rows" in n for n in out["notes"]
+    ), out["notes"]
     # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
     # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]

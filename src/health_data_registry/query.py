@@ -100,6 +100,9 @@ NEXT_STEPS: dict[str, str] = {
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
+    "no_publication_pairs": "Use get_series to read its figures by year.",
+    "no_such_week": "Ask for a week from 1 to the MMWR year's last week (52 or 53), or leave week out for the latest "
+    "week in the registry's copy.",
     "publisher_unreachable": "Try again in a few minutes.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
@@ -1752,6 +1755,10 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
+        # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
+        # from the field its sourceField names, so hand each value on under that field (the same name, unless the
+        # contract maps a printed label such as CROI's "Abstract Number" to it).
+        records = [{c.source_field: r.get(c.name) for c in ds.contract.columns} for r in records]
         urls: list[str] = []
         shas: list[str] = []
         cols = [("source_url", "raw_sha256")] + [
