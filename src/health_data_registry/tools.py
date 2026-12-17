@@ -150,9 +150,6 @@ class Result:
     notes: list[str] = field(default_factory=list)
     # Named parts beside the table (e.g. presentation_rules): their own keys in JSON, note lines in CSV.
     extra: dict[str, list[Any]] = field(default_factory=dict)
-    # Parts for programs only (machine codes, e.g. find_prior_work's per-year coverage): their own keys in JSON, and
-    # left out of CSV, whose notes already say the same in plain words.
-    json_only: dict[str, Any] = field(default_factory=dict)
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
@@ -162,7 +159,6 @@ class Result:
                 "rows": self.rows,
                 "notes": self.notes,
                 **self.extra,
-                **self.json_only,
             }
         self.notes += [f"{k}: {v}" for k, vs in self.extra.items() for v in vs]
         buf = io.StringIO()
@@ -192,15 +188,17 @@ PRESENTATION_RULES = [
     "(hashes, snapshot ids, versions), even when asked: it stays in the tool results.",
 ]
 
-# Optional parts of a decline, in the order a clinician reads them. In CSV each is one `key: values` line, named as
-# in JSON so any client reads the same fields either way, after a line saying in plain words what it holds.
+# Optional parts of a decline, in the order a clinician reads them.
+# The plain heading each part of a decline is printed under in a text answer (never its field name, #949), and the
+# words before the next step. eval/scorer.py reads declines by these same headings (a test checks they agree).
+NEXT_STEP_HEADING = "What to do next:"
 _DECLINE_PARTS = {
-    "did_you_mean": "Close spellings of what you asked; check one means what you meant before using it.",
-    "nearest_served": "The nearest that is served here.",
-    "served_elsewhere": "Where the publisher serves what this copy doesn't hold.",
-    "outside_registry": "Outside this registry: what to ask another connector.",
-    "available": "The values that exist.",
-    "available_columns": "The columns each source the query reads has.",
+    "did_you_mean": "Close spellings (check one means what you meant):",
+    "nearest_served": "Nearest served here (not the same as what was asked):",
+    "served_elsewhere": "Where else to find it:",
+    "outside_registry": "Outside this registry (ask another connector):",
+    "available": "Values that exist:",
+    "available_columns": "Columns in each source the query reads:",
 }
 
 
@@ -220,7 +218,11 @@ _LAST_DECLINE: ContextVar[tuple[Out, str] | None] = ContextVar("last_decline", d
 def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
     did_you_mean, nearest_served, served_elsewhere, outside_registry, available and available_columns; empty parts
-    are left out."""
+    are left out.
+
+    In plain text a decline reads as sentences only: what happened, what to do next, then each part under its own
+    plain heading. Its code is never shown there (#949: physicians see no status codes); fmt="json" keeps `refused`
+    and `next_step` for programs, and declined() reads the code without reading the text."""
     if "refused" in meta:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
@@ -229,10 +231,10 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     elif "refused" not in meta:
         return text
     else:
-        lines = [text, f"refused: {meta['refused']}", f"next_step: {meta['next_step']}"]
+        lines = [text, f"{NEXT_STEP_HEADING} {meta['next_step']}"]
         for k, label in _DECLINE_PARTS.items():
             if k in meta:
-                lines += [label, f"{k}: {_part_text(meta[k])}"]
+                lines.append(f"{label} {_part_text(meta[k])}")
         out = "\n".join(lines)
     if "refused" in meta:
         _LAST_DECLINE.set((out, str(meta["refused"])))
@@ -846,14 +848,14 @@ def unknown_condition(
     )
     if source_id:
         step: str | None = (
-            "Ask again without source_id to get the sources listed in served_elsewhere."
+            "Ask again without source_id to get the other sources that report it, listed below."
             if elsewhere
             else f"Use describe_dataset on {source_id} to see the conditions it reports, then ask again with one "
             "of them, or ask without source_id."
         )
     elif near and not did_you_mean:
         step = (
-            "Use a name from nearest_served below (each says how to word it), or open describe_dataset for a "
+            "Use one of the nearest names listed below (each says how to word it), or open describe_dataset for a "
             "source search_datasets lists and use one of its condition labels."
         )
     else:
@@ -861,7 +863,7 @@ def unknown_condition(
     return message(
         f"{who} '{condition}'"
         + (f" as {what}" if what else "")
-        + (", but other sources here do (served_elsewhere)." if elsewhere else "."),
+        + (", but other sources here do, listed below." if elsewhere else "."),
         fmt,
         refused="unknown_condition",
         next_step=step,
@@ -2553,9 +2555,9 @@ def suggest_datasets(
             0,
             f"Next step: {what} come from the Global Burden of Disease study, which this server never fetches: "
             + (
-                "run the outside_registry call with the IHME GBD connector."
+                "run the IHME GBD connector call given below."
                 if not no_gbd_cause(registry, topic)
-                else "GBD has no cause for this condition, as outside_registry says, so there is no IHME call to run."
+                else "GBD has no cause for this condition, as noted below, so there is no IHME call to run."
             ),
         )
         notes.insert(
@@ -4615,9 +4617,11 @@ def _term_sql(term: str, text: str = "abstract_text") -> tuple[str, list[Any], b
     return "(" + " OR ".join(parts) + ")", params, bool(named)
 
 
-# The status of one conference year in find_prior_work's coverage (JSON only): every abstract the source lists for
-# it is held; only part of them is (a sample harvest, never a whole year); or none is (not yet read, or outside what
-# the catalog declares). A year that isn't fully indexed is never answered as "no match".
+# The status of one conference year in find_prior_work's search record (search_years, JSON only): every abstract
+# the source lists for it is held; only part of them is (a sample harvest, never a whole year); or none is (not yet
+# read, or outside what the catalog declares). A list with no match is refused (index_incomplete), never "no
+# match", when a year asked that the catalog lists is held only in part or not at all; a year asked that the catalog
+# doesn't list is named in the search record as not in the index.
 INDEXED, INDEX_INCOMPLETE, NOT_INDEXED = "indexed", "index_incomplete", "not_indexed"
 
 
@@ -4636,21 +4640,6 @@ def _year_coverage(
     return [
         (y, NOT_INDEXED if y not in held else INDEX_INCOMPLETE if y in partial else INDEXED) for y in years
     ]
-
-
-def _coverage_note(name: str, coverage: Sequence[tuple[int, str]], *, unheld: bool = True) -> str:
-    """One conference's coverage in plain words: the years searched in full, in part, and (with ``unheld``; a
-    question that names years has its own note for those) not at all."""
-    by = {k: [y for y, s in coverage if s == k] for k in (INDEXED, INDEX_INCOMPLETE, NOT_INDEXED)}
-    parts = [f"every abstract for {_year_runs(by[INDEXED])}" if by[INDEXED] else "no year in full"]
-    if by[INDEX_INCOMPLETE]:
-        parts.append(
-            f"only part of {_year_runs(by[INDEX_INCOMPLETE])} (a sample, not every abstract of the year), so a "
-            "missing abstract there may still have been presented"
-        )
-    if by[NOT_INDEXED] and unheld:
-        parts.append(f"nothing for {_year_runs(by[NOT_INDEXED])}, so those years were not searched")
-    return f"{name}: the index holds " + "; ".join(parts) + "."
 
 
 def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | None:
@@ -4685,7 +4674,8 @@ def find_prior_work(
     years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
     always with its authors, journal and licence; a short excerpt, with the link, for an abstract whose text store
     allows only that (CROI). Every answer says, per conference, which years were searched in full, in part and not
-    at all, and never answers "no match" for a year that isn't fully indexed (index_incomplete)."""
+    at all (the search record, #907), and never answers "no match" for a catalogued year that isn't fully indexed
+    (index_incomplete)."""
     from health_data_registry import research_tags
 
     # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
@@ -4750,13 +4740,21 @@ def find_prior_work(
     unread: list[tuple[Dataset, QueryRefused]] = []
     held_by: dict[str, list[int]] = {}
     ruled: dict[str, bool] = {}
+    # The search record (#907): per conference, across its sources, the years asked for (the span, else the years
+    # the catalog lists), the years held and searched, the years held only in part (a sample harvest), and the
+    # abstracts that matched; so a failed or partial search never passes for "nothing has been studied".
+    scope: dict[str, dict[str, Any]] = {}
+    years_status: list[dict[str, Any]] = []  # per source and year asked: its index status (JSON only)
+    gaps: list[str] = []  # conferences with a year asked, and catalogued, that the index doesn't hold in full
     titles_only: list[str] = []  # conferences whose text we don't hold, so words were matched in titles alone
-    coverage: list[dict[str, Any]] = []  # per source and year: its status (JSON only)
-    gaps: list[str] = []  # conferences with a year asked that isn't fully indexed
     excerpts: dict[tuple[str, str], str] = {}  # (source id, key) -> excerpt
     excerpt_notes: list[str] = []
     for ds in sources:
         name = _conference_name(ds)
+        seen = scope.setdefault(
+            name,
+            {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
+        )
         table = _q(ds.id)
         try:
             _, got = engine.select(ds.id, _sql("SELECT DISTINCT conference, year FROM", table))
@@ -4773,11 +4771,20 @@ def find_prior_work(
                 "those years were not searched; that is not the same as no matching abstract."
             )
         cover = _year_coverage(ds, engine, held, span)
-        coverage += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
-        notes.append(_coverage_note(name, cover, unheld=span is None))
-        if span is not None and any(st != INDEXED for _, st in cover):
+        years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
+        seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE}
+        # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
+        # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
+        declared = set(_declared_years(ds))
+        if span is not None and any(
+            st == INDEX_INCOMPLETE or (st == NOT_INDEXED and y in declared) for y, st in cover
+        ):
             gaps.append(name)
         searched |= {(str(r[0]), int(r[1])) for r in got if r[1] is not None and lo <= int(r[1]) <= hi}
+        seen["read"] = True
+        seen["asked"] |= set(range(lo, hi + 1) if span is not None else _declared_years(ds))
+        seen["held"] |= set(held)
+        seen["searched"] |= {y for y in held if lo <= y <= hi}
         if not any(lo <= y <= hi for y in held):
             continue
         where = ["year BETWEEN ? AND ?"]
@@ -4820,6 +4827,7 @@ def find_prior_work(
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
              apis, when, src, sha, one, *key) = r  # fmt: skip
+            seen["hit"].add(str(one))
             if text_store is not None:
                 excerpts[(ds.id, str(one))] = quoted.get(tuple(str(k) for k in key), "")
             if by:
@@ -4843,6 +4851,7 @@ def find_prior_work(
         )
     for ds, why in unread:
         notes.append(f"{_conference_name(ds)} was not searched: {why}")
+    lines, partial = _search_coverage(scope)
     if not searched:
         which = f" from {conference.strip()}" if conference and conference.strip() else ""
         if span is None:
@@ -4888,10 +4897,24 @@ def find_prior_work(
         "before citing it. An abstract is not a peer-reviewed paper."
     )
     none_matched = (
-        "No abstract in the index matched in the years searched. Try fewer filters or a broader term, or "
-        + pubmed[0].lower()
-        + pubmed[1:]
+        "No abstract in the index matched in the years searched. That doesn't show the topic is unstudied: only the "
+        "conferences and years this answer lists were searched, and only in each abstract's title, the text we hold "
+        "and its word-rule tags. Try fewer filters or a broader term, or " + pubmed[0].lower() + pubmed[1:]
     )
+    # What was searched, in plain words for every reader; the codes go only in JSON, for a client's search log.
+    notes += lines
+    if partial:
+        notes.append(
+            "Part of the index wasn't searched for this question, so a study that isn't listed here may still exist."
+        )
+
+    def record(found_any: bool) -> dict[str, list[Any]]:
+        if fmt != "json":
+            return {}
+        outcome = ("found" if found_any else "none_matched") + ("_coverage_partial" if partial else "")
+        # search_years: each conference year asked, per source, as indexed, index_incomplete or not_indexed.
+        return {"search_outcome": [outcome], "search_coverage": lines, "search_years": years_status}
+
     if by:
         keys = [b for b in PRIOR_WORK_COUNT_BY if b in by]
         plain = [k for k in keys if k != "tag"]
@@ -4920,7 +4943,7 @@ def find_prior_work(
         )
         if not counted:
             notes.insert(0, none_matched)
-        return Result(cols, out, notes, json_only={"coverage": coverage})
+        return Result(cols, out, notes, extra=record(bool(counted)))
     cols = ["source_id", "conference", "year", "title", "doi", "link", "excerpt", "condition_tags", "design_tags",
             "data_source_tags", "geography_tags", "text_may_be_shown",
             *(["abstract_text", "authors", "journal", "abstract_licence"] if with_text else []),
@@ -4940,13 +4963,13 @@ def find_prior_work(
             fmt,
             refused=INDEX_INCOMPLETE,
             next_step=f"Search the conference's own abstract site for the years not fully indexed. {pubmed}",
-            available=[n for n in notes if any(n.startswith(f"{g}: the index holds") for g in gaps)],
+            available=[n for n in [*notes, *lines] if any(n.startswith(f"{g}:") for g in gaps)],
             served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds in sources
                               if _conference_name(ds) in gaps],
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
-    return Result(cols, rows, notes, json_only={"coverage": coverage})
+    return Result(cols, rows, notes, extra=record(bool(rows)))
 
 
 def _excerpts_for(
@@ -4975,6 +4998,34 @@ def _excerpts_for(
     )
     notes += [n for n in m.notes if n not in notes]
     return got
+
+
+def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
+    """One plain sentence per conference saying what was searched and what matched, and whether any part of what
+    was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
+    part)."""
+    lines: list[str] = []
+    partial = False
+    for name, c in scope.items():
+        gap = sorted(c["asked"] - c["held"])
+        part = sorted(c.get("part", set()) & c["searched"])
+        lacks = (
+            f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
+            "abstract not listed there may still have been presented"
+            if part
+            else ""
+        ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
+        if not c["read"]:
+            lines.append(f"{name}: not searched, because its store could not be read now.")
+        elif not c["searched"]:
+            lines.append(f"{name}: not searched{lacks or '; the index holds no abstracts for it yet'}.")
+        else:
+            n = len(c["hit"])
+            lines.append(
+                f"{name}: {n} matching abstract{'' if n == 1 else 's'} in {_year_runs(sorted(c['searched']))}{lacks}."
+            )
+        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
+    return lines, partial
 
 
 def unlisted_condition_labels(registry: Registry, engine: Engine) -> dict[str, list[str] | str | None]:
@@ -5083,7 +5134,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
         columns = _columns_named(engine.registry, sql) if _names_a_column(code, str(e)) else {}
         if columns:
-            step = "Ask again with one of the columns listed below (available_columns)."
+            step = "Ask again with one of the columns listed below."
         return message(
             f"That query can't run: {e}{tail}",
             fmt,

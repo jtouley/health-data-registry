@@ -428,7 +428,10 @@ def test_a_year_not_held_never_reads_as_no_prior_work(
     # 2025 is held in full with no match, 2024 not at all: never answered as "no match" for 2024 (index_incomplete).
     assert isinstance(out, dict) and out.get("refused") == "index_incomplete"
     text = json.dumps(out)
-    assert "every abstract for 2025" in text and "holds no abstracts for 2024" in text
+    assert (
+        "0 matching abstracts in 2025; 2024 is not in the index" in text
+        and "holds no abstracts for 2024" in text
+    )
     assert "not the same as no matching abstract" in text
 
 

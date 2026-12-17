@@ -118,18 +118,6 @@ repos:
         stages: [pre-commit]
         always_run: true
         pass_filenames: false
-      # tests/test_mutate_changed.py's shard headroom: `--list --all` must stay SHARD_HEADROOM shards under the
-      # 256-job matrix limit, or CI fails half an hour in. Asked only when the staged change adds, deletes or edits a
-      # Python file under src/, scripts/ or eval/ (an edit can add functions, and so a shard); otherwise it returns at
-      # once.
-      # always_run, because pre-commit leaves deleted files out of the file list; the script reads git itself.
-      - id: mutation-shards
-        name: mutation shards leave headroom under the matrix limit (mutate_changed --list --all)
-        entry: uv run --frozen python scripts/commit_checks.py mutation-shards
-        language: system
-        stages: [pre-commit]
-        always_run: true
-        pass_filenames: false
       # tests/test_model_completeness.py, in about four seconds: every catalogued source has staging, intermediate
       # and a mart keyed to the conformed dimensions, or a catalog dbt_models entry saying why not, and a pending
       # entry fails once its models exist. A new source, or models landing for one, failed it in CI three times

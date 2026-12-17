@@ -67,8 +67,8 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files), refuse a commit on main, and run the two quick tests that new modules and new
-sources most often failed in CI (the mutation shard headroom and model completeness). There is no push hook. The rest
+contract versions and generated files), refuse a commit on main, and run the quick test that new sources most often
+failed in CI (model completeness). There is no push hook. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
@@ -145,9 +145,10 @@ These hold for every change:
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
-                  publication-outlook, choose-output-format, caps-report, access-audit, and one command per data and analysis tool
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
+                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer
+                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
+                  and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
@@ -222,6 +223,10 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  discovery.py    `discover`, the weekly discovery job (ADR 0025): lists the portals in control_plane/discovery.yaml
+                  through each portal's own catalog API, marks what the catalog holds, asks an automated screen
+                  about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
+                  dataset
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
@@ -231,6 +236,9 @@ src/health_data_registry/
   access_audit.py `access-audit <folder>`: the offline access audit (#908, docs/dev/access-audit.md): agencies,
                   coverage, resources, tasks and dated attempts from a reviewer's tables, the fetch log and snapshot
                   manifests; lists policy conflicts for the maintainer; no fetch, not on the MCP server
+  study_manifest.py the study manifest (#905, docs/dev/study-manifest.md): a versioned record a client composes
+                  in its own workspace (protocol, allowlisted steps, inputs with replay status, the result in key
+                  order and its hash); never stored by the server
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as

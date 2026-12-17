@@ -176,12 +176,13 @@ def test_query_sql_never_reads_the_croi_text_store(reg: Registry, tmp_path: Path
 def test_every_answer_says_per_year_what_was_searched(reg: Registry, tmp_path: Path) -> None:
     eng = _lake(reg, tmp_path)
     out = _json(tools.find_prior_work(reg, eng, condition="hiv", conference="CROI", fmt="json"))
-    status = {c["year"]: c["status"] for c in out["coverage"]}
+    status = {c["year"]: c["status"] for c in out["search_years"]}
     assert status == {2022: "not_indexed", 2023: "not_indexed", 2024: "not_indexed", 2025: "indexed",
                       2026: "indexed"}  # fmt: skip
-    assert f"{CROI}: the index holds every abstract for 2025-2026; nothing for 2022-2024" in " ".join(
-        out["notes"]
-    )
+    # One plain line per conference, from the search record (#907): never a second line saying the same.
+    line = f"{CROI}: 2 matching abstracts in 2025-2026; 2022-2024 are not in the index."
+    assert out["search_coverage"] == [line] and line in out["notes"]
+    assert not any(n.startswith(f"{CROI}: the index holds every") for n in out["notes"])
     # Machine codes are for programs: the plain-words answer carries the notes and never the codes.
     csv = tools.find_prior_work(reg, eng, condition="hiv", conference="CROI")
     assert isinstance(csv, str) and "not_indexed" not in csv and "index_incomplete" not in csv
@@ -209,7 +210,8 @@ def test_a_sample_year_is_index_incomplete_and_never_no_match(reg: Registry, tmp
     counted = _json(tools.find_prior_work(reg, eng, conference="IDWeek", years="2024-2025", count_by=["year"],
                                           fmt="json"))  # fmt: skip
     assert counted["rows"] == [[2024, 1], [2025, 1]]
-    assert {c["year"]: c["status"] for c in counted["coverage"]} == {
+    assert counted["search_outcome"] == ["found_coverage_partial"]
+    assert {c["year"]: c["status"] for c in counted["search_years"]} == {
         2024: "indexed",
         2025: "index_incomplete",
     }

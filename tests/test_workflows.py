@@ -150,3 +150,15 @@ def test_workflow_rejects_bad_records(kw: dict[str, object], msg: str) -> None:
     }
     with pytest.raises(ValueError, match=msg):
         helpers.Workflow(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def test_refine_hypothesis_keeps_a_portable_search_log() -> None:
+    # Issue #907: the client keeps the log (the server logs no query); every search is a row, a failed or
+    # unconnected one included, so a gap can't pass for "nothing found".
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("search log", "one row per search", "the date", "the exact search words and filters",
+                  "conferences and years it searched", "how many results", "tool isn't connected", "DOI or PMID",
+                  "conference, year and abstract number", "only once", "may be the same study", "isn't another study",
+                  "patient information", "passwords", "abstract text"):  # fmt: skip
+        assert words in body, words
+    assert "search log" in helpers.ARTIFACT_TEXT["hypothesis_card"]

@@ -11,6 +11,7 @@ our own.
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI | Space `jtouley/health-data-registry-mcp` |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
@@ -30,7 +31,7 @@ publish never wait for them (hard rule 13).
 
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
 (`check-crawl-keys.yml`, `sealed-test.yml`, `branch-hygiene.yml` and `issue-triage.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
-that open, label, update, close or comment on an issue (the routing check's notify job: one comment per failed run on main; the live checks' `report` job) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
+that open, label, update, close or comment on an issue (the routing check's notify job: one comment per failed run on main; the live checks' `report` job; discovery's `report-failed` job) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
 only to the verify job `verify-main-ci.yml` runs for the release, the Space deploy and the hub publish, the sealed TEST workflow's inputs job and the routing check's plan job (to check the
 `eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), and the manual mutation run's plan job (its last green run). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
@@ -158,7 +159,13 @@ Poster PDFs are outside the source's `scope_paths`: their links are kept, and th
 (the default). Only `hosting: public` sources are planned by the refresh and given data files by
 `export-public`; its pre-publish check refuses data files staged for any other source. Both CROI entries are
 `hosting: private` and stay so until a maintainer changes the index's in a reviewed pull request. Abstract text is
-never public.
+never public. Before an upload, `export-public`'s pre-publish check (`publish.private_leaks`) also refuses a release
+when a staged file links into the private area, or holds abstract text from a private store on this machine: the
+text whole, or an excerpt of 64 characters or more, with case, punctuation and spacing ignored. Cards and manifests
+are read as text, and Parquet files by their cells. Only the stores' `abstract_text` column is searched. Its other
+columns, such as titles, licence links and journal names, are metadata that public cards may print. Texts under 24
+characters aren't searched. The text check runs only where the private stores or their hub cache are held: the
+scheduled release on CI holds neither, so it checks links only, and its log says so.
 
 When every year asked for is stored, the run says so; widen the catalog's listing years or disable the workflow.
 
@@ -228,6 +235,26 @@ pages). The crawlers read that diff as their queue.
   (for example with `--from-file`) never empties that day's diff.
 
 Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice.
+
+### Dataset discovery (`discovery.yml`)
+
+`health-data-registry discover` ([ADR 0025](../adr/0025-dataset-discovery.md), `discovery.py`) lists each portal
+in `control_plane/discovery.yaml` through its own catalog API, marks the datasets the catalog already holds, and
+sends each new or changed one to the automated screen. Its answers are a suggestion for a reviewer (hard rule 9);
+nothing is loaded.
+
+- **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, as `discovery/<date>/` and
+  `discovery/latest/` (`candidates.json`, `scored.csv`, `questions.json`, `run.json`). The next run reads its
+  earlier answers from `latest/`, and the upload removes any file of `latest/` the run didn't write. The Michigan
+  source index in the same dataset (`latest/sources.csv`) is never touched.
+- **Secrets:** `DISCOVERY_SCREEN_KEY` and `DISCOVERY_HF_TOKEN`, in the `discovery` environment only (below).
+- **Limits:** the run stops screening at the config's `screen.max_run_minutes` and never waits past it; the job's
+  timeout is 30 minutes longer, so a slow week is kept, not killed. A download error from the Hub stops the job
+  before anything is screened; only an empty `latest/` means "no earlier run".
+- **Failures:** a portal whose listing fails keeps its rows from the last run, and the others go on. A run with no
+  key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
+  failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
+  attention" (or comments on the open one).
 
 ### Deploy the Space (`deploy-space.yml`)
 
@@ -390,6 +417,7 @@ maintainer creates:
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
+| `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
 | `crawl` | `check-crawl-keys.yml` check | Selected branches only: `main` (required: the workflow's own main-only check is only an early refusal) | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY` |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
 
@@ -438,6 +466,7 @@ gh workflow run refresh.yml -f source=cdc_respnet            # one source, never
 gh workflow run crawl-croi.yml -f years=2025 -f max_requests=10  # a short CROI slice
 gh workflow run crawl-doi.yml                                # every conference
 gh workflow run sitemaps.yml                                 # this week's sitemap snapshots
+gh workflow run discovery.yml                                # this week's dataset discovery (from main)
 gh workflow run deploy-space.yml --ref v0.1.0                # redeploy a release tag; any other ref is refused
 gh workflow run drift-check.yml
 gh workflow run live-checks.yml                              # the live publisher checks
