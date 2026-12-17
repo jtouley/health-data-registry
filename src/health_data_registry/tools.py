@@ -4683,6 +4683,10 @@ def find_prior_work(
     unread: list[tuple[Dataset, QueryRefused]] = []
     held_by: dict[str, list[int]] = {}
     ruled: dict[str, bool] = {}
+    # The search record (#907): per conference, what was searched and how many abstracts matched, so a failed or
+    # partial search never passes for "nothing has been studied".
+    coverage: list[str] = []
+    partial = False
     for ds in sources:
         name = _conference_name(ds)
         table = _q(ds.id)
@@ -4690,6 +4694,8 @@ def find_prior_work(
             _, got = engine.select(ds.id, _sql("SELECT DISTINCT conference, year FROM", table))
         except QueryRefused as err:
             unread.append((ds, err))
+            coverage.append(f"{name}: not searched (its store could not be read now)")
+            partial = True
             continue
         held = sorted({int(r[1]) for r in got if r[1] is not None})
         held_by[ds.id] = held
@@ -4701,7 +4707,10 @@ def find_prior_work(
                 "those years were not searched; that is not the same as no matching abstract."
             )
         searched |= {(str(r[0]), int(r[1])) for r in got if r[1] is not None and lo <= int(r[1]) <= hi}
+        partial = partial or bool(missing)
+        gap = f"; not in the index: {_year_runs(missing)}" if missing else ""
         if not any(lo <= y <= hi for y in held):
+            coverage.append(f"{name}: 0 matching; searched no year{gap}")
             continue
         where = ["year BETWEEN ? AND ?"]
         params: list[Any] = [lo, hi]
@@ -4733,6 +4742,9 @@ def find_prior_work(
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, params)
+        coverage.append(
+            f"{name}: {len(found)} matching; searched {_year_runs([y for y in held if lo <= y <= hi])}{gap}"
+        )
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
              apis, when, src, sha, one) = r  # fmt: skip
@@ -4795,10 +4807,15 @@ def find_prior_work(
         "before citing it. An abstract is not a peer-reviewed paper."
     )
     none_matched = (
-        "No abstract in the index matched in the years searched. Try fewer filters or a broader term, or "
-        + pubmed[0].lower()
-        + pubmed[1:]
+        "No abstract in the index matched in the years searched. That is not evidence that the topic is unstudied: "
+        "only the conferences and years in search_coverage were searched, by title, the text we hold and word-rule "
+        "tags. Try fewer filters or a broader term, or " + pubmed[0].lower() + pubmed[1:]
     )
+
+    def record(found_any: bool) -> dict[str, list[Any]]:
+        outcome = ("found" if found_any else "none_matched") + ("_coverage_partial" if partial else "")
+        return {"search_outcome": [outcome], "search_coverage": coverage}
+
     if by:
         keys = [b for b in PRIOR_WORK_COUNT_BY if b in by]
         plain = [k for k in keys if k != "tag"]
@@ -4827,7 +4844,7 @@ def find_prior_work(
         )
         if not counted:
             notes.insert(0, none_matched)
-        return Result(cols, out, notes)
+        return Result(cols, out, notes, extra=record(bool(counted)))
     cols = ["source_id", "conference", "year", "title", "doi", "link", "condition_tags", "design_tags",
             "data_source_tags", "geography_tags", "text_may_be_shown",
             *(["abstract_text", "authors", "journal", "abstract_licence"] if with_text else []),
@@ -4841,7 +4858,7 @@ def find_prior_work(
         )
     if not rows:
         notes.insert(0, none_matched)
-    return Result(cols, rows, notes)
+    return Result(cols, rows, notes, extra=record(bool(rows)))
 
 
 def unlisted_condition_labels(registry: Registry, engine: Engine) -> dict[str, list[str] | str | None]:

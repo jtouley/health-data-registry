@@ -272,7 +272,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 "Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data "
                 "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID). "
                 "List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't "
-                "connected, or a conference or year isn't indexed, say so plainly instead of guessing.",
+                "connected, or a conference or year isn't indexed, say so plainly instead of guessing. Say what "
+                "find_prior_work searched (its search_coverage lines). No match is never proof that a question is "
+                "new, and when its search_outcome ends in coverage_partial, don't call the question new at all.",
                 ("find_prior_work",),
             ),
             Step(
