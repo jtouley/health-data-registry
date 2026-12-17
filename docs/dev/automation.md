@@ -45,13 +45,12 @@ for a repo that already exists).
 
 ## Guarded until another pull request merges
 
-Four workflows are on main before the code they run. Each checks for that code first and, until it is there,
+Three workflows are on main before the code they run. Each checks for that code first and, until it is there,
 ends green with a notice and does nothing. Each starts working on its next run after the other PR merges.
 
 | Workflow | Waits for | Check |
 |---|---|---|
 | `crawl-croi.yml` | `index-croi` (CROI crawler, `wip/croi-index`) | `health-data-registry index-croi --help` |
-| `crawl-doi.yml` | `scripts/crawl_doi.py` (DOI harvester, `feat/doi-harvest`) | the file exists |
 | `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which michigan.gov refuses from cloud servers, so expect the "Sitemap refresh blocked" issue |
 | `deploy-space.yml` | `space/` (the hosted server) at the release tag | `space/README.md` exists at the tag |
 
@@ -152,13 +151,18 @@ When a year is complete, the run says so; set `HDR_CROI_YEAR` to the next year o
 
 IDWeek (Open Forum Infectious Diseases supplements), SHEA, APIC and ICID publish abstracts with DOIs, so their
 metadata can come from Crossref, OpenAlex or Europe PMC without crawling the conference sites. One job per
-conference (`fail-fast: false`, 30-minute timeout, its own concurrency group) runs
-`uv run python scripts/crawl_doi.py <conference>`, which harvests into `$HDR_LAKE/private/<source>/` and names
-the source's private dataset. The upload step accepts only the name `naming.py` gives for that source, then
-uploads the `*.jsonl` files there. Nothing reaches the public release.
+conference (`fail-fast: false`, 90-minute timeout, its own concurrency group) runs
+`uv run python scripts/crawl_doi.py <conference> [--year YYYY|all]`, which harvests into
+`$HDR_LAKE/private/<source>/` and names the source's private dataset. The weekly run harvests each conference's
+latest catalogued year; a manual run with `year` set to `all` harvests every year the catalog lists (the first
+fill), or one year. The upload step accepts only the name `naming.py` gives for that source, then uploads the
+year partitions and their manifests (`*.jsonl`, `*.manifest.json`; the server reads a partition only with its
+manifest), never the raw API responses. Nothing reaches the public release.
 
-`scripts/crawl_doi.py` comes with the DOI harvester (`feat/doi-harvest`) and **isn't on main yet**; until it is,
-each job skips with a notice.
+The job fails, with the reason in its summary, when no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret is set, when nothing
+was harvested, or when the conference's private dataset is missing and the token may not create it (`naming
+assert-private` reads an existing dataset and creates a missing one private only if the token allows). The
+summary then names the dataset to create, e.g. `jtouley/health-data-registry-private-idweek-abstracts`.
 
 ### Private-store fill (`fill-private.yml`)
 
@@ -343,7 +347,7 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 
 | Limit | Value | How the workflows fit |
 |---|---|---|
-| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI and sitemap jobs 30 min |
+| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 90 min, sitemap jobs 30 min |
 | Workflow run time | 35 days per run (the older 72 h limit no longer applies) | No run is near it |
 | Concurrent jobs, free plan | 20 (5 macOS) | The refresh matrix is 5 jobs; the DOI matrix 4 |
 | Matrix size | 256 jobs per run | 5 |

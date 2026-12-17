@@ -46,6 +46,7 @@ def test_writes_the_workflow_outputs(
         f"folder={tmp_path / 'lake' / 'private' / 'icid_abstracts'}",
         "private_repo=example-org/health-data-registry-private-icid-abstracts",
         "complete=true",
+        "rows=4",
     ]
     assert "icid_abstracts 2022: 4 DOIs listed" in capsys.readouterr().out
     monkeypatch.delenv("HDR_PRIVATE_HF_OWNER")
@@ -53,8 +54,12 @@ def test_writes_the_workflow_outputs(
         doi_harvest, "harvest", lambda *a, **k: doi_harvest.HarvestSummary(source="icid_abstracts", year=2022)
     )
     assert mod.main(["icid"]) == 0
-    tail = out.read_text().splitlines()[-2:]
-    assert tail == ["private_repo=jtouley/health-data-registry-private-icid-abstracts", "complete=false"]
+    tail = out.read_text().splitlines()[-3:]
+    assert tail == [
+        "private_repo=jtouley/health-data-registry-private-icid-abstracts",
+        "complete=false",
+        "rows=0",
+    ]
     monkeypatch.delenv("GITHUB_OUTPUT")
     assert mod.main(["icid"]) == 0
 
@@ -70,3 +75,53 @@ def test_stops_in_plain_words(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Ca
     monkeypatch.setattr(doi_harvest, "harvest", busy)
     assert mod.main(["apic"]) == 1
     assert "::error::harvest stopped: Run it again later." in capsys.readouterr().err
+
+
+def test_all_years_harvests_every_catalogued_year_and_writes_the_job_summary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mod = load()
+    asked: list[int | None] = []
+
+    def fake(registry: Any, lake: Path, conference: str, **kw: Any) -> doi_harvest.HarvestSummary:
+        asked.append(kw["year"])
+        return doi_harvest.HarvestSummary(
+            source="shea_abstracts", year=kw["year"], listed=2, rows=2, complete=True
+        )
+
+    out, summary = tmp_path / "out.txt", tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
+    monkeypatch.setattr(doi_harvest, "harvest", fake)
+    assert mod.main(["shea", "--year", "all"]) == 0
+    from health_data_registry.registry import load_registry
+
+    ds = doi_harvest.conference_dataset(load_registry(), "shea")
+    years = sorted({s.year for s in ds.entry.source.supplements})
+    assert asked == years and len(years) > 1  # every year the catalog lists, oldest first
+    lines = out.read_text().splitlines()
+    assert "complete=true" in lines and f"rows={2 * len(years)}" in lines
+    assert summary.read_text().count("- shea_abstracts ") == len(years)
+
+    # A stop names itself in the job summary; one year not read to the end makes the run incomplete.
+    def stops(*a: Any, **k: Any) -> Any:
+        raise FetchRefused("rate_limited", "Run it again later.")
+
+    monkeypatch.setattr(doi_harvest, "harvest", stops)
+    assert mod.main(["shea", "--year", "all"]) == 1
+    assert "**Harvest stopped:** Run it again later." in summary.read_text()
+    monkeypatch.setattr(
+        doi_harvest,
+        "harvest",
+        lambda *a, **k: doi_harvest.HarvestSummary(
+            source="shea_abstracts", year=k["year"], complete=k["year"] != years[0]
+        ),
+    )
+    assert mod.main(["shea", "--year", "all"]) == 0
+    assert out.read_text().splitlines()[-2] == "complete=false"
+
+
+def test_a_year_must_be_a_number_or_all() -> None:
+    with pytest.raises(SystemExit):
+        load().main(["shea", "--year", "latest"])

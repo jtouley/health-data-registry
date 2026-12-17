@@ -100,8 +100,11 @@ def assert_private(api: Any, repo_id: str, *, repo_type: str = "dataset") -> str
     """Make sure ``repo_id`` is a private repo before private data goes to it; returns it, or raises.
 
     The repo must be ``<HDR_PRIVATE_HF_OWNER>/health-data-registry-private-...`` or ``...-ops-...``, so neither a
-    variable nor a script can point an upload at another account or at the public dataset. It is created private
-    when missing; if Hugging Face then reports it public (it was made public by hand), nothing is uploaded.
+    variable nor a script can point an upload at another account or at the public dataset. An existing repo is
+    only read, so a token that may write to it but not create repos works; a missing one is created private. If
+    Hugging Face reports it public (it was made public by hand), nothing is uploaded. A repo that is missing and
+    can't be created (the token may not create repos, or can't see it) is refused in plain words that name it, so
+    a run never reports success for rows it couldn't keep.
     """
     who = private_owner()
     prefixes = tuple(f"{who}/{PROJECT}-{tier}-" for tier in (PRIVATE_TIER, OPS_TIER))
@@ -109,8 +112,19 @@ def assert_private(api: Any, repo_id: str, *, repo_type: str = "dataset") -> str
         raise NotPrivate(
             f"{repo_id!r} is not a private or ops dataset of {who} (docs/dev/naming.md); nothing was uploaded"
         )
-    api.create_repo(repo_id, repo_type=repo_type, private=True, exist_ok=True)
-    if api.repo_info(repo_id, repo_type=repo_type).private is not True:
+    try:  # huggingface_hub's HTTP errors are OSErrors
+        info = api.repo_info(repo_id, repo_type=repo_type)
+    except OSError:
+        try:
+            api.create_repo(repo_id, repo_type=repo_type, private=True, exist_ok=True)
+            info = api.repo_info(repo_id, repo_type=repo_type)
+        except OSError as e:
+            raise NotPrivate(
+                f"{repo_id} doesn't exist on Hugging Face, or this token can't see it, and it couldn't be created "
+                f"({type(e).__name__}). Create it as a private dataset under that exact name, or give the workflow's "
+                "token (HF_CRAWL_TOKEN, else HF_TOKEN) read and write access to it; nothing was uploaded"
+            ) from e
+    if info.private is not True:
         raise NotPrivate(f"{repo_id} is public on Hugging Face; private data is never uploaded to it")
     return repo_id
 

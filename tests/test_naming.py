@@ -142,23 +142,38 @@ def test_public_names_take_their_own_owner_variable(
 
 
 class FakeHub:
-    def __init__(self, private: bool | None) -> None:
+    """A Hub client: `exists` False is a missing repo (repo_info raises an OSError, as huggingface_hub's HTTP errors
+    are); `can_create` False is a token without the right to create repos."""
+
+    def __init__(self, private: bool | None, *, exists: bool = True, can_create: bool = True) -> None:
         self.private = private
+        self.exists = exists
+        self.can_create = can_create
         self.created: list[tuple[str, str, bool, bool]] = []
 
     def create_repo(self, repo_id: str, *, repo_type: str, private: bool, exist_ok: bool) -> None:
+        if not self.can_create:
+            raise PermissionError("403 Forbidden: https://huggingface.co/api/repos/create")
         self.created.append((repo_id, repo_type, private, exist_ok))
+        self.exists = True
 
     def repo_info(self, repo_id: str, *, repo_type: str) -> object:
+        if not self.exists:
+            raise FileNotFoundError(f"404 {repo_id}")
         return type("Info", (), {"private": self.private})()
 
 
 def test_assert_private_creates_private_and_refuses_public(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(naming.OWNER_ENV, raising=False)
-    hub = FakeHub(private=True)
+    hub = FakeHub(private=True, exists=False)
     repo = "jtouley/health-data-registry-ops-sitemaps"
     assert naming.assert_private(hub, repo) == repo
     assert hub.created == [(repo, "dataset", True, True)]
+    existing = FakeHub(
+        private=True, can_create=False
+    )  # an existing repo is only read: no create right needed
+    assert naming.assert_private(existing, repo) == repo
+    assert existing.created == []
     for state in (False, None):
         with pytest.raises(naming.NotPrivate, match="is public"):
             naming.assert_private(
@@ -199,6 +214,11 @@ def test_assert_private_cli(capsys: pytest.CaptureFixture[str], monkeypatch: pyt
     assert capsys.readouterr().out == f"{repo} is private\n"
     assert naming.main(["assert-private", repo], api=FakeHub(private=False)) == 1
     assert "is public" in capsys.readouterr().err
+    missing = FakeHub(private=True, exists=False, can_create=False)
+    assert naming.main(["assert-private", repo], api=missing) == 1
+    err = capsys.readouterr().err
+    assert f"::error::{repo} doesn't exist on Hugging Face" in err
+    assert "HF_CRAWL_TOKEN" in err and "nothing was uploaded" in err
     monkeypatch.setenv(naming.OWNER_ENV, "bad/owner")
     assert naming.main(["assert-private", repo], api=FakeHub(private=True)) == 1
     assert "not a Hugging Face user" in capsys.readouterr().err

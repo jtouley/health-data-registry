@@ -3,14 +3,17 @@
 #
 # One job per conference (matrix, fail-fast off), each in its own concurrency group. `scripts/crawl_doi.py`
 # harvests the conference into $HDR_LAKE/private/<source>/ and names the source's PRIVATE dataset
-# (naming.private_dataset, docs/dev/naming.md); the upload step sends only those *.jsonl files there. Nothing
-# from this workflow reaches the public release.
+# (naming.private_dataset, docs/dev/naming.md); the upload step sends only the year partitions and their manifests
+# (*.jsonl, *.manifest.json; the hosted server reads a partition only with its manifest) there, never the raw API
+# responses. Nothing from this workflow reaches the public release.
 #
-# scripts/crawl_doi.py arrives with the DOI harvester (branch wip/doi-harvest, PR feat/doi-harvest). Until it is
-# on main, every job skips with a notice and harvests nothing; once it merges, the next run harvests.
+# The weekly run harvests each conference's latest catalogued year. The first fill, or a catalog change to an
+# older year, is a manual run with `year` set to `all` (every year the catalog lists) or one year.
 #
-# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it with a token limited to the private datasets). It is set
-# only on the upload step, never while the harvester runs.
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. It is set only on the upload
+# step, never while the harvester runs. With neither secret the job fails with a note in its summary, so a run
+# never reports success when nothing could be kept. A private dataset that doesn't exist yet is created private
+# when the token may create repos; otherwise the upload fails and its summary names the dataset to create.
 name: DOI conference crawl
 
 on:
@@ -18,6 +21,12 @@ on:
     # Wednesday 03:41 UTC; off the hour, away from the refresh and the drift check.
     - cron: "41 3 * * 3"
   workflow_dispatch:
+    inputs:
+      year:
+        description: "Year to harvest: blank for each conference's latest, `all` for every catalogued year, or YYYY"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -26,7 +35,8 @@ jobs:
   harvest:
     name: Harvest ${{ matrix.source }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A year is a few dozen API requests; `all` is about a dozen years.
+    timeout-minutes: 90
     concurrency:
       group: doi-crawl-${{ matrix.source }}
       cancel-in-progress: false
@@ -39,51 +49,52 @@ jobs:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
       SOURCE: ${{ matrix.source }}
+      YEAR_IN: ${{ inputs.year }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check the harvester and the token
-        id: gate
+      - name: Check the token and the inputs
         env:
           HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
         run: |
-          if [ ! -f scripts/crawl_doi.py ]; then
-            echo "::notice::scripts/crawl_doi.py is not on main yet (it comes with the DOI harvester PR, feat/doi-harvest). Nothing harvested for $SOURCE."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          elif [ "$HAS_TOKEN" != "true" ]; then
-            echo "::notice::No HF_TOKEN secret: the harvest could not be kept, so nothing is harvested for $SOURCE."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
+          if ! [[ "$YEAR_IN" =~ ^(|all|20[0-9]{2})$ ]]; then
+            echo "::error::year must be blank, all, or four digits such as 2025"
+            exit 1
+          fi
+          if [ "$HAS_TOKEN" != "true" ]; then
+            msg="No HF_CRAWL_TOKEN or HF_TOKEN secret, so nothing harvested for $SOURCE could be kept. Add the HF_CRAWL_TOKEN repository secret (read and write on the private datasets, docs/dev/naming.md) and run this workflow again."
+            echo "::error::$msg"
+            echo "### $SOURCE: nothing harvested" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.gate.outputs.go == 'true'
         with:
           python-version: "3.12"
           enable-cache: false
 
       - name: Install dependencies (locked)
-        if: steps.gate.outputs.go == 'true'
         run: uv sync --locked --no-dev
 
       - name: Harvest ${{ matrix.source }}
         id: harvest
-        if: steps.gate.outputs.go == 'true'
-        run: uv run --no-sync python scripts/crawl_doi.py "$SOURCE"
+        run: |
+          echo "### $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync python scripts/crawl_doi.py "$SOURCE" ${YEAR_IN:+--year "$YEAR_IN"}
 
       # Only the governed private name is accepted, so a wrong owner or a changed script can't send the
       # rows to a public or unrelated repository.
       - name: Upload to the source's private dataset
-        if: steps.gate.outputs.go == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           FOLDER: ${{ steps.harvest.outputs.folder }}
           PRIVATE_REPO: ${{ steps.harvest.outputs.private_repo }}
           SOURCE_ID: ${{ steps.harvest.outputs.source }}
           COMPLETE: ${{ steps.harvest.outputs.complete }}
+          ROWS: ${{ steps.harvest.outputs.rows }}
         run: |
           want=$(uv run --no-sync python -m health_data_registry.naming private "$SOURCE_ID") \
             || { echo "::error::$SOURCE_ID is not a catalog source id"; exit 1; }
@@ -91,14 +102,23 @@ jobs:
             echo "::error::the harvest named $PRIVATE_REPO; only $want is allowed (docs/dev/naming.md)"
             exit 1
           fi
-          if [ ! -d "$FOLDER" ] || [ -z "$(ls -A "$FOLDER")" ]; then
-            echo "::notice::Nothing harvested for $SOURCE_ID; nothing uploaded."
-            exit 0
+          if [ ! -d "$FOLDER" ] || ! ls "$FOLDER"/*.jsonl > /dev/null 2>&1; then
+            echo "::error::Nothing harvested for $SOURCE_ID, so nothing was uploaded."
+            echo "**Nothing harvested**, so nothing was uploaded to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
-          uv run --no-sync python -m health_data_registry.naming assert-private "$PRIVATE_REPO"
+          # A missing dataset the token can't create fails here, and the summary names it.
+          if ! uv run --no-sync python -m health_data_registry.naming assert-private "$PRIVATE_REPO" 2> assert.err; then
+            cat assert.err >&2
+            echo "**Not uploaded:** $(sed 's/^::error:://' assert.err | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           uv run --no-sync hf upload "$PRIVATE_REPO" "$FOLDER" . --repo-type dataset --private \
-            --include "*.jsonl" --include "**/*.jsonl" --commit-message "DOI harvest ${SOURCE}, run ${GITHUB_RUN_ID}"
+            --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
+            --commit-message "DOI harvest ${SOURCE}, run ${GITHUB_RUN_ID}"
+          echo "**Uploaded** $ROWS rows to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
           if [ "$COMPLETE" != "true" ]; then
-            echo "::notice::$SOURCE_ID: the supplement was not read to the end; the next run continues."
+            echo "::notice::$SOURCE_ID: a supplement was not read to the end; the next run continues."
+            echo "A supplement was not read to the end; the next run continues." >> "$GITHUB_STEP_SUMMARY"
           fi

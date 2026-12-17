@@ -41,7 +41,9 @@ uv run python -m health_data_registry.naming assert-private "$REPO"
 ```
 
 It refuses any repo that isn't `<HDR_PRIVATE_HF_OWNER>/health-data-registry-private-...` or `...-ops-...`,
-creates the repo private if it is missing, and refuses if Hugging Face reports it public. `hf upload --private`
+reads an existing repo (so a token that may write to it but not create repos works), creates a missing repo
+private, and refuses if Hugging Face reports it public. A missing repo the token can't create is refused with a
+message that names it. `hf upload --private`
 alone is not enough: it is ignored for a repo that already exists. A new private source or job gets its name
 from `naming.py`; it is created by the maintainer before its first run, except `ops-sitemaps` and `ops-release-gate`, which
 `sitemaps snapshot` and the refresh (`naming assert-private`) create private at run time if missing.
@@ -58,7 +60,7 @@ from `naming.py`; it is created by the maintainer before its first run, except `
 | `jtouley/health-data-registry-ops-raw-archive` | Raw publisher bytes, fetch logs and raw records with their load metadata; created only when the raw archive is turned on |
 | `jtouley/health-data-registry-ops-release-gate` | The release gate's `SERVING`, `builds.jsonl` and `serving_log.jsonl`; created private by `refresh.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-sitemaps` | Weekly sitemap copies, latest page lists and diffs; created by `sitemaps.yml` on its first run |
-| `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID), once the DOI harvester merges |
+| `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID), one per conference: `idweek`, `shea`, `apic`, `icid`. Not created yet: `crawl-doi.yml` creates each private on its first upload if its token may create repos; otherwise the maintainer creates them |
 
 The three CROI datasets were created private on 24 Nov 2026, each holding only a dataset card.
 
@@ -74,7 +76,7 @@ repositories one by one.
 | `HF_PUBLISH_TOKEN` (optional) | `health-data-registry` | Write |
 | `HF_SPACE_TOKEN` (optional) | `health-data-registry-mcp` | Write |
 | `HF_CRAWL_TOKEN` (optional) | The `private-` and `ops-` datasets | Read and write |
-| `HDR_PRIVATE_HF_TOKEN` (Space secret) | `health-data-registry-private-croi-abstracts-index`, `health-data-registry-private-croi-abstracts-text` | Read |
+| `HDR_PRIVATE_HF_TOKEN` (Space secret) | `health-data-registry-private-croi-abstracts-index`, `health-data-registry-private-croi-abstracts-text`, and the four `health-data-registry-private-<conference>-abstracts` | Read |
 
 When a repository is added or deleted, change any narrower token's list in the same pull request that changes
 this page.
