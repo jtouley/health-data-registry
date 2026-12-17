@@ -1,0 +1,475 @@
+"""Dataset discovery (discovery.py, ADR 0025): synthetic listings and screen replies only, every HTTP call faked."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from health_data_registry import discovery, fetch
+from health_data_registry.discovery import Candidate, Config, DiscoveryError, ScreenError, ScreenStopped
+
+ROOT = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+KEY = "test-key-not-real"
+
+
+# A synthetic config, so a config-only pull request that changes a value in control_plane/discovery.yaml (hard rule
+# 16: it changes alone) never has to change these tests. Only test_the_committed_config_loads reads the real file.
+SYNTHETIC: dict[str, Any] = {
+    "version": 1,
+    "portals": ["data.cdc.gov"],
+    "catalog_api": {"url": "https://{portal}/api/catalog/v1", "page_size": 100, "max_pages": 50},
+    "screen": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/decisions",
+        "model": "test-model",
+        "description_chars": 2000,
+        "max_columns": 60,
+        "max_per_run": 1500,
+        "max_retries": 5,
+        "max_wait_seconds": 300,
+        "max_run_minutes": 120,
+        "questions": {
+            "infectious": {"type": "noul", "instructions": "About infectious disease?"},
+            "role": {"type": "choice", "instructions": "Its role?",
+                     "criteria": {"surveillance": "Counts.", "unrelated": "Not related."}},
+            "population_level": {"type": "noul", "instructions": "Aggregated to places or groups?"},
+            "suppression": {"type": "noul", "instructions": "Small counts suppressed?"},
+            "usefulness": {"type": "score", "instructions": "How useful?",
+                           "criteria": ["None.", "Marginal.", "Some.", "Clear.", "Essential."]},
+        },
+    },
+    "person_level_below": 0.5,
+    "person_level_terms": ["public use", "line list", "microdata"],
+    "currency": {"recent_days": 90, "stale_days": 365},
+}  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def config(tmp_path_factory: pytest.TempPathFactory) -> Config:
+    return discovery.load_config(_write_config(tmp_path_factory.mktemp("config")))
+
+
+def _result(
+    i: str, name: str = "", updated: str = "2026-12-01T00:00:00.000Z", **extra: Any
+) -> dict[str, Any]:
+    resource = {
+        "id": i,
+        "name": name or f"Dataset {i}",
+        "description": extra.get("description", "About it."),
+        "columns_name": extra.get("columns", ["state", "year", "cases"]),
+        "data_updated_at": updated,
+        "updatedAt": "2026-12-16T00:00:00.000Z",  # a metadata edit: never read as the data's date
+        "columns_field_name": extra.get("fields", ["state", "year", "cases"]),
+        "type": extra.get("type", "dataset"),
+        "provenance": extra.get("provenance", "official"),
+    }
+    return {
+        "resource": resource,
+        "classification": {
+            "domain_category": "Surveillance",
+            "domain_metadata": [
+                {"key": "Common-Core_Update-Frequency", "value": extra.get("frequency", "Weekly")}
+            ],
+        },
+        "metadata": {"license": "Public Domain", "domain": extra.get("domain", "data.cdc.gov")},
+        "link": f"https://data.cdc.gov/d/{i}",
+    }
+
+
+def _listing(results: list[dict[str, Any]], page_size: int) -> Any:
+    def get(url: str) -> bytes:
+        offset = int(url.split("offset=")[1].split("&")[0])
+        return json.dumps(
+            {"results": results[offset : offset + page_size], "resultSetSize": len(results)}
+        ).encode()
+
+    return get
+
+
+def _answers(**over: Any) -> dict[str, Any]:
+    a = {
+        "infectious": {"noul": 0.9},
+        "role": {"choice": "surveillance", "confidence": 0.8},
+        "population_level": {"noul": 0.95},
+        "suppression": {"noul": 0.1},
+        "usefulness": {"score": 3.2},
+    }
+    return {"answers": a | over, "usage": {"total_tokens": 700}}
+
+
+class FakeScreen:
+    def __init__(self, replies: list[Any] | None = None) -> None:
+        self.replies = replies or []
+        self.calls: list[tuple[str, bytes, Mapping[str, str]]] = []
+
+    def __call__(self, url: str, body: bytes, headers: Mapping[str, str]) -> bytes:
+        self.calls.append((url, body, headers))
+        reply = self.replies.pop(0) if self.replies else _answers()
+        if isinstance(reply, Exception):
+            raise reply
+        return json.dumps(reply).encode()
+
+
+def _write_config(tmp_path: Path, **changes: Any) -> Path:
+    doc = json.loads(json.dumps(SYNTHETIC))  # a deep copy
+    for dotted, value in changes.items():
+        *parents, last = dotted.split("__")
+        node = doc
+        for p in parents:
+            node = node[p]
+        if value is ...:
+            del node[last]
+        else:
+            node[last] = value
+    path = tmp_path / discovery.CONFIG_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    return tmp_path
+
+
+# ---------------------------------------------------------------------------------------------------- config
+
+
+def test_the_committed_config_loads() -> None:
+    committed = discovery.load_config(
+        ROOT
+    )  # its values are the maintainer's: only that it loads is checked here
+    assert committed.portals and committed.screen_host in discovery.SCREEN_HOSTS
+    assert "population_level" in {q.name for q in committed.questions}
+
+
+def test_the_stored_columns(config: Config) -> None:
+    assert config.catalog_url_for("data.cdc.gov").startswith("https://data.cdc.gov/")
+    assert config.columns()[:3] == ["id", "domain", "name"] and "role_p" in config.columns()
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"person_level_below": 0}, "between 0 and 1"),
+        ({"person_level_below": 1}, "between 0 and 1"),
+        ({"currency__recent_days": 400}, "fewer than"),
+        ({"catalog_api__url": "http://{portal}/api/catalog/v1"}, "https URL"),
+        ({"catalog_api__url": "https://api.us.socrata.com/api/catalog/v1"}, "own host"),
+        ({"person_level_terms": []}, "person_level_terms"),
+        ({"screen__max_wait_seconds": 0}, "whole number"),
+        ({"screen__url": "https://user:pw@example.org/x"}, "https URL"),
+        ({"screen__url": "https://generativelanguage.example.org/v1beta/decisions"}, "one host ADR 0025"),
+        ({"screen__max_per_run": -1}, "whole number"),
+        ({"screen__questions__population_level": ...}, "population_level"),
+        ({"screen__questions__role__type": "guess"}, "type"),
+        ({"screen__questions__usefulness__criteria": ["only one"]}, "two or more"),
+        ({"screen__questions__infectious__criteria": {"a": "b"}}, "takes no criteria"),
+        ({"surprise": 1}, "exactly"),
+    ],
+)
+def test_a_config_it_cant_use_is_refused_with_the_reason(
+    tmp_path: Path, change: dict[str, Any], said: str
+) -> None:
+    root = _write_config(tmp_path, **change)
+    with pytest.raises(DiscoveryError, match=said):
+        discovery.load_config(root)
+
+
+# --------------------------------------------------------------------------------------------------- listing
+
+
+def test_the_listing_reads_every_page_with_the_publishers_metadata(config: Config) -> None:
+    results = [_result(f"aaaa-{i:04d}") for i in range(250)]
+    found, cut = discovery.list_portal("data.cdc.gov", config, get=_listing(results, config.page_size))
+    assert len(found) == 250 and not cut
+    c = found[0]
+    assert (c.domain, c.name, c.columns, c.category, c.license) == (
+        "data.cdc.gov", "Dataset aaaa-0000", ("state", "year", "cases"), "Surveillance", "Public Domain"
+    )  # fmt: skip
+
+
+def test_only_the_portals_own_official_datasets_are_kept(config: Config) -> None:
+    results = [
+        _result("llll-0001"),
+        _result("llll-0002", domain="data.example.gov"),
+        _result("llll-0003", provenance="community"),
+        _result("llll-0004", type="chart"),
+    ]
+    urls: list[str] = []
+
+    def get(url: str) -> bytes:
+        urls.append(url)
+        return _listing(results, config.page_size)(url)
+
+    found, _ = discovery.list_portal("data.cdc.gov", config, get=get)
+    assert [c.id for c in found] == ["llll-0001"]
+    assert urls[0].startswith("https://data.cdc.gov/api/catalog/v1?") and "provenance=official" in urls[0]
+    assert found[0].updated == "2026-12-01T00:00:00.000Z"  # data_updated_at, not updatedAt
+
+
+def test_a_listing_that_reaches_max_pages_says_it_was_cut(config: Config) -> None:
+    small = Config(**{**config.__dict__, "max_pages": 2})
+    results = [_result(f"bbbb-{i:04d}") for i in range(5 * config.page_size)]
+    found, cut = discovery.list_portal("data.cdc.gov", small, get=_listing(results, config.page_size))
+    assert cut and len(found) == 2 * config.page_size
+
+
+def test_a_listing_that_is_not_json_stops_the_run(config: Config) -> None:
+    with pytest.raises(DiscoveryError, match="not JSON"):
+        discovery.list_portal("data.cdc.gov", config, get=lambda _url: b"<html>")
+
+
+def test_the_registrys_own_sources_are_marked_known() -> None:
+    from health_data_registry.registry import load_registry
+
+    known = discovery.known_ids(ds.entry for ds in load_registry(ROOT))
+    assert ("data.cdc.gov", "x9gk-5huc") in known  # NNDSS weekly
+
+
+# ---------------------------------------------------------------------------------------------------- screen
+
+
+def _candidate(i: str = "cccc-0001", **over: Any) -> Candidate:
+    base = {"domain": "data.cdc.gov", "id": i, "name": "Weekly flu", "description": "Counts by state.",
+            "columns": ("state", "week", "cases"), "updated": "2026-12-01T00:00:00.000Z", "category": "Flu",
+            "license": "Public Domain", "link": f"https://data.cdc.gov/d/{i}"}  # fmt: skip
+    return Candidate(**(base | over))
+
+
+def test_the_screen_gets_the_metadata_and_the_key_in_its_header_only(config: Config) -> None:
+    screen = FakeScreen()
+    answers, tokens = discovery.screen_one(_candidate(), config, KEY, post=screen)
+    assert answers == {"infectious": 0.9, "role": "surveillance", "role_p": 0.8, "population_level": 0.95,
+                       "suppression": 0.1, "usefulness": 3.2} and tokens == 700  # fmt: skip
+    ((url, body, headers),) = screen.calls
+    assert url == config.screen_url and headers == {discovery.KEY_HEADER: KEY}
+    assert KEY.encode() not in body
+    sent = json.loads(body)
+    assert sent["model"] == config.model and "Title: Weekly flu" in sent["input"]
+    assert set(sent["questions"]) == {q.name for q in config.questions}
+
+
+def test_a_long_description_is_cut_to_fit_one_request(config: Config) -> None:
+    body, cut = discovery.request_body(_candidate(description="x" * 50_000), config)
+    assert len(body) <= fetch.MAX_POST_BODY and cut
+    _, not_cut = discovery.request_body(_candidate(), config)
+    assert not not_cut
+
+
+def test_a_busy_screen_is_waited_for_as_it_asks(config: Config) -> None:
+    waits: list[float] = []
+    busy = fetch.FetchRefused("http_error", "busy", status=429, retry_after=7.0)
+    answers, _ = discovery.screen_one(_candidate(), config, KEY, post=FakeScreen([busy]), sleep=waits.append)
+    assert waits == [7.0] and answers["usefulness"] == 3.2
+
+
+def test_a_refused_key_stops_the_screen(config: Config) -> None:
+    with pytest.raises(ScreenStopped, match="refused the key"):
+        discovery.screen_one(
+            _candidate(), config, KEY, post=FakeScreen([fetch.FetchRefused("http_error", "no", status=403)])
+        )
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"answers": {}},
+        _answers(role={"choice": "astrology", "confidence": 0.5}),
+        _answers(infectious={"noul": 1.4}),
+        _answers(usefulness={"score": 9}),
+        {"nothing": True},
+    ],
+)
+def test_an_answer_of_the_wrong_shape_is_refused(config: Config, reply: dict[str, Any]) -> None:
+    with pytest.raises(ScreenError):
+        discovery.screen_one(_candidate(), config, KEY, post=FakeScreen([reply]))
+
+
+# ------------------------------------------------------------------------------------------------------- run
+
+
+def _run(config: Config, results: list[dict[str, Any]], *, previous: Any = None, key: str | None = KEY,
+         known: set[tuple[str, str]] | None = None, screen: FakeScreen | None = None) -> Any:  # fmt: skip
+    return discovery.run(
+        config, known or set(), previous or {}, key, get=_listing(results, config.page_size),
+        post=screen or FakeScreen(), sleep=lambda _s: None, now=NOW,
+    )  # fmt: skip
+
+
+def test_a_run_screens_only_what_is_new_or_changed(config: Config, tmp_path: Path) -> None:
+    results = [_result("dddd-0001"), _result("dddd-0002"), _result("dddd-0003")]
+    candidates, rows, report = _run(config, results, known={("data.cdc.gov", "dddd-0003")})
+    assert report.screened == 2 and report.known == 1
+    discovery.write_run(tmp_path / "first", config, candidates, rows, report)
+    previous = discovery.read_previous(tmp_path / "first")
+    changed = [
+        _result("dddd-0001"),
+        _result("dddd-0002", updated="2026-12-15T00:00:00.000Z"),
+        _result("dddd-0003"),
+    ]
+    screen = FakeScreen()
+    _, rows2, report2 = _run(
+        config, changed, previous=previous, known={("data.cdc.gov", "dddd-0003")}, screen=screen
+    )
+    assert report2.kept_from_last_run == 1 and report2.screened == 1 and len(screen.calls) == 1
+    by_id = {r["id"]: r for r in rows2}
+    assert by_id["dddd-0001"]["usefulness"] == "3.2"  # kept, as stored
+    assert by_id["dddd-0003"]["screen_note"].startswith("already in the registry's catalog")
+
+
+def test_answers_to_other_questions_are_asked_again(config: Config, tmp_path: Path) -> None:
+    candidates, rows, report = _run(config, [_result("eeee-0001")])
+    discovery.write_run(tmp_path, config, candidates, rows, report)
+    previous = discovery.read_previous(tmp_path)
+    previous[("data.cdc.gov", "eeee-0001")]["screen_version"] = "older"
+    _, _, again = _run(config, [_result("eeee-0001")], previous=previous)
+    assert again.screened == 1 and again.kept_from_last_run == 0
+
+
+def test_without_a_key_nothing_is_screened_and_the_run_says_so(config: Config) -> None:
+    _, rows, report = _run(config, [_result("ffff-0001")], key=None)
+    assert report.no_key and report.not_screened == 1 and report.screened == 0
+    assert rows[0]["screen_note"] == "not screened yet (no key for the screen)"
+
+
+def test_the_per_run_cap_leaves_the_rest_for_next_week(config: Config) -> None:
+    capped = Config(**{**config.__dict__, "max_per_run": 1})
+    _, rows, report = _run(capped, [_result("gggg-0001"), _result("gggg-0002")])
+    assert report.screened == 1 and report.not_screened == 1
+    assert any(r.get("screen_note") == "not screened yet (this run's cap reached)" for r in rows)
+
+
+def test_a_stopped_screen_leaves_every_later_dataset_unscreened(config: Config) -> None:
+    refused = fetch.FetchRefused("http_error", "no", status=401)
+    _, _, report = _run(config, [_result(f"hhhh-000{i}") for i in range(3)], screen=FakeScreen([refused]))
+    assert report.screen_stopped and report.not_screened == 3 and report.screened == 0
+
+
+def test_a_run_that_reaches_its_minutes_stops_screening(config: Config) -> None:
+    ticks = iter([0.0, 0.0, config.max_run_minutes * 60 + 1.0, 1e9, 1e9])
+    _, rows, report = discovery.run(
+        config, set(), {}, KEY, get=_listing([_result("mmmm-0001"), _result("mmmm-0002")], config.page_size),
+        post=FakeScreen(), sleep=lambda _s: None, now=NOW, clock=lambda: next(ticks),
+    )  # fmt: skip
+    assert report.screened == 1 and report.not_screened == 1 and "minutes" in (report.screen_stopped or "")
+
+
+def test_a_wait_longer_than_the_config_allows_stops_the_screen(config: Config) -> None:
+    long = fetch.FetchRefused("http_error", "busy", status=429, retry_after=config.max_wait_seconds + 1.0)
+    with pytest.raises(ScreenStopped, match="wait"):
+        discovery.screen_one(_candidate(), config, KEY, post=FakeScreen([long]), sleep=lambda _s: None)
+
+
+def test_the_run_files(config: Config, tmp_path: Path) -> None:
+    candidates, rows, report = _run(config, [_result("iiii-0001"), _result("iiii-0002")])
+    discovery.write_run(tmp_path, config, candidates, rows, report)
+    assert {p.name for p in tmp_path.iterdir()} == {
+        "candidates.json",
+        "scored.csv",
+        "questions.json",
+        "run.json",
+    }
+    header = (tmp_path / "scored.csv").read_text(encoding="utf-8").splitlines()[0].split(",")
+    assert header == config.columns()
+    assert json.loads((tmp_path / "questions.json").read_text())["model"] == config.model
+    assert json.loads((tmp_path / "run.json").read_text())["screened"] == 2
+    assert json.loads((tmp_path / "candidates.json").read_text())[0]["columns"] == ["state", "year", "cases"]
+    assert KEY not in "".join(p.read_text(encoding="utf-8") for p in tmp_path.iterdir())
+
+
+def test_the_first_runs_files_without_a_screen_version_are_screened_again(
+    config: Config, tmp_path: Path
+) -> None:
+    """The initial load (17 Dec 2026) has no screen_version column: its answers are asked again under this config."""
+    (tmp_path / "scored.csv").write_text(
+        "id,domain,name,usefulness,infectious,role,role_p,population_level,discontinued,updated,link\n"
+        "jjjj-0001,data.cdc.gov,Old,3.5,0.99,surveillance,0.9,0.98,0.02,2026-12-01T00:00:00.000Z,https://x\n",
+        encoding="utf-8",
+    )
+    _, _, report = _run(config, [_result("jjjj-0001")], previous=discovery.read_previous(tmp_path))
+    assert report.screened == 1
+
+
+# --------------------------------------------------------------------------------------- currency, person level
+
+
+@pytest.mark.parametrize(
+    ("updated", "status"),
+    [
+        ("2026-12-01T00:00:00.000Z", "recent"),
+        ("2026-06-01T00:00:00.000Z", "past_year"),
+        ("2019-01-02T21:50:57.000Z", "stale"),
+        ("", "unknown"),
+    ],
+)
+def test_currency_comes_from_the_publishers_date(config: Config, updated: str, status: str) -> None:
+    got, words = discovery.currency(updated, date(2026, 12, 17), config)
+    assert got == status and words
+
+
+@pytest.mark.parametrize(
+    ("value", "version", "person_level"),
+    [("0.95", "current", False), ("0.2", "current", True), ("", "current", True), ("nan", "current", True),
+     (None, "current", True), ("0.95", "older", True)],
+)  # fmt: skip
+def test_person_level_fails_closed(config: Config, value: Any, version: str, person_level: bool) -> None:
+    row: dict[str, Any] = {"screen_version": config.screen_version if version == "current" else "older"}
+    if value is not None:
+        row["population_level"] = value
+    assert discovery.possibly_person_level(row, config) is person_level
+
+
+def test_the_publishers_own_words_mark_a_dataset_whatever_the_screen_says(config: Config) -> None:
+    row = {"screen_version": config.screen_version, "population_level": "0.99"}
+    public_use = _candidate(name="COVID-19 Case Surveillance Public Use Data")
+    assert discovery.possibly_person_level(row, config, public_use)
+    assert not discovery.possibly_person_level(row, config, _candidate())
+    _, rows, _ = _run(config, [_result("nnnn-0001", name="Case Surveillance Public Use Data")])
+    assert rows[0]["possibly_person_level"] is True
+
+
+# --------------------------------------------------------------------------------------------------- command
+
+
+def test_the_discover_command_writes_the_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from health_data_registry import cli
+
+    monkeypatch.delenv(discovery.KEY_ENV, raising=False)
+    config = discovery.load_config(ROOT)
+    monkeypatch.setattr(discovery, "_get", lambda _host: _listing([_result("kkkk-0001")], config.page_size))
+    assert cli.main(["discover", "--out", str(tmp_path / "run")]) == 0
+    report = json.loads((tmp_path / "run" / "run.json").read_text())
+    assert report["listed"] == len(config.portals) and report["no_key"] is True
+
+
+# ---------------------------------------------------------------------------------------- overlap, frequency
+
+
+def test_a_dataset_holding_a_sources_fields_is_marked_as_possibly_the_same_data(config: Config) -> None:
+    fields = {
+        "data.cdc.gov": {"cdc_example": frozenset({"state", "week", "cases"}), "other": frozenset({"x"})}
+    }
+    results = [
+        _result("oooo-0001", fields=["state", "week", "cases", "deaths"]),
+        _result("oooo-0002", fields=["state", "week"]),
+    ]
+    _, rows, _ = discovery.run(
+        config, set(), {}, None, get=_listing(results, config.page_size), now=NOW, fields=fields
+    )
+    by = {r["id"]: r for r in rows}
+    assert (
+        by["oooo-0001"]["overlap_source"],
+        by["oooo-0001"]["overlap_shared"],
+        by["oooo-0001"]["overlap_of"],
+    ) == ("cdc_example", 3, 3)
+    assert "overlap_source" not in by["oooo-0002"]  # part of a source's fields is not the same data
+    assert by["oooo-0001"]["stated_frequency"] == "Weekly"
+
+
+def test_the_catalog_fields_come_from_each_contract() -> None:
+    from health_data_registry.registry import load_registry
+
+    fields = discovery.catalog_fields(load_registry(ROOT))
+    assert "cdc_nndss_weekly" in fields["data.cdc.gov"] and fields["data.cdc.gov"]["cdc_nndss_weekly"]

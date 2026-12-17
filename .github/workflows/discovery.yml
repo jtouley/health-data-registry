@@ -1,0 +1,100 @@
+# Dataset discovery (ADR 0025): once a week, list the public datasets of the portals in control_plane/discovery.yaml,
+# mark the ones the catalog already holds, and send each one that is new or whose publisher's last-updated date
+# changed to the automated screen named there. The screen's answers are a suggestion for a reviewer (hard rule 9),
+# never a fact, and nothing is loaded: adding a dataset is still a reviewed catalog entry and contract.
+#
+# The run goes to the private ops dataset health-data-registry-ops-source-index (naming.ops_dataset), as
+# discovery/<date>/ and discovery/latest/ (the folder the next run reads its earlier answers from). The Michigan
+# source index in the same dataset (latest/sources.csv) is never touched.
+#
+# Secrets, in the `discovery` GitHub environment (the maintainer adds it; this workflow never creates one):
+#   GEMINI_API_KEY  the screen's key, set only on the step that runs the screen, sent only in its request header to
+#                   the screen's host (through fetch.py's host check), never printed or stored.
+#   HF_TOKEN        a write token for the private ops dataset, set only on the download and upload steps.
+# Without GEMINI_API_KEY the run still lists and uploads, and screens nothing; without HF_TOKEN it stops before any
+# step.
+name: Dataset discovery
+
+on:
+  schedule:
+    # Mondays 03:41 UTC (22:41 Eastern Sunday): off the hour, outside the hours clinicians use the hosted server.
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    name: Discover
+    # Only main's code is given the screen's key or writes the ops dataset: a run dispatched from another branch
+    # does nothing. The `discovery` environment should also allow only main (an owner step).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: discovery
+    # A full screen of data.cdc.gov (about 1,100 datasets) took about 20 minutes on the free tier's rate limit.
+    timeout-minutes: 90
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the token
+        env:
+          HAS_TOKEN: ${{ secrets.HF_TOKEN && 'true' || 'false' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::No HF_TOKEN in the discovery environment: the run could not be kept, so nothing is listed."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+
+      # Only the governed private name is accepted, so a wrong owner can't point the run at another account or at
+      # the public dataset; it must be private before anything is read from it or sent to it.
+      - name: Read the last run
+        id: repo
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          if uv run --no-sync hf download "$repo" --repo-type dataset --include "discovery/latest/*" \
+              --local-dir previous; then
+            echo "::notice::Earlier answers read from discovery/latest/."
+          else
+            echo "::notice::No earlier run: every dataset not in the catalog is screened."
+          fi
+
+      - name: Discover
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          day=$(date -u +%F)
+          echo "DAY=$day" >> "$GITHUB_ENV"
+          uv run --no-sync health-data-registry discover --out "run/discovery/$day" --previous previous/discovery/latest
+
+      - name: Upload to the ops dataset
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          REPO: ${{ steps.repo.outputs.repo }}
+        run: |
+          mkdir -p run/discovery/latest
+          cp "run/discovery/$DAY"/* run/discovery/latest/
+          uv run --no-sync python -m health_data_registry.naming assert-private "$REPO"
+          uv run --no-sync hf upload "$REPO" run/discovery discovery --repo-type dataset --private \
+            --commit-message "Discovery run ${DAY}, run ${GITHUB_RUN_ID}"

@@ -145,9 +145,10 @@ These hold for every change:
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
-                  publication-outlook, choose-output-format, caps-report, and one command per data and analysis tool
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
+                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer
+                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, and one
+                  command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
@@ -220,6 +221,10 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  discovery.py    `discover`, the weekly discovery job (ADR 0025): lists the portals in control_plane/discovery.yaml
+                  through each portal's own catalog API, marks what the catalog holds, asks an automated screen
+                  about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
+                  dataset
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
