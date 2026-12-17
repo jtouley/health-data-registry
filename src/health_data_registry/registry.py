@@ -3163,6 +3163,8 @@ class QuestionWords(_Strict):
     no_subgroup_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
+    # Words that ask about laboratory isolates or specimens, not people (suggest_datasets' roles, #904).
+    not_people_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:

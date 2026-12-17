@@ -20,7 +20,7 @@ lake/ planted in a folder a clinician opens is never read (issue #74).
                                          gate when the build passes; builds/LATEST names it until a hold
     fetch_log/source=<id>/run_date=<YYYY-MM-DD>.jsonl
                                          one row per fetch attempt, ok or error: URL, time, status, bytes,
-                                         sha256 and the error in plain words
+                                         sha256, the error in plain words and its code
 
 A snapshot directory is never overwritten: its id is the fetch time plus a hash of the raw bytes and the
 contract and semantic versions, so the same id always means the same inputs. Snapshots written before the
@@ -186,8 +186,12 @@ class FetchLog:
         request_sha256: str | None = None,
         request_index: int | None = None,
         redirected_to: str | None = None,
+        code: str | None = None,
     ) -> dict[str, Any]:
         """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override).
+        ``code`` is the refusal's code for programs (fetch.FetchRefused.code, e.g. ``robots_disallowed``), kept on
+        an error row so the access audit (access_audit.py) tells a policy exclusion from a timeout without reading
+        the wording.
 
         ``redirected_to`` is where a redirect pointed, for a source whose type checks and follows each hop itself
         (a resolved link, a listing; crawl.fetcher). Without ``error`` the row is ``redirected``: the type went on
@@ -211,6 +215,7 @@ class FetchLog:
             if ok or (redirected_to and not error)
             else (error or "the fetch failed for an unknown reason"),
             **({"redirected_to": redirected_to} if redirected_to else {}),
+            **({"code": code} if code and not ok else {}),
             **({"note": note} if note else {}),
             **({"capture_url": capture_url} if capture_url else {}),
             # A POST names its method and body (ADR 0021); a GET's row is unchanged.
