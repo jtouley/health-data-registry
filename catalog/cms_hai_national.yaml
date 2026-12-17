@@ -129,8 +129,8 @@ conditions:
       review: pending_maintainer_review
   # A ratio of observed to predicted infections, not people. Keyed by CMS's label (each series' condition is that
   # label with its gate word, ' SIR'; a limit series shares its SIR's condition). What keeps the rate tools from
-  # making a rate per 100,000 today is each series' measure (estimate: read as published); analysis.no_rate_reason
-  # looks this up by the series' long label only, so it doesn't take effect yet (#645).
+  # making a rate per 100,000 today is each series' measure (estimate: read as published). analysis.not_a_human_count
+  # reads this by each series' condition, label and the label its filter pins, and a limit series by its SIR's (#645).
   not_a_human_case_count:
     "Clostridium Difficile (C.Diff)": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
     "MRSA Bacteremia": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
