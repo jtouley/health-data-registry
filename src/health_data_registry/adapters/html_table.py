@@ -402,8 +402,12 @@ def check_item(entry: CatalogEntry, cfg: ListingConfig, item: ListingItem, year:
     if rule is None:
         return
     listed = match_whole(rule.link_text_pattern, item.text.strip())
-    values = [r.get(rule.field) for r in records]
-    printed = [match_whole(rule.field_pattern, str(v).strip()) for v in values if v is not None]
+    printed = [
+        match_whole(pattern, str(v).strip())
+        for name, pattern in rule.patterns()
+        for v in (r.get(name) for r in records)
+        if v is not None
+    ]
     page_numbers = {p.group(1) for p in printed if p is not None}
     listed_number = listed.group(1) if listed is not None else None
     if page_numbers != ({listed_number} if listed_number is not None else set()):

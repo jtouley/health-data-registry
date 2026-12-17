@@ -19,6 +19,9 @@ so it is built to stop and resume without losing or repeating work, and to build
   with; one of another method is discarded and the partition crawled again. A finished partition checks its
   listing's total once a run, and opens again when it has changed; a total that moves during a crawl restarts the
   listing walk, keeping the items already read.
+- **Slices.** A run may be given a request budget (``access.RequestBudget``, ``Read.requests``): when it is spent
+  the crawl stops between two requests, before the next is sent, with ``SliceSpent`` (a ``CrawlIncomplete``), its
+  checkpoints already saved, so a scheduled job ends inside its time limit and the next run carries on.
 - **The pace survives restarts.** One crawler per host for this user (``access.HostLock``); the time of each
   request is written before it is sent (``access.PaceStore``), at least the source's ``min_interval_s``, 10 s,
   and robots.txt's delay; redirects are not followed silently: one call is one request, and a redirect is
@@ -43,6 +46,7 @@ from health_data_registry.access import (
     HostLock,
     PaceState,
     PaceStore,
+    RequestBudget,
     atomic_write,
     in_scope,
     normalise,
@@ -64,6 +68,13 @@ class CrawlIncomplete(RuntimeError):
     """The crawl stopped before every partition matched its listing total; its checkpoints are kept."""
 
     code = "crawl_incomplete"
+
+
+class SliceSpent(CrawlIncomplete):
+    """This run's request budget is spent: the crawl stopped before its next request, every item read so far kept
+    with its checkpoint, and the next run resumes there."""
+
+    code = "slice_spent"
 
 
 _ITEM_FILE = re.compile(r"[0-9a-f]{32}\.json")
@@ -188,9 +199,15 @@ class PacedGetter:
     """One request per call at the persisted pace, a redirect followed only into the source's own item pages."""
 
     def __init__(
-        self, read: Read, lake: Path, *, clock: Callable[[], float], sleep: Callable[[float], None]
+        self,
+        read: Read,
+        lake: Path,
+        *,
+        clock: Callable[[], float],
+        sleep: Callable[[float], None],
+        budget: RequestBudget | None = None,
     ) -> None:
-        self.read, self.clock, self.sleep = read, clock, sleep
+        self.read, self.clock, self.sleep, self.budget = read, clock, sleep, budget
         self.store = PaceStore(lake, clock=clock)
 
     def _pace(self, host: str) -> float:
@@ -203,6 +220,11 @@ class PacedGetter:
     def __call__(self, url: str, *, redirects: int = 1) -> RawFetch:
 
         host = (normalise(url).split("/")[2]).lower()
+        if self.budget is not None and not self.budget.take():  # before the wait: a spent slice never sleeps
+            raise SliceSpent(
+                f"this run's {self.budget.sent} requests are spent; the crawl stopped between two requests with "
+                "everything read so far kept, so run it again to carry on"
+            )
         state = self.store.load(host)
         pace = self._pace(host)
         if state.last_request_at is not None:
@@ -229,7 +251,8 @@ def crawl_pages(
 
     Raises CrawlIncomplete, with its checkpoints kept, unless every partition matched its listing total, or the
     read is a ``--max-rows`` sample (a partial snapshot). Every partition is crawled before it is raised, so one
-    partition that can't finish never holds the others back. ``--max-rows`` counts item pages; each item page is
+    partition that can't finish never holds the others back; a spent request budget (``Read.requests``) stops the
+    crawl at once with SliceSpent, since no partition can go on without a request. ``--max-rows`` counts item pages; each item page is
     one record unless a ``parse`` extension says otherwise.
     """
     from health_data_registry.adapters import method_digest
@@ -243,7 +266,9 @@ def crawl_pages(
     if cfg is None:  # shape listing requires it
         raise ValueError(f"{entry.id}: a listing crawl needs a listing block")
     state = ListingState(read.lake, entry.id)
-    get = PacedGetter(read, read.lake, clock=clock or time.time, sleep=sleep or time.sleep)
+    get = PacedGetter(
+        read, read.lake, clock=clock or time.time, sleep=sleep or time.sleep, budget=read.requests
+    )
     method = method_digest(entry)
     budget = read.max_rows
     order: list[tuple[str, str]] = []

@@ -1,0 +1,49 @@
+dataset: croi_abstracts_index
+version: 0.1.0
+dimensions:
+- name: abstract_number
+  column: abstract_number
+  type: categorical
+  description: The number CROI gives the abstract or electronic poster (e.g. 957); numbers restart each meeting, so read it with the year.
+  non_additive: false
+- name: conference
+  column: conference
+  type: categorical
+  description: The conference the abstract was presented at.
+  non_additive: false
+- name: year
+  column: year
+  type: time
+  description: The year of the CROI meeting.
+  grain: year
+  non_additive: false
+- name: session_type
+  column: session_type
+  type: categorical
+  description: How the work was presented, e.g. a poster or an oral abstract session.
+  non_additive: false
+- name: condition
+  column: condition_tags
+  type: categorical
+  description: Conditions named, by our word rules; one value lists all of an abstract's tags, so find_prior_work counts by single tag.
+  non_additive: false
+- name: design
+  column: design_tags
+  type: categorical
+  description: Study designs named, by our word rules; one value lists all of an abstract's tags.
+  non_additive: false
+- name: data_source
+  column: data_source_tags
+  type: categorical
+  description: Kinds of data named, by our word rules; one value lists all of an abstract's tags.
+  non_additive: false
+- name: geography
+  column: geography_tags
+  type: categorical
+  description: Countries and regions named, by our word rules; one value lists all of an abstract's tags.
+  non_additive: false
+# No record_count measure: an abstract is keyed by its number and year (two columns), and find_prior_work counts
+# abstract pages itself.
+measures: []
+metrics: []
+series: []

@@ -1,0 +1,682 @@
+"""CROI as config on the crawler factory (#300, PR A): the html_table listing crawl into its two private stores, on a
+fake croiconference.org (tiny hand-written pages, a fake clock, no network).
+
+Ported from the CROI branch's crawl tests (#30, D26 to D28) as listing-shape cases:
+
+- D26: a year is stored only at the listing's own total; a short or failed listing stores nothing, keeps the
+  checkpoint, and resumes; a year not held never reads as "no prior work";
+- D27: data first, checkpoint last; a crash after any single write resumes to identical stores;
+- D28: one crawler per host, across processes;
+- slices: a request budget stops the crawl between two requests, and the next run carries on;
+- abstract text only in the text store; poster PDFs linked, never fetched; the 120 s floor.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import multiprocessing
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from health_data_registry import access, listing, private, private_listing, tools
+from health_data_registry.fetch import FetchRefused
+from health_data_registry.query import Engine
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.store import RawFetch
+
+INDEX, TEXT = "croi_abstracts_index", "croi_abstracts_text"
+HOST = "www.croiconference.org"
+BASE = f"https://{HOST}"
+YEAR = 2025
+PER_PAGE = 10
+WHEN = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
+TITLES = {
+    0: "HIV incidence in Kenya: a prospective cohort",
+    1: "Tuberculosis screening in South Africa",
+    2: "Lenacapavir PrEP uptake in the United States",
+}
+
+
+@pytest.fixture(scope="module")
+def registry() -> Registry:
+    return load_registry()
+
+
+@pytest.fixture(autouse=True)
+def _locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_CRAWL_LOCKS", str(tmp_path / "locks"))
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 2_000_000.0
+        self.slept: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, s: float) -> None:
+        self.slept.append(s)
+        self.now += s
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    c = Clock()
+    monkeypatch.setattr(listing, "time", SimpleNamespace(time=c, sleep=c.sleep))
+    return c
+
+
+def number(i: int) -> str:
+    return str(100 + i)
+
+
+def page_url(i: int, year: int = YEAR) -> str:
+    return f"{BASE}/abstract/{5000 + i}-{year}/"
+
+
+def poster_url(i: int) -> str:
+    return f"{BASE}/wp-content/uploads/poster-{number(i)}.pdf"
+
+
+def title(i: int) -> str:
+    return TITLES.get(i % 3, "") + f" ({i})"
+
+
+def listing_url(page: int, year: int = YEAR) -> str:
+    return f"{BASE}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1"
+
+
+def listing_html(entries: list[int], total: int, *, year: int = YEAR) -> bytes:
+    items = "".join(
+        f'<div class="post-entry-content"><h3 class="entry-title"><a href="{page_url(i, year)}" '
+        f'title="{number(i)} – {title(i)}">{number(i)} – {title(i)}</a></h3></div>'
+        for i in entries
+    )
+    return (
+        f'<form><select name="yr"><option value="">Any year</option><option value="{year}">{year}</option>'
+        "</select></form>"
+        f'<p class="abstract-search-results-count">{total:,} Results</p>'
+        f'<div id="abstract-search-results-list">{items}</div>'
+    ).encode()
+
+
+def abstract_html(i: int, *, shown_number: str | None = None, sidebar_number: str | None = None) -> bytes:
+    n = shown_number or number(i)
+    side = sidebar_number or n
+    return (
+        f'<h1 class="entry-title">{n} – {title(i)}</h1>'
+        '<article class="abstract abstract-session-type-poster abstract-category-hiv-prevention">'
+        f'<div class="entry-content"><p>Background</p><p>{title(i)}. We followed people with HIV in a '
+        "cohort and report incidence over two years of follow-up in clinics.</p></div></article>"
+        f'<div class="abstract-sidebar-content"><h4>Abstract Number</h4><div class="abstract-sidebar-text">{side}'
+        "</div></div>"
+        '<div class="abstract-sidebar-content"><h4>Session Title</h4><div class="abstract-sidebar-text">'
+        "(P-A1) Prevention</div></div>"
+        '<div class="abstract-sidebar-content"><h4>Authors</h4><div class="abstract-sidebar-text">'
+        "A. Author, B. Author</div></div>"
+        f'<a title="Download Poster" href="{poster_url(i)}">Download Poster</a>'
+    ).encode()
+
+
+class Site:
+    """croiconference.org with ``n`` abstracts for YEAR, 10 to a listing page. A getter: url -> RawFetch."""
+
+    def __init__(self, n: int = 13, year: int = YEAR) -> None:
+        self.calls: list[str] = []
+        self.pages: dict[str, bytes | int] = {}
+        self.add_year(n, year)
+
+    def add_year(self, n: int, year: int) -> None:
+        ids = list(range(n))
+        for p in range(max(1, -(-n // PER_PAGE))):
+            self.pages[listing_url(p + 1, year)] = listing_html(
+                ids[p * PER_PAGE : (p + 1) * PER_PAGE], n, year=year
+            )
+        for i in ids:
+            self.pages[page_url(i, year)] = abstract_html(i)
+
+    def __call__(self, url: str) -> RawFetch:
+        self.calls.append(url)
+        body = self.pages.get(url, 404)
+        if isinstance(body, int):
+            raise FetchRefused("http_error", f"The publisher answered with status {body}.", status=body)
+        return RawFetch(url=url, content=body, sha256=hashlib.sha256(body).hexdigest(), retrieved_at=WHEN)
+
+
+def crawl(
+    registry: Registry, lake: Path, site: Site, years: list[int] | None = None, **kw: Any
+) -> private_listing.CrawlRun:
+    return private_listing.crawl_into_private(registry, lake, INDEX, years or [YEAR], get=site, **kw)
+
+
+def stores(lake: Path, year: int = YEAR) -> dict[str, bytes]:
+    """The rows a fellow's answers are read from (each store's year partition), byte for byte."""
+    out = {}
+    for sid in (INDEX, TEXT):
+        p = lake / "private" / sid / f"year={year}.jsonl"
+        if p.is_file():
+            out[sid] = p.read_bytes()
+    return out
+
+
+def rows(lake: Path, sid: str, year: int = YEAR) -> list[dict[str, Any]]:
+    p = lake / "private" / sid / f"year={year}.jsonl"
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()]
+
+
+def manifest(lake: Path, sid: str, year: int = YEAR) -> dict[str, Any] | None:
+    return private.read_manifest(lake / "private" / sid, f"year={year}")
+
+
+@pytest.fixture(scope="module")
+def reference(tmp_path_factory: pytest.TempPathFactory, registry: Registry) -> dict[int, dict[str, bytes]]:
+    """The stores a clean crawl of the 3- and 13-abstract sites writes: every other run must write the same."""
+    out = {}
+    for n in (3, 13):
+        lake = tmp_path_factory.mktemp(f"site{n}")
+        c = Clock()
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv("HDR_CRAWL_LOCKS", str(lake / "locks"))
+            mp.setattr(listing, "time", SimpleNamespace(time=c, sleep=c.sleep))
+            assert crawl(registry, lake, Site(n)).finished
+        out[n] = stores(lake)
+    return out
+
+
+# ----------------------------------------------------------------------------------------------- a whole year
+
+
+@pytest.mark.parametrize("n", [3, 13])
+def test_a_year_is_stored_whole_in_both_stores(
+    tmp_path: Path, registry: Registry, clock: Clock, n: int, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(n)
+    run = crawl(registry, tmp_path, site)
+    assert [(y.year, y.complete, y.total, y.stored, y.code) for y in run.years] == [(YEAR, True, n, n, None)]
+    assert run.ok and run.finished
+    assert stores(tmp_path) == reference[n]
+    pages = -(-n // PER_PAGE)
+    assert len(site.calls) == pages + n  # each listing page and each abstract once
+    assert set(clock.slept) == {120.0}  # never faster than the catalog's 120 s floor
+    for sid in (INDEX, TEXT):
+        m = manifest(tmp_path, sid)
+        assert m is not None and m["complete"] is True and m["rows"] == n
+
+
+def test_the_index_rows_carry_the_page_as_printed_and_the_word_rule_tags(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    crawl(registry, tmp_path, Site(3))
+    first = rows(tmp_path, INDEX)[0]
+    assert first == {
+        "abstract_number": "100",
+        "year": YEAR,
+        "conference": "CROI (Conference on Retroviruses and Opportunistic Infections)",
+        "title": "HIV incidence in Kenya: a prospective cohort (0)",
+        "authors": "A. Author, B. Author",
+        "session_type": "poster",
+        "session_title": "(P-A1) Prevention",
+        "category": "hiv-prevention",
+        "page_url": page_url(0),
+        "poster_url": poster_url(0),
+        "condition_tags": "hiv",
+        "design_tags": "cohort",
+        "data_source_tags": "",
+        "geography_tags": "kenya",
+        "source_url": page_url(0),
+        "raw_sha256": hashlib.sha256(abstract_html(0)).hexdigest(),
+        "retrieved_at": WHEN.isoformat(),
+    }
+
+
+def test_a_stored_year_costs_no_request(tmp_path: Path, registry: Registry, clock: Clock) -> None:
+    site = Site(3)
+    crawl(registry, tmp_path, site)
+    site.calls.clear()
+    run = crawl(registry, tmp_path, site)
+    assert run.finished and run.years[0].skipped and site.calls == []
+    assert "already stored whole" in " ".join(run.lines())
+
+
+def test_a_lost_store_is_rebuilt_from_the_kept_pages(
+    tmp_path: Path, registry: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(3)
+    crawl(registry, tmp_path, site)
+    (tmp_path / "private" / INDEX / f"year={YEAR}.jsonl").unlink()
+    site.calls.clear()
+    assert crawl(registry, tmp_path, site).finished
+    assert site.calls == [
+        listing_url(1)
+    ]  # the listing's total is checked once; no abstract page is read again
+    assert stores(tmp_path) == reference[3]
+
+
+def test_text_only_in_the_text_store_and_posters_linked_never_fetched(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    crawl(registry, tmp_path, site)
+    index, text = rows(tmp_path, INDEX), rows(tmp_path, TEXT)
+    assert all("abstract_text" not in r for r in index)
+    body = (tmp_path / "private" / INDEX / f"year={YEAR}.jsonl").read_text(encoding="utf-8")
+    assert "We followed people with HIV" not in body  # no sentence of the text in the index
+    assert all(r["abstract_text"].startswith("Background\n") for r in text)
+    assert set(text[0]) == {
+        "abstract_number",
+        "year",
+        "abstract_text",
+        "page_url",
+        "raw_sha256",
+        "retrieved_at",
+    }
+    assert index[0]["poster_url"] == poster_url(0)
+    assert not any(u.endswith(".pdf") or "/wp-content/" in u for u in site.calls)
+    assert (
+        not (tmp_path / "datasets").exists() and not (tmp_path / "raw").exists()
+    )  # nothing in the public lake
+    kept = list((tmp_path / "private" / "_crawl" / "raw").iterdir())  # the pages read, kept privately
+    assert len(kept) == 3
+    for p in (tmp_path / "private").rglob("*.jsonl"):
+        assert p.stat().st_mode & 0o077 == 0
+    assert (tmp_path / "private" / "_crawl").stat().st_mode & 0o077 == 0
+
+
+def test_a_poster_link_is_outside_the_scope_the_crawl_may_fetch(registry: Registry) -> None:
+    from health_data_registry.access import in_scope
+
+    src = registry.get(INDEX).entry.source
+    assert in_scope(src, page_url(0)) and in_scope(src, listing_url(1))
+    assert not in_scope(src, poster_url(0))
+
+
+def test_one_crawl_builds_both_stores(registry: Registry) -> None:
+    index, text = registry.get(INDEX), registry.get(TEXT)
+    assert private_listing.group(registry, index) == private_listing.group(registry, text) == [index, text]
+    assert index.entry.hosting == text.entry.hosting == "private"
+    assert index.entry.private_store and text.entry.private_store
+
+
+# ------------------------------------------------------------------------------- D26: complete or nothing
+
+
+def test_an_empty_listing_page_before_the_total_stores_nothing_and_resumes(
+    tmp_path: Path, registry: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(13)
+    good = site.pages[listing_url(2)]
+    site.pages[listing_url(2)] = listing_html([], 13)  # "13 Results" and none listed
+    run = crawl(registry, tmp_path, site)
+    year = run.years[0]
+    assert (year.complete, year.code, year.total, year.crawled) == (False, "crawl_incomplete", 13, 10)
+    assert not run.ok and "13 results but 10 item pages were read" in (year.stopped or "")
+    assert any("run the same command again to carry on" in line for line in run.lines())
+    assert stores(tmp_path) == {}  # nothing of the year stored
+    site.pages[listing_url(2)] = good
+    site.calls.clear()
+    assert crawl(registry, tmp_path, site).finished
+    assert [u for u in site.calls if "/abstract/" in u] == [page_url(i) for i in range(10, 13)]  # resumed
+    assert stores(tmp_path) == reference[13]
+
+
+@pytest.mark.parametrize("status", [503, 403])
+def test_a_failed_listing_page_stops_the_year(
+    tmp_path: Path, registry: Registry, clock: Clock, status: int
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = status
+    run = crawl(registry, tmp_path, site)
+    year = run.years[0]
+    assert (
+        not year.complete and year.code == "crawl_incomplete" and f"status {status}" in (year.stopped or "")
+    )
+    assert not run.ok and stores(tmp_path) == {}
+
+
+def test_a_listing_that_runs_out_before_its_total_stores_nothing(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = 404
+    year = crawl(registry, tmp_path, site).years[0]
+    assert year.code == "crawl_incomplete" and "13 results but 10 item pages were read" in (
+        year.stopped or ""
+    )
+    assert stores(tmp_path) == {}
+
+
+def test_a_listed_page_of_another_year_stops_the_year(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = listing_html([10, 11, 12], 13).replace(b"5012-2025", b"5012-2024")
+    site.pages[page_url(12, 2024)] = abstract_html(12)
+    year = crawl(registry, tmp_path, site).years[0]
+    assert not year.complete and year.code == "layout_changed" and "an item of 2024" in (year.stopped or "")
+    assert stores(tmp_path) == {}
+
+
+def test_a_page_whose_number_differs_from_the_listing_stops_the_year(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    site.pages[page_url(1)] = abstract_html(
+        1, shown_number="777"
+    )  # heading and sidebar agree, the listing doesn't
+    run = crawl(registry, tmp_path, site)
+    year = run.years[0]
+    assert not year.complete and year.code == "layout_changed"
+    assert f"numbers {page_url(1)} {number(1)}, but the page itself prints 777" in (year.stopped or "")
+    assert any("a maintainer needs to look" in line for line in run.lines())
+    assert stores(tmp_path) == {}
+
+
+def test_a_heading_and_sidebar_that_disagree_stop_the_year(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    site.pages[page_url(1)] = abstract_html(1, shown_number="999", sidebar_number=number(1))  # heading only
+    year = crawl(registry, tmp_path, site).years[0]
+    assert not year.complete and year.code == "layout_changed" and "prints 101, 999" in (year.stopped or "")
+    assert stores(tmp_path) == {}
+
+
+def test_a_listing_of_zero_is_never_complete(tmp_path: Path, registry: Registry, clock: Clock) -> None:
+    year = crawl(registry, tmp_path, Site(0)).years[0]
+    assert not year.complete and year.code == "empty_listing" and stores(tmp_path) == {}
+
+
+def test_two_pages_with_one_number_store_nothing_of_the_year(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    site.pages[page_url(2)] = abstract_html(2, shown_number=number(1))
+    site.pages[listing_url(1)] = listing_html([0, 1, 2], 3).replace(
+        f"{number(2)} – {title(2)}".encode(), f"{number(1)} – {title(2)}".encode()
+    )
+    run = crawl(registry, tmp_path, site)
+    year = run.years[0]
+    assert (year.complete, year.code, year.crawled) == (False, "collision", 3)
+    assert "share a key" in (year.stopped or "") and stores(tmp_path) == {}
+
+
+def test_a_year_not_held_never_reads_as_no_prior_work(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = 503  # 2025 stops part way: nothing of it is stored
+    crawl(registry, tmp_path, site)
+    eng = Engine(registry=registry, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    out = tools.find_prior_work(
+        registry, eng, condition="influenza", years=str(YEAR), conference="CROI", fmt="json"
+    )
+    # No year of the store is held yet: the answer says the store can't be read, never that nothing matched.
+    assert isinstance(out, dict) and out.get("refused") == "private_store_unavailable"
+    assert "matched" not in out["message"]
+    ok = tmp_path / "ok"
+    crawl(registry, ok, Site(3))
+    eng = Engine(registry=registry, lake=ok, hub=None, fetch_at_run_time=False)
+    out = tools.find_prior_work(
+        registry, eng, condition="influenza", years="2024-2025", conference="CROI", fmt="json"
+    )
+    assert isinstance(out, dict) and "refused" not in out and out["rows"] == []
+    text = json.dumps(out)
+    assert "holds no abstracts for 2024" in text and "not the same as no matching abstract" in text
+
+
+def test_find_prior_work_reads_croi_beside_the_doi_conferences(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    crawl(registry, tmp_path, Site(3))
+    eng = Engine(registry=registry, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    out = tools.find_prior_work(registry, eng, condition="tuberculosis", conference="CROI", fmt="json")
+    assert isinstance(out, dict) and "refused" not in out, out
+    cols = out["columns"]
+    got = [dict(zip(cols, r, strict=True)) for r in out["rows"]]
+    assert [(r["source_id"], r["title"], r["link"], r["doi"]) for r in got] == [
+        (INDEX, title(1), page_url(1), None)
+    ]
+    assert got[0]["text_may_be_shown"] == "no (read it at the link)"
+    out = tools.find_prior_work(registry, eng, condition="hiv", conference="CROI", with_text=True, fmt="json")
+    assert isinstance(out, dict) and len(out["rows"]) == 3
+    assert all(r[out["columns"].index("abstract_text")] is None for r in out["rows"])  # never the text
+    counted = tools.find_prior_work(
+        registry, eng, condition="hiv", conference="CROI", count_by=["year"], fmt="json"
+    )
+    assert isinstance(counted, dict) and counted["rows"] == [[YEAR, 3]]  # each abstract page counted once
+
+
+def test_years_outside_the_catalog_are_refused(tmp_path: Path, registry: Registry) -> None:
+    with pytest.raises(ValueError, match="outside"):
+        private_listing.crawl_into_private(registry, tmp_path, INDEX, [2014], get=Site(3))
+    with pytest.raises(private_listing.NotAListing):
+        private_listing.listing_config(registry.get("cdc_nndss_weekly").entry)
+    assert private_listing.years_of(registry.get(INDEX).entry) == [2022, 2023, 2024, 2025, 2026]
+
+
+# ------------------------------------------------------------------------------------------------ slices
+
+
+def test_a_slice_stops_between_two_requests_and_the_next_carries_on(
+    tmp_path: Path, registry: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(13)
+    run = crawl(registry, tmp_path, site, max_requests=5)
+    year = run.years[0]
+    assert (year.complete, year.code, year.crawled, run.requests) == (False, "slice_spent", 4, 5)
+    assert len(site.calls) == 5 and run.ok and not run.finished  # a slice that ends mid-year is not a failure
+    assert any("this slice is done; run the same command again to carry on" in line for line in run.lines())
+    assert stores(tmp_path) == {}  # a part of a year is never stored
+    assert len(clock.slept) == 4  # no wait is spent on a request that is never sent
+    calls = len(site.calls)
+    while not (run := crawl(registry, tmp_path, site, max_requests=5)).finished:
+        assert run.ok and run.requests == 5
+    assert stores(tmp_path) == reference[13]
+    abstracts = [u for u in site.calls if "/abstract/" in u]
+    assert sorted(abstracts) == sorted(
+        page_url(i) for i in range(13)
+    )  # each abstract read once over the slices
+    assert len(site.calls) - calls <= 13 + 4  # only a listing page re-read where a slice stopped part way
+
+
+def test_a_slice_goes_on_to_the_next_year_with_what_is_left(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3, year=2024)
+    site.add_year(3, 2025)
+    run = crawl(registry, tmp_path, site, years=[2024, 2025], max_requests=6)
+    assert [(y.year, y.complete, y.code) for y in run.years] == [
+        (2024, True, None),
+        (2025, False, "slice_spent"),
+    ]
+    assert run.requests == 6 and run.ok
+    assert stores(tmp_path, 2024) and not stores(tmp_path, 2025)
+    run = crawl(registry, tmp_path, site, years=[2024, 2025], max_requests=6)
+    assert (
+        run.finished and run.years[0].skipped and run.requests == 3
+    )  # 2025's listing again, its last two pages
+
+
+# ------------------------------------------------------------------------------- D27: crash after any write
+
+
+class Crash(BaseException):
+    """The process dies here (not an Exception: nothing in the crawl may catch it)."""
+
+
+def _count_writes(monkeypatch: pytest.MonkeyPatch, crash_at: int | None) -> list[str]:
+    """Count every write the crawl makes (pace, raw page, item, checkpoint, store rows and manifest), and crash
+    right after the ``crash_at``-th has landed: between it and the next."""
+    seen: list[str] = []
+
+    def after(what: str) -> None:
+        seen.append(what)
+        if crash_at is not None and len(seen) == crash_at:
+            raise Crash(what)
+
+    def wrap(module: Any, name: str, label: Any) -> None:
+        real = getattr(module, name)
+
+        def counted(*a: Any, **kw: Any) -> Any:
+            out = real(*a, **kw)
+            after(label(a))
+            return out
+
+        monkeypatch.setattr(module, name, counted)
+
+    wrap(access, "atomic_write", lambda a: a[0].name)  # the pace store
+    wrap(listing, "atomic_write", lambda a: a[0].name)  # items and checkpoints
+    wrap(listing, "write_raw", lambda a: "write_raw")  # raw pages
+    wrap(private, "write_rows", lambda a: f"rows:{a[1].id}")  # a store's rows, then its manifest
+    return seen
+
+
+def test_a_crash_after_any_write_resumes_to_identical_stores(
+    tmp_path: Path,
+    registry: Registry,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    reference: dict[int, dict[str, bytes]],
+) -> None:
+    n = 13
+    writes = _count_writes(monkeypatch, None)
+    crawl(registry, tmp_path / "clean", Site(n))
+    total = len(writes)
+    assert {"checkpoint.json", "write_raw", f"rows:{INDEX}", f"rows:{TEXT}"} <= set(writes)
+    monkeypatch.undo()
+
+    def fresh() -> None:
+        monkeypatch.setattr(listing, "time", SimpleNamespace(time=clock, sleep=clock.sleep))
+        monkeypatch.setenv("HDR_CRAWL_LOCKS", str(tmp_path / "locks"))
+
+    fresh()
+    for k in range(1, total + 1):
+        lake = tmp_path / f"crash-{k}"
+        writes = _count_writes(monkeypatch, k)
+        site = Site(n)
+        with pytest.raises(Crash):
+            crawl(registry, lake, site)  # the host lock goes with the "process"
+        where = writes[-1]
+        monkeypatch.undo()
+        fresh()
+        for _ in range(3):
+            if crawl(registry, lake, site).finished:
+                break
+        assert stores(lake) == reference[n], f"crash after write {k} ({where})"
+        fetched = [u for u in site.calls if "/abstract/" in u]
+        assert len(fetched) - len(set(fetched)) <= 1, f"crash after write {k} re-read more than one abstract"
+        assert not list(lake.rglob("*.tmp")), "no temp file left behind"
+
+
+# ------------------------------------------------------------------------------- D28: one crawler per host
+
+
+def _hold(path: str, ready: Any, done: Any) -> None:
+    lock = access.HostLock(HOST, Path(path))
+    ready.set()
+    done.wait(30)
+    lock.release()
+
+
+def _holder(tmp_path: Path) -> tuple[Any, Any, Any]:
+    """Another process holding CROI's host lock until ``done`` is set: (process, ready, done)."""
+    ctx = multiprocessing.get_context("fork")
+    ready, done = ctx.Event(), ctx.Event()
+    p = ctx.Process(target=_hold, args=(str(tmp_path / "locks" / f"{HOST}.lock"), ready, done))
+    p.start()
+    assert ready.wait(30)
+    return p, ready, done
+
+
+def test_a_second_process_cannot_crawl_croi_at_the_same_time(
+    tmp_path: Path, registry: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(3)
+    p, _ready, done = _holder(tmp_path)
+    try:
+        run = crawl(registry, tmp_path, site)
+        assert (run.years[0].complete, run.years[0].code) == (False, "host_locked")
+        assert site.calls == []  # refused before any request
+        assert any("run the same command again to carry on" in line for line in run.lines())
+    finally:
+        done.set()
+        p.join(30)
+    assert crawl(registry, tmp_path, site).finished  # free once the other process let go
+    assert stores(tmp_path) == reference[3]
+
+
+def test_a_killed_crawler_leaves_no_stale_lock(tmp_path: Path, registry: Registry, clock: Clock) -> None:
+    p, _ready, _done = _holder(tmp_path)
+    p.kill()
+    p.join(30)
+    assert crawl(registry, tmp_path, Site(3)).finished
+
+
+# ------------------------------------------------------------------------------------------------ the CLI
+
+
+def test_the_cli_refuses_in_plain_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from health_data_registry import cli
+
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path))
+    assert cli.parse_years("2022-2026") == [2022, 2023, 2024, 2025, 2026]
+    assert cli.parse_years("2025") == [2025] and cli.parse_years(None) is None
+    with pytest.raises(ValueError, match="backwards"):
+        cli.parse_years("2026-2022")
+    assert cli.main(["crawl-listing", "cdc_nndss_weekly"]) == 1
+    assert "crawl-listing stopped" in capsys.readouterr().err
+    assert cli.main(["crawl-listing", INDEX, "--years", "soon"]) == 1
+    assert "Give a year" in capsys.readouterr().err
+    assert cli.main(["crawl-listing", INDEX, "--years", "2014"]) == 1
+    assert "outside" in capsys.readouterr().err
+    assert cli.main(["crawl-listing", INDEX, "--max-requests", "0"]) == 1
+    assert "1 or more" in capsys.readouterr().err
+
+
+def test_the_cli_exits_0_on_a_slice_and_says_to_run_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    registry: Registry,
+    clock: Clock,
+) -> None:
+    from health_data_registry import cli
+    from health_data_registry import crawl as crawl_module
+
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path))
+    site = Site(13)
+    monkeypatch.setattr(crawl_module, "fetcher", lambda *a, **kw: site)
+    assert cli.main(["crawl-listing", INDEX, "--years", str(YEAR), "--max-requests", "3"]) == 0
+    out = capsys.readouterr().out
+    assert "3 requests sent; this slice is done; run the same command again to carry on" in out
+    site.pages[listing_url(2)] = 503
+    assert cli.main(["crawl-listing", INDEX, "--years", str(YEAR)]) == 1  # a stop that isn't the budget
+    assert "status 503" in capsys.readouterr().out
+
+
+def test_refresh_names_the_crawl_command(registry: Registry, tmp_path: Path) -> None:
+    from health_data_registry.crawl import PrivateTier, refresh_dataset
+
+    with pytest.raises(PrivateTier, match="crawl-listing croi_abstracts_index"):
+        refresh_dataset(registry.get(INDEX), tmp_path, Site(3))
+
+
+# ------------------------------------------------------------------------------- nothing reaches a release
+
+
+def test_croi_never_reaches_the_public_release(registry: Registry) -> None:
+    from health_data_registry import publish
+
+    for sid in (INDEX, TEXT):
+        ds = registry.get(sid)
+        assert ds.entry.hosting == "private" and not ds.entry.licence.redistribution
+        assert not ds.entry.hosted
+    assert {INDEX, TEXT}.isdisjoint(d.id for d in publish.public_sources(registry))

@@ -1,0 +1,97 @@
+id: croi_abstracts_text
+title: CROI conference abstracts (abstract text, private store)
+agency: CROI Foundation
+publisher: "Conference on Retroviruses and Opportunistic Infections (CROI Foundation; organised with IAS-USA)"
+level: international
+country: null
+# Not in the research_landscape area: find_prior_work reads the metadata index (croi_abstracts_index), and this
+# store only keeps the text the index's tags were read from, for the private tier.
+research_areas: [infectious_disease]
+id_areas: [hiv, stis, hepatitis, tb]
+years: {start: 2022, end: null}
+geography: [world]
+shape: registry
+grain: "One row is the text of one CROI abstract in one conference year (abstract number plus year), as shown on its page on CROI's site."
+refresh: annual
+licence:
+  id: croi-abstract-text
+  redistribution: false
+  terms_url: https://www.croiconference.org/
+hosting: private
+private_store: true
+dbt_models:
+  status: pending
+  tracked_in: "#300"
+  reason: "Abstract text is kept only for the private tier; no tool or model reads it yet. Its models land with find_prior_work over the whole research index (#300, PR B)."
+citation: "Conference on Retroviruses and Opportunistic Infections (CROI) <year>, abstract <abstract_number>. Abstract text © CROI Foundation. <page_url> (accessed <retrieved_at>)."
+apa:
+  author: "Conference on Retroviruses and Opportunistic Infections"
+  publisher: "CROI Foundation"
+source:
+  type: html_table
+  host: www.croiconference.org
+  dataset: search-abstracts
+  landing_url: https://www.croiconference.org/search-abstracts/
+  api_url: https://www.croiconference.org/search-abstracts/
+  conference_name: CROI (Conference on Retroviruses and Opportunistic Infections)
+  # CROI's robots.txt asks for 120 s between requests (read 24 Nov 2026). The crawl never goes faster: the pace is
+  # the slowest of this floor, robots.txt's delay and the core's own (access.pace_s), so config can only slow it.
+  min_interval_s: 120
+  # The only paths read: the search listing (api_url) and the abstract pages. Poster PDFs (/wp-content/...) are
+  # outside this scope, so they are linked (poster_url) and never fetched.
+  scope_paths: ["/abstract/[a-z0-9][a-z0-9-]*-[0-9]{4}(-[a-z]+)?/"]
+  # One crawl builds both private stores: croi_abstracts_index and croi_abstracts_text share this block exactly
+  # (private_listing.group). Structure read 24 Nov 2026: 10 results a listing page, "1277 Results" above them; on
+  # each abstract page the heading "<number> - <title>", the body in the article's entry-content, and a sidebar of
+  # labelled blocks.
+  html_table:
+    shape: listing
+    listing:
+      url_template: "https://{host}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1"
+      years: {first: 2022, last: 2026}  # the owner's rule: at least the five most recent conference years
+      page_size: 10
+      item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
+      item_path_pattern: "/abstract/[a-z0-9][a-z0-9-]*-([0-9]{4})(-[a-z]+)?/"
+      item_year_group: 1  # every listed abstract page is of the listing's own year
+      # The listing's link reads "<number> - <title>"; that number must be the page's own Abstract Number, and the
+      # number at the start of its heading.
+      item_number:
+        link_text_pattern: "(?s)\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+.+"
+        field: "Abstract Number"
+        field_pattern: "\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s*"
+        also: {heading_number: "([A-Za-z0-9][A-Za-z0-9.-]*)"}
+      results_count_selector: "p.abstract-search-results-count"
+      results_count_pattern: "(?i)\\s*([0-9,]+)\\s+results?\\s*"
+      fields: {heading: "h1.entry-title"}
+  extensions:
+    # The heading's number and title, each exactly as printed (the whole heading is kept as `heading` too).
+    - name: text_parts
+      hook: parse
+      args:
+        selector: "h1.entry-title"
+        pattern: "([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+(.+)"
+        into: [heading_number, title]
+    - {name: block_text, hook: parse, args: {fields: {body: "article.abstract div.entry-content"}}}
+    - name: sidebar_fields
+      hook: parse
+      args:
+        block_selector: "div.abstract-sidebar-content"
+        label_selector: "h4"
+        value_selector: "div.abstract-sidebar-text"
+        labels: ["Abstract Number", "Session Title", "Authors"]
+        required: ["Abstract Number"]
+    - name: page_attributes
+      hook: parse
+      args:
+        fields:
+          session_type: {selector: "article.abstract", kind: class_prefix, class_prefix: "abstract-session-type-", exactly_one: true}
+          category: {selector: "article.abstract", kind: class_prefix, class_prefix: "abstract-category-", exactly_one: true}
+          poster_url: {selector: "a[title]", where: {title: "Download Poster"}, kind: href, href_prefix: "https://www.croiconference.org/"}
+codebook_url: https://www.croiconference.org/search-abstracts/
+caveats:
+  - "Abstract text © CROI Foundation: copy or print for personal, non-commercial use only. Kept only in this source's private store, never published."
+  - "Poster PDFs and figures are never copied; they are linked on CROI's site."
+  - "No tool shows this text yet; find_prior_work answers from the metadata index (croi_abstracts_index) and links each abstract's page."
+contract: contracts/croi_abstracts_text.odcs.yaml
+semantic_model: semantic/croi_abstracts_text.yaml
+status: draft

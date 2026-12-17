@@ -3814,10 +3814,14 @@ def _prior_years(years: str | None) -> tuple[int, int] | None | str:
 
 
 def _declared_years(ds: Dataset) -> list[int]:
-    """The years the catalog says a source's index covers: its supplements, else its catalog span."""
+    """The years the catalog says a source's index covers: its supplements, or the years its listing crawls, else
+    its catalog span."""
     sups = sorted({s.year for s in ds.entry.source.supplements})
     if sups:
         return sups
+    listing = getattr(ds.entry.source.config(), "listing", None)
+    if listing is not None:
+        return list(range(listing.years.first, listing.years.last + 1))
     end = ds.entry.years.end or ds.entry.years.start
     return list(range(ds.entry.years.start, end + 1))
 
@@ -3853,13 +3857,19 @@ def _sql(*parts: str) -> str:
     return " ".join(parts)
 
 
-def _term_sql(term: str) -> tuple[str, list[Any], bool]:
+def _abstract_col(ds: Dataset, name: str, otherwise: str = "NULL") -> str:
+    """An abstract table's column by name, or ``otherwise`` when the source's contract has none: a conference read
+    from its own site (CROI) has no DOI, journal or held text, and its rows give those as empty."""
+    return _q(name) if name in ds.contract.column_names else otherwise
+
+
+def _term_sql(term: str, text: str = "abstract_text") -> tuple[str, list[Any], bool]:
     """One search term as SQL over an abstract table: the tag it names (stored tag, and the same fixed word rule
-    read over the title and the text we hold), or else the words themselves. Returns (predicate, params, whether
-    a word rule named it)."""
+    read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
+    words themselves. Returns (predicate, params, whether a word rule named it)."""
     from health_data_registry.research_tags import rules_for
 
-    words = "coalesce(title, '') || ' ' || coalesce(abstract_text, '')"
+    words = f"coalesce(title, '') || ' ' || coalesce({text}, '')"
     parts: list[str] = []
     params: list[Any] = []
     named = rules_for(term)
@@ -3981,37 +3991,43 @@ def find_prior_work(
             continue
         where = ["year BETWEEN ? AND ?"]
         params: list[Any] = [lo, hi]
+        held_text = _abstract_col(ds, "abstract_text")
         for _, term in asked:
-            pred, ps, ruled[term] = _term_sql(term)
+            pred, ps, ruled[term] = _term_sql(term, held_text)
             where.append(pred)
             params += ps
+        tier = _abstract_col(ds, "abstract_tier")
         text_cols = (
             [
-                "CASE WHEN abstract_tier = 'public' THEN abstract_text END",
-                "authors",
-                "journal",
-                "abstract_licence",
+                f"CASE WHEN {tier} = 'public' THEN {held_text} END",
+                _abstract_col(ds, "authors"),
+                _abstract_col(ds, "journal"),
+                _abstract_col(ds, "abstract_licence"),
             ]
             if with_text
             else ["NULL", "NULL", "NULL", "NULL"]
         )
+        # One abstract: its DOI, or the page it was read from where it has none (CROI); its link the same way.
+        abstract = _abstract_col(ds, "doi", _q("page_url"))
         sql = _sql(
-            "SELECT conference, year, title, doi, doi_url, condition_tags, design_tags, data_source_tags,",
-            "geography_tags, abstract_tier,", ", ".join(text_cols) + ",",
-            "metadata_sources, retrieved_at, source_url, raw_sha256",
-            "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC, doi",
+            "SELECT conference, year, title,", _abstract_col(ds, "doi") + ",",
+            _abstract_col(ds, "doi_url", _q("page_url")) + ",",
+            "condition_tags, design_tags, data_source_tags, geography_tags,", tier + ",",
+            ", ".join(text_cols) + ",", _abstract_col(ds, "metadata_sources") + ",",
+            "retrieved_at, source_url, raw_sha256,", abstract,
+            "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, params)
         for r in found:
-            (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, tier, text, authors, journal, licence,
-             apis, when, src, sha) = r  # fmt: skip
+            (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
+             apis, when, src, sha, one) = r  # fmt: skip
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
-                        counted.append((str(conf), int(y), str(doi), kind, t))
+                        counted.append((str(conf), int(y), str(one), kind, t))
                 continue
             row = [ds.id, conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags,
-                   "yes" if tier == "public" else "no (read it at the link)"]  # fmt: skip
+                   "yes" if shown == "public" else "no (read it at the link)"]  # fmt: skip
             if with_text:
                 row += [text, authors, journal, licence]
             rows.append([*row, apis, when, src, sha])
@@ -4084,7 +4100,8 @@ def find_prior_work(
         out = [[*k, len(v)] for k, v in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
         notes.insert(
             0,
-            "Counts of abstracts, each DOI counted once, worked out here from the abstracts that matched. A year the "
+            "Counts of abstracts, each counted once (by its DOI, or by its page where it has none), worked out here "
+            "from the abstracts that matched. A year the "
             "index holds with no match counts 0; a year it doesn't hold has no row, never 0."
             + (
                 f" By tag, one abstract counts once under each of its tags, so tag rows are never added up; "
