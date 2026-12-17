@@ -214,12 +214,24 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
             "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
             "and ask again with that label.",
             tools.NO_DATA_HERE,
+            "Feasibility: condition: no match; place: Michigan: unknown; level: county: no match; years: no match "
+            "(each part's reason is in feasibility, never a count of zero).",
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
             "locations=['Michigan'], year=2021, fmt='csv', language='en')"
+        ],
+        "feasibility": [
+            {"part": "condition", "status": "no_match",
+             "detail": "toy_cases lists it; the parts below and each row's why say what keeps it from answering"},
+            {"part": "place: Michigan", "status": "unknown",
+             "detail": "toy_cases doesn't declare whether Michigan is covered"},
+            {"part": "level: county", "status": "no_match",
+             "detail": "no source here reports legionellosis by county"},
+            {"part": "years", "status": "no_match",
+             "detail": "toy_cases covers 2022-2024, so nothing for 2019 to 2021: no figure there, which is not a zero"},
         ],
     }  # fmt: skip
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))

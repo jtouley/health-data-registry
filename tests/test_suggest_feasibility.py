@@ -59,7 +59,7 @@ def test_a_partial_period_names_the_years_held_and_never_zero(reg: Registry) -> 
 
 
 def test_a_condition_no_source_lists_is_not_indexed_not_absent(reg: Registry) -> None:
-    parts, _ = _feasibility(reg, "How many cases of Oropouche fever were reported in Michigan in 2024?")
+    parts, _ = _feasibility(reg, "How many cases of mycetoma were reported in Michigan in 2024?")
     cond = parts["condition"]
     assert cond["status"] == "not_indexed"
     assert "says nothing about how many cases" in cond["detail"]
@@ -72,6 +72,7 @@ def test_a_finer_level_with_only_state_data_is_no_match_with_state_context(reg: 
     level = parts["level: county"]
     assert level["status"] == "no_match"
     assert "cdc_nndss_weekly" in level["detail"] and "Michigan" in level["detail"]
+    assert "C. auris (clinical cases)" in level["detail"] and " were" not in level["detail"]
 
 
 def test_an_undeclared_source_is_unknown_never_no_match(reg: Registry) -> None:
@@ -83,6 +84,8 @@ def test_an_undeclared_source_is_unknown_never_no_match(reg: Registry) -> None:
 def test_a_subgroup_without_a_breakdown_is_no_match(reg: Registry) -> None:
     parts, _ = _feasibility(reg, "Clinical C. auris cases in Michigan in 2024 by race")
     assert parts["subgroup: race_ethnicity"]["status"] in ("no_match", "unknown")
+    # The place is covered; the subgroup is what's missing, and the place part says so.
+    assert parts["place: Michigan"]["status"] == "answerable"
 
 
 def test_currency_is_never_volunteered(reg: Registry) -> None:
@@ -96,3 +99,21 @@ def test_currency_is_never_volunteered(reg: Registry) -> None:
 def test_the_csv_answer_carries_the_summary_as_a_note(reg: Registry) -> None:
     out = tools.suggest_datasets(reg, README_PROMPT)
     assert isinstance(out, str) and "Feasibility:" in out
+
+
+def test_a_source_this_server_cannot_read_is_inaccessible_not_absent(reg: Registry) -> None:
+    """A source that lists the condition but isn't served here (engine.not_served_reason) is inaccessible: the
+    data exists elsewhere, so the part is never "no match"."""
+    asked = tools.Asked(condition="legionellosis", named=[], years=[], finer=[], subgroups=[], indexed=True)
+    found = tools.Found(
+        rows=[["cdc_nndss_weekly", "no", "isn't served by this server", "", ()]],
+        roles={"cdc_nndss_weekly": "none"},
+        hits={"cdc_nndss_weekly": {"legionellosis"}},
+        picked={"cdc_nndss_weekly": ["Legionellosis"]},
+        partly={},
+        coarser=[],
+        not_served={"cdc_nndss_weekly"},
+        subgroup_why={},
+    )
+    [cond] = tools._feasibility(reg, asked, found)
+    assert cond["status"] == "inaccessible" and "can't read it here" in cond["detail"]
