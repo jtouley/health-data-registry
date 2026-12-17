@@ -546,15 +546,33 @@ def test_a_second_field_that_prints_the_number_must_agree(
     also = {**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": {"body": r"(\d+)"}}}
     s = numbered_site({"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"},
                       {"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"})  # fmt: skip
-    s.pages[item("b")] = (
-        f'<h1 class="entry-title">2. Beta</h1><div class="entry-content">{body}</div>'.encode()
-    )
+    # Every page prints the number a second time (an `also` field a page lacks refuses it: see below).
+    for key, n, text in (("a", 1, "1"), ("b", 2, body), ("c", 3, "3")):
+        s.pages[item(key)] = (
+            f'<h1 class="entry-title">{n}. X</h1><div class="entry-content">{text}</div>'.encode()
+        )
     e = listing_entry(listing=also)
     if match is None:
         assert len(run(e, s, tmp_path, Clock())) == 3
         return
     with pytest.raises(LayoutError, match=match):
         run(e, s, tmp_path, Clock())
+
+
+@pytest.mark.parametrize("also", [{"bdoy": r"(\d+)"}, {"body": r"No\. (\d+)"}])
+def test_an_also_field_that_is_missing_or_does_not_match_refuses_the_page(
+    tmp_path: Path, also: dict[str, str]
+) -> None:
+    """A misspelled `also` field, or one whose text doesn't match its pattern, fails closed."""
+    cfg = {**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": also}}
+    s = numbered_site({"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"},
+                      {"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"})  # fmt: skip
+    for key, n in (("a", 1), ("b", 2), ("c", 3)):
+        s.pages[item(key)] = (
+            f'<h1 class="entry-title">{n}. X</h1><div class="entry-content">{n}</div>'.encode()
+        )
+    with pytest.raises(LayoutError, match="item_number.also"):
+        run(listing_entry(listing=cfg), s, tmp_path, Clock())
 
 
 def test_an_unused_also_leaves_the_method_digest_as_it_was() -> None:

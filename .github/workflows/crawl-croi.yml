@@ -170,8 +170,9 @@ jobs:
           fi
           exit "$status"
 
-      # Only main's code writes the state and the stores the hosted server reads: a run dispatched from another
-      # branch crawls on the runner and uploads nothing.
+      # A guard against accidents, not a security boundary: a run dispatched from another branch uses that branch's
+      # copy of this workflow, so it uploads nothing unless the branch changes this line. The boundary would be an
+      # environment holding HF_CRAWL_TOKEN with a deployment rule for main only.
       - name: Save the crawl state and the stores
         if: ${{ always() && steps.crawl.outcome != 'skipped' && github.ref == 'refs/heads/main' }}
         env:

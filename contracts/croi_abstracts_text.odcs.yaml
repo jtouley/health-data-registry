@@ -37,7 +37,7 @@ schema:
     type: sql
     description: One CROI page per abstract number and year, as in croi_abstracts_index.
     query: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} GROUP BY abstract_number, year HAVING
-      count(DISTINCT page_url) > 1)
+      count(*) > 1)
     mustBe: 0
   customProperties:
   - property: totalRows

@@ -114,7 +114,7 @@ ATTRS = {
 
 def test_page_attributes_reads_class_tokens_and_links_as_written() -> None:
     html = (
-        '<article class="abstract type-poster type-oral other"></article>'
+        '<article class="abstract type-oral other"></article>'
         '<a title="Share" href="https://example.org/share">s</a>'
         '<a title="Download Poster" href="https://elsewhere.org/p.pdf">p</a>'
         '<a title="Download Poster" href="https://example.org/up/p-1.pdf">p</a>'
@@ -125,6 +125,12 @@ def test_page_attributes_reads_class_tokens_and_links_as_written() -> None:
     }
     bare = '<article class="abstract"></article>'
     assert run_parse("page_attributes", ATTRS, bare) == {"kind": None, "poster": None}
+
+
+def test_page_attributes_refuses_two_class_tokens_rather_than_keep_one() -> None:
+    html = '<article class="abstract type-poster type-oral other"></article>'
+    with pytest.raises(ExtensionLayoutRefused, match=r"2 type-\* classes \(oral, poster\), not one"):
+        run_parse("page_attributes", ATTRS, html)
 
 
 def test_page_attributes_refuses_a_page_without_its_one_element() -> None:

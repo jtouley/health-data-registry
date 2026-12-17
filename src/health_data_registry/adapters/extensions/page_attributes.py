@@ -62,6 +62,10 @@ def _value(spec: Attribute, hits: list[Element]) -> str | None:
             for t in el.classes()
             if t.startswith(prefix) and len(t) > len(prefix)
         )
+        if len(tokens) > 1:  # two categories on one page: keeping one would drop the other, so refuse
+            raise ExtensionLayoutRefused(
+                f"the page has {len(tokens)} {prefix}* classes ({', '.join(tokens)}), not one; nothing is guessed"
+            )
         return tokens[0] if tokens else None
     prefix = spec.href_prefix or ""
     links = [el.attrs.get("href", "") for el in hits]

@@ -38,11 +38,11 @@ schema:
     dimension: uniqueness
     severity: error
     type: sql
-    description: One CROI page per abstract number and year. The crawl stores a year only when no two of its pages
-      share a number (private_listing.py), so a second page with a number already read that year is reported, never
-      stored over the first.
+    description: One row per abstract number and year, the contract's key. The crawl stores a year only when no
+      two of its pages share a number (private_listing.py), so a second page with a number already read that year is
+      reported, never stored over the first.
     query: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} GROUP BY abstract_number, year HAVING
-      count(DISTINCT page_url) > 1)
+      count(*) > 1)
     mustBe: 0
   customProperties:
   - property: totalRows

@@ -680,3 +680,73 @@ def test_croi_never_reaches_the_public_release(registry: Registry) -> None:
         assert ds.entry.hosting == "private" and not ds.entry.licence.redistribution
         assert not ds.entry.hosted
     assert {INDEX, TEXT}.isdisjoint(d.id for d in publish.public_sources(registry))
+
+
+# ------------------------------------------------------------------------------------ one year never blocks the next
+
+
+def test_a_year_that_collides_is_left_unstored_and_the_next_year_is_still_crawled(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    site.add_year(3, YEAR + 1)
+    site.pages[page_url(2)] = abstract_html(2, shown_number=number(1))
+    site.pages[listing_url(1)] = listing_html([0, 1, 2], 3).replace(
+        f"{number(2)} – {title(2)}".encode(), f"{number(1)} – {title(2)}".encode()
+    )
+    run = crawl(registry, tmp_path, site, [YEAR, YEAR + 1])
+    first, second = run.years
+    assert (first.complete, first.code) == (False, "collision") and stores(tmp_path) == {}
+    assert second.complete and set(stores(tmp_path, YEAR + 1)) == {INDEX, TEXT}
+    assert not run.ok  # the run still says a year needs the maintainer
+
+
+def test_a_page_with_no_text_stores_neither_store_and_the_next_year_goes_on(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    site.add_year(3, YEAR + 1)
+    blank = abstract_html(1).replace(
+        f"<p>Background</p><p>{title(1)}. We followed people with HIV in a ".encode(), b""
+    )
+    blank = blank.replace(b"cohort and report incidence over two years of follow-up in clinics.</p>", b"")
+    site.pages[page_url(1)] = blank
+    run = crawl(registry, tmp_path, site, [YEAR, YEAR + 1])
+    first, second = run.years
+    assert (first.complete, first.code) == (False, "row_refused")
+    assert stores(tmp_path) == {}  # neither store holds the year: they never disagree
+    assert manifest(tmp_path, INDEX) is None and manifest(tmp_path, TEXT) is None
+    assert second.complete
+
+
+def test_two_categories_on_one_page_are_refused_never_cut_to_one(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    site.pages[page_url(1)] = abstract_html(1).replace(
+        b"abstract-category-hiv-prevention",
+        b"abstract-category-hiv-prevention abstract-category-pharmacology",
+    )
+    year = crawl(registry, tmp_path, site).years[0]
+    assert (year.complete, year.code) == (False, "layout_changed")
+    assert "hiv-prevention, pharmacology" in (year.stopped or "") and stores(tmp_path) == {}
+
+
+def test_a_store_other_than_the_text_store_may_never_read_the_text() -> None:
+    def member(sid: str, cols: dict[str, str]) -> Any:
+        columns = [SimpleNamespace(name=n, source_field=f) for n, f in cols.items()]
+        return SimpleNamespace(id=sid, contract=SimpleNamespace(column_names=list(cols), columns=columns))
+
+    text = member("t", {"abstract_text": "body", "year": "year"})
+    clean = member("i", {"title": "heading", "year": "year"})
+    private_listing._refuse_text_outside_text_store([clean, text], "body")
+    leaky = member("i", {"title": "heading", "summary": "body"})
+    with pytest.raises(private_listing.NotAListing, match="reads the abstract text .body. as summary"):
+        private_listing._refuse_text_outside_text_store([leaky, text], "body")
+
+
+def test_a_years_range_is_bounded_before_it_is_built() -> None:
+    from health_data_registry import cli
+
+    with pytest.raises(ValueError, match="spans more than 60 years"):
+        cli.parse_years("2000-999999999")

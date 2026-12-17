@@ -49,6 +49,10 @@ YEAR_FIELD: Final = "year"
 CONFERENCE_FIELD: Final = "conference"
 # Stops the next run carries on from by itself; any other stop needs a maintainer (a changed page, a collision).
 RESUMABLE: Final = frozenset({"slice_spent", "crawl_incomplete", "host_locked"})
+# Stops that hold for every year of the run (the budget is spent, the host is locked or has blocked this client):
+# the run ends there. Any other stop belongs to its year alone, which is recorded, and the next year is crawled, so
+# one year that can't finish never holds the others back (listing.py's rule).
+RUN_STOPS: Final = frozenset({"slice_spent", "host_locked", "blocked"})
 CARRY_ON: Final = "run the same command again to carry on"
 
 
@@ -235,6 +239,23 @@ def _text_field(members: list[Dataset]) -> str | None:
     return None
 
 
+def _refuse_text_outside_text_store(members: list[Dataset], text_field: str | None) -> None:
+    """Abstract text goes to the text store alone (hard rule 10): a member without an abstract_text column whose
+    contract reads the text field under any other name is refused before anything is fetched, so a contract change
+    can never put the text in a store the hosted server reads."""
+    if text_field is None:
+        return
+    for d in members:
+        if "abstract_text" in d.contract.column_names:
+            continue
+        leaks = sorted(c.name for c in d.contract.columns if c.source_field == text_field)
+        if leaks:
+            raise NotAListing(
+                f"{d.id}'s contract reads the abstract text ({text_field}) as {', '.join(leaks)}; the text is kept "
+                "only in the crawl's text store, so nothing was crawled"
+            )
+
+
 def _duplicates(ds: Dataset, rows: list[dict[str, Any]]) -> int:
     keys = private.primary_key(ds)
     seen = {tuple(str(r.get(k)) for k in keys) for r in rows}
@@ -250,7 +271,8 @@ def crawl_into_private(
     get: Any = None,
     max_requests: int | None = None,
 ) -> CrawlRun:
-    """Crawl (or resume) a private listing source year by year, stopping at the first year that isn't stored."""
+    """Crawl (or resume) a private listing source year by year. A year that can't be stored whole records why and
+    the run goes on to the next; only a stop that holds for every year (RUN_STOPS) ends the run."""
     from health_data_registry.access import CrawlStopped, RequestBudget, ScopeRefused
     from health_data_registry.adapters import LayoutError, pages
     from health_data_registry.adapters.extensions import ExtensionRefused
@@ -279,6 +301,7 @@ def crawl_into_private(
         get = fetcher(registry, FetchLog(lake, owner.id), robots=shared_robots(registry))
     conference = owner.entry.source.conference_name
     text_field = _text_field(members)
+    _refuse_text_outside_text_store(members, text_field)
     run = CrawlRun(source_id, requests=None if budget is None else 0)
     for year in wanted:
         held = _stored_whole(lake, members, year)
@@ -304,7 +327,9 @@ def crawl_into_private(
             run.requests = budget.sent
         yr.total, yr.crawled = _progress(root, owner.id, year)
         if yr.code is not None:
-            break
+            if yr.code in RUN_STOPS:
+                break
+            continue
         records = records_of(got, year, conference)
         staged = {d.id: rows_for(d, records, text_field) for d in members}
         dupes = max(_duplicates(d, staged[d.id]) for d in members)
@@ -314,13 +339,22 @@ def crawl_into_private(
                 "stored; the maintainer decides how to key them"
             )
             yr.code = "collision"
-            break
+            continue
         if not yr.total or not records:
             yr.stopped, yr.code = (
                 "the listing says 0 results for this year, so nothing was stored",
                 "empty_listing",
             )
-            break
+            continue
+        # Every member's rows are checked before any is written, so the stores never disagree about a year.
+        try:
+            for d in members:
+                for r in staged[d.id]:
+                    private._clean(d, r)
+        except private.PrivateRefused as e:
+            yr.stopped = f"{e}; nothing of the year was stored (the maintainer looks at the page)"
+            yr.code = "row_refused"
+            continue
         for d in members:
             yr.stored = private.write_rows(
                 lake, d, partition(year), staged[d.id], complete=True, replace=True

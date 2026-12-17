@@ -8,7 +8,7 @@ country: null
 # store only keeps the text the index's tags were read from, for the private tier.
 research_areas: [infectious_disease]
 id_areas: [hiv, stis, hepatitis, tb]
-years: {start: 2022, end: null}
+years: {start: 2022, end: 2026}  # the years the crawl indexes (source.html_table.listing.years)
 geography: [world]
 shape: registry
 grain: "One row is the text of one CROI abstract in one conference year (abstract number plus year), as shown on its page on CROI's site."

@@ -434,7 +434,14 @@ def parse_years(text: str | None) -> list[int] | None:
         raise ValueError(f"Give a year (2025) or a range of years (2022-2026), not {text!r}") from None
     if lo > hi:
         raise ValueError(f"The range {text!r} runs backwards; give it as first-last, e.g. 2022-2026")
+    if hi - lo >= MAX_YEARS_SPAN:  # checked before the list is built, so a huge range costs nothing
+        raise ValueError(
+            f"The range {text!r} spans more than {MAX_YEARS_SPAN} years; give the years the catalog lists"
+        )
     return list(range(lo, hi + 1))
+
+
+MAX_YEARS_SPAN = 60  # source_config's listing years run at most 60 years
 
 
 def crawl_listing(

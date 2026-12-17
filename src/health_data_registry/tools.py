@@ -4150,6 +4150,13 @@ def _abstract_col(ds: Dataset, name: str, otherwise: str = "NULL") -> str:
     return _q(name) if name in ds.contract.column_names else otherwise
 
 
+def _key_sql(ds: Dataset) -> str:
+    """The source's contract key as one text value, its parts joined with '/' (e.g. abstract 1739 of 2025)."""
+    from health_data_registry import private
+
+    return " || '/' || ".join(f"CAST({_q(k)} AS VARCHAR)" for k in private.primary_key(ds))
+
+
 def _term_sql(term: str, text: str = "abstract_text") -> tuple[str, list[Any], bool]:
     """One search term as SQL over an abstract table: the tag it names (stored tag, and the same fixed word rule
     read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
@@ -4294,8 +4301,9 @@ def find_prior_work(
             if with_text
             else ["NULL", "NULL", "NULL", "NULL"]
         )
-        # One abstract: its DOI, or the page it was read from where it has none (CROI); its link the same way.
-        abstract = _abstract_col(ds, "doi", _q("page_url"))
+        # One abstract: its DOI, or its contract's key where it has none (CROI: abstract number and year), so the
+        # count follows the declared grain whatever page the abstract was read from; its link is its page.
+        abstract = _abstract_col(ds, "doi", _key_sql(ds))
         sql = _sql(
             "SELECT conference, year, title,", _abstract_col(ds, "doi") + ",",
             _abstract_col(ds, "doi_url", _q("page_url")) + ",",
@@ -4387,8 +4395,8 @@ def find_prior_work(
         out = [[*k, len(v)] for k, v in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
         notes.insert(
             0,
-            "Counts of abstracts, each counted once (by its DOI, or by its page where it has none), worked out here "
-            "from the abstracts that matched. A year the "
+            "Counts of abstracts, each counted once (by its DOI, or by its abstract number and year where it has "
+            "none), worked out here from the abstracts that matched. A year the "
             "index holds with no match counts 0; a year it doesn't hold has no row, never 0."
             + (
                 f" By tag, one abstract counts once under each of its tags, so tag rows are never added up; "
