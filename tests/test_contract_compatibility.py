@@ -1037,13 +1037,11 @@ def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
     else."""
     root, base = _repo(tmp_path)
     path = root / contract_check.DISCOVERY_CONFIG
-    if not path.exists():  # the registry copy may leave control_plane/ out
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((REPO / contract_check.DISCOVERY_CONFIG).read_text())
-        base = _commit(root, "the discovery config")
-    text, old = path.read_text(), "recent_days: 90"
-    assert old in text  # the edit below must happen, or the first check would test nothing
-    path.write_text(text.replace(old, "recent_days: 60"))
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("version: 1\ncurrency:\n  recent_days: 90\n")
+    base = _commit(root, "the discovery config")
+    path.write_text("version: 1\ncurrency:\n  recent_days: 60\n")
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert not any("discovery config" in f for f in found)  # alone: fine
