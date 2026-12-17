@@ -158,7 +158,10 @@ Poster PDFs are outside the source's `scope_paths`: their links are kept, and th
 (the default). Only `hosting: public` sources are planned by the refresh and given data files by
 `export-public`; its pre-publish check refuses data files staged for any other source. Both CROI entries are
 `hosting: private` and stay so until a maintainer changes the index's in a reviewed pull request. Abstract text is
-never public.
+never public: `export-public` also refuses a release in which any staged file (a card, a manifest, a Parquet file's
+text cells) holds text from a private-tier store held on the machine, whole or any 64 characters of it from a word
+start, or links into the private area (`publish.private_leaks`). With no private rows on the machine it can only
+check links, and its log says so.
 
 When every year asked for is stored, the run says so; widen the catalog's listing years or disable the workflow.
 

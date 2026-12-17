@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -1176,6 +1177,95 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
             problems += suppression_problems(snap_dir / "data.duckdb", ds.id, exported)
         else:
             problems.append(f"{ds.id}: the data file is missing")
+    problems += private_leaks(registry, lake, out)
+    return problems
+
+
+_log = logging.getLogger(__name__)
+
+# The leak check's sizes, from #300 (#30's fix round): a private value shorter than MIN_LEAK_CHARS (a number, a
+# year, a short name) is too common to search for; a staged file holding any LEAK_WINDOW characters of a longer one,
+# starting at a word, holds an excerpt of it.
+MIN_LEAK_CHARS = 24
+LEAK_WINDOW = 64
+
+
+def private_values(registry: Registry, lake: Path) -> set[str]:
+    """Every long text value of a private-tier source held on this machine (its local store and its hub cache), with
+    its whitespace collapsed. Nothing is downloaded."""
+    from health_data_registry import private
+
+    values: set[str] = set()
+    for ds in registry:
+        if ds.entry.tier != "private":
+            continue
+        for row in private.held_rows(lake, ds):
+            values |= {
+                c for v in row.values() if isinstance(v, str) and len(c := _collapse(v)) >= MIN_LEAK_CHARS
+            }
+    return values
+
+
+def _collapse(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _windows(text: str) -> set[str]:
+    """Every LEAK_WINDOW-character slice of ``text`` (whitespace collapsed) that starts at a word."""
+    starts = [0] + [i + 1 for i, c in enumerate(text) if c == " "]
+    return {text[i : i + LEAK_WINDOW] for i in starts if len(text) - i >= LEAK_WINDOW}
+
+
+def _staged_text(path: Path) -> str:
+    """A staged file's text as a reader would get it: a Parquet file's text cells (its pages are compressed, so its
+    bytes would hide them), any other file's bytes read as UTF-8."""
+    if path.suffix == ".parquet":
+        con = duckdb.connect(":memory:")
+        try:
+            cur = con.execute(f"SELECT * FROM read_parquet({_lit(str(path))})")  # noqa: S608 - staged path, quoted
+            return "\n".join(str(v) for row in cur.fetchall() for v in row if isinstance(v, str))
+        finally:
+            con.close()
+    return path.read_bytes().decode("utf-8", errors="ignore")
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
+    """No file from the private area, and no private-tier text, is in the staged release: neither a whole value nor
+    an excerpt, a paragraph or a line of one (any LEAK_WINDOW characters from a word start, whitespace ignored).
+    Private text is what this machine holds (each private store and its hub cache); with none held, only links into
+    the private area can be checked, and the check says so rather than pass quietly."""
+    from health_data_registry import private
+
+    problems: list[str] = []
+    values = private_values(registry, lake)
+    short = {v for v in values if len(v) < LEAK_WINDOW}
+    windows: set[str] = set()
+    for v in values - short:
+        windows |= _windows(v)
+    if not values and any(ds.entry.tier == "private" for ds in registry):
+        _log.warning(
+            "no private-tier rows are on this machine (no local store, no hub cache), so the staged release could "
+            "not be checked against private text; only links into the private area were checked"
+        )
+    for p in sorted(out.rglob("*")):
+        if p.is_symlink() and _inside(p, private.private_root(lake)):
+            problems.append(f"{p.relative_to(out)} points into the private area of the lake")
+            continue
+        if not p.is_file() or not values:
+            continue
+        text = _collapse(_staged_text(p))
+        if any(v in text for v in short) or not windows.isdisjoint(_windows(text)):
+            problems.append(
+                f"{p.relative_to(out)} holds text from a private-tier source; nothing private is published"
+            )
     return problems
 
 

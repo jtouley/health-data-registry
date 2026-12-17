@@ -461,6 +461,17 @@ def _read_folder(
     return rows, manifests, skipped
 
 
+def held_rows(lake: Path, ds: Dataset) -> list[dict[str, Any]]:
+    """Every row of the source held on this machine, in its local area and in its hub cache, read as files: nothing
+    is downloaded and the hub cache's freshness is not touched (for export-public's leak check, publish.py)."""
+    require_private(ds)
+    rows: list[dict[str, Any]] = []
+    for folder in (area(lake, ds.id), hub_cache(lake, ds.id)):
+        if folder.is_dir():
+            rows += _read_folder(folder)[0]
+    return rows
+
+
 def _records_kept(ds: Dataset) -> Keep:
     """For a store of records (write_records): keep a partition only when its manifest is there, describes these
     exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
