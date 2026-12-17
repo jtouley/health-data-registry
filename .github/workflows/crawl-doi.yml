@@ -8,7 +8,10 @@
 # responses. Nothing from this workflow reaches the public release.
 #
 # The weekly run harvests each conference's latest catalogued year. The first fill, or a catalog change to an
-# older year, is a manual run with `year` set to `all` (every year the catalog lists) or one year.
+# older year, is a manual run with `year` set to `all` (every verified year the catalog lists) or one year (a
+# conference that doesn't list that year skips it). A harvest that stops or runs out of time still uploads the
+# years it stored, then fails the job. Only a run on main uploads: a run dispatched from another branch harvests on
+# the runner and uploads nothing, so only main's code writes the copy the hosted server reads.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. It is set only on the upload
 # step, never while the harvester runs. With neither secret the job fails with a note in its summary, so a run
@@ -35,8 +38,10 @@ jobs:
   harvest:
     name: Harvest ${{ matrix.source }}
     runs-on: ubuntu-latest
-    # A year is a few dozen API requests; `all` is about a dozen years.
-    timeout-minutes: 90
+    # One year is minutes to about half an hour (Europe PMC's crawl delay in 100-DOI batches); `all` is up to twelve
+    # years, so it gets most of the 6-hour job limit. The harvest step's own limit is shorter, so the upload still
+    # sends the years stored before it.
+    timeout-minutes: ${{ inputs.year == 'all' && 350 || 45 }}
     concurrency:
       group: doi-crawl-${{ matrix.source }}
       cancel-in-progress: false
@@ -81,13 +86,16 @@ jobs:
 
       - name: Harvest ${{ matrix.source }}
         id: harvest
+        continue-on-error: true
+        timeout-minutes: ${{ inputs.year == 'all' && 320 || 30 }}
         run: |
           echo "### $SOURCE" >> "$GITHUB_STEP_SUMMARY"
           uv run --no-sync python scripts/crawl_doi.py "$SOURCE" ${YEAR_IN:+--year "$YEAR_IN"}
 
       # Only the governed private name is accepted, so a wrong owner or a changed script can't send the
-      # rows to a public or unrelated repository.
+      # rows to a public or unrelated repository. It runs after a harvest that stopped too, for the years stored.
       - name: Upload to the source's private dataset
+        if: ${{ !cancelled() && steps.harvest.outputs.folder != '' && github.ref == 'refs/heads/main' }}
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           FOLDER: ${{ steps.harvest.outputs.folder }}
@@ -103,6 +111,12 @@ jobs:
             exit 1
           fi
           if [ ! -d "$FOLDER" ] || ! ls "$FOLDER"/*.jsonl > /dev/null 2>&1; then
+            if [ "$COMPLETE" = "true" ]; then
+              # Read to the end and nothing listed (a supplement Crossref doesn't list yet, a year skipped): not a failure.
+              echo "::notice::Nothing new for $SOURCE_ID; nothing uploaded."
+              echo "Nothing to upload: the harvest read its supplements to the end and listed no abstracts." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             echo "::error::Nothing harvested for $SOURCE_ID, so nothing was uploaded."
             echo "**Nothing harvested**, so nothing was uploaded to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -117,8 +131,15 @@ jobs:
           uv run --no-sync hf upload "$PRIVATE_REPO" "$FOLDER" . --repo-type dataset --private \
             --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
             --commit-message "DOI harvest ${SOURCE}, run ${GITHUB_RUN_ID}"
-          echo "**Uploaded** $ROWS rows to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
+          echo "**Uploaded** the stored year partitions (${ROWS:-an unknown number of} rows this run) to $PRIVATE_REPO." >> "$GITHUB_STEP_SUMMARY"
           if [ "$COMPLETE" != "true" ]; then
-            echo "::notice::$SOURCE_ID: a supplement was not read to the end; the next run continues."
-            echo "A supplement was not read to the end; the next run continues." >> "$GITHUB_STEP_SUMMARY"
+            msg="A supplement was not read to the end this run. Run this workflow again with that year (or all) to finish it; the weekly run reads only the latest year."
+            echo "::notice::$SOURCE_ID: $msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Report a harvest that stopped
+        if: steps.harvest.outcome == 'failure'
+        run: |
+          echo "::error::The harvest of $SOURCE stopped before it finished (see the Harvest step); the years it stored were uploaded."
+          exit 1

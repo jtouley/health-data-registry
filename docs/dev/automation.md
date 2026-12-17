@@ -151,16 +151,17 @@ When a year is complete, the run says so; set `HDR_CROI_YEAR` to the next year o
 
 IDWeek (Open Forum Infectious Diseases supplements), SHEA, APIC and ICID publish abstracts with DOIs, so their
 metadata can come from Crossref, OpenAlex or Europe PMC without crawling the conference sites. One job per
-conference (`fail-fast: false`, 90-minute timeout, its own concurrency group) runs
+conference (`fail-fast: false`, its own concurrency group; 45-minute timeout, 350 minutes for `all`) runs
 `uv run python scripts/crawl_doi.py <conference> [--year YYYY|all]`, which harvests into
 `$HDR_LAKE/private/<source>/` and names the source's private dataset. The weekly run harvests each conference's
-latest catalogued year; a manual run with `year` set to `all` harvests every year the catalog lists (the first
-fill), or one year. The upload step accepts only the name `naming.py` gives for that source, then uploads the
+latest catalogued year; a manual run with `year` set to `all` harvests every verified year the catalog lists (the
+first fill), or one year (a conference that doesn't list it skips it). A harvest that stops or runs out of time
+still uploads the years it stored, then fails the job. Only a run on `main` uploads. The upload step accepts only the name `naming.py` gives for that source, then uploads the
 year partitions and their manifests (`*.jsonl`, `*.manifest.json`; the server reads a partition only with its
 manifest), never the raw API responses. Nothing reaches the public release.
 
-The job fails, with the reason in its summary, when no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret is set, when nothing
-was harvested, or when the conference's private dataset is missing and the token may not create it (`naming
+The job fails, with the reason in its summary, when no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret is set, when the
+harvest stopped or stored nothing without reading its supplements to the end, or when the conference's private dataset is missing and the token may not create it (`naming
 assert-private` reads an existing dataset and creates a missing one private only if the token allows). The
 summary then names the dataset to create, e.g. `jtouley/health-data-registry-private-idweek-abstracts`.
 
@@ -347,7 +348,7 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 
 | Limit | Value | How the workflows fit |
 |---|---|---|
-| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 90 min, sitemap jobs 30 min |
+| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 45 min (350 min for `year=all`), sitemap jobs 30 min |
 | Workflow run time | 35 days per run (the older 72 h limit no longer applies) | No run is near it |
 | Concurrent jobs, free plan | 20 (5 macOS) | The refresh matrix is 5 jobs; the DOI matrix 4 |
 | Matrix size | 256 jobs per run | 5 |

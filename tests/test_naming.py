@@ -141,25 +141,43 @@ def test_public_names_take_their_own_owner_variable(
     assert capsys.readouterr().out == "jtouley/health-data-registry\n"
 
 
-class FakeHub:
-    """A Hub client: `exists` False is a missing repo (repo_info raises an OSError, as huggingface_hub's HTTP errors
-    are); `can_create` False is a token without the right to create repos."""
+class HubError(OSError):
+    """huggingface_hub's HTTP error: an OSError carrying its response."""
 
-    def __init__(self, private: bool | None, *, exists: bool = True, can_create: bool = True) -> None:
+    def __init__(self, status: int) -> None:
+        super().__init__(f"HTTP {status}")
+        self.response = type("Response", (), {"status_code": status})()
+
+
+class FakeHub:
+    """A Hub client: `exists` False is a missing repo (repo_info raises a 404); `can_create` False is a token
+    without the right to create repos (403); `read_error` makes repo_info raise that instead."""
+
+    def __init__(
+        self,
+        private: bool | None,
+        *,
+        exists: bool = True,
+        can_create: bool = True,
+        read_error: BaseException | None = None,
+    ) -> None:
         self.private = private
         self.exists = exists
         self.can_create = can_create
+        self.read_error = read_error
         self.created: list[tuple[str, str, bool, bool]] = []
 
     def create_repo(self, repo_id: str, *, repo_type: str, private: bool, exist_ok: bool) -> None:
         if not self.can_create:
-            raise PermissionError("403 Forbidden: https://huggingface.co/api/repos/create")
+            raise HubError(403)
         self.created.append((repo_id, repo_type, private, exist_ok))
         self.exists = True
 
     def repo_info(self, repo_id: str, *, repo_type: str) -> object:
+        if self.read_error is not None:
+            raise self.read_error
         if not self.exists:
-            raise FileNotFoundError(f"404 {repo_id}")
+            raise HubError(404)
         return type("Info", (), {"private": self.private})()
 
 
@@ -217,8 +235,23 @@ def test_assert_private_cli(capsys: pytest.CaptureFixture[str], monkeypatch: pyt
     missing = FakeHub(private=True, exists=False, can_create=False)
     assert naming.main(["assert-private", repo], api=missing) == 1
     err = capsys.readouterr().err
-    assert f"::error::{repo} doesn't exist on Hugging Face" in err
+    assert (
+        f"::error::{repo} doesn't exist on Hugging Face, and it couldn't be created (HubError, HTTP 403)"
+        in err
+    )
     assert "HF_CRAWL_TOKEN" in err and "nothing was uploaded" in err
+    # Any other failure to read it is never reported as a missing repo, and nothing is created.
+    for error, said in (
+        (HubError(401), "HTTP 401): the token is missing, expired or has no read access"),
+        (HubError(503), "HTTP 503): Hugging Face is busy or failing"),
+        (ConnectionRefusedError("refused"), "(ConnectionRefusedError): Hugging Face couldn't be reached"),
+        (RuntimeError("connect failed"), "(RuntimeError): Hugging Face couldn't be reached"),
+    ):
+        hub = FakeHub(private=True, read_error=error)
+        assert naming.main(["assert-private", repo], api=hub) == 1
+        err = capsys.readouterr().err
+        assert f"{repo} couldn't be checked on Hugging Face" in err and said in err
+        assert "doesn't exist" not in err and hub.created == []
     monkeypatch.setenv(naming.OWNER_ENV, "bad/owner")
     assert naming.main(["assert-private", repo], api=FakeHub(private=True)) == 1
     assert "not a Hugging Face user" in capsys.readouterr().err

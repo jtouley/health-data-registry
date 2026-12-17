@@ -32,6 +32,12 @@ def index(*children: str) -> bytes:
     return f'<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{rows}</sitemapindex>'.encode()
 
 
+class Missing(OSError):
+    """huggingface_hub's 404 for a repo that doesn't exist: an OSError carrying its response."""
+
+    response = SimpleNamespace(status_code=404)
+
+
 class FakeApi:
     """The slice of huggingface_hub.HfApi this module uses, kept in memory."""
 
@@ -47,9 +53,9 @@ class FakeApi:
         self.created.append((repo_id, private))
 
     def repo_info(self, repo_id: str, *, repo_type: str) -> Any:
-        # A new repo is missing until created: an OSError, as huggingface_hub's HTTP errors are.
+        # A new repo is missing until created: a 404, as huggingface_hub reports it.
         if repo_id not in {r for r, _ in self.created}:
-            raise FileNotFoundError(repo_id)
+            raise Missing(repo_id)
         return SimpleNamespace(private=not self.public)
 
     def hf_hub_download(self, repo_id: str, filename: str, *, repo_type: str) -> str:

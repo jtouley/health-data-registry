@@ -2,9 +2,10 @@
 
 Usage: python scripts/crawl_doi.py <conference> [--year YYYY|all] [--max-records N] [--no-enrich]
 
-Harvests the conference's year (default: the latest catalogued; `all`: every year its catalog entry lists, oldest
-first) into $HDR_LAKE/private/<source>/ with `health-data-registry harvest-doi`, prints the summary, and, when $GITHUB_OUTPUT is set, writes the step outputs the
-workflow's upload step reads:
+Harvests the conference's year (default: the latest catalogued; `all`: every verified year its catalog entry lists,
+oldest first; a year the conference doesn't list is skipped, not refused) into $HDR_LAKE/private/<source>/ with
+`health-data-registry harvest-doi`, prints the summary, and, when $GITHUB_OUTPUT is set, writes the step outputs
+the workflow's upload step reads:
 
     source=<source id>                    the catalog source, e.g. idweek_abstracts
     folder=<lake>/private/<source id>     what to upload: the year partitions and their manifests (*.jsonl,
@@ -13,9 +14,12 @@ workflow's upload step reads:
     complete=true|false                   whether every supplement asked for was read to the end
     rows=<n>                              rows written this run, all years together
 
+The first three are written before the harvest starts and the last two when it ends or stops, so the workflow can
+upload the years already stored after a stop (each year's partition is written whole, its manifest last).
+
 When $GITHUB_STEP_SUMMARY is set, each year's line goes to the job summary too, so a run that wrote nothing says so
 there. It never uploads anything itself and never runs inside the MCP server. Exit 0 on a harvest, 1 when it
-stopped (with `all`, the years before the stop are kept in the store).
+stopped.
 """
 
 from __future__ import annotations
@@ -46,8 +50,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     summaries: list[doi_harvest.HarvestSummary] = []
     try:
         ds = doi_harvest.conference_dataset(registry, a.conference)
-        catalogued = sorted({s.year for s in ds.entry.source.supplements})
-        years: list[int | None] = list(catalogued) if a.year == ALL else [a.year]
+    except doi_harvest.HarvestRefused as e:
+        return _stopped(str(e))
+    # Where the rows go is written first, so the workflow uploads the years already stored even after a stop.
+    owner = naming.owner() or naming.DEFAULT_OWNER
+    _outputs(
+        source=ds.id, folder=str(private.area(lake, ds.id)), private_repo=naming.private_dataset(ds.id, owner)
+    )
+    sups = sorted(ds.entry.source.supplements, key=lambda s: s.year)
+    if a.year == ALL:
+        # An unverified route is only ever sampled with one record (doi_harvest.harvest), never stored in a fill.
+        for s in sups:
+            if not s.verified:
+                _report([f"{ds.id} {s.year}: skipped, its route isn't verified in the catalog yet"])
+        years: list[int | None] = [s.year for s in sups if s.verified]
+    elif a.year is not None and a.year not in {s.year for s in sups}:
+        # One year asked of every conference: one that doesn't list it has nothing to do, which isn't a failure.
+        _report([f"{ds.id} {a.year}: skipped, not a year this conference's catalog entry lists"])
+        _outputs(complete="true", rows="0")
+        return 0
+    else:
+        years = [a.year]
+    try:
         for year in years:
             summaries.append(
                 doi_harvest.harvest(
@@ -56,21 +80,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             _report(summaries[-1].lines())
     except (doi_harvest.HarvestRefused, private.PrivateRefused, ApiLayoutError, FetchRefused) as e:
-        why = e.message if isinstance(e, FetchRefused) else str(e)
-        print(f"::error::harvest stopped: {why}", file=sys.stderr)
-        _summary([f"**Harvest stopped:** {why}"])
-        return 1
+        _outputs(complete="false", rows=str(sum(s.rows for s in summaries)))
+        return _stopped(e.message if isinstance(e, FetchRefused) else str(e))
+    complete = all(s.complete for s in summaries)
+    _outputs(complete="true" if complete else "false", rows=str(sum(s.rows for s in summaries)))
+    return 0
+
+
+def _stopped(why: str) -> int:
+    print(f"::error::harvest stopped: {why}", file=sys.stderr)
+    _summary([f"**Harvest stopped:** {why}"])
+    return 1
+
+
+def _outputs(**values: str) -> None:
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
-        owner = naming.owner() or naming.DEFAULT_OWNER
-        complete = bool(summaries) and all(s.complete for s in summaries)
         with Path(out).open("a", encoding="utf-8") as fh:
-            fh.write(f"source={ds.id}\n")
-            fh.write(f"folder={private.area(lake, ds.id)}\n")
-            fh.write(f"private_repo={naming.private_dataset(ds.id, owner)}\n")
-            fh.write(f"complete={'true' if complete else 'false'}\n")
-            fh.write(f"rows={sum(s.rows for s in summaries)}\n")
-    return 0
+            fh.writelines(f"{k}={v}\n" for k, v in values.items())
 
 
 ALL = "all"
