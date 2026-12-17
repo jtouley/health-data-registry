@@ -292,6 +292,18 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("find_prior_work",),
             ),
             Step(
+                "Lay out the closest studies in a short table, one row each: its population, place and "
+                "setting, its case definition, its reporting period, its units, how cases were found, whether its "
+                "figures are observed or modelled, and the primary source. Where two sources seem to disagree, add "
+                "a second table that checks each of those for both, notes when they may share the same inputs, and "
+                "labels each pair comparable, background only or unresolved. A different case definition or "
+                "reporting period makes a pair unresolved, never wrong. Keep a count from hospitals or other "
+                "facilities apart from a count for a whole reporting area: never add them or read one as the other. "
+                "A broader GBD cause (Candida for a C. auris question) is background only: show it beside the "
+                "count, never as its equal. Give any reason for a difference as a possibility, citing the primary "
+                "source, never as the answer.",
+            ),
+            Step(
                 "Name the confounders and what the data can't say (case definition changes, provisional years, "
                 "missing places); run list_caveats and include anything that matters.",
                 ("list_caveats",),

@@ -162,3 +162,14 @@ def test_refine_hypothesis_keeps_a_portable_search_log() -> None:
                   "patient information", "passwords", "abstract text"):  # fmt: skip
         assert words in body, words
     assert "search log" in helpers.ARTIFACT_TEXT["hypothesis_card"]
+
+
+def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
+    # Issue #907: a matrix of the closest studies and a table of why two sources may disagree, with #902's three
+    # labels; facility and reporting-area counts stay apart, and a broader GBD cause is background only.
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("closest studies", "population", "case definition", "reporting period", "units",
+                  "how cases were found", "observed or modelled", "share the same inputs", "comparable",
+                  "background only", "unresolved", "hospitals or other facilities", "whole reporting area",
+                  "broader GBD cause", "never as its equal", "a possibility", "primary source"):  # fmt: skip
+        assert words in body, words
