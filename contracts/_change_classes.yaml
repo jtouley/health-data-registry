@@ -81,6 +81,7 @@ rules:
       - "customProperties[attribution].**"
       - "customProperties[evidence].**"
       - "customProperties[gbdCauseProposals].**"
+      - "customProperties[gbdScope].**"
       - "customProperties[unreliableRule].value.description"
   - class: rules
     paths:
