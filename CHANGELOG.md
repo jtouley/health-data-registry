@@ -11,16 +11,16 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 ## [0.1.0] - 2026-12-12
 
 The first tagged release. Deploying it moves the hosted connector
-(https://jtouley-health-data-registry-mcp.hf.space/mcp) from the code of 24 Nov 2026 to this version, with one change
-you will notice there: a source answers on the hosted connector only once it has passed its go-live checks (three
-newly written sets of physicians' questions, each at least 80% correct with every question answered). In this
-release that is five sources, kept live from the 25 Nov hub release as they were: CDC NNDSS weekly, NHSN
-antimicrobial resistance, RESP-NET, HAICViz C. difficile and Census county population. Every other source is listed
-and answers "not yet live"; the server on your own computer reads them, marked as not yet live. When a live source
-and one not yet live both have a condition, such as legionellosis or C. auris, the answer comes from the live one and
-names the other as left out (#713).
+(https://jtouley-health-data-registry-mcp.hf.space/mcp) from the code of 24 Nov 2026 to this version. The hosted
+connector answers from every source whose licence lets it be republished and whose data is in the open data hub's
+release it reads. A source that hasn't yet passed the registry's automated test questions is answered all the same,
+with one short note saying so (#837). The hub's current release, of 25 Nov 2026, holds five sources: CDC NNDSS weekly,
+NHSN antimicrobial resistance, RESP-NET, HAICViz C. difficile and Census county population. Every other catalogued
+source is listed and says it isn't in that release yet; the next hub release brings them in, and the server on your
+own computer reads them now. Sources whose terms forbid copying (WHO, the Detroit and Michigan health departments)
+are read live for each question.
 
-This section is a summary. Every change in 0.1.0, 249 entries, is listed in
+This section is a summary. Every change in 0.1.0, 273 entries, is listed in
 [CHANGELOG.md](https://github.com/jtouley/health-data-registry/blob/v0.1.0/CHANGELOG.md#every-change-in-010) under
 "Every change in 0.1.0".
 
