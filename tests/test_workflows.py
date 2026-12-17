@@ -157,7 +157,8 @@ def test_refine_hypothesis_keeps_a_portable_search_log() -> None:
     # unconnected one included, so a gap can't pass for "nothing found".
     body = helpers.get("refine-hypothesis").skill_body()
     for words in ("search log", "one row per search", "the date", "the exact search words and filters",
-                  "how many results", "not connected", "DOI or PMID", "only once", "may be the same study",
-                  "isn't another study", "patient", "passwords", "full text"):  # fmt: skip
+                  "conferences and years it searched", "how many results", "tool isn't connected", "DOI or PMID",
+                  "conference, year and abstract number", "only once", "may be the same study", "isn't another study",
+                  "patient information", "passwords", "abstract text"):  # fmt: skip
         assert words in body, words
     assert "search log" in helpers.ARTIFACT_TEXT["hypothesis_card"]
