@@ -305,3 +305,13 @@ def test_an_excerpt_limit_is_declared_in_full_on_a_text_column(reg: Registry, va
     assert reg.get(TEXT).contract.column("abstract_text").excerpt == Excerpt(280, 0.5)
     assert [c.name for c in reg.get(TEXT).contract.excerpt_only] == ["abstract_text"]
     assert not reg.get(INDEX).contract.excerpt_only
+
+
+def test_describe_and_provenance_never_offer_the_text_store_as_a_table(reg: Registry, tmp_path: Path) -> None:
+    eng = _lake(reg, tmp_path)
+    text = str(tools.describe_dataset(reg, TEXT, engine=eng))
+    assert "no tool reads this table; find_prior_work shows a short excerpt" in text
+    assert "query_sql can still read the table" not in text
+    prov = _json(tools.get_provenance(reg, eng, source_id=TEXT, fmt="json"))
+    assert prov["refused"] == "excerpt_only" and "CROI Foundation's own site" in prov["message"]
+    assert "SECRET" not in str(prov) and TEXT not in eng.manifests

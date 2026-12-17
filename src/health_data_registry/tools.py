@@ -1325,6 +1325,11 @@ def describe_dataset(
             "its own, and its population is never a denominator. query_sql reads one source at a "
             "time, so get the disease rate and this table separately and set them side by side by place."
         )
+    elif not s.series and ds.contract.excerpt_only:
+        lines.append(
+            "- none: its text may only be quoted briefly, so no tool reads this table; find_prior_work shows a short "
+            "excerpt of each abstract beside its link"
+        )
     elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
     if ds.condition_labels and s.generic_series:
@@ -4965,7 +4970,7 @@ def _excerpts_for(
     limit = f"at most {cut.max_chars} characters" if cut is not None else "a short excerpt"
     notes.append(
         f"Each {_conference_name(ds)} excerpt is the opening of the abstract's text ({limit}, never the whole text), "
-        f"from {store.entry.title}, read from {store.entry.publisher}'s pages at the time each row gives; read the "
+        f"from {store.entry.title}, read from {store.entry.agency}'s pages at the time each row gives; read the "
         "whole abstract at its link."
     )
     notes += [n for n in m.notes if n not in notes]

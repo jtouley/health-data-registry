@@ -2509,7 +2509,7 @@ def excerpt_only_message(ds: Dataset) -> str:
     names = ", ".join(c.name.replace("_", " ") for c in ds.contract.excerpt_only)
     return (
         f"{ds.entry.title} holds {names} that its publisher's terms let this server quote only briefly, so it is "
-        f"never read as a table. Its full text is on {ds.entry.publisher}'s own site: {ds.entry.source.landing_url}"
+        f"never read as a table. Its full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
     )
 
 
