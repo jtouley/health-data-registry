@@ -53,8 +53,8 @@ conditions:
     - "Candida auris"
   # Read from what the table counts: isolates the AR Lab Network tested, not people. What keeps the rate tools from
   # a rate per 100,000 people today is that every series is the share (measure "estimate"), read as published.
-  # analysis.no_rate_reason looks this declaration up by series label, so it does not yet apply to this source's
-  # series (follow-up: read it for single-condition datasets too).
+  # analysis.not_a_human_count reads it by each series' condition, label and pinned condition label (#645), so a rate
+  # from a count series here would carry this note beside it.
   not_a_human_case_count:
     "Candida auris": "isolates the AR Lab Network tested (a convenience sample of clinical, surveillance and outbreak specimens), not people or cases"
 contract: contracts/cdc_arln_cauris.odcs.yaml

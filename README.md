@@ -1,5 +1,7 @@
 # health-data-registry
 
+<!-- mcp-name: io.github.jtouley/health-data-registry -->
+
 Ask Claude about infectious diseases in your state or country, and get the number from official public data, with
 its source.
 

@@ -935,11 +935,13 @@ def test_a_negative_count_is_never_turned_into_a_rate(
 
 
 def test_a_malformed_case_definition_is_a_plain_refusal(tmp_path: Path) -> None:
+    """Since #919 a malformed caseDefinitions entry is refused when the contract loads (validate and CI), in plain
+    words naming the field, so it never reaches an answer at all."""
+    from health_data_registry.registry import RegistryError
+
     rules = CASES_RULES.replace("effectiveYear: 2020", "effectiveYear: soon")
-    reg, eng = build(tmp_path, rules=rules)
-    out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2021,
-                                 other_year=2018, fmt="json")  # fmt: skip
-    assert out["refused"] == "bad_contract_rule" and "effectiveYear" in out["message"]
+    with pytest.raises(RegistryError, match="effectiveYear is a whole year"):
+        build(tmp_path, rules=rules)
 
 
 def test_nhsn_declares_the_publishers_suppression_rule() -> None:
@@ -1184,3 +1186,100 @@ def test_counts_of_names_one_measure_or_all_three() -> None:
     assert analysis._counts_of(["cases"]) == "case counts"
     assert analysis._counts_of(["cases", "deaths"]) == "counts of cases, deaths or hospitalized patients"
     assert analysis._counts_of([]) == "counts of cases, deaths or hospitalized patients"
+
+
+# ---------------------------------------------------------------------------------- not a human case count (#645)
+
+
+@pytest.fixture(scope="module")
+def smoke_registry() -> Registry:
+    from tests.smoke.fixtures import ROOT
+
+    return load_registry(ROOT)
+
+
+def test_not_a_human_count_is_read_by_the_series_condition_as_well_as_its_label(
+    smoke_registry: Registry,
+) -> None:
+    """The catalog keys not_a_human_case_count by the publisher's condition label, and a series' label is often a
+    longer description: the declaration applies through the series' condition too, as notIncidence does (#645)."""
+    ds = smoke_registry.get("cdc_arln_cauris")
+    declared = ds.not_a_human_case_count("Candida auris")
+    assert declared and "isolates" in declared
+    s = ds.semantic.series[0]
+    assert s.condition == "Candida auris" and s.label != s.condition  # the label alone never matched
+    assert analysis.not_a_human_count(ds, s) == declared
+    # A label that is itself the declared condition label still matches, whatever the condition says.
+    by_label = s.model_copy(update={"condition": "something else", "label": "Candida auris"})
+    assert analysis.not_a_human_count(ds, by_label) == declared
+    # Neither declared: no reason, never a guess from the label's words.
+    other = s.model_copy(
+        update={"condition": "Candida auris, clinical", "label": "C. auris isolates, not cases"}
+    )
+    assert analysis.not_a_human_count(ds, other) is None
+    note = analysis.not_incidence_note(ds, s)
+    assert note and note.startswith("not a rate of disease in people:") and declared in note
+
+
+def test_not_a_human_count_reads_the_pinned_label_and_a_limit_by_its_figure(smoke_registry: Registry) -> None:
+    """CMS's series condition adds ' SIR' to the publisher's label, so the label its filter pins is the catalog's
+    key; a pin may be a list of labels; and a confidence-limit series (limit_of) carries its SIR's reason (#645)."""
+    cms = smoke_registry.get("cms_hai_state")
+    dim = cms.entry.conditions.dimension
+    assert dim is not None
+    mrsa = [x for x in cms.semantic.series if x.condition.startswith("MRSA")]
+    (sir,) = [x for x in mrsa if x.metric == "sir"]
+    assert cms.not_a_human_case_count(sir.condition) is None and cms.not_a_human_case_count(sir.label) is None
+    reason = analysis.not_a_human_count(cms, sir)
+    assert reason and "standardized infection ratio" in reason
+    pinned = sir.filters[dim]
+    as_list = sir.model_copy(update={"filters": {dim: ["not a label", pinned]}})
+    assert analysis.not_a_human_count(cms, as_list) == reason
+    limits = [x for x in mrsa if x.limit_of == "sir"]
+    assert len(limits) == 2 and all(cms.not_a_human_case_count(str(x.filters[dim])) is None for x in limits)
+    assert all(analysis.not_a_human_count(cms, x) == reason for x in limits)
+
+
+def test_a_series_with_both_declarations_gets_both_notes(
+    smoke_registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """not_a_human_case_count and notIncidence on one label: the answer carries both notes, never only the first."""
+    from health_data_registry.registry import Dataset
+
+    ds = smoke_registry.get("cdc_arln_cauris")
+    s = ds.semantic.series[0]
+    monkeypatch.setattr(
+        Dataset, "not_incidence", lambda self, label: "screening finds" if label == s.condition else None
+    )
+    monkeypatch.setattr(Dataset, "not_incidence_label", lambda self, label: "colonisation, not infection")
+    note = analysis.not_incidence_note(ds, s)
+    assert note and note.startswith("not a rate of disease in people:")
+    assert "colonisation, not infection" in note and "notIncidence" in note
+    notes = analysis._qualified_notes([(ds, s)])
+    assert len(notes) == 2 and "not_a_human_case_count" in notes[0] and "notIncidence" in notes[1]
+
+
+def test_rates_carry_the_not_a_human_note_for_a_series_matched_by_condition_only(
+    two_labels: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End to end: a declaration keyed by the series' condition (not its label) reaches get_rate's flags and
+    compare_rates' notes (#645)."""
+    from health_data_registry.registry import Dataset
+
+    reg, eng = two_labels
+    monkeypatch.setattr(
+        Dataset,
+        "not_a_human_case_count",
+        lambda self, label: "rabid animals, not people" if label == "legionellosis_total" else None,
+    )
+    rate = analysis.get_rate(reg, eng, condition="Legionellosis, Total", year=2023, fmt="json")
+    cols = rate["columns"]
+    (row,) = [
+        r
+        for r in rate["rows"]
+        if r[cols.index("location")] == "Michigan" and r[cols.index("observation_type")] == "year_end_ytd"
+    ]
+    assert row[cols.index("flags")].startswith("not a rate of disease in people: 'Legionellosis, Total'")
+    compare = analysis.compare_rates(reg, eng, condition="Legionellosis, Total", location="Ohio", year=2023,
+                                     other_location="Michigan", fmt="json")  # fmt: skip
+    assert any("not a rate of disease in people" in n for n in compare["notes"])
