@@ -9,7 +9,7 @@ that verifies it, come later in #905.
 A manifest holds:
 
 - `protocol`: what the study is, in a few short fields (title, version, population, inclusion criteria), each
-  length-bounded so it can't carry free prose or a pasted record;
+  length-bounded (200 characters, 50 criteria) to keep free prose and pasted records out;
 - `steps`: in order, each a tool the server registers and only that tool's own arguments. Never `query_sql`
   (unreviewed SQL is no part of a portable study), and never a transport argument (`page`, `pin`, `fmt`): a paging
   pin is a temporary, per-process signature, not a long-term identifier, and the result is assembled across pages;
@@ -17,7 +17,7 @@ A manifest holds:
   release tag and commit (#6), raw sha256, contract and semantic versions, the app's revision and its lock file),
   whether it can be replayed exactly, must be re-queried or is unavailable, and, kept apart, whether its licence
   allows redistribution;
-- `result`: the complete answer in a stable order: typed columns, the key columns, the row count, the rows, the
+- `result`: the answer in key order: typed columns, the key columns, the row count, the rows, the
   caveats and a hash of them all. A number is an exact decimal string at its declared scale, never a float, and a
   missing figure is null, never zero. An input whose licence forbids redistribution is never exact replay, and the
   result then carries no rows, only their count and hash.
@@ -38,7 +38,9 @@ from typing import Any
 from health_data_registry.build_manifest import canonical as _canonical
 
 SCHEMA = "hdr.study-manifest"
-SCHEMA_VERSION = "0.1.0"  # major.minor.patch: a newer major is refused; a minor only adds optional fields
+# major.minor.patch. Within one major version a reader accepts any manifest whose fields it knows; a newer minor
+# version can add optional fields, and an older reader refuses a manifest that uses one, naming the field.
+SCHEMA_VERSION = "0.1.0"
 
 # Tools a portable study never holds, each with the reason in plain words.
 EXCLUDED_TOOLS = {"query_sql": "query_sql runs unreviewed SQL, which is no part of a portable study"}
@@ -58,11 +60,14 @@ _LIST = 50
 _SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _ID = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
-_LICENCE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_LICENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$")  # the catalog's own ids, e.g. WHO-dataset-terms
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _LOCK = re.compile(r"^uv\.lock:[0-9a-f]{64}$")
-_INSTANT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+# ISO 8601 with an offset, as the store writes retrieved_at (isoformat: "+00:00", sometimes microseconds), or Z.
+_INSTANT = re.compile(
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+)
 _DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 _DECIMAL = re.compile(r"^-?(0|[1-9][0-9]*)(\.([0-9]+))?$")
 
@@ -91,7 +96,10 @@ def _fields(obj: Any, allowed: Sequence[str], where: str, optional: Sequence[str
     if not isinstance(obj, Mapping):
         raise StudyManifestError(f"{where} must be an object")
     if unknown := sorted(set(obj) - set(allowed)):
-        raise StudyManifestError(f"{where} has a field this schema doesn't know: {', '.join(unknown)}")
+        raise StudyManifestError(
+            f"{where} has a field this version of the server doesn't know: {', '.join(unknown)}. It may come from a "
+            "newer schema version: read the manifest with a newer version of the server, or remove the field"
+        )
     if missing := [k for k in allowed if k not in obj and k not in optional]:
         raise StudyManifestError(f"{where} is missing {', '.join(missing)}")
     return obj
@@ -157,14 +165,17 @@ def _check_steps(obj: Any) -> None:
         raise StudyManifestError(f"steps must be a list of 1 to {_LIST} tool calls, in the order they ran")
     for i, raw in enumerate(obj):
         step = _fields(raw, _STEP, f"steps[{i}]")
-        tool = _match(step["tool"], _NAME, f"steps[{i}].tool", "a tool's name")
+        tool = _match(step["tool"], _NAME, f"steps[{i}].tool", "a tool's name, such as get_series")
         if tool in EXCLUDED_TOOLS:
             raise StudyManifestError(f"steps[{i}]: {EXCLUDED_TOOLS[tool]}")
         args = step["arguments"]
         if not isinstance(args, Mapping):
             raise StudyManifestError(f"steps[{i}].arguments must be an object")
         for key, value in args.items():
-            _match(key, _NAME, f"steps[{i}].arguments", "argument names")
+            if not isinstance(key, str) or not _NAME.match(key):
+                raise StudyManifestError(
+                    f"steps[{i}].arguments: {key!r} isn't an argument name (lower-case letters, digits and _)"
+                )
             if key in TRANSPORT_ARGUMENTS:
                 raise StudyManifestError(f"steps[{i}].arguments.{key}: {TRANSPORT_ARGUMENTS[key]}")
             _check_argument(value, f"steps[{i}].arguments.{key}")
@@ -178,12 +189,15 @@ def _check_inputs(obj: Any) -> list[Mapping[str, Any]]:
     for i, raw in enumerate(obj):
         w = f"inputs[{i}]"
         x = _fields(raw, _INPUT, w, optional=_INPUT_OPTIONAL)
-        sid = _match(x["source_id"], _NAME, f"{w}.source_id", "a catalogued source id")
+        sid = _match(x["source_id"], _NAME, f"{w}.source_id", "a source id, such as cdc_nndss_weekly")
         if sid in seen:
             raise StudyManifestError(f"{w}: {sid} is listed twice")
         seen.add(sid)
         _text(x["publisher"], f"{w}.publisher")
-        _match(x["retrieved_at"], _INSTANT, f"{w}.retrieved_at", "a UTC time such as 2026-12-01T00:00:00Z")
+        _match(
+            x["retrieved_at"], _INSTANT, f"{w}.retrieved_at",
+            "a time with its offset, as get_provenance gives it, such as 2026-12-01T00:00:00+00:00",
+        )  # fmt: skip
         for k in ("snapshot_id", "release_ref"):
             _match(x.get(k), _ID, f"{w}.{k}", "an identifier or null", null=True)
         _match(
@@ -202,7 +216,10 @@ def _check_inputs(obj: Any) -> list[Mapping[str, Any]]:
         if x.get("semantic_version") is not None:
             _text(x["semantic_version"], f"{w}.semantic_version", 40)
         _match(x["app_revision"], _COMMIT, f"{w}.app_revision", "the app's full 40-character commit")
-        _match(x["dependency_ref"], _LOCK, f"{w}.dependency_ref", "uv.lock: and its sha256")
+        _match(
+            x["dependency_ref"], _LOCK, f"{w}.dependency_ref",
+            "uv.lock: followed by the lock file's sha256 (64 hex characters), such as uv.lock:3f2a…",
+        )  # fmt: skip
         if x["replay"] not in REPLAY:
             raise StudyManifestError(f"{w}.replay must be one of {', '.join(REPLAY)}")
         if not isinstance(x["redistribution"], bool):
@@ -210,8 +227,8 @@ def _check_inputs(obj: Any) -> list[Mapping[str, Any]]:
         _match(x["licence"], _LICENCE, f"{w}.licence", "the catalog's licence id")
         if not x["redistribution"] and x["replay"] == "exact_replay":
             raise StudyManifestError(
-                f"{w}: {sid}'s licence doesn't allow redistribution, so its rows can only be re-queried from the "
-                "publisher, never replayed from the manifest"
+                f"{w}: {sid}'s licence doesn't allow redistribution, so it can't be replayed exactly: set replay to "
+                "re_query_required or unavailable"
             )
         out.append(x)
     return out
@@ -246,9 +263,7 @@ def _check_cell(value: Any, column: Mapping[str, Any], where: str) -> None:
     name, kind = column["name"], column["type"]
     if value is None:
         if not column.get("nullable", False):
-            raise StudyManifestError(
-                f"{where}: {name} has no value, and the column doesn't allow one to be missing"
-            )
+            raise StudyManifestError(f"{where}: {name} has no value: give one, or mark the column nullable")
         return
     ok = {
         "text": isinstance(value, str) and len(value) <= 10 * _SHORT,
@@ -258,7 +273,11 @@ def _check_cell(value: Any, column: Mapping[str, Any], where: str) -> None:
         "number": isinstance(value, str) and bool(m := _DECIMAL.match(value)),
     }[kind]
     if not ok:
-        what = "an exact decimal written as text (never a float)" if kind == "number" else f"a {kind}"
+        what = (
+            "an exact decimal written as text (never a float)"
+            if kind == "number"
+            else f"{'an' if kind == 'integer' else 'a'} {kind}"
+        )
         raise StudyManifestError(f"{where}: {name} must be {what}")
     if kind == "number" and "scale" in column:
         places = len(m.group(3) or "") if (m := _DECIMAL.match(value)) else 0
@@ -307,7 +326,7 @@ def _check_result(obj: Any, inputs: Sequence[Mapping[str, Any]]) -> None:
         raise StudyManifestError("result.row_keys must name one or more of the result's columns, each once")
     for k in keys:
         if columns[names.index(k)].get("nullable", False):
-            raise StudyManifestError(f"result.row_keys: {k} is a key, so it can't be allowed to be missing")
+            raise StudyManifestError(f"result.row_keys: {k} is a row key: set its column's nullable to false")
     count = r["row_count"]
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
         raise StudyManifestError("result.row_count must be a whole number, 0 or more")
@@ -320,7 +339,12 @@ def _check_result(obj: Any, inputs: Sequence[Mapping[str, Any]]) -> None:
     restricted = [x["source_id"] for x in inputs if not x["redistribution"]]
     rows = r["rows"]
     if rows is None:
-        return  # rows kept out (a restricted input): the count and hash stand for them
+        if restricted:
+            return  # rows kept out for a restricted input: the count and hash stand for them
+        raise StudyManifestError(
+            "result.rows is null, but every input allows redistribution, so the rows belong in the manifest: put "
+            "them back (assemble_result builds them from the answer's pages)"
+        )
     if restricted:
         raise StudyManifestError(
             f"result.rows: {', '.join(restricted)} doesn't allow redistribution, so the manifest carries no rows, "
@@ -333,7 +357,8 @@ def _check_result(obj: Any, inputs: Sequence[Mapping[str, Any]]) -> None:
     _check_rows(rows, columns, [names.index(k) for k in keys])
     if _result_hash(r) != r["output_sha256"]:
         raise StudyManifestError(
-            "result.output_sha256: the output hash doesn't match the rows, so the result changed after it was made"
+            "result.output_sha256: the output hash doesn't match the rows, so the result changed after it was made. "
+            "Rebuild the result from the answer's pages with assemble_result"
         )
 
 
@@ -380,22 +405,29 @@ def assemble_result(
     (a duplicated page is refused), with its output hash."""
     cols = _check_columns([dict(c) for c in columns])
     names = [c["name"] for c in cols]
-    if any(k not in names for k in row_keys):
-        raise StudyManifestError("row_keys must name the result's columns")
+    if not row_keys or any(k not in names for k in row_keys) or len(set(row_keys)) != len(row_keys):
+        raise StudyManifestError("row_keys must name one or more of the result's columns, each once")
+    for k in row_keys:
+        if cols[names.index(k)].get("nullable", False):
+            raise StudyManifestError(f"row_keys: {k} is a row key: set its column's nullable to false")
     keys = [names.index(k) for k in row_keys]
     rows = [list(r) for page in pages for r in page]
     seen: set[tuple[Any, ...]] = set()
-    for r in rows:
+    for i, r in enumerate(rows):
         if len(r) != len(cols):
-            raise StudyManifestError(f"a row has {len(r)} values, but there are {len(cols)} columns")
+            raise StudyManifestError(f"row {i + 1} has {len(r)} values, but there are {len(cols)} columns")
+        for value, column in zip(r, cols, strict=True):  # every cell typed before any key is compared
+            _check_cell(value, column, f"row {i + 1}")
         key = _key_of(r, keys)
         if key in seen:
-            raise StudyManifestError(f"the row for {list(key)} came twice: a page was read twice")
+            raise StudyManifestError(
+                f"the row for {list(key)} came twice: a page was read twice. Read the answer's pages again, each once"
+            )
         seen.add(key)
     if len(rows) != row_count:
         raise StudyManifestError(
-            f"the pages hold {len(rows)} rows, but the answer has {row_count}: a page is missing, so the result "
-            "isn't complete"
+            f"the pages hold {len(rows)} rows, but the answer has {row_count}: a page is missing. Read every page "
+            "of the answer again"
         )
     rows.sort(key=lambda r: _key_of(r, keys))
     result: dict[str, Any] = {

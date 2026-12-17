@@ -18,6 +18,9 @@ from unittest import mock
 import pytest
 
 from health_data_registry import study_manifest as sm
+from health_data_registry.registry import load_registry
+
+ROOT = Path(__file__).resolve().parents[1]
 
 COLUMNS = [
     {"name": "place", "type": "text"},
@@ -168,7 +171,6 @@ def test_steps_hold_only_allowlisted_tools_and_arguments(step: dict[str, Any], w
 
 def test_steps_are_checked_against_the_tools_the_server_registers() -> None:
     from health_data_registry.query import Engine
-    from health_data_registry.registry import load_registry
     from health_data_registry.server import build_server
 
     with mock.patch.dict(os.environ, {"HDR_HUB": "off"}):
@@ -186,8 +188,9 @@ def test_steps_are_checked_against_the_tools_the_server_registers() -> None:
 
 def test_a_restricted_input_is_never_exact_replay_and_its_rows_stay_out() -> None:
     doc = _doc()
-    doc["inputs"][0].update(redistribution=False, licence="who-terms", replay="exact_replay")
-    with pytest.raises(sm.StudyManifestError, match="re-queried"):
+    who = load_registry(ROOT).get("who_gho_tb_incidence").entry.licence.id  # the catalog's own id
+    doc["inputs"][0].update(redistribution=False, licence=who, replay="exact_replay")
+    with pytest.raises(sm.StudyManifestError, match="replayed exactly: set replay to re_query_required"):
         sm.load(doc)
     doc["inputs"][0]["replay"] = "re_query_required"
     with pytest.raises(sm.StudyManifestError, match="rows"):
@@ -195,3 +198,53 @@ def test_a_restricted_input_is_never_exact_replay_and_its_rows_stay_out() -> Non
     doc["result"]["rows"] = None
     m = sm.load(doc)
     assert m["result"]["row_count"] == 5 and m["result"]["rows"] is None
+
+
+# Fix round (#957): each test below reproduces a posted finding.
+
+
+def test_a_retrieved_at_written_the_way_the_store_writes_it_is_accepted() -> None:
+    """The store writes retrieved_at with isoformat(): an offset ("+00:00") and sometimes microseconds."""
+    from datetime import UTC, datetime
+
+    for when in (datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 1, 0, 0, 0, 123456, tzinfo=UTC)):
+        doc = _doc()
+        doc["inputs"][0]["retrieved_at"] = when.isoformat()
+        assert sm.load(doc)["inputs"][0]["retrieved_at"] == when.isoformat()
+    doc = _doc()
+    doc["inputs"][0]["retrieved_at"] = "1 Dec 2026"
+    with pytest.raises(sm.StudyManifestError, match="as get_provenance gives it"):
+        sm.load(doc)
+
+
+def test_rows_left_out_are_refused_when_every_input_may_be_shared() -> None:
+    doc = _doc()
+    doc["result"]["rows"] = None
+    with pytest.raises(sm.StudyManifestError, match="put them back"):
+        sm.load(doc)
+
+
+@pytest.mark.parametrize(
+    ("bad", "words"),
+    [
+        (["Ohio", None, 7, "0.06"], "year has no value"),  # a null key
+        (["Ohio", "2023", 7, "0.06"], "year must be an integer"),  # a key of another type
+        ([["Ohio"], 2023, 7, "0.06"], "place must be a text"),  # a list where a key goes
+    ],
+)
+def test_assemble_result_refuses_bad_cells_in_plain_words_never_a_type_error(
+    bad: list[Any], words: str
+) -> None:
+    with pytest.raises(sm.StudyManifestError, match=words):
+        sm.assemble_result(columns=COLUMNS, row_keys=["place", "year"], pages=[[*ROWS[:4], bad]], row_count=5)
+
+
+def test_every_refusal_about_pages_and_fields_says_what_to_do() -> None:
+    with pytest.raises(sm.StudyManifestError, match="Read the answer's pages again, each once"):
+        sm.assemble_result(columns=COLUMNS, row_keys=["place", "year"], pages=[ROWS, ROWS[:1]], row_count=5)
+    with pytest.raises(sm.StudyManifestError, match="Read every page of the answer again"):
+        sm.assemble_result(columns=COLUMNS, row_keys=["place", "year"], pages=[ROWS[:4]], row_count=5)
+    extra = _doc()
+    extra["notes_to_self"] = "x"
+    with pytest.raises(sm.StudyManifestError, match="newer version of the server, or remove the field"):
+        sm.load(extra)
