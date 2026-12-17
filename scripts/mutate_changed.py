@@ -87,70 +87,35 @@ NO_COVER = re.compile(r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)")
 # mutmut's separator in a method's mutant name, x<SEP>Class<SEP>method (mutmut CLASS_NAME_SEPARATOR, U+01C1).
 SEP = "ǁ"
 
-# Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count), for
-# about 5 to 7 minutes of mutants per shard at the slowest ordinary rate (the history below; 360 is about 6.7).
-# Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
-# mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
-# its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, as 40 was for
-# registry.py (90 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
-# 2026, scoped shards): sql_guard took 7.5 minutes in all, of which checkout and install 14 s, generating its
-# mutants 3 s, mutmut's stats run 3.0 minutes and its clean test run 2.9 minutes over the 48 test files that reach
-# it, then 99 mutants in 1.2 minutes; registry.py took 5.1 minutes. Setup is now most of a shard; caching the stats
-# run is #115's work. The shard job's timeout-minutes in .github/workflows/mutation.yml is the hard stop: 12
-# minutes while mutation shards ran on every pull request, 60 since #122 made them nightly only. Under the 12-minute
-# stop (pre-pr run of the crawler-factory core, 25 Nov 2026), crawl.py's shards at 150 took 5 to 10.5 minutes,
-# registry.py's at 40 ran 7 minutes of mutants after 5 of setup, and some shards of fetch.py, staging.py and
-# store.py hit the stop. SHARD_TARGET went from 150 to 200 when that branch met main with #147: `--list --all` came
-# to 264 shards at 150, past MAX_SHARDS (main alone had 227), and is 217 at 200. At the slowest ordinary rate 200
-# mutants take under 4 minutes, and crawl.py's slowest shard scales to about 14 minutes, well inside 60. It went
-# from 200 to 220 when the build-manifest branch (#206) met main with #185: `--list --all` came to 258 shards at 200
-# and is 240 at 220; 220 mutants take about 4 minutes at the slowest ordinary rate. It went from 220 to 250 with
-# SHARD_HEADROOM (4 Dec 2026): main came to 240 shards at 220, then 249 with #297's format_choice.py, and is 229
-# at 250. At the slowest ordinary rate 250 mutants take under 5 minutes, and crawl.py's slowest shard scales
-# to about 18 minutes, still well inside 60. It went from 250 to 280 when the go-live gate (#398) met main: that
-# branch came to 243 shards at 250, past the headroom, and is 224 at 280 (main alone 212). 280 mutants take about
-# 5.2 minutes at the slowest ordinary rate (280 / 54), and crawl.py's slowest shard scales to about 20 minutes, still well
-# inside 60. It went from 280 to 320 when cdc_nndss_annual_tables (#374) met main: on main at b6eeb3b (#477)
-# `--list --all` came to 240 shards at 280, exactly at the headroom, and #374's head af2f7b8 merged with it to 243,
-# past it; at 320 main is 223 and the branch 226. 320 mutants take about 5.9 minutes at the slowest ordinary rate
-# (320 / 54), and crawl.py's slowest shard scales to about 23 minutes, still well inside 60. It went from 320 to
-# 360 when census_state_pop_age (#671) met main: on main at e96ed43 `--list --all` came to 240 shards at 320,
-# exactly at the headroom, and #671's head 4f36abd merged with it to 242, past it; at 360 main is 220 and the
-# branch 221. 360 mutants take about 6.7 minutes at the slowest ordinary rate (360 / 54), and crawl.py's slowest
-# shard scales to about 26 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a
-# module here when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears
-# MAX_SHARDS.
-# SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
-# feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
-# selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
-# waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-# It went from 360 to 400 when #290 (the coverage model) met main after #800: `--list --all` on the merged tree came
-# to 241 shards at 360, 15 under MAX_SHARDS and so past the headroom, and is 224 at 400 (main alone 232 at 360, 215
-# at 400). registry.py's own target was no help: 90 to 130 gives only 233, as most of the new shards come from other
-# modules. 400 mutants take about 7.4 minutes at the slowest ordinary rate (400 / 54), and crawl.py's slowest shard
-# scales to about 29 minutes, still well inside 60. It went from 400 to 440 when the dataset-discovery module
-# (ADR 0025) came to 241 shards at 400 (main alone 238 at 400, 223 at 440; with discovery 226 at 440). 440 mutants
-# take about 8.1 minutes at the slowest ordinary rate (440 / 54), and crawl.py's slowest shard about 32 minutes.
+# Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count).
+# SHARD_TARGET is the size a shard starts from, and plan_shards grows it only as far as the run needs to fit one CI
+# matrix: from SHARD_TARGET in steps of SHARD_TARGET_STEP up to MAX_SHARD_TARGET, the first size whose shards number
+# at most MAX_SHARDS. Every mutant still runs; only the shards are fewer and larger. The size is chosen per run, from
+# the modules it mutates, so a growing codebase never needs a hand-raised SHARD_TARGET (that cycle, 40 to 440 in
+# PRs of their own, ended with #918). A shard job finds its size again from its id's split hash
+# (listed_split), so shard ids do not change format.
+#
+# Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615): mutants ran at 54 to 145 a minute, except
+# registry.py's at 13 a minute (most tests load the registry, so each of its mutants runs most of the suite). Setup
+# comes on top (3.5 to 6.5 minutes then; with mutmut_scope about 7 minutes for sql_guard, most of it mutmut's stats
+# and clean test runs). crawl.py's shards ran slowest: its slowest shard scaled to about 29 minutes at 400 (32 at 440).
+# The shard job's timeout-minutes in .github/workflows/mutation.yml (60) is the hard stop, so MAX_SHARD_TARGET is
+# the timing guard, and it leaves room for setup and the estimate's error: at 520 crawl.py's slowest shard scales to
+# about 38 minutes of mutants, 49 if the estimate is 1.3 times low, and with 7 minutes of setup about 56, still
+# inside 60. An ordinary shard takes about 10 minutes at 520 (520 / 54). Past it plan_shards fails and says so,
+# rather than plan shards that would hit the stop; the fix then is a second matrix, or a longer timeout with a
+# larger MAX_SHARD_TARGET (tests/test_mutate_changed.py checks the two together).
 SHARD_TARGET = 440
-# registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
-# estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
-# heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),
-# past the headroom, and is 225 at 50 (registry 39; main alone 218 at 40, 211 at 50, registry 33 and 26). 42 is the
-# smallest that fits, but five more mutants in parse_contract would cross the cliff again; 50 leaves it room to grow
-# to 500. A shard of 50 estimated mutants holds about 35 to 65 real ones (the 0.7 to 1.3 error above), so at
-# registry.py's 13 a minute it takes about 3 to 5 minutes plus setup, well inside the 60-minute stop. It went from
-# 50 to 90 when #290 met main again, after #183 and #398: `--list --all` came to 241 shards at 50 (registry 40),
-# past the headroom, and is 223 at 90 (registry 22; main alone 227 at 50, 215 at 90, registry 27 and 15). 70 fits
-# too (229, 80 gives 226), but each merge with main has cost #290 about 14 shards, so 90 leaves room for one more.
-# Above about 83 two of parse_contract's 41.6-mutant last-digit parts can share a shard, and splitting now stops
-# working once one function passes 900 estimated mutants. Most of a merge's new shards come from other modules,
-# so the next raise is likely SHARD_TARGET's. A shard of 90 estimated mutants holds about 63 to 117 real ones, so
-# at 13 a minute it takes about 5 to 9 minutes plus setup, still well inside the 60-minute stop.
+SHARD_TARGET_STEP = 20
+MAX_SHARD_TARGET = 520
+# registry.py's own size at SHARD_TARGET (440); it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
+# Its parse_contract is about 416 estimated mutants, and a function splits into at most ten last-digit parts, so a
+# size under a tenth of the heaviest function gives every part its own shard; above about 83 two parts can share a
+# shard. A shard of 90 estimated mutants holds about 63 to 117 real ones, so at registry.py's 13 a minute it takes
+# about 5 to 9 minutes plus setup (about 6 to 11 at 107, its size when SHARD_TARGET reaches 520).
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 90}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
-# `--list --all` must stay this many shards under MAX_SHARDS (tests/test_mutate_changed.py); see SHARD_TARGET.
-SHARD_HEADROOM = 16
 DIGITS = "0123456789"
 
 
@@ -637,10 +602,22 @@ def split_module(source: str, target: int, keys: frozenset[str] | None = None) -
     return bins
 
 
-def module_shards(module: str) -> list[list[Unit]]:
-    """The module's shards: of its changed functions only when set_scope has scoped it, else of all of them."""
-    target = SHARD_TARGET_BY_MODULE.get(module, SHARD_TARGET)
-    return split_module(module_path(module).read_text(encoding="utf-8"), target, SCOPE.get(module))
+def shard_targets() -> list[int]:
+    """The SHARD_TARGETs plan_shards tries, smallest first: SHARD_TARGET up to MAX_SHARD_TARGET in steps."""
+    return list(range(SHARD_TARGET, MAX_SHARD_TARGET + 1, SHARD_TARGET_STEP))
+
+
+def module_target(module: str, target: int) -> int:
+    """The module's shard size when the run's is `target`: a module of SHARD_TARGET_BY_MODULE grows in proportion."""
+    own = SHARD_TARGET_BY_MODULE.get(module)
+    return target if own is None else math.ceil(own * target / SHARD_TARGET)
+
+
+def module_shards(module: str, target: int | None = None) -> list[list[Unit]]:
+    """The module's shards at the run's shard size `target` (default SHARD_TARGET): of its changed functions only
+    when set_scope has scoped it, else of all of them."""
+    size = module_target(module, SHARD_TARGET if target is None else target)
+    return split_module(module_path(module).read_text(encoding="utf-8"), size, SCOPE.get(module))
 
 
 def split_hash(module: str, bins: list[list[Unit]]) -> str:
@@ -700,18 +677,32 @@ def shard_globs(shard: str) -> list[str]:
         raise ValueError(
             f"{shard}: a shard of a split module needs its split hash (@...); list the shards again"
         )
-    bins = module_shards(module)
-    if len(bins) != n:
+    return [u.glob(module) for u in listed_split(shard)[k - 1]]
+
+
+def listed_split(shard: str) -> list[list[Unit]]:
+    """The split a split shard's id was listed from: the module's split, at one of the sizes plan_shards can choose,
+    with the id's shard count and split hash. A ValueError when none has both (the id was listed from another
+    version of the source, or by another Python)."""
+    module, _, n = parse_shard_id(shard)
+    listed = shard_split(shard)
+    splits = list(
+        {split_hash(module, b): b for b in (module_shards(module, t) for t in shard_targets())}.items()
+    )
+    sized = [(h, b) for h, b in splits if len(b) == n]
+    if not sized:
+        counts = sorted({len(b) for _, b in splits}, reverse=True)
         raise ValueError(
-            f"{shard}: {module} now splits into {len(bins)} shards, not {n}; list the shards again"
+            f"{shard}: {module} now splits into {' or '.join(map(str, counts))} shards, not {n}; list the shards"
+            " again"
         )
-    now = split_hash(module, bins)
-    if now != listed:
-        raise ValueError(
-            f"{shard}: {module} now splits differently (split {now}, listed {listed}): the source or the Python"
-            " changed since --list; list the shards again with the same source and Python"
-        )
-    return [u.glob(module) for u in bins[k - 1]]
+    for h, bins in sized:
+        if h == listed:
+            return bins
+    raise ValueError(
+        f"{shard}: {module} now splits differently (split {sized[0][0]}, listed {listed}): the source or the Python"
+        " changed since --list; list the shards again with the same source and Python"
+    )
 
 
 def unassigned_mutants(names: list[str], module: str, bins: list[list[Unit]]) -> list[str]:
@@ -727,14 +718,26 @@ def unassigned_mutants(names: list[str], module: str, bins: list[list[Unit]]) ->
     return out
 
 
+def plan_shards(mods: list[str]) -> tuple[int, list[str]]:
+    """The run's shard size and every shard of the modules to mutate, module by module, shards in order: at the
+    smallest size of shard_targets whose shards fit one CI matrix (MAX_SHARDS). A ValueError when none does."""
+    picked = select_modules(mods)
+    out: list[str] = []
+    for target in shard_targets():
+        out = [s for m in picked for s in shard_ids(m, module_shards(m, target))]
+        if len(out) <= MAX_SHARDS:
+            return target, out
+    raise ValueError(
+        f"The run needs {len(out)} shards even at the largest shard size ({MAX_SHARD_TARGET} estimated mutants),"
+        f" more than the {MAX_SHARDS} jobs one CI matrix can run. Larger shards would run into the shard job's"
+        " timeout-minutes in .github/workflows/mutation.yml, so MAX_SHARD_TARGET in scripts/mutate_changed.py is"
+        " the limit: split the run across two matrices, or raise that timeout and MAX_SHARD_TARGET together."
+    )
+
+
 def list_shards(mods: list[str]) -> list[str]:
-    """Every shard of the modules to mutate, module by module, shards in order."""
-    out = [s for m in select_modules(mods) for s in shard_ids(m, module_shards(m))]
-    if len(out) > MAX_SHARDS:
-        raise ValueError(
-            f"{len(out)} shards is more than one CI matrix runs ({MAX_SHARDS}); raise SHARD_TARGET"
-        )
-    return out
+    """Every shard of the modules to mutate, at the run's shard size (plan_shards)."""
+    return plan_shards(mods)[1]
 
 
 def all_modules() -> list[str]:
@@ -742,19 +745,6 @@ def all_modules() -> list[str]:
     return select_modules(
         [_module(str(p.relative_to(ROOT))) for pkg in PACKAGES for p in pkg.rglob("*.py")]
         + [_module(s) for s in MUTATED_SCRIPTS]
-    )
-
-
-def headroom_failure(shards: list[str]) -> str | None:
-    """Why `--list --all`'s shards leave too little room under MAX_SHARDS, or None when at least SHARD_HEADROOM
-    remain. tests/test_mutate_changed.py and the mutation-shards commit hook (scripts/commit_checks.py) both ask."""
-    if len(shards) <= MAX_SHARDS - SHARD_HEADROOM:
-        return None
-    return (
-        f"--list --all gives {len(shards)} shards, which leaves {MAX_SHARDS - len(shards)} below CI's limit of"
-        f" {MAX_SHARDS}; at least {SHARD_HEADROOM} must stay free. Raise SHARD_TARGET in scripts/mutate_changed.py"
-        " in a separate PR that changes nothing else (fewer, larger shards; every mutant still runs). Once that PR"
-        " merges, merge main into this branch and commit again."
     )
 
 
@@ -1108,10 +1098,11 @@ def run_mutmut(shards: list[str], stats: Path | None = None, base: str | None = 
         return ShardResult(modules=shards, baseline_ok=False)
     result = parse_results(res.stdout, shards, globs)
     names = [line.strip().rpartition(": ")[0] for line in res.stdout.splitlines()]
-    for module in sorted({parse_shard_id(s)[0] for s in shards if shard_split(s) is not None}):
+    split_shards = {parse_shard_id(s)[0]: s for s in shards if shard_split(s) is not None}
+    for module, one_shard in sorted(split_shards.items()):
         scoped = SCOPE.get(module)
         in_scope = [n for n in names if scoped is None or mutant_key(n, module) in scoped]
-        result.unassigned += unassigned_mutants(in_scope, module, module_shards(module))
+        result.unassigned += unassigned_mutants(in_scope, module, listed_split(one_shard))
     for s in result.survivors:
         print("not killed:", s)
     for s in result.unassigned:

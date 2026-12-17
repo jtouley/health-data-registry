@@ -67,8 +67,8 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files), refuse a commit on main, and run the two quick tests that new modules and new
-sources most often failed in CI (the mutation shard headroom and model completeness). There is no push hook. The rest
+contract versions and generated files), refuse a commit on main, and run the quick test that new sources most often
+failed in CI (model completeness). There is no push hook. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core

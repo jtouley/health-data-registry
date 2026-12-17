@@ -175,14 +175,12 @@ def test_the_file_hygiene_hooks_are_on(hooks: dict[str, dict[str, Any]]) -> None
     assert "no-commit-to-branch" not in hooks
 
 
-@pytest.mark.parametrize(
-    ("hook", "check"), [("not-on-main", "not-on-main"), ("mutation-shards", "mutation-shards")]
-)
+@pytest.mark.parametrize(("hook", "check"), [("not-on-main", "not-on-main")])
 def test_the_git_reading_hooks_run_on_every_commit(
     hooks: dict[str, dict[str, Any]], hook: str, check: str
 ) -> None:
-    # They read git themselves (the branch; the staged adds and deletes, which pre-commit's file list leaves out),
-    # so they run on every commit and return at once when there is nothing to judge.
+    # It reads git itself (the branch), so it runs on every commit and returns at once when there is nothing to
+    # judge.
     h = hooks[hook]
     assert h["entry"] == f"uv run --frozen python scripts/commit_checks.py {check}"
     assert h["stages"] == ["pre-commit"] and h["always_run"] is True and h["pass_filenames"] is False
