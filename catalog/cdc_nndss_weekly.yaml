@@ -65,10 +65,10 @@ condition_caveats:
 gbd:
   location_column: states
   causes:
-    # scope: Candida spp. is GBD's whole genus, and Candida auris is one species in it (taxonomy, an exact structural
-    # fact), so GBD's figure covers more than these counts (#902).
-    - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp.", scope: broader}
-    - {condition: "Candida auris, screening", cause: "Other infectious diseases", pathogen: "Candida spp.", scope: broader}
+    # How GBD's Candida spp. relates to C. auris (broader; reclassified as Candidozyma auris) is declared, with its
+    # sources, in the contract's gbdScope, which validate checks against these rows (#913).
+    - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp."}
+    - {condition: "Candida auris, screening", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
     # "Measles" is GBD 2023's cause 341 (the IHME GBD connector's lookup_term, exact match, 4 Dec 2026). NNDSS counts
     # an imported infection in the reporting jurisdiction that sends it (by country of usual residence, the

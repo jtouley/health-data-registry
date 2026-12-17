@@ -20,7 +20,7 @@ import pytest
 from health_data_registry import tools
 from health_data_registry.gbd_relation import REASONS, RowFacts, relate
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
@@ -211,12 +211,19 @@ def test_a_paged_answer_carries_the_relationship_on_every_page(
 
 # ------------------------------------------------------------------------------------------ toy registry
 
-SAME_SCOPE = CATALOG.replace(
-    "- {condition: syphilis, cause: Syphilis}", "- {condition: syphilis, cause: Syphilis, scope: same}"
+UNRELIABLE = '  - {property: unreliableRule, value: {kind: none, description: "None stated (toy)."}}\n'
+# The contract declares that GBD's Syphilis cause counts the same infections as the toy syphilis series (gbdScope).
+SAME_SCOPE = CONTRACT.replace(
+    UNRELIABLE,
+    UNRELIABLE
+    + "  - property: gbdScope\n"
+    + "    value:\n"
+    + "      - {condition: syphilis, gbdCause: Syphilis, gbdPathogen: null, scope: same, reason: toy, "
+    + "sources: [{document: toy}]}\n",
 )
 
 
-def _toy(tmp_path: Path, catalog: str = SAME_SCOPE, contract: str = CONTRACT) -> tuple[Registry, Engine]:
+def _toy(tmp_path: Path, catalog: str = CATALOG, contract: str = SAME_SCOPE) -> tuple[Registry, Engine]:
     reg = load_registry(
         write_registry(tmp_path / "reg", catalog=catalog, contract=contract, semantic=SEMANTIC)
     )
@@ -243,7 +250,7 @@ def test_a_valid_same_measure_mapping_still_generates_the_intended_call(tmp_path
 
 
 def test_an_undeclared_scope_is_unresolved_and_keeps_its_call(tmp_path: Path) -> None:
-    reg, eng = _toy(tmp_path, catalog=CATALOG)
+    reg, eng = _toy(tmp_path, contract=CONTRACT)
     (row,) = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
                                                      fmt="json")))  # fmt: skip
     assert row["gbd_relationship"] == "unresolved" and row["gbd_reasons"] == "scope_undeclared"
@@ -280,7 +287,7 @@ def test_a_partial_catchment_is_context_only_with_its_area_named(tmp_path: Path)
 
 def test_an_unmapped_condition_is_unresolved_on_the_row(tmp_path: Path) -> None:
     unmapped = CATALOG.replace("    - {condition: syphilis, cause: Syphilis}\n", "")
-    reg, eng = _toy(tmp_path, catalog=unmapped)
+    reg, eng = _toy(tmp_path, catalog=unmapped, contract=CONTRACT)
     (row,) = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
                                                      fmt="json")))  # fmt: skip
     assert (row["gbd_relationship"], row["gbd_reasons"]) == ("unresolved", "mapping_unknown")
@@ -399,7 +406,7 @@ def test_only_an_unresolved_row_whose_cause_measure_and_place_are_known_carries_
     tmp_path: Path,
 ) -> None:
     """docs/tools.md: an unresolved row carries a call only where the cause, measure and place are known."""
-    reg, eng = _toy(tmp_path, catalog=CATALOG)
+    reg, eng = _toy(tmp_path, contract=CONTRACT)
     rows = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="legionellosis", locations=["Michigan"],
                                                    fmt="json")))  # fmt: skip
     rates = [r for r in rows if r["measure"] == "rate" and r["year"] <= tools.GBD_LAST_YEAR]
@@ -407,3 +414,35 @@ def test_only_an_unresolved_row_whose_cause_measure_and_place_are_known_carries_
     assert all(
         "measure_undeclared" in r["gbd_reasons"].split(";") and r["suggested_gbd_call"] == "" for r in rates
     )
+
+
+def test_the_contract_declares_the_scope_and_validate_keeps_it_matched_to_the_catalog(tmp_path: Path) -> None:
+    """The scope comes from the contract, the semantic layer's source (#913). A declaration about a condition the
+    catalog doesn't map, or to another GBD cause, fails to load, so the two can never disagree."""
+    assert load_registry(write_registry(tmp_path / "ok", contract=SAME_SCOPE)).get(
+        "toy_cases"
+    ).contract.gbd_scope == {"syphilis": "same"}
+    other_cause = SAME_SCOPE.replace("gbdCause: Syphilis", "gbdCause: Gonococcal infection")
+    with pytest.raises(
+        RegistryError, match="gbdScope declares 'syphilis' against GBD 'Gonococcal infection'"
+    ):
+        load_registry(write_registry(tmp_path / "cause", contract=other_cause))
+    unmapped = CATALOG.replace("    - {condition: syphilis, cause: Syphilis}\n", "")
+    with pytest.raises(RegistryError, match="has no such condition"):
+        load_registry(write_registry(tmp_path / "gone", catalog=unmapped, contract=SAME_SCOPE))
+    with pytest.raises(RegistryError, match="use one of same, broader, narrower"):
+        load_registry(
+            write_registry(tmp_path / "word", contract=SAME_SCOPE.replace("scope: same", "scope: wider"))
+        )
+
+
+def test_the_real_c_auris_contracts_declare_gbd_candida_broader_with_sources() -> None:
+    reg = load_registry(ROOT)
+    for ds_id, conds in (
+        ("cdc_nndss_weekly", ["Candida auris, clinical", "Candida auris, screening"]),
+        ("cdc_arln_cauris", ["Candida auris"]),
+        ("cdc_nndss_annual_tables", ["Candida auris, Clinical\u2020", "Candida auris, Screening\u2021"]),
+    ):
+        contract = reg.get(ds_id).contract
+        assert {c: contract.gbd_scope.get(c) for c in conds} == dict.fromkeys(conds, "broader"), ds_id
+        assert "Candidozyma auris" in str(contract.raw["description"]["limitations"]), ds_id

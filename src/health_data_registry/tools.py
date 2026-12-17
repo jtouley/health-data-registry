@@ -3814,7 +3814,7 @@ def get_aligned_with_gbd(
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
                         pathogen=xw.pathogen if xw else None,
-                        scope=xw.scope if xw else None,
+                        scope=ds.contract.gbd_scope.get(xw.condition) if xw else None,
                         gbd_measure=gbd_measure,
                         no_gbd_measure=no_gbd,
                         pathogen_measures=ETIOLOGY_MEASURES,
@@ -3893,8 +3893,13 @@ def get_aligned_with_gbd(
     if not any(r[-1] for r in rows) and not context:
         # No row carries a call (none matched, the place basis is unresolved, or none is supported): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
-        crosswalks = [(x, s) for ds, s in matches for x in ds.entry.gbd.causes if x.condition == s.condition]
-        causes = sorted({x.cause for x, _ in crosswalks})
+        crosswalks = [
+            (x, s, ds.contract.gbd_scope.get(x.condition))
+            for ds, s in matches
+            for x in ds.entry.gbd.causes
+            if x.condition == s.condition
+        ]
+        causes = sorted({x.cause for x, _, _ in crosswalks})
         why_none = [] if causes else no_gbd_cause(registry, condition)
         topic = causes or _gbd_cause_names(registry, condition) or ([] if why_none else [condition])
         gbd_measures = sorted(
@@ -3909,9 +3914,9 @@ def get_aligned_with_gbd(
                   if year_start and year_start > GBD_LAST_YEAR else []),
                 *(f"GBD's {c} covers {more_or_less} than {_listed(sorted(labels))}"
                   for more_or_less, labels in (
-                      ("more", {s.label for x, s in crosswalks
-                                if x.cause == c and (x.pathogen or x.scope == "broader")}),
-                      ("less", {s.label for x, s in crosswalks if x.cause == c and x.scope == "narrower"}),
+                      ("more", {s.label for x, s, sc in crosswalks
+                                if x.cause == c and (x.pathogen or sc == "broader")}),
+                      ("less", {s.label for x, s, sc in crosswalks if x.cause == c and sc == "narrower"}),
                   ) if labels),
             ]  # fmt: skip
             for gm in gbd_measures:

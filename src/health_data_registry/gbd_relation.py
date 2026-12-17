@@ -13,8 +13,8 @@ sentence, so a copied row or a joined table can't pass a background lookup off a
   place are known (an undeclared scope); GBD's figure is then shown as unconfirmed, with what isn't known.
 
 The policy is declarative: each reason code names the relationship it implies and the words that explain it.
-Facts come from the catalog (gbd.causes scope), the semantic models (series measures) and the contracts (partial
-places); no disease is named in this code. Whether a mapping has been reviewed (#441) is a separate question from
+Facts come from the contracts (gbdScope, partial places), the catalog (gbd.causes) and the semantic models
+(series measures); no disease is named in this code. Whether a mapping has been reviewed (#441) is a separate question from
 whether it applies to this row and is not decided here. The registry never calls GBD and never holds IHME
 credentials (hard rule 7).
 """
@@ -26,7 +26,7 @@ from typing import Literal
 
 Relationship = Literal["comparable_candidate", "context_only", "unresolved"]
 
-# How the GBD cause or pathogen a crosswalk names relates to the observed condition (catalog gbd.causes `scope`):
+# How the GBD cause or pathogen a crosswalk names relates to the observed condition (a contract's gbdScope):
 # same, broader (GBD's covers more, e.g. a genus for a species), narrower (GBD's covers less), or None when no one
 # has declared it.
 Scope = Literal["same", "broader", "narrower"]
