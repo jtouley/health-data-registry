@@ -18,7 +18,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from pydantic import Field, ValidationError
 
-from health_data_registry import __version__, analysis, format_choice, helpers, publication, tools
+from health_data_registry import __version__, analysis, format_choice, helpers, publication, revisions, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
@@ -40,6 +40,7 @@ TITLES: dict[str, str] = {
     "get_trend": "Get the trend over time",
     "age_adjust": "Age-adjust a rate",
     "check_signal": "Check for an unusual week",
+    "compare_publications": "Compare two printings of a figure",
     "get_provenance": "Show where the numbers came from",
     "list_caveats": "List what the data can't tell you",
     "find_prior_work": "Find prior work",
@@ -77,6 +78,8 @@ other_location=... | other_year=... | group_by=..., group=..., other_group=...; 
   is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
   does age explain a difference: age_adjust(condition=..., location=..., year=...)
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
+  did a year's figure change in the next year's table, by area: compare_publications(condition=..., year=..., \
+week=..., locations=[...])
   observed rows keyed to GBD names, with the GBD connector call to run next: get_aligned_with_gbd(condition=..., \
 locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
@@ -590,6 +593,47 @@ def build_server(
                 location=location,
                 year=year,
                 week=week,
+                source_id=source_id,
+                page=page,
+                pin=pin,
+                fmt=fmt,
+            ),
+            fmt,
+        )
+
+    @paged_tool
+    def compare_publications(
+        condition: str,
+        year: int,
+        week: int | None = None,
+        locations: list[str] | None = None,
+        source_id: str | None = None,
+        page: int | None = None,
+        pin: str | None = None,
+        fmt: Fmt = "csv",
+    ) -> Out:
+        """Did a year's figure change when the next year's table printed it again? For a running total printed
+        twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the
+        same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags,
+        the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short
+        code for each pairing and the publisher's column names and row keys. year: the year
+        whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024
+        tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the
+        registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to
+        another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
+        The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
+        by what changed.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
+        return safe(
+            "compare_publications",
+            lambda: revisions.compare_publications(
+                reg,
+                eng,
+                condition=condition,
+                year=year,
+                week=week,
+                locations=locations or [],
                 source_id=source_id,
                 page=page,
                 pin=pin,
