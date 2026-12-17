@@ -228,16 +228,17 @@ def _at_0_1_3(text: str) -> str:
     label crosswalk (0.3.0 on main, a schema change of its own that no decision can make compatible), #226's schema
     properties (0.3.0 on its branch; the two together were 0.4.0) and #223's coverage declaration (0.4.0 on main, a
     schema change too; all three together are 0.5.0) and #299's caseStatusByCondition, caseDefinitions, licence
-    description and geographyBasis (0.6.0: schema, terms and rules changes) taken out, so this test still checks the
-    metadata changes from 0.1.0 to 0.1.3 alone."""
+    description and geographyBasis (0.6.0: schema, terms and rules changes) and #913's gbdScope (0.7.0, a property
+    no change class lists yet, so schema) taken out, so this test still checks the metadata changes from 0.1.0 to
+    0.1.3 alone."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.6.0"
+    assert doc["version"] == "0.7.0"
     top = [
         p
         for p in doc["customProperties"]
-        if p["property"] not in ("caseStatusByCondition", "caseDefinitions")
+        if p["property"] not in ("caseStatusByCondition", "caseDefinitions", "gbdScope")
     ]
-    assert len(top) == len(doc["customProperties"]) - 2
+    assert len(top) == len(doc["customProperties"]) - 3
     for p in top:
         if p["property"] == "licence":
             p.pop("description")

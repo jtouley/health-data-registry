@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "CDC's finalized annual counts of nationally notifiable infectious diseases by reporting area (each state, New York City, the District of Columbia, the territories, the census regions, US residents, US territories, non-US residents and the total), from Table 2 of the National Notifiable Diseases Surveillance System's annual tables, as published on CDC Stacks. One row per printed cell."
   usage: "Read one condition, area and year as CDC printed it, with CDC's legend code beside any cell that has no number. The region, US-residents, US-territories and Total rows sum other rows: never add them to the areas they cover. A '—' (no reported cases), N or U cell prints no number, and no number is filled in for it; whether CDC's own totals count '—' as 0 is an open question for the maintainer (openQuestions). These are finalized annual counts, a separate source from the weekly provisional tables (cdc_nndss_weekly): the two are shown beside each other, never merged."
-  limitations: "2023 only for now (the years CDC Stacks lists are an open question); counts by reporting jurisdiction of residence, no rates in Table 2, no age, sex or county. Case definitions and the case status behind most condition names are on CDC's case-definition site, not in the table."
+  limitations: "2023 only for now (the years CDC Stacks lists are an open question); counts by reporting jurisdiction of residence, no rates in Table 2, no age, sex or county. Case definitions and the case status behind most condition names are on CDC's case-definition site, not in the table. GBD has no C. auris estimate: GBD's Candida spp. is a genus-level group that covers more than C. auris, and C. auris was reclassified in 2024 as Candidozyma auris (gbdScope gives the sources), so a GBD Candida figure is never a C. auris figure."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://stacks.cdc.gov/cbrowse?pid=cdc%3A49375&parentId=cdc%3A49375", description: "CDC Stacks, National Notifiable Diseases Surveillance System (NNDSS) collection"}
     - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113", description: "One Table 2 document (2023 Table 2p): its printed legend (—, N, U), footnotes and notes 1-8 are the codebook this contract quotes; every Table 2 document of the year prints the same legend and notes"}
@@ -227,6 +227,29 @@ customProperties:
     description: "Each refresh stores every declared document as a dated, append-only load."
   - {property: geographyBasis, value: "the reporting jurisdiction that submitted the case, when the patient's country of usual residence is the United States, a US territory, unknown or not reported; otherwise Non-U.S. Residents (footnote *)"}
   - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no counts as unreliable in Table 2. A cell with no number carries a legend code ('—' no reported cases, N not reportable, U unavailable)."}}
+  - property: gbdScope
+    description: "How the GBD cause or pathogen the catalog's gbd.causes names for a condition relates to it (#902, #913): same, broader or narrower, with its reason and sources. get_aligned_with_gbd reads it into each row's gbd_relationship; validate checks each entry against the catalog's crosswalk."
+    value:
+      - condition: "Candida auris, Clinical\u2020"
+        gbdCause: "Other infectious diseases"
+        gbdPathogen: "Candida spp."
+        scope: broader
+        reason: "GBD's Candida spp. is a genus-level pathogen group (GBD 2023's meningitis pathogen model; GBD 2019's 85-pathogen study pools fungi as one group), so it covers more than C. auris, which GBD does not model on its own. Since 2024 C. auris is classed outside Candida, as Candidozyma auris. A GBD Candida figure is therefore never a C. auris figure: it is background beside these counts, never their counterpart."
+        sources:
+          - {document: "GBD 2023 Meningitis Collaborators. Global, regional, and national burden of meningitis, its risk factors and pathogens, 1990-2023. Lancet Neurol 2026;25:451-468", url: "https://pubmed.ncbi.nlm.nih.gov/41911930/", note: "GBD 2023 models Candida spp. as one genus-level pathogen group"}
+          - {document: "GBD 2019 Antimicrobial Resistance Collaborators / IHME Pathogen Core Group. Global burden associated with 85 pathogens in 2019: a systematic analysis for the Global Burden of Disease Study 2019. Lancet Infect Dis 2024;24(8):868-895", url: "https://doi.org/10.1016/S1473-3099(24)00158-0", note: "GBD's pathogen list models fungi as one group; C. auris is not a pathogen of its own (PMC11269650)"}
+          - {document: "Liu F, Hu Z-D, Zhao X-M, et al. Phylogenomic analysis of the Candida auris-Candida haemuli clade and related taxa in the Metschnikowiaceae, and proposal of thirteen new genera, fifty-five new combinations and nine new species. Persoonia 2024;52:22-43", url: "https://doi.org/10.3767/persoonia.2024.52.02", note: "C. auris is moved out of Candida into the new genus Candidozyma"}
+          - {document: "NCBI Taxonomy, id 498019: Candidozyma auris (Satoh & Makimura) Q.M. Wang, Yurkov, Boekhout & F.Y. Bai, 2024", url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=498019"}
+      - condition: "Candida auris, Screening\u2021"
+        gbdCause: "Other infectious diseases"
+        gbdPathogen: "Candida spp."
+        scope: broader
+        reason: "GBD's Candida spp. is a genus-level pathogen group (GBD 2023's meningitis pathogen model; GBD 2019's 85-pathogen study pools fungi as one group), so it covers more than C. auris, which GBD does not model on its own. Since 2024 C. auris is classed outside Candida, as Candidozyma auris. A GBD Candida figure is therefore never a C. auris figure: it is background beside these counts, never their counterpart."
+        sources:
+          - {document: "GBD 2023 Meningitis Collaborators. Global, regional, and national burden of meningitis, its risk factors and pathogens, 1990-2023. Lancet Neurol 2026;25:451-468", url: "https://pubmed.ncbi.nlm.nih.gov/41911930/", note: "GBD 2023 models Candida spp. as one genus-level pathogen group"}
+          - {document: "GBD 2019 Antimicrobial Resistance Collaborators / IHME Pathogen Core Group. Global burden associated with 85 pathogens in 2019: a systematic analysis for the Global Burden of Disease Study 2019. Lancet Infect Dis 2024;24(8):868-895", url: "https://doi.org/10.1016/S1473-3099(24)00158-0", note: "GBD's pathogen list models fungi as one group; C. auris is not a pathogen of its own (PMC11269650)"}
+          - {document: "Liu F, Hu Z-D, Zhao X-M, et al. Phylogenomic analysis of the Candida auris-Candida haemuli clade and related taxa in the Metschnikowiaceae, and proposal of thirteen new genera, fifty-five new combinations and nine new species. Persoonia 2024;52:22-43", url: "https://doi.org/10.3767/persoonia.2024.52.02", note: "C. auris is moved out of Candida into the new genus Candidozyma"}
+          - {document: "NCBI Taxonomy, id 498019: Candidozyma auris (Satoh & Makimura) Q.M. Wang, Yurkov, Boekhout & F.Y. Bai, 2024", url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=498019"}
   - property: openQuestions
     value:
       - "notIncidence on 'Candida auris, Screening\u2021' carries cdc_nndss_weekly's reviewed declaration (PR #186, CDC's 2023 case definition) to this table's printed header. A maintainer confirms it applies to the finalized annual table too."

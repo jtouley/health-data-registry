@@ -16,7 +16,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Final, Literal, get_args
+from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -600,6 +600,11 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "pdf_table",
     "dashboard_export",
 )
+
+
+# How the GBD cause or pathogen a crosswalk names relates to the observed condition: the contract's gbdScope.
+GbdScope = Literal["same", "broader", "narrower"]
+GBD_SCOPES: tuple[str, ...] = get_args(GbdScope)
 
 
 class GbdCause(_Strict):
@@ -1645,6 +1650,10 @@ class Contract:
     conformed: ConformedDimensions | None = None
     # Which places the source covers, how and when (the coverage block); None when not declared yet.
     coverage: CoverageDeclaration | None = None
+    # How the GBD cause or pathogen a catalog crosswalk names relates to each observed condition (#902): condition ->
+    # same, broader or narrower, from the contract's gbdScope declaration with its sources. A condition not listed is
+    # undeclared. get_aligned_with_gbd reads it into each row's relationship to GBD (gbd_relation.py).
+    gbd_scope: Mapping[str, GbdScope] = field(default_factory=dict)
     # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
     case_status_spans: tuple[CaseStatusSpan, ...] = ()
 
@@ -2023,7 +2032,45 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         conformed=conformed,
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
+        gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
     )
+
+
+def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
+    """gbdScope: a list of {condition, gbdCause, gbdPathogen, scope, reason, sources}, one per condition whose GBD
+    crosswalk's scope is declared (an exact structural fact or a maintainer's reviewed declaration, hard rule 1). Each
+    names the GBD cause and pathogen it is about, so validate can check them against the catalog's gbd.causes, and
+    at least one source."""
+    if value is None:
+        return {}
+    if not isinstance(value, list):
+        raise RegistryError(
+            f"{where}: gbdScope is a list of {{condition, gbdCause, gbdPathogen, scope, reason, sources}}"
+        )
+    out: dict[str, GbdScope] = {}
+    for item in value:
+        if not isinstance(item, Mapping) or not {
+            "condition",
+            "gbdCause",
+            "scope",
+            "reason",
+            "sources",
+        } <= set(item):
+            raise RegistryError(
+                f"{where}: each gbdScope item names condition, gbdCause, gbdPathogen (or null), scope, reason and "
+                "sources"
+            )
+        cond, scope = str(item["condition"]), str(item["scope"])
+        if scope not in GBD_SCOPES:
+            raise RegistryError(
+                f"{where}: gbdScope for {cond!r} is {scope!r}; use one of {', '.join(GBD_SCOPES)}"
+            )
+        if not str(item["reason"]).strip() or not item["sources"]:
+            raise RegistryError(f"{where}: gbdScope for {cond!r} needs a reason and at least one source")
+        if cond in out:
+            raise RegistryError(f"{where}: gbdScope declares {cond!r} twice")
+        out[cond] = cast(GbdScope, scope)
+    return out
 
 
 def _check_case_definitions(value: Any, where: str) -> None:
@@ -3404,6 +3451,20 @@ RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGIN
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
+    # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
+    # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
+    crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}
+    for item in _custom(contract.raw.get("customProperties")).get("gbdScope") or []:
+        scoped = str(item["condition"])
+        about = (str(item["gbdCause"]), None if item.get("gbdPathogen") is None else str(item["gbdPathogen"]))
+        if crosswalk.get(scoped) != about:
+            raise RegistryError(
+                f"{entry.id}: the contract's gbdScope declares {scoped!r} against GBD {about[0]!r}"
+                + (f" ({about[1]})" if about[1] else "")
+                + ", but the catalog's gbd.causes "
+                + (f"maps it to {crosswalk[scoped]!r}" if scoped in crosswalk else "has no such condition")
+                + "; keep the two the same"
+            )
     # A condition caveat is looked up by the condition an answer's series carries (tools._dataset_notes), so its key
     # must be one: else it would pass here and never reach an answer.
     answered = {s.condition for s in semantic.series} | (
