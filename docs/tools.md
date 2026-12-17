@@ -203,6 +203,13 @@ A rate question names the population only when it uses the word "rate"; "per 100
 The notes say how your question was read (condition words, places, years), and repeat that public data shows what
 and where, while your hospital's own data, kept in approved systems, answers why.
 
+Right under how your question was read, the notes say in plain words how much of it public data here can
+answer: the best available answer and where to get it, then, where part of the question can't be answered, the
+one or two gaps that change how you'd read it. For example: "No public source here breaks C. auris (clinical cases)
+down by county; CDC NNDSS Weekly Data's figure for Michigan as a whole is the closest: use get_series for
+Michigan." A gap is never a count of zero cases. A program that reads the JSON answer also gets each part of the
+question with a short code (`feasibility`).
+
 **Try:** "Which public datasets could support a project on C. diff in older adults?"
 
 ## Getting numbers
