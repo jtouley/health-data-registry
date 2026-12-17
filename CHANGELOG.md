@@ -990,6 +990,44 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   a question that names places, and refuses the rest. The server serves either way: the check only reports, and
   each hub call is cut off at the tool-call deadline. `docs/dev/hosting.md` gives the fix for each state. The line
   names sources and states only, never a token or a question.
+- `get_series` answers by age group and by sex from rows already loaded but not reachable before:
+  - CDC's ABCs case rates: group A strep and meningococcal by age and sex; group B strep and pneumococcal by age
+    only, because CDC publishes no sex view of those tables.
+  - HAICViz invasive S. aureus and MuGSI (CRE, CRAB) case rates by age and sex. MuGSI has no race view.
+  - The three CDC Lyme disease county tables by sex and by age group (0-19, 20+). A group's count adds only the
+    cases CDC records in that group, and every such answer says that cases whose sex or age CDC suppressed or
+    doesn't know are in no group.
+  - NHSN's percent of HAI isolates resistant by sex and by age group (adults, pediatric), each read from its own
+    published cell.
+  - NCHS's weekly percent of deaths from COVID-19, influenza and RSV by age group, picked with `age_group`.
+- An age group asked as "65+" or "65 years old and older" now matches CDC's "≥65 years old".
+- Coverage is declared in the contracts and modelled in dbt (#223, #247). `suggest_datasets` can now say "yes, fits"
+  for a place: NNDSS for its reporting areas (each state, DC, New York City, Puerto Rico and the other territories;
+  New York State without New York City, said in the answer), Census population for every state and county, and the
+  MDHHS measles dashboard for Michigan and its counties. Each declaration cites the publisher's own file or page.
+  The EIP and RESP-NET catchments are declared as catchments with their places unknown, so they are never a fit for
+  a whole state, and the conference abstract lists cover no place. A source that declares nothing stays "unknown".
+- One list of place keys, `dim_place` (the United States, states, territories, counties, the cities reported
+  apart from their states, ISO3 countries and WHO regions). The server's place names are read from it, and the
+  registry refuses a contract whose coverage or `conformedDimensions` names a key that isn't there, or is
+  malformed, when it loads. "The United States" is the nation as each publisher reports it; each source that
+  declares it says what its national row includes (NNDSS's US RESIDENTS row leaves the territories to their own
+  rows), and `suggest_datasets` names that scope. Puerto Rico and the other territories are their own places,
+  related to the United States but never summed into it or taken out of it.
+  The other names a place goes by in publishers' labels ("US RESIDENTS") and in questions ("New York State",
+  "Washington DC") are declared in `dim_place` too, each with where it is read.
+- dbt models: `coverage_declarations` (generated from the contracts), `dim_dataset_coverage` (SCD2 on the
+  publisher's timeline, with when we learned each declaration), `fct_dataset_place_year_coverage`,
+  `int_observed_places` and the `flag_coverage_mismatch` review queue, with tests that declared intervals don't
+  overlap, that every declaration cites its basis, and that every place-year in a source's rows is declared.
+- CDC's national STI Surveillance source (`cdc_sti_annual`) now holds CDC's own rates per 100,000 of chlamydia,
+  gonorrhea and primary and secondary syphilis for men, for women and in total, 2015 to 2024 (2024 provisional),
+  and reported syphilis cases by stage (primary and secondary, early non-primary non-secondary, unknown duration or
+  late) among women and among men. Ask `get_series` for "gonorrhea" with `sex="men"`, or "syphilis" with
+  `sex="women"`. The figures are read as CDC published them, from five more spreadsheets of the same data-files zip;
+  nothing is added across sexes or stages, and CDC's Total rate stays its own figure, never Men plus Women.
+- The `https_file` adapter reads several members of one zip as one table (`zip_members`), each row naming the
+  member it came from (`member_field`), with each member's path and sha256 in the snapshot's manifest.
 
 ### Changed
 
@@ -1123,6 +1161,76 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   not those about the source's other conditions (#811). It also matches the condition's weekly and age-group
   series, so no serving source is left out. A legionellosis question no longer lists the C. auris caveats from
   NNDSS weekly. Instead, one row names the other conditions that have caveats and says how to see them all.
+- `cdc_tb_race_ethnicity` reads race and ethnicity through `get_series`' `race_ethnicity` argument, the way
+  `cdc_tb_age_group` reads age groups: "TB in non-Hispanic Black people" gets CDC's count for that group, named in
+  plain words with CDC's footnotes said in words ("non-Hispanic Asian (Pacific Islander persons included
+  1993-2002)"). A plain TB question now also gets this table's own printed 'Total cases', never a sum of the groups.
+  CDC prints no all-groups rate, so each group's rate is still its own series, returned side by side for a question
+  that names race or ethnicity ("TB rate by race"); the per-group count series the breakdown replaces are gone.
+  CDC's labels and its '--' (data not available) are kept as printed, never zero.
+- The hosted server answers from every source whose licence lets it be republished, not only the five served
+  before. A source that hasn't yet passed the registry's automated test questions is answered all the same, with
+  one short note saying so. Before, it was refused as "not yet live" (ADR 0024, amending hard rule 17).
+- `list_sources` shows `automated_checks` ("passed" or "not passed yet") in place of `live`.
+- A question that matches several sources read live from their publishers reads them at the same time (one
+  publisher host at a time each, and one browser read at a time), so one slow publisher costs one read's time, not
+  the sum of all of them. There is no new limit: each read still runs within the answer's own time, and a source
+  that can't be read is reported beside the others' rows.
+- Mutation tests are an optional manual run that gates nothing (hard rule 13, the maintainer's decision of 12 Dec
+  2026): `.github/workflows/mutation.yml` has no schedule and runs only by hand, `make check` no longer runs
+  `make mutate`, and `scripts/mutation_nightly.py` loses its `gate` report.
+- Refusals become qualified answers, under hard rule 2, "show everything; qualify, don't decide" (ADR 0018,
+  #226). A figure that may mislead is worked out when asked, with a plain-words note citing the contract or
+  semantic-model rule behind it and, where there is one, the figure without that problem beside it. Fewer
+  answers are refusals; some remain (for example a sum across overlapping places or conditions, a sum over an
+  inner query, a trend in rates with no population for a year), and `-` is still never 0.
+  - A sum of weekly counts across weeks says that weekly counts undercount the year and gives CDC's
+    year-to-date count beside it (`year_to_date_at_last_week` in the metric compiler, with the week it was read
+    at and how many places had none; `query_sql` names the column). A sum of running totals across weeks, or
+    across places or years, is added up with a note, keeping each part's period status and flags.
+  - A sum that meets a count with no number adds the reported values only and says how many had none
+    (`suppressed_rows`; `…_values_with_no_number` in `query_sql`), instead of having no total or stopping. A
+    population with a gap is named on every rate worked out from it. A `query_sql` that turns an empty value
+    into a number itself (`coalesce`) gets a note saying so.
+  - A `query_sql` sum that takes in the publisher's total rows keeps them and says so, with the sum without them
+    beside it (`…_without_total_rows`), instead of leaving them out.
+  - `get_rate`, `compare_rates` and `get_trend` work out a rate from *C. auris* screening counts, labelled
+    "screening detections, not incidence" (the NNDSS contract's `notIncidence` and new `notIncidenceLabel`),
+    with the clinical cases' rate beside it (the contract's new `incidenceCounterpart`); animal rabies is
+    labelled as not a rate of disease in people; a count that covers only part of a place is labelled
+    "catchment area only", and so are a rate ratio and difference built on it.
+  - When more than one published rate matches a group, each comes back on its own row with a note, and
+    `breakdown_…` columns say which row is which. A cumulative rate (RESP-NET) asked for across groups comes back
+    one row per group, never added up.
+  - `check_signal` adds up the weeks that have a number, names those that don't and, where it can, gives the
+    same check on the complete 4-week periods beside it. Its `signal` says when the current total may be too
+    low, gives no verdict while a current week isn't in the data yet, and the method says how many historical
+    totals it used. With no current week that has a number, it returns the weekly counts held and the question to
+    ask next.
+  - `compare_rates` with no rate on one side returns what each side holds and the next question, not a refusal.
+  - The tool text Claude receives and the docs no longer say "never add them"; they say what a tool's note
+    means.
+- The STI product's `sti_us_annual` view (and the `fct_cdc_sti_annual` mart under it) changes grain at 0.2.0: it
+  was one row per infection and year, and now holds the rows of six spreadsheets, each named by `data_file`, keyed
+  by file, infection, year, sex and syphilis stage, with `sti` and `cases` empty on rows whose file has none. Read
+  one `data_file` at a time: a plain sum of `cases` over the view would add the stage counts to total syphilis.
+- `get_series` for chlamydia or gonorrhea, with no measure given, now also returns CDC's Total rate per 100,000
+  beside the reported cases, as its own measure. The count series are unchanged. The rate of primary and secondary
+  syphilis, and the syphilis stage counts, answer a question that asks for stages, names the stage or asks for a
+  rate; a plain "syphilis" question gets the total syphilis counts and is told they exist.
+- The rate tools give a syphilis stage count of women or of men no rate per 100,000 against the whole population,
+  and say why.
+
+### Removed
+
+- The hosted server no longer limits how often questions come or how much an answer holds (the maintainer's
+  decision of 12 Dec 2026). Gone: the rate limits per conversation, without a conversation id and overall, the
+  session ids and buckets they used, the cap on calls waiting for the engine, the 140,000-character result
+  backstop, the refusal of one row too long for a page (it now comes whole on a page of its own), the 64 MiB cap
+  on a query's reply, the 2,000-character cap on a `suggest_datasets` question, the first-300 cut of a
+  dimension's values in `describe_dataset`, and the 5,000-row default in the SQL guard. The `HDR_RATE_*` and
+  `HDR_QUERY_RESULT_MB` settings are no longer read. Data-quality checks, the read-only SQL guard, HTTPS-only
+  catalogued hosts, licence rules and the per-call deadline stay.
 
 ### Fixed
 
@@ -1452,6 +1560,30 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   answer says so, and that the rate is lower than the rate among those ages. A comparison says when its two rates
   had different denominators and gives the same comparison with both on the whole population beside it, and a
   trend never mixes the two.
+- A subgroup get_series can't read for a series is now said as "get_series can't read it by sex", never as the
+  publisher not publishing it.
+- Asking NHSN for sex and age group together is said plainly instead of returning an empty table.
+- CDC's AtlasPlus HIV counts (diagnoses, deaths, prevalence and AIDS, `cdc_atlasplus_hiv_historic`) now say they
+  count persons aged 13 and over, so a rate computed from them is divided by the Census population of those ages
+  where one is loaded, as the AHEAD counts are (#859).
+- A source's series that is already one group's own figure (CDC's TB rate for one race and ethnicity group or one
+  age group) is no longer said to be "not published by race and ethnicity" when `get_series` is asked for a group.
+  The asked group's own published rate is now returned beside its count ("TB in people 65 and older" gets CDC's
+  rate for that age group too), and the answer says how to see the other groups side by side. The all-groups
+  'Total cases' row is no longer listed as one of the groups a source has.
+- On the hosted server, `search_datasets`, `suggest_datasets` and `list_sources` now also apply the hub release's
+  own go-live check, from the release's manifest alone (#814). A source whose release fails that check is now
+  marked "not yet live on this server" with its publisher's page. For example, a release published before the
+  source passed, or one that passed for an earlier way of reading it. Before, such a source was shown as fitting
+  and then refused when `get_series` read it.
+- `get_series` pinned to one source no longer says that source "counts no cases" when its own case counts are
+  among the rows answered (#818). A source's gated series (deaths, prevalence) no longer trigger that pointer
+  when its ungated diagnoses series answered too.
+- A subgroup asked for (sex, age group, or race and ethnicity) is now matched against the labels of the series' own rows,
+  not every row of the table (#818). The labels are read under the series' metric filters. A housing question
+  for transgender women, whose survey rows publish no such group, now says the group isn't published for that
+  series and lists its own labels. Before, it borrowed a label from the table's other series and then said no
+  row matched the place.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
