@@ -200,7 +200,7 @@ def test_a_place_outside_a_source_gives_no_blank_source_line(reg: Registry, eng:
     out = tools.get_series(reg, eng, condition="Acute Hepatitis B", locations=["Puerto Rico"], source_id=HEP)
     assert isinstance(out, str)
     assert f"{HEP}: \n" not in out and not out.rstrip().endswith(f"{HEP}:")
-    assert "next_step: " in out and "refused: " in out
+    assert "What to do next: " in out and "refused: " not in out
 
 
 # ------------------------------------------------------------------------------ hepvax F5, resp F6: subgroups

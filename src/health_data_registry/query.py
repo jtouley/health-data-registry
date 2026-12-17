@@ -87,7 +87,7 @@ DEFAULT_NEXT_STEP = "Ask suggest_datasets with your whole question to see which 
 NEXT_STEPS: dict[str, str] = {
     "unknown_condition": "Open describe_dataset for a source search_datasets lists, pick one of its condition "
     "labels, and ask again with that label.",
-    "filter_matched_nothing": "Ask again with one of the values listed as available.",
+    "filter_matched_nothing": "Ask again with one of the values listed below.",
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
@@ -152,10 +152,10 @@ NEXT_STEPS: dict[str, str] = {
     "link), and run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
     "(see the setup guide), which can load this source.",
-    "modelled_measure": "Run the outside_registry call with the IHME GBD connector. For observed counts here, ask "
+    "modelled_measure": "Run the IHME GBD connector call given below. For observed counts here, ask "
     "get_series for the condition without the modelled measure.",
     "served_as_other_measure": "Use get_series to read the figures as the publisher gives them.",
-    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed as available.",
+    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed below.",
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",

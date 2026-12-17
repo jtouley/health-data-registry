@@ -185,15 +185,17 @@ PRESENTATION_RULES = [
     "(hashes, snapshot ids, versions), even when asked: it stays in the tool results.",
 ]
 
-# Optional parts of a decline, in the order a clinician reads them. In CSV each is one `key: values` line, named as
-# in JSON so any client reads the same fields either way, after a line saying in plain words what it holds.
+# Optional parts of a decline, in the order a clinician reads them.
+# The plain heading each part of a decline is printed under in a text answer (never its field name, #949), and the
+# words before the next step. eval/scorer.py reads declines by these same headings (a test checks they agree).
+NEXT_STEP_HEADING = "What to do next:"
 _DECLINE_PARTS = {
-    "did_you_mean": "Close spellings of what you asked; check one means what you meant before using it.",
-    "nearest_served": "The nearest that is served here.",
-    "served_elsewhere": "Where the publisher serves what this copy doesn't hold.",
-    "outside_registry": "Outside this registry: what to ask another connector.",
-    "available": "The values that exist.",
-    "available_columns": "The columns each source the query reads has.",
+    "did_you_mean": "Close spellings (check one means what you meant):",
+    "nearest_served": "Nearest served here (not the same as what was asked):",
+    "served_elsewhere": "Where else to find it:",
+    "outside_registry": "Outside this registry (ask another connector):",
+    "available": "Values that exist:",
+    "available_columns": "Columns in each source the query reads:",
 }
 
 
@@ -213,7 +215,11 @@ _LAST_DECLINE: ContextVar[tuple[Out, str] | None] = ContextVar("last_decline", d
 def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
     did_you_mean, nearest_served, served_elsewhere, outside_registry, available and available_columns; empty parts
-    are left out."""
+    are left out.
+
+    In plain text a decline reads as sentences only: what happened, what to do next, then each part under its own
+    plain heading. Its code is never shown there (#949: physicians see no status codes); fmt="json" keeps `refused`
+    and `next_step` for programs, and declined() reads the code without reading the text."""
     if "refused" in meta:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
@@ -222,10 +228,10 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     elif "refused" not in meta:
         return text
     else:
-        lines = [text, f"refused: {meta['refused']}", f"next_step: {meta['next_step']}"]
+        lines = [text, f"{NEXT_STEP_HEADING} {meta['next_step']}"]
         for k, label in _DECLINE_PARTS.items():
             if k in meta:
-                lines += [label, f"{k}: {_part_text(meta[k])}"]
+                lines.append(f"{label} {_part_text(meta[k])}")
         out = "\n".join(lines)
     if "refused" in meta:
         _LAST_DECLINE.set((out, str(meta["refused"])))
@@ -839,14 +845,14 @@ def unknown_condition(
     )
     if source_id:
         step: str | None = (
-            "Ask again without source_id to get the sources listed in served_elsewhere."
+            "Ask again without source_id to get the other sources that report it, listed below."
             if elsewhere
             else f"Use describe_dataset on {source_id} to see the conditions it reports, then ask again with one "
             "of them, or ask without source_id."
         )
     elif near and not did_you_mean:
         step = (
-            "Use a name from nearest_served below (each says how to word it), or open describe_dataset for a "
+            "Use one of the nearest names listed below (each says how to word it), or open describe_dataset for a "
             "source search_datasets lists and use one of its condition labels."
         )
     else:
@@ -854,7 +860,7 @@ def unknown_condition(
     return message(
         f"{who} '{condition}'"
         + (f" as {what}" if what else "")
-        + (", but other sources here do (served_elsewhere)." if elsewhere else "."),
+        + (", but other sources here do, listed below." if elsewhere else "."),
         fmt,
         refused="unknown_condition",
         next_step=step,
@@ -2541,9 +2547,9 @@ def suggest_datasets(
             0,
             f"Next step: {what} come from the Global Burden of Disease study, which this server never fetches: "
             + (
-                "run the outside_registry call with the IHME GBD connector."
+                "run the IHME GBD connector call given below."
                 if not no_gbd_cause(registry, topic)
-                else "GBD has no cause for this condition, as outside_registry says, so there is no IHME call to run."
+                else "GBD has no cause for this condition, as noted below, so there is no IHME call to run."
             ),
         )
         notes.insert(
@@ -5047,7 +5053,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)
         columns = _columns_named(engine.registry, sql) if _names_a_column(code, str(e)) else {}
         if columns:
-            step = "Ask again with one of the columns listed below (available_columns)."
+            step = "Ask again with one of the columns listed below."
         return message(
             f"That query can't run: {e}{tail}",
             fmt,

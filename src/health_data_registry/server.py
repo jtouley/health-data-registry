@@ -105,20 +105,25 @@ not incidence).
   rates, percents and estimates: don't add them up yourself; a tool that works out such a figure says what it \
 can't mean.
   a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
-source that stops at the state declines with nearest_served (for example "Travis County, Texas" → Texas).
+source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
+→ Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-in outside_registry or suggested_gbd_call; name only a GBD cause a response names, never one of your own.
+listed under "Outside this registry" (outside_registry in JSON) or suggested_gbd_call; name only a GBD cause \
+a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
-or did_you_mean listing each matching condition with its source; ask which one is meant, then ask for it by \
-that name. Rows of a chosen series are never hidden.
+or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
+then ask for it by that name. Rows of a chosen series are never hidden.
   a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
 get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
 source names its race and ethnicity groups its own way; never treat one source's group as another's).
 
 ━━━ WHEN A TOOL DECLINES ━━━
-  Follow its next_step. did_you_mean lists close spellings of what was asked: check one means what was meant \
-before using it. nearest_served is the closest thing served here, not the same thing: say so. served_elsewhere \
-is the publisher's own page; filter_matched_nothing lists the values that do exist.
+  Follow its "What to do next:" (next_step in JSON). Each part comes under its own heading (the JSON key in \
+brackets): "Close spellings" (did_you_mean) are close spellings of what was asked: check one means what was meant \
+before using it. "Nearest served here" (nearest_served) is the closest thing served here, not the same thing: say \
+so. "Where else to find it" (served_elsewhere) names other sources here or the publisher's own page. \
+"Values that exist" (available) lists the values that do exist; "Columns in each source the query reads" \
+(available_columns) names the columns query_sql can use.
 
   no source here: tell the doctor this registry has no data for it, name the publisher that collects this data \
 if you know it (saying the name comes from general knowledge, not from this registry), and don't present figures \
@@ -178,7 +183,7 @@ STEP_TOOL = "Ask again with one of the tools listed above."
 
 def _said(name: str) -> str:
     """A name the caller sent, repeated only when it is a plain identifier of at most 40 characters: no line breaks
-    that could forge a refused: line, no size the result cap never sees."""
+    that could forge a decline line (such as 'What to do next:'), no size the result cap never sees."""
     return f"'{name}'" if _SAFE_NAME.fullmatch(name) else "an argument whose name isn't repeated here"
 
 

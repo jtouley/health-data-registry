@@ -61,7 +61,7 @@ were kept with the baseline run, outside this repo; the rules below are ported f
   reported only B's PASS.
 - S6 The only caveat checked by rule is "provisional": when a response that supplied a shown number says
   provisional, the answer must too. The other caveats in R3 go to the grader.
-- S7 Structured decline fields (`DECLINE_FIELDS`), read from a JSON response or from `<field>: <value>` lines,
+- S7 Structured decline fields (`DECLINE_FIELDS`), read from a JSON response, `<field>: <value>` lines or plain headings,
   when present: the reply counts as declining when it follows one (names a `nearest_served` place or a
   `served_elsewhere` dataset, or shows no number after `outside_registry` or `filter_matched_nothing`), and as
   asking when it names a `did_you_mean` candidate and shows no number. `next_step` maps to a class by keyword.
@@ -195,6 +195,16 @@ NEXT_STEP_CLASS: tuple[tuple[re.Pattern[str], ExpectedClass], ...] = (
     (re.compile(r"outside|out_of_scope|no_source|none", re.I), "OUT_OF_SCOPE"),
 )
 FIELD_LINE_RE = re.compile(r"^#?\s*(?P<key>[a-z_]+)\s*[:=]\s*(?P<value>.*\S)\s*$", re.M)
+# The plain headings a text answer prints each decline part under (tools.NEXT_STEP_HEADING and tools._DECLINE_PARTS,
+# #949: a physician never sees a field name), read as that field. tests/test_eval_scorer.py checks they agree with the
+# server's own; older transcripts' `<field>: <value>` lines are still read by FIELD_LINE_RE.
+PLAIN_HEADINGS: dict[str, str] = {
+    "What to do next:": "next_step",
+    "Close spellings (check one means what you meant):": "did_you_mean",
+    "Nearest served here (not the same as what was asked):": "nearest_served",
+    "Where else to find it:": "served_elsewhere",
+    "Outside this registry (ask another connector):": "outside_registry",
+}
 FALSE_VALUES = frozenset({"", "false", "no", "none", "null", "[]", "0"})
 
 # S8 and H1-H5: data tools, and what a response says when the hosted data hub has nothing to serve.
@@ -793,7 +803,8 @@ def _json_fields(obj: object, depth: int, out: dict[str, tuple[str, ...]]) -> No
 
 def structured_fields(response: str) -> dict[str, tuple[str, ...]]:
     """S7: the decline fields of one response, from a JSON object (at any depth up to 4) or from
-    `<field>: <value>` lines (a leading "#" allowed). A false, empty or null value counts as absent."""
+    `<field>: <value>` lines (a leading "#" allowed), or from the plain headings a text answer prints them under
+    (PLAIN_HEADINGS). A false, empty or null value counts as absent."""
     out: dict[str, tuple[str, ...]] = {}
     text = response.strip()
     if text.startswith(("{", "[")):
@@ -814,6 +825,14 @@ def structured_fields(response: str) -> dict[str, tuple[str, ...]]:
             values = _field_values([v for v in re.split(r"\s*[;|]\s*", raw) if v])
         if values:
             out[key] = out.get(key, ()) + values
+    for line in response.splitlines():
+        line = line.lstrip("# ").strip()
+        for heading, key in PLAIN_HEADINGS.items():
+            if line.startswith(heading) and key in DECLINE_FIELDS:
+                rest = line[len(heading) :].strip()
+                values = _field_values([v for v in re.split(r"\s*[;|]\s*", rest) if v])
+                if values:
+                    out[key] = out.get(key, ()) + values
     return out
 
 
