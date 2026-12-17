@@ -10,30 +10,39 @@
 # never loads a dataset: adding one is still a reviewed catalog entry and contract.
 version: 1
 
-# The publisher portals listed, by their own domain. Each is read through the catalog API below, which lists the
+# The publisher portals listed, by their own domain. Each is read through its own catalog API below, which lists the
 # portal's public datasets with the publisher's own metadata (name, description, columns, last updated, category,
-# licence, link). Nothing is read from the portal itself.
+# licence, link).
 portals:
   - data.cdc.gov
 
-# The publisher catalog: Socrata's public discovery API, which lists the datasets of every Socrata portal. GET only,
-# no key. page_size and max_pages bound one portal's listing (data.cdc.gov held 1,103 datasets on 17 Dec 2026);
-# a listing that reaches max_pages stops and says so, never silently cut.
+# The publisher catalog: each portal's own Socrata catalog API, on the portal's own host ({portal} is the domain
+# above), so nothing is read from any host but the publisher's. GET only, no key. The same endpoint also returns
+# other portals' assets, so a result is kept only when its own metadata.domain is the portal asked about, its
+# resource type is dataset and its provenance is official: community uploads, views, charts and maps are left out,
+# whatever the query asked for. page_size and max_pages bound one portal's listing (data.cdc.gov held 1,103 official
+# datasets on 17 Dec 2026); a listing that reaches max_pages stops and says so, never silently cut.
 catalog_api:
-  url: "https://api.us.socrata.com/api/catalog/v1"
+  url: "https://{portal}/api/catalog/v1"
   page_size: 100
   max_pages: 50
 
 # The automated screen (hard rule 9: a suggestion for a reviewer, stored and shown labelled as an automated screen,
-# never as a fact about a dataset). Only datasets new since the last run, or whose publisher's last-updated date
-# changed, are sent; the others keep their earlier answers. What is sent is the publisher's public metadata alone:
-# the portal, name, category, licence, last-updated date, the first max_columns column names and the first
-# description_chars characters of the description. No data row is ever sent.
+# never as a fact about a dataset). A dataset is sent when it is new since the last run, when its publisher's
+# last-updated date changed, or when the screen itself changed: each stored answer keeps a fingerprint of everything
+# in this screen block (url, model, description_chars, max_columns and the questions with their criteria), and an
+# answer whose fingerprint differs from this block's is asked again, never shown as this screen's. What is sent is
+# the publisher's public metadata alone: the portal, name, category, licence, last-updated date, the first
+# max_columns column names and the first description_chars characters of the description. No data row is ever
+# sent. Each stored answer also says whether the description sent was cut short, so an answer about text the screen
+# may not have seen (such as suppression, often noted at the end) is read with that.
 #
-# The key is the GEMINI_API_KEY secret of the discovery job's GitHub environment, sent in the x-goog-api-key header,
-# never logged and never stored. max_per_run bounds one run's requests (the first full listing of data.cdc.gov was
-# 1,063); a run that reaches it scores the rest next week and says so. On a 429 the job waits as the answer asks
-# (Retry-After), at most max_retries times per dataset.
+# The key is the GEMINI_API_KEY secret of the discovery job's GitHub environment, sent in the x-goog-api-key header
+# to screen.url's host only, over HTTPS with no redirect followed, never logged and never stored. max_per_run bounds
+# one run's requests (the first full listing of data.cdc.gov was 1,063); a run that reaches it scores the rest next
+# week and says so. On a 429 the job waits as the answer asks (Retry-After), at most max_retries times per dataset;
+# a single wait longer than max_wait_seconds, or a run that reaches max_run_minutes, stops the run's screening and
+# says so, and the datasets not yet asked wait for the next run.
 screen:
   url: "https://generativelanguage.googleapis.com/v1beta/decisions"
   model: "gemini-decision-2"
@@ -41,6 +50,8 @@ screen:
   max_columns: 60
   max_per_run: 1500
   max_retries: 5
+  max_wait_seconds: 300
+  max_run_minutes: 120
   # Each question as the screen's API takes it: noul (a probability of yes), choice (one of the criteria, with the
   # probability of that choice) or score (an expected value over the criteria, 0 to 4). The answers are stored as
   # returned. Whether a dataset is still updated is not asked: it is told from the publisher's own date (currency).
@@ -74,14 +85,32 @@ screen:
         - "Clearly useful: a core infectious-disease series."
         - "Essential: a primary national or state surveillance series physicians would cite."
 
-# A dataset the screen thinks may hold one row per person (population_level below this probability) is listed by
-# its name and column names only, marked as possibly person-level, and never loaded (hard rule 4). Its description
-# is not shown. The mark is the screen's suggestion; the publisher's own description is the evidence.
+# The possibly person-level mark (hard rule 4). A dataset so marked is listed by its name and column names only,
+# its description is not shown, and it is never loaded. It fails closed: a dataset is marked unless it has a
+# population_level answer from the current screen (same fingerprint) of at least person_level_below, and none of
+# person_level_terms appears, case-insensitively, in its name, description or column names. So a dataset not yet
+# screened, past max_per_run, whose screen failed or whose answer is from an earlier screen is marked until it is
+# screened; and a publisher's own wording of a record-level file marks it whatever the screen says. The mark is a
+# suggestion; the publisher's own description is the evidence. person_level_below lies strictly between 0 and 1.
 person_level_below: 0.5
+person_level_terms:
+  - "public use"
+  - "line list"
+  - "line-list"
+  - "case-level"
+  - "case level"
+  - "patient-level"
+  - "individual-level"
+  - "person-level"
+  - "record-level"
+  - "microdata"
 
-# Currency, told from the publisher's own last-updated date (ADR 0022's observed currency), never from the screen:
-# updated within recent_days is "updated recently"; within stale_days, "updated in the past year"; older, "not
-# updated for over a year". A dataset with no date says so.
+# Currency, told from the publisher's own data_updated_at (when the publisher last changed the data, not
+# updatedAt or metadata_updated_at, which also move on a description edit), never from the screen. It is a plain
+# measure for datasets the registry hasn't catalogued, so it has no declared frequency to judge by, and is not ADR
+# 0022's currency, which catalogued datasets keep: updated within recent_days is "updated recently"; within
+# stale_days, "updated in the past year"; older, "not updated for over a year". A dataset with no data_updated_at
+# says so. 0 < recent_days < stale_days.
 currency:
   recent_days: 90
   stale_days: 365
