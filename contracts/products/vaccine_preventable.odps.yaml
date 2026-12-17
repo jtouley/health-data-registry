@@ -29,7 +29,7 @@ tags:
 - surveillance
 inputPorts:
 - name: fct_cdc_nndss_weekly
-  version: 0.2.0
+  version: 0.2.1
   contractId: fct_cdc_nndss_weekly
 outputPorts:
 - name: vpd_nndss_weekly
@@ -39,7 +39,7 @@ outputPorts:
     US residents, US territories, the census divisions and non-US residents); is_total_row marks the rows that sum others,
     never added to the rows they sum.
   type: tables
-  version: 0.1.0
+  version: 0.1.1
   contractId: vpd_nndss_weekly
   customProperties:
   - property: firstPort

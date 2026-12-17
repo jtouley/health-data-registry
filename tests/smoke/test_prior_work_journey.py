@@ -83,6 +83,6 @@ def test_counted_by_year_says_which_years_the_index_holds(journey: Journey) -> N
 
 
 def test_a_conference_the_index_lacks_is_refused_with_what_it_holds(journey: Journey) -> None:
-    out = journey.call("find_prior_work", dataset="GBD", conference="CROI")
+    out = journey.call("find_prior_work", dataset="GBD", conference="ESCMID")
     assert "refused: conference_not_indexed" in out and "next_step:" in out
     assert "IDWeek: catalogued for 2014-2025" in out

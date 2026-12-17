@@ -45,13 +45,12 @@ for a repo that already exists).
 
 ## Guarded until another pull request merges
 
-Four workflows are on main before the code they run. Each checks for that code first and, until it is there,
+Two workflows are on main before the code they run. Each checks for that code first and, until it is there,
 ends green with a notice and does nothing. Each starts working on its next run after the other PR merges.
+(`crawl-doi.yml` and `crawl-croi.yml` were guarded too; they run `scripts/crawl_doi.py` and `crawl-listing`.)
 
 | Workflow | Waits for | Check |
 |---|---|---|
-| `crawl-croi.yml` | `index-croi` (CROI crawler, `wip/croi-index`) | `health-data-registry index-croi --help` |
-| `crawl-doi.yml` | `scripts/crawl_doi.py` (DOI harvester, `feat/doi-harvest`) | the file exists |
 | `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which michigan.gov refuses from cloud servers, so expect the "Sitemap refresh blocked" issue |
 | `deploy-space.yml` | `space/` (the hosted server) at the release tag | `space/README.md` exists at the tag |
 
@@ -115,50 +114,77 @@ A manual run can name one source (`source` input) to test a fetch; such a run ne
 
 ### CROI crawl (`crawl-croi.yml`)
 
-CROI's robots.txt asks for 120 s between requests, so a conference year (about 1,400 requests) takes about
-47 hours. The crawl runs in slices: each run is one job that sends at most `max_requests` requests (default
-140, about 4.7 h), under a 330-minute step timeout and a 360-minute job timeout. Four slices a day finish a year
-in about two days.
+CROI is catalogued as config on the crawler factory (ADR 0016): `croi_abstracts_index` and `croi_abstracts_text`
+are `html_table` listings with identical source blocks, so one crawl fills both private stores
+(`private_listing.py`). CROI's robots.txt asks for 120 s between requests, and the catalog's `min_interval_s: 120`
+is a floor (config can only slow the pace), so a conference year (about 1,400 requests) takes about 47 hours. The
+crawl runs in slices: each run is one job that sends at most `max_requests` requests (default 140, about 4.7 h),
+under a 330-minute step timeout and a 360-minute job timeout. Four slices a day finish a year in about two days.
 
 Each run:
 
-1. Checks that `index-croi` exists. It is on the `wip/croi-index` branch and **not merged yet**; until it is,
-   every run skips with a notice. It also skips if no token is set, since the state can't be kept.
-2. Restores the state from private Hugging Face datasets (never the Actions cache, which evicts entries unused
-   for 7 days). If a dataset is missing or unreadable, the run fails and crawls nothing, so a fresh checkpoint
-   can never overwrite the real one.
-3. Runs `health-data-registry index-croi --year <year> --max-requests <n>`. It reads robots.txt first on every
-   run and obeys its Crawl-delay and Disallow rules; it writes a checkpoint after every request.
-4. Uploads the state, even if the slice failed or hit its step timeout, after checking each dataset is private.
-   A failed crawl fails the run (`set -o pipefail` before the `tee`).
+1. Checks the token and the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**, with an
+   error in the log and a line in the job summary, since the state can't be kept between slices.
+2. Restores the state from the private Hugging Face datasets (never the Actions cache, which evicts entries unused
+   for 7 days): the crawl's own state from the ops dataset, and each store's rows and manifests from its own
+   dataset. If a dataset is missing or unreadable, the run fails and crawls nothing, so a fresh checkpoint can
+   never overwrite the real one.
+3. Runs `health-data-registry crawl-listing croi_abstracts_index --max-requests <n> [--years <years>]`. It reads
+   robots.txt first and obeys its Crawl-delay and Disallow rules, holds the host lock (one crawler per host), and
+   reads the years in order, skipping a year already stored whole without a request. Each abstract page's data are
+   written before its checkpoint. When the request budget is spent it stops between two requests, prints "this
+   slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
+   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract CROI's
+   listing counts for it has been read; part of a year is never stored. Any other stop (a page that couldn't be
+   read, a changed page, two pages with one number, a listing of 0) exits 1, with the reason in the log.
+4. Writes what the slice did to the job summary.
+5. Uploads the state, even if the slice failed or hit its step timeout, after checking each dataset is private:
+   the crawl's state to the ops dataset, and each store's `*.jsonl` and `*.manifest.json` to its own dataset
+   ([#52](https://github.com/jtouley/health-data-registry/issues/52): the hosted server reads a year only with its
+   manifest).
+6. The public metadata gate notes the index's catalog hosting (below).
 
 The names come from `naming.py` ([naming.md](naming.md)); `<owner>` is `HDR_PRIVATE_HF_OWNER` (default `jtouley`).
 
 | Private dataset | Holds |
 |---|---|
-| `<owner>/health-data-registry-ops-croi-crawl` | `crawl_state/` (checkpoint and last-request time), `fetch_log/`, metadata rows so far |
-| `<owner>/health-data-registry-private-croi-abstracts-index` | Metadata rows, read by the hosted server (`private.py`) |
-| `<owner>/health-data-registry-private-croi-abstracts-text` | Abstract text. Private tier only; never in a public release |
+| `<owner>/health-data-registry-ops-croi-crawl` | `private/_crawl/` (the listing checkpoints, the pace and the raw pages read, which hold abstract text) and `fetch_log/` |
+| `<owner>/health-data-registry-private-croi-abstracts-index` | Metadata rows (`year=<year>.jsonl`) and their manifests, read by the hosted server (`private.py`) |
+| `<owner>/health-data-registry-private-croi-abstracts-text` | Abstract text and manifests. Private tier only; never in a public release |
+
+Poster PDFs are outside the source's `scope_paths`: their links are kept, and they are never fetched.
 
 **The public gate stays with the maintainer.** Every catalog entry has `hosting: public` or `hosting: private`
 (the default). Only `hosting: public` sources are planned by the refresh and given data files by
-`export-public`; its pre-publish check refuses data files staged for any other source. When
-`croi_abstracts_index` is catalogued it stays `hosting: private` until a maintainer changes that in a reviewed
-pull request. Abstract text is never public.
+`export-public`; its pre-publish check refuses data files staged for any other source. Both CROI entries are
+`hosting: private` and stay so until a maintainer changes the index's in a reviewed pull request. Abstract text is
+never public. Before an upload, `export-public`'s pre-publish check (`publish.private_leaks`) also refuses a release
+when a staged file links into the private area, or holds abstract text from a private store on this machine: the
+text whole, or an excerpt of 64 characters or more, with case, punctuation and spacing ignored. Cards and manifests
+are read as text, and Parquet files by their cells. Only the stores' `abstract_text` column is searched. Its other
+columns, such as titles, licence links and journal names, are metadata that public cards may print. Texts under 24
+characters aren't searched. The text check runs only where the private stores or their hub cache are held: the
+scheduled release on CI holds neither, so it checks links only, and its log says so.
 
-When a year is complete, the run says so; set `HDR_CROI_YEAR` to the next year or disable the workflow.
+When every year asked for is stored, the run says so; widen the catalog's listing years or disable the workflow.
 
 ### DOI conference crawl (`crawl-doi.yml`)
 
 IDWeek (Open Forum Infectious Diseases supplements), SHEA, APIC and ICID publish abstracts with DOIs, so their
 metadata can come from Crossref, OpenAlex or Europe PMC without crawling the conference sites. One job per
-conference (`fail-fast: false`, 30-minute timeout, its own concurrency group) runs
-`uv run python scripts/crawl_doi.py <conference>`, which harvests into `$HDR_LAKE/private/<source>/` and names
-the source's private dataset. The upload step accepts only the name `naming.py` gives for that source, then
-uploads the `*.jsonl` files there. Nothing reaches the public release.
+conference (`fail-fast: false`, its own concurrency group; 45-minute timeout, 350 minutes for `all`) runs
+`uv run python scripts/crawl_doi.py <conference> [--year YYYY|all]`, which harvests into
+`$HDR_LAKE/private/<source>/` and names the source's private dataset. The weekly run harvests each conference's
+latest catalogued year; a manual run with `year` set to `all` harvests every verified year the catalog lists (the
+first fill), or one year (a conference that doesn't list it skips it). A harvest that stops or runs out of time
+still uploads the years it stored, then fails the job. Only a run on `main` uploads. The upload step accepts only the name `naming.py` gives for that source, then uploads the
+year partitions and their manifests (`*.jsonl`, `*.manifest.json`; the server reads a partition only with its
+manifest), never the raw API responses. Nothing reaches the public release.
 
-`scripts/crawl_doi.py` comes with the DOI harvester (`feat/doi-harvest`) and **isn't on main yet**; until it is,
-each job skips with a notice.
+The job fails, with the reason in its summary, when no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret is set, when the
+harvest stopped or stored nothing without reading its supplements to the end, or when the conference's private dataset is missing and the token may not create it (`naming
+assert-private` reads an existing dataset and creates a missing one private only if the token allows). The
+summary then names the dataset to create, e.g. `jtouley/health-data-registry-private-idweek-abstracts`.
 
 ### Private-store fill (`fill-private.yml`)
 
@@ -343,7 +369,7 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 
 | Limit | Value | How the workflows fit |
 |---|---|---|
-| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI and sitemap jobs 30 min |
+| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 45 min (350 min for `year=all`), sitemap jobs 30 min |
 | Workflow run time | 35 days per run (the older 72 h limit no longer applies) | No run is near it |
 | Concurrent jobs, free plan | 20 (5 macOS) | The refresh matrix is 5 jobs; the DOI matrix 4 |
 | Matrix size | 256 jobs per run | 5 |
@@ -399,7 +425,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 | `HDR_HF_OWNER` | `jtouley` | Owner of the public dataset and the Space (`naming.py`) |
 | `HDR_PRIVATE_HF_OWNER` | `jtouley` | Owner of every private and ops dataset (`naming.py`); every private upload is checked against it |
 | `HDR_RAW_DATASET` | unset (no archive) | PRIVATE dataset for raw bytes and fetch logs; only `<owner>/health-data-registry-ops-raw-archive` is accepted |
-| `HDR_CROI_YEAR` | `2025` | CROI year to crawl |
+| `HDR_CROI_YEAR` | unset (every year the catalog lists) | CROI year or years to crawl, e.g. `2025` or `2022-2026` |
 
 Repository names are never set by hand: they come from `naming.py` ([naming.md](naming.md)).
 
@@ -415,7 +441,7 @@ From the Actions tab (Run workflow), or with the GitHub CLI:
 ```bash
 gh workflow run refresh.yml                                  # full refresh and publish (from main)
 gh workflow run refresh.yml -f source=cdc_respnet            # one source, never publishes
-gh workflow run crawl-croi.yml -f year=2025 -f max_requests=10   # a short CROI slice
+gh workflow run crawl-croi.yml -f years=2025 -f max_requests=10  # a short CROI slice
 gh workflow run crawl-doi.yml                                # every conference
 gh workflow run sitemaps.yml                                 # this week's sitemap snapshots
 gh workflow run deploy-space.yml --ref v0.1.0                # redeploy a release tag; any other ref is refused
@@ -428,14 +454,13 @@ gh run watch                                                 # follow the run yo
 The same steps run locally from a checkout: `make refresh`, `make check-contracts`,
 `uv run health-data-registry export-public --to build/release-preview` (stages and checks without uploading),
 `uv run health-data-registry sitemaps snapshot --fetcher http --seed kentcounty` (it writes to
-`<HDR_PRIVATE_HF_OWNER>/health-data-registry-ops-sitemaps` unless `--repo` says otherwise), and, once merged,
-`uv run health-data-registry index-croi --year 2025 --max-requests 10` and
+`<HDR_PRIVATE_HF_OWNER>/health-data-registry-ops-sitemaps` unless `--repo` says otherwise),
+`uv run health-data-registry crawl-listing croi_abstracts_index --years 2025 --max-requests 10`, and, once merged,
 `uv run python scripts/crawl_doi.py idweek`.
 
 ## Open risks
 
-- `index-croi`, `scripts/crawl_doi.py` and `browser_fetch.py` aren't merged; their workflows skip or
-  fall back until they are. Check the CLI flags and step outputs still match when each merges.
+- `scripts/crawl_doi.py` and `browser_fetch.py` aren't merged; their workflows skip or fall back until they are. Check the CLI flags and step outputs still match when each merges.
 - The sitemap job installs Playwright through the `browser` extra; if the Michigan PR names the extra
   differently, that step fails and the blocked issue says so.
 - `--fetcher http` reads robots.txt through `crawl.Robots`, which today treats a 401 or 403 for robots.txt as

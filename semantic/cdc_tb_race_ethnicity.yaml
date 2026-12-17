@@ -1,11 +1,13 @@
 dataset: cdc_tb_race_ethnicity
 # 0.1.0: first draft. Every metric reads one printed cell (aggregation none): nothing is added up. 'Total cases' is
 # CDC's total of the groups beside it (contract totalRows). Years are separate annual counts (non_additive: false).
-# race_ethnicity is not yet a breakdown kind (it comes in its own PR), so no breakdown is declared here. Until then each
-# of CDC's groups is its own series, gated on race and ethnicity words: a question such as
-# "tuberculosis by race" gets every group side by side, and a plain tuberculosis question gets none of them (the
-# all-ages U.S. count is cdc_tb_age_group's). Once the kind exists, a breakdown replaces the per-group series.
-version: 0.1.0
+# 0.2.0: race and ethnicity read through the race_ethnicity breakdown (#799), the way cdc_tb_age_group reads age
+# groups. The all-groups count is an ungated series reading CDC's printed 'Total cases', never re-added from the
+# groups, and get_series' race_ethnicity argument reads CDC's group counts through the breakdown, each named in plain
+# words with CDC's footnotes said in words (value_labels). CDC prints no all-groups rate in this table, so there is no
+# all-groups rate series for the breakdown to split: each group's rate is its own series, gated on race and ethnicity
+# words, which get_series returns side by side for a question such as "tuberculosis rate by race".
+version: 0.2.0
 dimensions:
   - name: race_ethnicity
     column: race_ethnicity
@@ -18,11 +20,17 @@ measures:
   - {name: tb_cases, column: cases, kind: count, unit: "cases", description: "Verified cases of TB disease counted in the United States in the year, in all or one race and ethnicity group.", added_up: "never: each figure is read from its own printed cell; years are added only when asked, then said to be a sum of separately published annual counts"}
   - {name: tb_rate, column: incidence_rate, kind: rate, unit: "per 100,000 population", description: "CDC's crude TB incidence rate per 100,000 persons in the race and ethnicity group, printed to one decimal."}
 metrics:
-  - name: tb_cases_by_group
-    description: "Verified TB disease cases in the United States in one race and ethnicity group (or all, 'Total cases') in one year, as printed; groups are never added."
+  - name: tb_cases_all_groups
+    description: "Verified TB disease cases in the United States (the 50 states and DC) in one year, all races and ethnicities: CDC's printed 'Total cases', never re-added from the groups."
     measure: tb_cases
     aggregation: none
     exclude_total_rows: false
+    filters: []
+  - name: tb_cases_by_group
+    description: "Verified TB disease cases in the United States in one race and ethnicity group and year, as printed; groups are never added."
+    measure: tb_cases
+    aggregation: none
+    exclude_total_rows: true
     filters: []
   - name: tb_incidence_rate_by_group
     description: "CDC's crude TB incidence rate per 100,000 persons in one race and ethnicity group in the United States in one year, as printed."
@@ -35,85 +43,12 @@ metrics:
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
 series:
   - condition: "Tuberculosis"
-    label: "Tuberculosis disease, all races and ethnicities ('Total cases') (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
+    label: "Tuberculosis disease, all races and ethnicities (verified cases, CDC national surveillance, United States, 1993-2024)"
+    metric: tb_cases_all_groups
     measure: cases
     filters: {race_ethnicity: "Total cases"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, Hispanic or Latino (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Hispanic or Latino"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic American Indian or Alaska Native (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | American Indian or Alaska Native"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic Asian (Pacific Islander persons included 1993-2002) (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | Asian2"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic Black or African American (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | Black or African American"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic Native Hawaiian or Other Pacific Islander (reported separately from 2003) (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | Native Hawaiian or Other Pacific Islander3"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic White (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | White"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic multiple race (reported separately from 2003) (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | Multiple race"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, non-Hispanic other race (reported separately from 2023) (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Non-Hispanic | Other race4"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
-  - condition: "Tuberculosis"
-    label: "Tuberculosis disease, race and ethnicity unknown or missing (verified cases, CDC national surveillance, United States)"
-    metric: tb_cases_by_group
-    measure: cases
-    filters: {race_ethnicity: "Unknown or missing"}
-    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
-    time_dimension: year
-    asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, Hispanic or Latino (CDC national surveillance, United States)"
     metric: tb_incidence_rate_by_group
@@ -170,3 +105,34 @@ series:
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
+# CDC publishes each year's count again by race and ethnicity (the table's column groups, read into the
+# race_ethnicity column). The filter pins CDC's label as printed; value_labels only says it in words for the answer.
+breakdowns:
+  - by: race_ethnicity
+    dimension: race_ethnicity
+    metrics: {tb_cases_all_groups: tb_cases_by_group}
+    label: "Tuberculosis disease, {value} (verified cases, CDC national surveillance, United States)"
+    source: "CDC's race and ethnicity column groups (Hispanic or Latino, seven non-Hispanic race groups, and Unknown or missing), read into the contract's race_ethnicity column by the column_groups staging step"
+    # The table's footnote 1: persons who identified as Hispanic or Latino are counted as Hispanic whatever their
+    # race, and everyone else by race, so each race group is non-Hispanic (as CDC's 'Non-Hispanic' header says).
+    # Footnote 1 also counts a person reporting more than one race under Multiple race.
+    label_groups:
+      "Hispanic or Latino": "hispanic"
+      "Non-Hispanic | American Indian or Alaska Native": "non-hispanic american indian or alaska native"
+      "Non-Hispanic | Asian2": "non-hispanic asian"
+      "Non-Hispanic | Black or African American": "non-hispanic black"
+      "Non-Hispanic | Native Hawaiian or Other Pacific Islander3": "non-hispanic native hawaiian or other pacific islander"
+      "Non-Hispanic | White": "non-hispanic white"
+      "Non-Hispanic | Multiple race": "non-hispanic multiracial"
+    # CDC's labels in words: the header path (' | ') read as one name, and footnotes 2 to 4 said in words instead
+    # of the digit CDC prints on the group's name.
+    value_labels:
+      "Hispanic or Latino": "Hispanic or Latino"
+      "Non-Hispanic | American Indian or Alaska Native": "non-Hispanic American Indian or Alaska Native"
+      "Non-Hispanic | Asian2": "non-Hispanic Asian (Pacific Islander persons included 1993-2002)"
+      "Non-Hispanic | Black or African American": "non-Hispanic Black or African American"
+      "Non-Hispanic | Native Hawaiian or Other Pacific Islander3": "non-Hispanic Native Hawaiian or Other Pacific Islander (reported separately from 2003)"
+      "Non-Hispanic | White": "non-Hispanic White"
+      "Non-Hispanic | Multiple race": "non-Hispanic multiple race (reported separately from 2003)"
+      "Non-Hispanic | Other race4": "non-Hispanic other race (reported separately from 2023)"
+      "Unknown or missing": "race and ethnicity unknown or missing"

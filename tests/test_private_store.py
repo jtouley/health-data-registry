@@ -893,7 +893,7 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     kinds = {ds.id: ds.entry.private_store for ds in reg if ds.entry.private_store}
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
-        "mdhhs_sti_county": "records",
+        "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
     }  # fmt: skip
     assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {"mdhhs_sti_county"}
 

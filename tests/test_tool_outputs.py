@@ -198,9 +198,9 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         tools.suggest_datasets(registry, "Legionellosis in Michigan counties 2019 to 2021?", fmt="json")
     )
     assert out == {
-        "columns": ["source_id", "can_answer", "why", "what_it_supports", *tools.PROVENANCE_COLUMNS],
+        "columns": ["source_id", "can_answer", "why", "what_it_supports", "role", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "no", "goes down to nation, state only, not county; covers 2022-2024 only",
-                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)",
+                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)", "none",
                   "CDC, Toy notifiable condition cases by state and year",
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
@@ -209,17 +209,32 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
+            # #904: plain sentences, the best answer first; the gaps, never a zero; no "no data here" for a
+            # condition the registry lists.
+            "CDC Toy notifiable condition cases by state and year tracks Legionellosis, but not quite as you asked:",
+            "No public source here breaks Legionellosis down by county.",
+            "CDC Toy notifiable condition cases by state and year covers 2022 to 2024, so there is no figure for "
+            "the other years you asked about, which isn't the same as zero cases.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
-            "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
-            "and ask again with that label.",
-            tools.NO_DATA_HERE,
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
             "locations=['Michigan'], year=2021, fmt='csv', language='en')"
+        ],
+        "feasibility": [
+            {"part": "condition", "status": "listed",
+             "detail": "toy_cases lists it; the parts below say what keeps it from answering"},
+            {"part": "place: Michigan", "status": "unknown",
+             "detail": "toy_cases doesn't declare whether Michigan is covered; get_series for Michigan says whether "
+                       "there are rows for it"},
+            {"part": "level: county", "status": "no_match",
+             "detail": "no source here reports legionellosis by county"},
+            {"part": "years", "status": "no_match",
+             "detail": "toy_cases covers 2022 to 2024, so nothing for 2019 to 2021: no figure here, which is not "
+                       "zero cases"},
         ],
     }  # fmt: skip
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))

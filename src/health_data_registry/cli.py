@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, caps-report, and
-the analysis tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
+caps-report, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from health_data_registry import access_audit
 from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
@@ -422,6 +423,48 @@ def harvest_doi(
     return 0
 
 
+def parse_years(text: str | None) -> list[int] | None:
+    """--years: a year (2025) or a range (2022-2026); None for every year the catalog lists."""
+    if text is None or not text.strip():
+        return None
+    first, sep, last = text.strip().partition("-")
+    try:
+        lo, hi = int(first), int(last) if sep else int(first)
+    except ValueError:
+        raise ValueError(f"Give a year (2025) or a range of years (2022-2026), not {text!r}") from None
+    if lo > hi:
+        raise ValueError(f"The range {text!r} runs backwards; give it as first-last, e.g. 2022-2026")
+    if hi - lo >= MAX_YEARS_SPAN:  # checked before the list is built, so a huge range costs nothing
+        raise ValueError(
+            f"The range {text!r} spans more than {MAX_YEARS_SPAN} years; give the years the catalog lists"
+        )
+    return list(range(lo, hi + 1))
+
+
+MAX_YEARS_SPAN = 60  # source_config's listing years run at most 60 years
+
+
+def crawl_listing(
+    registry: Registry, source_id: str, years: str | None, *, max_requests: int | None, lake: Path
+) -> int:
+    """A private-store listing source (html_table, shape listing), year by year, into its private stores. Exit 0
+    when every year asked for is stored, or when the slice stopped only because its requests were spent."""
+    from health_data_registry.private import PrivateRefused
+    from health_data_registry.private_listing import crawl_into_private
+    from health_data_registry.registry import UnknownDataset
+
+    try:
+        if max_requests is not None and max_requests < 1:
+            raise ValueError("--max-requests is a whole number of requests, 1 or more")
+        run = crawl_into_private(registry, lake, source_id, parse_years(years), max_requests=max_requests)
+    except (ValueError, PrivateRefused, UnknownDataset) as e:
+        print(f"crawl-listing stopped: {e}", file=sys.stderr)
+        return 1
+    for line in run.lines():
+        print(line)
+    return 0 if run.ok else 1
+
+
 def run_eval(sealed: Path, run: Path | None) -> int:
     import json
 
@@ -444,7 +487,14 @@ def run_eval(sealed: Path, run: Path | None) -> int:
     return 0 if result["gate"]["passed"] else 1
 
 
-ANALYSIS_COMMANDS = ("get-rate", "compare-rates", "get-trend", "age-adjust", "check-signal")
+ANALYSIS_COMMANDS = (
+    "get-rate",
+    "compare-rates",
+    "get-trend",
+    "age-adjust",
+    "check-signal",
+    "compare-publications",
+)
 ROW_COMMANDS = ("get-series", "get-aligned-with-gbd", "get-provenance", "query-sql")
 _YEARS: list[tuple[str, dict[str, Any]]] = [
     ("--location", {"action": "append"}), ("--year-start", {"type": int}), ("--year-end", {"type": int})
@@ -470,6 +520,8 @@ def _add_analysis_commands(sub: Any) -> None:
                        ("--source-id", {})],
         "check-signal": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                          ("--week", {"type": int, "required": True}), ("--source-id", {})],
+        "compare-publications": [("--year", {"type": int, "required": True}), ("--week", {"type": int}),
+                                 ("--location", {"action": "append"}), ("--source-id", {})],
     }  # fmt: skip
     first = {"get-provenance": "source_id", "query-sql": "sql"}
     for name, opts in specs.items():
@@ -485,7 +537,7 @@ def _add_analysis_commands(sub: Any) -> None:
 def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
     import json
 
-    from health_data_registry import analysis, tools
+    from health_data_registry import analysis, revisions, tools
     from health_data_registry.query import Engine
 
     eng = Engine(registry=registry, lake=lake_root())
@@ -511,6 +563,10 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "check-signal": lambda: analysis.check_signal(
             registry, eng, condition=a.condition, location=a.location, year=a.year, week=a.week,
+            source_id=a.source_id, **pg,
+        ),
+        "compare-publications": lambda: revisions.compare_publications(
+            registry, eng, condition=a.condition, year=a.year, week=a.week, locations=a.location or [],
             source_id=a.source_id, **pg,
         ),
         "get-series": lambda: tools.get_series(
@@ -916,6 +972,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     hd.add_argument("--year", type=int, default=None, help="conference year; default the latest catalogued")
     hd.add_argument("--max-records", type=int, default=None, help="stop after this many DOIs (a sample)")
     hd.add_argument("--no-enrich", action="store_true", help="Crossref only; skip OpenAlex and Europe PMC")
+    cl = sub.add_parser(
+        "crawl-listing",
+        help="crawl a private-store listing source (e.g. croi_abstracts_index) into its private stores, year by "
+        "year, at the site's own pace; resumable, in slices",
+    )
+    cl.add_argument("source_id")
+    cl.add_argument(
+        "--years", help="a year (2025) or a range (2022-2026); default: every year its catalog lists"
+    )
+    cl.add_argument(
+        "--max-requests", type=int, default=None,
+        help="send at most this many requests this run, then stop with everything kept (the next run carries on)",
+    )  # fmt: skip
     po = sub.add_parser(
         "publication-outlook",
         help="how often presented abstracts became full papers, per conference and stage (base rate only)",
@@ -1063,6 +1132,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             d.add_argument(
                 "--withdraw", action="store_true", help="withdraw an earlier compatibility decision"
             )
+    au = sub.add_parser(
+        "access-audit", help="the access audit's report from a reviewer's tables (docs/dev/access-audit.md)"
+    )
+    au.add_argument("folder", type=Path, help="the folder holding the audit's five CSV tables")
+    au.add_argument("--lake", type=Path, help="also read the automated attempts in this lake's fetch log")
+    au.add_argument(
+        "--as-of",
+        type=access_audit.cutoff,
+        help="count only observations made by this time, or by the end of this date (UTC)",
+    )
     cp = sub.add_parser(
         "context-pack", help="the go-live question writer's context: declarations, models and a lake profile"
     )
@@ -1115,6 +1194,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "pin-build":
         return pin_build(a)
 
+    if (
+        a.cmd == "access-audit"
+    ):  # offline: a reviewer's tables and the fetch log, never the registry or a fetch
+        return access_audit.run(a.folder, a.lake, a.as_of)
     if a.cmd == "sitemaps":  # reads only the seed list, not the registry
         return sitemaps.snapshot(a, error=snap.error)
     if a.cmd == "decide" and a.decide_cmd == "export":  # rewrites a damaged export, so never loads it first
@@ -1173,6 +1256,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,
             lake=lake_root(),
         )  # fmt: skip
+    if a.cmd == "crawl-listing":
+        return crawl_listing(registry, a.source_id, a.years, max_requests=a.max_requests, lake=lake_root())
     if a.cmd == "export-public":
         return export_public(
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build

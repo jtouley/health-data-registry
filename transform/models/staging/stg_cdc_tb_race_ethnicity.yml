@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
     contract_id: cdc_tb_race_ethnicity
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: &id001
     - year

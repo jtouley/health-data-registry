@@ -28,7 +28,7 @@ description:
 tags: [infectious-disease, tuberculosis, surveillance]
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.0
+    version: 0.2.1
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_tb_reporting_areas
     version: 0.2.0
@@ -39,7 +39,7 @@ outputPorts:
       Weekly provisional TB cases by state, New York City and territory (CDC NNDSS), with CDC's flag and what it
       means.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: tb_nndss_weekly
     customProperties:
       - {property: firstPort, value: true}

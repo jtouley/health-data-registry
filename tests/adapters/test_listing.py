@@ -535,3 +535,77 @@ def test_parse_extensions_combine_in_declared_order(monkeypatch: pytest.MonkeyPa
     many = listing_entry(extensions=[{"name": "probe_many", "hook": "parse"}])
     with pytest.raises(LayoutError, match="read 2 records"):
         item_records(many, cfg, item_html("a"), item("a"))
+
+
+@pytest.mark.parametrize(
+    ("body", "match"), [("2", None), ("9", "numbers .* 2, but the page itself prints 2, 9")]
+)
+def test_a_second_field_that_prints_the_number_must_agree(
+    tmp_path: Path, body: str, match: str | None
+) -> None:
+    also = {**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": {"body": r"(\d+)"}}}
+    s = numbered_site({"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"},
+                      {"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"})  # fmt: skip
+    # Every page prints the number a second time (an `also` field a page lacks refuses it: see below).
+    for key, n, text in (("a", 1, "1"), ("b", 2, body), ("c", 3, "3")):
+        s.pages[item(key)] = (
+            f'<h1 class="entry-title">{n}. X</h1><div class="entry-content">{text}</div>'.encode()
+        )
+    e = listing_entry(listing=also)
+    if match is None:
+        assert len(run(e, s, tmp_path, Clock())) == 3
+        return
+    with pytest.raises(LayoutError, match=match):
+        run(e, s, tmp_path, Clock())
+
+
+@pytest.mark.parametrize("also", [{"bdoy": r"(\d+)"}, {"body": r"No\. (\d+)"}])
+def test_an_also_field_that_is_missing_or_does_not_match_refuses_the_page(
+    tmp_path: Path, also: dict[str, str]
+) -> None:
+    """A misspelled `also` field, or one whose text doesn't match its pattern, fails closed."""
+    cfg = {**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": also}}
+    s = numbered_site({"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"},
+                      {"a": "1. Alpha", "b": "2. Beta", "c": "3. Gamma"})  # fmt: skip
+    for key, n in (("a", 1), ("b", 2), ("c", 3)):
+        s.pages[item(key)] = (
+            f'<h1 class="entry-title">{n}. X</h1><div class="entry-content">{n}</div>'.encode()
+        )
+    with pytest.raises(LayoutError, match="item_number.also"):
+        run(listing_entry(listing=cfg), s, tmp_path, Clock())
+
+
+def test_an_unused_also_leaves_the_method_digest_as_it_was() -> None:
+    from health_data_registry.adapters import method_digest
+
+    assert method_digest(listing_entry(listing=NUMBERED)) == method_digest(
+        listing_entry(listing={**NUMBERED, "item_number": {**NUMBERED["item_number"], "also": {}}})
+    )
+
+
+def test_a_request_budget_stops_between_two_requests_and_the_next_run_resumes(tmp_path: Path) -> None:
+    from health_data_registry.access import RequestBudget
+    from health_data_registry.listing import SliceSpent
+
+    e, s, clock = listing_entry(), site(), Clock()
+    budget = RequestBudget(3)
+    with pytest.raises(SliceSpent, match="3 requests are spent.*run it again to carry on") as stopped:
+        run(e, s, tmp_path, clock, requests=budget)
+    assert stopped.value.code == "slice_spent" and isinstance(stopped.value, CrawlIncomplete)
+    assert s.calls == [search(1), item("a"), item("b")] and budget.sent == 3 and budget.left == 0
+    assert clock.slept == [120.0, 120.0]  # the request that was never sent was never waited for
+    s.calls.clear()
+    got = run(e, s, tmp_path, clock, requests=RequestBudget(10))
+    assert [p.records[0]["title"] for p in got] == ["A", "B", "C"]
+    assert s.calls == [
+        search(2),
+        item("c"),
+    ]  # the first page was finished and kept: the walk goes on from page 2
+
+
+@pytest.mark.parametrize("left", [-1, True, 1.5])
+def test_a_request_budget_is_a_whole_number(left: Any) -> None:
+    from health_data_registry.access import RequestBudget
+
+    with pytest.raises(ValueError, match="whole number"):
+        RequestBudget(left)

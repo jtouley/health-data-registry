@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_race_ethnicity
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -245,9 +245,8 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression for these counts and rates."}}
   - property: openQuestions
     value:
-      - "Breakdown: race_ethnicity is not yet a breakdown kind get_series' arguments can read (it comes in its own PR). Until then each group is its own series, reached by a question that names race or ethnicity, and get_series returns the groups side by side; once the kind exists, the semantic model declares the breakdown and the per-group series go."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update. Store the page's date (19 December 2025 on 2026-12-12) in the snapshot manifest, then check that instead."
       - "Next edition: the 2025 report will be at a new address (the 2024 one is under /tb-surveillance-report-2024/). Whether its table keeps this layout and caption is not known; a maintainer updates api_url, caption, the column groups and year_printed then, as a contract change."
       - "Do the groups keep reconciling to 'Total cases'? They did in every year on 2026-12-12; groups_reconcile (a warning) checks each load."
-      - "Footnote markers: 'Asian2', '...Islander3' and 'Other race4' are kept as printed. Whether to read the groups' names without them (renamedLabels, as cdc_tb_reporting_areas does for its places) is left for review."
+      - "Footnote markers: 'Asian2', '...Islander3' and 'Other race4' are kept as printed in the data; answers name each group in words with the footnote said in words (the semantic model's race_ethnicity breakdown, value_labels). Whether to read the groups' names without them in the marts too (renamedLabels, as cdc_tb_reporting_areas does for its places) is left for review."
       - "Licence: the page states no licence; public-domain-us-federal assumed from its being a CDC work."

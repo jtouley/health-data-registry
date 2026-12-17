@@ -273,7 +273,7 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.5.0
+    version: 0.6.0
     contractId: cdc_nndss_weekly
     customProperties:
       - {property: hosted, value: true}
@@ -378,7 +378,7 @@ outputPorts:
   - name: cdc_tb_race_ethnicity
     description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_tb_race_ethnicity
     customProperties:
       - {property: hosted, value: true}

@@ -1032,6 +1032,25 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
     assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
 
 
+def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#911): control_plane/discovery.yaml changes only in a pull request that changes nothing
+    else."""
+    root, base = _repo(tmp_path)
+    path = root / contract_check.DISCOVERY_CONFIG
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("version: 1\ncurrency:\n  recent_days: 90\n")
+    base = _commit(root, "the discovery config")
+    path.write_text("version: 1\ncurrency:\n  recent_days: 60\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("discovery config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the discovery config" in f and "pull request of its own" in f for f in found)
+
+
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     ds_id = HOSTED[0]
