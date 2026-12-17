@@ -207,3 +207,48 @@ def test_uncertainty_says_whose_interval_it_is() -> None:
     assert ev.uncertainty_words(results["weekly_2023"]) == "no interval was supplied"
     published = dict(results["rate"], uncertainty={"kind": "publisher", "lower": "0.2", "upper": "0.5"})
     assert ev.uncertainty_words(published) == "95% interval published by the source: 0.2 to 0.5"
+
+
+def test_a_calculation_that_cannot_be_redone_is_named() -> None:
+    table = _table()
+    results = {r["id"]: r for r in table["results"]}
+    results["difference"]["inputs"] = ["annual_2023", "gone"]
+    results["rate"]["kind"] = "standardised_rate"
+    codes = {p["code"] for p in ev.check_results(table)}
+    assert codes == {"missing_input", "unknown_calculation"}
+    for p in ev.check_results(table):
+        _plain(p["say"])
+
+
+def test_a_sentence_must_link_results_the_table_holds() -> None:
+    table = _table()
+    table["claims"][1]["results"] = []
+    table["claims"][2]["results"] = ["rate", "nowhere"]
+    claims = _review(table)
+    assert "missing_citation" in _codes(claims["c2"])
+    assert _codes(claims["c3"]) == {"unknown_result"}
+
+
+def test_a_missing_source_row_shows_on_every_claim_calculated_from_it() -> None:
+    table = _table()
+    table["results"][2]["sources"] = []  # the population
+    claims = _review(table)
+    assert _codes(claims["c3"]) == {"missing_citation"} and claims["c1"]["status"] == "supported"
+
+
+def test_digits_inside_names_are_not_numbers() -> None:
+    table = _table()
+    table["claims"][1]["text"] = "The annual table counted 3 more cases of the H5N1-free C3 clade."
+    assert _review(table)["c2"]["status"] == "supported"
+
+
+def test_a_changed_sentence_is_named_for_review() -> None:
+    before = _table()
+    after = copy.deepcopy(before)
+    after["claims"][2]["text"] = "The crude rate was 0.33 per 100,000."
+    assert ev.affected(before, after) == {"results": [], "claims": ["c3"]}
+
+
+def test_an_interval_without_a_method_still_says_whose() -> None:
+    result = {"uncertainty": {"kind": "analyst", "lower": "1", "upper": "2", "level": "90"}}
+    assert ev.uncertainty_words(result) == "90% interval calculated here: 1 to 2"
