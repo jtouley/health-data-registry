@@ -52,9 +52,9 @@ def test_offsetting_changes_surface_a_stable_national_row_beside_large_local_one
     assert "national row: 940 in the 2023 table, 942 in the 2024 table, a change of +2" in text
     # The area comparison, numeric pairs only: Ohio -100, Michigan +98, Indiana +4, Illinois 0.
     assert "4 areas have a number in both tables: 2 up, 1 down, 1 unchanged" in text
-    assert "the changes come to 202 cases in size, ignoring direction" in text
-    assert "This is a size of revision, not a count of patients affected" in text
-    assert "largest changes: OHIO -100, MICHIGAN +98, INDIANA +4, ILLINOIS 0" in text
+    assert "the changes add up to 202, ignoring direction" in text
+    assert "a size of revision, not a count of patients" in text
+    assert "Changes by size, largest first: OHIO -100, MICHIGAN +98, INDIANA +4, ILLINOIS 0" in text
 
 
 def test_a_stable_control_stays_stable(tmp_path: Path) -> None:
@@ -70,7 +70,7 @@ def test_a_stable_control_stays_stable(tmp_path: Path) -> None:
 def test_a_dash_becoming_a_number_is_kept_apart_and_never_a_percentage(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
     assert (
-        "kept apart from the numeric pairs: WISCONSIN (no number ('-': no reported cases), then a number)"
+        "Kept apart from the areas with a number in both tables: WISCONSIN (no number ('-': no reported cases), then a number)"
         in text
     )
     assert "%" not in text and "percent" not in text.lower()
@@ -79,9 +79,11 @@ def test_a_dash_becoming_a_number_is_kept_apart_and_never_a_percentage(tmp_path:
 def test_ranks_have_stated_ties_and_eligibility(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
     # Ranked among the areas with a number in both tables (largest first; ties share the higher rank).
-    assert "ranks are among the 4 areas with a number in both tables" in text
-    assert "ties share the higher rank" in text
-    assert "MICHIGAN rank 3 in 2023, rank 3 in 2024" in text  # 100 < 300 < 500; 198 < 300 < 400
+    assert "among the 4 with a number in both tables" in text
+    assert "Ties share the higher rank" in text
+    assert (
+        "MICHIGAN: rank 3 in the 2023 table, rank 3 in the 2024 table" in text
+    )  # 100 < 300 < 500; 198 < 300 < 400
     assert "WISCONSIN is not ranked" in text
 
 
@@ -91,22 +93,25 @@ def test_ties_are_ranked_deterministically(tmp_path: Path) -> None:
         *_table(2024, 52, {"OHIO": (None, "10"), "IOWA": (None, "12"), "UTAH": (None, "5")}),
     ])  # fmt: skip
     text = _text(_sheet(served))
-    assert "IOWA rank 1 in 2023, rank 1 in 2024" in text and "OHIO rank 1 in 2023, rank 2 in 2024" in text
+    assert (
+        "IOWA: rank 1 in the 2023 table, rank 1 in the 2024 table" in text
+        and "OHIO: rank 1 in the 2023 table, rank 2 in the 2024 table" in text
+    )
 
 
 def test_the_pattern_without_the_largest_contributor_is_shown_and_the_search_space_stated(
     tmp_path: Path,
 ) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
-    assert "without OHIO" in text and "the changes come to 102 cases in size" in text
-    assert "every area was left out once" in text  # the whole search space, no threshold chosen by the tool
+    assert "Without OHIO" in text and "the changes add up to 102" in text
+    assert "Every area was left out once" in text  # the whole search space, no threshold chosen by the tool
     assert "not confirmatory" in text
 
 
 def test_declared_cutoffs_drop_the_largest_k(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path), drop_largest=[2]))
-    assert "without the 2 largest changes (OHIO, MICHIGAN)" in text and "come to 4 cases in size" in text
-    assert "cutoffs you asked for: 2" in text
+    assert "Without the 2 largest changes (OHIO, MICHIGAN)" in text and "add up to 4," in text
+    assert "Cutoffs you asked for (drop_largest): 2" in text
 
 
 def test_changing_one_outlier_changes_the_sensitivity_summary(tmp_path: Path) -> None:
@@ -120,7 +125,7 @@ def test_changing_one_outlier_changes_the_sensitivity_summary(tmp_path: Path) ->
                            "ILLINOIS": (None, "300"), "WISCONSIN": (None, "7")}, national=(None, "942")),
     ])  # fmt: skip
     b = _text(_sheet(served))
-    assert a != b and "without MICHIGAN" in b  # Michigan is now the largest change
+    assert a != b and "Without MICHIGAN" in b  # Michigan is now the largest change
 
 
 def test_replaying_the_same_inputs_gives_the_same_worksheet(tmp_path: Path) -> None:
@@ -140,8 +145,8 @@ def test_limits_and_next_steps_are_said_and_nothing_is_concluded(tmp_path: Path)
 def test_the_scope_is_stated(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
     assert "Legionellosis" in text and "2023" in text and "week 52" in text
-    assert "both are provisional weekly figures" in text
-    assert "pairs are one area at one week" in text
+    assert "Both are provisional weekly figures" in text
+    assert "Each pair is one area at one week" in text
 
 
 def test_a_partial_geography_or_unmatched_week_is_qualified(tmp_path: Path) -> None:
@@ -151,10 +156,10 @@ def test_a_partial_geography_or_unmatched_week_is_qualified(tmp_path: Path) -> N
     ])  # fmt: skip
     text = _text(_sheet(served))
     assert "NEW YORK covers part of a place" in text
-    assert "not paired" in text and "OHIO" in text
+    assert "Not paired" in text and "OHIO" in text
 
 
-@pytest.mark.parametrize("bad", [[0], [-1], [99]])
+@pytest.mark.parametrize("bad", [[0], [-1]])
 def test_a_cutoff_outside_the_areas_is_refused_with_a_next_step(tmp_path: Path, bad: list[int]) -> None:
     reg, eng = _offsetting(tmp_path)
     out = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, drop_largest=bad,
@@ -164,7 +169,7 @@ def test_a_cutoff_outside_the_areas_is_refused_with_a_next_step(tmp_path: Path, 
 
 def test_the_division_row_is_not_an_area_in_the_worksheet(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
-    assert DIVISION not in text.split("largest changes:")[1].split("\n")[0]
+    assert DIVISION not in text.split("Changes by size, largest first:")[1].split("\n")[0]
 
 
 def test_a_reviewer_can_trace_a_candidate_to_the_publisher_rows(tmp_path: Path) -> None:
@@ -173,8 +178,67 @@ def test_a_reviewer_can_trace_a_candidate_to_the_publisher_rows(tmp_path: Path) 
     assert isinstance(out, dict)
     ohio = next(r for r in out["rows"] if r[out["columns"].index("reporting_area")] == "OHIO")
     assert "2023 table row" in ohio[out["columns"].index("trace")]
-    assert any("trace" in line and "replay" in line for line in out["review_worksheet"])
+    assert any("trace column" in line for line in out["review_worksheet"])
 
 
 def test_nndss_fixture_helper_still_builds_rows() -> None:
     assert nndss("OHIO", LEGIO, 2023, 52, m3="1")["states"] == "OHIO"
+
+
+# ------------------------------------------------------------------------------------------- #962's review round
+
+
+def test_a_cutoff_too_large_for_one_source_is_skipped_with_a_sentence_never_a_refusal(tmp_path: Path) -> None:
+    """code-review 2: the answer keeps every source's pairs; the worksheet says the cutoff was not used and why."""
+    text = _text(_sheet(_offsetting(tmp_path), drop_largest=[99, 1, 1]))
+    assert "drop_largest 99 was not used" in text and "can be 1 to 3 here" in text
+    assert "Cutoffs you asked for (drop_largest): 1." in text  # each cutoff once
+
+
+def test_an_unpaired_national_row_says_what_it_holds(tmp_path: Path) -> None:
+    """code-review 1: never a blank figure."""
+    served = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None)}, national=("30", None)),
+        *_table(2024, 52, {"OHIO": (None, "11")}),
+    ])  # fmt: skip
+    reg, eng = served
+    # The 2024 national row is printed but with no number: say what it holds, never a blank.
+    text = _text(_sheet(served))
+    line = next(x for x in text.splitlines() if "national row:" in x)
+    assert "30 in the 2023 table" in line and " , " not in line and "in the 2024 table" in line
+    assert "  in the 2024" not in line
+
+
+def test_two_rows_shown_under_one_name_are_ranked_and_left_out_apart(tmp_path: Path) -> None:
+    """code-review 3: NEW YORK and NEW YORK CITY asked for as 'New York' stay two areas."""
+    served = _serve(tmp_path, [
+        *_table(2023, 52, {"NEW YORK": ("10", None), "NEW YORK CITY": ("40", None), "OHIO": ("5", None)}),
+        *_table(2024, 52, {"NEW YORK": (None, "12"), "NEW YORK CITY": (None, "35"), "OHIO": (None, "5")}),
+    ])  # fmt: skip
+    text = _text(_sheet(served))
+    assert "among the 3 with a number in both tables" in text
+    assert text.count("rank ") >= 3 and "Every area was left out once, one at a time (3 views)" in text
+
+
+def test_the_case_status_line_names_every_status_or_none(tmp_path: Path) -> None:
+    """code-review 4: from the areas' own rows, never the first pair's (often the national row)."""
+    text = _text(_sheet(_offsetting(tmp_path)))
+    assert "What each printing counts: as the publisher's label says" in text
+
+
+def test_the_worksheet_is_on_page_one_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """code-review 5: a long answer carries the worksheet once, with a note on later pages."""
+    states = ["OHIO", "MICHIGAN", "INDIANA", "ILLINOIS", "WISCONSIN", "IOWA", "MINNESOTA", "MISSOURI"]
+    reg, eng = _serve(tmp_path, [
+        *_table(2023, 52, {st: (str(10 + i), None) for i, st in enumerate(states)}),
+        *_table(2024, 52, {st: (None, str(12 + i)) for i, st in enumerate(states)}),
+    ])  # fmt: skip
+    monkeypatch.setenv("HDR_PAGE_CHARS", "6000")
+    first = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, fmt="json")
+    assert isinstance(first, dict) and "review_worksheet" in first and first["page"]["pages"] > 1, first.get(
+        "page"
+    )
+    second = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, page=2,
+                                            pin=first["page"]["pin"], fmt="json")  # fmt: skip
+    assert isinstance(second, dict) and "review_worksheet" not in second
+    assert "review_worksheet is on page 1." in second["notes"]

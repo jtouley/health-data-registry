@@ -150,6 +150,9 @@ class Result:
     notes: list[str] = field(default_factory=list)
     # Named parts beside the table (e.g. presentation_rules): their own keys in JSON, note lines in CSV.
     extra: dict[str, list[Any]] = field(default_factory=dict)
+    # Keys of `extra` a paged answer carries on page 1 only, with a note on later pages (paging._render_page): a block
+    # as long as the answer itself (compare_publications' review_worksheet) would otherwise repeat on every page.
+    first_page_only: frozenset[str] = frozenset()
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes

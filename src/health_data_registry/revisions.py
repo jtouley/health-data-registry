@@ -715,9 +715,9 @@ def _worksheet(
     year: int,
     week: int,
     drop_largest: Sequence[int],
-) -> list[str] | str:
-    """The review worksheet's lines for one source (worksheet.py), or the words of a refusal for a cutoff outside the
-    areas that have a number in both tables."""
+) -> list[str]:
+    """The review worksheet's lines for one source (worksheet.py). A cutoff this source's areas can't take is skipped
+    with a sentence saying so, never a refusal of the whole answer (#962's review)."""
     from health_data_registry.worksheet import Area, worksheet
 
     col = ds.contract.column(r.area)
@@ -725,28 +725,32 @@ def _worksheet(
     def area(p: Pair) -> Area:
         row = p.row
         return Area(
+            key=p.area_raw,
             name=str(row[IX["reporting_area"]]),
             first=row[IX["original_value"]],
             later=row[IX["later_value"]],
+            first_state=str(row[IX["original_state"]]),
+            later_state=str(row[IX["later_state"]]),
             change=p.difference,
             paired=p.status == MATCHED,
-            holds=p.transition,
             status=p.status,
             part_of=col.partial_note(p.area_raw),
         )
 
     areas = [area(p) for p in pairs if p.role == AREA]
     numeric = sum(a.change is not None for a in areas)
-    bad = [k for k in drop_largest if not 1 <= k < numeric]
-    if bad:
-        return (
-            f"drop_largest {', '.join(str(k) for k in bad)} can't be used: {numeric} areas have a number in both "
-            "tables, so a cutoff leaves out from 1 to one less than that many."
-        )
+    usable = [k for k in drop_largest if k < numeric]
+    skipped = [k for k in drop_largest if k >= numeric]
     national = next((area(p) for p in pairs if p.role == NATIONAL), None)
-    first = pairs[0].row if pairs else None
+    area_rows = [p.row for p in pairs if p.role == AREA]
+    statuses = (
+        sorted(
+            {str(row[IX["original_case_status"]]) for row in area_rows if row[IX["original_case_status"]]}
+        ),
+        sorted({str(row[IX["later_case_status"]]) for row in area_rows if row[IX["later_case_status"]]}),
+    )
     scope = ds.contract.coverage.national_scope if ds.contract.coverage else None
-    return worksheet(
+    lines = worksheet(
         areas,
         condition=s.condition,
         source=ds.entry.title,
@@ -754,14 +758,21 @@ def _worksheet(
         year=year,
         week=week,
         covers=covers(week, weeks_in_mmwr_year(year)),
-        statuses=(
-            str(first[IX["original_case_status"]]) if first else "",
-            str(first[IX["later_case_status"]]) if first else "",
-        ),
+        statuses=statuses,
         national=national,
         national_scope=scope.includes if scope else None,
-        drop_largest=drop_largest,
+        drop_largest=usable,
     )
+    if skipped:
+        lines.append(
+            f"drop_largest {', '.join(str(k) for k in skipped)} was not used for {ds.entry.title}: "
+            + (
+                f"{numeric} areas have a number in both tables, so drop_largest can be 1 to {numeric - 1} here."
+                if numeric > 1
+                else "fewer than 2 areas have a number in both tables, so there is nothing to leave out."
+            )
+        )
+    return lines
 
 
 def _matches(
@@ -793,6 +804,15 @@ def compare_publications(
     drop_largest: Sequence[int] = (),
     fmt: Fmt = "csv",
 ) -> Result | Out:
+    # Each cutoff once, smallest first: a repeated or reordered list gives the same worksheet.
+    cutoffs = sorted(set(drop_largest))
+    if worksheet and any(k < 1 for k in cutoffs):
+        return message(
+            f"drop_largest leaves out the areas with the largest changes, so each value is a whole number from 1: "
+            f"{', '.join(str(k) for k in cutoffs if k < 1)} can't be used.",
+            fmt,
+            refused="bad_cutoff",
+        )
     matches = _matches(registry, condition, source_id)
     if not matches:
         if series_for(registry, condition, None, source_id):
@@ -853,16 +873,7 @@ def compare_publications(
         rows += [p.row for p in pairs]
         summaries += summary(pairs, ds, year=year, week=w)
         if worksheet:
-            sheet_or_refusal = _worksheet(ds, s, r, pairs, year=year, week=w, drop_largest=drop_largest)
-            if isinstance(sheet_or_refusal, str):
-                return message(
-                    sheet_or_refusal,
-                    fmt,
-                    refused="bad_cutoff",
-                    next_step="Ask again with drop_largest values from 1 to one less than the number of areas that "
-                    "have a number in both tables, or leave drop_largest out.",
-                )
-            sheets += sheet_or_refusal
+            sheets += _worksheet(ds, s, r, pairs, year=year, week=w, drop_largest=cutoffs)
         notes += final_note
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
@@ -914,9 +925,12 @@ def compare_publications(
             next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
     extra = {"pairing_summary": summaries} if summaries else {}
-    if worksheet and sheets:
+    # The worksheet goes on page 1 only (paging.Result.first_page_only): it would otherwise repeat on every page and
+    # take the room the rows need (#962's review).
+    first_only = frozenset({"review_worksheet"}) if worksheet and sheets else frozenset()
+    if first_only:
         extra["review_worksheet"] = sheets
     if fmt == "json":
-        return Result([*COLUMNS, *JSON_COLUMNS], rows, notes, extra=extra)
+        return Result([*COLUMNS, *JSON_COLUMNS], rows, notes, extra=extra, first_page_only=first_only)
     keep = len(COLUMNS)  # CSV: the plain-words columns only
-    return Result(COLUMNS, [r[:keep] for r in rows], notes, extra=extra)
+    return Result(COLUMNS, [r[:keep] for r in rows], notes, extra=extra, first_page_only=first_only)

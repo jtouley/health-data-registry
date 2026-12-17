@@ -101,8 +101,8 @@ NEXT_STEPS: dict[str, str] = {
     "nothing_to_compare": "Ask again with other_location or other_year.",
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
     "no_publication_pairs": "Use get_series to read its figures by year.",
-    "bad_cutoff": "Ask again with drop_largest values from 1 to one less than the number of areas compared, or "
-    "leave drop_largest out.",
+    "bad_cutoff": "Ask again with drop_largest values of 1 or more (each leaves out that many of the largest changes), "
+    "or leave drop_largest out.",
     "no_such_week": "Ask for a week from 1 to the MMWR year's last week (52 or 53), or leave week out for the latest "
     "week in the registry's copy.",
     "publisher_unreachable": "Try again in a few minutes.",
