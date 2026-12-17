@@ -421,17 +421,15 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
-actors. A merge that bypasses it is tested by the next full run on main, too late to block it: its own run, or a
-later commit's run when merges pile up (below).
+actors. A merge that bypasses it is tested by its own push run on main, too late to block it (below).
 
-**Runs on main don't pile up.** A push to main never cancels a running CI or CodeQL run, but it replaces one still
-waiting to start: each run checks main's whole tree, so the newest covers the commits it replaced. A replaced
-commit has no CI run of its own: it shows a cancelled run with no jobs, which is a replaced run, not a failure.
-The release, the Space deploy and the hub refresh go ahead only when a push run of CI passed on their exact commit
-(`verify-main-ci.yml`), so tag only a commit whose push run on main passed. If the commit you meant to tag, or the
-one a refresh started on, was replaced, use a later main commit whose run passed; don't re-run the replaced run,
-since a re-run joins main's group and can replace main's newest pending run. A later push to main never replaces a merge-queue, nightly
-or manual run.
+**Every commit on main gets its own CI run.** Each push to main has a concurrency group of its own (keyed by
+commit), so no push cancels or replaces another's run, and two merges that break only together show red on the
+later commit (the maintainer's decision of 13 Dec 2026, after a shared group dropped such a run). Quick merges
+queue one full run each. CodeQL's pushes to main still share one group: a newer push replaces a CodeQL run still
+waiting to start, never a running one. The release, the Space deploy and the hub refresh go ahead only when a push
+run of CI passed on their exact commit (`verify-main-ci.yml`), so tag only a commit whose push run on main passed. A
+later push to main never replaces a merge-queue, nightly or manual run.
 The routing check keeps one run per push to main, because it compares each push's tip with the tip before it.
 
 **Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 5.
