@@ -89,7 +89,7 @@ def test_formatting_alone_is_said_to_leave_the_numbers_alone() -> None:
 def test_different_values_from_the_same_copy_are_flagged_as_a_problem_with_a_file() -> None:
     report = sm.verify(_doc(), _replay([*ROWS[:4], ["Michigan", 2024, 99, "0.99"]]))
     assert [f["code"] for f in report["findings"]] == ["values_changed_same_inputs"]
-    assert "the same copy" in _check_plain(report)
+    assert "the same copy" in _check_plain(report).lower()
 
 
 def test_a_missing_historic_release_is_never_silently_replaced() -> None:
@@ -147,3 +147,10 @@ def test_a_restricted_input_compares_by_count_and_hash_only() -> None:
     assert "row" not in " ".join(
         f["detail"] for f in other["findings"] if f["code"] == "values_changed_same_inputs"
     )
+
+
+def test_a_manifest_written_at_0_1_0_still_loads_and_verifies() -> None:
+    """0.2.0 only adds the optional revision_of: a 0.1.0 manifest stays valid in the same major version."""
+    old = _doc()
+    old["schema_version"] = "0.1.0"
+    assert sm.verify(old, _doc())["verdict"] == "same"

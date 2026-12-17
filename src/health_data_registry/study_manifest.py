@@ -40,7 +40,7 @@ from health_data_registry.build_manifest import canonical as _canonical
 SCHEMA = "hdr.study-manifest"
 # major.minor.patch. Within one major version a reader accepts any manifest whose fields it knows; a newer minor
 # version can add optional fields, and an older reader refuses a manifest that uses one, naming the field.
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"  # 0.2.0 adds the optional revision_of
 
 # Tools a portable study never holds, each with the reason in plain words.
 EXCLUDED_TOOLS = {"query_sql": "query_sql runs unreviewed SQL, which is no part of a portable study"}
@@ -71,7 +71,9 @@ _INSTANT = re.compile(
 _DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 _DECIMAL = re.compile(r"^-?(0|[1-9][0-9]*)(\.([0-9]+))?$")
 
-_TOP = ("schema", "schema_version", "protocol", "steps", "inputs", "result")
+_TOP = ("schema", "schema_version", "protocol", "steps", "inputs", "result", "revision_of")
+_TOP_OPTIONAL = ("revision_of",)  # a refreshed study: the digest of the manifest it revises (0.2.0)
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _PROTOCOL = ("title", "version", "population", "inclusion")
 _STEP = ("tool", "arguments")
 _INPUT = (
@@ -364,8 +366,10 @@ def _check_result(obj: Any, inputs: Sequence[Mapping[str, Any]]) -> None:
 
 def load(doc: Mapping[str, Any]) -> dict[str, Any]:
     """A checked copy of a manifest, or StudyManifestError naming the first field that doesn't meet the schema."""
-    top = _fields(doc, _TOP, "the manifest")
+    top = _fields(doc, _TOP, "the manifest", optional=_TOP_OPTIONAL)
     _check_version(top)
+    if "revision_of" in top:
+        _match(top["revision_of"], _DIGEST, "revision_of", "the digest of the manifest it revises (sha256:…)")
     _check_protocol(top["protocol"])
     _check_steps(top["steps"])
     inputs = _check_inputs(top["inputs"])
@@ -455,23 +459,181 @@ def step_problems(manifest: Mapping[str, Any], registered: Mapping[str, set[str]
     return out
 
 
-# Replay and verification (#905, second slice): stubs until the next commit of this branch; the tests come first.
+# Replay and verification (#905, second slice). Why a replay differs from the recorded study, each reason a code
+# for programs and a plain sentence for the physician; the sentences never carry a code or a source id.
 REPLAY_FINDINGS = (
-    "release_missing",
-    "source_changed",
-    "definitions_changed",
-    "analysis_changed",
-    "formatting_only",
-    "values_changed",
-    "values_changed_same_inputs",
+    "release_missing",  # a recorded copy can't be read any more: the study can't be checked, never silently replaced
+    "source_changed",  # a source was read from another copy than the one recorded
+    "definitions_changed",  # how a source's figures are read changed (contract or semantic version)
+    "analysis_changed",  # the steps, the app or its dependencies changed
+    "formatting_only",  # the table's layout or notes changed, its numbers didn't
+    "values_changed",  # the numbers changed, with one of the reasons above
+    "values_changed_same_inputs",  # the numbers changed though nothing above did: one of the files was changed
 )
+_SAME = "The replay gives exactly the recorded table."
+_EXAMPLES = 3  # rows named as examples of a change, so the sentence stays short
+
+
+def _finding(code: str, detail: str, source_id: str | None = None) -> dict[str, str]:
+    out = {"code": code, "detail": detail}
+    if source_id is not None:
+        out["source_id"] = source_id
+    return out
+
+
+def _age(a: str, b: str) -> str:
+    """Whether copy b was fetched after copy a: "newer", "older" or "different"."""
+    from datetime import datetime
+
+    try:
+        ta = datetime.fromisoformat(a.replace("Z", "+00:00"))
+        tb = datetime.fromisoformat(b.replace("Z", "+00:00"))
+    except ValueError:
+        return "different"
+    return "newer" if tb > ta else "older" if tb < ta else "different"
+
+
+def _row_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str], list[str]] | None:
+    """How the rows differ, as (counts, examples) in plain words; None when they can't be compared row by row (rows
+    kept out, or other columns or keys)."""
+    if a["rows"] is None or b["rows"] is None:
+        return None
+    names = [c["name"] for c in a["columns"]]
+    if names != [c["name"] for c in b["columns"]] or a["row_keys"] != b["row_keys"]:
+        return None
+    keys = [names.index(k) for k in a["row_keys"]]
+    ra = {tuple(r[k] for k in keys): r for r in a["rows"]}
+    rb = {tuple(r[k] for k in keys): r for r in b["rows"]}
+    added = [k for k in rb if k not in ra]
+    removed = [k for k in ra if k not in rb]
+    changed = [k for k in ra if k in rb and ra[k] != rb[k]]
+
+    def n(count: int, what: str) -> str:
+        return f"{count} row{'' if count == 1 else 's'} {what}"
+
+    counts = [n(len(x), w) for x, w in ((changed, "changed"), (added, "added"), (removed, "removed")) if x]
+    examples = []
+    for k in changed[:_EXAMPLES]:
+        diffs = [
+            f"{names[i]} {_cell(ra[k][i])} → {_cell(rb[k][i])}"
+            for i in range(len(names))
+            if ra[k][i] != rb[k][i]
+        ]
+        examples.append(f"{', '.join(str(x) for x in k)}: {'; '.join(diffs)}")
+    examples += [f"{', '.join(str(x) for x in k)} (new)" for k in added[: max(0, _EXAMPLES - len(examples))]]
+    examples += [
+        f"{', '.join(str(x) for x in k)} (gone)" for k in removed[: max(0, _EXAMPLES - len(examples))]
+    ]
+    return counts, examples
+
+
+def _cell(value: Any) -> str:
+    return "no figure" if value is None else str(value)
 
 
 def verify(
     recorded: Mapping[str, Any], replayed: Mapping[str, Any], *, names: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
-    raise NotImplementedError("replay: not built yet (#905)")
+    """A replay checked against the recorded study: `verdict` ("same", "different" or "cannot_check"),
+    `findings` (each a REPLAY_FINDINGS code with its detail, for programs) and `said` (the same in plain sentences a
+    physician can read: sources by their plain names, from `names`, else their publisher; never a code or an id).
+
+    A recorded copy that can't be read any more is reported and nothing else is compared: the replay can't check
+    the study, and a newer copy is never used in its place."""
+    a, b = load(recorded), load(replayed)
+    plain = dict(names or {})
+
+    def called(x: Mapping[str, Any]) -> str:
+        return plain.get(x["source_id"]) or x["publisher"]
+
+    ia = {x["source_id"]: x for x in a["inputs"]}
+    ib = {x["source_id"]: x for x in b["inputs"]}
+    findings: list[dict[str, str]] = []
+    said: list[str] = []
+    for sid, x in ia.items():
+        y = ib.get(sid)
+        if y is None or y["replay"] == "unavailable":
+            findings.append(_finding("release_missing", "the recorded copy was not read in the replay", sid))
+            said.append(
+                f"The recorded copy of {called(x)} can't be read any more, so this table can't be checked against "
+                "it; a newer copy was not used in its place. The publisher can be asked again for the same figures."
+            )
+    if findings:
+        return {"verdict": "cannot_check", "findings": findings, "said": said}
+    identity = ("snapshot_id", "release_ref", "release_commit", "raw_sha256", "retrieved_at")
+    for sid, x in ia.items():
+        y = ib[sid]
+        if any(x.get(k) != y.get(k) for k in identity):
+            age = _age(x["retrieved_at"], y["retrieved_at"])
+            findings.append(_finding("source_changed", f"{age} copy: {y.get('snapshot_id')}", sid))
+            said.append(
+                f"{called(x)} was read from a {age} copy"
+                + (
+                    f" (fetched {y['retrieved_at'][:10]} instead of {x['retrieved_at'][:10]})."
+                    if age != "different"
+                    else "."
+                )
+            )
+    for sid, x in ia.items():
+        y = ib[sid]
+        if (x["contract_version"], x.get("semantic_version")) != (
+            y["contract_version"],
+            y.get("semantic_version"),
+        ):
+            findings.append(
+                _finding(
+                    "definitions_changed", f"contract {x['contract_version']} → {y['contract_version']}", sid
+                )
+            )
+            said.append(
+                f"Between the two, how {called(x)}'s figures are read changed (its definitions were updated), so a "
+                "difference can come from that."
+            )
+    tools_changed = a["steps"] != b["steps"]
+    software = {(x["app_revision"], x["dependency_ref"]) for x in a["inputs"]} != {
+        (y["app_revision"], y["dependency_ref"]) for y in b["inputs"]
+    }
+    if tools_changed or software:
+        findings.append(
+            _finding("analysis_changed", "steps changed" if tools_changed else "app or dependencies changed")
+        )
+        said.append(
+            "The replay ran a different version of the analysis (its steps or the software changed), so a "
+            "difference can come from that."
+        )
+    ra, rb = a["result"], b["result"]
+    if ra["output_sha256"] != rb["output_sha256"]:
+        explained = bool(findings)
+        rows = _row_changes(ra, rb)
+        if rows is not None and not rows[0]:
+            findings.append(_finding("formatting_only", "same rows; columns or caveats differ"))
+            said.append("Only the layout or notes of the table changed; the numbers are the same.")
+        elif explained:
+            detail = "; ".join(rows[0]) if rows else "the result's hash differs"
+            findings.append(_finding("values_changed", detail))
+            said.append(
+                f"The numbers changed: {', '.join(rows[0])}"
+                + (f" (for example {'; '.join(rows[1])})." if rows[1] else ".")
+                if rows
+                else "The numbers changed."
+            )
+        else:
+            findings.append(
+                _finding("values_changed_same_inputs", "the result's hash differs with the same inputs")
+            )
+            said.append(
+                "The same copy of the data, read the same way, gave different numbers, which shouldn't happen: one "
+                "of the two files was changed after it was made, so check where each came from."
+            )
+    if not findings:
+        return {"verdict": "same", "findings": [], "said": [_SAME]}
+    return {"verdict": "different", "findings": findings, "said": said}
 
 
 def new_revision(original: Mapping[str, Any], replayed: Mapping[str, Any]) -> dict[str, Any]:
-    raise NotImplementedError("replay: not built yet (#905)")
+    """A refreshed study as a new revision: the replay, pointing to the original's digest. The original is never
+    changed, so both stay citable."""
+    revised = copy.deepcopy(dict(load(replayed)))
+    revised["schema_version"] = SCHEMA_VERSION
+    revised["revision_of"] = digest(original)
+    return load(revised)
