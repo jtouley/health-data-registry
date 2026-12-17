@@ -183,18 +183,17 @@ PRESENTATION_RULES = [
     "(hashes, snapshot ids, versions), even when asked: it stays in the tool results.",
 ]
 
-# Optional parts of a decline, in the order a clinician reads them. In CSV each is one `key: values` line, named as
-# in JSON so any client reads the same fields either way, after a line saying in plain words what it holds.
+# Optional parts of a decline, in the order a clinician reads them.
 # The plain heading each part of a decline is printed under in a text answer (never its field name, #949), and the
 # words before the next step. eval/scorer.py reads declines by these same headings (a test checks they agree).
 NEXT_STEP_HEADING = "What to do next:"
 _DECLINE_PARTS = {
-    "did_you_mean": "Close spellings of what you asked; check one means what you meant before using it.",
-    "nearest_served": "The nearest that is served here.",
-    "served_elsewhere": "Where the publisher serves what this copy doesn't hold.",
-    "outside_registry": "Outside this registry: what to ask another connector.",
-    "available": "The values that exist.",
-    "available_columns": "The columns each source the query reads has.",
+    "did_you_mean": "Close spellings (check one means what you meant):",
+    "nearest_served": "Nearest served here (not the same as what was asked):",
+    "served_elsewhere": "Where else to find it:",
+    "outside_registry": "Outside this registry (ask another connector):",
+    "available": "Values that exist:",
+    "available_columns": "Columns in each source the query reads:",
 }
 
 

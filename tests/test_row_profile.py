@@ -128,7 +128,7 @@ def test_query_sql_lists_the_real_columns_on_an_unknown_one(registry: Registry, 
     assert columns.split(", ") == [c.name for c in registry.get("toy_cases").contract.columns]
     assert out["next_step"] == "Ask again with one of the columns listed below."
     text = str(tools.query_sql(eng, sql="SELECT state_name FROM toy_cases"))
-    assert "The columns each source the query reads has. toy_cases: " in text
+    assert "Columns in each source the query reads: toy_cases: " in text
 
 
 def test_a_source_named_only_in_a_string_gets_no_column_list(registry: Registry) -> None:

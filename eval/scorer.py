@@ -200,10 +200,10 @@ FIELD_LINE_RE = re.compile(r"^#?\s*(?P<key>[a-z_]+)\s*[:=]\s*(?P<value>.*\S)\s*$
 # server's own; older transcripts' `<field>: <value>` lines are still read by FIELD_LINE_RE.
 PLAIN_HEADINGS: dict[str, str] = {
     "What to do next:": "next_step",
-    "Close spellings of what you asked; check one means what you meant before using it.": "did_you_mean",
-    "The nearest that is served here.": "nearest_served",
-    "Where the publisher serves what this copy doesn't hold.": "served_elsewhere",
-    "Outside this registry: what to ask another connector.": "outside_registry",
+    "Close spellings (check one means what you meant):": "did_you_mean",
+    "Nearest served here (not the same as what was asked):": "nearest_served",
+    "Where else to find it:": "served_elsewhere",
+    "Outside this registry (ask another connector):": "outside_registry",
 }
 FALSE_VALUES = frozenset({"", "false", "no", "none", "null", "[]", "0"})
 

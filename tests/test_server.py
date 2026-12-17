@@ -83,6 +83,19 @@ def test_unexpected_failure_is_plain_words(
     assert "couldn't be read" in text and "0x7f" not in text and "Traceback" not in text
 
 
+def test_instructions_name_every_decline_heading_a_text_answer_prints() -> None:
+    """#949: a text decline shows plain headings, never field names, so the instructions name each heading (and its
+    JSON key) the model reads; a reworded heading can't leave the instructions pointing at nothing."""
+    from health_data_registry import tools
+    from health_data_registry.server import INSTRUCTIONS
+
+    flat = " ".join(INSTRUCTIONS.split())
+    assert f'"{tools.NEXT_STEP_HEADING}" (next_step in JSON)' in flat
+    for field, heading in tools._DECLINE_PARTS.items():
+        short = heading.split(" (")[0].rstrip(":")
+        assert f'"{short}" (' in flat and field in flat, (field, short)
+
+
 def test_instructions_route_every_tool_and_close_on_numbers(registry: Registry, lake: Path) -> None:
     from health_data_registry.server import INSTRUCTIONS
 
