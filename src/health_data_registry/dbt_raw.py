@@ -54,7 +54,7 @@ import hashlib
 import shutil
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -232,13 +232,24 @@ PRIVATE_SCHEMA = "private_raw"
 FILE_COLUMN = "_hdr_partition_file"  # the file a row was read from; read only to name its sha256
 
 
-def private_read_sql(files: Sequence[tuple[Path, str]], version: str, fields: Sequence[str]) -> str:
+def private_read_sql(
+    files: Sequence[tuple[Path, str]],
+    version: str,
+    fields: Sequence[str],
+    stored_as: Mapping[str, str] | None = None,
+) -> str:
     """Every field of a private store's partition files as text, with the store's version as each row's snapshot
-    id and each row's own partition file's sha256."""
-    columns = "{" + ", ".join(f"{_lit(f)}: 'VARCHAR'" for f in fields) + "}"
+    id and each row's own partition file's sha256. A store writes each row under its contract's column names
+    (private.write_rows), so each field is read from the column ``stored_as`` names for it (the transform_gen raw
+    source's meta), and handed on under the field's own name, as staging reads it; a field it doesn't name is
+    stored under its own name."""
+    stored = {f: str((stored_as or {}).get(f, f)) for f in fields}
+    names = list(dict.fromkeys(stored.values()))
+    columns = "{" + ", ".join(f"{_lit(n)}: 'VARCHAR'" for n in names) + "}"
     paths = "[" + ", ".join(_lit(str(p)) for p, _s in files) + "]"
     by_file = " ".join(f"WHEN {_lit(str(p))} THEN {_lit(sha)}" for p, sha in files)
-    select = ", ".join([*(_q(f) for f in fields), f"{_lit(version)} AS {_q(SNAPSHOT_COLUMN)}"])
+    read = [_q(f) if stored[f] == f else f"{_q(stored[f])} AS {_q(f)}" for f in fields]
+    select = ", ".join([*read, f"{_lit(version)} AS {_q(SNAPSHOT_COLUMN)}"])
     # Built from quoted identifiers and literals only, as read_sql's.
     parts = (
         "SELECT",
@@ -251,7 +262,12 @@ def private_read_sql(files: Sequence[tuple[Path, str]], version: str, fields: Se
 
 
 def private_load_sql(
-    lake: Path, dataset_id: str, fields: Sequence[str], *, kind: str
+    lake: Path,
+    dataset_id: str,
+    fields: Sequence[str],
+    stored_as: Mapping[str, str] | None = None,
+    *,
+    kind: str,
 ) -> tuple[str, str | None]:
     """Without a pin: the SQL that reads a private-tier source's complete partitions from its local private store,
     and a plain warning when there is nothing to read or a partition was left out. Raises
@@ -279,11 +295,17 @@ def private_load_sql(
             "harvest to fill it."
         )
     files = [(folder / str(p["file"]), str(p["sha256"])) for p in found.read]
-    return private_read_sql(files, found.version, fields), warning
+    return private_read_sql(files, found.version, fields, stored_as), warning
 
 
 def private_pinned_sql(
-    lake: Path, dataset_id: str, fields: Sequence[str], inputs: dict[str, Any], *, copies: Path
+    lake: Path,
+    dataset_id: str,
+    fields: Sequence[str],
+    inputs: dict[str, Any],
+    *,
+    copies: Path,
+    stored_as: Mapping[str, str] | None = None,
 ) -> tuple[str, str | None]:
     """With a pin: the SQL that reads the private partitions the pin names, each from a private copy whose sha256
     was checked as it was written. Raises PinnedLoadRefused when the pin names no private store for the source
@@ -326,7 +348,7 @@ def private_pinned_sql(
                 "dataset, or pin the build again."
             )
         files.append((copy, str(got)))
-    return private_read_sql(files, str(store.get("version")), fields), None
+    return private_read_sql(files, str(store.get("version")), fields, stored_as), None
 
 
 EXPORT_SHA256_COLUMN = "_export_sha256"
@@ -463,14 +485,23 @@ class Plugin(BasePlugin):
             )
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
         if source_config.schema == PRIVATE_SCHEMA:
+            stored_as = source_config.meta.get("stored_as")
+            stored = {str(k): str(v) for k, v in stored_as.items()} if isinstance(stored_as, dict) else None
             if self.inputs is not None and self.copies is not None:
                 sql, warning = private_pinned_sql(
-                    self.lake, source_config.identifier, fields, self.inputs, copies=self.copies
+                    self.lake,
+                    source_config.identifier,
+                    fields,
+                    self.inputs,
+                    copies=self.copies,
+                    stored_as=stored,
                 )
             else:
                 # transform_gen writes the store's declared kind on every private raw source (#768).
                 kind = source_config.meta.get("private_store")
-                sql, warning = private_load_sql(self.lake, source_config.identifier, fields, kind=str(kind))
+                sql, warning = private_load_sql(
+                    self.lake, source_config.identifier, fields, stored, kind=str(kind)
+                )
             if warning:
                 print(f"WARNING: {warning}", file=sys.stderr)
             return self._con.cursor().sql(sql)

@@ -154,7 +154,12 @@ class Result:
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
         if fmt == "json":
-            return {"columns": self.columns, "rows": self.rows, "notes": self.notes, **self.extra}
+            return {
+                "columns": self.columns,
+                "rows": self.rows,
+                "notes": self.notes,
+                **self.extra,
+            }
         self.notes += [f"{k}: {v}" for k, vs in self.extra.items() for v in vs]
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
@@ -1321,6 +1326,11 @@ def describe_dataset(
             f"- none: this is a covariate. It describes places, not a disease: it is {BESIDE}, never an answer on "
             "its own, and its population is never a denominator. query_sql reads one source at a "
             "time, so get the disease rate and this table separately and set them side by side by place."
+        )
+    elif not s.series and ds.contract.excerpt_only:
+        lines.append(
+            "- none: its text may only be quoted briefly, so no tool reads this table; find_prior_work shows a short "
+            "excerpt of each abstract beside its link"
         )
     elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
@@ -4607,6 +4617,44 @@ def _term_sql(term: str, text: str = "abstract_text") -> tuple[str, list[Any], b
     return "(" + " OR ".join(parts) + ")", params, bool(named)
 
 
+# The status of one conference year in find_prior_work's search record (search_years, JSON only): every abstract
+# the source lists for it is held; only part of them is (a sample harvest, never a whole year); or none is (not yet
+# read, or outside what the catalog declares). A list with no match is refused (index_incomplete), never "no
+# match", when a year asked that the catalog lists is held only in part or not at all; a year asked that the catalog
+# doesn't list is named in the search record as not in the index.
+INDEXED, INDEX_INCOMPLETE, NOT_INDEXED = "indexed", "index_incomplete", "not_indexed"
+
+
+def _year_coverage(
+    ds: Dataset, engine: Engine, held: Sequence[int], span: tuple[int, int] | None
+) -> list[tuple[int, str]]:
+    """Each year a question covers for one abstract source, with its status: the years asked, or with none asked
+    the years the catalog declares and the store holds. A year is indexed only when the store holds it and its
+    partition was read in full (private.partition_year, the manifest's complete flag)."""
+    from health_data_registry.private import partition_year
+
+    partial = {
+        y for p, whole in engine.private_partitions(ds.id).items() if not whole and (y := partition_year(p))
+    }
+    years = range(span[0], span[1] + 1) if span is not None else sorted({*_declared_years(ds), *held})
+    return [
+        (y, NOT_INDEXED if y not in held else INDEX_INCOMPLETE if y in partial else INDEXED) for y in years
+    ]
+
+
+def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | None:
+    """The private text store whose semantic model points at this source's abstracts (a foreign entity naming its
+    primary entity) and declares an excerpt-only text column, with the entity's columns in this source; or None."""
+    own = ds.semantic.primary_entity()
+    if own is None:
+        return None
+    for other in registry:
+        for e in other.semantic.entities:
+            if e.type == "foreign" and e.name == own.name and other.contract.excerpt_only:
+                return other, list(own.columns)
+    return None
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -4624,7 +4672,10 @@ def find_prior_work(
     """Conference abstracts in the research index (every catalog source in the research_landscape area, each read
     from its own private store), found by condition or topic or tag, the data set used, place, conference and
     years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
-    always with its authors, journal and licence."""
+    always with its authors, journal and licence; a short excerpt, with the link, for an abstract whose text store
+    allows only that (CROI). Every answer says, per conference, which years were searched in full, in part and not
+    at all (the search record, #907), and never answers "no match" for a catalogued year that isn't fully indexed
+    (index_incomplete)."""
     from health_data_registry import research_tags
 
     # The catalog research area that selects the abstract sources: control-plane config (research_tags.yaml).
@@ -4690,13 +4741,19 @@ def find_prior_work(
     held_by: dict[str, list[int]] = {}
     ruled: dict[str, bool] = {}
     # The search record (#907): per conference, across its sources, the years asked for (the span, else the years
-    # the catalog lists), the years held and searched, and the abstracts that matched; so a failed or partial search
-    # never passes for "nothing has been studied".
+    # the catalog lists), the years held and searched, the years held only in part (a sample harvest), and the
+    # abstracts that matched; so a failed or partial search never passes for "nothing has been studied".
     scope: dict[str, dict[str, Any]] = {}
+    years_status: list[dict[str, Any]] = []  # per source and year asked: its index status (JSON only)
+    gaps: list[str] = []  # conferences with a year asked, and catalogued, that the index doesn't hold in full
+    titles_only: list[str] = []  # conferences whose text we don't hold, so words were matched in titles alone
+    excerpts: dict[tuple[str, str], str] = {}  # (source id, key) -> excerpt
+    excerpt_notes: list[str] = []
     for ds in sources:
         name = _conference_name(ds)
         seen = scope.setdefault(
-            name, {"read": False, "asked": set(), "held": set(), "searched": set(), "hit": set()}
+            name,
+            {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
         )
         table = _q(ds.id)
         try:
@@ -4713,6 +4770,16 @@ def find_prior_work(
                 f"{name}: the index holds no abstracts for {_year_runs(missing)} (it holds {_year_runs(held)}), so "
                 "those years were not searched; that is not the same as no matching abstract."
             )
+        cover = _year_coverage(ds, engine, held, span)
+        years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
+        seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE}
+        # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
+        # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
+        declared = set(_declared_years(ds))
+        if span is not None and any(
+            st == INDEX_INCOMPLETE or (st == NOT_INDEXED and y in declared) for y, st in cover
+        ):
+            gaps.append(name)
         searched |= {(str(r[0]), int(r[1])) for r in got if r[1] is not None and lo <= int(r[1]) <= hi}
         seen["read"] = True
         seen["asked"] |= set(range(lo, hi + 1) if span is not None else _declared_years(ds))
@@ -4723,10 +4790,14 @@ def find_prior_work(
         where = ["year BETWEEN ? AND ?"]
         params: list[Any] = [lo, hi]
         held_text = _abstract_col(ds, "abstract_text")
+        if asked and held_text == "NULL":
+            titles_only.append(name)
         for _, term in asked:
             pred, ps, ruled[term] = _term_sql(term, held_text)
             where.append(pred)
             params += ps
+        text_store = _text_store(registry, ds) if not by else None
+        entity = ", ".join(_q(c) for c in text_store[1]) if text_store else "NULL"  # the excerpt's key
         tier = _abstract_col(ds, "abstract_tier")
         text_cols = (
             [
@@ -4746,21 +4817,26 @@ def find_prior_work(
             _abstract_col(ds, "doi_url", _q("page_url")) + ",",
             "condition_tags, design_tags, data_source_tags, geography_tags,", tier + ",",
             ", ".join(text_cols) + ",", _abstract_col(ds, "metadata_sources") + ",",
-            "retrieved_at, source_url, raw_sha256,", abstract,
+            "retrieved_at, source_url, raw_sha256,", abstract + ",", entity,
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, params)
+        quoted: dict[tuple[str, ...], str] = {}
+        if text_store is not None and found:
+            quoted = _excerpts_for(engine, ds, text_store[0], found, excerpt_notes)
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
-             apis, when, src, sha, one) = r  # fmt: skip
+             apis, when, src, sha, one, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
+            if text_store is not None:
+                excerpts[(ds.id, str(one))] = quoted.get(tuple(str(k) for k in key), "")
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
                         counted.append((str(conf), int(y), str(one), kind, t))
                 continue
-            row = [ds.id, conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags,
-                   "yes" if shown == "public" else "no (read it at the link)"]  # fmt: skip
+            row = [ds.id, conf, y, title, doi, link, excerpts.get((ds.id, str(one)), ""), c_tags, d_tags, s_tags,
+                   g_tags, "yes" if shown == "public" else "no (read it at the link)"]  # fmt: skip
             if with_text:
                 row += [text, authors, journal, licence]
             rows.append([*row, apis, when, src, sha])
@@ -4808,6 +4884,13 @@ def find_prior_work(
             else f"'{term}' was matched as words in each abstract's title and the text we hold; no word rule names "
             "it, so word-rule tags weren't used."
         )
+    if titles_only:
+        notes.append(
+            f"For {_listed(titles_only)}, the index holds no abstract text, so search words were matched in titles "
+            "only (and in word-rule tags, which were read from the full text when it was indexed): an abstract that "
+            "names them only in its text may be missing."
+        )
+    notes += excerpt_notes
     notes.append(
         "Word-rule tags are our own fixed word rules over the title and, where we hold it, the text (never a model): "
         "a missing tag doesn't mean the topic is absent, and a tag doesn't mean the study used it. Read the abstract "
@@ -4829,7 +4912,8 @@ def find_prior_work(
         if fmt != "json":
             return {}
         outcome = ("found" if found_any else "none_matched") + ("_coverage_partial" if partial else "")
-        return {"search_outcome": [outcome], "search_coverage": lines}
+        # search_years: each conference year asked, per source, as indexed, index_incomplete or not_indexed.
+        return {"search_outcome": [outcome], "search_coverage": lines, "search_years": years_status}
 
     if by:
         keys = [b for b in PRIOR_WORK_COUNT_BY if b in by]
@@ -4860,7 +4944,7 @@ def find_prior_work(
         if not counted:
             notes.insert(0, none_matched)
         return Result(cols, out, notes, extra=record(bool(counted)))
-    cols = ["source_id", "conference", "year", "title", "doi", "link", "condition_tags", "design_tags",
+    cols = ["source_id", "conference", "year", "title", "doi", "link", "excerpt", "condition_tags", "design_tags",
             "data_source_tags", "geography_tags", "text_may_be_shown",
             *(["abstract_text", "authors", "journal", "abstract_licence"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
@@ -4871,19 +4955,66 @@ def find_prior_work(
             "names the services its record and text came from; metadata_url and metadata_sha256 are the Crossref "
             "record's."
         )
+    if not rows and gaps:
+        # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how.
+        return message(
+            f"No abstract matched in the years the index holds in full, but {_listed(gaps)} isn't fully indexed for "
+            f"{years}, so this is not an answer that nothing was presented. Each conference's years are below.",
+            fmt,
+            refused=INDEX_INCOMPLETE,
+            next_step=f"Search the conference's own abstract site for the years not fully indexed. {pubmed}",
+            available=[n for n in [*notes, *lines] if any(n.startswith(f"{g}:") for g in gaps)],
+            served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds in sources
+                              if _conference_name(ds) in gaps],
+        )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
     return Result(cols, rows, notes, extra=record(bool(rows)))
 
 
+def _excerpts_for(
+    engine: Engine, ds: Dataset, store: Dataset, found: Sequence[Sequence[Any]], notes: list[str]
+) -> dict[tuple[str, ...], str]:
+    """Short excerpts of the abstracts found, from the source's text store (Engine.excerpts), keyed by the
+    abstract's entity columns (the last columns of each row found); notes say where they came from, or why there are
+    none, in plain words. A store that can't be read leaves the links alone, never the answer."""
+    own = ds.semantic.primary_entity()
+    width = len(own.columns) if own is not None else 0
+    keys = [tuple(r[len(r) - width :]) for r in found] if width else []
+    theirs = next(e for e in store.semantic.entities if own is not None and e.name == own.name)
+    try:
+        got, m = engine.excerpts(store, keys, theirs.columns)
+    except QueryRefused as why:
+        notes.append(
+            f"No excerpts of {_conference_name(ds)}'s abstracts are shown: {why} Read each one at its link."
+        )
+        return {}
+    cut = store.contract.excerpt_only[0].excerpt
+    limit = f"at most {cut.max_chars} characters" if cut is not None else "a short excerpt"
+    notes.append(
+        f"Each {_conference_name(ds)} excerpt is the opening of the abstract's text ({limit}, never the whole text), "
+        f"from {store.entry.title}, read from {store.entry.agency}'s pages at the time each row gives; read the "
+        "whole abstract at its link."
+    )
+    notes += [n for n in m.notes if n not in notes]
+    return got
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
-    was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold)."""
+    was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
+    part)."""
     lines: list[str] = []
     partial = False
     for name, c in scope.items():
         gap = sorted(c["asked"] - c["held"])
-        lacks = f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else ""
+        part = sorted(c.get("part", set()) & c["searched"])
+        lacks = (
+            f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
+            "abstract not listed there may still have been presented"
+            if part
+            else ""
+        ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
         if not c["read"]:
             lines.append(f"{name}: not searched, because its store could not be read now.")
         elif not c["searched"]:
@@ -4893,7 +5024,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(
                 f"{name}: {n} matching abstract{'' if n == 1 else 's'} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
-        partial = partial or not c["read"] or not c["searched"] or bool(gap)
+        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
     return lines, partial
 
 
@@ -4993,6 +5124,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         # A private store's refusal already names where to read the abstracts; no other tool can answer for them.
         own = code in (
             "lake_unverified",
+            "excerpt_only",
             "private_store_unavailable",
             "private_store_refused",
             "private_store_token_refused",
