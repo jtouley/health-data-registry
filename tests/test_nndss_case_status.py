@@ -151,3 +151,80 @@ def test_validate_refuses_a_bad_declaration(tmp_path: Path, value: Any, match: s
     _with(tmp_path, value)
     with pytest.raises(RegistryError, match=match):
         load_registry(tmp_path)
+
+
+# ------------------------------------------------------------------------------------- #919's review round
+
+
+def test_a_restatement_into_a_year_with_a_declared_status_never_takes_the_series_words(
+    tmp_path: Path,
+) -> None:
+    """code-review 2: screening has no status declared for 2022, but the 2023 table prints its 2022 figure after the
+    status was declared: that row says the status is not stated, not the series' generic words."""
+    reg = load_registry(ROOT)
+    eng = _lake(tmp_path, reg, [
+        nndss("ILLINOIS", SCREEN, 2022, 52, m1="1", m3="50"),
+        nndss("ILLINOIS", SCREEN, 2023, 52, m1="1", m3="70", m4="55"),
+    ])  # fmt: skip
+    out = tools.get_series(reg, eng, condition=SCREEN, locations=["Illinois"], year_start=2022, year_end=2022,
+                           fmt="json")  # fmt: skip
+    (row,) = [r for r in rows(out) if r["observation_type"] == "subsequent_year_restatement"]
+    assert (
+        row["case_status"].startswith("not stated") and "have no case status declared" in row["case_status"]
+    )
+
+
+def test_printed_under_only_where_the_definition_differs(served: tuple[Registry, Engine]) -> None:
+    """dbt review 5: the 2023 figure printed in the 2024 table was printed under the same definition as its own."""
+    got = {(r["year"], r["observation_type"]): r for r in rows(_series(served, CLIN, 2023, 2023))}
+    assert (
+        got[(2023, "subsequent_year_restatement")]["case_definition"]
+        == got[(2023, "year_end_ytd")]["case_definition"]
+    )
+    assert "22-ID-05" in got[(2023, "subsequent_year_restatement")]["case_definition"]
+
+
+def test_get_trend_splits_a_clinical_trend_at_2023(tmp_path: Path) -> None:
+    """dbt review 6: the split, through the tool."""
+    reg = load_registry(ROOT)
+    eng = _lake(tmp_path, reg, [
+        nndss("ILLINOIS", CLIN, y, 52, m1="1", m3=str(100 + 10 * i)) for i, y in enumerate(range(2019, 2026))
+    ])  # fmt: skip
+    out = analysis.get_trend(reg, eng, condition=CLIN, location="Illinois", year_start=2019, year_end=2025,
+                             fit_on="counts", include_provisional=True, fmt="json")  # fmt: skip
+    assert isinstance(out, dict), out
+    assert any("changed in 2023" in n and "split" in n for n in out["notes"]), out["notes"]
+
+
+def test_the_gbd_answer_says_what_a_place_counts(served: tuple[Registry, Engine]) -> None:
+    """code-review 1: a reporting jurisdiction is keyed by name, with the basis said beside it."""
+    reg, eng = served
+    out = tools.get_aligned_with_gbd(reg, eng, condition=CLIN, locations=["Illinois"], year_start=2022,
+                                     year_end=2023, fmt="json")  # fmt: skip
+    assert any(
+        "keyed to GBD locations by place name" in n and "country of usual residence" in n
+        for n in out["notes"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "match"),
+    [
+        ({CLIN: 2023}, "is a list"),
+        ([{"condition": CLIN, "effectiveYear": "2023", "definition": "x"}], "whole year"),
+        ([{"condition": CLIN, "definition": "x"}], "gives condition, effectiveYear and definition"),
+        ([{"condition": CLIN, "effectiveYear": 2023, "definition": " "}], "never empty"),
+    ],
+)
+def test_validate_refuses_a_bad_case_definition(tmp_path: Path, value: Any, match: str) -> None:
+    """code-review 3: a bad caseDefinitions entry fails when the contract loads, not inside an answer."""
+    for d in ("catalog", "contracts", "semantic"):
+        shutil.copytree(ROOT / d, tmp_path / d)
+    path = tmp_path / "contracts" / "cdc_nndss_weekly.odcs.yaml"
+    doc = yaml.safe_load(path.read_text())
+    for prop in doc["customProperties"]:
+        if prop["property"] == "caseDefinitions":
+            prop["value"] = value
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    with pytest.raises(RegistryError, match=match):
+        load_registry(tmp_path)

@@ -68,8 +68,9 @@ gbd:
     - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Candida auris, screening", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
-    # "Measles" is GBD 2023's cause 341 (the IHME GBD connector's lookup_term, exact match, 4 Dec 2026). Whether GBD
-    # places an imported infection at the US state of residence, as NNDSS does, isn't stated anywhere here: a
+    # "Measles" is GBD 2023's cause 341 (the IHME GBD connector's lookup_term, exact match, 4 Dec 2026). NNDSS counts
+    # an imported infection in the reporting jurisdiction that sends it (by country of usual residence, the
+    # contract's geographyBasis); whether GBD places it at the US state of residence isn't stated anywhere here: a
     # question for the maintainer before imported cases are read beside GBD's state incidence.
     - {condition: "Measles, Imported", cause: "Measles", pathogen: null}
     - {condition: "Measles, Indigenous", cause: "Measles", pathogen: null}

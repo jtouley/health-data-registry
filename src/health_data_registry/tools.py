@@ -2465,40 +2465,42 @@ def _year_of(value: Any) -> int | None:
 
 def row_case_status(ds: Dataset, s: Series, r: SeriesRow) -> str:
     """The case status a row's count holds: the contract's caseStatusByCondition for the row's year where the
-    publisher says it changed, else the series' own words. A restatement printed in the next year's table, when the
-    two years' statuses differ, says the publisher doesn't state which it counts (hard rule 1: never guessed)."""
+    publisher says it changed, else the series' own words. A restatement printed in the next year's table, when that
+    year's declared status differs from its own year's (declared or not), says the publisher doesn't state which it
+    counts (hard rule 1: never guessed)."""
     year = _year_of(r.year)
     own = ds.contract.case_status_in(s.condition, year) if year is not None else None
-    if own is None:
-        return s.case_status or ""
-    if r.observation_type != "subsequent_year_restatement" or year is None:
-        return own
-    later = ds.contract.case_status_in(s.condition, year + 1)
-    if later is None or later == own:
-        return own
-    return (
-        f"not stated: printed in {ds.entry.agency}'s {year + 1} table, after its published case status changed. "
-        f"{year}'s own tables count {own}; from {year + 1} they count {later}; {ds.entry.agency} doesn't say which "
-        "this figure counts"
-    )
+    if r.observation_type == "subsequent_year_restatement" and year is not None:
+        later = ds.contract.case_status_in(s.condition, year + 1)
+        if later is not None and later != own:
+            said = f"count {own}" if own else "have no case status declared in the contract"
+            return (
+                f"not stated: printed in {ds.entry.agency}'s {year + 1} table, after its published case status "
+                f"changed. {year}'s own tables {said}; from {year + 1} they count {later}; {ds.entry.agency} doesn't "
+                "say which this figure counts"
+            )
+    return own if own is not None else s.case_status or ""
 
 
 def row_case_definition(ds: Dataset, s: Series, r: SeriesRow) -> str:
-    """The case definition in force for the row's year where the contract dates one (caseDefinitions), else the
-    series' own. A year before the first dated definition keeps the series' words (empty when it has none)."""
+    """The series' own case definition when it states one; otherwise the one the contract dates (caseDefinitions)
+    for the row's year, empty before the first dated one. A restatement printed in the next year's table under a
+    different dated definition says which it was printed under, since which one it counts is not stated."""
     from health_data_registry.analysis import case_definition_years  # analysis imports this module
 
     year = _year_of(r.year)
     if s.case_definition or year is None:
         return s.case_definition or ""
-    if r.observation_type == "subsequent_year_restatement":
-        year += (
-            1  # printed in the next year's table, under that year's definition; which it counts is not stated
-        )
-        dated = [d for y, d in case_definition_years(ds, s.condition) if y <= year]
-        return f"printed under: {dated[-1]}" if dated else ""
-    dated = [d for y, d in case_definition_years(ds, s.condition) if y <= year]
-    return dated[-1] if dated else ""
+    dated = case_definition_years(ds, s.condition)
+
+    def in_force(y: int) -> str:
+        found = [d for start, d in dated if start <= y]
+        return found[-1] if found else ""
+
+    own = in_force(year)
+    if r.observation_type == "subsequent_year_restatement" and (later := in_force(year + 1)) != own:
+        return f"printed under: {later}" if later else own
+    return own
 
 
 def case_status_change_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
@@ -3606,6 +3608,14 @@ def get_aligned_with_gbd(
             if s.location_dimension and not blocked:
                 for place in sorted({r.place for r in got if r.partial is None and r.place not in keyed}):
                     notes.append(f"{ds.id}: '{place}' has no GBD location name here, so it is not keyed.")
+            if keyed and ds.contract.geography_basis:
+                # A row is keyed to a GBD location by its place name; what the place counts is the contract's
+                # geographyBasis, which may not be residence as GBD's is (#919's review): said, never assumed.
+                notes.append(
+                    f"{ds.id}: rows are keyed to GBD locations by place name; {ds.id} counts a place by "
+                    f"{ds.contract.geography_basis}. GBD's locations are by residence: check the two count the same "
+                    "people before comparing."
+                )
             if xw is not None and xw.pathogen:
                 notes.append(
                     f"{s.label}: GBD models {xw.pathogen} as a share of {xw.cause}; pathogen shares don't add up to "

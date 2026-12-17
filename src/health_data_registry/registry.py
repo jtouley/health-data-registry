@@ -1968,6 +1968,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
+    _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
     if "conformedDimensions" in top_custom:
         raise RegistryError(
@@ -2022,6 +2023,24 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
     )
+
+
+def _check_case_definitions(value: Any, where: str) -> None:
+    """caseDefinitions: a list of {condition, effectiveYear (a whole year), definition}, checked when the contract
+    loads, so a bad entry fails validate rather than refusing every answer that reads it (analysis.py)."""
+    if value is None:
+        return
+    if not isinstance(value, list):
+        raise RegistryError(f"{where}: caseDefinitions is a list of {{condition, effectiveYear, definition}}")
+    for i, item in enumerate(value):
+        at = f"{where}: caseDefinitions[{i}]"
+        if not isinstance(item, Mapping) or not {"condition", "effectiveYear", "definition"} <= set(item):
+            raise RegistryError(f"{at} gives condition, effectiveYear and definition")
+        year = item["effectiveYear"]
+        if isinstance(year, bool) or not isinstance(year, int):
+            raise RegistryError(f"{at}: effectiveYear is a whole year, not {year!r}")
+        if not str(item["condition"] or "").strip() or not str(item["definition"] or "").strip():
+            raise RegistryError(f"{at}: condition and definition are words, never empty")
 
 
 # The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
