@@ -615,7 +615,8 @@ def build_server(
         """Did a year's figure change when the next year's table printed it again? For a running total printed
         twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the
         same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags,
-        the difference (later minus original, for two numbers only) and the publisher's row keys. year: the year
+        the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short
+        code for each pairing and the publisher's column names and row keys. year: the year
         whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024
         tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the
         registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to

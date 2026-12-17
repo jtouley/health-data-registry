@@ -50,20 +50,26 @@ from health_data_registry.tools import (
     unknown_condition,
 )
 
-NUMBER = "number"
-# A pair's status: every reporting area has exactly one, and the summary counts each.
-MATCHED = "matched"
-ORIGINAL_MISSING = "no row in the original table"
-LATER_MISSING = "no row in the later table"
-LATER_NOT_YET = "the registry's copy of the later tables ends before this week"
-NO_LATER_WEEK = "later year has no such week"
-NO_LATER_TABLE = "the registry's copy has no later-year tables"
-LABEL_NOT_PRINTED = "the later tables print no row under this condition label"
-AMBIGUOUS = "ambiguous: more than one row for this area"
+NUMBER = "a number"
+# A pair's status, as a plain sentence (CSV and JSON); every reporting area has exactly one, and the summary counts
+# each. Its short code (STATUS_CODES) goes to fmt="json" only: doctors never see an engineering label (the user's
+# standing product rule for #932).
+MATCHED = "both tables have a figure"
+ORIGINAL_MISSING = "the first table has no row for this area"
+LATER_MISSING = "the later table has no row for this area"
+LATER_NOT_YET = "the registry's copy of the later tables doesn't reach this week yet"
+NO_LATER_WEEK = "the later year has no such week"
+NO_LATER_TABLE = "the registry's copy has no tables for the later year"
+LABEL_NOT_PRINTED = "the later tables print this condition under another name"
+AMBIGUOUS = "the area appears more than once in a table, so its figures are not paired"
 STATUSES = (
     MATCHED, ORIGINAL_MISSING, LATER_MISSING, LABEL_NOT_PRINTED, LATER_NOT_YET, NO_LATER_WEEK, NO_LATER_TABLE,
     AMBIGUOUS,
 )  # fmt: skip
+STATUS_CODES = dict(zip(STATUSES, (
+    "matched", "original_missing", "later_missing", "label_not_printed", "later_not_yet", "no_later_week",
+    "no_later_table", "ambiguous_key",
+), strict=True))  # fmt: skip
 # Each row's role in the counts: reporting areas are counted; the national row and the other summary rows are shown
 # but never counted with them (a summary row adds up areas already counted).
 # A row that is its own printed heading but adds up nothing (NNDSS's non-US residents) is a group of patients, not a
@@ -80,9 +86,10 @@ COLUMNS = [
     "reporting_area", "row_role", "place_level", "condition", "reference_year", "through_week",
     "weeks_in_reference_year", "covers", "original_table", "original_value", "original_flag", "original_state",
     "original_case_status", "later_table", "later_value", "later_flag", "later_state", "later_case_status",
-    "pairing_status", "transition", "difference", "absolute_difference", "direction", "trace", "source_id",
-    "retrieved_at",
+    "pairing_status", "what_changed", "difference", "absolute_difference", "direction", "source_id", "retrieved_at",
 ]  # fmt: skip
+# The machine-readable parts, in fmt="json" only: the status code, the publisher's column names and row keys.
+JSON_COLUMNS = ["pairing_code", "original_source_column", "later_source_column", "trace"]
 
 
 def weeks_in_mmwr_year(year: int) -> int:
@@ -253,8 +260,10 @@ def _state(side: Side | None, codes: Mapping[str, str]) -> str:
         return NUMBER
     code = (side.flag or "").strip()
     if not code:
-        return "empty, no flag"
-    return f"'{code}' ({codes[code]})" if code in codes else f"'{code}' (a code the contract doesn't list)"
+        return "no number, and no reason given"
+    if code in codes:
+        return f"no number ('{code}': {codes[code]})"
+    return f"no number ('{code}', a mark the publisher's notes don't explain)"
 
 
 def _codes(ds: Dataset, flag_column: str | None) -> dict[str, str]:
@@ -302,11 +311,8 @@ def _pairs(
             )
     ocodes, lcodes = _codes(ds, r.original_flag), _codes(ds, r.later_flag)
     agency = ds.entry.agency
-    original_table = f"{agency}'s {year} weekly table, week {week}: cases so far in {year} ({agency}'s column {r.original})"
-    later_table = (
-        f"{agency}'s {year + 1} weekly table, week {week}: cases in {year} to the same week ({agency}'s column "
-        f"{r.later})"
-    )
+    original_table = f"{agency}'s {year} weekly table, week {week}: cases so far in {year}"
+    later_table = f"{agency}'s {year + 1} weekly table, week {week}: cases in {year} to the same week"
     out: list[Pair] = []
     for key, x in meta.items():
         o_rows, l_rows = by.get((key, year), []), by.get((key, year + 1), [])
@@ -345,7 +351,7 @@ def _pairs(
         else:
             status = MATCHED
         o_state, l_state = _state(o, ocodes), _state(lt, lcodes)
-        transition = f"{o_state} -> {l_state}" if status == MATCHED else ""
+        transition = f"{o_state}, then {l_state}" if status == MATCHED else ""
         diff = (
             float(lt.value) - float(o.value)
             if status == MATCHED and o is not None and lt is not None and o_state == l_state == NUMBER
@@ -366,8 +372,8 @@ def _pairs(
                  statuses[0], later_table, lt.value if lt else None, lt.flag if lt else None,
                  l_state if len(l_rows) <= 1 else f"{len(l_rows)} rows", statuses[1], status, transition,
                  _num(diff), _num(abs(diff)) if diff is not None else None,
-                 ("up" if diff > 0 else "down" if diff < 0 else "unchanged") if diff is not None else "", trace,
-                 ds.id, retrieved_at],
+                 ("up" if diff > 0 else "down" if diff < 0 else "unchanged") if diff is not None else "",
+                 ds.id, retrieved_at, STATUS_CODES[status], r.original, r.later, trace],
                 role, level, status, transition, diff,
             )
         )  # fmt: skip
@@ -407,17 +413,20 @@ def summary(pairs: Sequence[Pair], ds: Dataset, *, year: int, week: int) -> list
     if trans:
         parts = []
         for t, n in sorted(trans.items(), key=lambda kv: (-kv[1], kv[0])):
-            if t == f"{NUMBER} -> {NUMBER}" and numeric:
+            if t == f"{NUMBER}, then {NUMBER}" and numeric:
                 up, down = sum(d > 0 for d in numeric), sum(d < 0 for d in numeric)
                 absd = [abs(d) for d in numeric]
                 parts.append(
-                    f"{t} {n} ({up} up, {down} down, {n - up - down} unchanged; median absolute change "
-                    f"{_num(statistics.median(absd))}; absolute changes total {_num(sum(absd))})"
+                    f"{t} {n} ({up} up, {down} down, {n - up - down} unchanged; the typical change was "
+                    f"{_num(statistics.median(absd))} cases either way, and the changes come to "
+                    f"{_num(sum(absd))} cases in size, ignoring direction)"
                 )
             else:
                 parts.append(f"{t} {n}")
         lines.append(
-            f"{ds.id}: matched areas by what each table holds (original -> later): " + "; ".join(parts) + "."
+            f"{ds.id}: areas where both tables have a row, by what each holds (first table, then later table): "
+            + "; ".join(parts)
+            + "."
         )
     for p in pairs:
         if p.role == NATIONAL:
@@ -425,7 +434,7 @@ def summary(pairs: Sequence[Pair], ds: Dataset, *, year: int, week: int) -> list
             lines.append(
                 f"{ds.id}: the publisher's national row ({p.row[0]}), shown separately from the areas: {o if o is not None else p.row[11]} "
                 f"in the {year} table, {lt if lt is not None else p.row[16]} in the {year + 1} table ({p.status}"
-                + (f", difference {p.row[20]}" if p.row[20] is not None else "")
+                + (f", a change of {p.row[20]}" if p.row[20] is not None else "")
                 + "). Areas' changes can offset one another, so a small national change can sit beside large local ones."
             )  # fmt: skip
     return lines
@@ -436,23 +445,19 @@ def _method(
 ) -> str:
     weeks_ref, weeks_next = weeks_in_mmwr_year(year), weeks_in_mmwr_year(year + 1)
     said = (
-        f"week {week}, the latest week of {year}'s tables in the registry's copy (no week was asked for; "
-        "get_series reads a year at the last week that has a number, which can be earlier, so the two can differ)"
+        f"week {week}, the latest week of {year}'s tables in the registry's copy (no week was asked for; a "
+        "yearly figure from get_series is read at the last week that has a number, which can be earlier, so the "
+        "two can differ)"
         if default_week
         else f"week {week}, as asked"
     )
+    agency = ds.entry.agency
     text = (
-        f"{ds.id}: each reporting area's running total for {year} through {said}, as two of {ds.entry.agency}'s "
-        f"weekly tables printed it: the {year} table's own year-to-date ({r.original}) and the {year + 1} table's "
-        f"prior-year year-to-date at the same week ({r.later}). Both are weekly provisional figures; neither is "
-        "final, and the later one is not made final by matching or by being later. Each pair is one area at one "
-        "week: nothing is added across weeks, and two different weeks are never paired. difference is later minus "
-        "original, for two numbers only; a flag is never read as 0, and a pair with one keeps both sides as "
-        "published (its transition says what each holds). Nothing here says why a figure changed: late reports, "
-        "corrections, a change in what is counted or something else; the direction of a change is not a reason. "
-        f"{ds.entry.agency} doesn't say the two columns count the same thing, and the semantic model declares the "
-        "later one a restatement awaiting a domain reviewer (resolution policy require_domain_review), so a "
-        "difference is between two printings, not a correction of one count. "
+        f"{ds.id}: each reporting area's {year} cases through {said}, as {agency} printed them twice: in its {year} "
+        f"weekly table and again in its {year + 1} weekly table. Both are provisional weekly figures and neither is "
+        f"final. {agency} doesn't say the two count exactly the same cases, so a change is a difference between two "
+        "printings, not a correction, and its size or direction doesn't say why it changed. A change is given only "
+        "where both tables have a number; a figure with no number is never counted as zero. "
         f"MMWR year {year} has {weeks_ref} weeks and {year + 1} has {weeks_next}."
     )
     if later_table_last is None:
@@ -561,10 +566,11 @@ def compare_publications(
                 for x in link.later
             ]
             notes.append(
-                f"{ds.id}: the {year + 1} tables are in the registry's copy but print no row under '{label}'"
+                f"{ds.id}: the registry's copy has {ds.entry.agency}'s {year + 1} tables, but they print no row "
+                f"under '{label}'"
                 + (
-                    f"; the contract's label crosswalk names the later labels {', '.join(repr(x) for x in later_labels)}, "
-                    "which are not the same series, so they are never paired with it"
+                    f"; they print {', '.join(repr(x) for x in later_labels)} instead, which "
+                    f"{ds.entry.agency} doesn't count the same way, so the figures are not compared"
                     if later_labels
                     else ""
                 )
@@ -572,8 +578,8 @@ def compare_publications(
             )
         if not level_ok:
             notes.append(
-                f"{ds.id}: no weekly mart contract declares a place kind this comparison can read, so place_level is "
-                "empty and every area is counted under 'no place kind declared'."
+                f"{ds.id}: what kind of place each area is (state, city, territory) can't be read here, so the "
+                "areas are counted together."
             )
         if len({p.row[12] for p in pairs} | {p.row[17] for p in pairs}) > 1:
             notes.append(
@@ -591,4 +597,11 @@ def compare_publications(
             refused="no_rows",
             next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
-    return Result(COLUMNS, rows, notes, extra={"pairing_summary": summaries} if summaries else {})
+    if fmt == "json":
+        return Result(
+            [*COLUMNS, *JSON_COLUMNS], rows, notes, extra={"pairing_summary": summaries} if summaries else {}
+        )
+    keep = len(COLUMNS)  # CSV: the plain-words columns only
+    return Result(
+        COLUMNS, [r[:keep] for r in rows], notes, extra={"pairing_summary": summaries} if summaries else {}
+    )

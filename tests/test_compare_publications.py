@@ -68,13 +68,13 @@ def test_offsetting_local_changes_give_a_small_national_change(tmp_path: Path) -
     assert us["row_role"] == "national row" and us["difference"] == 2
     assert got[DIVISION]["row_role"] == "summary row"
     summary = " ".join(out["pairing_summary"])
-    assert "3 reporting areas" in summary and "matched 3" in summary
-    assert "2 up, 1 down, 0 unchanged" in summary and "absolute changes total 202" in summary
-    assert "national row (US RESIDENTS)" in summary and "difference 2" in summary
+    assert "3 reporting areas" in summary and "both tables have a figure 3" in summary
+    assert "2 up, 1 down, 0 unchanged" in summary and "changes come to 202 cases in size" in summary
+    assert "national row (US RESIDENTS)" in summary and "a change of 2" in summary
     assert {r["through_week"] for r in rows(out)} == {52}
     assert all(r["covers"] == "the whole MMWR year (weeks 1-52 of 52)" for r in rows(out))
     method = next(n for n in out["notes"] if "neither is final" in n)
-    assert "nothing is added across weeks" in method and "direction of a change is not a reason" in method
+    assert "never counted as zero" in method and "direction doesn't say why it changed" in method
 
 
 def test_a_dash_becoming_a_number_is_its_own_transition(tmp_path: Path) -> None:
@@ -83,10 +83,13 @@ def test_a_dash_becoming_a_number_is_its_own_transition(tmp_path: Path) -> None:
         *_table(2026, 10, {"OHIO": (None, "3"), "MICHIGAN": (None, "6"), "IOWA": (None, None)}),
     ])  # fmt: skip
     got = _by_area(_ask(served, condition=LEGIO, year=2025, week=10))
-    assert got["OHIO"]["transition"] == "'-' (no reported cases) -> number"
+    assert got["OHIO"]["what_changed"] == "no number ('-': no reported cases), then a number"
     assert got["OHIO"]["original_value"] is None and got["OHIO"]["difference"] is None  # never read as 0
-    assert got["IOWA"]["transition"] == "'-' (no reported cases) -> '-' (no reported cases)"
-    assert got["MICHIGAN"]["transition"] == "number -> number" and got["MICHIGAN"]["difference"] == 1
+    assert (
+        got["IOWA"]["what_changed"]
+        == "no number ('-': no reported cases), then no number ('-': no reported cases)"
+    )
+    assert got["MICHIGAN"]["what_changed"] == "a number, then a number" and got["MICHIGAN"]["difference"] == 1
 
 
 def test_an_ambiguous_key_never_multiplies_rows(tmp_path: Path) -> None:
@@ -99,7 +102,7 @@ def test_an_ambiguous_key_never_multiplies_rows(tmp_path: Path) -> None:
     mich = [r for r in rows(out) if r["reporting_area"].upper() == "MICHIGAN"]
     assert len(mich) == 1  # one row per area, never one per row of the other side
     (m,) = mich
-    assert m["pairing_status"].startswith("ambiguous") and m["difference"] is None
+    assert m["pairing_status"].startswith("the area appears more than once") and m["difference"] is None
     assert m["later_state"] == "2 rows" and m["trace"].count("2024 table row") == 2
     assert _by_area(out)["OHIO"]["difference"] == 1
 
@@ -114,7 +117,7 @@ def test_a_53_week_total_and_a_week_45_pair_are_told_apart(tmp_path: Path) -> No
     whole = _by_area(_ask(served, condition=LEGIO, year=2025))
     assert whole["MICHIGAN"]["through_week"] == 53
     assert whole["MICHIGAN"]["covers"] == "the whole MMWR year (weeks 1-53 of 53)"
-    assert whole["MICHIGAN"]["pairing_status"] == "later year has no such week"
+    assert whole["MICHIGAN"]["pairing_status"] == "the later year has no such week"
     assert whole["MICHIGAN"]["later_value"] is None and whole["MICHIGAN"]["difference"] is None
     out = _ask(served, condition=LEGIO, year=2025, week=45, locations=["Michigan", "Ohio"])
     w45 = _by_area(out)
@@ -204,7 +207,7 @@ def test_a_group_of_patients_that_is_not_a_place_is_not_counted_as_an_area(tmp_p
     assert got["NON-US RESIDENTS"]["row_role"] == "group of patients, not a place"
     assert got["NON-US RESIDENTS"]["difference"] == 4  # shown with its pair
     summary = " ".join(out["pairing_summary"])
-    assert "1 reporting areas" in summary and "absolute changes total 1)" in summary
+    assert "1 reporting areas" in summary and "changes come to 1 cases in size" in summary
 
 
 def test_a_label_the_later_tables_do_not_print_is_never_called_not_loaded(tmp_path: Path) -> None:
@@ -216,10 +219,10 @@ def test_a_label_the_later_tables_do_not_print_is_never_called_not_loaded(tmp_pa
     ])  # fmt: skip
     out = _ask(served, condition=old, year=2023)
     ohio = _by_area(out)["OHIO"]
-    assert ohio["pairing_status"] == "the later tables print no row under this condition label"
+    assert ohio["pairing_status"] == "the later tables print this condition under another name"
     assert ohio["later_value"] is None and ohio["difference"] is None  # never paired with the new label
-    note = next(n for n in out["notes"] if "print no row under" in n)
-    assert repr(new) in note and "never paired" in note
+    note = next(n for n in out["notes"] if "print no row" in n)
+    assert repr(new) in note and "not compared" in note
 
 
 def test_the_label_is_read_from_the_condition_filter_whatever_its_order(tmp_path: Path) -> None:
@@ -263,7 +266,7 @@ def test_the_copys_data_checks_and_a_partial_copy_reach_the_answer(
     assert isinstance(out, dict)
     notes = " ".join(out["notes"])
     assert "partial sample" in notes and "data check X warned" in notes
-    assert "require_domain_review" in notes  # the later figure is a restatement awaiting review
+    assert "not a correction" in notes  # neither printing is called final or the corrected one
 
 
 def test_the_default_week_is_the_latest_in_the_copy_and_says_it_can_differ_from_get_series(
@@ -277,7 +280,7 @@ def test_the_default_week_is_the_latest_in_the_copy_and_says_it_can_differ_from_
     ])  # fmt: skip
     out = _ask(served, condition=LEGIO, year=2023)
     ohio = _by_area(out)["OHIO"]
-    assert ohio["through_week"] == 52 and ohio["original_state"] == "'U' (unavailable)"
+    assert ohio["through_week"] == 52 and ohio["original_state"] == "no number ('U': unavailable)"
     assert ohio["difference"] is None
     assert any(
         "latest week of 2023's tables in the registry's copy" in n and "can differ" in n for n in out["notes"]
@@ -292,7 +295,7 @@ def test_a_renamed_area_asked_by_name_still_pairs(tmp_path: Path) -> None:
         nndss("OHIO", LEGIO, 2024, 52, m1="1", m3="1"),
     ])  # fmt: skip
     (row,) = rows(_ask(served, condition=LEGIO, year=2024, locations=["Northern Mariana Islands"]))
-    assert row["pairing_status"] == "matched" and row["difference"] == 1
+    assert row["pairing_status"] == "both tables have a figure" and row["difference"] == 1
 
 
 def test_no_reporting_area_asked_for_is_a_refusal_with_a_next_step(tmp_path: Path) -> None:
@@ -303,3 +306,27 @@ def test_no_reporting_area_asked_for_is_a_refusal_with_a_next_step(tmp_path: Pat
     )
     assert isinstance(out, dict) and out["refused"] == "no_rows" and out["next_step"]
     assert "has no reporting area for: Atlantis" in out["message"] and "describe_dataset" in out["message"]
+
+
+def test_csv_shows_doctors_no_engineering_codes(tmp_path: Path) -> None:
+    """The user's standing rule (#932): plain sentences in CSV; codes, column names and row keys in JSON only."""
+    reg, eng = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None)}), *_table(2024, 52, {"OHIO": (None, "11")}),
+    ])  # fmt: skip
+    csv_out = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023)
+    assert isinstance(csv_out, str)
+    header = csv_out.splitlines()[0]
+    for code in (
+        "pairing_code",
+        "trace",
+        "source_column",
+        "matched,",
+        "(m3)",
+        "require_domain_review",
+        " -> ",
+    ):
+        assert code not in header and code not in csv_out.split("\n\n")[0], code
+    js = _ask((reg, eng), condition=LEGIO, year=2023)
+    ohio = _by_area(js)["OHIO"]
+    assert ohio["pairing_code"] == "matched" and ohio["original_source_column"] == "m3"
+    assert ohio["later_source_column"] == "m4" and "2024 table row" in ohio["trace"]
