@@ -2501,9 +2501,9 @@ def suggest_datasets(
             r[1] == "unknown" and set(asked_levels) & set(registry.get(r[0]).entry.geography) for r in rows
         )
         lead = (
-            f"Some sources may report {held_names} by {_listed(asked_levels, 'or')} but don't declare enough to tell"
+            f"{_COARSER_LEADS[0]} {held_names} by {_listed(asked_levels, 'or')} but don't declare enough to tell"
             if maybe
-            else f"No source here reports {held_names} by {_listed(asked_levels, 'or')}"
+            else f"{_COARSER_LEADS[1]} {held_names} by {_listed(asked_levels, 'or')}"
         )
         notes.append(
             f"{lead}. {_named([sid for sid, _ in coarser])} report{'s' if len(coarser) == 1 else ''} it for "
@@ -2577,15 +2577,27 @@ def suggest_datasets(
         ),
     )
     if summary:
-        notes.append(
-            "Feasibility: "
-            + "; ".join(f"{p['part']}: {_status_words(p['status'])}" for p in summary)
-            + f" ({NOT_ZERO_ANY})."
+        # What a clinician reads: the best available answer and the gap that changes how it reads, in plain words.
+        # The coded parts are for client programs only (JSON), never in the text.
+        plain = _feasibility_said(
+            registry,
+            summary,
+            asked_places=place_names,
+            found_coarser=coarser,
+            picked=picked_by_source,
+            roles=roles,
+            hits={r[0]: hits_by_source[r[0]] for r in rows if hits_by_source[r[0]]},  # in the table's order
         )
+        # Never two next steps for one gap: the plain sentences replace the generic ones they contradict.
+        stale = [*_COARSER_LEADS, "Next step: no source is marked as fitting"]
+        if names_condition:  # the condition is listed here, so "no data for it" would be false
+            stale += ["Next step: " + next_step_for("unknown_condition"), NO_DATA_HERE]
+        if unplaced and coarser:  # "Wayne County, Michigan": the county sentence says what to do
+            stale.append(f"Next step: {_not_places(unplaced)}")
+        notes[:] = [n for n in notes if not n.startswith(tuple(stale))]
+        notes[1:1] = plain
         if fmt == "json":
             extra["feasibility"] = summary
-        else:  # CSV: each part's reason as a plain line
-            notes += [f"{p['part']}: {_status_words(p['status'])}. {p['detail']}." for p in summary]
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
@@ -2599,7 +2611,133 @@ def suggest_datasets(
     ).render(fmt)
 
 
-# What each part of a question comes to (#904): suggest_datasets' feasibility summary. None is ever a zero.
+# The county note of #922, said by the feasibility sentences instead whenever they speak (never twice).
+_COARSER_LEADS = ("Some sources may report", "No source here reports")
+
+
+def _plain_name(ds: Dataset) -> str:
+    """A source as a clinician would name it: its agency and the short form of its title ("CDC NNDSS Weekly
+    Data"), never its id."""
+    title = re.split(r" \(|: ", ds.entry.title)[0].strip()
+    return title if title.startswith(ds.entry.agency) else f"{ds.entry.agency} {title}"
+
+
+def _feasibility_said(
+    registry: Registry,
+    parts: Sequence[Mapping[str, str]],
+    *,
+    asked_places: Sequence[str],
+    found_coarser: Sequence[tuple[str, list[str]]],
+    picked: Mapping[str, list[str]],
+    roles: Mapping[str, str],
+    hits: Mapping[str, set[str]],
+) -> list[str]:
+    """The feasibility summary as a helpful colleague would say it: one sentence with the best available answer
+    and a next step, then at most two on the gaps that change how it reads. No status codes and no source ids;
+    a gap is never a zero; how current a copy is is never volunteered (ADR 0022 section 4). Where the
+    declarations can't decide, it says what is known and leaves the judgement to the reader (ADR 0018)."""
+    by = {p["part"]: p for p in parts}
+    status = {k: p["status"] for k, p in by.items()}
+
+    def counts_people(sid: str) -> bool:
+        ds = registry.get(sid)
+        return any(not ds.not_a_human_case_count(x) for x in picked.get(sid, [])) or not picked.get(sid)
+
+    # The table's order, with sources whose figures count people first: the one named is the closest to a case count.
+    listing = sorted((sid for sid, h in hits.items() if h), key=lambda sid: not counts_people(sid))
+    direct = [sid for sid in listing if roles.get(sid) == "direct"]
+    measure_blocked = {sid for sid in listing if sid in by.get("measure", {}).get("detail", "")}
+
+    def names(ids: Sequence[str]) -> str:
+        return _plain_name(registry.get(ids[0])) if ids else "A source here"  # the best-ranked one
+
+    def what(ids: Sequence[str]) -> str:
+        sid = ids[0] if ids else ""
+        labels = picked.get(sid, []) if sid else []
+        found = list(dict.fromkeys(_series_names(registry.get(sid), labels))) if sid else []
+        if len(found) > 2:  # many series for one condition (each drug tested): the condition's own name
+            found = list(labels)
+        return _listed([re.sub(r"[†‡§*]+$", "", n).strip() for n in found[:2]]) or "it"
+
+    where = f" for {_listed(list(asked_places))}" if asked_places else ""
+    cond = status.get("condition")
+    if cond == "not_indexed":
+        return [
+            "None of the public sources here tracks the condition you asked about. That isn't evidence of zero "
+            "cases: your state health department, or search_datasets under another name for it, may find it."
+        ]
+    if cond == "not_served":
+        unread = [sid for sid in listing if roles.get(sid) != "direct"]
+        return [
+            f"{names(unread)} tracks {what(unread)}, but this server doesn't serve it; a copy of the server on your "
+            "own computer can load it (see the setup guide)."
+        ]
+    out: list[str] = []
+    if direct:
+        lead = f"{names(direct)} has {what(direct)}{where}; get_series gives the numbers."
+        out.append(lead)
+    elif cond == "unknown":
+        maybe = [sid for sid in listing if roles.get(sid) == "unknown"]
+        place = asked_places[0] if asked_places else "the place you mean"
+        out.append(
+            f"{names(maybe)} may have {what(maybe)}{where}, but doesn't say which places and years it covers; "
+            f"get_series for {place} shows whether it has rows."
+        )
+    gaps: list[str] = []
+    level = next((p for k, p in by.items() if k.startswith("level: ")), None)
+    if level is not None and level["status"] == "no_match":
+        lvl = level["part"].removeprefix("level: ")
+        if found_coarser:
+            sid, places = found_coarser[0]
+            gaps.append(
+                f"No public source here breaks {what([sid])} down by {lvl}; {names([sid])}'s figure for "
+                f"{_listed(places)} as a whole is the closest: use get_series for {_listed(places)}."
+            )
+        else:
+            gaps.append(f"No public source here breaks {what(listing)} down by {lvl}.")
+    elif level is not None and level["status"] == "unknown":
+        gaps.append(
+            f"Whether any source here reports it by {level['part'].removeprefix('level: ')} isn't declared yet."
+        )
+    for k, p in by.items():
+        if k.startswith("place: ") and p["status"] == "no_match":
+            gaps.append(f"None of the sources that track {what(listing)} covers {k.removeprefix('place: ')}.")
+    years = by.get("years")
+    pool = direct or listing
+    if years is not None and years["status"] in ("partial_period", "no_match"):
+        sid = next((x for x in pool if x in years["detail"]), pool[0] if pool else "")
+        if sid:
+            src = registry.get(sid)
+            gaps.append(
+                f"{names([sid])} covers {_span_held(src)}, so there is no figure for the other years you asked "
+                "about, which isn't the same as zero cases."
+            )
+    for k, p in by.items():
+        if k.startswith("subgroup: ") and p["status"] == "no_match":
+            said = k.removeprefix("subgroup: ")
+            gaps.append(
+                f"{names(pool)} doesn't break {what(pool)} down by {said}; the overall figure is the closest."
+            )
+        elif k.startswith("subgroup: ") and p["status"] == "unknown":
+            gaps.append(f"By {k.removeprefix('subgroup: ')}: {p['detail'].split(' ', 1)[1]}.")
+    measure = by.get("measure")
+    if measure is not None and measure["part"] == "measure" and not direct:
+        sid = next((x for x in listing if x in measure_blocked), "")
+        if sid:
+            held = measure["detail"].split(f"{sid} holds ", 1)[-1].split(";")[0]
+            gaps.append(f"{names([sid])} has {held}.")
+    if not direct and not out:
+        best = (
+            [sid for sid, _ in found_coarser]
+            or [sid for sid in listing if sid not in measure_blocked]
+            or listing
+        )
+        out.append(f"{names(best)} tracks {what(best)}, but not quite as you asked:")
+    return out + gaps[:2]
+
+
+# What each part of a question comes to (#904): suggest_datasets' feasibility summary, for client programs only
+# (fmt="json"). A clinician reads _feasibility_said's plain sentences instead, never these codes. None is a zero.
 FEASIBILITY = (
     "answerable",  # a direct source holds it, or (for one part) a source that lists the condition covers it
     "listed",  # the condition: a source lists it, and another part says what keeps it from answering
@@ -2612,11 +2750,6 @@ FEASIBILITY = (
 )
 # The one way every part says a gap is not a count.
 NOT_ZERO = "no figure here, which is not zero cases"
-NOT_ZERO_ANY = "none of these is a count of zero cases"
-
-
-def _status_words(status: str) -> str:
-    return "not served here" if status == "not_served" else status.replace("_", " ")
 
 
 @dataclass

@@ -209,13 +209,14 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
+            # #904: plain sentences, the best answer first; the gaps, never a zero; no "no data here" for a
+            # condition the registry lists.
+            "CDC Toy notifiable condition cases by state and year tracks Legionellosis, but not quite as you asked:",
+            "No public source here breaks Legionellosis down by county.",
+            "CDC Toy notifiable condition cases by state and year covers 2022 to 2024, so there is no figure for "
+            "the other years you asked about, which isn't the same as zero cases.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
-            "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
-            "and ask again with that label.",
-            tools.NO_DATA_HERE,
-            "Feasibility: condition: listed; place: Michigan: unknown; level: county: no match; years: no match "
-            "(none of these is a count of zero cases).",
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [

@@ -199,23 +199,15 @@ source adds to your question:
 
 A rate question names the population only when it uses the word "rate"; "per 100,000" alone doesn't yet.
 
-The notes include a feasibility line: each part of your question (the condition, each place, the years, a finer
-level such as county, a subgroup such as race, a measure such as deaths) and what it comes to:
-
-- answerable: a source holds it;
-- listed (the condition only): a source lists the condition, and another part says what keeps it from answering;
-- partial period: a source holds some of the years you asked for, and nothing for the others;
-- no match: no source that lists the condition covers this part;
-- not indexed: no source here lists the condition at all;
-- not served here: a source lists it, but this server doesn't serve it;
-- unknown: a source may hold it, but not enough is declared yet to tell, and the reason says how to find out;
-- per row: whether a year is provisional or final, which `get_series` gives on each row.
-
-None of these is a count of zero cases. A line under it gives each part's reason (the `feasibility` list in
-JSON).
-
 The notes say how your question was read (condition words, places, years), and repeat that public data shows what
 and where, while your hospital's own data, kept in approved systems, answers why.
+
+Right under how your question was read, the notes say in plain words how much of it public data here can
+answer: the best available answer and where to get it, then, where part of the question can't be answered, the
+one or two gaps that change how you'd read it. For example: "No public source here breaks C. auris (clinical cases)
+down by county; CDC NNDSS Weekly Data's figure for Michigan as a whole is the closest: use get_series for
+Michigan." A gap is never a count of zero cases. A program that reads the JSON answer also gets each part of the
+question with a short code (`feasibility`).
 
 **Try:** "Which public datasets could support a project on C. diff in older adults?"
 

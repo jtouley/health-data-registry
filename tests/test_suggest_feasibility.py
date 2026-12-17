@@ -12,6 +12,10 @@ each place, the years, a finer level of geography, a subgroup) gets one status, 
 - "per_row": provisional or final, which the contracts don't declare per year yet (ADR 0022's finality), so
   get_series gives each row's own status.
 How current a copy is is never volunteered (ADR 0022 section 4).
+
+The statuses are for client programs (fmt="json") only. A clinician reads plain sentences, the way a colleague
+would say it: the best available answer with a next step, then at most two sentences on what changes how it
+reads. No status code and no source id appears in that text, in CSV or JSON.
 """
 
 from __future__ import annotations
@@ -49,7 +53,9 @@ def test_the_readme_prompt_is_answerable_part_by_part(reg: Registry) -> None:
     assert parts["place: Ohio"]["status"] == "answerable"
     assert parts["years"]["status"] in ("answerable", "partial_period")
     assert parts["provisional or final"]["status"] == "per_row"
-    assert any(n.startswith("Feasibility:") for n in notes)
+    assert notes[1] == (
+        "CDC NNDSS Weekly Data has C. auris (clinical cases) for Michigan and Ohio; get_series gives the numbers."
+    )
 
 
 def test_a_partial_period_names_the_years_held_and_never_zero(reg: Registry) -> None:
@@ -98,12 +104,56 @@ def test_currency_is_never_volunteered(reg: Registry) -> None:
         assert word not in said, word
 
 
-def test_the_csv_answer_carries_the_summary_as_plain_lines(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, README_PROMPT)
-    assert isinstance(out, str) and "Feasibility:" in out
-    assert "# condition: answerable. C. auris (clinical cases)" in out
-    assert "{" not in out.split("Feasibility:")[1] and "'part'" not in out  # never a raw dict
-    assert "per_row" not in out and "per row" in out
+CODES = [c for c in tools.FEASIBILITY] + ["no match", "partial period", "not indexed", "per row", "listed;"]
+PLAIN_QUESTIONS = [
+    README_PROMPT,
+    "How many clinical C. auris cases did Michigan report from 2015 to 2023?",
+    "How many cases of mycetoma were reported in Michigan in 2024?",
+    "How many clinical C. auris cases were reported in Wayne County, Michigan in 2024?",
+    "HIV diagnoses in Michigan in 2022",
+    "Syphilis in Ohio by race 2023",
+    "How many deaths from C. auris in Michigan in 2023?",
+]
+
+
+@pytest.mark.parametrize("question", PLAIN_QUESTIONS)
+def test_no_status_code_or_source_id_reaches_the_text(reg: Registry, question: str) -> None:
+    """The CSV answer and the JSON notes carry plain sentences only: no status code, no dict, and the summary's
+    sentences name sources by their plain names, never their ids."""
+    csv_out = tools.suggest_datasets(reg, question)
+    js = tools.suggest_datasets(reg, question, fmt="json")
+    assert isinstance(csv_out, str) and isinstance(js, dict)
+    text = "\n".join([csv_out.split("\n\n", 1)[-1], *js["notes"]])
+    for code in CODES:
+        assert code not in text, (question, code)
+    assert "{'part'" not in text and "feasibility:" not in text.lower()
+    lead = js["notes"][1]
+    assert not any(d.id in lead for d in reg), (question, lead)
+
+
+def test_the_plain_sentences_say_the_gap_as_a_colleague_would(reg: Registry) -> None:
+    partial = tools.suggest_datasets(reg, PLAIN_QUESTIONS[1], fmt="json")
+    assert (
+        "CDC NNDSS Weekly Data covers 2022 onward, so there is no figure for the other years you asked about, "
+        "which isn't the same as zero cases." in partial["notes"]
+    )
+    absent = tools.suggest_datasets(reg, PLAIN_QUESTIONS[2], fmt="json")
+    assert absent["notes"][1].startswith(
+        "None of the public sources here tracks the condition you asked about."
+    )
+    assert "isn't evidence of zero cases" in absent["notes"][1]
+    county = tools.suggest_datasets(reg, PLAIN_QUESTIONS[3], fmt="json")
+    assert (
+        "No public source here breaks C. auris (clinical cases) down by county; CDC NNDSS Weekly Data's figure for "
+        "Michigan as a whole is the closest: use get_series for Michigan." in county["notes"]
+    )
+    # One next step for one gap: the older lookup note doesn't contradict it.
+    assert not any("isn't a place this server can look up" in n for n in county["notes"])
+    by_race = tools.suggest_datasets(reg, PLAIN_QUESTIONS[5], fmt="json")
+    assert any(
+        "down by race and ethnicity; the overall figure is the closest." in n for n in by_race["notes"]
+    )
+    assert tools.NO_DATA_HERE not in by_race["notes"]  # syphilis is listed here: "no data" would be false
 
 
 def test_a_source_this_server_does_not_serve_is_not_served_not_absent(reg: Registry) -> None:
