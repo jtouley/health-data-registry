@@ -221,7 +221,7 @@ later count for that year.
 ### `get_aligned_with_gbd`
 
 **The same observed rows, labelled with GBD's place and cause names,** plus the exact IHME GBD connector call to
-run next. This tool never calls GBD and never judges the two against each other.
+run where one fits. This tool never calls GBD and never judges the two against each other.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -239,23 +239,23 @@ Each row says how it relates to GBD:
 
 | `gbd_relationship` | What it means | Call on the row |
 |---|---|---|
-| `comparable_candidate` | The GBD cause, measure, year and place match what was observed. Case definitions and ascertainment still differ. | Yes |
+| `comparable_candidate` | The GBD cause, measure, year and place match what was observed. Case definitions and ascertainment aren't checked: compare them first. | Yes |
 | `context_only` | Something is known to differ: a year after 2023, a GBD cause or pathogen that covers more or less than the condition (GBD's Candida spp. for C. auris), a measure GBD's lookup doesn't have, or part of a place. Read GBD as background, never as this row's counterpart. | No |
-| `unresolved` | Something the comparison needs isn't declared yet, such as whether GBD's cause counts the same infections. | Yes, with what is unknown |
+| `unresolved` | Something the comparison needs isn't confirmed yet, such as whether GBD's cause counts the same infections. Show GBD's figure as unconfirmed and say what isn't known. | Only where the cause, measure and place are known |
+
+No GBD cause is yet declared to count the same infections as a condition here, so for now no row is
+`comparable_candidate` and most rows are `unresolved`.
 
 `gbd_reasons` lists the reason codes (`year_outside_coverage`, `broader_pathogen_scope`, `narrower_pathogen_scope`,
 `scope_undeclared`, `measure_unsupported`, `measure_undeclared`, `measure_no_gbd_counterpart`, `partial_geography`,
-`geography_basis_unresolved`, `location_unmatched`, `mapping_unknown`, `no_gbd_cause`), separated by `;`, and
+`geography_basis_unresolved`, `area_not_keyed`, `location_unmatched`, `mapping_unknown`, `no_gbd_cause`), separated by `;`, and
 `gbd_relationship_note` says the same in one sentence. The suggested call is `get_multi_location_trend` (for a
 cause) or `get_etiology` (for a pathogen, in the row's own year), only in a measure the connector has; no other
 measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
 cause) is listed once in `gbd_context`. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
 
-If you read this table by column position, read it by column name instead: the three relationship columns sit
-before `suggested_gbd_call`, which is still last.
-
-**Try:** "Line up reported legionellosis in the Great Lakes states with GBD names, then run the GBD call it
-suggests."
+**Try:** "Line up reported syphilis in the Great Lakes states with GBD names, then tell me which rows GBD could
+be set beside and what isn't known."
 
 ### `get_rate`
 

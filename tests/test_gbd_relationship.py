@@ -71,20 +71,25 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
           "gbd_measure": "deaths"}, "context_only", "broader_pathogen_scope",
          "GBD's Candida spp. covers more than C. auris (clinical cases)"),
         ({"pathogen": "Legionella spp"}, "context_only", "measure_unsupported",
-         "GBD's pathogen lookup has no incidence measure, and no other measure is put in its place"),
-        ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is mapped to this condition here yet"),
+         "GBD's pathogen lookup gives only deaths, DALYs, YLDs, YLLs, not incidence, so no pathogen lookup fits this row"),
+        ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is mapped to this condition in this registry yet"),
         ({"mapped": False, "no_cause": "GBD 2023 has no Lyme disease cause."}, "context_only", "no_gbd_cause",
          "GBD has no cause for this condition (GBD 2023 has no Lyme disease cause)"),
         ({"partial_area": "the Ohio sites only, not the whole state"}, "context_only", "partial_geography",
-         "this row covers the Ohio sites only, not the whole state, not the whole place GBD models"),
+         "this row covers the Ohio sites only, not the whole state; GBD models the whole place"),
         ({"scope": None}, "unresolved", "scope_undeclared",
-         "whether GBD's Syphilis counts the same infections as Syphilis isn't declared here"),
+         "whether GBD's Syphilis uses the same case definition as these reported counts isn't confirmed yet"),
+        ({"scope": None, "cause": "Lower respiratory infections", "pathogen": "Legionella spp", "gbd_measure": "deaths",
+          "condition": "Legionellosis"}, "unresolved", "scope_undeclared",
+         "whether GBD's Legionella spp counts the same infections as Legionellosis isn't confirmed yet"),
+        ({"unkeyed_area": "the United States as a whole"}, "unresolved", "area_not_keyed",
+         "this row is one figure for the United States as a whole, which isn't matched to a GBD location"),
         ({"gbd_measure": None, "measure": "rate"}, "unresolved", "measure_undeclared",
          "which GBD measure matches this rate figure isn't declared"),
         ({"gbd_measure": None, "no_gbd_measure": "GBD has no hospitalization measure."}, "context_only",
          "measure_no_gbd_counterpart", "no GBD measure counts what this cases figure counts"),
         ({"basis_unresolved": True}, "unresolved", "geography_basis_unresolved", "facility or by patient residence"),
-        ({"located": False}, "unresolved", "location_unmatched", "this place has no GBD location name here"),
+        ({"located": False}, "unresolved", "location_unmatched", "this place has no GBD location name in this registry"),
     ],
 )  # fmt: skip
 def test_each_reason_has_its_relationship_and_a_plain_explanation(
@@ -279,7 +284,7 @@ def test_an_unmapped_condition_is_unresolved_on_the_row(tmp_path: Path) -> None:
     (row,) = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
                                                      fmt="json")))  # fmt: skip
     assert (row["gbd_relationship"], row["gbd_reasons"]) == ("unresolved", "mapping_unknown")
-    assert "no GBD cause is mapped to this condition here yet" in row["gbd_relationship_note"]
+    assert "no GBD cause is mapped to this condition in this registry yet" in row["gbd_relationship_note"]
 
 
 def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(tmp_path: Path) -> None:
@@ -305,7 +310,9 @@ def test_a_clinician_asking_about_c_auris_in_michigan_is_not_handed_a_2023_genus
     reg, eng = real
     server = build_server(reg, eng)
     args = {"condition": CAURIS, "locations": ["Michigan"], "year_start": 2022, "year_end": 2025}
-    text = str(asyncio.run(server.call_tool("get_aligned_with_gbd", args)).content[0].text)  # type: ignore[union-attr]
+    out = asyncio.run(server.call_tool("get_aligned_with_gbd", args))
+    content = getattr(out, "content", [])
+    text = str(getattr(content[0], "text", "")) if content else ""
     table = list(csv.DictReader(io.StringIO(text.split("\n\n", 1)[0])))
     years = {r["year"] for r in table}
     assert {"2023", "2024", "2025"} <= years
@@ -314,3 +321,89 @@ def test_a_clinician_asking_about_c_auris_in_michigan_is_not_handed_a_2023_genus
         assert r["gbd_relationship_note"].startswith("Background only, not this row's GBD counterpart")
     assert "get_etiology(" not in text and not re.search(r"\byear=2023", text)
     assert "GBD's interval is not a test of observed surveillance data" in text
+
+
+# ------------------------------------------------------------------------------------------ fix round (#913)
+
+LATER_SYPHILIS = [
+    *RECORDS,
+    {"states": "MICHIGAN", "year": "2024", "label": "Syphilis", "m1": "1100", "m2": "11.0"},
+]
+
+
+def test_a_later_year_with_an_undeclared_scope_keeps_a_background_lookup(tmp_path: Path) -> None:
+    """A mixed-year request: the 2023 row keeps its call (unresolved), and the 2024 row, with no GBD year, has its
+    lookup listed once in gbd_context rather than lost (#913, data review finding 1)."""
+    reg = load_registry(
+        write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=SEMANTIC)
+    )
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, LATER_SYPHILIS)
+    build_snapshot(
+        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", LATER_SYPHILIS)], [f]
+    )
+    eng = Engine(registry=reg, lake=lake)
+    out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"], year_start=2022,
+                                           year_end=2025, fmt="json"))  # fmt: skip
+    by_year = {r["year"]: r for r in _rows(out)}
+    assert by_year[2023]["gbd_relationship"] == "unresolved" and by_year[2023]["suggested_gbd_call"]
+    later = by_year[2024]
+    assert (
+        later["gbd_reasons"] == "year_outside_coverage;scope_undeclared" and later["suggested_gbd_call"] == ""
+    )
+    (context,) = out["gbd_context"]
+    assert context.startswith("Background only, not a counterpart to Syphilis 2024 (toy_cases). ")
+    assert "GBD has no figure for 2024" in context and context.endswith(by_year[2023]["suggested_gbd_call"])
+
+
+NATION_SEMANTIC = (
+    SEMANTIC
+    + """\
+  - condition: syphilis
+    label: Syphilis (whole country)
+    metric: case_count
+    measure: cases
+    filters: {condition: Syphilis}
+    place_coverage: the United States as a whole
+    time_dimension: year
+"""
+)
+
+
+def test_a_whole_country_figure_is_not_called_part_of_a_place(tmp_path: Path) -> None:
+    reg = load_registry(
+        write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=NATION_SEMANTIC)
+    )
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, RECORDS)
+    build_snapshot(
+        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", RECORDS)], [f]
+    )
+    out = _json(
+        tools.get_aligned_with_gbd(reg, Engine(registry=reg, lake=lake), condition="syphilis", fmt="json")
+    )
+    nation = [r for r in _rows(out) if r["condition"] == "Syphilis (whole country)"]
+    assert nation and all("partial_geography" not in r["gbd_reasons"] for r in nation)
+    assert all(
+        "area_not_keyed" in r["gbd_reasons"].split(";") and r["gbd_relationship"] == "unresolved"
+        for r in nation
+    )
+    assert all("one figure for the United States as a whole" in r["gbd_relationship_note"] for r in nation)
+
+
+def test_only_an_unresolved_row_whose_cause_measure_and_place_are_known_carries_a_call(
+    tmp_path: Path,
+) -> None:
+    """docs/tools.md: an unresolved row carries a call only where the cause, measure and place are known."""
+    reg, eng = _toy(tmp_path, catalog=CATALOG)
+    rows = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="legionellosis", locations=["Michigan"],
+                                                   fmt="json")))  # fmt: skip
+    rates = [r for r in rows if r["measure"] == "rate" and r["year"] <= tools.GBD_LAST_YEAR]
+    assert rates and all(r["gbd_relationship"] == "unresolved" for r in rates)
+    assert all(
+        "measure_undeclared" in r["gbd_reasons"].split(";") and r["suggested_gbd_call"] == "" for r in rates
+    )

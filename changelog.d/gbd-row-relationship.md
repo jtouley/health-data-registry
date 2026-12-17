@@ -10,7 +10,10 @@
 
   Migrating: read columns by name, not by position (`suggested_gbd_call` is still the last column). A client that
   joined rows to GBD on `suggested_gbd_call` alone should join only `comparable_candidate` rows, show
-  `context_only` rows as background, and say what is unknown for `unresolved` rows.
+  `context_only` rows as background, and show GBD's figure for an `unresolved` row as unconfirmed, saying what is
+  unknown. No GBD cause is yet declared to count the same infections as a condition (catalog `gbd.causes`
+  `scope: same`), so until a maintainer reviews those mappings no row is `comparable_candidate`: an empty join is
+  expected, not a finding.
 
 ### Fixed
 

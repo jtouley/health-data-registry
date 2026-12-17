@@ -265,10 +265,13 @@ GBD's place and cause names so you can set them beside what the IHME GBD connect
 3. **Counts are not estimates.** Observed rows have no uncertainty interval; GBD rows do. GBD's interval describes
    GBD's model, not the reported counts, so an observed value outside it doesn't show a real difference. Before
    reading anything into a gap, say how the two differ in case definition, testing, reporting and place.
-4. **Compare only rows that can be compared.** Each `get_aligned_with_gbd` row has a `gbd_relationship`. Put a GBD
-   figure beside an observed one only for a `comparable_candidate` row. A `context_only` row (a later year than
-   GBD has, a broader GBD cause or pathogen, a measure GBD's lookup doesn't have, or part of a place) gets GBD as
-   background at most.
+4. **Compare only rows that can be compared.** Each `get_aligned_with_gbd` row has a `gbd_relationship`. Set a
+   GBD figure beside a `comparable_candidate` row. For an `unresolved` row (something the comparison needs isn't
+   confirmed yet, such as whether GBD's cause counts the same infections), you can run the call it gives, but show
+   GBD's figure as unconfirmed and say what isn't known. A `context_only` row (a later year than GBD has, a broader
+   GBD cause or pathogen, a measure GBD's lookup doesn't have, or part of a place) gets GBD as background at most.
+   Until a maintainer declares that a GBD cause counts the same infections as a condition, no row is
+   `comparable_candidate`, so most rows are `unresolved`.
 5. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
    pair, not to a fraction of a total.
 6. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
