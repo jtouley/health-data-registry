@@ -462,15 +462,22 @@ def step_problems(manifest: Mapping[str, Any], registered: Mapping[str, set[str]
 # Replay and verification (#905, second slice). Why a replay differs from the recorded study, each reason a code
 # for programs and a plain sentence for the physician; the sentences never carry a code or a source id.
 REPLAY_FINDINGS = (
+    "source_not_read",  # a recorded source the replay didn't read: the study can't be checked
     "release_missing",  # a recorded copy can't be read any more: the study can't be checked, never silently replaced
+    "source_added",  # a source the replay read that the recorded study didn't
     "source_changed",  # a source was read from another copy than the one recorded
     "definitions_changed",  # how a source's figures are read changed (contract or semantic version)
     "analysis_changed",  # the steps, the app or its dependencies changed
     "formatting_only",  # the table's layout or notes changed, its numbers didn't
     "values_changed",  # the numbers changed, with one of the reasons above
-    "values_changed_same_inputs",  # the numbers changed though nothing above did: one of the files was changed
+    "values_changed_same_inputs",  # the numbers changed though nothing above did: a file may have been changed
+    "rows_not_compared",  # the tables differ but their rows can't be compared one by one (kept out, or other columns)
 )
+# The verdicts: the same table and inputs; the same table, but something it was made from changed; a different
+# table; or not checkable (a recorded source not read, or its copy gone).
+REPLAY_VERDICTS = ("same", "same_table", "different", "cannot_check")
 _SAME = "The replay gives exactly the recorded table."
+_SAME_NUMBERS = "The numbers are the same as in the recorded table."
 _EXAMPLES = 3  # rows named as examples of a change, so the sentence stays short
 
 
@@ -482,28 +489,47 @@ def _finding(code: str, detail: str, source_id: str | None = None) -> dict[str, 
 
 
 def _age(a: str, b: str) -> str:
-    """Whether copy b was fetched after copy a: "newer", "older" or "different"."""
+    """Whether copy b was fetched after copy a, as words: "a newer", "an older" or "a different"."""
     from datetime import datetime
 
     try:
         ta = datetime.fromisoformat(a.replace("Z", "+00:00"))
         tb = datetime.fromisoformat(b.replace("Z", "+00:00"))
     except ValueError:
-        return "different"
-    return "newer" if tb > ta else "older" if tb < ta else "different"
+        return "a different"
+    return "a newer" if tb > ta else "an older" if tb < ta else "a different"
+
+
+def _plain_column(name: str) -> str:
+    return name.replace("_", " ")
+
+
+def _cell(value: Any) -> str:
+    return "no figure" if value is None else str(value)
+
+
+def _by_name(result: Mapping[str, Any]) -> tuple[list[str], dict[tuple[Any, ...], dict[str, Any]]]:
+    """A result's rows keyed by their key values (in the order of the sorted key names), each as name -> value."""
+    names = [c["name"] for c in result["columns"]]
+    keys = sorted(result["row_keys"])
+    rows = {}
+    for r in result["rows"]:
+        row = dict(zip(names, r, strict=True))
+        rows[tuple(row[k] for k in keys)] = row
+    return keys, rows
 
 
 def _row_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str], list[str]] | None:
-    """How the rows differ, as (counts, examples) in plain words; None when they can't be compared row by row (rows
-    kept out, or other columns or keys)."""
+    """How the rows differ, as (counts, examples) in plain words, matched by column name so a reorder is no change;
+    None when they can't be compared row by row (rows kept out, or other columns or keys)."""
     if a["rows"] is None or b["rows"] is None:
         return None
-    names = [c["name"] for c in a["columns"]]
-    if names != [c["name"] for c in b["columns"]] or a["row_keys"] != b["row_keys"]:
+    if {c["name"] for c in a["columns"]} != {c["name"] for c in b["columns"]}:
         return None
-    keys = [names.index(k) for k in a["row_keys"]]
-    ra = {tuple(r[k] for k in keys): r for r in a["rows"]}
-    rb = {tuple(r[k] for k in keys): r for r in b["rows"]}
+    if set(a["row_keys"]) != set(b["row_keys"]):
+        return None
+    keys, ra = _by_name(a)
+    _, rb = _by_name(b)
     added = [k for k in rb if k not in ra]
     removed = [k for k in ra if k not in rb]
     changed = [k for k in ra if k in rb and ra[k] != rb[k]]
@@ -515,62 +541,88 @@ def _row_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str],
     examples = []
     for k in changed[:_EXAMPLES]:
         diffs = [
-            f"{names[i]} {_cell(ra[k][i])} → {_cell(rb[k][i])}"
-            for i in range(len(names))
-            if ra[k][i] != rb[k][i]
+            f"{_plain_column(c)} {_cell(ra[k][c])} → {_cell(rb[k][c])}" for c in ra[k] if ra[k][c] != rb[k][c]
         ]
         examples.append(f"{', '.join(str(x) for x in k)}: {'; '.join(diffs)}")
-    examples += [f"{', '.join(str(x) for x in k)} (new)" for k in added[: max(0, _EXAMPLES - len(examples))]]
     examples += [
-        f"{', '.join(str(x) for x in k)} (gone)" for k in removed[: max(0, _EXAMPLES - len(examples))]
+        f"{', '.join(str(x) for x in k)} (added)" for k in added[: max(0, _EXAMPLES - len(examples))]
+    ]
+    examples += [
+        f"{', '.join(str(x) for x in k)} (removed)" for k in removed[: max(0, _EXAMPLES - len(examples))]
     ]
     return counts, examples
 
 
-def _cell(value: Any) -> str:
-    return "no figure" if value is None else str(value)
+def _namer(inputs: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> dict[str, str]:
+    """Each source's plain name: the caller's, else its publisher, told apart when two share one ("Centers for
+    Disease Control and Prevention (the study's source 2 of 3)"); never its id."""
+    out: dict[str, str] = {}
+    publishers = [x["publisher"] for x in inputs]
+    for i, x in enumerate(inputs):
+        if x["source_id"] in names:
+            out[x["source_id"]] = names[x["source_id"]]
+        elif publishers.count(x["publisher"]) > 1:
+            out[x["source_id"]] = f"{x['publisher']} (the study's source {i + 1} of {len(inputs)})"
+        else:
+            out[x["source_id"]] = x["publisher"]
+    return out
 
 
 def verify(
     recorded: Mapping[str, Any], replayed: Mapping[str, Any], *, names: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
-    """A replay checked against the recorded study: `verdict` ("same", "different" or "cannot_check"),
-    `findings` (each a REPLAY_FINDINGS code with its detail, for programs) and `said` (the same in plain sentences a
-    physician can read: sources by their plain names, from `names`, else their publisher; never a code or an id).
+    """A replay checked against the recorded study: `verdict` (REPLAY_VERDICTS), `findings` (each a REPLAY_FINDINGS
+    code with its detail, for programs) and `said` (the same in plain sentences a physician can read: sources by
+    their plain names, from `names`, else their publisher; never a code or an id). Each sentence claims only what
+    was compared.
 
-    A recorded copy that can't be read any more is reported and nothing else is compared: the replay can't check
-    the study, and a newer copy is never used in its place."""
+    A recorded source the replay didn't read, or whose recorded copy can't be read any more, is reported and nothing
+    else is compared: the replay can't check the study, and a newer copy is never used in its place."""
     a, b = load(recorded), load(replayed)
-    plain = dict(names or {})
-
-    def called(x: Mapping[str, Any]) -> str:
-        return plain.get(x["source_id"]) or x["publisher"]
-
     ia = {x["source_id"]: x for x in a["inputs"]}
     ib = {x["source_id"]: x for x in b["inputs"]}
+    called = _namer([*a["inputs"], *(y for sid, y in ib.items() if sid not in ia)], dict(names or {}))
     findings: list[dict[str, str]] = []
     said: list[str] = []
-    for sid, x in ia.items():
+    for sid in ia:
         y = ib.get(sid)
-        if y is None or y["replay"] == "unavailable":
-            findings.append(_finding("release_missing", "the recorded copy was not read in the replay", sid))
+        if y is None:
+            findings.append(
+                _finding("source_not_read", "the recorded source is not among the replay's inputs", sid)
+            )
             said.append(
-                f"The recorded copy of {called(x)} can't be read any more, so this table can't be checked against "
-                "it; a newer copy was not used in its place. The publisher can be asked again for the same figures."
+                f"The replay didn't read {called[sid]}, which the recorded study used, so this table can't be "
+                "checked against the recorded one. Check the replay's steps."
+            )
+        elif y["replay"] == "unavailable":
+            findings.append(
+                _finding("release_missing", "the recorded copy could not be read in the replay", sid)
+            )
+            said.append(
+                f"The copy of {called[sid]} that the study recorded can't be read any more (its release is gone, or "
+                "the paging pin that read it expired), so this table can't be checked against the recorded one; a "
+                "newer copy was not used in its place. To use the current copy, rerun the study and save it as a "
+                "new revision; the recorded study stays as it was."
             )
     if findings:
         return {"verdict": "cannot_check", "findings": findings, "said": said}
+    for sid in ib:
+        if sid not in ia:
+            findings.append(_finding("source_added", "a source not among the recorded inputs", sid))
+            said.append(f"The replay also read {called[sid]}, which the recorded study didn't.")
     identity = ("snapshot_id", "release_ref", "release_commit", "raw_sha256", "retrieved_at")
     for sid, x in ia.items():
         y = ib[sid]
         if any(x.get(k) != y.get(k) for k in identity):
             age = _age(x["retrieved_at"], y["retrieved_at"])
-            findings.append(_finding("source_changed", f"{age} copy: {y.get('snapshot_id')}", sid))
+            findings.append(
+                _finding("source_changed", f"{age.split()[-1]} copy: {y.get('snapshot_id')}", sid)
+            )
             said.append(
-                f"{called(x)} was read from a {age} copy"
+                f"{called[sid]} was read from {age} copy"
                 + (
                     f" (fetched {y['retrieved_at'][:10]} instead of {x['retrieved_at'][:10]})."
-                    if age != "different"
+                    if age != "a different"
                     else "."
                 )
             )
@@ -586,47 +638,60 @@ def verify(
                 )
             )
             said.append(
-                f"Between the two, how {called(x)}'s figures are read changed (its definitions were updated), so a "
-                "difference can come from that."
+                f"Since the study was recorded, {called[sid]}'s definitions (how its figures are read) were updated, "
+                "so a difference can come from that."
             )
-    tools_changed = a["steps"] != b["steps"]
+    steps_changed = a["steps"] != b["steps"]
     software = {(x["app_revision"], x["dependency_ref"]) for x in a["inputs"]} != {
         (y["app_revision"], y["dependency_ref"]) for y in b["inputs"]
     }
-    if tools_changed or software:
+    if steps_changed or software:
         findings.append(
-            _finding("analysis_changed", "steps changed" if tools_changed else "app or dependencies changed")
+            _finding("analysis_changed", "steps changed" if steps_changed else "app or dependencies changed")
         )
         said.append(
             "The replay ran a different version of the analysis (its steps or the software changed), so a "
             "difference can come from that."
         )
     ra, rb = a["result"], b["result"]
-    if ra["output_sha256"] != rb["output_sha256"]:
-        explained = bool(findings)
-        rows = _row_changes(ra, rb)
-        if rows is not None and not rows[0]:
-            findings.append(_finding("formatting_only", "same rows; columns or caveats differ"))
-            said.append("Only the layout or notes of the table changed; the numbers are the same.")
-        elif explained:
-            detail = "; ".join(rows[0]) if rows else "the result's hash differs"
-            findings.append(_finding("values_changed", detail))
-            said.append(
-                f"The numbers changed: {', '.join(rows[0])}"
-                + (f" (for example {'; '.join(rows[1])})." if rows[1] else ".")
-                if rows
-                else "The numbers changed."
-            )
-        else:
-            findings.append(
-                _finding("values_changed_same_inputs", "the result's hash differs with the same inputs")
-            )
-            said.append(
-                "The same copy of the data, read the same way, gave different numbers, which shouldn't happen: one "
-                "of the two files was changed after it was made, so check where each came from."
-            )
-    if not findings:
-        return {"verdict": "same", "findings": [], "said": [_SAME]}
+    if ra["output_sha256"] == rb["output_sha256"]:
+        if not findings:
+            return {"verdict": "same", "findings": [], "said": [_SAME]}
+        return {"verdict": "same_table", "findings": findings, "said": [*said, _SAME_NUMBERS]}
+    explained = bool(findings)
+    rows = _row_changes(ra, rb)
+    if rows is None:
+        kept_out = ra["rows"] is None or rb["rows"] is None
+        counts = (
+            f" ({ra['row_count']} rows then, {rb['row_count']} now)"
+            if ra["row_count"] != rb["row_count"]
+            else ""
+        )
+        findings.append(
+            _finding("rows_not_compared", "rows kept out" if kept_out else "columns or keys differ")
+        )
+        said.append(
+            "The table differs from the recorded one. Its rows aren't kept in the study (the source's licence "
+            f"doesn't allow it), so only their number{counts} and a fingerprint could be compared."
+            if kept_out
+            else "The table's columns differ from the recorded one, so its rows can't be compared one by one."
+        )
+    elif not rows[0]:
+        findings.append(_finding("formatting_only", "same rows; columns or caveats differ"))
+        said.append("Only the layout or notes of the table changed; the numbers are the same.")
+    elif explained:
+        findings.append(_finding("values_changed", "; ".join(rows[0])))
+        said.append(
+            f"The numbers changed: {', '.join(rows[0])}"
+            + (f" (for example {'; '.join(rows[1])})." if rows[1] else ".")
+        )
+    else:
+        findings.append(_finding("values_changed_same_inputs", "; ".join(rows[0])))
+        said.append(
+            "The same copy of the data, read the same way, gave different numbers, which shouldn't happen, so one of "
+            "the two study files may have been changed after it was made. Compare each with the copy you saved or "
+            "were sent, or ask the person who shared it."
+        )
     return {"verdict": "different", "findings": findings, "said": said}
 
 

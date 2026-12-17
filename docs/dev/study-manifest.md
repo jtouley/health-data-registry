@@ -45,24 +45,34 @@ publisher left out is `null`, never zero.
 
 ## Replay and verification
 
-`verify(recorded, replayed)` checks a replay against the recorded study. Its `verdict` is `same`, `different` or
-`cannot_check`. `findings` lists each reason as a code with its detail, for programs. `said` gives the same reasons
-as plain sentences a physician can read, naming sources by their plain names (from `names`, else the publisher) and
-never by a code or an id:
+`verify(recorded, replayed)` checks a replay against the recorded study. Its `verdict` is one of:
+
+- `same`: the same table, from the same inputs;
+- `same_table`: the same table, though something it was made from changed;
+- `different`: a different table;
+- `cannot_check`: the study can't be checked, because a recorded source wasn't read or its copy is gone.
+
+`findings` lists each reason as a code with its detail, for programs. `said` gives the same reasons as plain
+sentences a physician can read. It names sources by their plain names (from `names`, else the publisher, told apart
+when two share one) and column names as words, never as a code or an id. Each sentence claims only what was
+compared.
 
 | Code | What changed | What the physician reads (example) |
 |---|---|---|
-| `release_missing` | A recorded copy can't be read any more: a release is gone, or the paging pin that read it expired | "The recorded copy of CDC NNDSS Weekly Data can't be read any more, so this table can't be checked against it; a newer copy was not used in its place." |
+| `source_not_read` | A recorded source isn't among the replay's inputs | "The replay didn't read CDC NNDSS Weekly Data, which the recorded study used, so this table can't be checked against the recorded one. Check the replay's steps." |
+| `release_missing` | A recorded copy couldn't be read in the replay: its release is gone, or the paging pin that read it expired | "The copy of CDC NNDSS Weekly Data that the study recorded can't be read any more…; a newer copy was not used in its place. To use the current copy, rerun the study and save it as a new revision; the recorded study stays as it was." |
+| `source_added` | The replay read a source the recorded study didn't | "The replay also read US Census Bureau, which the recorded study didn't." |
 | `source_changed` | A source was read from another copy | "CDC NNDSS Weekly Data was read from a newer copy (fetched 2026-12-10 instead of 2026-12-01)." |
-| `definitions_changed` | A contract or semantic version changed | "Between the two, how CDC NNDSS Weekly Data's figures are read changed…" |
-| `analysis_changed` | The steps, the app revision or its dependencies changed | "The replay ran a different version of the analysis…" |
-| `formatting_only` | The layout or notes changed, the rows didn't | "Only the layout or notes of the table changed; the numbers are the same." |
-| `values_changed` | The rows changed, with one of the reasons above | "The numbers changed: 1 row changed (for example Michigan, 2024: cases 41 → 44)." |
-| `values_changed_same_inputs` | The rows changed though nothing above did | "The same copy of the data, read the same way, gave different numbers…: one of the two files was changed after it was made." |
+| `definitions_changed` | A contract or semantic version changed | "Since the study was recorded, CDC NNDSS Weekly Data's definitions (how its figures are read) were updated, so a difference can come from that." |
+| `analysis_changed` | The steps, the app revision or its dependencies changed | "The replay ran a different version of the analysis (its steps or the software changed), so a difference can come from that." |
+| `formatting_only` | The layout or notes changed, the rows didn't (rows are matched by column name, so a reorder is no change) | "Only the layout or notes of the table changed; the numbers are the same." |
+| `values_changed` | The rows changed, with one of the reasons above | "The numbers changed: 1 row changed (for example Michigan, 2024: cases 41 → 44; rate per 100k 0.41 → 0.44)." |
+| `values_changed_same_inputs` | The rows changed though nothing above did | "…so one of the two study files may have been changed after it was made. Compare each with the copy you saved or were sent, or ask the person who shared it." |
+| `rows_not_compared` | The tables differ, but their rows can't be compared one by one: kept out for a restricted input, or other columns or keys | "The table differs from the recorded one. Its rows aren't kept in the study (the source's licence doesn't allow it), so only their number (5 rows then, 4 now) and a fingerprint could be compared." |
 
-When a recorded copy is missing, nothing else is compared: the study can't be checked, and a newer copy is never
-used in its place. A result whose rows are kept out (a restricted input) is compared by its row count and hash
-only.
+When the table is the same but something it was made from changed, `said` ends "The numbers are the same as in the
+recorded table." When a recorded source isn't read or its copy is gone, nothing else is compared, and a newer copy
+is never used in its place.
 
 `new_revision(original, replayed)` records a refresh as a new revision: the replay with `revision_of` set to the
 original's digest. The original is never changed, so both stay citable.

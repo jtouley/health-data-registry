@@ -59,7 +59,11 @@ def test_a_changed_definition_is_named() -> None:
         _doc(), _replay(contract_version="0.2.0"), names={"toy_cases": "CDC NNDSS Weekly Data"}
     )
     assert [f["code"] for f in report["findings"]] == ["definitions_changed"]
-    assert "how CDC NNDSS Weekly Data's figures are read changed" in _check_plain(report)
+    text = _check_plain(report)
+    assert "CDC NNDSS Weekly Data's definitions (how its figures are read) were updated" in text
+    assert report["verdict"] == "same_table" and text.endswith(
+        "The numbers are the same as in the recorded table."
+    )
 
 
 def test_a_changed_analysis_version_is_named() -> None:
@@ -107,7 +111,7 @@ def test_an_exact_replay_that_read_another_copy_is_not_a_replay() -> None:
     swapped = _replay(snapshot_id="toy_cases-20261210-def456", retrieved_at="2026-12-10T00:00:00+00:00")
     report = sm.verify(_doc(), swapped)
     assert report["findings"][0]["code"] == "source_changed"
-    assert report["verdict"] == "different"
+    assert report["verdict"] == "same_table"  # another copy, though it happens to give the same table
 
 
 def test_missing_reordered_and_duplicated_pages_are_caught_before_verifying() -> None:
@@ -143,10 +147,11 @@ def test_a_restricted_input_compares_by_count_and_hash_only() -> None:
     same = sm.verify(restricted(ROWS), restricted(ROWS))
     assert same["verdict"] == "same"
     other = sm.verify(restricted(ROWS), restricted([*ROWS[:4], ["Michigan", 2024, 44, "0.44"]]))
-    assert [f["code"] for f in other["findings"]] == ["values_changed_same_inputs"]
-    assert "row" not in " ".join(
-        f["detail"] for f in other["findings"] if f["code"] == "values_changed_same_inputs"
-    )
+    # Only the hash differs: the rows can't be compared, so nothing is said about the numbers or a changed file.
+    assert [f["code"] for f in other["findings"]] == ["rows_not_compared"]
+    text = _check_plain(other)
+    assert "only their number and a fingerprint could be compared" in text
+    assert "numbers changed" not in text and "changed after it was made" not in text
 
 
 def test_a_manifest_written_at_0_1_0_still_loads_and_verifies() -> None:
@@ -154,3 +159,83 @@ def test_a_manifest_written_at_0_1_0_still_loads_and_verifies() -> None:
     old = _doc()
     old["schema_version"] = "0.1.0"
     assert sm.verify(old, _doc())["verdict"] == "same"
+
+
+# Fix round (#963): each test below reproduces a posted finding.
+
+
+def test_a_source_the_replay_did_not_read_is_not_a_missing_copy() -> None:
+    replay = _doc()
+    replay["inputs"][0]["source_id"] = "other_cases"
+    report = sm.verify(_doc(), replay, names={"toy_cases": "CDC NNDSS Weekly Data"})
+    assert report["verdict"] == "cannot_check"
+    assert [f["code"] for f in report["findings"]] == ["source_not_read"]
+    text = _check_plain(report)
+    assert "The replay didn't read CDC NNDSS Weekly Data" in text and "can't be read any more" not in text
+
+
+def test_a_missing_copy_points_to_a_new_revision() -> None:
+    report = sm.verify(_doc(), _replay(replay="unavailable"))
+    assert "save it as a new revision" in _check_plain(report)
+
+
+def test_a_source_only_the_replay_read_is_reported() -> None:
+    replay = _doc([*ROWS[:4], ["Michigan", 2024, 44, "0.44"]])
+    extra = copy.deepcopy(replay["inputs"][0])
+    extra.update(source_id="pop_denominators", publisher="US Census Bureau")
+    replay["inputs"].append(extra)
+    report = sm.verify(_doc(), replay)
+    codes = [f["code"] for f in report["findings"]]
+    assert codes[0] == "source_added" and "values_changed_same_inputs" not in codes
+    assert "The replay also read US Census Bureau" in _check_plain(report)
+
+
+def test_reordered_columns_with_the_same_values_are_formatting_only() -> None:
+    order = [2, 0, 1, 3]
+    columns = [COLUMNS[i] for i in order]
+    rows = [[r[i] for i in order] for r in ROWS]
+    replay = _doc()
+    replay["result"] = sm.assemble_result(
+        columns=columns, row_keys=["place", "year"], pages=[rows], row_count=5
+    )
+    report = sm.verify(_doc(), replay)
+    assert [f["code"] for f in report["findings"]] == ["formatting_only"]
+
+
+def test_a_restricted_result_names_a_change_in_its_row_count() -> None:
+    def restricted(rows: list[list[Any]], count: int) -> dict[str, Any]:
+        doc = _doc()
+        doc["inputs"][0].update(redistribution=False, licence="WHO-dataset-terms", replay="re_query_required")
+        doc["result"] = sm.assemble_result(
+            columns=COLUMNS, row_keys=["place", "year"], pages=[rows], row_count=count
+        )
+        doc["result"]["rows"] = None
+        return doc
+
+    report = sm.verify(restricted(ROWS, 5), restricted(ROWS[:4], 4))
+    assert "(5 rows then, 4 now)" in _check_plain(report)
+
+
+def test_an_older_copy_reads_in_plain_english() -> None:
+    report = sm.verify(
+        _doc(), _replay(retrieved_at="2026-11-01T00:00:00+00:00", snapshot_id="toy_cases-older")
+    )
+    assert "was read from an older copy" in _check_plain(report)
+
+
+def test_two_sources_from_one_publisher_are_told_apart() -> None:
+    doc = _doc()
+    second = copy.deepcopy(doc["inputs"][0])
+    second["source_id"] = "toy_deaths"
+    doc["inputs"].append(second)
+    replay = copy.deepcopy(doc)
+    for x in replay["inputs"]:
+        x["replay"] = "unavailable"
+    text = _check_plain(sm.verify(doc, replay))
+    assert "(the study's source 1 of 2)" in text and "(the study's source 2 of 2)" in text
+
+
+def test_changed_values_name_columns_in_plain_words() -> None:
+    newer = _replay([*ROWS[:4], ["Michigan", 2024, 44, "0.44"]], snapshot_id="toy_cases-newer")
+    text = _check_plain(sm.verify(_doc(), newer))
+    assert "rate per 100k 0.41 → 0.44" in text and "rate_per_100k" not in text
