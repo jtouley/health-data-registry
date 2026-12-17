@@ -702,3 +702,7 @@ def new_revision(original: Mapping[str, Any], replayed: Mapping[str, Any]) -> di
     revised["schema_version"] = SCHEMA_VERSION
     revised["revision_of"] = digest(original)
     return load(revised)
+
+
+def migrate(doc: Mapping[str, Any]) -> dict[str, Any]:
+    raise NotImplementedError("migration: not built yet (#905)")
