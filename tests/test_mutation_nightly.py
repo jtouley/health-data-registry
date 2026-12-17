@@ -259,8 +259,11 @@ def test_no_release_path_waits_for_mutation_tests() -> None:
             assert "mutation" not in job_id, (name, job_id)
     # Without the mutation gate, each path still publishes nothing until its commit is checked to be on main and
     # green in CI, by the one shared workflow, so the three can't disagree on what "passed CI" means.
+    # release.yml also runs by hand from main, where it creates the tag: a pushed tag must be vX.Y.Z, a manual run
+    # must be on main (tests/test_release_workflow.py checks the rest of that path).
+    by_event = "${{ github.event_name == 'push' }}"
     for name, job, tag in [
-        ("release.yml", "build", True),
+        ("release.yml", "build", by_event),
         ("deploy-space.yml", "deploy", True),
         ("refresh.yml", "publish", False),
     ]:
@@ -269,9 +272,12 @@ def test_no_release_path_waits_for_mutation_tests() -> None:
         assert "verify" in ([needs] if isinstance(needs, str) else needs), name
         verify = jobs["verify"]
         assert verify["uses"] == "./.github/workflows/verify-main-ci.yml", name
-        assert verify["with"]["tag"] is tag, name
+        assert verify["with"]["tag"] == tag and type(verify["with"]["tag"]) is type(tag), name
         assert verify["permissions"] == {"actions": "read", "contents": "read"}, name
-        if tag:
+        if tag == by_event:
+            assert "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')" in verify["if"], name
+            assert "github.ref == 'refs/heads/main'" in verify["if"], name
+        elif tag:
             assert verify["if"] == "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')", name
         else:
             assert "github.ref == 'refs/heads/main'" in verify["if"], name

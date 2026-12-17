@@ -5,12 +5,16 @@
 #          publishes npm/ by npm trusted publishing (OIDC, no stored token) with provenance, in the `npm` environment
 #   mcpb   packs packaging/mcpb with the launcher and attaches health-data-registry-X.Y.Z.mcpb to the GitHub release
 #
+# A pushed tag starts it. A release made by hand (release.yml's Run workflow) creates its tag with GITHUB_TOKEN, which
+# starts no workflow, so release.yml dispatches this one on the new tag; a dispatch on any other ref is refused.
+#
 # See docs/dev/distribution.md. Write permissions and id-token: write are granted per job, only where needed.
 name: npm publish
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions: read-all
 
@@ -39,6 +43,10 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          if ! [[ "$GITHUB_REF_TYPE" = "tag" && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag (vX.Y.Z). Run this workflow on a release tag. Nothing published."
+            exit 1
+          fi
           want="${TAG#v}"
           npm_v=$(node -p 'require("./npm/package.json").version')
           py_v=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)

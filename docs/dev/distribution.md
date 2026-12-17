@@ -19,6 +19,26 @@ package) and `packaging/mcpb/manifest.json`. `npm test` and the `test` job of `n
 drift. Bump all four in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
 
+### Releasing
+
+A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed. First land, in one PR, the
+version bump in all four files above and the `## [X.Y.Z]` CHANGELOG section. Then:
+
+1. **By hand, from GitHub (no git credentials needed).** Actions → Release → Run workflow, from `main`, with
+   `version` set to `vX.Y.Z`. The run checks that main's head commit passed CI on main (`verify-main-ci.yml`),
+   that `version` looks like `v1.2.3` and equals `pyproject.toml`'s version, and that the tag doesn't exist yet. It
+   then creates the annotated tag on that commit and carries on with the build, signatures, provenance, the GitHub
+   release and PyPI in the same run. A tag made with the run's own token starts no other workflow, so its last
+   job, **dispatch-deploys**, starts `deploy-space.yml` and `npm-publish.yml` on the new tag. Their environments
+   allow only `v*` tags, so each runs exactly as it would for a pushed tag.
+2. **Or push the tag yourself**, as before: `git tag -a vX.Y.Z -m "Release vX.Y.Z" <main commit>` and
+   `git push origin vX.Y.Z`. That push starts `release.yml`, `deploy-space.yml` and `npm-publish.yml` itself.
+
+A manual run that fails before **create-tag** has tagged nothing, so you can run it again. If it fails after that,
+the tag exists. Re-run that run's failed jobs (Actions tab); don't start a new run, which would refuse the existing
+tag. If the `pypi` environment has a deployment rule, it must allow `main`: the manual run publishes from main's
+ref, not from a tag.
+
 ### The launcher (`npm/lib/launcher.js`)
 
 - Looks for `uv` on `PATH`, then in `$UV_INSTALL_DIR`, `$XDG_BIN_HOME`, `~/.local/bin` (the official installer's
@@ -105,7 +125,8 @@ published for classic chat Projects, so it is applied to both until one is.
 
 Do these in order. Nothing here is automated yet.
 
-1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), then tag `vX.Y.Z`. The
+1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), then release `vX.Y.Z`
+   ([Releasing](#releasing)). The
    npm job waits up to 40 minutes for that version on PyPI and fails rather than ship a launcher that cannot start.
 2. **npm account.** Create an npm account for the GitHub owner (or an npm org) with two-factor authentication on.
    The unscoped name `health-data-registry` and the scope `@jtouley/health-data-registry` were both free on
