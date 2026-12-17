@@ -445,7 +445,14 @@ def run_eval(sealed: Path, run: Path | None) -> int:
     return 0 if result["gate"]["passed"] else 1
 
 
-ANALYSIS_COMMANDS = ("get-rate", "compare-rates", "get-trend", "age-adjust", "check-signal")
+ANALYSIS_COMMANDS = (
+    "get-rate",
+    "compare-rates",
+    "get-trend",
+    "age-adjust",
+    "check-signal",
+    "compare-publications",
+)
 ROW_COMMANDS = ("get-series", "get-aligned-with-gbd", "get-provenance", "query-sql")
 _YEARS: list[tuple[str, dict[str, Any]]] = [
     ("--location", {"action": "append"}), ("--year-start", {"type": int}), ("--year-end", {"type": int})
@@ -471,6 +478,8 @@ def _add_analysis_commands(sub: Any) -> None:
                        ("--source-id", {})],
         "check-signal": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                          ("--week", {"type": int, "required": True}), ("--source-id", {})],
+        "compare-publications": [("--year", {"type": int, "required": True}), ("--week", {"type": int}),
+                                 ("--location", {"action": "append"}), ("--source-id", {})],
     }  # fmt: skip
     first = {"get-provenance": "source_id", "query-sql": "sql"}
     for name, opts in specs.items():
@@ -486,7 +495,7 @@ def _add_analysis_commands(sub: Any) -> None:
 def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
     import json
 
-    from health_data_registry import analysis, tools
+    from health_data_registry import analysis, revisions, tools
     from health_data_registry.query import Engine
 
     eng = Engine(registry=registry, lake=lake_root())
@@ -512,6 +521,10 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "check-signal": lambda: analysis.check_signal(
             registry, eng, condition=a.condition, location=a.location, year=a.year, week=a.week,
+            source_id=a.source_id, **pg,
+        ),
+        "compare-publications": lambda: revisions.compare_publications(
+            registry, eng, condition=a.condition, year=a.year, week=a.week, locations=a.location or [],
             source_id=a.source_id, **pg,
         ),
         "get-series": lambda: tools.get_series(

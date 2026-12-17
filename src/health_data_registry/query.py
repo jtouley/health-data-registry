@@ -100,6 +100,8 @@ NEXT_STEPS: dict[str, str] = {
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
+    "no_publication_pairs": "Use get_series to read its figures by year.",
+    "no_such_week": "Ask for a week the MMWR year has, or leave week out for the year's last week.",
     "publisher_unreachable": "Try again in a few minutes.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
