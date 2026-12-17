@@ -59,7 +59,8 @@ ARTIFACT_TEXT: dict[Artifact, str] = {
     "hypothesis_card": (
         "What we end with: a hypothesis card. The hypothesis in one sentence, the data that supports it (each "
         "number with its source and date), what's already published, the confounders, what the data can't say, "
-        "and a verdict: test-ready, revise or drop."
+        "and a verdict: test-ready, revise or drop. Attach the search log, so the check that it's new can be "
+        "repeated and carried into an abstract."
     ),
     "opportunity_brief": (
         "What we end with: an opportunity brief. Three to five candidate questions, each with the signal behind "
@@ -275,7 +276,13 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 "connected, or a conference or year isn't indexed, say so plainly instead of guessing. Say which "
                 "conferences and years find_prior_work searched, as its answer lists them. A search with no match "
                 "doesn't prove a question is new. If find_prior_work says part of the index wasn't searched, name "
-                "the conferences and years it didn't search, and don't call the question new.",
+                "the conferences and years it didn't search, and don't call the question new. Keep a search log as "
+                "you go, one row per search, including any that failed or whose service was not connected: the "
+                "service, the date, the exact search words and filters, what it covered, how many results it gave, "
+                "which records we read and which we kept and why. Write each record as its DOI or PMID and list it "
+                "only once; a conference abstract and a later paper may be the same study, so link them for me to "
+                "check rather than merging them, and a review that summarises a study isn't another study. Keep no "
+                "patient details, passwords or private full text in the log.",
                 ("find_prior_work",),
             ),
             Step(
