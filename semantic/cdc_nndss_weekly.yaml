@@ -13,7 +13,9 @@ dataset: cdc_nndss_weekly
 # 0.6.0: PR #288's 0.4.0 changes, merged on top of 0.5.0.
 # 0.6.1 (#299): reporting_area's description says a place is the reporting jurisdiction (the contract's
 # geographyBasis). No metric, measure or number changes.
-version: 0.6.1
+# 0.6.2 (#903): annual_cases and us_resident_annual_cases declare their publication stage (provisional weekly
+# tables). No metric, measure or number changes.
+version: 0.6.2
 # reporting_area is additive only because the contract's totalRows drops the summary areas from every sum that
 # excludes totals (its structural check: 51 state/DC rows + New York City = US RESIDENTS); validate refuses a summed
 # metric that keeps the total rows and adds areas. Weeks and years are separate periods; running totals are read at
@@ -70,6 +72,7 @@ metrics:
     restated_by: {measure: cases_prior_year_to_date, resolution_policy: require_domain_review}
     exclude_total_rows: true
     filters: []
+    publication_stage: provisional
   - name: us_resident_annual_cases
     description: "Annual cases among US residents from the published US RESIDENTS row, read the same way as annual_cases."
     measure: cases_year_to_date

@@ -4,7 +4,9 @@ dataset: cdc_nndss_annual_tables
 # Total rows from every sum that excludes totals; a cell with CDC's '—', N or U code has no number, so a sum that
 # meets one stops (the contract's noCasesCode). Conditions are never added together: some headers are Confirmed,
 # Probable and Total series of one condition side by side.
-version: 0.1.0
+# 0.1.1 (#903): finalized_annual_cases declares its publication stage and the weekly labels it finalizes, for
+# compare_publications. No metric, measure or number changes.
+version: 0.1.1
 dimensions:
   - {name: reporting_area, column: reporting_area, type: categorical, non_additive: false, description: "State, New York City, District of Columbia, territory, census region, or a US summary row, where the cases were reported."}
   - {name: table_year, column: table_year, type: time, grain: year, non_additive: false, description: "The year the annual table counts."}
@@ -23,6 +25,16 @@ metrics:
     aggregation: sum
     exclude_total_rows: true
     filters: []
+    publication_stage: finalized
+    # The weekly label each printed header finalizes, from CDC's own words naming the condition in both. A draft
+    # declaration for the maintainer's review (hard rule 3); compare_publications reads it, nothing is added up.
+    finalizes:
+      dataset: cdc_nndss_weekly
+      labels:
+        - provisional: "Candida auris, clinical"
+          finalized: "Candida auris, Clinical\u2020"
+          evidence: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html"
+          quote: "Candida auris clinical Beginning in 2023, confirmed cases of Candida auris clinical are published to align with the approved CSTE position statement 22-ID-05"
   - name: printed_total_annual_cases
     description: "CDC's finalized annual count of one condition from the table's own printed 'Total' row (US residents, US territories and non-US residents), as printed, never added."
     measure: finalized_cases
