@@ -94,7 +94,9 @@ The scheduled refresh, crawls, sitemap snapshots, publishing and Space deploy ru
 needs. Finished and inactive branches are archived (tagged, then deleted) by `branch-hygiene.yml`;
 [branch-hygiene.md](branch-hygiene.md) explains it and how to restore a branch. Every Hugging Face repository is named by one convention, built in `naming.py`: see [naming.md](naming.md).
 [crawler-audit.md](crawler-audit.md) lists every ingestion path and what each hard-codes for one source;
-[ADR 0016](../adr/0016-crawler-factory.md) proposes how to move that into config.
+[ADR 0016](../adr/0016-crawler-factory.md) proposes how to move that into config. [access-audit.md](access-audit.md) is the access
+audit's data dictionary and reviewer worksheet: what a failed automated read tells us about whether a clinician can
+find and reuse a table.
 
 **Checking the crawl keys.** The `crawl` environment holds `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN` and
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule

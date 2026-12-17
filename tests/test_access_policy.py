@@ -437,6 +437,7 @@ def test_a_block_is_logged_and_never_retried(tmp_path: Path) -> None:
     assert len(browser.calls) == 1 and sleeps == []
     (row,) = read_fetch_log(tmp_path, "toy_dash")
     assert row["status"] == "error" and row["http_status"] == 403 and "blocked" in row["error"]
+    assert row["code"] == "blocked"  # the access audit reads the code, never the wording (#908)
 
 
 def test_a_slow_browser_host_is_retried_at_the_pace(tmp_path: Path) -> None:

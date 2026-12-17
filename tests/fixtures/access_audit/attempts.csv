@@ -1,0 +1,14 @@
+attempt_id,resource_id,task_id,method,attempted_at,locator,discovery_path,outcome,format,period,scope,flags,evidence_locator,resource_state
+a01,r_c1_home,t_c1,automated,2026-01-10T09:00:00Z,https://county-one.example/,catalog,access_denied,,,,http_403,,current
+a02,r_c1_dash,t_c1,automated,2026-01-10T09:05:00Z,https://dash.county-one.example/view,catalog,browser_only,html,,,,,current
+a03,r_c1_report,t_c1,automated,2026-01-11T10:00:00Z,https://county-one.example/reports/2023.pdf,link_from:r_c1_home,parse_failed,pdf,2023,,,,current
+a04,r_st_table,t_c1,manual,2026-01-20,https://data.state-a.example/county-table.csv,referral,success,csv,2023,whole,provisional,https://data.state-a.example/about,current
+a05,r_c1_report,t_c1,automated,2026-03-01T10:00:00Z,https://county-one.example/reports/2023.pdf,link_from:r_c1_home,success,pdf,2023,whole,,,current
+a06,r_c2_report,t_c2,manual,2026-01-21,https://county-two.example/sti-2023.pdf,search,success,pdf,2023,partial,excludes_city_x,,current
+a07,r_c2_report,t_c2,automated,2026-01-21T11:00:00Z,https://county-two.example/sti-2023.pdf,catalog,timeout,,,,,,current
+a08,r_cx_page,t_cx,manual,2026-01-22,https://city-x.example/health/data,search,suppressed,html,2023,whole,small_cell,workspace/evidence/a08.png,current
+a09,r_cx_page,t_cx,automated,2026-01-22T12:00:00Z,https://city-x.example/health/data,catalog,policy_exclusion,,,,robots_disallowed,,current
+a10,r_cx_page,,automated,2026-04-01T12:00:00Z,https://city-x.example/health/data,catalog,success,html,2023,whole,,,current
+a11,r_st_table,t_c3b,manual,2026-01-23,https://data.state-a.example/county-table.csv,referral,wrong_geography,csv,2023,,state_total_only,,current
+a12,r_c3_page,t_c3b,manual,2026-01-23,https://county-three.example/stats,search,no_qualifying_result,html,,,,,current
+a13,r_c4_page,t_c4,manual,2026-01-24,https://county-four.example/stats,search,success,html,2023,whole,,,current
