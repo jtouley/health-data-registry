@@ -122,7 +122,7 @@ def test_a_county_question_keeps_the_state_context_and_names_the_missing_county(
     assert "not county" in nndss["why"]
     assert not any(r["role"] == "direct" for r in rows.values())
     said = " ".join(notes)
-    assert "county" in said and NNDSS in said and "Michigan" in said
+    assert "county" in said and "CDC NNDSS Weekly Data" in said and "Michigan" in said
 
 
 def test_hospital_admissions_are_never_a_direct_clinical_case_count(reg: Registry) -> None:

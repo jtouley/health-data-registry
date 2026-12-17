@@ -1,0 +1,377 @@
+"""A listing crawl into private stores: the runner for private-store sources read as a listing of item pages.
+
+    health-data-registry crawl-listing <source> [--years 2025 | 2022-2026] [--max-requests N]
+
+A source whose terms forbid public copies (``private_store: true``) and that is read as a paginated listing of item
+pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the core's resumable listing runner
+(listing.py) and stored only in its own private store (private.py), never in the public lake or a release:
+
+- **One crawl, several stores.** Private-store sources whose ``source`` blocks are identical are one crawl: each
+  item page is read once, and each source stores its own contract's columns of it (a metadata index, and the text
+  kept apart from it). The crawl's checkpoints, its pace and the raw pages it read live in the private area
+  (``lake/private/_crawl/``), never in the public lake.
+- **One partition per year, complete or nothing.** Each year is crawled on its own, in order. A year is stored
+  only when the core says its items match the listing's own total, the total is not zero, and no two item pages
+  share a key; otherwise nothing of it is stored, its checkpoint is kept, and the run stops. A stored year's
+  manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't held as
+  "nothing presented": it isn't there at all, and the answer says which years were not searched.
+- **Slices.** ``max_requests`` (access.RequestBudget) caps the requests one run sends, across every year; when it
+  is spent the crawl stops between two requests, everything read kept, and the next run carries on. A year already
+  stored whole is skipped without a request.
+- **Rows by contract.** Each source's row takes each contract column from the item record field its ``sourceField``
+  names, as printed (the item page's own fields, its parse extensions' fields, and the page's provenance:
+  ``document_url``, ``document_sha256``, ``document_retrieved_at``), plus two values the runner adds as metadata:
+  ``year`` (the listing year asked for) and, for a conference, ``conference`` (the catalog's conference name). A
+  source in the research index (research_tags.PRIOR_WORK_AREA) also gets the same word-rule tags as every other
+  conference (research_tags.tag_record over the title and the text), never a model's reading. Only contract
+  columns are written (private.write_rows refuses any other), so the text stays out of the metadata index.
+
+Crash-safe: item data are written before their checkpoint (listing.py), and a year's rows are written whole
+(temporary file, then rename) with their manifest last. A crash at any point leaves at worst a year that is
+rebuilt from the kept items on the next run, with identical rows. This never runs inside the MCP server.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final
+
+from health_data_registry import private
+from health_data_registry.registry import CatalogEntry, Dataset, Registry
+from health_data_registry.source_config import HtmlTableConfig, ListingConfig
+
+CRAWL_DIR: Final = "_crawl"
+# Metadata the runner adds to every record (beside the page's own fields and its provenance).
+YEAR_FIELD: Final = "year"
+CONFERENCE_FIELD: Final = "conference"
+# Stops the next run carries on from by itself; any other stop needs a maintainer (a changed page, a collision).
+RESUMABLE: Final = frozenset({"slice_spent", "crawl_incomplete", "host_locked"})
+# Stops that hold for every year of the run (the budget is spent, the host is locked or has blocked this client):
+# the run ends there. Any other stop belongs to its year alone, which is recorded, and the next year is crawled, so
+# one year that can't finish never holds the others back (listing.py's rule).
+RUN_STOPS: Final = frozenset({"slice_spent", "host_locked", "blocked"})
+CARRY_ON: Final = "run the same command again to carry on"
+
+
+class NotAListing(ValueError):
+    """The source is not a private-store listing (html_table, shape listing), so this runner does not build it."""
+
+
+@dataclass
+class YearRun:
+    source: str
+    year: int
+    total: int | None = None
+    crawled: int = 0
+    stored: int = 0
+    complete: bool = False
+    skipped: bool = False  # already stored whole: no request sent
+    stopped: str | None = None  # why the year isn't complete, in plain words
+    code: str | None = None  # slice_spent, crawl_incomplete, host_locked, collision, empty_listing, ...
+
+    def lines(self) -> list[str]:
+        if self.skipped:
+            return [f"{self.source} {self.year}: already stored whole ({self.stored} rows); nothing read"]
+        out = [
+            f"{self.source} {self.year}: {self.stored} stored, {self.crawled} of "
+            f"{self.total if self.total is not None else '?'} item pages read"
+        ]
+        if self.complete:
+            out.append(f"{self.source} {self.year}: the year is complete")
+        elif self.code in RESUMABLE:
+            out.append(f"{self.source} {self.year}: not complete yet; {CARRY_ON}")
+        else:
+            out.append(f"{self.source} {self.year}: a maintainer needs to look before this year can go on")
+        if self.stopped:
+            out.append(f"stopped: {self.stopped}")
+        return out
+
+
+@dataclass
+class CrawlRun:
+    """What one run did: each year it looked at, in order, and the requests it sent."""
+
+    source: str
+    years: list[YearRun] = field(default_factory=list)
+    requests: int | None = None  # sent this run, when a budget was given
+
+    @property
+    def ok(self) -> bool:
+        """Every year asked for is stored whole, or the run stopped only because its request budget was spent."""
+        return all(y.complete or y.code == "slice_spent" for y in self.years)
+
+    @property
+    def finished(self) -> bool:
+        return bool(self.years) and all(y.complete for y in self.years)
+
+    def lines(self) -> list[str]:
+        out = [line for y in self.years for line in y.lines()]
+        sent = f"{self.requests} requests sent; " if self.requests is not None else ""
+        if self.finished:
+            out.append(f"{self.source}: {sent}every year asked for is stored whole")
+        elif self.ok:
+            out.append(f"{self.source}: {sent}this slice is done; {CARRY_ON}")
+        else:
+            out.append(f"{self.source}: {sent}stopped before every year was stored")
+        return out
+
+
+def crawl_root(lake: Path) -> Path:
+    """Where the crawl keeps its checkpoints, pace and raw pages: inside the private area, owner-only."""
+    root = private.private_root(lake)
+    for folder in (root, root / CRAWL_DIR):
+        folder.mkdir(parents=True, exist_ok=True)
+        folder.chmod(0o700)
+    return root / CRAWL_DIR
+
+
+def listing_config(entry: CatalogEntry) -> ListingConfig:
+    cfg = entry.source.config()
+    if entry.tier != "private" or not isinstance(cfg, HtmlTableConfig) or cfg.listing is None:
+        raise NotAListing(
+            f"{entry.id} is not a private-store listing (type html_table, shape listing, private_store: true), "
+            "so crawl-listing does not build it"
+        )
+    return cfg.listing
+
+
+def group(registry: Registry, ds: Dataset) -> list[Dataset]:
+    """The private-store sources that share this source's crawl (identical source blocks), by id; the first one
+    owns the crawl's state."""
+    return sorted(
+        (d for d in registry if d.entry.tier == "private" and d.entry.source == ds.entry.source),
+        key=lambda d: d.id,
+    )
+
+
+def years_of(entry: CatalogEntry) -> list[int]:
+    years = listing_config(entry).years
+    return list(range(years.first, years.last + 1))
+
+
+def one_year(entry: CatalogEntry, year: int) -> CatalogEntry:
+    """The entry with its listing narrowed to one year: one partition, crawled and judged on its own. Every run
+    narrows it the same way, so each year's checkpoint is always read under the same method digest."""
+    cfg = entry.source.config()
+    if not isinstance(cfg, HtmlTableConfig) or cfg.listing is None:
+        raise NotAListing(f"{entry.id} is not a listing")
+    years = cfg.listing.years.model_copy(update={"first": year, "last": year})
+    listing = cfg.listing.model_copy(update={"years": years})
+    source = entry.source.model_copy(update={"html_table": cfg.model_copy(update={"listing": listing})})
+    return entry.model_copy(update={"source": source})
+
+
+def partition(year: int) -> str:
+    return f"year={year}"
+
+
+def _stored_whole(lake: Path, members: list[Dataset], year: int) -> int | None:
+    """The rows every member holds for the year when each holds it whole (manifest complete, bytes unchanged)."""
+    rows: set[int] = set()
+    for d in members:
+        try:
+            parts = private.complete_partitions(lake, d.id)
+        except private.PrivateStoreChanged:
+            return None
+        found = [p for p in parts.read if p["file"] == f"{partition(year)}.jsonl"]
+        if not found:
+            return None
+        rows.add(int(found[0].get("rows") or 0))
+    return rows.pop() if len(rows) == 1 else None
+
+
+def _research_index(ds: Dataset) -> bool:
+    from health_data_registry import research_tags
+
+    return bool(research_tags.tables()["PRIOR_WORK_AREA"] in ds.entry.research_areas)
+
+
+def records_of(pages: Iterable[Any], year: int, conference: str | None) -> list[dict[str, Any]]:
+    """Each item page's record as read (its fields as printed and its provenance), with the listing year and the
+    conference name added as metadata."""
+    added: dict[str, Any] = {YEAR_FIELD: year}
+    if conference:
+        added[CONFERENCE_FIELD] = conference
+    out = []
+    for page in pages:
+        for rec in page.records:
+            clash = sorted(set(rec) & set(added))
+            if clash:
+                raise NotAListing(f"an item record already has {', '.join(clash)}, which the runner adds")
+            out.append({**rec, **added})
+    return out
+
+
+def rows_for(ds: Dataset, records: list[dict[str, Any]], text_field: str | None) -> list[dict[str, Any]]:
+    """One source's rows: each contract column from the record field its sourceField names; the research index's
+    tag columns from the word rules over the title and ``text_field`` (the crawl's text, whichever store keeps it)."""
+    from health_data_registry import research_tags
+
+    names = ds.contract.column_names
+    tagged = _research_index(ds) and "title" in names and any(c in names for c in research_tags.TAG_COLUMNS)
+    title_field = ds.contract.column("title").source_field if tagged else None
+    out = []
+    for rec in records:
+        tags: Mapping[str, str] = {}
+        if title_field is not None:
+            text = rec.get(text_field) if text_field else None
+            tags = research_tags.tag_record(
+                str(rec.get(title_field) or ""), None if text is None else str(text)
+            )
+        row: dict[str, Any] = {}
+        for c in ds.contract.columns:
+            value = tags[c.name] if c.name in tags else rec.get(c.source_field)
+            if value is not None and c.physical_type.upper() in ("INTEGER", "BIGINT"):
+                value = int(value)
+            row[c.name] = value
+        out.append(row)
+    return out
+
+
+def _text_field(members: list[Dataset]) -> str | None:
+    """The record field the crawl group keeps as abstract text (the field its text store's abstract_text reads)."""
+    for d in members:
+        if "abstract_text" in d.contract.column_names:
+            return d.contract.column("abstract_text").source_field
+    return None
+
+
+def _refuse_text_outside_text_store(members: list[Dataset], text_field: str | None) -> None:
+    """Abstract text goes to the text store alone (hard rule 10): a member without an abstract_text column whose
+    contract reads the text field under any other name is refused before anything is fetched, so a contract change
+    can never put the text in a store the hosted server reads."""
+    if text_field is None:
+        return
+    for d in members:
+        if "abstract_text" in d.contract.column_names:
+            continue
+        leaks = sorted(c.name for c in d.contract.columns if c.source_field == text_field)
+        if leaks:
+            raise NotAListing(
+                f"{d.id}'s contract reads the abstract text ({text_field}) as {', '.join(leaks)}; the text is kept "
+                "only in the crawl's text store, so nothing was crawled"
+            )
+
+
+def _duplicates(ds: Dataset, rows: list[dict[str, Any]]) -> int:
+    keys = private.primary_key(ds)
+    seen = {tuple(str(r.get(k)) for k in keys) for r in rows}
+    return len(rows) - len(seen)
+
+
+def crawl_into_private(
+    registry: Registry,
+    lake: Path,
+    source_id: str,
+    years: Iterable[int] | None = None,
+    *,
+    get: Any = None,
+    max_requests: int | None = None,
+) -> CrawlRun:
+    """Crawl (or resume) a private listing source year by year. A year that can't be stored whole records why and
+    the run goes on to the next; only a stop that holds for every year (RUN_STOPS) ends the run."""
+    from health_data_registry.access import CrawlStopped, RequestBudget, ScopeRefused
+    from health_data_registry.adapters import LayoutError, pages
+    from health_data_registry.adapters.extensions import ExtensionRefused
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+    from health_data_registry.fetch import FetchRefused
+    from health_data_registry.listing import CrawlIncomplete
+
+    ds = registry.get(source_id)
+    private.require_private(ds)
+    listing_config(ds.entry)
+    members = group(registry, ds)
+    owner = members[0]
+    allowed = years_of(owner.entry)
+    wanted = sorted(set(allowed if years is None else years))
+    outside = [y for y in wanted if y not in allowed]
+    if outside:
+        raise ValueError(
+            f"{source_id} lists the years {allowed[0]}-{allowed[-1]}; {', '.join(map(str, outside))} is outside them"
+        )
+    budget = RequestBudget(max_requests) if max_requests is not None else None
+    root = crawl_root(lake)
+    if get is None:
+        from health_data_registry.crawl import fetcher, shared_robots
+        from health_data_registry.store import FetchLog
+
+        get = fetcher(registry, FetchLog(lake, owner.id), robots=shared_robots(registry))
+    conference = owner.entry.source.conference_name
+    text_field = _text_field(members)
+    _refuse_text_outside_text_store(members, text_field)
+    run = CrawlRun(source_id, requests=None if budget is None else 0)
+    for year in wanted:
+        held = _stored_whole(lake, members, year)
+        if held is not None:
+            run.years.append(YearRun(source_id, year, stored=held, complete=True, skipped=True))
+            continue
+        yr = YearRun(source_id, year)
+        run.years.append(yr)
+        try:
+            got = list(pages(one_year(owner.entry, year), get, lake=root, requests=budget))
+        except (CrawlIncomplete, CrawlStopped) as e:
+            yr.stopped, yr.code = str(e), e.code
+        except (LayoutError, ExtensionRefused, ScopeRefused) as e:
+            yr.stopped, yr.code = str(e), "layout_changed"
+        except RowLevelRefused as e:  # a page that reads as one person's record is never kept (hard rule 4)
+            yr.stopped, yr.code = str(e), "row_level_refused"
+        except FetchRefused as e:
+            # A page that couldn't be read leaves the year incomplete (its checkpoint kept, resumed next run); a host
+            # that blocked this client is named as such, and is never worked around.
+            yr.stopped = f"a page could not be read ({e.message})"
+            yr.code = "blocked" if e.code == "blocked" else "crawl_incomplete"
+        if budget is not None:
+            run.requests = budget.sent
+        yr.total, yr.crawled = _progress(root, owner.id, year)
+        if yr.code is not None:
+            if yr.code in RUN_STOPS:
+                break
+            continue
+        records = records_of(got, year, conference)
+        staged = {d.id: rows_for(d, records, text_field) for d in members}
+        dupes = max(_duplicates(d, staged[d.id]) for d in members)
+        if dupes:
+            yr.stopped = (
+                f"{dupes} item page(s) share a key with another page of the year, so nothing of the year was "
+                "stored; the maintainer decides how to key them"
+            )
+            yr.code = "collision"
+            continue
+        if not yr.total or not records:
+            yr.stopped, yr.code = (
+                "the listing says 0 results for this year, so nothing was stored",
+                "empty_listing",
+            )
+            continue
+        # Every member's rows are checked before any is written, so the stores never disagree about a year.
+        try:
+            for d in members:
+                for r in staged[d.id]:
+                    private._clean(d, r)
+        except private.PrivateRefused as e:
+            yr.stopped = f"{e}; nothing of the year was stored (the maintainer looks at the page)"
+            yr.code = "row_refused"
+            continue
+        for d in members:
+            yr.stored = private.write_rows(
+                lake, d, partition(year), staged[d.id], complete=True, replace=True
+            )
+        yr.complete = True
+    return run
+
+
+def _progress(root: Path, source_id: str, year: int) -> tuple[int | None, int]:
+    """The year's listing total and the item pages read so far, from its checkpoint, read only (the crawl itself
+    decides whether a checkpoint can be trusted); (None, 0) when there is none or it can't be read."""
+    from health_data_registry.listing import ListingState
+
+    path = ListingState(root, source_id).root / str(year) / "checkpoint.json"
+    try:
+        ck = json.loads(path.read_text(encoding="utf-8"))
+        total, done = ck.get("total"), ck.get("done")
+    except (OSError, ValueError, AttributeError):
+        return None, 0
+    return (total if isinstance(total, int) else None), (len(done) if isinstance(done, dict) else 0)
