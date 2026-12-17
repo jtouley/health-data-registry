@@ -59,8 +59,8 @@ ARTIFACT_TEXT: dict[Artifact, str] = {
     "hypothesis_card": (
         "What we end with: a hypothesis card. The hypothesis in one sentence, the data that supports it (each "
         "number with its source and date), what's already published, the confounders, what the data can't say, "
-        "and a verdict: test-ready, revise or drop. Save the search log as a table in the same artifact, so I can "
-        "repeat the check and cite it in an abstract."
+        "and a verdict: test-ready, revise or drop. Save the search log, the closest-studies table and any "
+        "disagreement table in the same artifact, so I can repeat the check and cite it in an abstract."
     ),
     "opportunity_brief": (
         "What we end with: an opportunity brief. Three to five candidate questions, each with the signal behind "
@@ -251,9 +251,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
         name="refine-hypothesis",
         title="Refine my hypothesis",
         description=(
-            "The refining loop: states the hypothesis, checks the data and whether it's new, names the "
-            "confounders and what the data can't say, and revises until it's test-ready, needs revising, or "
-            "should be dropped."
+            "The refining loop: states the hypothesis, checks the data and whether it's new, sets the closest "
+            "studies side by side and labels where they disagree, names the confounders and what the data can't "
+            "say, and revises until it's test-ready, needs revising, or should be dropped."
         ),
         argument_hint="[your idea in a sentence]",
         args=("idea",),
@@ -292,20 +292,27 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("find_prior_work",),
             ),
             Step(
-                "Lay out the closest studies in a short table, one row each: its population, place and "
-                "setting, its case definition, its reporting period, its units, how cases were found, whether its "
-                "figures are observed or modelled, and the primary source. Where two sources seem to disagree, add "
-                "a second table that checks each of those for both, notes when they may share the same inputs, and "
-                "labels each pair comparable, background only or unresolved. A different case definition or "
-                "reporting period makes a pair unresolved, never wrong. Keep a count from hospitals or other "
-                "facilities apart from a count for a whole reporting area: never add them or read one as the other. "
-                "A broader GBD cause (Candida for a C. auris question) is background only: show it beside the "
-                "count, never as its equal. Give any reason for a difference as a possibility, citing the primary "
-                "source, never as the answer.",
+                "In the same artifact as the card, lay out the studies from your search that come closest to my "
+                "question in a short table, one row each: its population, place and setting, its case definition, "
+                "its reporting period, its units, how cases were found, whether its figures are observed or "
+                "modelled, and its primary source.",
             ),
             Step(
-                "Name the confounders and what the data can't say (case definition changes, provisional years, "
-                "missing places); run list_caveats and include anything that matters.",
+                "Where two of those studies, or one of them and the data you checked, seem to disagree, add a "
+                "second table that checks each of those points for both and says when they may draw on the same "
+                "underlying data (the same surveillance system or the same hospitals' reports). Label each pair "
+                "with one of three labels. Context only: one of them covers something broader or different, such "
+                "as a broader GBD cause or pathogen group than the question asks about, or a count from hospitals "
+                "or other facilities set against a count for a whole reporting area. Show it beside the observed "
+                "count, never as its equal, and never add one to the other or read one as the other. Unresolved: "
+                "otherwise, they differ on, or one doesn't state, its case definition, reporting period, population "
+                "or units. Comparable candidate: they match on all of those. Don't call either one wrong. Give any "
+                "reason for a difference as a possibility, citing the primary source, never as the answer.",
+            ),
+            Step(
+                "Beyond the differences in those tables, name the confounders and what the data can't say (case "
+                "definition changes, provisional years, missing places); run list_caveats and include anything that "
+                "matters.",
                 ("list_caveats",),
             ),
             Step(
