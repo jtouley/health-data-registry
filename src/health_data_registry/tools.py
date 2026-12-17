@@ -149,7 +149,7 @@ class Result:
     rows: list[list[Any]]
     notes: list[str] = field(default_factory=list)
     # Named parts beside the table (e.g. presentation_rules): their own keys in JSON, note lines in CSV.
-    extra: dict[str, list[str]] = field(default_factory=dict)
+    extra: dict[str, list[Any]] = field(default_factory=dict)
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
@@ -2239,6 +2239,7 @@ def suggest_datasets(
     picked_by_source: dict[str, list[str]] = {}
     roles: dict[str, str] = {}
     not_served: set[str] = set()  # sources this server can't read here
+    measure_why: dict[str, str] = {}  # sources ruled out for holding another measure than the one asked
     subgroup_why: dict[
         str, dict[str, tuple[str, bool]]
     ] = {}  # by source, by kind asked: (reason, rules it out)
@@ -2333,6 +2334,7 @@ def suggest_datasets(
             and not _holds_measure(registry, ds, "deaths")
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
+            measure_why[e.id] = why_not[-1]
         elif (
             asks_hospitalized
             and not asks_cases
@@ -2344,6 +2346,7 @@ def suggest_datasets(
             why_not.append(
                 f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not figures for hospitalized patients"
             )
+            measure_why[e.id] = why_not[-1]
         gated = _only_when_asked_with(ds)
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
@@ -2559,6 +2562,7 @@ def suggest_datasets(
             finer=sorted(levels - {_level(k) for _, k in named}),
             subgroups=list(subgroup_why_kinds(subgroup_why)),
             indexed=names_condition,
+            modelled=gbd_measure.group(0).lower() if gbd_measure else "",
         ),
         Found(
             rows=rows,
@@ -2569,15 +2573,19 @@ def suggest_datasets(
             coarser=coarser,
             not_served=not_served,
             subgroup_why=subgroup_why,
+            measure_why=measure_why,
         ),
     )
     if summary:
-        extra["feasibility"] = summary
         notes.append(
             "Feasibility: "
-            + "; ".join(f"{p['part']}: {p['status'].replace('_', ' ')}" for p in summary)
-            + " (each part's reason is in feasibility, never a count of zero)."
+            + "; ".join(f"{p['part']}: {_status_words(p['status'])}" for p in summary)
+            + f" ({NOT_ZERO_ANY})."
         )
+        if fmt == "json":
+            extra["feasibility"] = summary
+        else:  # CSV: each part's reason as a plain line
+            notes += [f"{p['part']}: {_status_words(p['status'])}. {p['detail']}." for p in summary]
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
@@ -2593,15 +2601,22 @@ def suggest_datasets(
 
 # What each part of a question comes to (#904): suggest_datasets' feasibility summary. None is ever a zero.
 FEASIBILITY = (
-    "answerable",  # a direct source holds it
-    "partial_period",  # a direct source holds some of the years asked, nothing for the others
-    "no_match",  # the registry lists the condition, but no source declares this part
+    "answerable",  # a direct source holds it, or (for one part) a source that lists the condition covers it
+    "listed",  # the condition: a source lists it, and another part says what keeps it from answering
+    "partial_period",  # a source holds some of the years asked, nothing for the others
+    "no_match",  # no source that lists the condition covers this part
     "not_indexed",  # no source here lists the condition at all
-    "inaccessible",  # a source that lists it can't be read by this server
-    "unknown",  # a source may hold it but doesn't declare enough to tell
+    "not_served",  # a source that lists it isn't served by this server
+    "unknown",  # a source may hold it but not enough is declared yet to tell
     "per_row",  # provisional or final: given on each row by get_series, not declared per year yet (ADR 0022)
 )
-NOT_ZERO = "no figure there, which is not a zero"
+# The one way every part says a gap is not a count.
+NOT_ZERO = "no figure here, which is not zero cases"
+NOT_ZERO_ANY = "none of these is a count of zero cases"
+
+
+def _status_words(status: str) -> str:
+    return "not served here" if status == "not_served" else status.replace("_", " ")
 
 
 @dataclass
@@ -2614,6 +2629,7 @@ class Asked:
     finer: list[str]  # levels asked below every place named ("county" in "Wayne County, Michigan")
     subgroups: list[str]
     indexed: bool  # some source lists a condition word of the question
+    modelled: str = ""  # a measure only GBD models (DALYs), when asked
 
 
 @dataclass
@@ -2628,6 +2644,7 @@ class Found:
     coarser: list[tuple[str, list[str]]]
     not_served: set[str]
     subgroup_why: dict[str, dict[str, tuple[str, bool]]]
+    measure_why: dict[str, str] = field(default_factory=dict)
 
 
 def subgroup_why_kinds(subgroup_why: Mapping[str, Mapping[str, Any]]) -> dict[str, None]:
@@ -2644,20 +2661,22 @@ def _they(ids: Sequence[str], one: str, many: str) -> str:
     return f"{_named(ids)} {one if len(ids) == 1 else many}"
 
 
+def _span_held(ds: Dataset) -> str:
+    """The years a source declares, in the words a question's years are read in ("2022 to 2024", "2022 onward")."""
+    start, end = ds.entry.years.start, ds.entry.years.end
+    return f"{start} onward" if end is None else _year_span([start, end])
+
+
 def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]:
     """Which parts of the question the declarations can answer, each with one status (FEASIBILITY) and its reason
     in plain words. Read only from what suggest_datasets already found and the sources' declared coverage: nothing
-    is fetched, and how current a copy is is never volunteered (ADR 0022 section 4)."""
+    is fetched, and how current a copy is is never volunteered (ADR 0022 section 4). A part is blamed only for its
+    own gap: a source ruled out for its years still covers the place it declares, and still publishes the subgroups
+    it declares."""
     if not q.condition:
         return []
     if not q.indexed:
-        return [
-            _part(
-                "condition",
-                "not_indexed",
-                f"no source here lists {q.condition}; that says nothing about how many cases there were",
-            )
-        ]
+        return [_part("condition", "not_indexed", f"no source here lists {q.condition}: {NOT_ZERO}")]
     direct = [sid for sid, r in f.roles.items() if r == "direct" and sid in f.hits]
     listing = list(f.hits)
     can = {r[0]: r[1] for r in f.rows}
@@ -2673,8 +2692,8 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
         out.append(
             _part(
                 "condition",
-                "inaccessible",
-                f"{_they(unread, 'lists', 'list')} it, but this server can't read it here",
+                "not_served",
+                f"{_they(unread, 'lists', 'list')} it, but this server doesn't serve it",
             )
         )
     elif maybe:
@@ -2682,30 +2701,41 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
             _part(
                 "condition",
                 "unknown",
-                f"{_named(maybe)} may hold it, but not enough is declared yet (places, for example) to tell",
+                f"{_named(maybe)} may hold it, but not enough is declared yet (places, for example) to tell; "
+                "describe_dataset says what each holds",
             )
         )
     else:
         out.append(
             _part(
                 "condition",
-                "no_match",
-                f"{_they(listing, 'lists', 'list')} it; the parts below and each row's why say what keeps "
+                "listed",
+                f"{_they(listing, 'lists', 'list')} it; the parts below say what keeps "
                 f"{'it' if len(listing) == 1 else 'them'} from answering",
             )
         )
+    if q.modelled:
+        out.append(
+            _part(f"measure: {q.modelled}", "no_match", "a modelled GBD estimate, which no source here holds; "
+                  "the IHME GBD connector call is in outside_registry")
+        )  # fmt: skip
+    elif not direct and (blocked := [sid for sid in listing if sid in f.measure_why]):
+        out.append(
+            _part("measure", "no_match", "; ".join(f"{sid} {f.measure_why[sid]}" for sid in blocked[:3]))
+        )
     for name, key in q.named:
-        held = {sid: coverage.declared_coverage(registry.get(sid)).holds(key, y0, y1) for sid in listing}
-        if direct:
-            out.append(_part(f"place: {name}", "answerable", _named(direct)))
-        elif covering := [sid for sid, h in held.items() if h is True]:
+        # Any year: a place declared for other years only is covered, and the years part says which (#290).
+        held = {sid: coverage.declared_coverage(registry.get(sid)).holds(key) for sid in listing}
+        covering = [sid for sid in direct] or [sid for sid, h in held.items() if h is True]
+        if covering:
             out.append(_part(f"place: {name}", "answerable", f"{_they(covering, 'covers', 'cover')} {name}"))
         elif undeclared := [sid for sid, h in held.items() if h is None]:
             out.append(
                 _part(
                     f"place: {name}",
                     "unknown",
-                    f"{_they(undeclared, "doesn't", "don't")} declare whether {name} is covered",
+                    f"{_they(undeclared, "doesn't", "don't")} declare whether {name} is covered; get_series for "
+                    f"{name} says whether there are rows for it",
                 )
             )
         else:
@@ -2716,31 +2746,51 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
     for level in q.finer:
         if direct:
             continue
-        at_level = [sid for sid in maybe if level in registry.get(sid).entry.geography]
-        if at_level:
+        at_level = [sid for sid in listing if level in registry.get(sid).entry.geography]
+        if unsure := [sid for sid in at_level if sid in maybe]:
             out.append(
                 _part(
                     f"level: {level}",
                     "unknown",
-                    f"{_named(at_level)} may report by {level}, but not enough is declared yet to tell",
+                    f"{_named(unsure)} may report by {level}, but not enough is declared yet to tell; "
+                    "describe_dataset says what each holds",
                 )
             )
-            continue
-        held_names = [
-            n for sid, _ in f.coarser for n in _series_names(registry.get(sid), f.picked.get(sid, []))
-        ]
-        what = _listed(list(dict.fromkeys(held_names))) or q.condition
-        near = (
-            f"; {_they([sid for sid, _ in f.coarser], 'reports', 'report')} it for {_listed(list(whole))} as a whole"
-            if whole
-            else ""
-        )
-        out.append(_part(f"level: {level}", "no_match", f"no source here reports {what} by {level}{near}"))
-    if q.years and direct:
-        if full := [sid for sid in direct if sid not in f.partly]:
-            out.append(_part("years", "answerable", f"{_year_span(q.years)} ({_named(full)})"))
+        elif at_level:
+            out.append(
+                _part(
+                    f"level: {level}",
+                    "answerable",
+                    f"{_they(at_level, 'reports', 'report')} by {level}; the other parts say what keeps "
+                    f"{'it' if len(at_level) == 1 else 'them'} from answering",
+                )
+            )
         else:
-            sid = direct[0]
+            held_names = list(
+                dict.fromkeys(
+                    n for sid, _ in f.coarser for n in _series_names(registry.get(sid), f.picked.get(sid, []))
+                )
+            )
+            what = _listed(held_names) or q.condition
+            pronoun = "them" if len(held_names) > 1 else "it"
+            near = (
+                f"; {_they([sid for sid, _ in f.coarser], 'reports', 'report')} {pronoun} for "
+                f"{_listed(list(whole))} as a whole"
+                if whole
+                else ""
+            )
+            out.append(
+                _part(f"level: {level}", "no_match", f"no source here reports {what} by {level}{near}")
+            )
+    if q.years:
+        span = _year_span(q.years)
+        pool = direct or listing
+        dss = [registry.get(sid) for sid in pool]
+        holding = [d.id for d in dss if coverage.declared_coverage(d).holds_years(y0, y1)]
+        if full := [sid for sid in holding if sid not in f.partly]:
+            out.append(_part("years", "answerable", f"{_they(full, 'covers', 'cover')} {span}"))
+        elif partial := [sid for sid in holding if sid in f.partly]:
+            sid = partial[0]
             holds, lacking = f.partly[sid]
             out.append(
                 _part(
@@ -2749,13 +2799,8 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
                     f"{sid} holds {holds} only, so nothing for {lacking}: {NOT_ZERO}",
                 )
             )
-    elif q.years:
-        span = _year_span(q.years)
-        dss = [registry.get(sid) for sid in listing]
-        if holding := [d.id for d in dss if coverage.declared_coverage(d).holds_years(y0, y1)]:
-            out.append(_part("years", "answerable", f"{_they(holding, 'covers', 'cover')} {span}"))
         else:
-            spans = "; ".join(f"{d.id} covers {_years(d)}" for d in dss[:3])
+            spans = "; ".join(f"{d.id} covers {_span_held(d)}" for d in dss[:3])
             out.append(_part("years", "no_match", f"{spans}, so nothing for {span}: {NOT_ZERO}"))
     if direct:
         out.append(
@@ -2769,16 +2814,31 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
     for kind in q.subgroups:
         said = breakdown_words(kind)
         why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in listing}
-        if able := [sid for sid, (reason, _) in why.items() if not reason and sid in direct]:
-            out.append(_part(f"subgroup: {kind}", "answerable", f"by {said} ({_named(able)})"))
-        elif partial := [sid for sid, (reason, rules_out) in why.items() if reason and not rules_out]:
-            out.append(_part(f"subgroup: {kind}", "unknown", f"{partial[0]} {why[partial[0]][0]}"))
-        else:
+        publishes = [sid for sid, (reason, _) in why.items() if not reason]
+        if able := [sid for sid in publishes if sid in direct]:
             out.append(
                 _part(
-                    f"subgroup: {kind}",
+                    f"subgroup: {said}", "answerable", f"{_they(able, 'publishes', 'publish')} it by {said}"
+                )
+            )
+        elif publishes:
+            out.append(
+                _part(
+                    f"subgroup: {said}",
+                    "answerable",
+                    f"{_they(publishes, 'publishes', 'publish')} it by {said}; the other parts say what keeps "
+                    f"{'it' if len(publishes) == 1 else 'them'} from answering",
+                )
+            )
+        elif partial := [sid for sid, (reason, rules_out) in why.items() if reason and not rules_out]:
+            out.append(_part(f"subgroup: {said}", "unknown", f"{partial[0]} {why[partial[0]][0]}"))
+        else:
+            ruled = [sid for sid, (reason, rules_out) in why.items() if rules_out]
+            out.append(
+                _part(
+                    f"subgroup: {said}",
                     "no_match",
-                    f"{_they(listing, "doesn't", "don't")} publish it by {said}",
+                    f"{_they(ruled, "doesn't", "don't")} publish it by {said}",
                 )
             )
     return out

@@ -214,8 +214,8 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
             "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
             "and ask again with that label.",
             tools.NO_DATA_HERE,
-            "Feasibility: condition: no match; place: Michigan: unknown; level: county: no match; years: no match "
-            "(each part's reason is in feasibility, never a count of zero).",
+            "Feasibility: condition: listed; place: Michigan: unknown; level: county: no match; years: no match "
+            "(none of these is a count of zero cases).",
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [
@@ -224,14 +224,16 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
             "locations=['Michigan'], year=2021, fmt='csv', language='en')"
         ],
         "feasibility": [
-            {"part": "condition", "status": "no_match",
-             "detail": "toy_cases lists it; the parts below and each row's why say what keeps it from answering"},
+            {"part": "condition", "status": "listed",
+             "detail": "toy_cases lists it; the parts below say what keeps it from answering"},
             {"part": "place: Michigan", "status": "unknown",
-             "detail": "toy_cases doesn't declare whether Michigan is covered"},
+             "detail": "toy_cases doesn't declare whether Michigan is covered; get_series for Michigan says whether "
+                       "there are rows for it"},
             {"part": "level: county", "status": "no_match",
              "detail": "no source here reports legionellosis by county"},
             {"part": "years", "status": "no_match",
-             "detail": "toy_cases covers 2022-2024, so nothing for 2019 to 2021: no figure there, which is not a zero"},
+             "detail": "toy_cases covers 2022 to 2024, so nothing for 2019 to 2021: no figure here, which is not "
+                       "zero cases"},
         ],
     }  # fmt: skip
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))
