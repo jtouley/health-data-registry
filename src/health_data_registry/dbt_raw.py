@@ -25,7 +25,7 @@ Unlike a publisher's raw source (hard rule 15: text as sent, typed in staging), 
 the project's own record, checked field by field in Python before dbt sees it, so it skips staging. Its types are
 the physicalType its ODCS contract (contracts/control_plane/owner_decisions.odcs.yaml) declares for each field.
 
-The private_raw sources are the private-tier sources (catalog `private_store: true`, e.g. the conference abstract
+The private_raw sources are the private-tier sources (catalog `private_store: rows`, e.g. the conference abstract
 indexes): `source('private_raw', <id>)` reads the source's own private store on this machine
 (private.py: lake/private/<id>/<partition>.jsonl), never the public lake or the hub. Only partitions whose manifest
 says they were read in full are read (private.complete_partitions). With a build pin, only the partitions the pin
@@ -262,7 +262,12 @@ def private_read_sql(
 
 
 def private_load_sql(
-    lake: Path, dataset_id: str, fields: Sequence[str], stored_as: Mapping[str, str] | None = None
+    lake: Path,
+    dataset_id: str,
+    fields: Sequence[str],
+    stored_as: Mapping[str, str] | None = None,
+    *,
+    kind: str,
 ) -> tuple[str, str | None]:
     """Without a pin: the SQL that reads a private-tier source's complete partitions from its local private store,
     and a plain warning when there is nothing to read or a partition was left out. Raises
@@ -270,14 +275,20 @@ def private_load_sql(
     from health_data_registry import private
 
     model = f"stg_{dataset_id}"
-    found = private.complete_partitions(lake, dataset_id)
+    found = private.complete_partitions(lake, dataset_id, kind=kind)
     folder = private.area(lake, dataset_id)
-    warning = (
-        f"{dataset_id}: partitions {', '.join(found.left_out)} were not read in full (a sample, or no manifest), so "
+    unread = [p for p in found.left_out if p not in found.other_kind]
+    warnings = [
+        f"{dataset_id}: partitions {', '.join(unread)} were not read in full (a sample, or no manifest), so "
         f"{model} leaves them out. Run the full harvest to include them."
-        if found.left_out
-        else None
-    )
+        if unread
+        else "",
+        f"{dataset_id}: partitions {', '.join(found.other_kind)} hold another kind than its private store holds "
+        f"({kind}), so {model} leaves them out. Harvest them again to include them."
+        if found.other_kind
+        else "",
+    ]
+    warning = " ".join(w for w in warnings if w) or None
     if not found.read:
         return empty_sql(fields), warning or (
             f"{dataset_id} has no private store on this machine at {folder}, so {model} is empty. Run its "
@@ -486,7 +497,11 @@ class Plugin(BasePlugin):
                     stored_as=stored,
                 )
             else:
-                sql, warning = private_load_sql(self.lake, source_config.identifier, fields, stored)
+                # transform_gen writes the store's declared kind on every private raw source (#768).
+                kind = source_config.meta.get("private_store")
+                sql, warning = private_load_sql(
+                    self.lake, source_config.identifier, fields, stored, kind=str(kind)
+                )
             if warning:
                 print(f"WARNING: {warning}", file=sys.stderr)
             return self._con.cursor().sql(sql)

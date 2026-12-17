@@ -18,7 +18,7 @@ licence:
   redistribution: false
   terms_url: https://www.croiconference.org/
 hosting: private
-private_store: true
+private_store: rows
 # Its dbt models run only in a private-tier build. Staging types the text as stored; its mart, fct_croi_abstract_texts,
 # lists which abstracts have text held and leaves the text itself out.
 models: private_tier

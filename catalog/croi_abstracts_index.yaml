@@ -16,7 +16,7 @@ licence:
   redistribution: false
   terms_url: https://www.croiconference.org/
 hosting: private
-private_store: true
+private_store: rows
 # Its rows are read by the tools themselves (find_prior_work), as the DOI conferences' are. Its dbt models run only
 # in a private-tier build: fct_croi_abstracts, beside the DOI-keyed fct_research_abstracts, keyed by abstract number
 # and year as its contract is.
