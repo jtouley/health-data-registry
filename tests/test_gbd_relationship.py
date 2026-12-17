@@ -195,12 +195,14 @@ def test_the_csv_a_clinician_reads_shows_the_plain_note_and_no_codes(real: tuple
         "year_outside_coverage",
         "broader_pathogen_scope",
         "measure_unsupported",
-        "gbd_context's",
+        "gbd_context",
         "gbd_relationship_note says",
     ):
         assert code not in text, code
+    assert "\n# Background: Background only, not a counterpart to the observed rows. " in text
     as_json = _json(_cauris(real, 2022, 2025))
     assert {"gbd_relationship", "gbd_reasons", "gbd_relationship_note"} <= set(as_json["columns"])
+    assert as_json["gbd_context"]  # the key client code reads
 
 
 def test_a_paged_answer_carries_the_relationship_on_every_page(
@@ -464,3 +466,52 @@ def test_the_real_c_auris_contracts_declare_gbd_candida_broader_with_sources() -
         contract = reg.get(ds_id).contract
         assert {c: contract.gbd_scope.get(c) for c in conds} == dict.fromkeys(conds, "broader"), ds_id
         assert "Candidozyma auris" in str(contract.raw["description"]["limitations"]), ds_id
+
+
+# ------------------------------------------------------------------------------------------ second /code-review (#913)
+
+
+def test_a_year_read_as_text_is_still_checked_against_gbds_years(
+    real: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read that returns the year as text (or Decimal, or a numpy integer) is still checked: a 2025 row is never
+    given GBD 2023's lookup as its counterpart."""
+    original = tools.series_rows
+
+    def as_text(*a: Any, **kw: Any) -> Any:
+        got, unmatched, method = original(*a, **kw)
+        return [r._replace(year=str(r.year)) for r in got], unmatched, method
+
+    monkeypatch.setattr(tools, "series_rows", as_text)
+    rows = _rows(_json(_cauris(real, 2025, 2025)))
+    assert rows and all("year_outside_coverage" in r["gbd_reasons"].split(";") for r in rows)
+    assert all(r["gbd_relationship"] == "context_only" and r["suggested_gbd_call"] == "" for r in rows)
+
+
+ONLY_2024 = [
+    {"states": "MICHIGAN", "year": "2024", "label": "Syphilis", "m1": "1100", "m2": "11.0"},
+    {"states": "MICHIGAN", "year": "2024", "label": "Legionellosis", "m1": "N", "m2": ""},
+]
+
+
+def test_with_no_years_asked_a_lookup_for_rows_all_after_gbds_years_is_background(tmp_path: Path) -> None:
+    """No years asked, and every observed row is after 2023: the answer-level GBD lookup is background, and it is
+    listed even when a row has already put one there (a mixed answer keeps the fallback)."""
+    reg = load_registry(
+        write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=NATION_SEMANTIC)
+    )
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, ONLY_2024)
+    build_snapshot(
+        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", ONLY_2024)], [f]
+    )
+    out = _json(
+        tools.get_aligned_with_gbd(reg, Engine(registry=reg, lake=lake), condition="syphilis", fmt="json")
+    )
+    assert out["rows"] and all(r[-1] == "" for r in out["rows"])
+    assert "suggested_gbd_call" not in out
+    context = " ".join(out["gbd_context"])
+    assert "Syphilis 2024 (toy_cases)" in context  # the keyed state row's own lookup
+    assert "the observed rows" in context and "GBD's estimates end in 2023, before the years asked" in context

@@ -3806,11 +3806,14 @@ def get_aligned_with_gbd(
                 )
             for r in got:
                 p = geo.place(r.place) if r.place in keyed else None
+                row_year = _year_of(
+                    r.year
+                )  # whatever type the read gives (text, Decimal, numpy), never skipped
                 rel = relate(
                     RowFacts(
                         condition=s.label,
                         measure=s.measure,
-                        year=r.year if isinstance(r.year, int) else None,
+                        year=row_year,
                         mapped=xw is not None,
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
@@ -3831,7 +3834,7 @@ def get_aligned_with_gbd(
                 call = ""
                 if p is not None and xw is not None and supported and gbd_measure:
                     # A pathogen lookup reads one year: the row's own, or GBD's last for a later row (context only).
-                    y = min(r.year, GBD_LAST_YEAR) if xw.pathogen and isinstance(r.year, int) else None
+                    y = min(row_year, GBD_LAST_YEAR) if xw.pathogen and row_year is not None else None
                     call = gbd_call(
                         xw.cause, xw.pathogen, sorted(keyed), y or year_start, y or year_end, gbd_measure
                     )
@@ -3891,7 +3894,7 @@ def get_aligned_with_gbd(
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
-    if not any(r[-1] for r in rows) and not context:
+    if not any(r[-1] for r in rows):
         # No row carries a call (none matched, the place basis is unresolved, or none is supported): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
         crosswalks = [
@@ -3906,13 +3909,16 @@ def get_aligned_with_gbd(
         gbd_measures = sorted(
             {g for _, s in matches if (g := s.gbd_measure(registry.words.gbd_measure_for_series_measure))}
         )
+        # Every observed row is after GBD's last year, whatever years were asked: a GBD lookup is background then.
+        row_years = [y for r in rows if (y := _year_of(r[3])) is not None]
+        after_gbd = bool(row_years) and min(row_years) > GBD_LAST_YEAR
         calls: list[str] = []
         for c in topic:
             # A cause-level call is background only when GBD has no year asked, or when its cause covers more or
             # less than what was observed (a pathogen within the cause, or a declared scope): it goes to gbd_context.
             background = [
                 *([f"GBD's estimates end in {GBD_LAST_YEAR}, before the years asked"]
-                  if year_start and year_start > GBD_LAST_YEAR else []),
+                  if (year_start and year_start > GBD_LAST_YEAR) or after_gbd else []),
                 *(f"GBD's {c} covers {more_or_less} than {_listed(sorted(labels))}"
                   for more_or_less, labels in (
                       ("more", {s.label for x, s, sc in crosswalks
@@ -3992,6 +3998,9 @@ def get_aligned_with_gbd(
         keep = [i for i, c in enumerate(columns) if c not in JSON_ONLY_COLUMNS]
         columns = [columns[i] for i in keep]
         rows = [[r[i] for i in keep] for r in rows]
+        # The background lookups print under a plain lead-in; fmt="json" keeps the gbd_context key for client code.
+        if "gbd_context" in extra:
+            extra = {("Background" if k == "gbd_context" else k): v for k, v in extra.items()}
     return Result(columns, rows, notes, extra=extra)
 
 
