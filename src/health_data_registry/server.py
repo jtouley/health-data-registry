@@ -660,13 +660,13 @@ def build_server(
 
     @tool
     def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
-        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists (found by the
-        weekly discovery run) and the maintainer's index of Michigan sources. For each: what the publisher says it
-        is, when its data was last updated and how current that is, the update frequency the publisher states,
-        whether it may be the same data as a loaded source, whether it may hold one row per person (then only its
-        name and column names are shown, and it is never loaded), and an automated screen's suggestion of how useful
-        it is, labelled as a suggestion. topic narrows the list (e.g. "influenza hospitalizations"). Nothing listed
-        can be answered from yet: use it to find data worth adding, or to point a researcher to the publisher."""
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the
+        maintainer's own list of Michigan sources. For each: what it is and who publishes it, how current it is (as
+        the publisher says), whether it may be the same data as a source already loaded, whether it may hold one row
+        per person (then it is listed by name and columns only, and never loaded), and an automated screen's rating,
+        which is a suggestion no person has reviewed yet. topic narrows the list (e.g. "influenza hospitalizations").
+        Nothing listed can be answered from yet: use it to find data worth adding, or to send a researcher to the
+        publisher's page."""
         return safe(
             "find_unloaded_data",
             lambda: tools.find_unloaded_data(reg, topic=topic, limit=limit, fmt=fmt),

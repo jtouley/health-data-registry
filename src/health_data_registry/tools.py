@@ -4097,25 +4097,32 @@ def find_unloaded_data(registry: Registry, *, topic: str | None = None, limit: i
         )
     config = discovery.load_config(registry.root)
     day = today or datetime.now(UTC).date()
+    agencies = {ds.entry.source.host.lower(): ds.entry.agency for ds in registry}
+    titles = {ds.id: ds.entry.title for ds in registry}
     rows = discovered.ranked(
-        [*discovered.discovered_rows(index, config, topic=topic, today=day),
+        [*discovered.discovered_rows(index, config, topic=topic, today=day, agencies=agencies, titles=titles),
          *discovered.michigan_rows(index, topic=topic)]
     )  # fmt: skip
     shown = rows[: max(1, min(limit, 200))]
     run_on = str(index.run.get("started_at", ""))[:10]
     notes = [
-        f"{len(shown)} of {len(rows)} sources"
-        + (f" matching '{topic}'" if topic else "")
-        + ", most relevant first. None is loaded here: these are what the publishers list, so the registry's tools "
-        "can't answer from them yet. Adding one is a reviewed catalog entry and contract.",
-        "The automated screen's answers are a suggestion for a reviewer, not checked by a person and never a fact "
-        "about a dataset. Currency comes from the publisher's own last-updated date.",
-        "A source marked as possibly holding one row per person is listed by name and column names only and is never "
-        "loaded.",
+        f"{len(shown)} of {len(rows)} public data sources not yet loaded here"
+        + (f" that match '{topic}'" if topic else "")
+        + ", most relevant first. The tools here can't answer from them yet: adding one takes a review by the "
+        "registry's maintainer.",
+        "The automated screen's ratings are suggestions, not checked by a person. How current each source is comes "
+        "from the publisher's own dates.",
+        "A source that may hold one row per person is listed by name and columns only, and is never loaded.",
     ]
-    if run_on:
-        notes.append(f"From the discovery run of {run_on}.")
-    return Result(discovered.COLUMNS, shown, notes).render(fmt)
+    checked = discovered.day_words(run_on)
+    if checked:
+        notes.append(f"The publishers' data portals were last checked on {checked}.")
+    columns = list(discovered.COLUMNS) + (list(discovered.CODE_COLUMNS) if fmt == "json" else [])
+    table = [
+        [r.plain[c] for c in discovered.COLUMNS] + ([r.codes.get(c) for c in discovered.CODE_COLUMNS] if fmt == "json" else [])
+        for r in shown
+    ]  # fmt: skip
+    return Result(columns, table, notes).render(fmt)
 
 
 PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")

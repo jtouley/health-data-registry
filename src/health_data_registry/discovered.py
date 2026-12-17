@@ -49,26 +49,35 @@ HUB_TTL_S: Final = 3600.0
 DESCRIPTION_CHARS: Final = 600
 SHOWN_COLUMNS: Final = 40
 
+# What a physician reads, in plain words (CSV and JSON alike): no codes, scores or engineering labels.
 COLUMNS: Final = [
-    "found_in",
-    "name",
-    "publisher",
+    "source",
+    "published_by",
     "what_it_is",
-    "columns",
-    "last_updated",
-    "currency",
-    "stated_frequency",
-    "already_loaded",
-    "person_level",
-    "suppression",
-    "automated_screen",
+    "how_current",
+    "loaded_here",
+    "one_row_per_person",
+    "small_counts",
+    "automated_suggestion",
     "link",
 ]
-SCREEN_LABEL: Final = "automated screen, a suggestion not checked by a person"
-PERSON_LEVEL: Final = (
-    "may hold one row per person: listed by name and column names only, and never loaded (the publisher's own "
-    "description is withheld here; the link has it)"
-)
+# The same row's raw values, added in fmt="json" only, for a program or a maintainer.
+CODE_COLUMNS: Final = [
+    "portal",
+    "dataset_id",
+    "last_updated",
+    "stated_frequency",
+    "currency",
+    "overlap_source",
+    "possibly_person_level",
+    "usefulness",
+    "role",
+    "infectious",
+    "suppression",
+    "rated_by_current_screen",
+]
+NOT_REVIEWED: Final = "not yet reviewed by a person"
+MICHIGAN_INDEX: Final = "the registry maintainer's list of Michigan sources"
 
 
 @dataclass
@@ -156,6 +165,16 @@ def read_index(lake: Path, *, downloader: Downloader | None = None) -> Index | N
 # ------------------------------------------------------------------------------------------------- the answer
 
 
+@dataclass
+class Row:
+    """One source in plain words, with its raw values beside them for fmt="json"."""
+
+    hits: int
+    rank: float
+    plain: dict[str, str]
+    codes: dict[str, Any]
+
+
 def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 2]
 
@@ -172,135 +191,201 @@ def _float(value: object) -> float | None:
         return None
 
 
-def _screen_words(row: Mapping[str, str], config: discovery.Config) -> str:
-    """The screen's answers in plain words, labelled; or why there are none from this screen."""
-    if row.get("screen_version") != config.screen_version:
-        return f"not screened by the current screen yet ({SCREEN_LABEL} when it is)"
-    parts = []
-    useful = _float(row.get("usefulness"))
-    if useful is not None:
-        parts.append(f"usefulness {useful:.1f} on a 0 to 4 scale")
-    if row.get("role"):
-        parts.append(f"role: {row['role']}")
-    infectious = _float(row.get("infectious"))
-    if infectious is not None:
-        parts.append(f"about infectious disease: {round(infectious * 100)}% likely")
-    return f"{SCREEN_LABEL}: " + "; ".join(parts) if parts else f"{SCREEN_LABEL}: no answer"
-
-
-def _suppression_words(row: Mapping[str, str], config: discovery.Config) -> str:
-    if row.get("screen_version") != config.screen_version:
+def _month(updated: str) -> str:
+    try:
+        return date.fromisoformat(updated[:10]).strftime("%B %Y")
+    except ValueError:
         return ""
+
+
+def day_words(day: str) -> str:
+    """'December 17, 2026' from '2026-12-17', or '' for anything else."""
+    try:
+        d = date.fromisoformat(day[:10])
+    except ValueError:
+        return ""
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def how_current(updated: str, frequency: str, who: str, today: date, config: discovery.Config) -> str:
+    """'CDC says weekly; last updated in September 2026', from the publisher's own dates and words."""
+    status, _ = discovery.currency(updated, today, config)
+    month = _month(updated)
+    parts = [f"{who} says {frequency.strip().lower()}"] if frequency.strip() else []
+    if status == "unknown" or not month:
+        parts.append(f"{who} doesn't say when it was last updated")
+    elif status == "stale":
+        parts.append(f"not updated since {month}")
+    else:
+        parts.append(f"last updated in {month}")
+    text = "; ".join(parts)
+    return text[:1].upper() + text[1:] + "."
+
+
+def _rating(row: Mapping[str, str], config: discovery.Config) -> str:
+    """The usefulness level's own words from the config's question (e.g. 'clearly useful (a core infectious-disease
+    series)'), or '' when there is no score."""
+    question = next((q for q in config.questions if q.name == "usefulness" and q.type == "score"), None)
+    score = _float(row.get("usefulness"))
+    if question is None or score is None or not isinstance(question.criteria, Sequence):
+        return ""
+    levels = list(question.criteria)
+    label = str(levels[max(0, min(len(levels) - 1, round(score)))]).strip().rstrip(".")
+    head, _, tail = label.partition(":")
+    words = head.strip()[:1].lower() + head.strip()[1:]
+    return f"{words} ({tail.strip()})" if tail.strip() else words
+
+
+def _suggestion(row: Mapping[str, str], config: discovery.Config) -> str:
+    if row.get("screen_version") != config.screen_version:
+        return "Not yet rated by the automated screen."
+    rating = _rating(row, config)
+    if not rating:
+        return f"The automated screen gave no rating; {NOT_REVIEWED}."
+    return f"An automated screen rated this {rating}; {NOT_REVIEWED}."
+
+
+def _person_words(person: bool, row: Mapping[str, str], config: discovery.Config, by_words: bool) -> str:
+    if not person:
+        return "No: it reports totals for places or groups."
+    if by_words:
+        return "Possibly: the publisher's own description suggests it. It isn't described here and won't be loaded."
+    if row.get("screen_version") != config.screen_version:
+        return "Not yet checked, so it's treated as possibly one row per person and won't be loaded."
+    return "Possibly, by an automated reading. It isn't described here and won't be loaded."
+
+
+def _small_counts(row: Mapping[str, str], config: discovery.Config) -> str:
     p = _float(row.get("suppression"))
-    if p is None:
+    if row.get("screen_version") != config.screen_version or p is None or p < 0.5:
         return ""
-    said = "may say" if p >= 0.5 else "doesn't seem to say"
-    cut = " (only the start of the description was read)" if row.get("description_cut") == "true" else ""
-    return f"the publisher's description {said} that small counts are suppressed ({SCREEN_LABEL}){cut}"
+    cut = " Only the start of its description was read." if row.get("description_cut") == "true" else ""
+    return f"Its description may say small counts are hidden (an automated reading).{cut}"
 
 
-def _loaded_words(row: Mapping[str, str]) -> str:
+def _loaded(row: Mapping[str, str], titles: Mapping[str, str]) -> str:
     source = row.get("overlap_source", "")
     if not source:
-        return "no"
-    shared = row.get("overlap_shared", "")
+        return "No."
     return (
-        f"possibly the same data as {source}: its columns include all {shared} that {source}'s contract reads "
-        "(column names only; the values were not compared)"
+        f"Not under this name, but possibly the same data as {titles.get(source, source)}: its columns match. The "
+        "figures themselves weren't compared."
     )
 
 
 def discovered_rows(
-    index: Index, config: discovery.Config, *, topic: str | None, today: date
-) -> list[tuple[int, float, list[Any]]]:
-    """(topic hits, rank, row) for each listed dataset not already loaded."""
+    index: Index,
+    config: discovery.Config,
+    *,
+    topic: str | None,
+    today: date,
+    agencies: Mapping[str, str],
+    titles: Mapping[str, str],
+) -> list[Row]:
+    """Each listed dataset not already loaded, in plain words (agencies: portal host -> publisher's short name;
+    titles: loaded source id -> its title)."""
     words = _words(topic or "")
-    out: list[tuple[int, float, list[Any]]] = []
+    out: list[Row] = []
     for row in index.scored:
         if row.get("known") == "true":
             continue  # already loaded: list_sources has it
         cand = index.candidates.get((row.get("domain", ""), row.get("id", "")), {})
-        candidate = discovery.Candidate(
+        c = discovery.Candidate(
             domain=str(cand.get("domain") or row.get("domain", "")),
             id=str(cand.get("id") or row.get("id", "")),
             name=str(cand.get("name") or row.get("name", "")),
             description=str(cand.get("description") or ""),
-            columns=tuple(str(c) for c in cand.get("columns") or ()),
+            columns=tuple(str(x) for x in cand.get("columns") or ()),
             updated=str(cand.get("updated") or row.get("updated", "")),
             category=str(cand.get("category") or ""),
             license=str(cand.get("license") or ""),
             link=str(cand.get("link") or row.get("link", "")),
         )
-        hits = (
-            _hits(words, " ".join([candidate.name, candidate.description, candidate.category]))
-            if words
-            else 0
-        )
+        hits = _hits(words, " ".join([c.name, c.description, c.category])) if words else 0
         if words and not hits:
             continue
-        person = discovery.possibly_person_level(row, config, candidate)
-        _, currency = discovery.currency(candidate.updated, today, config)
-        shown = candidate.description[:DESCRIPTION_CHARS] + (
-            "…" if len(candidate.description) > DESCRIPTION_CHARS else ""
+        who = agencies.get(c.domain.lower(), c.domain)
+        # The publisher's own wording marks it whatever the screen said (a current screen answering "aggregated").
+        by_words = discovery.possibly_person_level(
+            {"screen_version": config.screen_version, "population_level": "1"}, config, c
         )
-        out.append((
+        person = discovery.possibly_person_level(row, config, c)
+        if person:
+            shown_cols = ", ".join(c.columns[:SHOWN_COLUMNS]) + (
+                ", …" if len(c.columns) > SHOWN_COLUMNS else ""
+            )
+            what = "Not described here, as it may hold one row per person." + (
+                f" Its columns: {shown_cols}." if shown_cols else ""
+            )
+        else:
+            what = c.description[:DESCRIPTION_CHARS] + ("…" if len(c.description) > DESCRIPTION_CHARS else "")
+        status, _ = discovery.currency(c.updated, today, config)
+        out.append(Row(
             hits,
             _float(row.get("usefulness")) or -1.0,
-            [
-                f"the {candidate.domain} catalog",
-                candidate.name,
-                candidate.category or candidate.domain,
-                "" if person else shown,
-                "; ".join(candidate.columns[:SHOWN_COLUMNS]) + (" …" if len(candidate.columns) > SHOWN_COLUMNS else ""),
-                candidate.updated[:10],
-                currency,
-                row.get("stated_frequency", ""),
-                _loaded_words(row),
-                PERSON_LEVEL if person else "",
-                "" if person else _suppression_words(row, config),
-                _screen_words(row, config),
-                candidate.link,
-            ],
+            {
+                "source": c.name,
+                "published_by": who + (f" ({c.category})" if c.category else ""),
+                "what_it_is": what,
+                "how_current": how_current(c.updated, row.get("stated_frequency", ""), who, today, config),
+                "loaded_here": _loaded(row, titles),
+                "one_row_per_person": _person_words(person, row, config, by_words),
+                "small_counts": "" if person else _small_counts(row, config),
+                "automated_suggestion": _suggestion(row, config),
+                "link": c.link,
+            },
+            {
+                "portal": c.domain,
+                "dataset_id": c.id,
+                "last_updated": c.updated,
+                "stated_frequency": row.get("stated_frequency", ""),
+                "currency": status,
+                "overlap_source": row.get("overlap_source", ""),
+                "possibly_person_level": person,
+                "usefulness": _float(row.get("usefulness")),
+                "role": row.get("role", ""),
+                "infectious": _float(row.get("infectious")),
+                "suppression": _float(row.get("suppression")),
+                "rated_by_current_screen": row.get("screen_version") == config.screen_version,
+            },
         ))  # fmt: skip
     return out
 
 
-def michigan_rows(index: Index, *, topic: str | None) -> list[tuple[int, float, list[Any]]]:
-    """(topic hits, rank, row) for each source in the maintainer's Michigan index, as the maintainer wrote it."""
+def michigan_rows(index: Index, *, topic: str | None) -> list[Row]:
+    """Each source in the maintainer's Michigan list, in the maintainer's own words."""
     words = _words(topic or "")
-    out: list[tuple[int, float, list[Any]]] = []
+    out: list[Row] = []
     for r in index.michigan:
         text = " ".join(r.get(k, "") for k in ("name", "publisher", "topics", "geography", "jurisdiction"))
         hits = _hits(words, text) if words else 0
         if words and not hits:
             continue
-        what = "; ".join(
-            f"{label}: {r[k]}" for k, label in (("topics", "topics"), ("geography", "places"), ("years", "years"))
+        what = ". ".join(
+            f"{label} {r[k]}" for k, label in (("topics", "Covers"), ("geography", "For"), ("years", "Years:"))
             if r.get(k)
-        )  # fmt: skip
+        ) + "."  # fmt: skip
         priority = _float(r.get("priority"))
-        out.append((
+        out.append(Row(
             hits,
             -(priority if priority is not None else 9.0),
-            [
-                "the maintainer's index of Michigan sources",
-                r.get("name", ""),
-                r.get("publisher", ""),
-                what,
-                "",
-                "",
-                f"as the index states it: {r['update_cadence']}" if r.get("update_cadence") else "",
-                "",
-                "not checked against the loaded sources",
-                "",
-                r.get("suppression_notes", ""),
-                f"how it can be read: {r['access']}" if r.get("access") else "",
-                r.get("url", ""),
-            ],
+            {
+                "source": r.get("name", ""),
+                "published_by": r.get("publisher", ""),
+                "what_it_is": what,
+                "how_current": f"The maintainer's list says: {r['update_cadence']}." if r.get("update_cadence") else "",
+                "loaded_here": "Not checked against what's loaded.",
+                "one_row_per_person": "",
+                "small_counts": f"The maintainer's list says: {r['suppression_notes']}." if r.get("suppression_notes")
+                else "",
+                "automated_suggestion": f"From {MICHIGAN_INDEX}, not an automated screen.",
+                "link": r.get("url", ""),
+            },
+            {"portal": "michigan_index", "dataset_id": "", "priority": priority, "access": r.get("access", "")},
         ))  # fmt: skip
     return out
 
 
-def ranked(rows: Iterable[tuple[int, float, list[Any]]]) -> list[list[Any]]:
-    """Most topic words first, then the highest rank (usefulness, or the index's priority)."""
-    return [r for _, _, r in sorted(rows, key=lambda x: (-x[0], -x[1], str(x[2][1])))]
+def ranked(rows: Iterable[Row]) -> list[Row]:
+    """Most topic words first, then the highest rank (usefulness, or the list's priority)."""
+    return sorted(rows, key=lambda r: (-r.hits, -r.rank, r.plain["source"]))

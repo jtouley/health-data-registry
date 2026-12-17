@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -102,63 +103,90 @@ def _rows(out: Any) -> list[dict[str, Any]]:
     return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
 
 
-def test_what_isnt_loaded_comes_back_with_its_qualifiers(registry: Registry, lake: Path) -> None:
+def test_what_isnt_loaded_reads_as_a_colleague_would_say_it(registry: Registry, lake: Path) -> None:
     out = tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY)
-    rows = {r["name"]: r for r in _rows(out)}
+    rows = {r["source"]: r for r in _rows(out)}
     assert "NNDSS weekly" not in rows  # already loaded
     flu = rows["Weekly influenza hospital admissions"]
-    assert flu["what_it_is"].startswith("Influenza admissions") and flu["currency"].startswith(
-        "updated recently"
+    assert flu["published_by"] == "CDC (Surveillance)" and flu["what_it_is"].startswith(
+        "Influenza admissions"
     )
-    assert (
-        flu["automated_screen"].startswith(discovered.SCREEN_LABEL)
-        and "usefulness 3.5" in flu["automated_screen"]
-    )
-    assert "may say that small counts are suppressed" in flu["suppression"] and flu["already_loaded"] == "no"
+    assert flu["how_current"] == "Last updated in December 2026."
+    assert flu["automated_suggestion"].startswith("An automated screen rated this ")
+    assert flu["automated_suggestion"].endswith("; not yet reviewed by a person.")
+    assert flu["small_counts"].startswith("Its description may say small counts are hidden")
+    assert flu["loaded_here"] == "No." and flu["one_row_per_person"].startswith("No:")
     same = rows["Hospital respiratory data (preliminary)"]
-    assert (
-        "possibly the same data as cdc_nhsn_hrd" in same["already_loaded"]
-        and "not compared" in same["already_loaded"]
-    )
+    hrd = registry.get("cdc_nhsn_hrd").entry.title
+    assert same["loaded_here"].startswith(f"Not under this name, but possibly the same data as {hrd}")
+    assert "weren't compared" in same["loaded_here"]
     old = rows["Old salmonella table"]
-    assert old["currency"].startswith("not updated for over a year")
-    assert old["automated_screen"].startswith("not screened by the current screen yet")
-    assert old["person_level"]  # no current answer: fails closed
-    assert any("never a fact" in n for n in out["notes"]) and any("2026-12-17" in n for n in out["notes"])
+    assert old["how_current"] == "Not updated since January 2019."
+    assert old["automated_suggestion"] == "Not yet rated by the automated screen."
+    assert old["one_row_per_person"].startswith("Not yet checked")  # no current answer: fails closed
+    assert any("not checked by a person" in n for n in out["notes"])
+    assert any("December 17, 2026" in n for n in out["notes"])
+    # The raw values stay in JSON only, beside the plain words.
+    assert flu["usefulness"] == 3.5 and flu["currency"] == "recent" and flu["dataset_id"] == "aaaa-0001"
+
+
+def test_plain_text_has_no_codes_or_scores(registry: Registry, lake: Path) -> None:
+    text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
+    assert isinstance(text, str)
+    header = text.splitlines()[0].split(",")
+    assert header == discovered.COLUMNS
+    words = re.sub(r"https://\S+", "", text)  # a link may hold the publisher's own id, which is fine
+    for code in (
+        "aaaa-0001",
+        "cdc_nhsn_hrd",
+        "3.5",
+        "0.99",
+        "screen_version",
+        "possibly_person_level",
+        "recent,",
+    ):
+        assert code not in words, code
 
 
 def test_a_possibly_person_level_dataset_shows_its_name_and_columns_only(
     registry: Registry, lake: Path
 ) -> None:
     rows = {
-        r["name"]: r for r in _rows(tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY))
+        r["source"]: r for r in _rows(tools.find_unloaded_data(registry, fmt="json", lake=lake, today=TODAY))
     }
     case = rows[
         "COVID-19 Case Surveillance Public Use Data"
     ]  # the publisher's own words, whatever the screen said
     assert (
-        case["person_level"] == discovered.PERSON_LEVEL
-        and case["what_it_is"] == ""
-        and case["suppression"] == ""
+        case["what_it_is"]
+        == "Not described here, as it may hold one row per person. Its columns: case_id, sex."
     )
-    assert case["columns"] == "case_id; sex" and case["link"]
+    assert case["one_row_per_person"].startswith("Possibly: the publisher's own description suggests it")
+    assert case["small_counts"] == "" and case["link"] and case["possibly_person_level"] is True
 
 
-def test_the_michigan_index_is_listed_as_the_maintainers(registry: Registry, lake: Path) -> None:
+def test_the_michigan_list_is_labelled_as_the_maintainers(registry: Registry, lake: Path) -> None:
     rows = _rows(tools.find_unloaded_data(registry, topic="measles", fmt="json", lake=lake, today=TODAY))
-    assert [r["name"] for r in rows] == ["Measles Dashboard"]
-    assert rows[0]["found_in"] == "the maintainer's index of Michigan sources"
-    assert rows[0]["suppression"] == "'<6' cells" and "monthly" in rows[0]["currency"]
+    assert [r["source"] for r in rows] == ["Measles Dashboard"]
+    assert rows[0]["automated_suggestion"] == f"From {discovered.MICHIGAN_INDEX}, not an automated screen."
+    assert rows[0]["small_counts"] == "The maintainer's list says: '<6' cells."
+    assert rows[0]["how_current"] == "The maintainer's list says: monthly."
 
 
 def test_a_topic_narrows_and_ranks(registry: Registry, lake: Path) -> None:
     rows = _rows(
         tools.find_unloaded_data(registry, topic="influenza hospital", fmt="json", lake=lake, today=TODAY)
     )
-    assert rows[0]["name"] == "Weekly influenza hospital admissions"
-    assert all("Measles" not in r["name"] for r in rows)
+    assert rows[0]["source"] == "Weekly influenza hospital admissions"
+    assert all("Measles" not in r["source"] for r in rows)
     capped = _rows(tools.find_unloaded_data(registry, limit=1, fmt="json", lake=lake, today=TODAY))
     assert len(capped) == 1
+
+
+def test_how_current_uses_the_publishers_own_words(config: discovery.Config) -> None:
+    said = discovered.how_current("2026-09-17T00:00:00.000Z", "Weekly", "CDC", TODAY, config)
+    assert said == "CDC says weekly; last updated in September 2026."
+    assert discovered.how_current("", "", "CDC", TODAY, config) == "CDC doesn't say when it was last updated."
 
 
 def test_no_index_is_a_plain_refusal_with_a_next_step(
