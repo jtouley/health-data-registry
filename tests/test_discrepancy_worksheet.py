@@ -49,11 +49,11 @@ def test_the_worksheet_is_opt_in(tmp_path: Path) -> None:
 def test_offsetting_changes_surface_a_stable_national_row_beside_large_local_ones(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
     # The publisher's national row, apart from the areas.
-    assert "national row: 940 in the 2023 table, 942 in the 2024 table, a change of 2" in text
+    assert "national row: 940 in the 2023 table, 942 in the 2024 table, a change of +2" in text
     # The area comparison, numeric pairs only: Ohio -100, Michigan +98, Indiana +4, Illinois 0.
     assert "4 areas have a number in both tables: 2 up, 1 down, 1 unchanged" in text
     assert "the changes come to 202 cases in size, ignoring direction" in text
-    assert "this is a size of revision, not a count of patients affected" in text
+    assert "This is a size of revision, not a count of patients affected" in text
     assert "largest changes: OHIO -100, MICHIGAN +98, INDIANA +4, ILLINOIS 0" in text
 
 
@@ -110,6 +110,8 @@ def test_declared_cutoffs_drop_the_largest_k(tmp_path: Path) -> None:
 
 
 def test_changing_one_outlier_changes_the_sensitivity_summary(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
     a = _text(_sheet(_offsetting(tmp_path / "a")))
     served = _serve(tmp_path / "b", [
         *_table(2023, 52, {"OHIO": ("500", None), "MICHIGAN": ("100", None), "INDIANA": ("40", None),

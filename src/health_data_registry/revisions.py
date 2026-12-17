@@ -706,6 +706,64 @@ def _with_final(
     return notes
 
 
+def _worksheet(
+    ds: Dataset,
+    s: Series,
+    r: Roles,
+    pairs: Sequence[Pair],
+    *,
+    year: int,
+    week: int,
+    drop_largest: Sequence[int],
+) -> list[str] | str:
+    """The review worksheet's lines for one source (worksheet.py), or the words of a refusal for a cutoff outside the
+    areas that have a number in both tables."""
+    from health_data_registry.worksheet import Area, worksheet
+
+    col = ds.contract.column(r.area)
+
+    def area(p: Pair) -> Area:
+        row = p.row
+        return Area(
+            name=str(row[IX["reporting_area"]]),
+            first=row[IX["original_value"]],
+            later=row[IX["later_value"]],
+            change=p.difference,
+            paired=p.status == MATCHED,
+            holds=p.transition,
+            status=p.status,
+            part_of=col.partial_note(p.area_raw),
+        )
+
+    areas = [area(p) for p in pairs if p.role == AREA]
+    numeric = sum(a.change is not None for a in areas)
+    bad = [k for k in drop_largest if not 1 <= k < numeric]
+    if bad:
+        return (
+            f"drop_largest {', '.join(str(k) for k in bad)} can't be used: {numeric} areas have a number in both "
+            "tables, so a cutoff leaves out from 1 to one less than that many."
+        )
+    national = next((area(p) for p in pairs if p.role == NATIONAL), None)
+    first = pairs[0].row if pairs else None
+    scope = ds.contract.coverage.national_scope if ds.contract.coverage else None
+    return worksheet(
+        areas,
+        condition=s.condition,
+        source=ds.entry.title,
+        agency=ds.entry.agency,
+        year=year,
+        week=week,
+        covers=covers(week, weeks_in_mmwr_year(year)),
+        statuses=(
+            str(first[IX["original_case_status"]]) if first else "",
+            str(first[IX["later_case_status"]]) if first else "",
+        ),
+        national=national,
+        national_scope=scope.includes if scope else None,
+        drop_largest=drop_largest,
+    )
+
+
 def _matches(
     registry: Registry, condition: str, source_id: str | None
 ) -> list[tuple[Dataset, Series, Roles]]:
@@ -731,6 +789,8 @@ def compare_publications(
     week: int | None = None,
     locations: Sequence[str] = (),
     source_id: str | None = None,
+    worksheet: bool = False,
+    drop_largest: Sequence[int] = (),
     fmt: Fmt = "csv",
 ) -> Result | Out:
     matches = _matches(registry, condition, source_id)
@@ -755,6 +815,7 @@ def compare_publications(
     rows: list[list[Any]] = []
     notes: list[str] = []
     summaries: list[str] = []
+    sheets: list[str] = []
     for ds, s, r in matches:
         try:
             places: dict[Any, str] | None = None
@@ -791,6 +852,17 @@ def compare_publications(
         )
         rows += [p.row for p in pairs]
         summaries += summary(pairs, ds, year=year, week=w)
+        if worksheet:
+            sheet_or_refusal = _worksheet(ds, s, r, pairs, year=year, week=w, drop_largest=drop_largest)
+            if isinstance(sheet_or_refusal, str):
+                return message(
+                    sheet_or_refusal,
+                    fmt,
+                    refused="bad_cutoff",
+                    next_step="Ask again with drop_largest values from 1 to one less than the number of areas that "
+                    "have a number in both tables, or leave drop_largest out.",
+                )
+            sheets += sheet_or_refusal
         notes += final_note
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
@@ -841,11 +913,10 @@ def compare_publications(
             refused="no_rows",
             next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
+    extra = {"pairing_summary": summaries} if summaries else {}
+    if worksheet and sheets:
+        extra["review_worksheet"] = sheets
     if fmt == "json":
-        return Result(
-            [*COLUMNS, *JSON_COLUMNS], rows, notes, extra={"pairing_summary": summaries} if summaries else {}
-        )
+        return Result([*COLUMNS, *JSON_COLUMNS], rows, notes, extra=extra)
     keep = len(COLUMNS)  # CSV: the plain-words columns only
-    return Result(
-        COLUMNS, [r[:keep] for r in rows], notes, extra={"pairing_summary": summaries} if summaries else {}
-    )
+    return Result(COLUMNS, [r[:keep] for r in rows], notes, extra=extra)
