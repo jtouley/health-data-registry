@@ -202,6 +202,13 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("suggest_datasets", "search_datasets", "describe_dataset"),
             ),
             Step(
+                "If the loaded sources don't cover part of my question, run find_unloaded_data for that part and tell "
+                "me what public data exists that isn't loaded yet: what each is, how current it is, and that its "
+                "usefulness is an automated suggestion, not a fact. Point me to the publisher's link, and never "
+                "suggest using one marked as possibly holding one row per person.",
+                ("find_unloaded_data",),
+            ),
+            Step(
                 "For each, tell me in plain words: what one row is, the years and places it covers, what it can't "
                 "answer and why, and how to cite it. Run list_caveats for anything that matters.",
                 ("list_caveats",),

@@ -15,6 +15,8 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 import duckdb
@@ -4072,6 +4074,48 @@ def list_caveats(
         if not ds.golive.ready:
             rows.append([ds.id, "automated checks", CHECKS_PENDING])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
+
+
+UNLOADED_LIMIT = 25
+
+
+def find_unloaded_data(registry: Registry, *, topic: str | None = None, limit: int = UNLOADED_LIMIT,
+                       fmt: Fmt = "csv", lake: Path | None = None, today: date | None = None) -> Out:  # fmt: skip
+    """Public data the registry hasn't loaded yet: the weekly discovery run's datasets and the maintainer's index of
+    Michigan sources, each with what it is, how current it is, whether it may hold one row per person and the
+    automated screen's suggestion, labelled as such (ADR 0025)."""
+    from health_data_registry import discovered, discovery
+    from health_data_registry.store import lake_root
+
+    index = discovered.read_index(lake or lake_root())
+    if index is None:
+        return message(
+            "The list of public data not yet loaded isn't available on this server: the weekly discovery run hasn't "
+            "been read here.",
+            fmt,
+            refused="no_discovery_index",
+        )
+    config = discovery.load_config(registry.root)
+    day = today or datetime.now(UTC).date()
+    rows = discovered.ranked(
+        [*discovered.discovered_rows(index, config, topic=topic, today=day),
+         *discovered.michigan_rows(index, topic=topic)]
+    )  # fmt: skip
+    shown = rows[: max(1, min(limit, 200))]
+    run_on = str(index.run.get("started_at", ""))[:10]
+    notes = [
+        f"{len(shown)} of {len(rows)} sources"
+        + (f" matching '{topic}'" if topic else "")
+        + ", most relevant first. None is loaded here: these are what the publishers list, so the registry's tools "
+        "can't answer from them yet. Adding one is a reviewed catalog entry and contract.",
+        "The automated screen's answers are a suggestion for a reviewer, not checked by a person and never a fact "
+        "about a dataset. Currency comes from the publisher's own last-updated date.",
+        "A source marked as possibly holding one row per person is listed by name and column names only and is never "
+        "loaded.",
+    ]
+    if run_on:
+        notes.append(f"From the discovery run of {run_on}.")
+    return Result(discovered.COLUMNS, shown, notes).render(fmt)
 
 
 PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")
