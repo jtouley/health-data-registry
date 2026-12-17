@@ -231,6 +231,9 @@ src/health_data_registry/
   access_audit.py `access-audit <folder>`: the offline access audit (#908, docs/dev/access-audit.md): agencies,
                   coverage, resources, tasks and dated attempts from a reviewer's tables, the fetch log and snapshot
                   manifests; lists policy conflicts for the maintainer; no fetch, not on the MCP server
+  study_manifest.py the study manifest (#905, docs/dev/study-manifest.md): a versioned record a client composes
+                  in its own workspace (protocol, allowlisted steps, inputs with replay status, the result in key
+                  order and its hash); never stored by the server
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
