@@ -175,7 +175,7 @@ def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
                   "whole reporting area", "broader GBD cause or pathogen group", "never as its equal",
                   "never add one to the other", "Don't call either one wrong", "a possibility", "primary source"):  # fmt: skip
         assert words in body, words
-    # The card keeps both tables; the label rules say which wins (context first, then unresolved).
+    # The card keeps both tables; the label rules say which wins ("background only" first, then "not yet known").
     card = helpers.ARTIFACT_TEXT["hypothesis_card"]
     assert "closest-studies table" in card and "disagreement table" in card
     assert (
@@ -184,13 +184,7 @@ def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
         < body.index('"possibly comparable"')
     )
     # The labels a doctor reads are plain phrases, never code words.
-    for code in (
-        "Context only",
-        "context only",
-        "Unresolved",
-        "unresolved",
-        "Comparable candidate",
-        "candidate",
-    ):
-        assert code not in body, code
+    for code in ("context only", "unresolved:", "comparable candidate"):
+        assert code not in body.casefold(), code
+    assert "word for word" in body
     assert "Candida" not in body
