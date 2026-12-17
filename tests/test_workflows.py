@@ -162,3 +162,24 @@ def test_refine_hypothesis_keeps_a_portable_search_log() -> None:
                   "patient information", "passwords", "abstract text"):  # fmt: skip
         assert words in body, words
     assert "search log" in helpers.ARTIFACT_TEXT["hypothesis_card"]
+
+
+def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
+    # Issue #907: a matrix of the closest studies and a table of why two sources may disagree, with #902's three
+    # labels; facility and reporting-area counts stay apart, and a broader GBD cause is background only.
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("come closest to my question", "population", "case definition", "reporting period", "units",
+                  "how cases were found", "observed or modelled", "the same underlying data",
+                  "Comparable candidate:", "Context only:", "Unresolved:", "hospitals or other facilities",
+                  "whole reporting area", "broader GBD cause or pathogen group", "never as its equal",
+                  "never add one to the other", "Don't call either one wrong", "a possibility", "primary source"):  # fmt: skip
+        assert words in body, words
+    # The card keeps both tables; the label rules say which wins (context first, then unresolved).
+    card = helpers.ARTIFACT_TEXT["hypothesis_card"]
+    assert "closest-studies table" in card and "disagreement table" in card
+    assert (
+        body.index("Context only:")
+        < body.index("Unresolved: otherwise")
+        < body.index("Comparable candidate:")
+    )
+    assert "Candida" not in body
