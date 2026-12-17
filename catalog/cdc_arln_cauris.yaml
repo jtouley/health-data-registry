@@ -42,7 +42,9 @@ caveats:
 gbd:
   location_column: state_abbreviation
   causes:
-    - {condition: "Candida auris", cause: "Other infectious diseases", pathogen: "Candida spp."}
+    # scope: Candida spp. is GBD's whole genus, and Candida auris is one species in it (taxonomy, an exact structural
+    # fact), so GBD's figure covers more than these counts (#902).
+    - {condition: "Candida auris", cause: "Other infectious diseases", pathogen: "Candida spp.", scope: broader}
 conditions:
   dimension: null
   # Provenance: the dataset title (ARPSP C. Auris) at https://data.cdc.gov/api/views/mdwz-ar4b.json, read 2026-12-05.

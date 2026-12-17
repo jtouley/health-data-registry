@@ -93,8 +93,10 @@ caveats:
 gbd:
   location_column: reporting_area
   causes:
-    - {condition: "Candida auris, Clinical\u2020", cause: "Other infectious diseases", pathogen: "Candida spp."}
-    - {condition: "Candida auris, Screening\u2021", cause: "Other infectious diseases", pathogen: "Candida spp."}
+    # scope: Candida spp. is GBD's whole genus, and Candida auris is one species in it (taxonomy, an exact structural
+    # fact), so GBD's figure covers more than these counts (#902).
+    - {condition: "Candida auris, Clinical\u2020", cause: "Other infectious diseases", pathogen: "Candida spp.", scope: broader}
+    - {condition: "Candida auris, Screening\u2021", cause: "Other infectious diseases", pathogen: "Candida spp.", scope: broader}
     - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
     - {condition: "Syphilis, Primary and secondary", cause: "Syphilis", pathogen: null}
     - {condition: "Syphilis, Congenital\u2020", cause: "Syphilis", pathogen: null}

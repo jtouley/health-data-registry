@@ -263,7 +263,11 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 "Check the data: the IHME GBD connector for the modelled trend (with uncertainty ranges) up to "
                 "2023; this public health data tool's get_series for what was actually reported, including years "
                 "after 2023 if available, and get_aligned_with_gbd to line the two up. Show one small table side "
-                "by side and say whether the change is bigger than GBD's uncertainty range. If an answer says "
+                "by side, saying for each row how it relates to GBD: put a GBD figure beside an observed one only "
+                "where the answer calls GBD a possible counterpart, and read a row it calls background only as "
+                "background (another year, a broader cause or pathogen, another measure). GBD's uncertainty range "
+                "describes GBD's model, not the reported counts, so it can't show whether a change in reported "
+                "cases is real: say how case definitions, testing and reporting differ instead. If an answer says "
                 "'Page 1 of N', fetch every page and save the rows to one CSV file or artifact first, then build "
                 "the small table from that file.",
                 ("get_series", "get_aligned_with_gbd"),

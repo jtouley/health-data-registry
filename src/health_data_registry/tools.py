@@ -24,6 +24,7 @@ from sqlglot import exp
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
+from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
@@ -3379,6 +3380,9 @@ def matched_nothing(
 
 # The measures the IHME GBD connector's get_etiology documents.
 ETIOLOGY_MEASURES = ("deaths", "dalys", "ylds", "ylls")
+# The reasons a row's GBD lookup is still worth offering as background (gbd_context): another year, or a cause or
+# pathogen that covers more or less. A row with any other reason (an unsupported measure, part of a place) gets none.
+BACKGROUND_REASONS = frozenset({"year_outside_coverage", "broader_pathogen_scope", "narrower_pathogen_scope"})
 
 
 def gbd_call(
@@ -3430,7 +3434,8 @@ def get_aligned_with_gbd(
         return unknown_condition(registry, condition, fmt, places=locations, year=year_end, gbd_fallback=True)
     columns = ["gbd_location_name", "fips", "location_as_published", "year", "condition", "observed_value",
                "lower", "upper", "observation_type", "period_status", "flag", "measure", "case_status", "source_id",
-               "retrieved_at", "gbd_cause", "gbd_pathogen", "suggested_gbd_call"]  # fmt: skip
+               "retrieved_at", "gbd_cause", "gbd_pathogen", "gbd_relationship", "gbd_reasons", "gbd_relationship_note",
+               "suggested_gbd_call"]  # fmt: skip
     rows: list[list[Any]] = []
     notes = [
         "This server never calls GBD and never judges GBD against local data: run the suggested call with the "
@@ -3442,6 +3447,9 @@ def get_aligned_with_gbd(
         f"GBD 2023 ends in {GBD_LAST_YEAR}; later observed years have no GBD match.",
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
+    # GBD lookups that are background only (another year, or a broader or narrower scope), never a row's counterpart:
+    # each call once, with the rows it sits beside (#902).
+    context: dict[str, list[str]] = {}
     skipped: set[str] = set()
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
@@ -3491,10 +3499,10 @@ def get_aligned_with_gbd(
                 and not blocked
             }
             gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
-            call = (
-                gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
-                if keyed and xw is not None and gbd_measure
-                else ""
+            # Only a call the connector supports in the measure asked: GBD's pathogen lookup takes only the measures
+            # it documents, and no other measure is put in place of the one this series counts (#902).
+            supported = bool(gbd_measure) and not (
+                xw is not None and xw.pathogen and gbd_measure not in ETIOLOGY_MEASURES
             )
             no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
             if xw is not None and no_gbd and got:
@@ -3513,11 +3521,47 @@ def get_aligned_with_gbd(
                 )
             for r in got:
                 p = geo.place(r.place) if r.place in keyed else None
+                rel = relate(
+                    RowFacts(
+                        condition=s.label,
+                        measure=s.measure,
+                        year=r.year if isinstance(r.year, int) else None,
+                        mapped=xw is not None,
+                        no_cause=ds.entry.gbd.no_cause,
+                        cause=xw.cause if xw else None,
+                        pathogen=xw.pathogen if xw else None,
+                        scope=xw.scope if xw else None,
+                        gbd_measure=gbd_measure,
+                        no_gbd_measure=no_gbd,
+                        pathogen_measures=ETIOLOGY_MEASURES,
+                        partial_area=r.partial
+                        or (
+                            None
+                            if s.location_dimension
+                            else s.place_coverage or "the publisher's areas combined"
+                        ),
+                        basis_unresolved=bool(blocked),
+                        located=p is not None,
+                        gbd_last_year=GBD_LAST_YEAR,
+                    )
+                )
+                call = ""
+                if p is not None and xw is not None and supported and gbd_measure:
+                    # A pathogen lookup reads one year: the row's own, or GBD's last for a later row (context only).
+                    y = min(r.year, GBD_LAST_YEAR) if xw.pathogen and isinstance(r.year, int) else None
+                    call = gbd_call(
+                        xw.cause, xw.pathogen, sorted(keyed), y or year_start, y or year_end, gbd_measure
+                    )
+                if rel.relationship == "context_only" and call:
+                    if set(rel.reasons) <= BACKGROUND_REASONS:
+                        context.setdefault(call, []).append(f"{s.label} {r.year} ({ds.id})")
+                    call = ""
                 rows.append(
                     [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper,
                      r.observation_type,
                      r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19],
-                     xw.cause if xw else "", (xw.pathogen or "") if xw else "", call if p else ""]
+                     xw.cause if xw else "", (xw.pathogen or "") if xw else "", rel.relationship, rel.codes, rel.note,
+                     call]
                 )  # fmt: skip
             if xw is None:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
@@ -3553,24 +3597,34 @@ def get_aligned_with_gbd(
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
-    if not any(r[-1] for r in rows):
-        # No row could be keyed to a GBD location (none matched, or the place basis is unresolved): the GBD side
+    if not any(r[-1] for r in rows) and not context:
+        # No row carries a call (none matched, the place basis is unresolved, or none is supported): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
-        causes = sorted(
-            {x.cause for ds, s in matches for x in ds.entry.gbd.causes if x.condition == s.condition}
-        )
+        crosswalks = [(x, s) for ds, s in matches for x in ds.entry.gbd.causes if x.condition == s.condition]
+        causes = sorted({x.cause for x, _ in crosswalks})
         why_none = [] if causes else no_gbd_cause(registry, condition)
         topic = causes or _gbd_cause_names(registry, condition) or ([] if why_none else [condition])
         gbd_measures = sorted(
             {g for _, s in matches if (g := s.gbd_measure(registry.words.gbd_measure_for_series_measure))}
         )
-        calls = list(
-            dict.fromkeys(
-                gbd_call(c, None, _gbd_places(locations), year_start, year_end, m)
-                for c in topic
-                for m in gbd_measures
-            )
-        )
+        calls: list[str] = []
+        for c in topic:
+            # A cause-level call is background only when GBD has no year asked, or when its cause covers more or
+            # less than what was observed (a pathogen within the cause, or a declared scope): it goes to gbd_context.
+            background = [
+                *([f"GBD's estimates end in {GBD_LAST_YEAR}, before the years asked"]
+                  if year_start and year_start > GBD_LAST_YEAR else []),
+                *([f"GBD's {c} as a whole is not the same as {_listed(sorted(labels))}"]
+                  if (labels := {s.label for x, s in crosswalks
+                                 if x.cause == c and (x.pathogen or x.scope in ("broader", "narrower"))})
+                  else []),
+            ]  # fmt: skip
+            for gm in gbd_measures:
+                call = gbd_call(c, None, _gbd_places(locations), year_start, year_end, gm)
+                if background:
+                    context.setdefault(call, []).append(f"the observed rows ({'; '.join(background)})")
+                elif call not in calls:
+                    calls.append(call)
         declared_none = registry.words.no_gbd_measure_for_series_measure
         unmatched_measures = sorted({s.measure for _, s in matches if s.why_no_gbd_measure(declared_none)})
         mapped = sorted(
@@ -3592,6 +3646,17 @@ def get_aligned_with_gbd(
                     f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
                     "says why)."
                 )
+        elif context:
+            notes.append(
+                "No suggested_gbd_call matches these rows: gbd_context lists GBD lookups to read as background only, "
+                "each with why it is not a counterpart."
+            )
+            if unmatched_measures:
+                notes.append(
+                    f"gbd_context's lookups are for the rows whose measure is {_listed(mapped, 'or')}; the rows "
+                    f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
+                    "says why)."
+                )
         elif why_none:
             # The catalog records that GBD has no cause for this condition: no call is made up.
             notes += why_none
@@ -3609,6 +3674,11 @@ def get_aligned_with_gbd(
                     f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    if context:
+        extra["gbd_context"] = [
+            f"Background only, not a counterpart to {_listed(list(dict.fromkeys(about)))}: {call}"
+            for call, about in context.items()
+        ]
     if nothing:
         # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
         extra |= {k: list(v) for k, v in NOTHING_READ.items()}

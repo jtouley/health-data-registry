@@ -41,7 +41,7 @@ The same list, as the server itself describes each tool to Claude:
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each saying whether GBD's figure could be its counterpart (gbd_relationship), plus the exact IHME GBD connector call to run where one fits. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -231,10 +231,28 @@ run next. This tool never calls GBD and never judges the two against each other.
 
 **Returns:** `gbd_location_name`, `fips`, `location_as_published`, `year`, `condition`, `observed_value`, `lower`,
 `upper`, `observation_type`, `period_status`, `flag`, `measure`, `case_status`, `source_id`, `retrieved_at`,
-`gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. `lower` and `upper` are the publisher's own bounds, given only
-where the publisher's value is a modelled estimate (WHO); observed counts have none. The suggested call
-is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen), with years capped at 2023, the last
-GBD 2023 year. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+`gbd_cause`, `gbd_pathogen`, `gbd_relationship`, `gbd_reasons`, `gbd_relationship_note`, `suggested_gbd_call`.
+`lower` and `upper` are the publisher's own bounds, given only where the publisher's value is a modelled estimate
+(WHO); observed counts have none.
+
+Each row says how it relates to GBD:
+
+| `gbd_relationship` | What it means | Call on the row |
+|---|---|---|
+| `comparable_candidate` | The GBD cause, measure, year and place match what was observed. Case definitions and ascertainment still differ. | Yes |
+| `context_only` | Something is known to differ: a year after 2023, a GBD cause or pathogen that covers more or less than the condition (GBD's Candida spp. for C. auris), a measure GBD's lookup doesn't have, or part of a place. Read GBD as background, never as this row's counterpart. | No |
+| `unresolved` | Something the comparison needs isn't declared yet, such as whether GBD's cause counts the same infections. | Yes, with what is unknown |
+
+`gbd_reasons` lists the reason codes (`year_outside_coverage`, `broader_pathogen_scope`, `narrower_pathogen_scope`,
+`scope_undeclared`, `measure_unsupported`, `measure_undeclared`, `measure_no_gbd_counterpart`, `partial_geography`,
+`geography_basis_unresolved`, `location_unmatched`, `mapping_unknown`, `no_gbd_cause`), separated by `;`, and
+`gbd_relationship_note` says the same in one sentence. The suggested call is `get_multi_location_trend` (for a
+cause) or `get_etiology` (for a pathogen, in the row's own year), only in a measure the connector has; no other
+measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
+cause) is listed once in `gbd_context`. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+
+If you read this table by column position, read it by column name instead: the three relationship columns sit
+before `suggested_gbd_call`, which is still last.
 
 **Try:** "Line up reported legionellosis in the Great Lakes states with GBD names, then run the GBD call it
 suggests."

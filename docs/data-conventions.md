@@ -262,15 +262,20 @@ GBD's place and cause names so you can set them beside what the IHME GBD connect
 1. **Never compare age-standardised rates across standards.** GBD uses its world standard; CDC uses US 2000.
    Rates from `get_rate` are crude.
 2. **Don't mix GBD rounds.** All GBD values in a project come from GBD 2023.
-3. **Counts are not estimates.** Observed rows have no uncertainty interval; GBD rows do. Don't call a gap a real
-   difference unless the observed value falls outside GBD's 95% uncertainty interval.
-4. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
+3. **Counts are not estimates.** Observed rows have no uncertainty interval; GBD rows do. GBD's interval describes
+   GBD's model, not the reported counts, so an observed value outside it doesn't show a real difference. Before
+   reading anything into a gap, say how the two differ in case definition, testing, reporting and place.
+4. **Compare only rows that can be compared.** Each `get_aligned_with_gbd` row has a `gbd_relationship`. Put a GBD
+   figure beside an observed one only for a `comparable_candidate` row. A `context_only` row (a later year than
+   GBD has, a broader GBD cause or pathogen, a measure GBD's lookup doesn't have, or part of a place) gets GBD as
+   background at most.
+5. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
    pair, not to a fraction of a total.
-5. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
+6. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
    connector's etiology tool for pathogens.
-6. **Antimicrobial resistance:** keep deaths *attributable to* resistance and deaths *associated with* resistance
+7. **Antimicrobial resistance:** keep deaths *attributable to* resistance and deaths *associated with* resistance
    separate. They are different GBD measures.
-7. **Watch the place traps** listed under [Places](#places).
+8. **Watch the place traps** listed under [Places](#places).
 
 The crosswalk from each source's conditions to GBD names, as recorded in [`catalog/`](../catalog/):
 

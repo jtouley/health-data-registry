@@ -605,6 +605,12 @@ class GbdCause(_Strict):
     condition: str
     cause: str
     pathogen: str | None = None
+    # How GBD's cause, or its pathogen when one is named, relates to the observed condition (#902): same, broader
+    # (GBD's covers more, such as a genus for one species) or narrower. Declared only from an exact structural fact
+    # or a maintainer's reviewed declaration (hard rule 1), with where it comes from in a comment; None until then.
+    # get_aligned_with_gbd reads it into each row's relationship to GBD (gbd_relation.py): broader or narrower rows
+    # are background only, an undeclared scope leaves the row unresolved.
+    scope: Literal["same", "broader", "narrower"] | None = None
 
 
 class Gbd(_Strict):
