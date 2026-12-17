@@ -1,0 +1,14 @@
+{
+ "v0_1_0_study.json": {
+  "digest_after_migration": "sha256:505a5c805d347ec628b82de7762a39027552b01a290e82ea7b7ac998c0c97035",
+  "schema_version": "0.1.0"
+ },
+ "v0_2_0_revision.json": {
+  "digest_after_migration": "sha256:eeeeef93281120d480a4bc7484ad88436060e94c3fe875003cd0b19e8e565af6",
+  "schema_version": "0.2.0"
+ },
+ "v0_2_0_study.json": {
+  "digest_after_migration": "sha256:505a5c805d347ec628b82de7762a39027552b01a290e82ea7b7ac998c0c97035",
+  "schema_version": "0.2.0"
+ }
+}
