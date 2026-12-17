@@ -189,17 +189,18 @@ source adds to your question:
 
 - `direct`: it holds the figure you asked for, for the condition you asked about. Where it holds more than one
   series for the condition (C. auris clinical cases and screening cases), `why` names the one you asked for.
-- `supporting`: read beside a direct answer, never on its own. A Census population is the denominator of a rate
-  you asked for, and `why` says whether the ages of the case counts are declared.
-- `context`: related, but not the figure asked. For example, state figures when you asked about a county, or
-  case counts in people when you asked about lab isolates.
-- `unknown`: the source doesn't yet declare enough (its places, say) to tell.
+- `supporting`: read beside a direct answer, never on its own, so its `can_answer` stays no. A Census population
+  is the denominator of a rate you asked for, and `why` says whether the ages of the case counts are known. A
+  covariate (such as social vulnerability) is read beside the disease source it fits.
+- `context`: related, but not the figure asked. For example, the state's figure when you asked about one of its
+  counties, or case counts in people when you asked about lab isolates.
+- `unknown`: the source doesn't yet say enough (its places, for example) to tell.
 - `none`: it doesn't answer this question.
 
-`role` is a new column, added after `what_it_supports` (#904); the columns before it are unchanged, so a reader
-that looks columns up by name keeps working. The notes say how your question was
-read (condition words, places, years), and repeat that public data shows what and where, while your hospital's own
-data, kept in approved systems, answers why.
+A rate question names the population only when it uses the word "rate"; "per 100,000" alone doesn't yet.
+
+The notes say how your question was read (condition words, places, years), and repeat that public data shows what
+and where, while your hospital's own data, kept in approved systems, answers why.
 
 **Try:** "Which public datasets could support a project on C. diff in older adults?"
 

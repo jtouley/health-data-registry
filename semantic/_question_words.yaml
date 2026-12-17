@@ -79,8 +79,9 @@ subgroup_words:
 # asking for something other than cases in people only where it is also an asked_with word of a series whose
 # condition label the catalog declares is not a count of people (not_a_human_case_count): a source's name ("AR Lab
 # Network") routes to that source but never says what is counted. A source that counts cases in people is then
-# context, not the answer.
-not_people_words: [isolate, isolates, specimen, specimens, susceptibility, susceptible, resistance, resistant]
+# context, not the answer. Every word here is such an asked_with word today (tests/test_suggest_roles.py checks
+# it), so none sits here without effect.
+not_people_words: [isolates, susceptibility, susceptible, resistance, resistant]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.

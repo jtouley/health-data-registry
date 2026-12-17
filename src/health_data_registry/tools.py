@@ -1735,8 +1735,8 @@ def _suggest_literature(
         )
     notes.append(NO_PATIENT_DATA)
     return Result(
-        ["source_id", "can_answer", "why", "what_it_supports", *PROVENANCE_COLUMNS],
-        rows,
+        ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS],
+        [[*r[:4], {"yes": "direct", "unknown": "unknown"}.get(r[1], "none"), *r[4:]] for r in rows],
         notes,
         extra={"presentation_rules": PRESENTATION_RULES, "hand_off_to": list(LITERATURE_CONNECTORS)},
     ).render(fmt)
@@ -2094,12 +2094,21 @@ def _direct_fit(ds: Dataset, named: Sequence[str], picked: Sequence[str]) -> str
     incidence, plain "fits": every series it holds for the condition is the answer."""
     if len(named) < 2 or (list(picked) == list(named) and not any(ds.not_incidence(x) for x in picked)):
         return "fits"
-    parts = [f"fits: {_listed(_series_names(ds, picked))}"]
-    for x in picked:
-        if reason := ds.not_incidence(x):
-            parts.append(f"{_listed(_series_names(ds, [x]))} counts {reason} ({ds.not_incidence_label(x)})")
-            if (other := ds.incidence_counterpart(x)) and other not in picked:
-                parts.append(f"{_listed(_series_names(ds, [other]))} is the incidence figure beside it")
+    flagged = [x for x in picked if ds.not_incidence(x)]
+    if len(picked) == 1 and flagged:  # one series asked: its name once, then what it counts
+        x = picked[0]
+        parts = [
+            f"fits: {_listed(_series_names(ds, [x]))}, {ds.not_incidence_label(x)}: {ds.not_incidence(x)}"
+        ]
+    else:
+        parts = [f"fits: {_listed(_series_names(ds, picked))}"]
+        parts += [
+            f"{_listed(_series_names(ds, [x]))} is {ds.not_incidence_label(x)}: {ds.not_incidence(x)}"
+            for x in flagged
+        ]
+    for x in flagged:
+        if (other := ds.incidence_counterpart(x)) and other not in picked:
+            parts.append(f"{_listed(_series_names(ds, [other]))} is the incidence figure beside it")
     if rest := [
         x for x in named if x not in picked and x not in {ds.incidence_counterpart(p) for p in picked}
     ]:
@@ -2107,42 +2116,54 @@ def _direct_fit(ds: Dataset, named: Sequence[str], picked: Sequence[str]) -> str
     return "; ".join(parts)
 
 
-def _count_series(ds: Dataset, picked: Mapping[str, list[str]]) -> list[Series]:
-    """A direct answer's series for the condition labels asked, else all of its named series."""
-    return [s for s in ds.semantic.series if s.condition in picked.get(ds.id, [])] or list(ds.semantic.series)
+def _label_series(ds: Dataset, label: str) -> list[Series]:
+    """The series a condition label is read through: its named series, and the generic series bound to it."""
+    named = [s for s in ds.semantic.series if s.condition == label]
+    return named + (ds.condition_series(label) if label in ds.condition_labels and not named else [])
 
 
-def _divided_by(pop: Dataset, counted: Sequence[Dataset], picked: Mapping[str, list[str]]) -> list[Dataset]:
-    """The direct answers whose counts get_rate would divide by this population source: one of its population
-    series is a single figure per place and year (not split by age) for the same ages as the counts' series (every
-    age where they declare none), as analysis._population_series picks it."""
-    bands = {
-        s.ages.key if s.ages is not None else None
-        for s in pop.semantic.series
-        if s.measure == "population" and not s.age_dimension
-    }
-    return [
-        d
-        for d in counted
-        if {s.ages.key if s.ages is not None else None for s in _count_series(d, picked)} & bands
-    ]
+def _count_series(ds: Dataset, labels: Sequence[str]) -> list[Series]:
+    """A direct answer's series for the labels asked that count people (cases, deaths, hospitalized patients), as
+    the rate tools decide it (analysis._is_count)."""
+    from health_data_registry.analysis import _is_count  # analysis imports this module
+
+    return [s for x in labels for s in _label_series(ds, x) if _is_count(ds, s)]
+
+
+def _divided_by(
+    registry: Registry, pop: Dataset, counted: Sequence[Dataset], picked: Mapping[str, list[str]]
+) -> list[Dataset]:
+    """The direct answers whose counts get_rate would divide by this population source, by get_rate's own choice
+    (analysis._population_series): the population of every age always, and the population of the counts' own ages
+    where a series declares one."""
+    from health_data_registry.analysis import _population_series  # analysis imports this module
+
+    out = []
+    for d in counted:
+        bands = {s.ages for s in _count_series(d, picked.get(d.id, [])) if s.ages is not None}
+        read = [*_population_series(registry), *(x for b in bands for x in _population_series(registry, b))]
+        if any(p.id == pop.id for p, _ in read):
+            out.append(d)
+    return out
 
 
 def _age_words(direct: Sequence[Dataset], picked: Mapping[str, list[str]]) -> str:
     """Whether the ages of a direct answer's counts are declared, for the denominator beside it: never implied."""
     out = []
     for ds in direct:
-        series = _count_series(ds, picked)
-        bands = {s.ages.words() for s in series if s.ages is not None}
-        out.append(
-            f"{ds.id}'s counts cover {_listed(sorted(bands), 'or')}, and get_rate divides by the population of the "
-            "same ages where one is loaded"
-            if series and all(s.ages is not None for s in series)
-            else f"{ds.id} declares no age range for its counts, so get_rate divides by the population of every "
-            "age; which ages its counts cover isn't declared, so it isn't known whether they and this population "
-            "cover the same ages"
-        )
-    return "; ".join(out)
+        series = _count_series(ds, picked.get(ds.id, []))
+        bands = sorted({s.ages.words() for s in series if s.ages is not None})
+        if series and len(bands) == 1 and all(s.ages is not None for s in series):
+            out.append(
+                f"{ds.id}'s counts are of {bands[0]}: get_rate divides by the population of those ages where one "
+                "is loaded, else by the population of every age, and says so."
+            )
+        else:
+            out.append(
+                f"{ds.id} doesn't declare which ages its counts cover, so get_rate divides by the population of "
+                "every age, and whether the two cover the same ages isn't known."
+            )
+    return " ".join(out)
 
 
 def suggest_datasets(
@@ -2219,7 +2240,7 @@ def suggest_datasets(
     roles: dict[str, str] = {}
     # Population sources ruled out only for being populations: a rate's denominator when a rate is asked.
     denominators: list[str] = []
-    coarser: list[tuple[str, str]] = []  # (source, levels it lacks): the condition, at a coarser level only
+    coarser: list[tuple[str, list[str]]] = []  # (source, the named places it reports as a whole): context
     rows: list[list[Any]] = []
     partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
     for ds in registry:
@@ -2341,14 +2362,22 @@ def suggest_datasets(
         if picked and not why_not and COVARIATE not in e.research_areas:
             not_people = [x for x in picked if ds.not_a_human_case_count(x)]
             if asked_other and not not_people:
-                why_not.append(f"counts cases in people, not what the question asks about: {asked_other[0]}")
+                why_not.append(f"counts cases in people; the question asks about {asked_other[0]}")
                 role = "context"
-            elif not asked_other and len(not_people) == len(picked) and picked == named_labels:
+            elif asks_cases and not asked_other and len(not_people) == len(picked) and picked == named_labels:
+                # Cases asked of a source whose figures are all something else (isolates tested): never the answer.
                 why_not.append(f"counts {ds.not_a_human_case_count(picked[0])}: not cases in people")
                 role = "context"
-        elif hits and level_why and why_not == [level_why]:
-            role = "context"  # reports the condition, at a coarser level than the one asked
-            coarser.append((e.id, _geography_words(missing)))
+        elif (
+            hits
+            and level_why
+            and why_not == [level_why]
+            and (whole := [n for n, k in named if _level(k) in e.geography and cov.holds(k, y0, y1) is True])
+        ):
+            # Reports the condition for a place the question names, as a whole, at that place's own level, but not
+            # the finer level asked inside it ("Wayne County, Michigan": Michigan's figure).
+            role = "context"
+            coarser.append((e.id, whole))
         elif why_not == [DENOMINATOR_ONLY] and asks_rate:
             denominators.append(e.id)
         can = "no" if why_not else "unknown" if unknown else "yes"
@@ -2378,23 +2407,19 @@ def suggest_datasets(
             roles[r[0]] = {"yes": "supporting", "unknown": "unknown"}.get(r[1], "none")
     # A rate asked of a direct source's counts: the population it is divided by supports it (never answers it).
     counted = [
-        registry.get(sid)
+        d
         for sid, role in roles.items()
-        if role == "direct"
-        and {"cases", "deaths", "hospitalized"}
-        & {
-            s.measure
-            for s in registry.get(sid).semantic.series
-            if s.condition in picked_by_source.get(sid, [])
-        }
+        if role == "direct" and _count_series(d := registry.get(sid), picked_by_source.get(sid, []))
     ]
     for r in rows:
-        if r[0] in denominators and (beside := _divided_by(registry.get(r[0]), counted, picked_by_source)):
+        if r[0] in denominators and (
+            beside := _divided_by(registry, registry.get(r[0]), counted, picked_by_source)
+        ):
             counted_here = beside
             roles[r[0]] = "supporting"
             r[2] = (
                 f"the denominator of a rate (get_rate) from {_named([d.id for d in counted_here])}'s counts; it "
-                f"counts people, not cases, so it never answers on its own; "
+                f"counts people, not cases, so it is never an answer on its own. "
                 f"{_age_words(counted_here, picked_by_source)}"
             )
     # The asked years a fitting or unknown source lacks, beside its verdict: added after the covariates are judged,
@@ -2452,14 +2477,28 @@ def suggest_datasets(
         notes.append("Next step: " + next_step_for("unknown_condition"))
         notes.append(NO_DATA_HERE)
     if coarser and "direct" not in roles.values():
-        # The finer level asked is missing coverage, said as such; the coarser figures stay as context (#904).
-        lacked = _listed(list(dict.fromkeys(lvl for _, lvl in coarser)), "or")
-        where = f" for {_listed(place_names)}" if place_names else ""
+        # The finer level asked is missing coverage, said as such; the figures for the named place as a whole stay
+        # as context (#904). "No source reports it" is said only while no source at that level is still unknown.
+        asked_levels = sorted(levels - {_level(k) for _, k in named})
+        held_names = _listed(
+            list(
+                dict.fromkeys(
+                    n for sid, _ in coarser for n in _series_names(registry.get(sid), picked_by_source[sid])
+                )
+            )
+        )
+        places = _listed(list(dict.fromkeys(p for _, ps in coarser for p in ps)))
+        maybe = any(
+            r[1] == "unknown" and set(asked_levels) & set(registry.get(r[0]).entry.geography) for r in rows
+        )
+        lead = (
+            f"Some sources may report {held_names} by {_listed(asked_levels, 'or')} but don't declare enough to tell"
+            if maybe
+            else f"No source here reports {held_names} by {_listed(asked_levels, 'or')}"
+        )
         notes.append(
-            f"Missing coverage: no source here reports "
-            f"{_quoted(list(dict.fromkeys(x for sid, _ in coarser for x in picked_by_source[sid])))} by {lacked}. "
-            f"{_named([sid for sid, _ in coarser])} report{'s' if len(coarser) == 1 else ''} it at a coarser level"
-            f"{where} (role context): a figure for the wider place, not the {lacked} figure asked."
+            f"{lead}. {_named([sid for sid, _ in coarser])} report{'s' if len(coarser) == 1 else ''} it for "
+            f"{places} as a whole (shown as context in the table). For that figure, use get_series for {places}."
         )
     extra: dict[str, Any] = {"presentation_rules": PRESENTATION_RULES}
     if not any(r[1] == "yes" for r in rows) and not gbd_measure and not asks_deaths:

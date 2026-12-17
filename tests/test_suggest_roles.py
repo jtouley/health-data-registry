@@ -103,7 +103,7 @@ def test_a_crude_rate_names_census_as_a_supporting_denominator(reg: Registry) ->
     assert pop["role"] == "supporting" and pop["can_answer"] != "yes"
     assert "denominator" in pop["why"] and NNDSS in pop["why"]
     # NNDSS declares no ages for its counts: compatible age coverage is never implied.
-    assert "ages" in pop["why"] and "isn't declared" in pop["why"]
+    assert "doesn't declare which ages" in pop["why"] and "isn't known" in pop["why"]
     # A population only of some ages (13 and over) or only by age group is no denominator for counts of every age.
     assert rows["census_state_pop_age"]["role"] == "none"
 
@@ -136,3 +136,77 @@ def test_naming_a_source_is_not_asking_about_isolates(reg: Registry) -> None:
     direct answer (the smoke journey's step 7)."""
     rows, _ = _answer(reg, "C. auris in Michigan in 2024 from the AR Lab Network")
     assert rows[NNDSS]["role"] == "direct" and rows[NNDSS]["can_answer"] == "yes"
+
+
+# Fix round (#922): each test below reproduces a posted finding.
+
+
+def test_an_ar_lab_network_question_keeps_the_ar_lab_network(reg: Registry) -> None:
+    """Not asking for cases, so a source whose figures are isolates is never ruled out for being isolates."""
+    for question in (
+        "C. auris in Michigan in 2024 from the AR Lab Network",
+        "C. auris antifungal testing in Michigan 2024",
+    ):
+        rows, _ = _answer(reg, question)
+        assert rows[ARLN]["can_answer"] != "no" and rows[ARLN]["role"] != "context", question
+
+
+def test_a_condition_read_through_generic_series_gets_its_denominator(reg: Registry) -> None:
+    rows, _ = _answer(reg, "Crude rate of salmonellosis per 100,000 in Michigan 2024")
+    assert rows[NNDSS]["role"] == "direct"
+    assert rows["census_county_pop"]["role"] == "supporting"
+
+
+def test_an_age_banded_count_is_divided_by_the_population_get_rate_reads(reg: Registry) -> None:
+    """get_rate always reads the population of every age, and the counts' own band where a series declares one
+    (analysis._population_series). No age-banded source is a direct answer in today's catalog (their places are
+    undeclared), so the selection is checked on the declared HIV series (people aged 13 and over) directly."""
+    hiv = reg.get("ahead_ehe_indicators")
+    picked = {hiv.id: ["HIV"]}
+    for pop in ("census_county_pop", "census_state_pop_age"):  # every age; and 13 and over
+        assert tools._divided_by(reg, reg.get(pop), [hiv], picked) == [hiv], pop
+    words = tools._age_words([hiv], picked)
+    assert "people aged 13 and over" in words and "else by the population of every age" in words
+
+
+def test_a_finer_source_is_never_context_for_a_wider_place(reg: Registry) -> None:
+    """A national question: state-only and county-only sources are not "a figure for the wider place"."""
+    rows, notes = _answer(reg, "How many HIV diagnoses in the United States in 2022?")
+    for sid in ("ahead_ehe_indicators", "ahead_ehe_jurisdictions"):
+        assert rows[sid]["role"] != "context", sid
+    assert not any("as a whole" in n for n in notes)
+
+
+def test_a_nation_only_source_is_not_context_for_a_county(reg: Registry) -> None:
+    rows, notes = _answer(reg, "Syphilis cases in Wayne County, Michigan 2023")
+    assert rows["cdc_sti_annual"]["role"] != "context"
+    said = " ".join(notes)
+    assert "county or county" not in said
+
+
+def test_the_county_note_names_the_series_once_and_points_forward(reg: Registry) -> None:
+    _, notes = _answer(
+        reg, "How many clinical C. auris cases were reported in Wayne County, Michigan in 2024?"
+    )
+    note = next(n for n in notes if "as a whole" in n)
+    assert "C. auris (clinical cases)" in note and "Candida auris, clinical" not in note
+    assert "role context" not in note and "get_series for Michigan" in note
+
+
+def test_a_literature_question_has_the_role_column(reg: Registry) -> None:
+    out = tools.suggest_datasets(reg, "C. auris isolates published in IDWeek abstracts", fmt="json")
+    assert isinstance(out, dict) and out["columns"][4] == "role"
+    assert {r[4] for r in out["rows"]} <= set(tools.ROLES)
+
+
+def test_every_not_people_word_is_a_declared_gate_word(reg: Registry) -> None:
+    """A word in not_people_words acts only as an asked_with word of a series the catalog declares is not a
+    count of people; none is listed without effect."""
+    gates = {
+        w.lower()
+        for d in reg
+        for s in d.semantic.series
+        if d.not_a_human_case_count(s.condition)
+        for w in s.asked_with
+    }
+    assert set(reg.words.not_people_words) <= gates, set(reg.words.not_people_words) - gates
