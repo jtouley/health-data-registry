@@ -34,7 +34,15 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, label_key
+from health_data_registry.registry import (
+    Column,
+    Dataset,
+    GenericSeries,
+    Registry,
+    Series,
+    label_key,
+    norm_label,
+)
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -43,6 +51,7 @@ from health_data_registry.tools import (
     _dataset_notes,
     _failure_note,
     _match_places,
+    _place_of,
     _sql,
     message,
     row_case_status,
@@ -86,10 +95,13 @@ COLUMNS = [
     "reporting_area", "row_role", "place_level", "condition", "reference_year", "through_week",
     "weeks_in_reference_year", "covers", "original_table", "original_value", "original_flag", "original_state",
     "original_case_status", "later_table", "later_value", "later_flag", "later_state", "later_case_status",
-    "pairing_status", "what_changed", "difference", "absolute_difference", "direction", "source_id", "retrieved_at",
+    "pairing_status", "what_changed", "difference", "absolute_difference", "direction", "final_table", "final_value",
+    "final_flag", "final_state", "final_minus_original", "final_minus_later", "source_id", "retrieved_at",
 ]  # fmt: skip
-# The machine-readable parts, in fmt="json" only: the status code, the publisher's column names and row keys.
-JSON_COLUMNS = ["pairing_code", "original_source_column", "later_source_column", "trace"]
+# The machine-readable parts, in fmt="json" only: the status code, the publisher's column names and row keys, and
+# the finalized table's source id.
+JSON_COLUMNS = ["pairing_code", "original_source_column", "later_source_column", "trace", "final_source_id"]
+_FINAL = COLUMNS.index("final_table")  # the six finalized-table columns start here (filled by _attach_final)
 
 
 def weeks_in_mmwr_year(year: int) -> int:
@@ -277,6 +289,7 @@ class Pair(NamedTuple):
     status: str
     transition: str
     difference: float | None
+    place: tuple[str, str]  # how the area is matched to another table's row (match_key)
 
 
 def _pairs(
@@ -373,12 +386,133 @@ def _pairs(
                  l_state if len(l_rows) <= 1 else f"{len(l_rows)} rows", statuses[1], status, transition,
                  _num(diff), _num(abs(diff)) if diff is not None else None,
                  ("up" if diff > 0 else "down" if diff < 0 else "unchanged") if diff is not None else "",
-                 ds.id, retrieved_at, STATUS_CODES[status], r.original, r.later, trace],
-                role, level, status, transition, diff,
+                 "", None, None, "", None, None,
+                 ds.id, retrieved_at, STATUS_CODES[status], r.original, r.later, trace, ""],
+                role, level, status, transition, diff, match_key(col, str(x[r.area])),
             )
         )  # fmt: skip
     out.sort(key=lambda p: (_ROLE_ORDER[p.role], p.level, str(p.row[0])))
     return out
+
+
+def match_key(col: Column, raw: str) -> tuple[str, str]:
+    """How one table's area is matched to another table's: the part of a place its contract declares (the same
+    partialPlaces words in both, e.g. New York without New York City), else the place geo knows it as, else its label
+    ignoring case, dots and edge spaces. Declared and structural facts only: a name that matches none of these is
+    left unmatched, never guessed."""
+    note = col.partial_note(raw)
+    if note:
+        return ("part of a place", note)
+    p = _place_of(col, raw)
+    return ("place", p.name) if p is not None else ("label", norm_label(col.canonical_label(raw)))
+
+
+class Final(NamedTuple):
+    """The finalized table's figure for one area: value, flag and how many rows its name matched."""
+
+    value: Any
+    flag: str | None
+    n: int
+
+
+def _finalized_source(
+    registry: Registry, ds: Dataset, label: str
+) -> tuple[Dataset, GenericSeries, str] | None:
+    """The finalized source, its by-area series and the header it prints for this provisional label, from a
+    finalized metric's finalizes declaration (semantic model); None when no source declares one."""
+    for fds in registry:
+        for m in fds.semantic.metrics:
+            if m.finalizes is None or m.finalizes.dataset != ds.id:
+                continue
+            link = next((x for x in m.finalizes.labels if x.provisional == label), None)
+            series = [g for g in fds.semantic.generic_series if g.metric == m.name and g.location_dimension]
+            if link is not None and series:
+                return fds, series[0], link.finalized
+    return None
+
+
+def _final_rows(
+    engine: Engine, fds: Dataset, fs: GenericSeries, header: str, year: int
+) -> tuple[dict[tuple[str, str], Final], Any, str | None]:
+    """The finalized table's figures for one header and year, by match_key, from its declared dimensions and its
+    contract's flag column; trusted SQL from quoted contract identifiers and bound values."""
+    sem = fds.semantic
+    m = sem.metric(fs.metric)
+    area = sem.dimension(fs.location_dimension or "").column
+    time = sem.dimension(fs.time_dimension).column
+    others = [d for d in sem.dimensions if d.type == "categorical" and d.column != area]
+    if len(others) != 1:
+        return {}, None, None
+    measure = sem.measure(m.measure).column
+    flag = fds.contract.flag_column(measure)
+    picked = ", ".join(_q(c) for c in (area, measure, flag.name if flag else None) if c)
+    sql = _sql(
+        "SELECT", picked, "FROM", _q(fds.id), "WHERE", _q(others[0].column), "= ? AND", _q(time), "= ?"
+    )
+    names, got = engine.select(fds.id, sql, [header, year])
+    col = fds.contract.column(area)
+    by: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in got:
+        x = dict(zip(names, row, strict=True))
+        by[match_key(col, str(x[area]))].append(x)
+    out = {k: Final(v[0][measure], v[0].get(flag.name) if flag else None, len(v)) for k, v in by.items()}
+    return out, engine.manifest(fds.id), flag.name if flag else None
+
+
+def _attach_final(
+    pairs: list[Pair],
+    fds: Dataset,
+    finals: Mapping[tuple[str, str], Final],
+    flag_name: str | None,
+    *,
+    year: int,
+    whole_year: bool,
+) -> None:
+    """Fill the six finalized-table columns of each pair: CDC's finalized figure beside the two weekly printings,
+    never in place of either, and the changes from each where both are numbers."""
+    codes = _codes(fds, flag_name)
+    table = f"{fds.entry.agency}'s finalized annual table for {year}"
+    for p in pairs:
+        row = p.row
+        if not whole_year:
+            row[_FINAL : _FINAL + 6] = [
+                "",
+                None,
+                None,
+                "not shown: the finalized table counts the whole year",
+                None,
+                None,
+            ]
+            continue
+        f = finals.get(p.place)
+        if f is None:
+            row[_FINAL : _FINAL + 6] = [
+                table,
+                None,
+                None,
+                "no row in the finalized table under this area's name",
+                None,
+                None,
+            ]
+            continue
+        if f.n > 1:
+            row[_FINAL : _FINAL + 6] = [
+                table,
+                None,
+                None,
+                "the area appears more than once in the finalized table",
+                None,
+                None,
+            ]
+            continue
+        state = _state(Side(f.value, f.flag, ""), codes)
+        first, later = row[9], row[14]
+        row[_FINAL : _FINAL + 6] = [
+            table, f.value, f.flag, state,
+            _num(float(f.value) - float(first)) if f.value is not None and first is not None else None,
+            _num(float(f.value) - float(later)) if f.value is not None and later is not None else None,
+        ]  # fmt: skip
+        row[-1] = fds.id
 
 
 def _num(v: float | None) -> int | float | None:
@@ -472,6 +606,52 @@ def _method(
     return text
 
 
+def _with_final(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    label: str,
+    pairs: list[Pair],
+    *,
+    year: int,
+    whole_year: bool,
+) -> list[str]:
+    """Attach the finalized table's figures where a source declares it finalizes this label; the notes it adds."""
+    found = _finalized_source(registry, ds, label)
+    if found is None:
+        for p in pairs:
+            p.row[_FINAL + 3] = "no finalized table for this condition in the registry"
+        return []
+    fds, fs, header = found
+    try:
+        finals, fm, flag_name = _final_rows(engine, fds, fs, header, year) if whole_year else ({}, None, None)
+    except QueryRefused as e:
+        for p in pairs:
+            p.row[_FINAL + 3] = "the finalized table couldn't be read"
+        return [_failure_note(fds, e)]
+    if whole_year and not finals:
+        for p in pairs:
+            p.row[_FINAL : _FINAL + 4] = [
+                "",
+                None,
+                None,
+                f"the registry's copy has no finalized table for {year}",
+            ]
+        return [f"{fds.id}: the registry's copy has no finalized annual table for {year} under '{header}'."]
+    _attach_final(pairs, fds, finals, flag_name, year=year, whole_year=whole_year)
+    notes = [
+        f"{fds.id}: {fds.entry.agency}'s finalized annual table is a separate publication from both weekly tables. "
+        "Its figure is shown beside them, never in place of either, and a weekly figure is never called final "
+        "because it matches it. A change from a weekly figure is given only where both are numbers."
+        if whole_year
+        else f"{fds.id}: {fds.entry.agency}'s finalized annual table counts the whole year, so it is shown only when "
+        "the comparison covers the whole MMWR year (leave week out, or ask for the year's last week)."
+    ]
+    if fm is not None:
+        notes += _dataset_notes(fds, fm, "", [], [header])
+    return notes
+
+
 def _matches(
     registry: Registry, condition: str, source_id: str | None
 ) -> list[tuple[Dataset, Series, Roles]]:
@@ -552,8 +732,12 @@ def compare_publications(
         w = week if week is not None else max(own)
         pairs = _pairs(ds, s, r, got, year=year, week=w, places=places, retrieved_at=str(m.retrieved_at)[:19],
                        later_table_last=later_table_last)  # fmt: skip
+        final_note = _with_final(
+            registry, engine, ds, label, pairs, year=year, whole_year=w >= weeks_in_mmwr_year(year)
+        )
         rows += [p.row for p in pairs]
         summaries += summary(pairs, ds, year=year, week=w)
+        notes += final_note
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
         )

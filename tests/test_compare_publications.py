@@ -330,3 +330,115 @@ def test_csv_shows_doctors_no_engineering_codes(tmp_path: Path) -> None:
     ohio = _by_area(js)["OHIO"]
     assert ohio["pairing_code"] == "matched" and ohio["original_source_column"] == "m3"
     assert ohio["later_source_column"] == "m4" and "2024 table row" in ohio["trace"]
+
+
+# ------------------------------------------------- #903 slice 2: CDC's finalized annual table beside the weekly ones
+
+ANNUAL = "cdc_nndss_annual_tables"
+CLIN_FINAL = "Candida auris, Clinical\u2020"
+
+
+def _annual(area: str, cases: str, header: str = CLIN_FINAL, year: int = 2023) -> dict[str, Any]:
+    """One printed cell of Table 2 in the publisher's field names (synthetic)."""
+    return {"Reporting Area": area, "column_header": header, "cell_text": cases, "failed_checks": "[]",
+            "table_year": str(year), "printed_table": "Table 2d",
+            "document_url": "https://example.invalid/synthetic/table-2d.pdf", "document_sha256": "d" * 64,
+            "document_retrieved_at": "2026-01-08T00:00:00+00:00"}  # fmt: skip
+
+
+def _serve_with_annual(
+    tmp: Path, weekly: list[dict[str, Any]], annual: list[dict[str, Any]]
+) -> tuple[Registry, Engine]:
+    from health_data_registry.store import build_snapshot, write_ndjson
+    from tests.conftest import raw_fetch
+
+    reg, eng = _serve(tmp, weekly)
+    # Every printed Table 2 has legend codes; one keeps the contract's flag-code check judgeable on a tiny copy.
+    annual = [*annual, _annual("Guam", "\u2014")]
+    f = tmp / f"{ANNUAL}.ndjson"
+    write_ndjson(f, annual)
+    build_snapshot(
+        tmp / "lake", reg.get(ANNUAL), [raw_fetch("https://stacks.cdc.gov/view/cdc/251101", annual)], [f]
+    )
+    return reg, Engine(registry=reg, lake=tmp / "lake", hub=None, fetch_at_run_time=False)
+
+
+def _cauris_2023(tmp: Path, annual: list[dict[str, Any]]) -> tuple[Registry, Engine]:
+    return _serve_with_annual(tmp, [
+        *_table(2023, 52, {"CALIFORNIA": ("1275", None), "NEVADA": ("2", None), "NEW YORK": ("50", None),
+                           "NEW YORK CITY": ("200", None)}, label=CLIN, national=("3161", None)),
+        *_table(2024, 52, {"CALIFORNIA": (None, "551"), "NEVADA": (None, "607"), "NEW YORK": (None, "52"),
+                           "NEW YORK CITY": (None, "190")}, label=CLIN, national=(None, "3200")),
+    ], annual)  # fmt: skip
+
+
+def test_the_finalized_figure_sits_beside_both_weekly_printings(tmp_path: Path) -> None:
+    served = _cauris_2023(tmp_path, [
+        _annual("California", "560"), _annual("Nevada", "600"),
+        _annual("New York (excluding New York City)", "51"), _annual("New York City", "195"),
+        _annual("U.S. Residents, excluding U.S. Territories", "3200"),
+    ])  # fmt: skip
+    out = _ask(served, condition=CLIN, year=2023)
+    got = _by_area(out)
+    ca = got["CALIFORNIA"]
+    assert (ca["original_value"], ca["later_value"], ca["final_value"]) == (1275, 551, 560)
+    assert ca["final_minus_original"] == -715 and ca["final_minus_later"] == 9
+    assert ca["final_state"] == "a number" and ca["final_table"].endswith("finalized annual table for 2023")
+    # New York without New York City matched through the same declared partial-place words; NYC by its name.
+    assert got["NEW YORK"]["final_value"] == 51 and got["NEW YORK CITY"]["final_value"] == 195
+    # Never in place of a weekly figure, and a weekly figure is never called final for matching.
+    assert ca["difference"] == -724 and ca["final_source_id"] == ANNUAL
+    assert any("never in place of either" in n and "never called final" in n for n in out["notes"])
+
+
+def test_a_part_year_comparison_never_shows_the_whole_year_figure(tmp_path: Path) -> None:
+    served = _serve_with_annual(tmp_path, [
+        *_table(2023, 45, {"CALIFORNIA": ("900", None)}, label=CLIN),
+        *_table(2023, 52, {"CALIFORNIA": ("1275", None)}, label=CLIN),
+        *_table(2024, 45, {"CALIFORNIA": (None, "800")}, label=CLIN),
+    ], [_annual("California", "560")])  # fmt: skip
+    ca = _by_area(_ask(served, condition=CLIN, year=2023, week=45))["CALIFORNIA"]
+    assert ca["final_value"] is None and ca["final_state"].startswith("not shown: the finalized table counts")
+
+
+def test_a_finalized_code_is_never_a_zero_and_an_unmatched_name_is_said(tmp_path: Path) -> None:
+    served = _cauris_2023(tmp_path, [_annual("California", "U"), _annual("Nevada", "600")])
+    got = _by_area(_ask(served, condition=CLIN, year=2023))
+    assert got["CALIFORNIA"]["final_value"] is None and got["CALIFORNIA"]["final_flag"] == "U"
+    assert got["CALIFORNIA"]["final_state"].startswith("no number ('U'")
+    assert got["CALIFORNIA"]["final_minus_original"] is None
+    assert got["NEW YORK"]["final_state"] == "no row in the finalized table under this area's name"
+
+
+def test_a_year_the_finalized_table_does_not_hold_is_said(tmp_path: Path) -> None:
+    served = _serve_with_annual(tmp_path, [
+        *_table(2024, 52, {"CALIFORNIA": ("700", None)}, label=CLIN),
+        *_table(2025, 52, {"CALIFORNIA": (None, "720")}, label=CLIN),
+    ], [_annual("California", "560")])  # fmt: skip
+    out = _ask(served, condition=CLIN, year=2024)
+    assert _by_area(out)["CALIFORNIA"]["final_state"] == "the registry's copy has no finalized table for 2024"
+
+
+def test_a_condition_no_finalized_table_declares_says_so(tmp_path: Path) -> None:
+    served = _serve(
+        tmp_path, [*_table(2023, 52, {"OHIO": ("10", None)}), *_table(2024, 52, {"OHIO": (None, "11")})]
+    )
+    ohio = _by_area(_ask(served, condition=LEGIO, year=2023))["OHIO"]
+    assert ohio["final_state"] == "no finalized table for this condition in the registry"
+
+
+def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
+    import shutil
+
+    import yaml
+
+    from health_data_registry.registry import RegistryError
+
+    for d in ("catalog", "contracts", "semantic"):
+        shutil.copytree(ROOT / d, tmp_path / d)
+    path = tmp_path / "semantic" / f"{ANNUAL}.yaml"
+    doc = yaml.safe_load(path.read_text())
+    doc["metrics"][0]["finalizes"]["labels"][0]["finalized"] = "Candida auris, clinical (not a header)"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
+    with pytest.raises(RegistryError, match="not one of its condition labels"):
+        load_registry(tmp_path)
