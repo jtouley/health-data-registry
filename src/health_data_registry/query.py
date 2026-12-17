@@ -92,6 +92,12 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
+    "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
+    "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "
+    "maintainer so they can fix the store's settings.",
+    "discovery_index_token_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and "
+    "tell the maintainer so they can fix the store's settings.",
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",

@@ -44,6 +44,7 @@ TITLES: dict[str, str] = {
     "get_provenance": "Show where the numbers came from",
     "list_caveats": "List what the data can't tell you",
     "find_prior_work": "Find prior work",
+    "find_unloaded_data": "Find public data not yet loaded",
     "get_publication_outlook": "Get a conference's publication outlook",
     "choose_output_format": "Choose an output format",
     "query_sql": "Run a read-only SQL query",
@@ -85,6 +86,8 @@ locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
+  public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
+find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
@@ -714,6 +717,21 @@ def build_server(
                                           with_text=with_text, page=page, pin=pin, fmt=fmt),
             fmt,
         )  # fmt: skip
+
+    @tool
+    def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the
+        maintainer's own list of Michigan sources. For each: what it is and who publishes it, how current it is (as
+        the publisher says), whether it may be the same data as a source already loaded, whether it may hold one row
+        per person (then it is listed by name and columns only, and never loaded), and an automated screen's rating,
+        which is a suggestion not yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations").
+        None of these can answer a question here yet: use it to find data worth adding, or to send a researcher to
+        the publisher's page."""
+        return safe(
+            "find_unloaded_data",
+            lambda: tools.find_unloaded_data(reg, eng, topic=topic, limit=limit, fmt=fmt),
+            fmt,
+        )
 
     @tool
     def get_publication_outlook(

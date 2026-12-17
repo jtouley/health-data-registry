@@ -208,6 +208,13 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("list_caveats",),
             ),
             Step(
+                "If the loaded sources don't cover part of my question, run find_unloaded_data for that part and tell "
+                "me what public data exists that isn't loaded yet: what each is, how current it is, and that its "
+                "usefulness is an automated suggestion, not a fact. Point me to the publisher's link, and never "
+                "suggest using one marked as possibly holding one row per person; where that wasn't checked, say so.",
+                ("find_unloaded_data",),
+            ),
+            Step(
                 "Tell me which parts of my question need my hospital's own data, which stays in approved systems "
                 "and never comes into this chat."
             ),
