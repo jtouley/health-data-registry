@@ -2456,6 +2456,68 @@ class SeriesRow(NamedTuple):
     partial: str | None = None  # the contract's note when the place label covers only part of that place
 
 
+def _year_of(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def row_case_status(ds: Dataset, s: Series, r: SeriesRow) -> str:
+    """The case status a row's count holds: the contract's caseStatusByCondition for the row's year where the
+    publisher says it changed, else the series' own words. A restatement printed in the next year's table, when the
+    two years' statuses differ, says the publisher doesn't state which it counts (hard rule 1: never guessed)."""
+    year = _year_of(r.year)
+    own = ds.contract.case_status_in(s.condition, year) if year is not None else None
+    if own is None:
+        return s.case_status or ""
+    if r.observation_type != "subsequent_year_restatement" or year is None:
+        return own
+    later = ds.contract.case_status_in(s.condition, year + 1)
+    if later is None or later == own:
+        return own
+    return (
+        f"not stated: printed in {ds.entry.agency}'s {year + 1} table, after its published case status changed. "
+        f"{year}'s own tables count {own}; from {year + 1} they count {later}; {ds.entry.agency} doesn't say which "
+        "this figure counts"
+    )
+
+
+def row_case_definition(ds: Dataset, s: Series, r: SeriesRow) -> str:
+    """The case definition in force for the row's year where the contract dates one (caseDefinitions), else the
+    series' own. A year before the first dated definition keeps the series' words (empty when it has none)."""
+    from health_data_registry.analysis import case_definition_years  # analysis imports this module
+
+    year = _year_of(r.year)
+    if s.case_definition or year is None:
+        return s.case_definition or ""
+    if r.observation_type == "subsequent_year_restatement":
+        year += (
+            1  # printed in the next year's table, under that year's definition; which it counts is not stated
+        )
+        dated = [d for y, d in case_definition_years(ds, s.condition) if y <= year]
+        return f"printed under: {dated[-1]}" if dated else ""
+    dated = [d for y, d in case_definition_years(ds, s.condition) if y <= year]
+    return dated[-1] if dated else ""
+
+
+def case_status_change_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
+    """One note when the rows shown span years the contract gives different case statuses: the rows are labelled
+    one by one and never joined across the change (ADR 0018: shown, qualified, not bridged)."""
+    spans = ds.contract.case_status_spans_of(s.condition)
+    years = {y for r in got if (y := _year_of(r.year)) is not None}
+    hit = [sp for sp in spans if any(sp.covers(y) for y in years)]
+    if len(hit) < 2 and not (hit and any(ds.contract.case_status_in(s.condition, y) is None for y in years)):
+        return []
+    said = "; ".join(f"{sp.years}, {sp.status}" for sp in spans)
+    return [
+        f"{ds.id}: what '{s.condition}' counts changed within these years ({said}; {ds.entry.agency}'s own notes, in "
+        "the contract's caseStatusByCondition). Each row's case_status says which its count holds. The years are "
+        "shown as published and are not one series across the change: part of any difference may be the change in "
+        "what is counted, not the disease."
+    ]
+
+
 def not_listed_words(agency: str, release: Any) -> str:
     """Why a row from a table re-published in releases has no figure: the newest release for its period doesn't
     list the value asked for on its own (query.newest_release_gaps_sql). The same words in every tool."""
@@ -3154,13 +3216,14 @@ def get_series(
                 answered.append((ds, s))
             for r in got:
                 rows.append(
-                    [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19]]
+                    [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, row_case_status(ds, s, r), row_case_definition(ds, s, r), ds.id, m.retrieved_at[:19]]
                 )  # fmt: skip
             if unmatched and got:
                 notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
+                notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     if placeless and not rows and not ran and not refused and not not_read:
@@ -3516,9 +3579,10 @@ def get_aligned_with_gbd(
                 rows.append(
                     [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper,
                      r.observation_type,
-                     r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19],
+                     r.status, r.flag, s.measure, row_case_status(ds, s, r), ds.id, m.retrieved_at[:19],
                      xw.cause if xw else "", (xw.pathogen or "") if xw else "", call if p else ""]
                 )  # fmt: skip
+            notes += case_status_change_notes(ds, s, got)
             if xw is None:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
                 why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"

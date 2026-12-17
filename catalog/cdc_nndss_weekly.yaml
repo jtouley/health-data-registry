@@ -28,7 +28,7 @@ source:
 codebook_url: https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf
 caveats:
   - "Counts for the most recent reporting years are provisional and can change in later weeks as jurisdictions send late or corrected reports; each week's table is published as it stood that week (dataset notes)."
-  - "Cases are assigned to the reporting jurisdiction (state of residence); cases whose usual residence is outside the US are counted under Non-U.S. Residents (dataset notes)."
+  - "A case is counted in the reporting jurisdiction that sends it to CDC when the patient's country of usual residence is the United States, a US territory, unknown or not reported; otherwise it is counted under Non-U.S. Residents (CDC WONDER's NNDSS notes)."
   - "Flag U means the jurisdiction could not send data; N means the condition was not reportable there; NN not nationally notifiable; NP notifiable but not published; NC not calculated (dataset notes)."
   - "A flag of '-' with an empty count is CDC's 'no reported cases': the jurisdiction did not submit any cases that week. It is read as not reported (the maintainer's declaration), so the count has no number and is never counted as 0: a total that includes it adds the reported counts only and says how many had no number; a rate or trend point that needs it is not given."
   - "The previous 52-week maximum and year-to-date counts cover only the period when the condition was reportable in that jurisdiction, so they can be incomplete (publisher footnote)."
@@ -37,25 +37,30 @@ caveats:
   - "New York (state) excludes New York City, which is reported as its own area (structural: the 51 state/DC rows plus New York City equal US RESIDENTS, checked for Legionellosis, 2024 week 52)."
   - "Reporting-area names are upper case for 2022-2024 and title case from 2025 (for example MICHIGAN versus Michigan; data.cdc.gov, checked 2026-11-24)."
   - "Total rows include US residents, US territories and non-US residents; US RESIDENTS excludes territories (structural: US RESIDENTS plus US TERRITORIES plus NON-US RESIDENTS equal TOTAL, checked for Legionellosis, 2024 week 52)."
-  # The NNDSS half of this caveat is the contract's (geographyBasis, residence, from the dataset notes). How other
-  # CDC pages count is not checked here, so it is said as a question to check, never as a fact about them (hard rule 1).
-  - "NNDSS counts cases by state of residence. Other CDC tracking pages may count by the state of the facility; that is not checked here, so check before comparing them with NNDSS."
+  # The NNDSS half of this caveat is the contract's (geographyBasis: the reporting jurisdiction, by country of usual
+  # residence, from CDC WONDER's notes). How other CDC pages count is not checked here, so it is said as a question to
+  # check, never as a fact about them (hard rule 1).
+  - "NNDSS counts a case in the reporting jurisdiction that sends it to CDC. Other CDC tracking pages may count by the state of the facility; that is not checked here, so check before comparing them with NNDSS."
 # Caveats about one condition only (CatalogEntry.condition_caveats): an answer about it carries them beside its figures,
 # list_caveats and describe_dataset list them all. The first is the maintainer's reviewed declaration of 25 Nov 2026.
 condition_caveats:
   "Candida auris, clinical":
   - &cauris_separate_series "Candida auris clinical cases and screening (colonisation) cases are separate series and are not added together into one count (the maintainer's reviewed declaration of 25 Nov 2026; supporting evidence: CDC's 2023 case definition, CSTE 22-ID-05, which defines screening cases apart from clinical cases). A rate from screening counts screening detections, not incidence; answers that work one out say so, with the clinical figure beside it."
+    # CDC's own words, in the contract's caseStatusByCondition and caseDefinitions (CDC WONDER's NNDSS notes and the
+    # Notice to Data Users, read 2026-12-17). One text for both labels, by YAML alias.
+  - &cauris_case_status "From 2023 CDC publishes only confirmed C. auris cases, clinical and screening, under its 2023 case definition (CSTE 22-ID-05). Through 2022 it published confirmed and probable clinical cases together; screening became nationally notifiable in 2023, and a person already counted as a clinical case is not counted as a screening case afterwards (CDC WONDER's NNDSS notes; Notice to Data Users, 2023 annual tables). Each row says which its count holds, and 2022 and 2023 are not one series: part of a change between them may be what is counted, not the disease."
     # The 2022 figures are CDC's own (m3 at 2022 week 52 and m4 in the 2023 table, data.cdc.gov as fetched
-    # 2026-11-25). Whether m3 and m4 count the same cases, and the year CSTE 22-ID-05 took effect for NNDSS counts, are
-    # the contract's open questions, so both are said as unknown, never as facts, and no cause is ruled out (hard
-    # rules 1 and 2).
-  - "CDC's C. auris clinical figure for a year in the next year's table can differ widely from that year's own year-end figure, in either direction (United States 2022: 1,319 at 2022's last week, then 1,001 in the 2023 table; Illinois 2022: 165, then 403; data.cdc.gov, fetched 25 Nov 2026). CDC doesn't say whether the two figures count the same cases, or why they differ: late reports, a change in how cases are counted, or something else. CDC's case-definition site lists a C. auris case definition for 2023 (CSTE 22-ID-05); which year it took effect for NNDSS counts, and whether it bears on these gaps, isn't confirmed here. Compare years using the same kind of figure in any year, and say these limits beside the figures."
+    # 2026-11-25). Whether m3 and m4 count the same cases, and which case status the 2023 table's figure for 2022
+    # counts, are the contract's open questions, so both are said as unknown, never as facts, and no cause is ruled
+    # out (hard rules 1 and 2).
+  - "CDC's C. auris clinical figure for a year in the next year's table can differ widely from that year's own year-end figure, in either direction (United States 2022: 1,319 at 2022's last week, then 1,001 in the 2023 table; Illinois 2022: 165, then 403; data.cdc.gov, fetched 25 Nov 2026). CDC doesn't say whether the two figures count the same cases, or why they differ: late reports, a change in how cases are counted, or something else. For 2022 the figure in the 2023 table was printed after CDC began publishing confirmed cases only (2023); which case status it counts isn't confirmed here. Compare years using the same kind of figure in any year, and say these limits beside the figures."
     # The NNDSS half of this caveat is the contract's (the week a case was reported, from the dataset notes). How other
     # CDC pages count is not checked here, so it is said as a question to check, never as a fact (hard rule 1).
   - &cauris_sources_differ "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases; how they count is not checked here. Say which source a number is from, and check how each counts before comparing them."
   "Candida auris, screening":
-  # The same two texts as the clinical ones, by YAML alias, so an edit to one is an edit to both.
+  # The same texts as the clinical ones, by YAML alias, so an edit to one is an edit to both.
   - *cauris_separate_series
+  - *cauris_case_status
   - *cauris_sources_differ
 gbd:
   location_column: states
