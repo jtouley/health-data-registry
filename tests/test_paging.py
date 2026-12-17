@@ -225,7 +225,7 @@ def test_every_paged_tool_carries_provenance(registry: Registry, eng: Engine) ->
 
 def test_bad_pages_and_pins_are_refused_in_plain_words(registry: Registry, eng: Engine) -> None:
     assert series(registry, eng, page=0) == (
-        "Pages are numbered from 1. Ask for page=1, or leave page out.\nrefused: bad_page\nnext_step: Ask for "
+        "Pages are numbered from 1. Ask for page=1, or leave page out.\nWhat to do next: Ask for "
         "page=1, or leave page out."
     )
     out = series(registry, eng, locations=["Ohio"], page=5, fmt="json")
