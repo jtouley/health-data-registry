@@ -13,8 +13,9 @@ report (`src/health_data_registry/access_audit.py`). It:
 - changes no host permission or access rule;
 - adds nothing to the MCP server or the hub.
 
-It reads two inputs: a reviewer's tables, kept in an approved workspace outside this repository, and the fetch log
-the registry already keeps (`fetch_log/` in the lake). Publisher permissions and policy decisions stay with the
+It reads two inputs: a reviewer's tables, kept in an approved workspace outside this repository, and the records
+the registry already keeps in its lake: the fetch log (`fetch_log/`) and the snapshot manifests
+(`datasets/<id>/.../manifest.json`). Publisher permissions and policy decisions stay with the
 maintainer: the audit records what was found, never what is allowed.
 
 ## Running it
@@ -24,7 +25,7 @@ uv run health-data-registry access-audit <folder> [--lake <lake>] [--as-of 2026-
 ```
 
 `<folder>` holds the five CSV tables below, saved as UTF-8 (a spreadsheet's byte-order mark is fine). `--lake`
-adds the automated attempts in that lake's fetch log. `--as-of` counts only the observations made by then: a date
+adds the automated attempts in that lake's fetch log and snapshot manifests. `--as-of` counts only the observations made by then: a date
 counts the whole of that day (UTC), and a time counts up to that moment. The report and the records it was built
 from, cut at the same moment, are printed as JSON. Keep that output in the workspace too; don't commit it.
 
@@ -139,10 +140,28 @@ code the package raises is classified on purpose (`access_audit.POLICY_CODES` an
 - A row with no code (logged before codes were kept, a non-200 answer, a redirect not followed) is read by its
   status only, with the flag `no_code`: 401 or 403 is `access_denied`, anything else `fetch_failed`.
 
+A snapshot manifest becomes an automated attempt for each of its source addresses that is a resource's, the same
+way: the snapshot was built, so the address was reached and read into rows. Whether the rows answer a task is not
+judged there, so its outcome is `downloaded`, flagged `snapshot_built`, and also `partial_snapshot` for a snapshot
+cut short with `--max-rows`.
+
 Not logged yet: the crawler's final refusal after repeated 429s, a fetch it gives up because the publisher asked
 for too long a wait, and a call that runs out of time
 ([#924](https://github.com/jtouley/health-data-registry/issues/924)). Until then the audit sees only the attempts
 before them.
+
+## Policy conflicts
+
+The export lists first, under `policy_conflicts`, every resource whose four reuse fields disagree. The audit
+settles none of them and changes no field: they are for the maintainer.
+
+| Conflict | When |
+|---|---|
+| `stored_beyond_policy` | `actual_storage` keeps more than `application_policy` allows. From least to most: `none` or `not_fetched`, then `metadata_only`, then `live_only`, then `snapshot`. A policy still `maintainer_decision_pending` allows only metadata. |
+| `policy_beyond_reuse_terms` | The policy is `snapshot` while the publisher's terms restrict reuse or the institution reads them as `reuse_not_allowed`. |
+| `stored_beyond_reuse_terms` | The same, for what is actually stored. |
+| `interpretation_opposes_terms` | The institution's reading points the other way from the publisher's words (`permits_reuse` read as `reuse_not_allowed`, or `restricts_reuse` as `reuse_allowed`). |
+| `snapshot_with_terms_unreviewed` | A snapshot is allowed or kept while the terms are `not_checked` or `no_language_located` and the reading is `not_reviewed` or `unclear`. Unknown terms are not a prohibition; this only marks a review still to do. |
 
 ## Report
 

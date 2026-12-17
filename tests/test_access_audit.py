@@ -6,7 +6,7 @@ import csv
 import json
 import re
 import shutil
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,7 +14,7 @@ import pytest
 
 from health_data_registry import access_audit as aa
 from health_data_registry import cli
-from health_data_registry.store import FetchLog, read_fetch_log
+from health_data_registry.store import FetchLog, Manifest, read_fetch_log
 
 FIXTURES = Path(__file__).parent / "fixtures" / "access_audit"
 NINE = {"policy_exclusion", "timeout", "access_denied", "browser_only", "parse_failed", "suppressed",
@@ -62,7 +62,7 @@ def test_the_report_on_the_fixtures(audit: aa.Audit) -> None:
     r = aa.report(audit)
     # cty_1 has a homepage, a report and a dashboard on two sites: one agency. cty_4 is not eligible.
     assert r["eligible_agencies"] == 5
-    assert r["resources_of_eligible_agencies"] == {"dashboard": 1, "data_file": 1, "homepage": 1, "page": 2,
+    assert r["resources_of_eligible_agencies"] == {"dashboard": 2, "data_file": 2, "homepage": 1, "page": 2,
                                                    "report": 2}  # fmt: skip
     assert r["tasks"] == 5 and r["attempted_tasks"] == 4
     assert r["service_area_exclusions"] == 1 and r["tasks_in_part_served_places"] == 1
@@ -424,3 +424,89 @@ def test_the_dictionary_lists_every_value_the_code_accepts() -> None:
     doc = (Path(__file__).parents[1] / "docs" / "dev" / "access-audit.md").read_text(encoding="utf-8")
     missing = sorted(v for values in aa.CHOICES.values() for v in values if f"`{v}`" not in doc)
     assert missing == []
+
+
+def test_policy_conflicts_are_listed_for_the_maintainer(audit: aa.Audit) -> None:
+    out = aa.export(audit)
+    assert next(iter(out)) == "policy_conflicts"  # unresolved conflicts first (#908)
+    assert out["policy_conflicts"] == [
+        {"resource_id": "r_c3_dash", "agency_id": "cty_3",
+         "conflicts": ["stored_beyond_policy", "snapshot_with_terms_unreviewed"]},
+        {"resource_id": "r_c3_table", "agency_id": "cty_3",
+         "conflicts": ["policy_beyond_reuse_terms", "stored_beyond_reuse_terms", "interpretation_opposes_terms"]},
+    ]  # fmt: skip
+    # The audit lists them and changes nothing: the four fields stay as the reviewer wrote them.
+    table = next(r for r in out["resources"] if r["resource_id"] == "r_c3_table")
+    assert table["application_policy"] == table["actual_storage"] == "snapshot"
+
+
+@pytest.mark.parametrize(
+    ("fields", "found"),
+    [
+        (("permits_reuse", "reuse_allowed", "snapshot", "snapshot"), []),
+        (("restricts_reuse", "reuse_not_allowed", "live_only", "live_only"), []),
+        # No reuse language located is an unknown, never a prohibition: a live read raises nothing.
+        (("no_language_located", "not_reviewed", "live_only", "live_only"), []),
+        (("not_checked", "not_reviewed", "maintainer_decision_pending", "metadata_only"), []),
+        (("permits_reuse", "reuse_not_allowed", "metadata_only", "live_only"),
+         ["stored_beyond_policy", "interpretation_opposes_terms"]),
+        (("restricts_reuse", "unclear", "live_only", "snapshot"),
+         ["stored_beyond_policy", "stored_beyond_reuse_terms"]),
+        (("no_language_located", "unclear", "snapshot", "none"), ["snapshot_with_terms_unreviewed"]),
+    ],
+)  # fmt: skip
+def test_conflicts_between_the_four_reuse_fields(fields: tuple[str, str, str, str], found: list[str]) -> None:
+    terms, reading, policy, storage = fields
+    r = aa.Resource("r", "a", "page", "", "", terms, reading, policy, storage)
+    assert aa.conflicts(r) == found
+
+
+def write_manifest(
+    lake: Path, dataset: str, snapshot: str, urls: list[str], *, partial: bool = False
+) -> None:
+    folder = (
+        lake / "datasets" / dataset / f"run_date={snapshot[:4]}-{snapshot[4:6]}-{snapshot[6:8]}" / snapshot
+    )
+    folder.mkdir(parents=True)
+    m = Manifest(dataset=dataset, snapshot_id=snapshot, contract_version="1.0.0", semantic_version="1.0.0",
+                 catalog_status="draft", retrieved_at=f"{snapshot[:4]}-{snapshot[4:6]}-{snapshot[6:8]}T10:00:00+00:00",
+                 source_urls=urls, raw_sha256=["0" * 64] * len(urls), row_count=3, licence="public domain",
+                 redistribution=True, partial=partial)  # fmt: skip
+    (folder / "manifest.json").write_text(json.dumps(asdict(m)), encoding="utf-8")
+
+
+def test_snapshot_manifests_become_automated_observations(tmp_path: Path, audit: aa.Audit) -> None:
+    report_url = "https://county-one.example/reports/2023.pdf"
+    write_manifest(
+        tmp_path, "toy", "20260601T100000Z-aaaaaaaaaaaa", [report_url, "https://elsewhere.example/x"]
+    )
+    write_manifest(tmp_path, "toy", "20260602T100000Z-bbbbbbbbbbbb", [report_url + "?token=T"], partial=True)
+    got = aa.attempts_from_manifests(tmp_path, audit)
+    assert [(a.resource_id, a.task_id, a.outcome, a.flags, a.attempted_at[:10]) for a in got] == [
+        ("r_c1_report", "t_c1", "downloaded", "snapshot_built", "2026-06-01"),
+        ("r_c1_report", "t_c1", "downloaded", "snapshot_built;partial_snapshot", "2026-06-02"),
+    ]
+    assert got[1].locator == report_url and got[0].attempt_id != got[1].attempt_id
+    # A download reaches the resource but judges no task: the program's earlier success stays in force.
+    t_c1 = next(r for r in aa.report(audit.with_attempts(got))["per_task"] if r["task_id"] == "t_c1")
+    assert t_c1["machine"] == "answered"
+
+
+def test_main_reads_manifests_and_refuses_a_damaged_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lake = tmp_path / "lake"
+    write_manifest(lake, "toy", "20260601T100000Z-aaaaaaaaaaaa", ["https://county-three.example/stats"])
+    assert cli.main(["access-audit", str(FIXTURES), "--lake", str(lake)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["attempts"][-1]["flags"] == "snapshot_built" and out["attempts"][-1]["task_id"] == "t_c3b"
+    (lake / "datasets" / "bad").mkdir()
+    (lake / "datasets" / "bad" / "manifest.json").write_text("[]", encoding="utf-8")
+    assert cli.main(["access-audit", str(FIXTURES), "--lake", str(lake)]) == 1
+    assert "not a snapshot manifest" in capsys.readouterr().err
+
+
+def test_main_without_a_lake_reads_only_the_tables(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["access-audit", str(FIXTURES)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [a["attempt_id"] for a in out["attempts"]] == [a.attempt_id for a in aa.load(FIXTURES).attempts]
