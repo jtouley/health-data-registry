@@ -7,7 +7,6 @@ dispatches the tag-triggered deploys itself.
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -17,8 +16,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WF = ROOT / ".github" / "workflows"
-reads_workflows = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason=".github/ is not in mutants/")
-pytestmark = reads_workflows
 
 VERSION_RE = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
