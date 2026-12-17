@@ -183,8 +183,21 @@ caveats, the open questions, how to cite it, its licence and review status.
 |---|---|---|
 | `question` | yes | Your question, e.g. "Is congenital syphilis rising in Michigan since 2022?" |
 
-**Returns:** one row per source with `source_id`, `can_answer` (yes or no), `why` (for example "goes down to
-nation only, not state", or "covers 2011-2022 only") and `what_it_supports`. The notes say how your question was
+**Returns:** one row per source with `source_id`, `can_answer` (yes, unknown or no), `why` (for example "goes
+down to nation only, not state", or "covers 2011-2022 only"), `what_it_supports` and `role`, which says what the
+source adds to your question:
+
+- `direct`: it holds the figure you asked for, for the condition you asked about. Where it holds more than one
+  series for the condition (C. auris clinical cases and screening cases), `why` names the one you asked for.
+- `supporting`: read beside a direct answer, never on its own. A Census population is the denominator of a rate
+  you asked for, and `why` says whether the ages of the case counts are declared.
+- `context`: related, but not the figure asked. For example, state figures when you asked about a county, or
+  case counts in people when you asked about lab isolates.
+- `unknown`: the source doesn't yet declare enough (its places, say) to tell.
+- `none`: it doesn't answer this question.
+
+`role` is a new column, added after `what_it_supports` (#904); the columns before it are unchanged, so a reader
+that looks columns up by name keeps working. The notes say how your question was
 read (condition words, places, years), and repeat that public data shows what and where, while your hospital's own
 data, kept in approved systems, answers why.
 

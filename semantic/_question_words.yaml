@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.6.0
+version: 0.7.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -74,6 +74,13 @@ subgroup_words:
       "non-hispanic native hawaiian or other pacific islander",
       "native hawaiian or other pacific islander, non-hispanic",
       "native hawaiian/other pacific islander, non-hispanic", "nh/opi, nh", "non-hispanic nh/opi"]
+
+# Words that ask about laboratory isolates or specimens rather than people (#904). suggest_datasets reads one as
+# asking for something other than cases in people only where it is also an asked_with word of a series whose
+# condition label the catalog declares is not a count of people (not_a_human_case_count): a source's name ("AR Lab
+# Network") routes to that source but never says what is counted. A source that counts cases in people is then
+# context, not the answer.
+not_people_words: [isolate, isolates, specimen, specimens, susceptibility, susceptible, resistance, resistant]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.

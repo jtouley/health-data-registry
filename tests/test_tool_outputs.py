@@ -198,9 +198,9 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         tools.suggest_datasets(registry, "Legionellosis in Michigan counties 2019 to 2021?", fmt="json")
     )
     assert out == {
-        "columns": ["source_id", "can_answer", "why", "what_it_supports", *tools.PROVENANCE_COLUMNS],
+        "columns": ["source_id", "can_answer", "why", "what_it_supports", "role", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "no", "goes down to nation, state only, not county; covers 2022-2024 only",
-                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)",
+                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)", "none",
                   "CDC, Toy notifiable condition cases by state and year",
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "

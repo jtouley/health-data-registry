@@ -1,0 +1,138 @@
+"""suggest_datasets' role column (#904): what each source contributes to the question asked.
+
+On the real catalog, contracts and semantic models (no rows are read). A source is the direct answer only when it
+holds the requested measure for the requested condition in people, read from declarations: the condition labels the
+question names, the label words that tell them apart (clinical against screening), the catalog's
+not_a_human_case_count and the contract's notIncidence. A population is a supporting denominator for a rate, never a
+direct answer; a source that reports the condition only at a coarser level, or counts something other than what
+was asked, is context. Hosted 0.0.1 (release 2026-11-25) marked HAI resistance, RESP-NET hospitalisations and Census
+population "yes" for the README's C. auris question; main had already stopped that before this change (deployment
+drift), and these tests pin it with the role as well.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from health_data_registry import tools
+from health_data_registry.registry import Registry, load_registry
+
+ROOT = Path(__file__).resolve().parents[1]
+NNDSS = "cdc_nndss_weekly"
+ARLN = "cdc_arln_cauris"
+CENSUS = ("census_county_pop", "census_state_pop_age")
+NOT_CASE_COUNTS = ("cdc_nhsn_ar_hai", "cdc_respnet", "cdc_nhsn_hrd", *CENSUS)
+
+README_PROMPT = "How many clinical C. auris cases did Michigan and Ohio report each year from 2022 to 2025?"
+PARAPHRASES = [
+    README_PROMPT,
+    "Number of clinical Candida auris cases reported in Michigan and Ohio by year, 2022-2025",
+    "Yearly counts of clinical C. auris infections in Michigan and Ohio 2022 through 2025",
+    "C auris clinical case counts for Ohio and Michigan, 2022 to 2025",
+]
+
+
+@pytest.fixture(scope="module")
+def reg() -> Registry:
+    return load_registry(ROOT)
+
+
+def _answer(reg: Registry, question: str) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    out = tools.suggest_datasets(reg, question, fmt="json")
+    assert isinstance(out, dict)
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    return {r["source_id"]: r for r in rows}, out["notes"]
+
+
+def test_role_is_a_column_with_plain_values(reg: Registry) -> None:
+    out = tools.suggest_datasets(reg, README_PROMPT, fmt="json")
+    assert isinstance(out, dict)
+    assert out["columns"][:5] == ["source_id", "can_answer", "why", "what_it_supports", "role"]
+    assert {r[4] for r in out["rows"]} <= set(tools.ROLES)
+
+
+@pytest.mark.parametrize("question", PARAPHRASES)
+def test_the_clinical_series_is_the_only_direct_answer(reg: Registry, question: str) -> None:
+    rows, _ = _answer(reg, question)
+    direct = {sid for sid, r in rows.items() if r["role"] == "direct"}
+    assert direct == {NNDSS}, (question, direct)
+    assert rows[NNDSS]["can_answer"] == "yes"
+    assert "C. auris (clinical cases)" in rows[NNDSS]["why"]
+    # The screening series is never offered as the clinical count.
+    assert "screening" not in rows[NNDSS]["why"].split(";")[0]
+    for sid in NOT_CASE_COUNTS:
+        assert rows[sid]["role"] != "direct" and rows[sid]["can_answer"] != "yes", (question, sid)
+
+
+def test_a_screening_question_gets_the_screening_series_labelled_as_not_incidence(reg: Registry) -> None:
+    """Negative control: screening (colonisation) counts answer a screening question, named as what they are, with
+    the clinical series beside them; never the other way round."""
+    rows, _ = _answer(reg, "How many C. auris screening cases did Michigan report in 2024?")
+    nndss = rows[NNDSS]
+    assert nndss["role"] == "direct"
+    assert "C. auris (screening, colonisation)" in nndss["why"]
+    assert "screening detections, not incidence" in nndss["why"]
+    assert "C. auris (clinical cases)" in nndss["why"]  # named beside it, as the incidence counterpart
+
+
+def test_a_question_about_isolates_is_not_answered_by_case_counts(reg: Registry) -> None:
+    """Negative control: susceptibility testing of isolates is not a count of cases in people, so NNDSS is context,
+    never a direct answer; the AR Lab Network, which declares its figures are isolates, is never ruled out."""
+    rows, _ = _answer(reg, "C. auris isolates tested for antifungal susceptibility in Michigan 2024")
+    assert rows[NNDSS]["role"] == "context"
+    assert rows[NNDSS]["can_answer"] == "no"
+    assert "isolates" in rows[NNDSS]["why"] and "people" in rows[NNDSS]["why"]
+    assert rows[ARLN]["role"] in ("direct", "unknown") and rows[ARLN]["can_answer"] != "no"
+
+
+def test_a_case_question_never_takes_isolates_as_cases(reg: Registry) -> None:
+    rows, _ = _answer(reg, "How many C. auris cases were there in the United States in 2023?")
+    assert rows[ARLN]["role"] != "direct"
+    assert rows[NNDSS]["role"] == "direct"
+
+
+def test_a_crude_rate_names_census_as_a_supporting_denominator(reg: Registry) -> None:
+    rows, _ = _answer(
+        reg, "What was the crude rate of clinical C. auris cases per 100,000 in Michigan in 2024?"
+    )
+    assert rows[NNDSS]["role"] == "direct"
+    pop = rows["census_county_pop"]
+    assert pop["role"] == "supporting" and pop["can_answer"] != "yes"
+    assert "denominator" in pop["why"] and NNDSS in pop["why"]
+    # NNDSS declares no ages for its counts: compatible age coverage is never implied.
+    assert "ages" in pop["why"] and "isn't declared" in pop["why"]
+    # A population only of some ages (13 and over) or only by age group is no denominator for counts of every age.
+    assert rows["census_state_pop_age"]["role"] == "none"
+
+
+def test_a_count_question_names_no_denominator(reg: Registry) -> None:
+    rows, _ = _answer(reg, README_PROMPT)
+    assert all(rows[sid]["role"] == "none" for sid in CENSUS)
+
+
+def test_a_county_question_keeps_the_state_context_and_names_the_missing_county(reg: Registry) -> None:
+    rows, notes = _answer(
+        reg, "How many clinical C. auris cases were reported in Wayne County, Michigan in 2024?"
+    )
+    nndss = rows[NNDSS]
+    assert nndss["role"] == "context" and nndss["can_answer"] == "no"
+    assert "not county" in nndss["why"]
+    assert not any(r["role"] == "direct" for r in rows.values())
+    said = " ".join(notes)
+    assert "county" in said and NNDSS in said and "Michigan" in said
+
+
+def test_hospital_admissions_are_never_a_direct_clinical_case_count(reg: Registry) -> None:
+    rows, _ = _answer(reg, "How many clinical C. auris cases were in Michigan hospitals in 2024?")
+    for sid in ("cdc_respnet", "cdc_nhsn_hrd", "cdc_nhsn_ar_hai"):
+        assert rows[sid]["role"] != "direct", sid
+
+
+def test_naming_a_source_is_not_asking_about_isolates(reg: Registry) -> None:
+    """ "AR Lab Network" routes to that source but says nothing about what is counted: NNDSS's case counts stay the
+    direct answer (the smoke journey's step 7)."""
+    rows, _ = _answer(reg, "C. auris in Michigan in 2024 from the AR Lab Network")
+    assert rows[NNDSS]["role"] == "direct" and rows[NNDSS]["can_answer"] == "yes"
