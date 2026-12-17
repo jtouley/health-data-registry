@@ -613,12 +613,15 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Did a year's figure change when the next year's table printed it again? For a running total printed
-        twice (NNDSS: year's cases so far in its own weekly table, and the same year to the same week in the next
-        year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference
-        (later minus original, for two numbers only) and the publisher's row keys. week: the MMWR week to compare
-        at (default: the year's last week); a week the later year doesn't have is said, never bridged. Both are
-        weekly provisional figures, neither is final, and no reason for a change is given. The national row and
-        the summary rows are shown apart from the areas; pairing_summary counts the areas by what changed.
+        twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the
+        same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags,
+        the difference (later minus original, for two numbers only) and the publisher's row keys. year: the year
+        whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024
+        tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the
+        registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to
+        another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
+        The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
+        by what changed.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(

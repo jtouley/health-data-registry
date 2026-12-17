@@ -186,3 +186,120 @@ def test_a_condition_with_no_second_printing_is_declined(tmp_path: Path) -> None
         reg, eng, condition="no such condition at all", year=2024, fmt="json"
     )
     assert isinstance(out, dict) and "refused" in out and out["next_step"]
+
+
+# ---------------------------------------------------------------------------------- #932's review round
+
+
+def test_a_group_of_patients_that_is_not_a_place_is_not_counted_as_an_area(tmp_path: Path) -> None:
+    """code-review 3: NON-US RESIDENTS is its own heading row but adds up nothing: shown, never an area."""
+    served = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None)}),
+        nndss("NON-US RESIDENTS", LEGIO, 2023, 52, m3="5", summary=True),
+        *_table(2024, 52, {"OHIO": (None, "11")}),
+        nndss("NON-US RESIDENTS", LEGIO, 2024, 52, m4="9", summary=True),
+    ])  # fmt: skip
+    out = _ask(served, condition=LEGIO, year=2023)
+    got = _by_area(out)
+    assert got["NON-US RESIDENTS"]["row_role"] == "group of patients, not a place"
+    assert got["NON-US RESIDENTS"]["difference"] == 4  # shown with its pair
+    summary = " ".join(out["pairing_summary"])
+    assert "1 reporting areas" in summary and "absolute changes total 1)" in summary
+
+
+def test_a_label_the_later_tables_do_not_print_is_never_called_not_loaded(tmp_path: Path) -> None:
+    """code-review 4: the 2024 tables are in the copy but print the condition under new labels (labelCrosswalk)."""
+    old, new = "Hepatitis B, acute", "Hepatitis B, acute, Confirmed"
+    served = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None)}, label=old),
+        *_table(2024, 52, {"OHIO": (None, "12")}, label=new),
+    ])  # fmt: skip
+    out = _ask(served, condition=old, year=2023)
+    ohio = _by_area(out)["OHIO"]
+    assert ohio["pairing_status"] == "the later tables print no row under this condition label"
+    assert ohio["later_value"] is None and ohio["difference"] is None  # never paired with the new label
+    note = next(n for n in out["notes"] if "print no row under" in n)
+    assert repr(new) in note and "never paired" in note
+
+
+def test_the_label_is_read_from_the_condition_filter_whatever_its_order(tmp_path: Path) -> None:
+    """code-review 1: a series that pins its place first still binds the condition label."""
+    reg = load_registry(ROOT)
+    ds = reg.get("cdc_nndss_weekly")
+    s = next(x for x in ds.semantic.series if x.condition == CLIN and x.metric == "annual_cases")
+    pinned = s.model_copy(update={"filters": {"reporting_area": "OHIO", "condition": CLIN}})
+    r = revisions.roles(ds, pinned)
+    assert r is not None and r.label_key == "condition" and pinned.filters[r.label_key] == CLIN
+
+
+def test_the_place_kind_comes_from_the_weekly_mart_and_reads_only_this_querys_columns() -> None:
+    """dbt review 3: a mart edit that reads a column this read doesn't build would fail here, not go quiet."""
+    from health_data_registry.transform_gen import derived_columns
+
+    reg = load_registry(ROOT)
+    ds = reg.get("cdc_nndss_weekly")
+    sql = revisions._place_level_sql(reg.root, ds.id)
+    assert sql is not None and "census division" in sql
+    names = {n for n, *_ in derived_columns(ds.contract)} | ds.contract.column_names
+    assert revisions._reads_only(sql, names)
+
+
+def test_the_copys_data_checks_and_a_partial_copy_reach_the_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """dbt review 1: the notes every answer from a source carries, as get_series's."""
+    from dataclasses import replace
+
+    reg, eng = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None)}), *_table(2024, 52, {"OHIO": (None, "11")}),
+    ])  # fmt: skip
+    real = eng.manifest
+    monkeypatch.setattr(
+        eng,
+        "manifest",
+        lambda ds_id: replace(real(ds_id), partial=True, notes=["data check X warned: synthetic"]),
+    )
+    out = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, fmt="json")
+    assert isinstance(out, dict)
+    notes = " ".join(out["notes"])
+    assert "partial sample" in notes and "data check X warned" in notes
+    assert "require_domain_review" in notes  # the later figure is a restatement awaiting review
+
+
+def test_the_default_week_is_the_latest_in_the_copy_and_says_it_can_differ_from_get_series(
+    tmp_path: Path,
+) -> None:
+    """dbt review 2: week 52 is flagged in the 2023 table; the default pairs at it and says so."""
+    served = _serve(tmp_path, [
+        nndss("OHIO", LEGIO, 2023, 51, m3="120"),
+        nndss("OHIO", LEGIO, 2023, 52, flag="U"),
+        nndss("OHIO", LEGIO, 2024, 52, m4="130"),
+    ])  # fmt: skip
+    out = _ask(served, condition=LEGIO, year=2023)
+    ohio = _by_area(out)["OHIO"]
+    assert ohio["through_week"] == 52 and ohio["original_state"] == "'U' (unavailable)"
+    assert ohio["difference"] is None
+    assert any(
+        "latest week of 2023's tables in the registry's copy" in n and "can differ" in n for n in out["notes"]
+    )
+
+
+def test_a_renamed_area_asked_by_name_still_pairs(tmp_path: Path) -> None:
+    """dbt review 5: the 2025 tables rename the Northern Mariana Islands (renamedLabels)."""
+    served = _serve(tmp_path, [
+        nndss("NORTHERN MARIANA ISLANDS", LEGIO, 2024, 52, m1="1", m3="2"),
+        nndss("Commonwealth of Northern Mariana Islands", LEGIO, 2025, 52, m1="1", m4="3"),
+        nndss("OHIO", LEGIO, 2024, 52, m1="1", m3="1"),
+    ])  # fmt: skip
+    (row,) = rows(_ask(served, condition=LEGIO, year=2024, locations=["Northern Mariana Islands"]))
+    assert row["pairing_status"] == "matched" and row["difference"] == 1
+
+
+def test_no_reporting_area_asked_for_is_a_refusal_with_a_next_step(tmp_path: Path) -> None:
+    """better-writing HIGH: never an empty table with no way forward."""
+    reg, eng = _serve(tmp_path, [*_table(2023, 52, {"OHIO": ("1", None)})])
+    out = revisions.compare_publications(
+        reg, eng, condition=LEGIO, year=2023, locations=["Atlantis"], fmt="json"
+    )
+    assert isinstance(out, dict) and out["refused"] == "no_rows" and out["next_step"]
+    assert "has no reporting area for: Atlantis" in out["message"] and "describe_dataset" in out["message"]

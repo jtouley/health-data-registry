@@ -34,17 +34,17 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, label_key, standing_notes
+from health_data_registry.registry import Dataset, Registry, Series, label_key
 from health_data_registry.tools import (
     Fmt,
     Out,
     Result,
     SeriesRow,
+    _dataset_notes,
     _failure_note,
     _match_places,
     _sql,
     message,
-    provenance_notes,
     row_case_status,
     series_for,
     unknown_condition,
@@ -55,15 +55,26 @@ NUMBER = "number"
 MATCHED = "matched"
 ORIGINAL_MISSING = "no row in the original table"
 LATER_MISSING = "no row in the later table"
-LATER_NOT_YET = "later table not yet at this week"
+LATER_NOT_YET = "the registry's copy of the later tables ends before this week"
 NO_LATER_WEEK = "later year has no such week"
-NO_LATER_TABLE = "later table not loaded"
+NO_LATER_TABLE = "the registry's copy has no later-year tables"
+LABEL_NOT_PRINTED = "the later tables print no row under this condition label"
 AMBIGUOUS = "ambiguous: more than one row for this area"
-STATUSES = (MATCHED, ORIGINAL_MISSING, LATER_MISSING, LATER_NOT_YET, NO_LATER_WEEK, NO_LATER_TABLE, AMBIGUOUS)
+STATUSES = (
+    MATCHED, ORIGINAL_MISSING, LATER_MISSING, LABEL_NOT_PRINTED, LATER_NOT_YET, NO_LATER_WEEK, NO_LATER_TABLE,
+    AMBIGUOUS,
+)  # fmt: skip
 # Each row's role in the counts: reporting areas are counted; the national row and the other summary rows are shown
 # but never counted with them (a summary row adds up areas already counted).
-AREA, NATIONAL, SUMMARY = "reporting area", "national row", "summary row"
-_ROLE_ORDER = {NATIONAL: 0, AREA: 1, SUMMARY: 2}
+# A row that is its own printed heading but adds up nothing (NNDSS's non-US residents) is a group of patients, not a
+# place: shown, never counted as a reporting area (#932's review).
+AREA, NATIONAL, SUMMARY, GROUP = (
+    "reporting area",
+    "national row",
+    "summary row",
+    "group of patients, not a place",
+)
+_ROLE_ORDER = {NATIONAL: 0, AREA: 1, GROUP: 2, SUMMARY: 3}
 
 COLUMNS = [
     "reporting_area", "row_role", "place_level", "condition", "reference_year", "through_week",
@@ -99,6 +110,7 @@ class Roles(NamedTuple):
     year: str
     week: str
     condition: str
+    label_key: str  # the series filter the condition label is read from (never the location filter)
     original: str
     later: str
     original_flag: str | None
@@ -130,6 +142,7 @@ def roles(ds: Dataset, s: Series) -> Roles | None:
         year=sem.dimension(s.time_dimension).column,
         week=sem.dimension(m.order_by).column,
         condition=sem.dimension(pinned[0]).column,
+        label_key=pinned[0],
         original=original,
         later=later,
         original_flag=oflag.name if oflag else None,
@@ -144,7 +157,7 @@ def _place_level_sql(root: Path, dataset_id: str) -> str | None:
     the intermediate columns), so pairs use the place kinds the marts use; None when no mart declares one."""
     from health_data_registry.transform_gen import hand_written_derived_sql, model_contracts
 
-    found: list[tuple[int, str]] = []
+    found: list[tuple[int, str, str]] = []
     for _path, mc in model_contracts(root):
         obj = (mc.raw.get("schema") or [{}])[0]
         custom = {p.get("property"): p.get("value") for p in obj.get("customProperties") or []}
@@ -159,10 +172,16 @@ def _place_level_sql(root: Path, dataset_id: str) -> str | None:
             derived = {p.get("property"): p.get("value") for p in prop.get("customProperties") or []}.get(
                 "derivedBy"
             )
-            if isinstance(derived, Mapping):
-                weekly = isinstance(time, Mapping) and time.get("grain") == "week"
-                found.append((0 if weekly else 1, hand_written_derived_sql(derived)))
-    return min(found)[1] if found else None
+            if not isinstance(derived, Mapping):
+                continue
+            try:  # a derivedBy that reads a source fact compiles only in its own mart, never here
+                sql = hand_written_derived_sql(derived)
+            except ValueError:
+                continue
+            weekly = isinstance(time, Mapping) and time.get("grain") == "week"
+            found.append((0 if weekly else 1, mc.id, sql))
+    # The weekly mart first, then by contract id: never by the text of the expression.
+    return min(found)[2] if found else None
 
 
 def _q(ident: str) -> str:
@@ -171,7 +190,7 @@ def _q(ident: str) -> str:
 
 def _fetch(
     registry: Registry, engine: Engine, ds: Dataset, r: Roles, label: str, years: tuple[int, int]
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], bool]:
     """The source's rows for one condition label in two years, with the contract's derived columns (total rows,
     printed-under heading, partial places) and the weekly mart's place_level. Trusted SQL: quoted contract
     identifiers, the contract's own declared expressions, and bound values."""
@@ -180,10 +199,13 @@ def _fetch(
     derived = derived_columns(ds.contract)
     names = {name for name, *_ in derived}
     level = _place_level_sql(registry.root, ds.id)
-    if level is not None and not _reads_only(level, names | ds.contract.column_names):
-        level = None
+    level_ok = level is not None and _reads_only(level, names | ds.contract.column_names)
     cols = [r.area, r.year, r.week, r.original, r.later, r.original_flag, r.later_flag]
     picked = ", ".join(dict.fromkeys(_q(c) for c in cols if c))
+    # The intermediate model's own key, display label and printed-under heading where the contract derives them,
+    # so the pairs join on the column the dbt models join on (#932's review), not a second implementation of it.
+    own = {n: f"{r.area}_{n}" for n in ("key", "label", "printed_under")}
+    extra = ", ".join(f"{_q(c) if c in names else 'NULL'} AS _{n}" for n, c in own.items())
     trace = f"cast({_q(r.order)} as varchar)" if r.order else "NULL"
     exprs = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived)
     # Trusted SQL from parts built here (tools._sql): quoted contract identifiers, the contract's own declared
@@ -191,11 +213,19 @@ def _fetch(
     sql = _sql(
         "WITH t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?)),",
         "i AS (SELECT t.*,", exprs, "FROM t)",
-        "SELECT", picked + ",", _q(TOTAL_ROW), "AS _total,", level or "NULL", "AS _level,", trace, "AS _trace",
-        "FROM i ORDER BY ALL",
+        "SELECT", picked + ",", extra + ",", _q(TOTAL_ROW), "AS _total,", level if level_ok and level else "NULL",
+        "AS _level,", trace, "AS _trace FROM i ORDER BY ALL",
     )  # fmt: skip
     got_cols, rows = engine.select(ds.id, sql, [label, *years])
-    return [dict(zip(got_cols, row, strict=True)) for row in rows]
+    return [dict(zip(got_cols, row, strict=True)) for row in rows], level_ok
+
+
+def _last_week_any_label(engine: Engine, ds: Dataset, r: Roles, year: int) -> int | None:
+    """The last week of the year's tables in the registry's copy, whatever the condition label: tells a later table
+    that isn't in the copy from one that prints the condition under another label (#932's review)."""
+    sql = _sql("SELECT max(", _q(r.week), ") FROM", _q(ds.id), "WHERE", _q(r.year), "= ?")
+    _cols, rows = engine.select(ds.id, sql, [year])
+    return int(rows[0][0]) if rows and rows[0][0] is not None else None
 
 
 def _reads_only(sql: str, columns: set[str] | frozenset[str]) -> bool:
@@ -250,12 +280,12 @@ def _pairs(
     week: int,
     places: Mapping[Any, str] | None,
     retrieved_at: str,
+    later_table_last: int | None,
 ) -> list[Pair]:
     col = ds.contract.column(r.area)
     nation = {label_key(p.label) for p in ds.contract.conformed_places if p.level == "nation" and p.label}
     weeks_ref, weeks_next = weeks_in_mmwr_year(year), weeks_in_mmwr_year(year + 1)
-    later_rows = [x for x in rows if x[r.year] == year + 1]
-    later_last = max((int(x[r.week]) for x in later_rows), default=None)
+    label_in_later = any(x[r.year] == year + 1 for x in rows)
     by: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     meta: dict[str, dict[str, Any]] = {}
     for x in rows:
@@ -264,21 +294,28 @@ def _pairs(
         raw = x[r.area]
         if places is not None and raw not in places:
             continue
-        key = col.canonical_label(str(raw))
+        key = str(x["_key"]) if x.get("_key") is not None else col.canonical_label(str(raw))
         by[(key, int(x[r.year]))].append(x)
-        meta.setdefault(key, x)
+        if key not in meta or (x[r.year] == year and meta[key][r.year] != year):
+            meta[key] = (
+                x  # the reference year's row decides the area's role and name, so it never depends on order
+            )
     ocodes, lcodes = _codes(ds, r.original_flag), _codes(ds, r.later_flag)
     agency = ds.entry.agency
-    original_table = f"{agency}'s {year} weekly table, week {week}: cases so far in {year} ({r.original})"
+    original_table = f"{agency}'s {year} weekly table, week {week}: cases so far in {year} ({agency}'s column {r.original})"
     later_table = (
-        f"{agency}'s {year + 1} weekly table, week {week}: cases in {year} to the same week ({r.later})"
+        f"{agency}'s {year + 1} weekly table, week {week}: cases in {year} to the same week ({agency}'s column "
+        f"{r.later})"
     )
     out: list[Pair] = []
     for key, x in meta.items():
         o_rows, l_rows = by.get((key, year), []), by.get((key, year + 1), [])
-        role = NATIONAL if key in nation else SUMMARY if x["_total"] else AREA
+        own_heading = x.get("_printed_under") is not None and str(x["_printed_under"]) == key
+        role = NATIONAL if key in nation else SUMMARY if x["_total"] else GROUP if own_heading else AREA
         level = str(x["_level"] or "")
-        name = (places or {}).get(x[r.area]) or col.display_label(str(x[r.area]))
+        name = (places or {}).get(x[r.area]) or (
+            str(x["_label"]) if x.get("_label") is not None else col.display_label(str(x[r.area]))
+        )
         o = (
             Side(o_rows[0][r.original], o_rows[0].get(r.original_flag or ""), str(o_rows[0]["_trace"] or ""))
             if len(o_rows) == 1
@@ -296,11 +333,13 @@ def _pairs(
         elif lt is None:
             status = (
                 NO_LATER_TABLE
-                if later_last is None
+                if later_table_last is None
                 else NO_LATER_WEEK
                 if week > weeks_next
                 else LATER_NOT_YET
-                if week > later_last
+                if week > later_table_last
+                else LABEL_NOT_PRINTED
+                if not label_in_later
                 else LATER_MISSING
             )
         else:
@@ -348,10 +387,10 @@ def summary(pairs: Sequence[Pair], ds: Dataset, *, year: int, week: int) -> list
     a figure for a place: the absolute changes' total is a size of revision, not a count of cases."""
     areas = [p for p in pairs if p.role == AREA]
     lines = [
-        f"{ds.id}, {year} through week {week}: {len(areas)} reporting areas (the publisher's summary rows and its "
-        "national row are shown but not counted here)"
+        f"{ds.id}, {year} through week {week}: {len(areas)} reporting areas (the publisher's summary rows, its "
+        "national row and any group of patients that is not a place are shown but not counted here)"
         + (
-            "; by place kind: " + ", ".join(f"{k or 'not keyed'} {n}" for k, n in sorted(Counter(p.level for p in areas).items()))
+            "; by place kind: " + ", ".join(f"{k or 'no place kind declared'} {n}" for k, n in sorted(Counter(p.level for p in areas).items()))
             if areas
             else ""
         )
@@ -384,7 +423,7 @@ def summary(pairs: Sequence[Pair], ds: Dataset, *, year: int, week: int) -> list
         if p.role == NATIONAL:
             o, lt = p.row[9], p.row[14]
             lines.append(
-                f"{ds.id}: the publisher's national row ({p.row[0]}), apart from the areas: {o if o is not None else p.row[11]} "
+                f"{ds.id}: the publisher's national row ({p.row[0]}), shown separately from the areas: {o if o is not None else p.row[11]} "
                 f"in the {year} table, {lt if lt is not None else p.row[16]} in the {year + 1} table ({p.status}"
                 + (f", difference {p.row[20]}" if p.row[20] is not None else "")
                 + "). Areas' changes can offset one another, so a small national change can sit beside large local ones."
@@ -392,10 +431,13 @@ def summary(pairs: Sequence[Pair], ds: Dataset, *, year: int, week: int) -> list
     return lines
 
 
-def _method(ds: Dataset, r: Roles, *, year: int, week: int, default_week: bool) -> str:
+def _method(
+    ds: Dataset, r: Roles, *, year: int, week: int, default_week: bool, later_table_last: int | None
+) -> str:
     weeks_ref, weeks_next = weeks_in_mmwr_year(year), weeks_in_mmwr_year(year + 1)
     said = (
-        f"week {week}, the last week of {year}'s own tables (no week was asked for)"
+        f"week {week}, the latest week of {year}'s tables in the registry's copy (no week was asked for; "
+        "get_series reads a year at the last week that has a number, which can be earlier, so the two can differ)"
         if default_week
         else f"week {week}, as asked"
     )
@@ -408,8 +450,15 @@ def _method(ds: Dataset, r: Roles, *, year: int, week: int, default_week: bool) 
         "original, for two numbers only; a flag is never read as 0, and a pair with one keeps both sides as "
         "published (its transition says what each holds). Nothing here says why a figure changed: late reports, "
         "corrections, a change in what is counted or something else; the direction of a change is not a reason. "
+        f"{ds.entry.agency} doesn't say the two columns count the same thing, and the semantic model declares the "
+        "later one a restatement awaiting a domain reviewer (resolution policy require_domain_review), so a "
+        "difference is between two printings, not a correction of one count. "
         f"MMWR year {year} has {weeks_ref} weeks and {year + 1} has {weeks_next}."
     )
+    if later_table_last is None:
+        text += f" The registry's copy has no {year + 1} tables."
+    elif later_table_last < min(week, weeks_next):
+        text += f" The registry's copy of the {year + 1} tables runs through week {later_table_last}."
     if week > weeks_next:
         text += (
             f" The {year + 1} tables have no week {week}, so no area can be paired at it; ask for week={weeks_next} "
@@ -461,7 +510,8 @@ def compare_publications(
             f"MMWR year {year} has weeks 1-{weeks_in_mmwr_year(year)}, so there is no week {week} to compare.",
             fmt,
             refused="no_such_week",
-            next_step=f"Ask for a week from 1 to {weeks_in_mmwr_year(year)}, or leave week out for the year's last week.",
+            next_step=f"Ask for a week from 1 to {weeks_in_mmwr_year(year)}, or leave week out for the latest week in the "
+            "registry's copy.",
         )
     rows: list[list[Any]] = []
     notes: list[str] = []
@@ -472,11 +522,16 @@ def compare_publications(
             if locations:
                 places, unmatched = _match_places(engine, ds, s, locations)
                 if unmatched:
-                    notes.append(f"{ds.id} has no reporting area for: {', '.join(unmatched)}.")
+                    notes.append(
+                        f"{ds.id} has no reporting area for: {', '.join(unmatched)}. Its reporting areas are states, "
+                        "some cities (such as New York City) and territories; describe_dataset lists them, and "
+                        "leaving locations out shows every area."
+                    )
                 if not places:
                     continue
-            label = str(next(iter(s.filters.values())))
-            got = _fetch(registry, engine, ds, r, label, (year, year + 1))
+            label = str(s.filters[r.label_key])
+            got, level_ok = _fetch(registry, engine, ds, r, label, (year, year + 1))
+            later_table_last = _last_week_any_label(engine, ds, r, year + 1)
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise
@@ -485,27 +540,55 @@ def compare_publications(
             continue
         own = [int(x[r.week]) for x in got if x[r.year] == year]
         if not own:
-            notes.append(f"{ds.id} has no rows for '{s.condition}' in {year}.")
+            notes.append(
+                f"{ds.id} has no rows for '{s.condition}' in {year}. Use get_series to see which years are loaded."
+            )
             continue
         w = week if week is not None else max(own)
-        pairs = _pairs(ds, s, r, got, year=year, week=w, places=places, retrieved_at=str(m.retrieved_at)[:19])
+        pairs = _pairs(ds, s, r, got, year=year, week=w, places=places, retrieved_at=str(m.retrieved_at)[:19],
+                       later_table_last=later_table_last)  # fmt: skip
         rows += [p.row for p in pairs]
         summaries += summary(pairs, ds, year=year, week=w)
-        notes.append(_method(ds, r, year=year, week=w, default_week=week is None))
+        notes.append(
+            _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
+        )
+        if any(p.status == LABEL_NOT_PRINTED for p in pairs):
+            later_labels = [
+                x
+                for c in ds.contract.columns
+                for link in c.label_links
+                if link.earlier == label
+                for x in link.later
+            ]
+            notes.append(
+                f"{ds.id}: the {year + 1} tables are in the registry's copy but print no row under '{label}'"
+                + (
+                    f"; the contract's label crosswalk names the later labels {', '.join(repr(x) for x in later_labels)}, "
+                    "which are not the same series, so they are never paired with it"
+                    if later_labels
+                    else ""
+                )
+                + ". Use get_series to read each label as published."
+            )
+        if not level_ok:
+            notes.append(
+                f"{ds.id}: no weekly mart contract declares a place kind this comparison can read, so place_level is "
+                "empty and every area is counted under 'no place kind declared'."
+            )
         if len({p.row[12] for p in pairs} | {p.row[17] for p in pairs}) > 1:
             notes.append(
                 f"{ds.id}: the two tables' case statuses differ for '{s.condition}' (original_case_status and "
                 "later_case_status say what each counts), so part of a difference may be what is counted, not the "
                 "disease."
             )
-        notes += provenance_notes(ds, m)
-        notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for([s.condition])]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
-    if not rows and not notes:
+        # Every note an answer from this source carries (tools._dataset_notes, as get_series): provenance, the copy's
+        # data checks, a partial copy, caveats, review state, place basis and flag codes (#932's review).
+        notes += _dataset_notes(ds, m, "", [], [s.condition])
+    if not rows:
         return message(
-            f"No reporting area has rows for '{condition}' in {year}.",
+            " ".join(notes) if notes else f"No reporting area has rows for '{condition}' in {year}.",
             fmt,
             refused="no_rows",
-            next_step="Use get_series to see which years are loaded.",
+            next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
     return Result(COLUMNS, rows, notes, extra={"pairing_summary": summaries} if summaries else {})
