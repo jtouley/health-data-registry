@@ -2576,7 +2576,7 @@ def suggest_datasets(
             measure_why=measure_why,
         ),
     )
-    if summary:
+    if summary and not (gbd_measure or asks_deaths):  # a GBD hand-off is the answer there: no second one
         # What a clinician reads: the best available answer and the gap that changes how it reads, in plain words.
         # The coded parts are for client programs only (JSON), never in the text.
         plain = _feasibility_said(
@@ -2596,8 +2596,8 @@ def suggest_datasets(
             stale.append(f"Next step: {_not_places(unplaced)}")
         notes[:] = [n for n in notes if not n.startswith(tuple(stale))]
         notes[1:1] = plain
-        if fmt == "json":
-            extra["feasibility"] = summary
+    if summary and fmt == "json":
+        extra["feasibility"] = summary
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
