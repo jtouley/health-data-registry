@@ -827,15 +827,21 @@ def currency(updated: str, today: date, config: Config) -> tuple[Currency, str]:
     return "stale", f"not updated for over a year (last updated {on})"
 
 
+def person_level_wording(candidate: Candidate, config: Config) -> bool:
+    """Whether the publisher's own name, description or column names use one of the config's person_level_terms
+    ("public use", "line list" and others), which marks a dataset as possibly one row per person whatever the screen
+    said (hard rule 4)."""
+    text = " ".join([candidate.name, candidate.description, *candidate.columns]).lower()
+    return any(term in text for term in config.person_level_terms)
+
+
 def possibly_person_level(row: Mapping[str, Any], config: Config, candidate: Candidate | None = None) -> bool:
     """Whether a listed dataset is treated as possibly holding one row per person (hard rule 4), so it is listed by
     name and column names only and never loaded. It fails closed: it is marked unless the current screen (same
     fingerprint) answered population_level at or above the config's cut-off, and it is marked whatever the screen
     said when the publisher's own name, description or column names use one of the config's person_level_terms."""
-    if candidate is not None:
-        text = " ".join([candidate.name, candidate.description, *candidate.columns]).lower()
-        if any(term in text for term in config.person_level_terms):
-            return True
+    if candidate is not None and person_level_wording(candidate, config):
+        return True
     if row.get("screen_version") != config.screen_version:
         return True
     try:

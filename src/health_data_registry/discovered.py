@@ -3,13 +3,15 @@
 The weekly discovery job writes its runs to the private ops dataset ``health-data-registry-ops-source-index``
 (``discovery/latest/``); the same dataset holds the maintainer's hand-built index of Michigan sources
 (``latest/sources.csv``). This module reads both, from a local copy in the lake (``<lake>/ops/source-index/``) when
-there is one, else from the private hub dataset with the server's read-only private token, the way the private
-stores are read (private.py): a dataset that isn't private is never read.
+there is one, else from the private hub dataset with the server's read-only private token, through the private
+stores' own swap-in (private.swap_in): a dataset that isn't private is never read, a refused token is reported as
+that, and the download runs within the call's deadline. The hosted server never reads a local copy: it passes its
+engine's lake, which only the hub read writes to.
 
 What a physician is shown, per dataset not yet loaded:
 
-- the publisher's own description and the dataset's link (withheld, with the reason, for a dataset that may hold
-  one row per person: it is listed by name and column names only, hard rule 4);
+- the publisher's own description and the dataset's link (both withheld, with the reason, for a dataset that may
+  hold one row per person: it is listed by name and column names only, ADR 0025 and hard rule 4);
 - the data's last-updated date and its currency in plain words, and the update frequency the publisher states;
 - whether it may be the same data as a loaded source (column names only, values never compared);
 - the automated screen's suggestion, labelled as such, never as a fact (hard rule 9).
@@ -20,19 +22,21 @@ Nothing here loads a dataset: adding one is still a reviewed catalog entry and c
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import logging
 import os
 import re
-import shutil
+import sys
+import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
-from health_data_registry import discovery, naming
+from health_data_registry import deadline, discovery, naming, private
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +48,7 @@ CANDIDATES: Final = "discovery/latest/candidates.json"
 RUN: Final = "discovery/latest/run.json"
 MICHIGAN: Final = "latest/sources.csv"
 FILES: Final = (SCORED, CANDIDATES, RUN, MICHIGAN)
-TOKEN_ENV: Final = "HDR_PRIVATE_HF_TOKEN"  # noqa: S105 - the name of an environment variable, not a secret
+TOKEN_ENV: Final = private.HF_TOKEN_ENV
 HUB_TTL_S: Final = 3600.0
 DESCRIPTION_CHARS: Final = 600
 SHOWN_COLUMNS: Final = 40
@@ -78,6 +82,7 @@ CODE_COLUMNS: Final = [
 ]
 NOT_REVIEWED: Final = "not yet reviewed by a person"
 MICHIGAN_INDEX: Final = "the registry maintainer's list of Michigan sources"
+CHECK_PAGE: Final = "Check the publisher's page before using it."
 
 
 @dataclass
@@ -91,7 +96,7 @@ class Index:
     where: str = "local"
 
 
-Downloader = Callable[[str, str, Path], None]
+Downloader = private.Downloader
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
@@ -117,12 +122,12 @@ def _read_folder(folder: Path, where: str) -> Index | None:
     return index
 
 
-def _hf_download(repo: str, token: str, local_dir: Path) -> None:  # pragma: no cover - network
+def _hf_download(
+    repo: str, token: str, local_dir: Path
+) -> str | None:  # the network: tests pass a downloader
     from huggingface_hub import HfApi, snapshot_download
 
-    from health_data_registry.private import require_private_repo
-
-    revision = require_private_repo(repo, HfApi(token=token))
+    revision = private.require_private_repo(repo, HfApi(token=token))
     snapshot_download(
         repo,
         repo_type="dataset",
@@ -131,35 +136,69 @@ def _hf_download(repo: str, token: str, local_dir: Path) -> None:  # pragma: no 
         revision=revision,
         allow_patterns=list(FILES),
     )
+    return revision
 
 
+# One refresh at a time (two calls after the cache's hour share one fixed fresh folder), and no read of the cache
+# while it is being swapped.
+_lock = threading.Lock()
+# When each hub dataset was last tried, success or not, so a hub that fails isn't asked again on every question.
 _read_at: dict[str, float] = {}
+# A dataset or token the hub refused, kept for HUB_TTL_S. Keyed by the dataset and a digest of the token (never the
+# token), so a renewed token is tried at once.
+_refused: dict[tuple[str, str], tuple[float, private.PrivateRefused]] = {}
 
 
-def read_index(lake: Path, *, downloader: Downloader | None = None) -> Index | None:
-    """The index: a local copy first, then the private hub dataset (cached for HUB_TTL_S); None when neither."""
-    local = _read_folder(lake / LOCAL_DIR, "local")
-    if local is not None:
-        return local
+def read_index(lake: Path, *, hosted: bool = False, downloader: Downloader | None = None) -> Index | None:
+    """The index: a local copy first (never on the hosted server), then the private hub dataset (cached for
+    HUB_TTL_S); None when neither. A hub dataset that isn't private, or a token the hub refuses, raises
+    private.PrivateRefused; the hub read runs within the call's deadline (deadline.DeadlineExceeded)."""
+    if not hosted:
+        local = _read_folder(lake / LOCAL_DIR, "local")
+        if local is not None:
+            return local
     token = os.environ.get(TOKEN_ENV, "").strip()
     if not token:
         return None
     repo = naming.ops_dataset(INDEX_JOB, naming.private_owner())
+    get = downloader or _hf_download
+    return deadline.bounded(lambda: _hub_index(lake, repo, token, get))
+
+
+def _hub_index(lake: Path, repo: str, token: str, downloader: Downloader) -> Index | None:
+    """The hub copy, refreshed once HUB_TTL_S has passed since the last try. A refresh that fails keeps the last good
+    copy; a refusal is held for HUB_TTL_S and raised on every call."""
     cache = lake / HUB_CACHE
-    if time.monotonic() - _read_at.get(repo, -HUB_TTL_S) >= HUB_TTL_S or not cache.is_dir():
-        fresh = cache.with_name(f".{cache.name}.new")
-        shutil.rmtree(fresh, ignore_errors=True)
-        fresh.mkdir(parents=True, mode=0o700)
-        try:
-            (downloader or _hf_download)(repo, token, fresh)
-        except Exception as e:  # noqa: BLE001 - not created, not visible, not private or not reached: say so
-            shutil.rmtree(fresh, ignore_errors=True)
-            logger.warning("the discovery index %s couldn't be read (%s)", repo, type(e).__name__)
-            return None
-        shutil.rmtree(cache, ignore_errors=True)
-        fresh.rename(cache)
-        _read_at[repo] = time.monotonic()
-    return _read_folder(cache, "hub")
+    key = (repo, hashlib.sha256(token.encode()).hexdigest())
+    with _lock:
+        held = _refused.get(key)
+        if held is not None and time.monotonic() - held[0] < HUB_TTL_S:
+            raise held[1]
+        if time.monotonic() - _read_at.get(repo, -HUB_TTL_S) >= HUB_TTL_S:
+            _read_at[repo] = time.monotonic()
+            try:
+                private.swap_in(cache, lake / "ops", repo, token, downloader)
+            except private.PrivateRefused as e:
+                _refused[key] = (time.monotonic(), e)
+                raise
+            except deadline.DeadlineExceeded:
+                raise
+            except Exception:  # not created, not visible or not reached: keep the last copy, and say so
+                if private._token_refused(sys.exc_info()[1]):
+                    refusal = private.PrivateRefused(
+                        "hub_token_refused",
+                        f"the private hub dataset {repo} refused this server's read token, so nothing was read "
+                        f"from it; the maintainer needs to renew or fix {TOKEN_ENV}",
+                    )
+                    _refused[key] = (time.monotonic(), refusal)
+                    raise refusal from sys.exc_info()[1]
+                logger.warning(
+                    "the discovery index %s couldn't be read: not created, not visible to the read token, or the "
+                    "hub not reached; %s",
+                    repo,
+                    "the last copy read is kept" if cache.is_dir() else "there is no earlier copy",
+                )
+        return _read_folder(cache, "hub") if cache.is_dir() else None
 
 
 # ------------------------------------------------------------------------------------------------- the answer
@@ -176,7 +215,14 @@ class Row:
 
 
 def _words(text: str) -> list[str]:
-    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 2]
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def topic_words(topic: str | None) -> list[str]:
+    """The topic's words that narrow the list: those of three letters or more, or every word when none is that long
+    (so "TB" still narrows it, and "C. auris" narrows by "auris")."""
+    found = _words(topic or "")
+    return [w for w in found if len(w) > 2] or found
 
 
 def _hits(words: Sequence[str], haystack: str) -> int:
@@ -208,10 +254,11 @@ def day_words(day: str) -> str:
 
 
 def how_current(updated: str, frequency: str, who: str, today: date, config: discovery.Config) -> str:
-    """'CDC says weekly; last updated in September 2026', from the publisher's own dates and words."""
+    """'CDC says "Weekly"; last updated in September 2026', from the publisher's own dates and words, quoted as the
+    publisher wrote them."""
     status, _ = discovery.currency(updated, today, config)
     month = _month(updated)
-    parts = [f"{who} says {frequency.strip().lower()}"] if frequency.strip() else []
+    parts = [f'{who} says "{frequency.strip()}"'] if frequency.strip() else []
     if status == "unknown" or not month:
         parts.append(f"{who} doesn't say when it was last updated")
     elif status == "stale":
@@ -219,7 +266,8 @@ def how_current(updated: str, frequency: str, who: str, today: date, config: dis
     else:
         parts.append(f"last updated in {month}")
     text = "; ".join(parts)
-    return text[:1].upper() + text[1:] + "."
+    # The publisher's name is kept as written (a domain stays lower-case); only our own words are capitalised.
+    return (text if text.startswith(who) else text[:1].upper() + text[1:]) + "."
 
 
 def _rating(row: Mapping[str, str], config: discovery.Config) -> str:
@@ -245,14 +293,30 @@ def _suggestion(row: Mapping[str, str], config: discovery.Config) -> str:
     return f"An automated screen rated this {rating}; {NOT_REVIEWED}."
 
 
-def _person_words(person: bool, row: Mapping[str, str], config: discovery.Config, by_words: bool) -> str:
+WITHHELD: Final = "Not described or linked here, as it may hold one row per person."
+
+
+def _person_words(person: bool, row: Mapping[str, str], config: discovery.Config, by_words: bool,
+                  described: bool) -> str:  # fmt: skip
     if not person:
-        return "No: it reports totals for places or groups."
+        # Not flagged is never "confirmed population-level" (ADR 0025): it is the screen's reading, so it says so.
+        return (
+            "Probably not, by an automated reading: it seems to report totals for places or groups. "
+            + CHECK_PAGE
+        )
     if by_words:
-        return "Possibly: the publisher's own description suggests it. It isn't described here and won't be loaded."
+        return (
+            "Possibly: the publisher's own wording (its name, description or column names) suggests it. It isn't "
+            "described or linked here and won't be loaded."
+        )
+    if not described:
+        return (
+            "Not fully checked: the publisher's description wasn't kept from an earlier check, so it's treated as "
+            "possibly one row per person and won't be loaded."
+        )
     if row.get("screen_version") != config.screen_version:
         return "Not yet checked, so it's treated as possibly one row per person and won't be loaded."
-    return "Possibly, by an automated reading. It isn't described here and won't be loaded."
+    return "Possibly, by an automated reading. It isn't described or linked here and won't be loaded."
 
 
 def _small_counts(row: Mapping[str, str], config: discovery.Config) -> str:
@@ -260,7 +324,7 @@ def _small_counts(row: Mapping[str, str], config: discovery.Config) -> str:
     if row.get("screen_version") != config.screen_version or p is None or p < 0.5:
         return ""
     cut = " Only the start of its description was read." if row.get("description_cut") == "true" else ""
-    return f"Its description may say small counts are hidden (an automated reading).{cut}"
+    return f"An automated reading of its description suggests small counts are hidden.{cut}"
 
 
 def _loaded(row: Mapping[str, str], titles: Mapping[str, str]) -> str:
@@ -268,8 +332,8 @@ def _loaded(row: Mapping[str, str], titles: Mapping[str, str]) -> str:
     if not source:
         return "No."
     return (
-        f"Not under this name, but possibly the same data as {titles.get(source, source)}: its columns match. The "
-        "figures themselves weren't compared."
+        f"Not under this name, but possibly the same data as {titles.get(source, source)}: their column names "
+        "match. The figures themselves weren't compared."
     )
 
 
@@ -284,12 +348,15 @@ def discovered_rows(
 ) -> list[Row]:
     """Each listed dataset not already loaded, in plain words (agencies: portal host -> publisher's short name;
     titles: loaded source id -> its title)."""
-    words = _words(topic or "")
+    words = topic_words(topic)
     out: list[Row] = []
     for row in index.scored:
         if row.get("known") == "true":
             continue  # already loaded: list_sources has it
-        cand = index.candidates.get((row.get("domain", ""), row.get("id", "")), {})
+        cand = index.candidates.get((row.get("domain", ""), row.get("id", "")))
+        # A row kept from an earlier run, after its portal's listing failed, has no publisher's metadata this run.
+        described = cand is not None
+        cand = cand or {}
         c = discovery.Candidate(
             domain=str(cand.get("domain") or row.get("domain", "")),
             id=str(cand.get("id") or row.get("id", "")),
@@ -306,33 +373,39 @@ def discovered_rows(
             continue
         who = agencies.get(c.domain.lower(), c.domain)
         # The publisher's own wording marks it whatever the screen said (a current screen answering "aggregated").
-        by_words = discovery.possibly_person_level(
-            {"screen_version": config.screen_version, "population_level": "1"}, config, c
+        by_words = discovery.person_level_wording(c, config)
+        # Fails closed: the mark the run stored (which saw the description) counts too, and a row with no
+        # description this run is marked unless that stored mark cleared it.
+        stored = str(row.get("possibly_person_level", ""))
+        person = (
+            discovery.possibly_person_level(row, config, c)
+            or stored == "True"
+            or (not described and stored != "False")
         )
-        person = discovery.possibly_person_level(row, config, c)
         if person:
             shown_cols = ", ".join(c.columns[:SHOWN_COLUMNS]) + (
                 ", …" if len(c.columns) > SHOWN_COLUMNS else ""
             )
-            what = "Not described here, as it may hold one row per person." + (
-                f" Its columns: {shown_cols}." if shown_cols else ""
-            )
+            what = WITHHELD + (f" Its columns: {shown_cols}." if shown_cols else "")
+        elif not described:
+            what = "The publisher's description wasn't kept from an earlier check; its link has it."
         else:
             what = c.description[:DESCRIPTION_CHARS] + ("…" if len(c.description) > DESCRIPTION_CHARS else "")
         status, _ = discovery.currency(c.updated, today, config)
+        usefulness = _float(row.get("usefulness"))
         out.append(Row(
             hits,
-            _float(row.get("usefulness")) or -1.0,
+            usefulness if usefulness is not None else -1.0,
             {
                 "source": c.name,
                 "published_by": who + (f" ({c.category})" if c.category else ""),
                 "what_it_is": what,
                 "how_current": how_current(c.updated, row.get("stated_frequency", ""), who, today, config),
                 "loaded_here": _loaded(row, titles),
-                "one_row_per_person": _person_words(person, row, config, by_words),
+                "one_row_per_person": _person_words(person, row, config, by_words, described),
                 "small_counts": "" if person else _small_counts(row, config),
                 "automated_suggestion": _suggestion(row, config),
-                "link": c.link,
+                "link": "" if person else c.link,
             },
             {
                 "portal": c.domain,
@@ -342,7 +415,7 @@ def discovered_rows(
                 "currency": status,
                 "overlap_source": row.get("overlap_source", ""),
                 "possibly_person_level": person,
-                "usefulness": _float(row.get("usefulness")),
+                "usefulness": usefulness,
                 "role": row.get("role", ""),
                 "infectious": _float(row.get("infectious")),
                 "suppression": _float(row.get("suppression")),
@@ -352,40 +425,63 @@ def discovered_rows(
     return out
 
 
-def michigan_rows(index: Index, *, topic: str | None) -> list[Row]:
-    """Each source in the maintainer's Michigan list, in the maintainer's own words."""
-    words = _words(topic or "")
+def _michigan_what(r: Mapping[str, str]) -> str:
+    parts = [
+        f"{label} {r[k].strip().rstrip('.')}"
+        for k, label in (("topics", "Covers"), ("geography", "Area:"), ("years", "Years:"))
+        if r.get(k, "").strip().rstrip(".")
+    ]
+    return ". ".join(parts) + "." if parts else "The maintainer's list doesn't describe it."
+
+
+def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) -> list[Row]:
+    """Each source in the maintainer's Michigan list, in the maintainer's own words. The list doesn't say whether a
+    source holds one row per person, so that is said as not checked (and null in JSON), unless the list's own
+    wording uses one of the config's person_level_terms, which marks it."""
+    words = topic_words(topic)
     out: list[Row] = []
     for r in index.michigan:
         text = " ".join(r.get(k, "") for k in ("name", "publisher", "topics", "geography", "jurisdiction"))
         hits = _hits(words, text) if words else 0
         if words and not hits:
             continue
-        what = ". ".join(
-            f"{label} {r[k]}" for k, label in (("topics", "Covers"), ("geography", "For"), ("years", "Years:"))
-            if r.get(k)
-        ) + "."  # fmt: skip
+        wording = discovery.Candidate(
+            domain="", id="", name=r.get("name", ""), updated="", category="", license="", link="", columns=(),
+            description=" ".join(r.get(k, "") for k in ("topics", "access", "export_route", "suppression_notes")),
+        )  # fmt: skip
+        person = discovery.person_level_wording(wording, config)
         priority = _float(r.get("priority"))
+        cadence = r.get("update_cadence", "").strip().rstrip(".")
+        notes = r.get("suppression_notes", "").strip().rstrip(".")
         out.append(Row(
             hits,
-            -(priority if priority is not None else 9.0),
+            -priority if priority is not None else float("-inf"),
             {
                 "source": r.get("name", ""),
                 "published_by": r.get("publisher", ""),
-                "what_it_is": what,
-                "how_current": f"The maintainer's list says: {r['update_cadence']}." if r.get("update_cadence") else "",
+                "what_it_is": WITHHELD if person else _michigan_what(r),
+                "how_current": f"The maintainer's list says: {cadence}." if cadence
+                else "The maintainer's list doesn't say how often it's updated.",
                 "loaded_here": "Not checked against what's loaded.",
-                "one_row_per_person": "",
-                "small_counts": f"The maintainer's list says: {r['suppression_notes']}." if r.get("suppression_notes")
-                else "",
+                "one_row_per_person": "Possibly: the maintainer's list's wording suggests it. It isn't described or "
+                "linked here." if person else f"Not checked: the maintainer's list doesn't say. {CHECK_PAGE}",
+                "small_counts": f"The maintainer's list says: {notes}." if notes and not person else "",
                 "automated_suggestion": f"From {MICHIGAN_INDEX}, not an automated screen.",
-                "link": r.get("url", ""),
+                "link": "" if person else r.get("url", ""),
             },
-            {"portal": "michigan_index", "dataset_id": "", "priority": priority, "access": r.get("access", "")},
+            {"portal": "michigan_index", "dataset_id": "", "priority": priority, "access": r.get("access", ""),
+             "possibly_person_level": True if person else None},
         ))  # fmt: skip
     return out
 
 
-def ranked(rows: Iterable[Row]) -> list[Row]:
-    """Most topic words first, then the highest rank (usefulness, or the list's priority)."""
-    return sorted(rows, key=lambda r: (-r.hits, -r.rank, r.plain["source"]))
+def ranked(*lists: Iterable[Row]) -> list[Row]:
+    """Most topic words first; then each list (the discovery run by usefulness, the Michigan list by its priority)
+    is ranked on its own scale and the lists are interleaved, best with best, so neither sinks below the other."""
+    placed: list[tuple[int, int, Row]] = []
+    for which, rows in enumerate(lists):
+        seen: dict[int, int] = {}  # place within the list among rows with as many topic words
+        for r in sorted(rows, key=lambda r: (-r.hits, -r.rank, r.plain["source"])):
+            seen[r.hits] = seen.get(r.hits, -1) + 1
+            placed.append((seen[r.hits], which, r))
+    return [r for _, _, r in sorted(placed, key=lambda p: (-p[2].hits, p[0], p[1]))]
