@@ -1,0 +1,87 @@
+# Dataset discovery: which public data portals the weekly discovery job lists, the publisher catalog it reads them
+# from, the automated screen it asks about each new or changed dataset, and how a dataset's currency is told from
+# the publisher's own last-updated date. Control-plane config (hard rule 16): the portals, the hosts, the model, the
+# questions and the day counts belong here, not in code, and change only in a pull request that changes nothing
+# else, for the maintainer to approve. This file lands first, on its own; the discovery job that reads it, its ADR
+# and the tool that shows what it found land after it. Until then nothing reads it.
+#
+# What discovery is for: telling a clinician-researcher what public data exists that the registry hasn't loaded yet,
+# with the publisher's own description, how current it is, and a screen's guess at whether it is worth loading. It
+# never loads a dataset: adding one is still a reviewed catalog entry and contract.
+version: 1
+
+# The publisher portals listed, by their own domain. Each is read through the catalog API below, which lists the
+# portal's public datasets with the publisher's own metadata (name, description, columns, last updated, category,
+# licence, link). Nothing is read from the portal itself.
+portals:
+  - data.cdc.gov
+
+# The publisher catalog: Socrata's public discovery API, which lists the datasets of every Socrata portal. GET only,
+# no key. page_size and max_pages bound one portal's listing (data.cdc.gov held 1,103 datasets on 17 Dec 2026);
+# a listing that reaches max_pages stops and says so, never silently cut.
+catalog_api:
+  url: "https://api.us.socrata.com/api/catalog/v1"
+  page_size: 100
+  max_pages: 50
+
+# The automated screen (hard rule 9: a suggestion for a reviewer, stored and shown labelled as an automated screen,
+# never as a fact about a dataset). Only datasets new since the last run, or whose publisher's last-updated date
+# changed, are sent; the others keep their earlier answers. What is sent is the publisher's public metadata alone:
+# the portal, name, category, licence, last-updated date, the first max_columns column names and the first
+# description_chars characters of the description. No data row is ever sent.
+#
+# The key is the GEMINI_API_KEY secret of the discovery job's GitHub environment, sent in the x-goog-api-key header,
+# never logged and never stored. max_per_run bounds one run's requests (the first full listing of data.cdc.gov was
+# 1,063); a run that reaches it scores the rest next week and says so. On a 429 the job waits as the answer asks
+# (Retry-After), at most max_retries times per dataset.
+screen:
+  url: "https://generativelanguage.googleapis.com/v1beta/decisions"
+  model: "gemini-decision-2"
+  description_chars: 2000
+  max_columns: 60
+  max_per_run: 1500
+  max_retries: 5
+  # Each question as the screen's API takes it: noul (a probability of yes), choice (one of the criteria, with the
+  # probability of that choice) or score (an expected value over the criteria, 0 to 4). The answers are stored as
+  # returned. Whether a dataset is still updated is not asked: it is told from the publisher's own date (currency).
+  questions:
+    infectious:
+      type: noul
+      instructions: "Is this dataset about an infectious disease in human populations (cases, deaths, hospitalisations, tests, vaccination coverage, antimicrobial resistance, outbreaks, wastewater signal)?"
+    role:
+      type: choice
+      instructions: "What role could this dataset play for a clinician-researcher studying infectious disease?"
+      criteria:
+        surveillance: "Counts, rates or percents of an infectious disease or infection."
+        vaccination: "Vaccination coverage or uptake."
+        denominator: "Population counts usable as the denominator of a rate."
+        covariate: "Area-level social or environmental factor that explains infection rates."
+        operations: "Healthcare capacity, staffing, supplies or program administration."
+        unrelated: "Not related to infectious disease."
+    population_level:
+      type: noul
+      instructions: "Is the data aggregated to places or groups (nation, state, county, facility, age group), rather than one row per individual person?"
+    suppression:
+      type: noul
+      instructions: "Does the description say that small counts or cells are suppressed, masked or withheld?"
+    usefulness:
+      type: score
+      instructions: "How useful is this dataset for answering a physician's research question about infectious disease with observed, public, population-level numbers?"
+      criteria:
+        - "Not useful."
+        - "Marginal: indirect or narrow."
+        - "Useful for some questions."
+        - "Clearly useful: a core infectious-disease series."
+        - "Essential: a primary national or state surveillance series physicians would cite."
+
+# A dataset the screen thinks may hold one row per person (population_level below this probability) is listed by
+# its name and column names only, marked as possibly person-level, and never loaded (hard rule 4). Its description
+# is not shown. The mark is the screen's suggestion; the publisher's own description is the evidence.
+person_level_below: 0.5
+
+# Currency, told from the publisher's own last-updated date (ADR 0022's observed currency), never from the screen:
+# updated within recent_days is "updated recently"; within stale_days, "updated in the past year"; older, "not
+# updated for over a year". A dataset with no date says so.
+currency:
+  recent_days: 90
+  stale_days: 365
