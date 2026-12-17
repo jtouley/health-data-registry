@@ -157,3 +157,8 @@ tests/test_limits.py :: def test_the_server_takes_its_defaults_from_the_config
 tests/test_routing_coverage.py :: def test_a_long_question_is_refused_at_once
 tests/test_paging.py :: def test_a_single_row_too_wide_for_any_page_is_refused_in_plain_words
 tests/test_paging.py :: def test_a_one_row_answer_too_long_for_a_page_is_refused_never_sent
+
+# The mutation-shards commit hook goes (#918, #929): scripts/mutate_changed.py now sizes its shards from the
+# mutant counts so `--list --all` always fits one CI matrix, and mutation tests gate nothing (hard rule 13), so the
+# hand-raised SHARD_TARGET and the hook that forced each raise are no longer needed.
+.pre-commit-config.yaml :: hook mutation-shards
