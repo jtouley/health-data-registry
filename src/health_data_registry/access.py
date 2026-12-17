@@ -187,6 +187,28 @@ def _seconds(v: object) -> bool:
 
 
 @dataclass
+class RequestBudget:
+    """The requests one run of a long crawl may send (a slice): shared by every partition and source the run reads,
+    so a scheduled job ends well inside its time limit and the next run resumes from the checkpoints.
+
+    ``take`` is asked before each request and says whether one more may go; it never sleeps or sends anything."""
+
+    left: int
+    sent: int = 0
+
+    def __post_init__(self) -> None:
+        if isinstance(self.left, bool) or not isinstance(self.left, int) or self.left < 0:
+            raise ValueError("a request budget is a whole number of requests, 0 or more")
+
+    def take(self) -> bool:
+        if self.left <= 0:
+            return False
+        self.left -= 1
+        self.sent += 1
+        return True
+
+
+@dataclass
 class PaceState:
     host: str
     last_request_at: float | None = None  # wall clock (time.time()), so it survives a restart

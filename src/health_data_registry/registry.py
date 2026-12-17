@@ -29,6 +29,7 @@ from health_data_registry.golive import NOT_ASSESSED, GoLive
 if TYPE_CHECKING:
     from health_data_registry.conditions import ConditionDim
 from health_data_registry.source_config import (
+    ALSO_FOR,
     BLOCK_REQUIRED,
     CONFIG_MODELS,
     LEGACY_FIELDS,
@@ -536,7 +537,7 @@ class Source(_Strict):
             raise ValueError(f"a {kind} source gives its settings in a {kind} block")
         for name, owner in LEGACY_FIELDS.items():
             default = Source.model_fields[name].get_default(call_default_factory=True)
-            if owner != kind and getattr(self, name) != default:
+            if owner != kind and kind not in ALSO_FOR.get(name, ()) and getattr(self, name) != default:
                 raise ValueError(f"{name} applies only to type {owner}; this source is type {kind}")
         missing = [name for name in REQUIRED_LEGACY.get(kind, ()) if not getattr(self, name)]
         if missing:
