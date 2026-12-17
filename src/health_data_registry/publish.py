@@ -49,7 +49,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -1183,50 +1183,119 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
 
 _log = logging.getLogger(__name__)
 
-# The leak check's sizes, from #300 (#30's fix round): a private value shorter than MIN_LEAK_CHARS (a number, a
-# year, a short name) is too common to search for; a staged file holding any LEAK_WINDOW characters of a longer one,
-# starting at a word, holds an excerpt of it.
+# The leak check's sizes, from #300 (#30's fix round): a private text shorter than MIN_LEAK_CHARS is too common to
+# search for; a staged file holding any LEAK_WINDOW characters of a longer one, from a word start, holds an excerpt of
+# it. Moving them to control-plane config with the other code-held limits is a follow-up (hard rule 16).
 MIN_LEAK_CHARS = 24
 LEAK_WINDOW = 64
+# Private windows are indexed only where they start at every ANCHOR_WORDS-th word (by hash), so memory stays bounded
+# for tens of thousands of abstracts; every word-start window of a staged file is looked up, so an excerpt is caught
+# once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words.
+ANCHOR_WORDS = 4
+# The column every private abstract store keeps its text in (doi_harvest, private_listing). Only it is searched:
+# the stores' other columns (titles, licence links, journal names, DOIs, dates) are metadata public cards may print.
+PRIVATE_TEXT_COLUMN = "abstract_text"
+PARQUET_BATCH = 10_000  # staged Parquet rows read at a time, so a large public file is never held whole
 
 
-def private_values(registry: Registry, lake: Path) -> set[str]:
-    """Every long text value of a private-tier source held on this machine (its local store and its hub cache), with
-    its whitespace collapsed. Nothing is downloaded."""
+@dataclass
+class PrivateText:
+    """What the leak check searches for: each held private text's word windows and its shorter texts, with the
+    source each came from, and the stores that couldn't be read (named as problems, never skipped quietly)."""
+
+    windows: dict[int, str] = field(default_factory=dict)  # hash of a normalised anchor window -> source id
+    short: dict[str, str] = field(default_factory=dict)  # normalised text under LEAK_WINDOW -> source id
+    unreadable: list[str] = field(default_factory=list)
+
+    def __bool__(self) -> bool:
+        return bool(self.windows or self.short)
+
+    def found_in(self, text: str) -> str | None:
+        """The source whose private text ``text`` holds (whole, or any window of it from a word start), or None."""
+        norm = _normalise(text)
+        padded = f" {norm} "
+        for value, source in self.short.items():
+            if f" {value} " in padded:
+                return source
+        return next((found for w in _windows(norm) if (found := self.windows.get(hash(w))) is not None), None)
+
+
+def _normalise(text: str) -> str:
+    """Lower case, every run of characters that isn't a letter or a digit one space: so punctuation, quotes, line
+    breaks and JSON escapes on either side never hide a match."""
+    return " ".join(re.sub(r"[\W_]+", " ", text.casefold()).split())
+
+
+def _windows(norm: str, every: int = 1) -> Iterator[str]:
+    """Every LEAK_WINDOW-character slice of a normalised text that starts at a word (at every ``every``-th word)."""
+    starts = ([0] + [i + 1 for i, c in enumerate(norm) if c == " "])[::every]
+    return (norm[i : i + LEAK_WINDOW] for i in starts if len(norm) - i >= LEAK_WINDOW)
+
+
+def _strings(value: Any) -> Iterator[str]:
+    """Every string a value holds, nested lists and objects included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for v in value.values():
+            yield from _strings(v)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            yield from _strings(v)
+
+
+def private_text(registry: Registry, lake: Path) -> PrivateText:
+    """The private text held on this machine: each private-tier store's PRIVATE_TEXT_COLUMN, in its local area and
+    its hub cache, read as files. Nothing is downloaded. The raw publisher responses beside a store are not read:
+    they also hold public metadata, and a store's text is what its rows keep."""
     from health_data_registry import private
 
-    values: set[str] = set()
+    held = PrivateText()
     for ds in registry:
-        if ds.entry.tier != "private":
+        if ds.entry.tier != "private" or PRIVATE_TEXT_COLUMN not in ds.contract.column_names:
             continue
-        for row in private.held_rows(lake, ds):
-            values |= {
-                c for v in row.values() if isinstance(v, str) and len(c := _collapse(v)) >= MIN_LEAK_CHARS
-            }
-    return values
+        try:
+            rows = private.held_rows(lake, ds)
+        except (OSError, ValueError) as e:
+            held.unreadable.append(
+                f"{ds.id}: its private store on this machine couldn't be read ({type(e).__name__}), so the release "
+                "couldn't be checked against its text. Repair or remove that store's files, then run export-public "
+                "again"
+            )
+            continue
+        for row in rows:
+            for text in _strings(row.get(PRIVATE_TEXT_COLUMN)):
+                norm = _normalise(text)
+                if len(norm) < MIN_LEAK_CHARS:
+                    continue
+                if len(norm) < LEAK_WINDOW:
+                    held.short.setdefault(norm, ds.id)
+                for w in _windows(norm, ANCHOR_WORDS):
+                    held.windows.setdefault(hash(w), ds.id)
+    return held
 
 
-def _collapse(text: str) -> str:
-    return " ".join(text.split())
-
-
-def _windows(text: str) -> set[str]:
-    """Every LEAK_WINDOW-character slice of ``text`` (whitespace collapsed) that starts at a word."""
-    starts = [0] + [i + 1 for i, c in enumerate(text) if c == " "]
-    return {text[i : i + LEAK_WINDOW] for i in starts if len(text) - i >= LEAK_WINDOW}
-
-
-def _staged_text(path: Path) -> str:
-    """A staged file's text as a reader would get it: a Parquet file's text cells (its pages are compressed, so its
-    bytes would hide them), any other file's bytes read as UTF-8."""
+def _staged_texts(path: Path) -> Iterator[str]:
+    """A staged file's text as a reader would get it, a piece at a time: a Parquet file's cells as text, nested
+    values included, PARQUET_BATCH rows at a time; a JSON file's decoded strings; any other file's bytes as UTF-8."""
     if path.suffix == ".parquet":
         con = duckdb.connect(":memory:")
         try:
-            cur = con.execute(f"SELECT * FROM read_parquet({_lit(str(path))})")  # noqa: S608 - staged path, quoted
-            return "\n".join(str(v) for row in cur.fetchall() for v in row if isinstance(v, str))
+            cur = con.execute("SELECT COLUMNS(*)::VARCHAR FROM read_parquet(?)", [str(path)])
+            while batch := cur.fetchmany(PARQUET_BATCH):
+                yield from (cell for row in batch for cell in row if cell is not None)
         finally:
             con.close()
-    return path.read_bytes().decode("utf-8", errors="ignore")
+        return
+    raw = path.read_bytes().decode("utf-8", errors="ignore")
+    if path.suffix == ".json":
+        try:
+            yield from _strings(json.loads(raw))
+        except ValueError:
+            pass  # not JSON after all: read as text below
+        else:
+            return
+    yield raw
 
 
 def _inside(path: Path, root: Path) -> bool:
@@ -1238,33 +1307,35 @@ def _inside(path: Path, root: Path) -> bool:
 
 
 def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
-    """No file from the private area, and no private-tier text, is in the staged release: neither a whole value nor
-    an excerpt, a paragraph or a line of one (any LEAK_WINDOW characters from a word start, whitespace ignored).
-    Private text is what this machine holds (each private store and its hub cache); with none held, only links into
-    the private area can be checked, and the check says so rather than pass quietly."""
+    """No link into the private area, and no private abstract text held on this machine, is in the staged release:
+    neither a whole text nor an excerpt of one, with case, punctuation and whitespace ignored. An excerpt is caught
+    once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words; texts under MIN_LEAK_CHARS aren't
+    searched, and a shorter excerpt of a longer text isn't caught. With no private text held (the scheduled release on CI holds none), only links
+    are checked, and the log says so."""
     from health_data_registry import private
 
-    problems: list[str] = []
-    values = private_values(registry, lake)
-    short = {v for v in values if len(v) < LEAK_WINDOW}
-    windows: set[str] = set()
-    for v in values - short:
-        windows |= _windows(v)
-    if not values and any(ds.entry.tier == "private" for ds in registry):
+    held = private_text(registry, lake)
+    problems = list(held.unreadable)
+    if not held and any(ds.entry.tier == "private" for ds in registry):
         _log.warning(
-            "no private-tier rows are on this machine (no local store, no hub cache), so the staged release could "
-            "not be checked against private text; only links into the private area were checked"
+            "No private abstract text is on this machine, so the staged release was checked only for links into the "
+            "private area, not for private text. To check the text too, run export-public where the private stores "
+            "or their hub cache are held."
         )
     for p in sorted(out.rglob("*")):
         if p.is_symlink() and _inside(p, private.private_root(lake)):
-            problems.append(f"{p.relative_to(out)} points into the private area of the lake")
-            continue
-        if not p.is_file() or not values:
-            continue
-        text = _collapse(_staged_text(p))
-        if any(v in text for v in short) or not windows.isdisjoint(_windows(text)):
             problems.append(
-                f"{p.relative_to(out)} holds text from a private-tier source; nothing private is published"
+                f"{p.relative_to(out)} links into the private area of the lake ({p.resolve()}). Stage a copy of the "
+                "public file instead, then run export-public again"
+            )
+            continue
+        if not p.is_file() or not held:
+            continue
+        source = next((sid for text in _staged_texts(p) if (sid := held.found_in(text))), None)
+        if source is not None:
+            problems.append(
+                f"{p.relative_to(out)} holds abstract text from {source}, a private-tier source, so the release was "
+                "stopped. Find the step that wrote it into the staged file, then run export-public again"
             )
     return problems
 
