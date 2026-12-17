@@ -2,8 +2,12 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
+  "data_file" AS "data_file",
   "STI" AS "sti",
   "Year" AS "year",
+  "Sex" AS "sex",
+  "Syphilis Stage" AS "syphilis_stage",
+  CAST(NULLIF(trim("Rate"), '') AS DOUBLE) AS "rate",
   CASE WHEN CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in cases that has a fraction, so it isn''t a whole count') END AS "cases",
   "document_url" AS "document_url",
   "document_sha256" AS "document_sha256",

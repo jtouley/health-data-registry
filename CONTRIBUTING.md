@@ -22,7 +22,7 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 ```bash
 make install   # uv sync
 make hooks     # once per checkout: the pre-commit hooks
-make check     # lint, type check, tests and mutation tests on changed functions (make precheck: the full CI run, optional)
+make check     # lint, type check and tests (make mutate: mutation tests, optional; make precheck: the full CI run, optional)
 make help      # every target
 ```
 
@@ -43,20 +43,19 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
   catalogued source has its dbt models (`tests/test_model_completeness.py`); and, when a commit adds, deletes or
   edits a module, the mutation shards still fit CI's matrix.
 - **In CI only:** the rest of the tests, the dbt build on the fixtures and the Projects kit. There is no push hook.
-  Mutation tests block no commit or merge; they run nightly.
+  Mutation tests block no commit or merge: they are an optional manual run.
 
 [The PR gate](docs/dev/README.md#what-blocks-at-commit-and-what-in-ci) lists each hook, what triggers it and what
 stays CI-only.
 
 ## Requirements for every pull request
 
-- `make check` passes: ruff lint and format, mypy (strict), pytest with at least 85% coverage, and mutation tests
-  (`make mutate`) on the functions you changed, with at least 70% of mutants killed. Kill survivors with a test, or
-  say in the pull request why a mutant is equivalent.
-- Mutation tests are not part of CI on a pull request: they run nightly on everything changed on main
-  ([`mutation.yml`](.github/workflows/mutation.yml)). Survivors open an issue named after your pull request
-  (label `mutation-survivors`); kill each with a test, or explain in the issue why it is equivalent, then close
-  it. Mutation tests block nothing: no release waits for them (hard rule 13).
+- `make check` passes: ruff lint and format, mypy (strict) and pytest with at least 85% coverage.
+- Mutation tests are an optional manual run that gates nothing (hard rule 13): `make mutate` locally, on the
+  functions you changed (floor 70%), or [`mutation.yml`](.github/workflows/mutation.yml) by hand (Actions,
+  Mutation, Run workflow), which has no schedule. A run's survivors open an issue named after the pull request
+  that added them (label `mutation-survivors`); kill each with a test, or explain in the issue why it is
+  equivalent, then close it. No pull request, merge or release waits for them.
 - Nothing red merges: commit through the hooks (merging `origin/main` in only when the branch conflicts with it),
   push the branch and open the PR. The PR's CI is the one full run, and the PR merges only on a green "CI result"
   ([the PR gate](docs/dev/README.md#the-pr-gate); the maintainer's decisions of 9 and 11 Dec 2026). CI fails on

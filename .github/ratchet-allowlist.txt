@@ -120,3 +120,40 @@ tests/test_verdict_reuse.py :: def test_every_action_is_pinned_by_sha
 .github/workflows/mutation.yml :: schedule 41 2 * * *
 tests/test_mutation_nightly.py :: def test_the_release_gate
 tests/test_mutation_nightly.py :: def test_the_gate_fails_closed_on_any_error
+# The maintainer's decisions of 12 Dec 2026 ("Why are we adding limits and thresholds unless they're in data quality
+# checks? Expedite this work." and "I'd prefer the tool, through our validation always give an answer versus all
+# these hard limits"): the hosted rate limits, their session ids and buckets, control_plane/limits.yaml's reader,
+# the queue cap, the result backstop, the one-row-too-long refusal, the query reply cap and the suggest_datasets
+# question-length cap go, and with them the tests of each. Each has a replacement test of the new behaviour.
+tests/test_hosted.py :: def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429
+tests/test_hosted.py :: def test_rate_limiter_per_session_and_overall
+tests/test_hosted.py :: def test_result_cap_replaces_a_long_answer_with_a_plain_message
+tests/test_hosted.py :: def test_pages_must_fit_under_the_result_cap
+tests/test_hosted_units.py :: def test_tool_calls_are_rate_limited_with_429_retry_after_and_a_counter
+tests/test_hosted_units.py :: def test_the_overall_limit_covers_calls_without_a_session
+tests/test_hosted_units.py :: def test_initialize_without_a_session_gets_a_fresh_opaque_id
+tests/test_hosted_units.py :: def test_only_session_ids_this_server_signed_count
+tests/test_hosted_units.py :: def test_token_buckets_refill_at_the_rate_and_cap_at_the_burst
+tests/test_hosted_units.py :: def test_calls_without_a_session_have_their_own_rate
+tests/test_hosted_units.py :: def test_rate_limit_buckets_stay_bounded
+tests/test_hosted_units.py :: def test_the_shared_buckets_are_never_trimmed
+tests/test_hosted_units.py :: def test_the_new_limits_come_from_the_environment
+tests/test_hosted_units.py :: def test_one_callers_rate_must_stay_below_the_overall_one
+tests/test_hosted_units.py :: def test_a_rate_that_is_not_positive_is_refused
+tests/test_hosted_units.py :: def test_too_few_keys_is_refused
+tests/test_hosted_units.py :: def test_limit_words
+tests/test_hosted_units.py :: def test_a_refused_call_spends_no_token_and_writes_no_bucket
+tests/test_hosted_units.py :: def test_buckets_stay_bounded_while_everyone_is_limited
+tests/test_hosted_units.py :: def test_calls_without_a_signed_session_share_one_bucket
+tests/test_hosted_units.py :: def test_sessionless_calls_are_limited_at_their_own_rate_and_told_so
+tests/test_hosted_units.py :: def test_only_a_few_calls_queue_for_the_engine
+tests/test_isolation.py :: def test_a_reply_over_the_cap_is_never_read
+tests/test_limits.py :: def test_the_repos_config_reads_and_keeps_each_caller_below_the_overall_rate
+tests/test_limits.py :: def test_a_good_file_is_read
+tests/test_limits.py :: def test_a_bad_value_is_refused_in_plain_words
+tests/test_limits.py :: def test_a_file_that_is_not_yaml_is_refused_in_plain_words
+tests/test_limits.py :: def test_a_missing_or_other_file_is_refused
+tests/test_limits.py :: def test_the_server_takes_its_defaults_from_the_config
+tests/test_routing_coverage.py :: def test_a_long_question_is_refused_at_once
+tests/test_paging.py :: def test_a_single_row_too_wide_for_any_page_is_refused_in_plain_words
+tests/test_paging.py :: def test_a_one_row_answer_too_long_for_a_page_is_refused_never_sent

@@ -215,7 +215,8 @@ def test_an_outbreak_with_two_pathogens_is_kept_but_in_no_pathogen_series(
     assert out.get("refused") == "filter_matched_nothing", out
     out = tools.query_sql(eng, f"SELECT count(*) AS n, sum(illnesses) AS ill FROM {DS}", fmt="json")
     assert isinstance(out, dict), out
-    assert out["rows"] == [[len(RECORDS), sum(int(r["illnesses"]) for r in RECORDS)]]
+    # Every outbreak has its illness count, so none is counted as having no number (ADR 0018's column beside it).
+    assert out["rows"] == [[len(RECORDS), sum(int(r["illnesses"]) for r in RECORDS), 0]]
 
 
 def test_a_serotype_series_answers_only_when_the_serotype_is_asked(

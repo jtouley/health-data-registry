@@ -981,14 +981,13 @@ def test_the_check_uses_the_stricter_config_and_the_config_lands_alone(tmp_path:
 
 def test_the_limits_config_lands_alone(tmp_path: Path) -> None:
     """Hard rule 16: control_plane/limits.yaml changes only in a pull request that changes nothing else."""
-    from health_data_registry import limits
-
     root, base = _repo(tmp_path)
-    path = root / limits.CONFIG_PATH
-    if not path.exists():  # the registry copy may leave control_plane/ out
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((REPO / limits.CONFIG_PATH).read_text())
-        base = _commit(root, "the limits config")
+    path = root / contract_check.LIMITS_CONFIG
+    # Its own copy, never the repository's: no runtime code reads the file since #862, and the isolation check still
+    # guards it until it goes in a PR of its own (#863).
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("version: 1\nrate_limits:\n  overall: 300\n")
+    base = _commit(root, "the limits config")
     path.write_text(path.read_text().replace("overall: 300", "overall: 600"))
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
@@ -997,6 +996,40 @@ def test_the_limits_config_lands_alone(tmp_path: Path) -> None:
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert any("the limits config" in f and "pull request of its own" in f for f in found)
+    # Deleting it in a pull request that changes nothing else is fine too (#863).
+    _git(root, "reset", "-q", "--hard", base)
+    path.unlink()
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("limits config" in f for f in found)
+    # Deleting it beside another change is held to the same rule: a deletion counts as a change to it.
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the limits config" in f and "pull request of its own" in f for f in found)
+
+
+def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#723): control_plane/research_tags.yaml changes only in a pull request that changes nothing
+    else."""
+    from health_data_registry import research_tags
+
+    root, base = _repo(tmp_path)
+    path = root / research_tags.CONFIG_PATH
+    if not path.exists():  # the registry copy may leave control_plane/ out
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((REPO / research_tags.CONFIG_PATH).read_text())
+        base = _commit(root, "the tag rules config")
+    text, old = path.read_text(), "syphilis: ['syphilis']"
+    assert old in text  # the edit below must happen, or the first check would test nothing
+    path.write_text(text.replace(old, "syphilis: ['syphilis', 'treponema']"))
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("tag rules" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
 
 
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:

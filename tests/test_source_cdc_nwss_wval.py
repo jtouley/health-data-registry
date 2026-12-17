@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -212,15 +212,20 @@ def test_one_figure_for_a_whole_state_is_refused_not_made_from_its_sites(
     real: tuple[Registry, Engine, Path, Any],
 ) -> None:
     """Michigan has two levels in one week (two viruses at one site is pinned out; two sites would be the same):
-    the metric reads one cell and never adds or averages, so a state-wide figure is refused."""
+    the metric reads one cell and never adds or averages: each site's level comes back on its own row, with a
+    note, and no state-wide figure is made from them (ADR 0018)."""
     _, eng, _, _ = real
-    with pytest.raises(QueryRefused) as e:
-        eng.query_metric(
-            DS,
-            "site_wastewater_viral_activity_level",
-            filters={"place": "Michigan", "week_ending": "2026-11-21"},
-        )
-    assert e.value.code == "would_combine_rates"
+    out = eng.query_metric(
+        DS,
+        "site_wastewater_viral_activity_level",
+        filters={"place": "Michigan", "week_ending": "2026-11-21"},
+    )
+    assert isinstance(out, dict), out
+    assert sorted(r[0] for r in out["rows"]) == [0.0, 4.22, 25.78]
+    assert "never added up or averaged" in out["method"]
+    # Each row carries the breakdown that tells it apart from the others (the site), after the figure.
+    told = [i for i, c in enumerate(out["columns"]) if c.startswith("breakdown_")]
+    assert told and len({tuple(r[i] for i in told) for r in out["rows"]}) == len(out["rows"])
 
 
 def test_a_state_lists_its_sites_with_category_and_empty_counties_stay_empty(

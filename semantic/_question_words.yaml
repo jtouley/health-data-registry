@@ -99,10 +99,10 @@ geography_words:
   region: [region, regions, regional]
   who_region: ["who region", "who regions"]
 
-# Words a subgroup value carries beside the group itself ("65+ yr", "ages 65+"), left out when an asked subgroup is
-# matched to the publisher's value.
+# Words a subgroup value carries beside the group itself ("65+ yr", "ages 65+", CDC's "≥65 years old"), left out
+# when an asked subgroup is matched to the publisher's value.
 subgroup_value_noise:
-  age_group: [yr, yrs, year, years, age, ages, aged]
+  age_group: [yr, yrs, year, years, old, age, ages, aged]
 
 # The IHME GBD connector measure that matches a series measure on its own (the measure argument of
 # get_multi_location_trend, get_cause_burden and get_etiology): get_aligned_with_gbd suggests the GBD call in it. Only

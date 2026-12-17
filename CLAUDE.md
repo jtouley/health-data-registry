@@ -15,13 +15,13 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
+| `make check` | lint, typecheck, test: the quick local loop, not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
 | `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
-| `make mutate` | Mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); CI runs them nightly on main |
+| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); gates nothing |
 | `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, and the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
@@ -205,7 +205,7 @@ src/health_data_registry/
                   with bounded caps, checked scope patterns, extension choices
   publish.py      export-public to the open data hub: cards, licence, manifest, pre-publish checks, tag
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
-                  rate limits per session and overall, result cap, no request content in any log; content-free
+                  no rate limit and no answer cap, no request content in any log; content-free
                   hourly counters (tool, outcome, latency; per source read: rows and size buckets) and caps-report
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
@@ -223,7 +223,7 @@ src/health_data_registry/
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
-  golive.py       the go-live gate (hard rule 17): readiness per dataset and exact contract text, from
+  golive.py       the go-live checks (hard rule 17): readiness per dataset and exact contract text, from
                   control_plane/golive.yaml and the append-only run log exported to control_plane/readiness_runs/
   context_pack.py `context-pack <dataset>`: all a go-live question writer is given (declarations and lake stats)
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
@@ -341,7 +341,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 6. **Fetches.** Only to catalogued publisher hosts, only over HTTPS. Primary sources only; news and aggregator
    sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md)). No telemetry.
    - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
-     allowed: tool, outcome and latency only (the maintainer's decision of 9 Dec 2026).
+     allowed: tool, outcome, latency, the catalogued source id, and row-count and answer-size bands only, never a
+     question's text or a parameter's value (the maintainer's decisions of 9 and 12 Dec 2026; #804).
 7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
    observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version
@@ -362,11 +363,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
     `make docs` (a test fails if `docs/helpers.md` drifts). The main path in the README never needs a terminal.
-13. **Mutation tests run nightly on everything changed on main, and block nothing**; floor 70%. Every survivor is
-    filed as an issue (label `mutation-survivors`): kill it with a test or explain it there. No data refresh, hub
-    publish, tag, release or Space deploy waits for a mutation run (`.github/workflows/mutation.yml`; the
-    maintainer's decisions of 25 Nov 2026 and 2 Dec 2026: "Mutation shouldn't block pulling data", and "If you're
-    going to block on mutation then PRs need to be opened. If not then issues is fine."; issues were chosen).
+13. **Mutation tests are an optional manual run (workflow_dispatch, make mutate); they gate nothing.** Floor 70%.
+    `.github/workflows/mutation.yml` has no schedule; a run, when someone starts one, files each survivor as an
+    issue (label `mutation-survivors`) to kill with a test or explain there. No pull request, merge, data refresh,
+    hub publish, tag, release or Space deploy waits for a mutation run or a survivor issue, and `make check` does
+    not run them (the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule.").
 14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, and never change prompts, contracts or
     metrics because of a held-out result.
 15. **ELT, not ETL** ([ADR 0015](docs/adr/0015-elt-raw-data-stored-as-sent.md), proposed; audit in
@@ -387,19 +388,25 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
-    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
-    writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
-    fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
-    live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,
-    score at least the config's threshold (80%) with every question answered. This replaces human contract review:
-    the eval is the review.
+17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
+    [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
+    `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
+    contract gets 3 newly written question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
+    through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
+    by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score at
+    least the config's threshold (80%) with every question answered. This replaces human contract review: the eval
+    is the review.
+    - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
+      hub release and served by the hosted server (rule 10 still keeps restricted licences out). An answer from a
+      dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
+      (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
+      gate's dbt build) qualify answers as before.
     - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
       nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
       (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.
     - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
       a hash, snapshot id or contract version (the rubric marks each as a defect).
-    - Mutation tests block nothing here (rule 13 runs them nightly).
+    - Mutation tests gate nothing here (rule 13: an optional manual run).
 
 ## Skills and how to use them
 
