@@ -32,7 +32,7 @@ licence:
   redistribution: false
   terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
 hosting: private
-private_store: true
+private_store: rows
 # Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
 models: private_tier
 citation: <authors>. <title>. International Journal of Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi>
