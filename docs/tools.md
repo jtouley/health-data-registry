@@ -385,8 +385,8 @@ week-52 figure from the 2023 weekly table. They ask:
 > number?"
 
 Claude calls `compare_publications` with `condition` "Candida auris, clinical", `year` 2023, `week` 52 and
-`locations` ["Michigan"] (2023 has 52 MMWR weeks, so week 52 covers the whole year), and answers along these lines. The figures here are invented
-to show the shape of the answer; they aren't CDC's:
+`locations` ["Michigan"] (2023 has 52 MMWR weeks, so week 52 covers the whole year), and answers along these
+lines. The figures here are invented to show the shape of the answer; they aren't CDC's:
 
 > In CDC's 2023 week-52 weekly table, Michigan had 40 clinical *C. auris* cases so far that year. The 2024
 > week-52 table printed 52 for 2023 to the same week, 12 more; CDC doesn't say whether the two count exactly the
