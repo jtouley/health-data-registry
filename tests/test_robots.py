@@ -101,6 +101,7 @@ def test_the_default_fetcher_checks_robots(monkeypatch: pytest.MonkeyPatch, tmp_
         get("https://data.cdc.gov/resource/x.json")
     (row,) = read_fetch_log(tmp_path, "toy_cases")
     assert row["status"] == "error" and "robots.txt" in row["error"]
+    assert row["code"] == "robots_disallowed"  # the access audit's policy exclusion (#908)
 
 
 def test_robots_statuses_raised_by_the_real_fetcher(monkeypatch: pytest.MonkeyPatch) -> None:
