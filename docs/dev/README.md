@@ -188,8 +188,8 @@ neither a hook nor a stated reason it has none. Each commit hook runs at commit 
 instead of only checking them: trailing whitespace, end of file and line endings (`--fix=lf`). When one of them
 fails, it has already fixed the file: stage the change and commit again. Most hooks run only when the files they
 read are staged; `ci-budgets` and `contract-versions` run on every commit, because CI judges the whole branch, and
-return at once when the branch changes nothing they read. `not-on-main` and `mutation-shards` also run on every
-commit and read git themselves.
+return at once when the branch changes nothing they read. `not-on-main` also runs on every commit and reads git
+itself.
 
 At commit (`.pre-commit-config.yaml`):
 
@@ -202,15 +202,13 @@ At commit (`.pre-commit-config.yaml`):
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
 | `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
-| `mutation-shards` (`commit_checks.py mutation-shards`: `mutate_changed.headroom_failure` on `--list --all`, about a second) | every commit; checks only when the staged change adds, deletes or edits a Python file under `src/`, `scripts/` or `eval/` (an edit can add functions, and so a shard) | Tests: `test_list_all_prints_every_module_as_json` (the shard headroom) |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
 
 `contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
 `make docs` and stage what it wrote. It reads the working tree, so it refuses while an untracked file sits where one
-of its checks reads: stage it if the commit needs it, or move it aside; `mutation-shards` and `model-completeness`
-refuse the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
+of its checks reads: stage it if the commit needs it, or move it aside; `model-completeness` refuses the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
 Python source waits for the slowest (about 3 seconds), not the sum.
 
 In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the
@@ -374,8 +372,11 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 6 to 7 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
-  for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
+  its mutant numbers, to about 7 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  for `registry.py`; a shard's job limit is 60 minutes). When a run's shards would number more than one matrix
+  runs (256), the planner grows the shard size in steps, every module's in proportion, until they fit, up to
+  `MAX_SHARD_TARGET`, which keeps the slowest shard inside the job limit; past it the listing fails and says so.
+  No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`

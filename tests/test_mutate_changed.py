@@ -115,21 +115,97 @@ def test_list_all_prints_every_module_as_json(mc: ModuleType, capsys: pytest.Cap
     assert modules == sorted(modules)
     assert not [m for m in modules if m.endswith("__init__")]
     assert mc.split_gaps(mods) == []
-    # Headroom under the matrix limit, checked on the same split rather than a second one. The mutation-shards
-    # commit hook asks the same question (scripts/commit_checks.py) when a commit adds or deletes a module.
-    assert mc.headroom_failure(mods) is None, mc.headroom_failure(mods)
+    # The planner sized the shards to fit one CI matrix; no headroom to keep by hand.
+    assert len(mods) <= mc.MAX_SHARDS
 
 
-def test_headroom_failure_counts_from_max_shards(mc: ModuleType) -> None:
-    room = mc.MAX_SHARDS - mc.SHARD_HEADROOM
-    assert mc.headroom_failure(["m"] * room) is None
-    said = mc.headroom_failure(["m"] * (room + 1))
-    assert said == (
-        f"--list --all gives {room + 1} shards, which leaves {mc.SHARD_HEADROOM - 1} below CI's limit of"
-        f" {mc.MAX_SHARDS}; at least {mc.SHARD_HEADROOM} must stay free. Raise SHARD_TARGET in"
-        " scripts/mutate_changed.py in a separate PR that changes nothing else (fewer, larger shards; every mutant"
-        " still runs). Once that PR merges, merge main into this branch and commit again."
+# The planner: the shard size grows until the run fits one CI matrix -----------------------------------------
+
+
+def _synthetic_tree(mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, count: int) -> list[str]:
+    """`count` synthetic modules of 120 estimated mutants each (two functions of 60), read from tmp_path, with
+    SHARD_TARGET 100, growing by 20 up to 200: two shards each at 100, one from 120."""
+    src = _source(1, 30)
+    assert sum(est for _, est in mc.mutated_functions(src)) == 120
+    mods = [f"health_data_registry.m{i:03d}" for i in range(count)]
+    for m in mods:
+        (tmp_path / f"{m}.py").write_text(src, encoding="utf-8")
+    monkeypatch.setattr(mc, "module_path", lambda module: tmp_path / f"{module}.py")
+    monkeypatch.setattr(mc, "SHARD_TARGET", 100)
+    monkeypatch.setattr(mc, "SHARD_TARGET_STEP", 20)
+    monkeypatch.setattr(mc, "MAX_SHARD_TARGET", 200)
+    return mods
+
+
+def test_the_planner_grows_the_shard_size_until_the_run_fits_one_matrix(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 200)
+    # At the fixed SHARD_TARGET the run would need 400 shards, past one matrix's 256.
+    fixed = [s for m in mods for s in mc.shard_ids(m, mc.module_shards(m, mc.SHARD_TARGET))]
+    assert len(fixed) == 400 > mc.MAX_SHARDS
+    target, ids = mc.plan_shards(mods)
+    assert target == 120  # the smallest size that fits, not the largest
+    assert ids == mods  # each module is now one whole shard
+    assert mc.list_shards(mods) == ids
+    assert json.loads(mc.list_json(mods)) == ids
+
+
+def test_a_shard_listed_at_a_grown_size_finds_its_split_again(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # 150 modules of two shards at 100 is 300; at 120 they are whole. One module splits at every size the plan
+    # tries, so its ids carry a split hash the shard job must match at the grown size, not at SHARD_TARGET.
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 150)
+    big = "health_data_registry.big"
+    (tmp_path / f"{big}.py").write_text(_source(6, 30), encoding="utf-8")
+    target, ids = mc.plan_shards([*mods, big])
+    assert target == 120
+    listed = [s for s in ids if mc.parse_shard_id(s)[0] == big]
+    assert len(listed) > 1
+    grown = mc.module_shards(big, target)
+    assert len(grown) == len(listed) and grown != mc.module_shards(big)
+    assert [mc.shard_globs(s) for s in listed] == [[u.glob(big) for u in b] for b in grown]
+    assert mc.listed_split(listed[0]) == grown
+
+
+def test_the_planner_keeps_shard_target_when_the_run_already_fits(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 100)
+    target, ids = mc.plan_shards(mods)
+    assert target == 100 and len(ids) == 200
+
+
+def test_the_planner_fails_clearly_when_no_size_fits(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 300)  # 300 whole modules even at the largest size
+    with pytest.raises(ValueError) as e:
+        mc.plan_shards(mods)
+    assert str(e.value) == (
+        "300 shards at the largest shard size (200 estimated mutants) is more than one CI matrix runs (256). A larger"
+        " shard would run into the shard job's 60-minute timeout, so MAX_SHARD_TARGET in scripts/mutate_changed.py"
+        " is the limit: split the run across two matrices, or raise the timeout and MAX_SHARD_TARGET together."
     )
+
+
+def test_a_module_s_own_shard_size_grows_in_proportion(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mc, "SHARD_TARGET_BY_MODULE", {A: 90})
+    assert mc.module_target(A, mc.SHARD_TARGET) == 90
+    assert mc.module_target(A, mc.SHARD_TARGET * 3 // 2) == 135
+    assert mc.module_target(B, 520) == 520
+
+
+def test_the_largest_shard_size_stays_well_inside_the_shard_job_timeout(mc: ModuleType) -> None:
+    # The timing guard: crawl.py's slowest shard scaled to about 29 minutes at 400 estimated mutants, so the
+    # largest size the planner may choose keeps it under the 60-minute stop in .github/workflows/mutation.yml.
+    assert mc.shard_targets()[0] == mc.SHARD_TARGET and mc.shard_targets()[-1] <= mc.MAX_SHARD_TARGET
+    assert 29 * mc.MAX_SHARD_TARGET / 400 < 50
+    workflow = (ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8")
+    assert "timeout-minutes: 60" in workflow
 
 
 @reads_real_sources
@@ -576,7 +652,7 @@ def test_a_shard_runs_and_counts_only_its_own_mutants(
 ) -> None:
     src = _source(6, 40)
     bins = mc.split_module(src, 100)
-    monkeypatch.setattr(mc, "module_shards", lambda module: mc.split_module(src, 100))
+    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: mc.split_module(src, 100))
     first = mc.shard_ids(A, bins)[0]
     names = _names(A, src, mc, 23)
     mine = [x for x in names if _shard_of(x, A, bins) == [0]]
@@ -741,7 +817,7 @@ def test_a_shard_whose_names_match_no_mutant_has_nothing_to_mutate(
 ) -> None:
     src = _source(6, 40)
     bins = mc.split_module(src, 100)
-    monkeypatch.setattr(mc, "module_shards", lambda module: mc.split_module(src, 100))
+    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: mc.split_module(src, 100))
     ids = mc.shard_ids(A, bins)
     others = [x for x in _names(A, src, mc, 23) if _shard_of(x, A, bins) != [0]]
     results = "\n".join(f"    {x}: not checked" for x in others)
@@ -792,10 +868,10 @@ def test_a_split_that_moved_functions_is_refused_even_with_the_same_count(
     assert len(old) == len(new)
     assert mc.split_hash(A, old) != mc.split_hash(A, new)
     listed = mc.shard_ids(A, old)
-    monkeypatch.setattr(mc, "module_shards", lambda module: new)
+    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: new)
     with pytest.raises(ValueError, match="splits differently"):
         mc.shard_globs(listed[0])
-    monkeypatch.setattr(mc, "module_shards", lambda module: old)
+    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: old)
     assert mc.shard_globs(listed[0]) == [u.glob(A) for u in old[0]]
 
 
@@ -987,7 +1063,9 @@ def test_a_scoped_split_holds_only_the_changed_functions(mc: ModuleType) -> None
 
 
 def _scoped_shards(mc: ModuleType, monkeypatch: pytest.MonkeyPatch, src: str) -> None:
-    monkeypatch.setattr(mc, "module_shards", lambda module: mc.split_module(src, 100, mc.SCOPE.get(module)))
+    monkeypatch.setattr(
+        mc, "module_shards", lambda module, target=None: mc.split_module(src, 100, mc.SCOPE.get(module))
+    )
 
 
 def test_a_scoped_module_always_carries_its_split_hash(
