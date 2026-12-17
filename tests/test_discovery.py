@@ -240,7 +240,8 @@ def _candidate(i: str = "cccc-0001", **over: Any) -> Candidate:
 
 def test_the_screen_gets_the_metadata_and_the_key_in_its_header_only(config: Config) -> None:
     screen = FakeScreen()
-    answers, tokens = discovery.screen_one(_candidate(), config, KEY, post=screen)
+    answers, tokens, cut = discovery.screen_one(_candidate(), config, KEY, post=screen)
+    assert not cut
     assert answers == {"infectious": 0.9, "role": "surveillance", "role_p": 0.8, "population_level": 0.95,
                        "suppression": 0.1, "usefulness": 3.2} and tokens == 700  # fmt: skip
     ((url, body, headers),) = screen.calls
@@ -261,8 +262,44 @@ def test_a_long_description_is_cut_to_fit_one_request(config: Config) -> None:
 def test_a_busy_screen_is_waited_for_as_it_asks(config: Config) -> None:
     waits: list[float] = []
     busy = fetch.FetchRefused("http_error", "busy", status=429, retry_after=7.0)
-    answers, _ = discovery.screen_one(_candidate(), config, KEY, post=FakeScreen([busy]), sleep=waits.append)
+    answers, _, _ = discovery.screen_one(
+        _candidate(), config, KEY, post=FakeScreen([busy]), sleep=waits.append
+    )
     assert waits == [7.0] and answers["usefulness"] == 3.2
+
+
+def test_a_screen_still_busy_after_every_retry_stops_screening(config: Config) -> None:
+    """Out of quota, every dataset left would get the same 429: the run stops screening, never counts errors."""
+    busy = [fetch.FetchRefused("http_error", "busy", status=429, retry_after=1.0)] * (config.max_retries + 1)
+    waits: list[float] = []
+    with pytest.raises(ScreenStopped, match="still busy"):
+        discovery.screen_one(_candidate(), config, KEY, post=FakeScreen(list(busy)), sleep=waits.append)
+    assert len(waits) == config.max_retries
+    _, _, report = _run(config, [_result("bbbb-0001"), _result("bbbb-0002")], screen=FakeScreen(list(busy)))
+    assert "still busy" in (report.screen_stopped or "") and report.screen_errors == 0
+    assert report.not_screened == 2
+
+
+def test_a_wait_past_the_runs_deadline_stops_the_screen(config: Config) -> None:
+    busy = fetch.FetchRefused("http_error", "busy", status=429, retry_after=60.0)
+    waits: list[float] = []
+    with pytest.raises(ScreenStopped, match="minutes"):
+        discovery.screen_one(
+            _candidate(), config, KEY, post=FakeScreen([busy]), sleep=waits.append, clock=lambda: 100.0,
+            deadline=130.0,
+        )  # fmt: skip
+    assert waits == []
+
+
+def test_the_stored_cut_mark_is_the_one_the_request_used(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A description under description_chars can still be cut to fit one POST: the row says it was cut."""
+    monkeypatch.setattr(fetch, "MAX_POST_BODY", 1500)
+    _, rows, _ = _run(config, [_result("cccc-0001", description="y" * 1200)])
+    assert rows[0]["description_cut"] is True
+    _, rows, _ = _run(config, [_result("cccc-0002")])
+    assert rows[0]["description_cut"] is False
 
 
 def test_a_refused_key_stops_the_screen(config: Config) -> None:
@@ -317,6 +354,31 @@ def test_a_run_screens_only_what_is_new_or_changed(config: Config, tmp_path: Pat
     by_id = {r["id"]: r for r in rows2}
     assert by_id["dddd-0001"]["usefulness"] == "3.2"  # kept, as stored
     assert by_id["dddd-0003"]["screen_note"].startswith("already in the registry's catalog")
+    # A catalogued source is a reviewed entry, not assessed here: neither marked nor cleared.
+    assert by_id["dddd-0003"]["possibly_person_level"] == ""
+
+
+def test_a_portal_whose_listing_fails_keeps_its_last_rows_and_the_others_go_on(
+    config: Config, tmp_path: Path
+) -> None:
+    two = Config(**{**config.__dict__, "portals": ("data.cdc.gov", "data.example.gov")})
+    candidates, rows, report = _run(config, [_result("pppp-0001")])
+    discovery.write_run(tmp_path, config, candidates, rows, report)
+    listing = _listing([_result("pppp-0002", domain="data.example.gov")], config.page_size)
+
+    def get(url: str) -> bytes:
+        if "domains=data.cdc.gov" in url:
+            raise fetch.FetchRefused("http_error", "busy", status=503)
+        return listing(url)
+
+    _, rows2, report2 = discovery.run(
+        two, set(), discovery.read_previous(tmp_path), KEY, get=get, post=FakeScreen(), sleep=lambda _s: None,
+        now=NOW,
+    )  # fmt: skip
+    assert set(report2.listings_failed) == {"data.cdc.gov"} and report2.portals == {"data.example.gov": 1}
+    by_id = {r["id"]: r for r in rows2}
+    assert by_id["pppp-0001"]["usefulness"] == "3.2"  # last week's row, kept as it was
+    assert by_id["pppp-0002"]["usefulness"] == 3.2
 
 
 def test_answers_to_other_questions_are_asked_again(config: Config, tmp_path: Path) -> None:
@@ -377,6 +439,13 @@ def test_the_run_files(config: Config, tmp_path: Path) -> None:
     assert json.loads((tmp_path / "run.json").read_text())["screened"] == 2
     assert json.loads((tmp_path / "candidates.json").read_text())[0]["columns"] == ["state", "year", "cases"]
     assert KEY not in "".join(p.read_text(encoding="utf-8") for p in tmp_path.iterdir())
+
+
+def test_a_title_a_spreadsheet_would_run_is_written_as_text(config: Config, tmp_path: Path) -> None:
+    candidates, rows, report = _run(config, [_result("qqqq-0001", name='=HYPERLINK("x")')])
+    discovery.write_run(tmp_path, config, candidates, rows, report)
+    assert "'=HYPERLINK" in (tmp_path / "scored.csv").read_text(encoding="utf-8")
+    assert json.loads((tmp_path / "candidates.json").read_text())[0]["name"] == '=HYPERLINK("x")'
 
 
 def test_the_first_runs_files_without_a_screen_version_are_screened_again(
@@ -473,3 +542,21 @@ def test_the_catalog_fields_come_from_each_contract() -> None:
 
     fields = discovery.catalog_fields(load_registry(ROOT))
     assert "cdc_nndss_weekly" in fields["data.cdc.gov"] and fields["data.cdc.gov"]["cdc_nndss_weekly"]
+
+
+# ---------------------------------------------------------------------------------------------------- workflow
+
+
+def test_the_job_outlasts_the_runs_own_minutes() -> None:
+    """GitHub kills a job at its timeout and the upload never runs: the run's own stop must come first, with room
+    for setup, the listing, the last request and the upload."""
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "discovery.yml").read_text("utf-8"))
+    timeout = wf["jobs"]["discover"]["timeout-minutes"]
+    assert timeout >= discovery.load_config(ROOT).max_run_minutes + 20
+
+
+def test_the_job_reads_only_the_discovery_environments_own_secrets() -> None:
+    """A repository or organization secret of the same name would be read where the environment has none."""
+    text = (ROOT / ".github" / "workflows" / "discovery.yml").read_text("utf-8")
+    assert "secrets.HF_TOKEN" not in text and "secrets.GEMINI_API_KEY" not in text
+    assert "secrets.DISCOVERY_HF_TOKEN" in text and "secrets.DISCOVERY_SCREEN_KEY" in text

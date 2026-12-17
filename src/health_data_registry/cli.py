@@ -80,6 +80,10 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
         print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
     for domain in report.listings_cut_short:
         print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
+    for domain, why in report.listings_failed.items():
+        print(
+            f"The listing of {domain} failed ({why}); its rows from the last run are kept.", file=sys.stderr
+        )
     return 0
 
 
