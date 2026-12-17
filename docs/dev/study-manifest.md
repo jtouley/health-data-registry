@@ -1,9 +1,9 @@
 # Study manifest
 
 A study manifest lets a second researcher recreate a study's table in a fresh session and check that every input is
-the same, without SQL or the original conversation (#905). This page covers the first slice: the schema, its
-canonical form and its checks, in `src/health_data_registry/study_manifest.py`. How a client builds a manifest, the
-replay that verifies one and the physician-readable replay result come in later slices of #905.
+the same, without SQL or the original conversation (#905). This page covers the schema, its canonical form and
+checks, replay and verification, migration, test vectors and a worked example of how a client builds a manifest, all
+in `src/health_data_registry/study_manifest.py`. The physician-facing helper is still to come (#968).
 
 ## Where it lives
 
@@ -80,8 +80,10 @@ original's digest. The original is never changed, so both stay citable.
 ## Worked example
 
 How a client builds a study, replays it and saves a refresh, on synthetic figures. In a client, the rows come from
-a tool's answer pages (`fmt="json"`) and each input from `get_provenance` for the same source; the manifest is kept in
-the client's own workspace, never on the server. The file is `docs/dev/study_manifest_example.py`, and
+a tool's answer pages (`fmt="json"`). Each input's source, fetch, hash, version and licence fields come from
+`get_provenance` for the same source. `app_revision` and `dependency_ref` name the server's code and lock file;
+no tool reports them yet (#972), so a client takes them from the server's release. The manifest is kept in the
+client's own workspace, never on the server. The file is `docs/dev/study_manifest_example.py`, and
 `tests/test_study_vectors.py` runs it and checks that this page shows it as it is.
 
 ```python
@@ -96,8 +98,8 @@ columns = [
 
 
 def study(rows, snapshot_id, retrieved_at):
-    """A manifest for one get_series call; in a client, the rows come from the answer's pages (fmt="json") and the
-    input from get_provenance for the same source."""
+    """A manifest for one get_series call. In a client, the rows come from the answer's pages (fmt="json"), and the
+    input's source, fetch, hash, version and licence fields from get_provenance for the same source."""
     return {
         "schema": sm.SCHEMA,
         "schema_version": sm.SCHEMA_VERSION,
@@ -179,7 +181,7 @@ bytes must give after `migrate`:
 | File | What it is |
 |---|---|
 | `v0_1_0_study.json` | A study written at schema 0.1.0 |
-| `v0_2_0_study.json` | The same study at 0.2.0: the same digest after migration |
+| `v0_2_0_study.json` | The same study at 0.2.0: after migration, the same digest as `v0_1_0_study.json` |
 | `v0_2_0_revision.json` | A revision of it, read from a newer copy, with `revision_of` set to the study's digest |
 
 A reader in another language can check its own canonical form against these digests. A change to the canonical
@@ -192,16 +194,18 @@ newer minor version can add optional fields: an older reader refuses a manifest 
 asks for a newer server. A reader refuses a manifest with a newer major version outright. Version 0.2.0 added the
 optional `revision_of`, so a 0.1.0 manifest still loads.
 
-`migrate(doc)` brings an older manifest of the same major version to the current one, one step at a time
-(`_MIGRATIONS` in `study_manifest.py`). The policy:
+`migrate(doc)` brings an older manifest to the current version, one step at a time (`_MIGRATIONS` in
+`study_manifest.py`). The policy:
 
 - A step never changes the study (protocol, steps, inputs, result). It only fills in what the newer version adds.
   So `verify` finds the migrated manifest the same as the original.
 - `migrate` returns a new copy, and the manifest given is never changed. The migrated copy's digest differs, because
-  its version differs, so a citation keeps the original's digest.
-- Every new minor version adds its step in the same change that adds the version. A version with no step is refused
-  in plain words.
-- A new major version adds, in the same change, the steps from the last minor version of the major before it. A
-  reader refuses a newer major version.
+  its version differs, so cite the original's digest.
+- Every new minor version adds its step in the same change that adds the version. A patch version migrates as its
+  minor version does.
+- A new major version adds, in the same change, a step from the previous major's last version (for 1.0.0, a step
+  from the last 0.x version).
+- A manifest newer than the server reads is refused with "read it with a newer version of the server". One older
+  than it can bring up to date is refused with "read the manifest with an earlier version of the server".
 
 Tests: `tests/test_study_manifest.py`, on one hand-written synthetic study (hard rule 5).

@@ -61,11 +61,38 @@ def test_a_revision_vector_points_to_its_original() -> None:
 def test_a_version_with_no_migration_step_is_refused() -> None:
     doc = json.loads((VECTORS / "v0_1_0_study.json").read_text())
     doc["schema_version"] = "0.0.9"
-    with pytest.raises(sm.StudyManifestError, match="no migration"):
+    with pytest.raises(sm.StudyManifestError, match="older than this server can bring up to date"):
         sm.migrate(doc)
     doc["schema_version"] = "1.0.0"
     with pytest.raises(sm.StudyManifestError, match="newer"):
         sm.migrate(doc)
+
+
+# Fix round (#967): each test below reproduces a posted finding.
+
+
+@pytest.mark.parametrize("version", ["0.2.1", "0.3.0"])
+def test_a_newer_minor_or_patch_points_to_a_newer_server(version: str) -> None:
+    doc = json.loads((VECTORS / "v0_2_0_study.json").read_text())
+    doc["schema_version"] = version
+    with pytest.raises(
+        sm.StudyManifestError, match="newer than this server reads.*newer version of the server"
+    ):
+        sm.migrate(doc)
+
+
+def test_a_patch_of_an_older_version_migrates_as_its_minor_does() -> None:
+    doc = json.loads((VECTORS / "v0_1_0_study.json").read_text())
+    doc["schema_version"] = "0.1.1"
+    assert sm.migrate(doc)["schema_version"] == sm.SCHEMA_VERSION
+
+
+@pytest.mark.parametrize(
+    "bad", ["abc", None, [["schema", "hdr.study-manifest"], ["schema_version", "0.1.0"]]]
+)
+def test_something_that_is_not_a_manifest_is_refused_in_plain_words(bad: Any) -> None:
+    with pytest.raises(sm.StudyManifestError, match="must be an object"):
+        sm.migrate(bad)
 
 
 def test_the_worked_example_runs_and_the_docs_show_it_as_written() -> None:

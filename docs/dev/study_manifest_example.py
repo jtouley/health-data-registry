@@ -9,8 +9,8 @@ columns = [
 
 
 def study(rows, snapshot_id, retrieved_at):
-    """A manifest for one get_series call; in a client, the rows come from the answer's pages (fmt="json") and the
-    input from get_provenance for the same source."""
+    """A manifest for one get_series call. In a client, the rows come from the answer's pages (fmt="json"), and the
+    input's source, fetch, hash, version and licence fields from get_provenance for the same source."""
     return {
         "schema": sm.SCHEMA,
         "schema_version": sm.SCHEMA_VERSION,
