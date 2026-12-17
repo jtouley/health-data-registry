@@ -20,7 +20,7 @@ source is listed and says it isn't in that release yet; the next hub release bri
 own computer reads them now. Sources whose terms forbid copying (WHO, the Detroit and Michigan health departments)
 are read live for each question.
 
-This section is a summary. Every change in 0.1.0, 273 entries, is listed in
+This section is a summary. Every change in 0.1.0, 275 entries, is listed in
 [CHANGELOG.md](https://github.com/jtouley/health-data-registry/blob/v0.1.0/CHANGELOG.md#every-change-in-010) under
 "Every change in 0.1.0".
 
@@ -1584,6 +1584,17 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   for transgender women, whose survey rows publish no such group, now says the group isn't published for that
   series and lists its own labels. Before, it borrowed a label from the table's other series and then said no
   row matched the place.
+- A catalog's `not_a_human_case_count` now applies to a series through its condition and through the condition
+  label its filter pins, as well as through its label (#645). The catalogs key it by the publisher's condition
+  label, and a series' label is often a longer description, so the declaration could miss: a rate from such
+  counts is now labelled as not a rate of disease in people wherever the catalog says so. A published
+  confidence limit carries its figure's note, and a series with both this and a contract's notIncidence gets both
+  notes. No answer changes
+  today: the sources whose declarations missed (`cdc_arln_cauris`, `cms_hai_state`, `cms_hai_national`) publish no
+  count series that a rate is worked out from.
+- The hosted server's image builds again from a release: `space/Dockerfile` copies `config/condition_matching.yaml`
+  (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
+  file and folder the wheel build reads, to the same place.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
