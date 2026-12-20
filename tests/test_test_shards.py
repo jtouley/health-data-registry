@@ -216,10 +216,20 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert matrix["shard"] == list(range(1, shards + 1))
     assert tests_step["env"]["SHARDS"] == coverage_step["env"]["SHARDS"] == "${{ env.TEST_SHARDS }}"
     assert f"of {shards})" in test["name"]
-    # The Tests job fails when the matrix and TEST_SHARDS disagree (2 Pythons in the matrix).
-    assert matrix["python-version"] == ["3.12", "3.13"]
+    # One job per Python, each with every shard: 3.12 always, 3.13 in a job of its own that a run testing on 3.12
+    # alone (every pull request) never starts (#997). Both run the same steps (one YAML anchor), and each fails when
+    # its matrix and TEST_SHARDS disagree.
+    test_313 = jobs["test_313"]
+    assert matrix["python-version"] == ["3.12"]
+    assert test_313["strategy"]["matrix"] == {"python-version": ["3.13"], "shard": matrix["shard"]}
+    assert test_313["steps"] == test["steps"] and test_313["name"] == test["name"]
+    assert test_313["needs"] == test["needs"] == "changes"
+    assert test["if"] == "needs.changes.outputs.tests != 'none'"
+    assert test_313["if"] == (
+        "needs.changes.outputs.tests != 'none' && contains(fromJSON(needs.changes.outputs.pythons), '3.13')"
+    )
     assert tests_step["env"]["JOBS"] == "${{ strategy.job-total }}"
-    assert "$((JOBS / SHARDS)) -ne 2" in tests_step["run"]
+    assert '[ "${JOBS}" -ne "${SHARDS}" ]' in tests_step["run"]
     # Whether a shard runs comes from a checked list (failing closed) through a step output, never $GITHUB_ENV.
     assert select["id"] == "select" and tests_step["env"]["RUN"] == "${{ steps.select.outputs.run }}"
     assert "GITHUB_ENV" not in select["run"] and "GITHUB_ENV" not in tests_step["run"]
@@ -242,7 +252,12 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the
     # floor only after the step that checks every job passed.
-    assert "test" in result["needs"] and result["if"] == "always()"
+    assert {"test", "test_313"} <= set(result["needs"]) and result["if"] == "always()"
+    # CI result checks the 3.13 job both ways: it passed when the list names 3.13, and was skipped when it doesn't.
+    every = _step(result, "Every selected job passed, every other one was skipped")
+    assert every["env"]["TEST_313"] == "${{ needs.test_313.result }}"
+    assert every["env"]["PYTHONS"] == "${{ needs.changes.outputs.pythons }}"
+    assert "*'\"3.13\"'*)" in every["run"] and '[ "${TEST_313}" = "skipped" ]' in every["run"]
     names = [s.get("name") for s in result["steps"]]
     assert names.index("Every selected job passed, every other one was skipped") < names.index(
         coverage_step["name"]

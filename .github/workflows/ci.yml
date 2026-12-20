@@ -207,7 +207,7 @@ jobs:
   # shards of one Python together run each test once). A PR runs the test files its change can reach; a full run runs every test with
   # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
   # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
-  # the run; a shard of a Python the changes job did not select (3.13 on every pull request) passes without testing.
+  # the run. This job is 3.12's shards; 3.13's are test_313 below, with the same steps.
   test:
     name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
     needs: changes
@@ -220,9 +220,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
+        python-version: ["3.12"]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    steps:
+    # The same steps run in test_313 (the YAML anchor), so the two Pythons can't drift apart.
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -272,8 +273,8 @@ jobs:
             *) echo "The install step did not say whether this shard runs. Failing."; exit 1 ;;
           esac
           # The matrix's shards and TEST_SHARDS must agree, or part of the suite would run on no shard.
-          if [ "${SHARD}" -gt "${SHARDS}" ] || [ $((JOBS % SHARDS)) -ne 0 ] || [ $((JOBS / SHARDS)) -ne 2 ]; then
-            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on 2 Pythons. Failing."
+          if [ "${SHARD}" -gt "${SHARDS}" ] || [ "${JOBS}" -ne "${SHARDS}" ]; then
+            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards of one Python. Failing."
             exit 1
           fi
           # Through PYTEST_ADDOPTS, so the gated pytest line stays as it is. tests/conftest.py removes it from the
@@ -314,12 +315,29 @@ jobs:
           overwrite: true
           retention-days: 30
 
+  # Python 3.13's shards: the same steps as test, in a job of its own so that a run that tests on 3.12 alone (every
+  # pull request) starts none of them and leaves every runner to the 3.12 shards (#997). The matrix is literal, so
+  # every check name is known before the run.
+  test_313:
+    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
+    needs: changes
+    if: needs.changes.outputs.tests != 'none' && contains(fromJSON(needs.changes.outputs.pythons), '3.13')
+    runs-on: ubuntu-latest
+    # The same backstop as test.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13"]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps: *test-steps
+
   # The one required check. always(), not !cancelled(), on purpose: GitHub counts a skipped required check as
   # passing, so a cancelled run must still end this check as a failure. It passes only when the changes job passed,
   # every job it selected passed and every other job was skipped.
   result:
     name: CI result
-    needs: [changes, checks, test]
+    needs: [changes, checks, test, test_313]
     if: always()
     runs-on: ubuntu-latest
     # Combining the test shards' coverage installs coverage alone, never the project; a backstop for a hang only,
@@ -331,15 +349,23 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           CHECKS: ${{ needs.checks.result }}
           TEST: ${{ needs.test.result }}
+          TEST_313: ${{ needs.test_313.result }}
           TESTS: ${{ needs.changes.outputs.tests }}
+          PYTHONS: ${{ needs.changes.outputs.pythons }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
           [ "${CHANGES}" = "success" ] || fail "The changes job ended with '${CHANGES}', so nothing was selected."
           [ "${CHECKS}" = "success" ] || fail "Checks ended with '${CHECKS}'."
           if [ "${TESTS}" = "none" ]; then
             [ "${TEST}" = "skipped" ] || fail "No test was selected, yet the tests ended with '${TEST}'."
+            [ "${TEST_313}" = "skipped" ] || fail "No test was selected, yet the 3.13 tests ended with '${TEST_313}'."
           else
             [ "${TEST}" = "success" ] || fail "The tests ended with '${TEST}'."
+            # The 3.13 shards ran when the changes job's list names 3.13, and only then (test_313's if:).
+            case "${PYTHONS}" in
+              *'"3.13"'*) [ "${TEST_313}" = "success" ] || fail "The 3.13 tests ended with '${TEST_313}'." ;;
+              *) [ "${TEST_313}" = "skipped" ] || fail "This run tests on ${PYTHONS} only, yet the 3.13 tests ended with '${TEST_313}'." ;;
+            esac
           fi
       # The coverage floor on the whole suite, per Python: the test shards' data combined. Only after every job
       # passed (the step above); a narrowed run tests a subset without coverage, so it has no floor to meet.

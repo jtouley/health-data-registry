@@ -226,7 +226,8 @@ def _workflow(name: str) -> dict[str, Any]:
 def test_no_ci_run_measures_time() -> None:
     """Time never decides a CI run: no job or step of ci.yml measures or uploads it, and CI result reads no API."""
     jobs = _workflow("ci.yml")["jobs"]
-    assert set(jobs) == {"changes", "checks", "test", "result"}
+    assert set(jobs) == {"changes", "checks", "test", "test_313", "result"}
+    assert jobs["test_313"]["steps"] == jobs["test"]["steps"]  # 3.13's shards share test's steps (#997)
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "ci_time.py" not in text and "ci_budget.py check" not in text and "--durations" not in text
     assert "permissions" not in jobs["result"]
