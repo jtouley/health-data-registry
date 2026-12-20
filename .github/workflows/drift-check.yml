@@ -2,10 +2,12 @@
 #
 #   drift       check-contracts: does each publisher still serve every field its contract reads? Every source,
 #               the live-only ones included: the Tableau sources (Detroit, MDHHS) answer only a real browser, so
-#               this job installs the `browser` extra and Chromium, as sitemaps.yml does. It holds no secret and
-#               only reads. On failure (main only), opens an issue or comments on the open one; issues: write on
-#               that job only. A failure before any publisher was asked (the install, the Chromium download) is
-#               filed as "Drift check could not run", never as publisher drift.
+#               this job installs the `browser` extra and runs in Playwright's own container image, pinned by
+#               digest, whose Chromium matches the Playwright that uv.lock pins (as sitemaps.yml does; nothing is
+#               downloaded outside the lockfile and the digest). It holds no secret and only reads. On failure
+#               (main only), opens an issue or comments on the open one; issues: write on that job only. A failure
+#               before any publisher was asked (the image, the install) is filed as "Drift check could not run",
+#               never as publisher drift.
 #   keep-alive  GitHub disables scheduled workflows in a public repository after 60 days with no repository
 #               activity. This job re-enables each scheduled workflow through the API every week (actions:
 #               write on that job only), so a quiet month doesn't silently stop the refresh and the crawls.
@@ -30,6 +32,12 @@ jobs:
     name: Check contracts against publishers
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Playwright's image for the version uv.lock pins, by digest: its Chromium (in PLAYWRIGHT_BROWSERS_PATH) and
+    # system libraries come with the image, so no unverified browser is downloaded at run time.
+    # tests/test_playwright_image.py keeps the tag equal to uv.lock's Playwright; bump both together.
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      options: --shm-size=1g
     outputs:
       # success or failure once the check ran; skipped when an earlier step (install, browser) failed.
       check: ${{ steps.check.outcome }}
@@ -41,12 +49,10 @@ jobs:
         with:
           python-version: "3.13"
           enable-cache: false
-      # The `browser` extra pins Playwright in uv.lock; Chromium comes from Playwright's own download for that
-      # version (outside the lockfile, as in sitemaps.yml). No secret is set in this job.
-      - name: Install dependencies (locked) and the browser
-        run: |
-          uv sync --locked --no-dev --extra browser
-          uv run --no-sync playwright install --with-deps chromium
+      # The `browser` extra pins Playwright in uv.lock; Chromium is the container image's own (above). No secret
+      # is set in this job.
+      - name: Install dependencies (locked) with the browser extra
+        run: uv sync --locked --no-dev --extra browser
       - name: Check every source against its contract
         id: check
         run: uv run --no-sync health-data-registry check-contracts
@@ -78,8 +84,8 @@ jobs:
             LABELS="type: ci,area: ci,priority: p2"
             body="The weekly contract check failed before it asked any publisher: $RUN_URL
 
-          A setup step failed (installing the dependencies or the browser, for example a Playwright or apt
-          download), so no publisher was checked. Check the run log, then re-run the workflow."
+          A setup step failed (pulling the Playwright container image or installing the dependencies), so no
+          publisher was checked. Check the run log, then re-run the workflow."
           fi
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search "\"$TITLE\" in:title" --json number,title \

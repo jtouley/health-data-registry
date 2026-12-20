@@ -312,9 +312,7 @@ jobs:
 
       - name: Install age and the locked dependencies
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends age
-          age --version | tee "$RUNNER_TEMP/age-version.txt"
+          harness/scripts/install_age.sh | tee "$RUNNER_TEMP/age-version.txt"
           # The harness runs the driver, so it installs the eval group (the Claude API client), which is not a
           # default group; the server never needs it.
           (cd harness && uv sync --locked --no-dev --group eval)
@@ -581,9 +579,7 @@ jobs:
       - name: Install age and the locked dependencies
         working-directory: harness
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends age
-          age --version
+          scripts/install_age.sh
           uv sync --locked --no-dev
 
       - name: Fetch the ciphertext

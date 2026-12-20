@@ -16,8 +16,12 @@
 # comments on, the "Sitemap refresh blocked" issue. Nothing is retried another way, and nothing is written to
 # git: the job has a read-only token and never pushes.
 #
+# Browser: the job runs in Playwright's own container image, pinned by digest, for the Playwright version uv.lock
+# pins; its Chromium and system libraries come with the image, so no browser is downloaded outside the lockfile and
+# the digest (tests/test_playwright_image.py keeps the tag equal to uv.lock's Playwright).
+#
 # Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it with a token limited to the ops dataset). It is set only
-# on the step that uploads, never on the dependency or browser installs.
+# on the step that uploads, never on the dependency installs.
 name: Weekly sitemap snapshots
 
 on:
@@ -39,6 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     # 10 s between requests to a host (ADR 0013): up to 3 x 201 sitemaps fit inside two hours.
     timeout-minutes: 120
+    # Playwright's image for the version uv.lock pins, by digest (as in drift-check.yml).
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      options: --shm-size=1g
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
     steps:
@@ -62,12 +70,10 @@ jobs:
             echo "kind=http" >> "$GITHUB_OUTPUT"
           fi
 
-      # The `browser` extra pins Playwright; Chromium comes from Playwright's own download for that version.
-      - name: Install Playwright and Chromium
+      # The `browser` extra pins Playwright in uv.lock; Chromium is the container image's own (above).
+      - name: Install Playwright
         if: steps.fetcher.outputs.kind == 'browser'
-        run: |
-          uv sync --locked --no-dev --extra browser
-          uv run --no-sync playwright install --with-deps chromium
+        run: uv sync --locked --no-dev --extra browser
 
       - name: Take and upload the snapshots
         env:
