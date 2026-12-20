@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import re
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -1106,10 +1107,18 @@ def test_the_workflow_runs_mains_copy_read_only_with_no_secret() -> None:
     assert '[ -s "${RUNNER_TEMP}/required-checks.txt" ]' in lookup["run"]
     setup = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("astral-sh/setup-uv@"))
     assert setup["with"]["enable-cache"] is False
-    # uv is pinned exactly, and the Python comes from main's .python-version, not from this file (#1031).
-    assert re.fullmatch(r"\d+\.\d+\.\d+", setup["with"]["version"])
-    assert "python-version" not in setup["with"]
-    assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.13"
+    # The gate's uv and Python come from main's checkout, never from this file (#1031): no input or variable here
+    # overrides pyproject.toml's exact required-version or .python-version, and the download is checksum-verified.
+    assert not {"version", "version-file", "python-version"} & set(setup["with"])
+    assert setup["with"]["require-checksums"] is True
+    assert "UV_PYTHON" not in text
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert re.fullmatch(r"==\d+\.\d+\.\d+", pyproject["tool"]["uv"]["required-version"])
+    python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    requires = re.search(
+        r'^requires-python = "==([\d.]+)\.\*"$', (ROOT / "uv.lock").read_text(encoding="utf-8"), re.M
+    )
+    assert requires and python == requires.group(1)  # main's Python is the one its lock is resolved for
     for step in job["steps"]:
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
