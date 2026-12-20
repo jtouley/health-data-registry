@@ -316,16 +316,30 @@ issue, open or closed, and capped at `ci.max_issues_per_run` a run.
 alone has `contents`, `pull-requests` and `actions` write. Before it pushes, it refuses an export that changes
 anything outside `control_plane/readiness_runs/`, and runs `contract_check` against main (the isolation and
 append-only checks). A pull request opened with `GITHUB_TOKEN` starts no `pull_request` or `pull_request_target`
-workflow, so the job then starts `ci.yml` on the bot's branch by `workflow_dispatch` with `compare_with_main`, which
-gives that run main's merge base, as a pull request's run has, and runs everything. Its "CI result" check run is on
-the branch's head commit, which is the pull request's head; main's ruleset requires "CI result" from GitHub Actions
-(not strict), so that run satisfies it. The Trusted gate does not start by itself on this pull request; editing its
-title starts it. Nothing turns on auto-merge: the maintainer approves and merges the pull request. The bot's commit
-carries no agent trailers and runs no pre-commit hooks: it changes only the export, which the dispatched CI checks.
+workflow, so the job then starts `ci.yml` on the bot's branch by `workflow_dispatch`. Any dispatch on a branch other
+than main reads main's merge base, so the budget, contract-version and isolation checks run as on a pull request,
+and everything else runs too; the branch is tested as it stands, not merged with main (whoever merges runs the local
+check of the merged tree, CLAUDE.md step 7). Its "CI result" check run is on the branch's head commit, which is the
+pull request's head; main's ruleset requires "CI result" from GitHub Actions (not strict), so that run satisfies it.
+The export comes from the whole ops log, so each new bot pull request holds every earlier one's runs: the job closes
+the earlier open ones, with a comment naming the new one. The Trusted gate does not start by itself on this pull
+request; editing its title starts it, and the body says so
+([#1017](https://github.com/jtouley/health-data-registry/issues/1017)). Nothing turns on auto-merge: the maintainer
+approves and merges the pull request. The bot's commit carries no agent trailers and runs no pre-commit hooks: it
+changes only the export, which the dispatched CI checks.
 
 The environment `eval` needs two secrets: `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN` (write access to the ops eval
 dataset). The run fails closed at its first step, naming each one missing. `EVAL_AGE_RECIPIENT` (a variable, not a
-secret) is optional; set but not an age public key (`age1...`), it fails the run too.
+secret) is optional; set but not an age public key (`age1...`), it fails the run too. Each dataset's job summary says
+which sealing it used.
+
+One repository setting: **Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and
+approve pull requests"** must be on, or GitHub refuses the pull request; the job then deletes the branch it pushed and
+fails with that step named, and the next run tries again. GitHub offers no create-only form of the setting: it also
+lets any workflow's `GITHUB_TOKEN` with `pull-requests: write` approve a pull request as `github-actions[bot]`. Main's
+ruleset requires no approval today; if it ever does, an approval by `github-actions[bot]` must not count toward it
+(CLAUDE.md: the builder or fix-round agent never approves its own work, and a workflow is neither the maintainer nor
+Claude's reviewer).
 
 ### Nightly live checks (`live-checks.yml`)
 

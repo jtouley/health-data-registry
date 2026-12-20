@@ -406,7 +406,9 @@ record. The writer, answerer and judge models are the config's (`ci.writer_model
 to the ops log, writes the job summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and
 files the fix items as issues (labelled type, area and priority, de-duplicated against every earlier one, open or
 closed). A last job opens a bot pull request with `GITHUB_TOKEN` that changes `control_plane/readiness_runs/` and
-nothing else, and starts its CI by `workflow_dispatch`; the maintainer merges it (docs/dev/automation.md).
+nothing else, starts its CI by `workflow_dispatch` and closes any earlier open bot pull request it supersedes; the
+maintainer merges it. It needs the repository setting "Allow GitHub Actions to create and approve pull requests"
+(docs/dev/automation.md).
 
 The `eval` environment needs two secrets, `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN`; the run fails closed and names
 any that is missing. Age sealing is optional: it is for the maintainer, who can then open a set or its fix items
