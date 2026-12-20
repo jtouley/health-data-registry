@@ -1,4 +1,4 @@
-"""Command line: serve [--http], refresh, fetch, fill-private, export-public, check-contracts, validate, eval,
+"""Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
 publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
 caps-report, and the analysis tools."""
 
@@ -48,6 +48,43 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
             continue
         print(f"ok   {dataset_id}: {m.row_count} rows, snapshot {m.snapshot_id}")
     return 1 if failed else 0
+
+
+def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -> int:
+    """The weekly discovery job (discovery.py, ADR 0025): list the portals, mark what the catalog holds, screen what
+    is new or changed when GEMINI_API_KEY is set, and write the run to ``out``. The key is never printed."""
+    from health_data_registry import discovery
+    from health_data_registry.fetch import FetchRefused
+
+    try:
+        config = discovery.load_config(root)
+        candidates, rows, report = discovery.run(
+            config,
+            discovery.known_ids(ds.entry for ds in registry),
+            discovery.read_previous(previous),
+            os.environ.get(discovery.KEY_ENV) or None,
+            fields=discovery.catalog_fields(registry),
+        )
+    except (discovery.DiscoveryError, FetchRefused) as e:
+        print(f"Discovery stopped: {e}", file=sys.stderr)
+        return 1
+    discovery.write_run(out, config, candidates, rows, report)
+    print(
+        f"Listed {report.listed} datasets ({report.known} already in the catalog); screened {report.screened}, kept "
+        f"{report.kept_from_last_run} earlier answers, {report.not_screened} not screened yet, {report.screen_errors} "
+        f"with no usable answer; {report.tokens} tokens. Written to {out}."
+    )
+    if report.no_key:
+        print("No GEMINI_API_KEY: nothing was screened this run.", file=sys.stderr)
+    if report.screen_stopped:
+        print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
+    for domain in report.listings_cut_short:
+        print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
+    for domain, why in report.listings_failed.items():
+        print(
+            f"The listing of {domain} failed ({why}); its rows from the last run are kept.", file=sys.stderr
+        )
+    return 0
 
 
 def fill_private(registry: Registry, dataset_id: str, *, only: Sequence[str] | None, lake: Path) -> int:
@@ -521,7 +558,9 @@ def _add_analysis_commands(sub: Any) -> None:
         "check-signal": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                          ("--week", {"type": int, "required": True}), ("--source-id", {})],
         "compare-publications": [("--year", {"type": int, "required": True}), ("--week", {"type": int}),
-                                 ("--location", {"action": "append"}), ("--source-id", {})],
+                                 ("--location", {"action": "append"}), ("--source-id", {}),
+                                 ("--worksheet", {"action": "store_true"}),
+                                 ("--drop-largest", {"type": int, "action": "append"})],
     }  # fmt: skip
     first = {"get-provenance": "source_id", "query-sql": "sql"}
     for name, opts in specs.items():
@@ -567,7 +606,7 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "compare-publications": lambda: revisions.compare_publications(
             registry, eng, condition=a.condition, year=a.year, week=a.week, locations=a.location or [],
-            source_id=a.source_id, **pg,
+            source_id=a.source_id, worksheet=a.worksheet, drop_largest=a.drop_largest or [], **pg,
         ),
         "get-series": lambda: tools.get_series(
             registry, eng, condition=a.condition, locations=a.location or [], year_start=a.year_start,
@@ -930,6 +969,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     fp.add_argument("dataset")
     fp.add_argument("--only", nargs="*", default=None, help="only these partitions (e.g. s-0 c-82)")
+    dc = sub.add_parser(
+        "discover",
+        help="the weekly discovery job: list the portals in control_plane/discovery.yaml, mark what the catalog holds "
+        "and screen what is new (an automated suggestion, never a fact)",
+    )
+    dc.add_argument("--out", type=Path, required=True, help="the folder the run is written to")
+    dc.add_argument(
+        "--previous", type=Path, default=None, help="the last run's folder, whose answers are kept"
+    )
     ex = sub.add_parser(
         "export-public",
         help="publish redistributable sources to the open data hub (hf://datasets/<org>/<name>) or a directory",
@@ -1262,6 +1310,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return export_public(
             registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
         )
+    if a.cmd == "discover":
+        return discover(registry, registry.root, a.out, a.previous)
     if a.cmd == "fill-private":
         return fill_private(registry, a.dataset, only=a.only, lake=lake_root())
     if a.cmd == "fetch":

@@ -15,7 +15,7 @@
   unknown. No GBD cause is yet declared to count the same infections as a condition (a contract's `gbdScope`
   with `scope: same`), so until a maintainer reviews those mappings no row is `comparable_candidate`: an empty join
   is expected, not a finding.
-- The C. auris contracts (`cdc_nndss_weekly` 0.7.0, `cdc_nndss_annual_tables` 0.2.0, `cdc_arln_cauris` 0.2.0)
+- The C. auris contracts (`cdc_nndss_weekly` 0.6.1, `cdc_nndss_annual_tables` 0.1.1, `cdc_arln_cauris` 0.1.1, patch bumps: `gbdScope` is metadata, #950)
   record, in a new `gbdScope` customProperty and in their limitations, that GBD's Candida spp. is a genus-level
   group broader than C. auris, which was reclassified in 2024 as *Candidozyma auris*, so a GBD Candida figure is
   never a C. auris figure. The sources are GBD 2023's meningitis study, GBD 2019's 85-pathogen study, Liu et al.

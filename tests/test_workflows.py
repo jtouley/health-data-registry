@@ -150,3 +150,41 @@ def test_workflow_rejects_bad_records(kw: dict[str, object], msg: str) -> None:
     }
     with pytest.raises(ValueError, match=msg):
         helpers.Workflow(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def test_refine_hypothesis_keeps_a_portable_search_log() -> None:
+    # Issue #907: the client keeps the log (the server logs no query); every search is a row, a failed or
+    # unconnected one included, so a gap can't pass for "nothing found".
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("search log", "one row per search", "the date", "the exact search words and filters",
+                  "conferences and years it searched", "how many results", "tool isn't connected", "DOI or PMID",
+                  "conference, year and abstract number", "only once", "may be the same study", "isn't another study",
+                  "patient information", "passwords", "abstract text"):  # fmt: skip
+        assert words in body, words
+    assert "search log" in helpers.ARTIFACT_TEXT["hypothesis_card"]
+
+
+def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
+    # Issue #907: a matrix of the closest studies and a table of why two sources may disagree, with #902's three
+    # labels; facility and reporting-area counts stay apart, and a broader GBD cause is background only.
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("come closest to my question", "population", "case definition", "reporting period", "units",
+                  "how cases were found", "observed or modelled", "the same underlying data",
+                  '"background only"', '"not yet known whether these measure the same thing"',
+                  '"possibly comparable"', "hospitals or other facilities",
+                  "whole reporting area", "broader GBD cause or pathogen group", "never as its equal",
+                  "never add one to the other", "Don't call either one wrong", "a possibility", "primary source"):  # fmt: skip
+        assert words in body, words
+    # The card keeps both tables; the label rules say which wins ("background only" first, then "not yet known").
+    card = helpers.ARTIFACT_TEXT["hypothesis_card"]
+    assert "closest-studies table" in card and "disagreement table" in card
+    assert (
+        body.index('"background only"')
+        < body.index('"not yet known whether these measure the same thing"')
+        < body.index('"possibly comparable"')
+    )
+    # The labels a doctor reads are plain phrases, never code words.
+    for code in ("context only", "unresolved:", "comparable candidate"):
+        assert code not in body.casefold(), code
+    assert "word for word" in body
+    assert "Candida" not in body

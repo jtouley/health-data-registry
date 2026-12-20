@@ -232,7 +232,7 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
     assert out == {
         "message": "'Tularemia' is served here, but no row matches 'Travis County, Texas', 'Lake County, Ohio'.",
         "refused": "filter_matched_nothing",
-        "next_step": "Ask again with one of the values listed as available.",
+        "next_step": "Ask again with one of the values listed below.",
         "nearest_served": ["Ohio: Toy notifiable condition cases by state and year reports by state, not by "
                            "county or city"],
         # Only the places this series has rows for (the US RESIDENTS total row is not one of its places).
@@ -247,9 +247,9 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
     ]
     text = tools.get_series(reg, eng, condition="Tularemia", year_start=2030)
     assert isinstance(text, str) and {
-        "next_step: Ask again with one of the values listed as available.",
-        "served_elsewhere: Centers for Disease Control and Prevention: https://data.cdc.gov/d/toy0-toy0 (this copy "
-        "covers 2022-2024 only)",
+        "What to do next: Ask again with one of the values listed below.",
+        "Where else to find it: Centers for Disease Control and Prevention: "
+        "https://data.cdc.gov/d/toy0-toy0 (this copy covers 2022-2024 only)",
     } <= set(text.splitlines())
     # A served year with no row for this label: still a decline, with no publisher link.
     assert "served_elsewhere" not in _json(tools.get_series(reg, eng, condition="Tularemia", year_start=2024,
@@ -302,9 +302,12 @@ def test_unknown_condition_declines_with_suggestions(vocab: tuple[Registry, Engi
         "measure='incidence', fmt='csv', language='en')"
     ]
     text = tools.get_aligned_with_gbd(reg, eng, condition="brucelosis")
-    # CSV declines carry each part as a `field: values` line, named as in JSON, after a plain-words line.
-    assert isinstance(text, str) and "did_you_mean: Brucellosis" in text.splitlines()
-    assert "Close spellings of what you asked; check one means what you meant before using it." in text
+    # CSV declines carry each part on its own line, after its plain heading, and never a field name or code.
+    assert (
+        isinstance(text, str)
+        and ("Close spellings (check one means what you meant): Brucellosis") in text.splitlines()
+    )
+    assert "did_you_mean" not in text and "refused:" not in text
     miss = _json(tools.search_datasets(reg, topic="cancer", fmt="json"))
     assert miss["refused"] == "no_dataset_matched" and "outside_registry" not in miss
 
@@ -314,11 +317,11 @@ def test_message_and_refusal_shapes() -> None:
         "message": "x", "refused": "no_such_code", "next_step": DEFAULT_NEXT_STEP,
     }  # fmt: skip
     assert tools.message("x", refused="r", next_step="Do y.", did_you_mean=[], available={"a": "1"}) == (
-        "x\nrefused: r\nnext_step: Do y.\nThe values that exist.\navailable: a: 1"
+        "x\nWhat to do next: Do y.\nValues that exist: a: 1"
     )
     assert tools.message("x", refused="r", outside_registry=["g"], served_elsewhere=("p",)) == (
-        f"x\nrefused: r\nnext_step: {DEFAULT_NEXT_STEP}\nWhere the publisher serves what this copy doesn't hold."
-        "\nserved_elsewhere: p\nOutside this registry: what to ask another connector.\noutside_registry: g"
+        f"x\nWhat to do next: {DEFAULT_NEXT_STEP}\nWhere else to find it: p"
+        "\nOutside this registry (ask another connector): g"
     )
     e = QueryRefused("too_many_rows", "Too many.")
     assert e.next_step == "Ask again for fewer places or a shorter span of years."

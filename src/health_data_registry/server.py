@@ -44,6 +44,7 @@ TITLES: dict[str, str] = {
     "get_provenance": "Show where the numbers came from",
     "list_caveats": "List what the data can't tell you",
     "find_prior_work": "Find prior work",
+    "find_unloaded_data": "Find public data not yet loaded",
     "get_publication_outlook": "Get a conference's publication outlook",
     "choose_output_format": "Choose an output format",
     "query_sql": "Run a read-only SQL query",
@@ -85,6 +86,8 @@ locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
+  public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
+find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
@@ -102,20 +105,25 @@ not incidence).
   rates, percents and estimates: don't add them up yourself; a tool that works out such a figure says what it \
 can't mean.
   a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
-source that stops at the state declines with nearest_served (for example "Travis County, Texas" → Texas).
+source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
+→ Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-in outside_registry or suggested_gbd_call; name only a GBD cause a response names, never one of your own.
+listed under "Outside this registry" (outside_registry in JSON) or suggested_gbd_call; name only a GBD cause \
+a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
-or did_you_mean listing each matching condition with its source; ask which one is meant, then ask for it by \
-that name. Rows of a chosen series are never hidden.
+or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
+then ask for it by that name. Rows of a chosen series are never hidden.
   a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
 get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
 source names its race and ethnicity groups its own way; never treat one source's group as another's).
 
 ━━━ WHEN A TOOL DECLINES ━━━
-  Follow its next_step. did_you_mean lists close spellings of what was asked: check one means what was meant \
-before using it. nearest_served is the closest thing served here, not the same thing: say so. served_elsewhere \
-is the publisher's own page; filter_matched_nothing lists the values that do exist.
+  Follow its "What to do next:" (next_step in JSON). Each part comes under its own heading (the JSON key in \
+brackets): "Close spellings" (did_you_mean) are close spellings of what was asked: check one means what was meant \
+before using it. "Nearest served here" (nearest_served) is the closest thing served here, not the same thing: say \
+so. "Where else to find it" (served_elsewhere) names other sources here or the publisher's own page. \
+"Values that exist" (available) lists the values that do exist; "Columns in each source the query reads" \
+(available_columns) names the columns query_sql can use.
 
   no source here: tell the doctor this registry has no data for it, name the publisher that collects this data \
 if you know it (saying the name comes from general knowledge, not from this registry), and don't present figures \
@@ -175,7 +183,7 @@ STEP_TOOL = "Ask again with one of the tools listed above."
 
 def _said(name: str) -> str:
     """A name the caller sent, repeated only when it is a plain identifier of at most 40 characters: no line breaks
-    that could forge a refused: line, no size the result cap never sees."""
+    that could forge a decline line (such as 'What to do next:'), no size the result cap never sees."""
     return f"'{name}'" if _SAFE_NAME.fullmatch(name) else "an argument whose name isn't repeated here"
 
 
@@ -363,7 +371,9 @@ def build_server(
     def describe_dataset(source_id: str, fmt: Fmt = "csv") -> Out:
         """A source explained in clinical words: what one row is, the conditions and case definitions, what each
         column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first
-        and last period), caveats, licence and how to cite it."""
+        and last period), caveats, licence and how to cite it. Before comparing two sources, ask with fmt="json":
+        series_metrics gives the column, unit, filters and aggregation of every metric a series is answered
+        through, so you can check that the two sources' series measure the same thing."""
         return safe("describe_dataset", lambda: tools.describe_dataset(reg, source_id, eng, fmt=fmt), fmt)
 
     @tool
@@ -609,6 +619,8 @@ def build_server(
         week: int | None = None,
         locations: list[str] | None = None,
         source_id: str | None = None,
+        worksheet: bool = False,
+        drop_largest: list[int] | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -622,6 +634,12 @@ def build_server(
         tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the
         registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
+        For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
+        condition and year, is shown beside both (final_value, with its own source), never in place of either.
+        worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
+        changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
+        cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
+        largest changes. It describes; it concludes nothing.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
@@ -636,6 +654,8 @@ def build_server(
                 week=week,
                 locations=locations or [],
                 source_id=source_id,
+                worksheet=worksheet,
+                drop_largest=drop_largest or [],
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -684,15 +704,18 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set
-        used, place or years, or counted, each with its DOI link and where its record came from.
+        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data
+        set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came
+        from.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
-        SHEA, APIC or ICID. count_by (conference, year, tag) counts the abstracts instead of listing them.
-        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. The
-        answer says which conferences and years it searched and how many abstracts matched in each, and never
-        presents a partial list as complete; no match never shows that a topic is unstudied."""
+        SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. A CROI
+        abstract comes with a short excerpt beside its link, never the whole text. The answer says which
+        conferences and years it searched, in full, in part or not at all, and how many abstracts matched in each,
+        never presents a partial list as complete and never says "no match" for a year that isn't fully indexed;
+        no match never shows that a topic is unstudied."""
         return safe(
             "find_prior_work",
             lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,
@@ -700,6 +723,21 @@ def build_server(
                                           with_text=with_text, page=page, pin=pin, fmt=fmt),
             fmt,
         )  # fmt: skip
+
+    @tool
+    def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the
+        maintainer's own list of Michigan sources. For each: what it is and who publishes it, how current it is (as
+        the publisher says), whether it may be the same data as a source already loaded, whether it may hold one row
+        per person (then it is listed by name and columns only, and never loaded), and an automated screen's rating,
+        which is a suggestion not yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations").
+        None of these can answer a question here yet: use it to find data worth adding, or to send a researcher to
+        the publisher's page."""
+        return safe(
+            "find_unloaded_data",
+            lambda: tools.find_unloaded_data(reg, eng, topic=topic, limit=limit, fmt=fmt),
+            fmt,
+        )
 
     @tool
     def get_publication_outlook(

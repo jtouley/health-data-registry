@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.2.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:

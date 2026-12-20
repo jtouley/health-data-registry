@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arln_cauris
 name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
-version: 0.2.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:

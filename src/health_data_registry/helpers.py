@@ -59,7 +59,8 @@ ARTIFACT_TEXT: dict[Artifact, str] = {
     "hypothesis_card": (
         "What we end with: a hypothesis card. The hypothesis in one sentence, the data that supports it (each "
         "number with its source and date), what's already published, the confounders, what the data can't say, "
-        "and a verdict: test-ready, revise or drop."
+        "and a verdict: test-ready, revise or drop. Save the search log, the closest-studies table and any "
+        "disagreement table in the same artifact, so I can repeat the check and cite it in an abstract."
     ),
     "opportunity_brief": (
         "What we end with: an opportunity brief. Three to five candidate questions, each with the signal behind "
@@ -207,6 +208,13 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("list_caveats",),
             ),
             Step(
+                "If the loaded sources don't cover part of my question, run find_unloaded_data for that part and tell "
+                "me what public data exists that isn't loaded yet: what each is, how current it is, and that its "
+                "usefulness is an automated suggestion, not a fact. Point me to the publisher's link, and never "
+                "suggest using one marked as possibly holding one row per person; where that wasn't checked, say so.",
+                ("find_unloaded_data",),
+            ),
+            Step(
                 "Tell me which parts of my question need my hospital's own data, which stays in approved systems "
                 "and never comes into this chat."
             ),
@@ -250,9 +258,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
         name="refine-hypothesis",
         title="Refine my hypothesis",
         description=(
-            "The refining loop: states the hypothesis, checks the data and whether it's new, names the "
-            "confounders and what the data can't say, and revises until it's test-ready, needs revising, or "
-            "should be dropped."
+            "The refining loop: states the hypothesis, checks the data and whether it's new, sets the closest "
+            "studies side by side and labels where they disagree, names the confounders and what the data can't "
+            "say, and revises until it's test-ready, needs revising, or should be dropped."
         ),
         argument_hint="[your idea in a sentence]",
         args=("idea",),
@@ -276,17 +284,51 @@ WORKFLOWS: tuple[Workflow, ...] = (
             ),
             Step(
                 "Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data "
-                "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID). "
+                "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI). "
                 "List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't "
-                "connected, or a conference or year isn't indexed, say so plainly instead of guessing. Say which "
+                "connected, or a conference or year isn't fully indexed, say so plainly instead of guessing. Say which "
                 "conferences and years find_prior_work searched, as its answer lists them. A search with no match "
                 "doesn't prove a question is new. If find_prior_work says part of the index wasn't searched, name "
                 "the conferences and years it didn't search, and don't call the question new.",
                 ("find_prior_work",),
             ),
             Step(
-                "Name the confounders and what the data can't say (case definition changes, provisional years, "
-                "missing places); run list_caveats and include anything that matters.",
+                "Keep a search log as you go, as a table in the same artifact as the card: one row per search, "
+                "including any that failed or whose tool isn't connected. Give the tool, the date, the exact search "
+                "words and filters, which databases, conferences and years it searched (for find_prior_work, as its "
+                "answer lists them), how many results it gave, and which records you read and which you kept, and "
+                "why. Name each record by its DOI or PMID, or, where it has neither, by its conference, year and "
+                "abstract number, and list it only once. A conference abstract and a later paper may be the same "
+                "study: link them for me to check rather than merging them. A review that summarises a study isn't "
+                "another study. Put no patient information, passwords or abstract text the publisher doesn't let us "
+                "share in the log.",
+                ("find_prior_work",),
+            ),
+            Step(
+                "In the same artifact as the card, lay out the studies from your search that come closest to my "
+                "question in a short table, one row each: its population, place and setting, its case definition, "
+                "its reporting period, its units, how cases were found, whether its figures are observed or "
+                "modelled, and its primary source.",
+            ),
+            Step(
+                "Where two of those studies, or one of them and the data you checked, seem to disagree, add a "
+                "second table that checks each of those points for both and says when they may draw on the same "
+                "underlying data (the same surveillance system or the same hospitals' reports). Label each pair "
+                "with one of these three phrases, word for word, checking in this order. Write "
+                '"background only" when one of them covers something broader or different, such as a broader GBD '
+                "cause or pathogen group than the question "
+                "asks about, or a count from hospitals or other facilities set against a count for a whole "
+                "reporting area: show it beside the observed count, never as its equal, and never add one to the "
+                'other or read one as the other. Otherwise write "not yet known whether these measure the same '
+                "thing\" when they differ on, or one doesn't state, its case definition, reporting period, "
+                'population or units. Write "possibly comparable" only when they match on all of those. Don\'t '
+                "call either one wrong. Give any reason for a difference as a possibility, citing the primary "
+                "source, never as the answer.",
+            ),
+            Step(
+                "Beyond the differences in those tables, name the confounders and what the data can't say (case "
+                "definition changes, provisional years, missing places); run list_caveats and include anything that "
+                "matters.",
                 ("list_caveats",),
             ),
             Step(

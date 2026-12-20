@@ -1232,3 +1232,22 @@ def test_fabrication_still_flags_a_self_computed_bound() -> None:
     )
     # Assert
     assert got.unmatched == ("29.6",) and got.fabricated
+
+
+def test_the_scorers_plain_headings_are_the_servers() -> None:
+    """#949: a text decline prints each part under a plain heading, never its field name; the scorer reads the same
+    headings, so a reworded heading can't silently stop S7 reading declines."""
+    from eval import scorer
+    from health_data_registry import tools
+
+    server = {tools.NEXT_STEP_HEADING: "next_step"} | {
+        heading: field for field, heading in tools._DECLINE_PARTS.items() if field in scorer.DECLINE_FIELDS
+    }
+    assert server == scorer.PLAIN_HEADINGS
+    text = tools.message(
+        "x", refused="r", next_step="Do y.", nearest_served=["Michigan"], did_you_mean=["Mumps"]
+    )
+    assert isinstance(text, str) and "refused" not in text and "next_step" not in text
+    fields = scorer.structured_fields(text)
+    assert fields["next_step"] == ("Do y.",) and fields["nearest_served"] == ("Michigan",)
+    assert fields["did_you_mean"] == ("Mumps",)

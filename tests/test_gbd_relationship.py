@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from health_data_registry import tools
 from health_data_registry.gbd_relation import REASONS, RowFacts, relate
@@ -515,3 +516,24 @@ def test_with_no_years_asked_a_lookup_for_rows_all_after_gbds_years_is_backgroun
     context = " ".join(out["gbd_context"])
     assert "Syphilis 2024 (toy_cases)" in context  # the keyed state row's own lookup
     assert "the observed rows" in context and "GBD's estimates end in 2023, before the years asked" in context
+
+
+def test_a_gbdscope_change_is_classed_metadata_and_needs_only_a_patch_bump() -> None:
+    """The maintainer's decision of 20 Dec 2026 (#950): gbdScope is read only at answer time and changes no number,
+    so adding it, or changing its scope, reason or sources, is a metadata change."""
+    import json
+
+    from health_data_registry.contract_changes import classify, load_config, problems
+
+    config = load_config(ROOT)
+    doc = yaml.safe_load((ROOT / "contracts" / "cdc_nndss_weekly.odcs.yaml").read_text(encoding="utf-8"))
+    without = json.loads(json.dumps(doc))
+    without["customProperties"] = [p for p in without["customProperties"] if p["property"] != "gbdScope"]
+    flipped = json.loads(json.dumps(doc))
+    (scope,) = [p for p in flipped["customProperties"] if p["property"] == "gbdScope"]
+    scope["value"][0]["scope"] = "same"
+    for old, new in ((without, doc), (doc, flipped)):
+        change = classify(old, {**new, "version": "9.9.10"}, config)
+        assert change.classes == {"metadata"}
+    assert not problems(classify({**doc, "version": "9.9.9"}, {**flipped, "version": "9.9.10"}, config), config,
+                        decided_to_new=False)  # fmt: skip

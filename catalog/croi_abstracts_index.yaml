@@ -16,13 +16,11 @@ licence:
   redistribution: false
   terms_url: https://www.croiconference.org/
 hosting: private
-private_store: true
-# Its rows are read by the tools themselves (find_prior_work), as the DOI conferences' are. It stays out of the
-# research-abstracts mart until that mart is keyed for an abstract without a DOI (#300).
-dbt_models:
-  status: pending
-  tracked_in: "#300"
-  reason: "The research-abstracts mart (fct_research_abstracts) is keyed by DOI, and a CROI abstract has none: it is keyed by abstract number and year. Its models land with find_prior_work over the whole research index (#300, PR B)."
+private_store: rows
+# Its rows are read by the tools themselves (find_prior_work), as the DOI conferences' are. Its dbt models run only
+# in a private-tier build: fct_croi_abstracts, beside the DOI-keyed fct_research_abstracts, keyed by abstract number
+# and year as its contract is.
+models: private_tier
 citation: "Conference on Retroviruses and Opportunistic Infections (CROI) <year>, abstract <abstract_number>: <title>. <page_url> (accessed <retrieved_at>)."
 apa:
   author: "Conference on Retroviruses and Opportunistic Infections"
