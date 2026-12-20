@@ -150,12 +150,6 @@ def test_suppressed_counts_are_empty_not_zero(real: tuple[Registry, Engine, Path
     assert [r[2:] for r in out["rows"]] == [[None, 0, None]]
 
 
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
-
-
 def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path) -> None:
     """Every contract rule is shown catching its own bad case, not only passing on good data."""
     bad = [

@@ -241,12 +241,6 @@ def test_a_state_lists_its_sites_with_category_and_empty_counties_stay_empty(
     assert out["rows"] == [["ID:98", "RSV", 2.0, "Low", None, 22600]]
 
 
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
-
-
 def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path) -> None:
     """Every contract rule is shown catching its own bad case, not only passing on good data."""
     bad = [

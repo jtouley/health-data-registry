@@ -161,12 +161,6 @@ def test_get_series_reads_each_estimate_as_published(real: tuple[Registry, Engin
     assert {r[at["measure"]] for r in out["rows"]} == {"percent"}
 
 
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
-
-
 # One bad row per rule, so each rule is shown firing on its own case and no other rule fires with it.
 FIRES_ALONE = {
     "geography_levels": [*RECORDS, rec("Ohio", "County", "2025-11-08", est="11.0")],

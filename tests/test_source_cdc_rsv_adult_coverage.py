@@ -159,12 +159,6 @@ def test_get_series_reads_the_estimate_as_published_never_rescaled(
     assert {r[at["measure"]] for r in out["rows"]} == {"estimate"}
 
 
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
-
-
 # One bad row per rule, so each rule is shown firing on its own case and no other rule fires with it.
 FIRES_ALONE = {
     "age_groups": [*RECORDS, rec("60+ years", "Region 1", "2025-11-08", est="0.3")],

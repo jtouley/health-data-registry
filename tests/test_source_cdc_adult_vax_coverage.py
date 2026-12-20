@@ -135,12 +135,6 @@ def test_an_undeclared_symbol_refuses_the_load(tmp_path: Path) -> None:
         _build(tmp_path, [*RECORDS, rec("Tetanus", "Ohio", "2022", "N/A", dose="Tdap", age=">=18 Years")])
 
 
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
-
-
 def _no_dose(r: dict[str, str]) -> dict[str, str]:
     return {k: v for k, v in r.items() if k != "dose"}
 

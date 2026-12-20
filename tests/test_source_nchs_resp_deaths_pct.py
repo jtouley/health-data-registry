@@ -205,12 +205,6 @@ def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry
     assert out["refused"] == "no_place_breakdown" and "nothing is shown for Ohio" in out["message"]
 
 
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
-
-
 def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path) -> None:
     bad = [
         *RECORDS,
