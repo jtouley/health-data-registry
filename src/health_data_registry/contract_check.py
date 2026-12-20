@@ -44,6 +44,7 @@ from typing import Any
 
 import yaml
 
+from health_data_registry import contract_history
 from health_data_registry.contract_changes import (
     CONFIG,
     CONTRACTS,
@@ -267,6 +268,97 @@ def _pair(
     return sorted(pairs), deleted
 
 
+def _readable_at(
+    root: Path, commit: str, cid: str, version: str, text: Mapping[str, Any], config: ChangeConfig
+) -> frozenset[tuple[str, str]]:
+    """What `text` read without a decision from the earlier texts kept at `commit` (the merge base)."""
+    folder = f"{contract_history.HISTORY.as_posix()}/{cid}/"
+    names = _git(root, "ls-tree", "--name-only", commit, "--", folder).decode().split("\n")
+    files = [(PurePosixPath(n).name, show(root, commit, n)) for n in names if n]
+    return contract_history.readable_from(cid, version, text, config, files)
+
+
+def _history_problems(
+    root: Path, commit: str, changed: Sequence[tuple[str, str]], rules: Sequence[ChangeConfig]
+) -> list[str]:
+    """contracts/_history only ever grows, and only with real, readable earlier texts (contract_history.py, ADR 0026):
+
+    - a file there is never edited, renamed or removed;
+    - an added file is byte for byte a text its contract had in git, at a commit reachable from the merge base;
+    - an added file reads as metadata-only to the contract as it now stands, under every config the check applies;
+    - a change to the change-class config may not make any kept text newly readable without a decision: that would
+      widen what the server serves with no one deciding it (the reviews of #999)."""
+    found: list[str] = []
+    history = contract_history.HISTORY.as_posix() + "/"
+    # Files not yet added to git are checked too, so the commit hook and a working copy see what CI will see.
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", history).decode().split("\n")
+    changed = [*changed, *(("A", p) for p in untracked if p and ("A", p) not in changed)]
+    for status, path in changed:
+        if not path.startswith(history):
+            continue
+        if status != "A":
+            found.append(
+                f"{path}: an earlier contract text was changed or removed; these files are only ever added, byte for "
+                "byte as the contract was, so that releases built with it stay readable"
+            )
+            continue
+        parts = PurePosixPath(path).relative_to(history).parts
+        cid = parts[0] if len(parts) == 2 else ""
+        data = (root / path).read_bytes()
+        blob = _git(root, "hash-object", "--", path).decode().strip()
+        contract_path = contract_file(root, cid) if cid else None
+        known = (
+            set(
+                _git(root, "log", commit, "--format=", "--raw", "--no-abbrev", "--", contract_path)
+                .decode()
+                .split()
+            )
+            if contract_path
+            else set()
+        )
+        if blob not in known:
+            found.append(
+                f"{path}: not a text its contract ever had in git before this pull request; keep only earlier texts "
+                "exactly as they were committed (git show <commit>:<contract path>)"
+            )
+            continue
+        current_path = root / contract_path if contract_path else None
+        if current_path is None or not current_path.is_file():
+            continue
+        current = _doc(current_path.read_bytes())
+        version = str(current.get("version") or "")
+        sha = sha256_bytes(data)
+        for config in rules:
+            if (str(_doc(data).get("version")), sha) not in contract_history.readable_without_decision(
+                root, cid, version, current, config
+            ):
+                found.append(
+                    f"{path}: the contract as it now stands doesn't read this text without a decision (the change since "
+                    "it isn't only metadata, or the file's name doesn't match its text), so it would never be used; "
+                    "don't add it"
+                )
+                break
+    if len(rules) == 2:
+        head, base_config = rules
+        folder = root / contract_history.HISTORY
+        for cid_dir in sorted(folder.iterdir()) if folder.is_dir() else []:
+            cpath = contract_file(root, cid_dir.name)
+            if cpath is None or not (root / cpath).is_file():
+                continue
+            current = _doc((root / cpath).read_bytes())
+            version = str(current.get("version") or "")
+            newly = contract_history.readable_without_decision(
+                root, cid_dir.name, version, current, head
+            ) - contract_history.readable_without_decision(root, cid_dir.name, version, current, base_config)
+            for v, s in sorted(newly):
+                found.append(
+                    f"{cid_dir.name}: this change-class config would let the server read data built with {v} (sha256 "
+                    f"{s[:12]}...) without a decision, which main's config doesn't; a config change may never widen "
+                    "what is served without a decision on its own"
+                )
+    return found
+
+
 def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list[str], list[str]]:
     """(every problem, every notice) with the contract changes since `base`, in plain words. Decisions are checked
     against the contract texts in the history of HEAD and of each commit in `also_history` (what a merge being
@@ -314,6 +406,9 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
         found.append(str(e))
     found += recheck_decisions(root, log.events[len(before) :], rules, revs=revs)
     hosted = hub_served(root) | hub_served(root, commit)
+    # The earlier contract texts kept so metadata-only changes need no decision (contract_history.py) are never
+    # edited or removed: a release built with one would stop being read, or be read against another text.
+    found += _history_problems(root, commit, changed, rules)
     pairs, deleted = _pair(root, commit, changed)
     for cid in deleted:
         if cid in hosted:
@@ -332,8 +427,41 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             for line in problems(change, config, decided_to_new=log.decided_to(cid, change.new_version)):
                 if line not in found:
                     found.append(line)
-            reads_old = (change.old_version, sha256_bytes(old_bytes or b"")) in reads
+            old_sha = sha256_bytes(old_bytes or b"")
+            # Hosted reads go on only if the new text reads everything the old text read: itself, the earlier texts a
+            # decision let it read, and those kept in contracts/_history (the hub release may be built with any).
+            new_reads = reads | contract_history.readable_without_decision(
+                root, cid, change.new_version, new, config
+            )
+            old_reads = (
+                {(change.old_version, old_sha)}
+                | set(log.compatible_from(cid, change.old_version, old_sha))
+                | set(_readable_at(root, commit, cid, change.old_version, old, config))
+            )
+            lost = sorted(old_reads - new_reads)
+            reads_old = not lost
+            bumped = change.old_version != change.new_version  # an unbumped change is already a problem above
+            if old_bytes and bumped and contract_history.metadata_only(old, new, config):
+                # Metadata only: no decision is needed (the maintainer's decision of 20 Dec 2026), but the earlier
+                # text must ship with the package so releases built with it are still read (contract_history.py).
+                kept = root / contract_history.history_path(cid, change.old_version, old_sha)
+                if not kept.is_file() or kept.read_bytes() != old_bytes:
+                    line = (
+                        f"{cid}: this metadata-only change needs no decision, but releases built with "
+                        f"{change.old_version} are read only if that exact text is kept: add it, unchanged, as "
+                        f"{kept.relative_to(root).as_posix()} (git show {commit}:{old_path} > that file)"
+                    )
+                    if line not in found:
+                        found.append(line)
             for line in notices(change, config, hub_served=cid in hosted, reads_old=reads_old):
+                if line not in notes:
+                    notes.append(line)
+            if lost and cid in hosted and bumped:
+                line = (
+                    f"{cid}: {change.new_version} no longer reads data built with "
+                    + ", ".join(f"{v} (sha256 {s[:12]}...)" for v, s in lost)
+                    + ", which the text it replaces read; a hub release built with one of them stops being read"
+                )
                 if line not in notes:
                     notes.append(line)
     try:

@@ -156,8 +156,8 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
 2. **Push the branch and open the PR,** as a draft while it is unfinished, if that helps. CI and CodeQL run on the
-   PR. While main has no merge queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything;
-   with a queue it is only what the change can affect (see [CI](#ci) below).
+   PR. While main has no merge queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything,
+   with tests on Python 3.12; with a queue it is only what the change can affect (see [CI](#ci) below).
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
@@ -421,6 +421,17 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   shard, or left no report, or if only some shards of a module were expected. A module with no mutable
   function, or a shard none of whose names matches a mutant, has nothing to mutate and passes, locally and in
   CI.
+- **The real registry is loaded once per worker.** `tests/registry_cache.py` caches the checkout's own registry and
+  the transform files generated from it, and hands every caller its own copy (#1001). Before it, these loads took
+  about two thirds of the suite's run time. A load is cached only for the checkout's root, read with the same
+  `HDR_REGISTRY` and `HDR_CONTROL_PLANE` (the only environment variables a load reads), and only while nothing in
+  the package has been replaced since the test started, beyond conftest's autouse patches. That holds however the
+  test patches: pytest's `monkeypatch`, another `MonkeyPatch`, `unittest.mock` or a plain assignment. A test that
+  patches the package, or loads a temporary registry, gets a real load, so a test that changes the catalog or a
+  contract never needs to clear the cache. Tests that use `golive_enforced`, and loads made while test modules are
+  collected, get their own entry, with the real go-live gate. Nothing is cached under mutmut (`MUTANT_UNDER_TEST`).
+  The run fails at the end if a test changed the kept registry through an object its copy shares with it; under
+  pytest-xdist each worker reports that to the controller.
 - **New features and fixes add tests.** A bug fix includes a test that fails without it.
 
 ## CI
@@ -430,7 +441,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 | Event | What runs |
 |---|---|
 | Pull request, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.12 |
-| Pull request, while main has no merge queue | Everything, as below: nothing else would run it before the merge |
+| Pull request, while main has no merge queue | Everything, as below, but with tests on Python 3.12 only: nothing else would run the rest before the merge. Python 3.13 runs on main's push run, so a break on 3.13 alone shows there, after the merge (the maintainer's decision of 20 Dec 2026, to keep a PR's run near 5 minutes) |
 | Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit and dbt, every test on Python 3.12 and 3.13 with the coverage floor |
 
 Mutation tests are in none of these: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
@@ -440,14 +451,17 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
 - **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
-- **Tests**: `pytest -n auto` (one worker per core), in 2 shards per Python on runners of their own
-  (`tests/sharding.py`: `--shard K/N` runs every Nth collected test, starting at the Kth, so the shards of one
-  Python run each test once). A README-only change runs no test; a change to a module runs every test file that
+- **Tests**: `pytest -n auto` (one worker per core), in 10 shards per Python on runners of their own
+  (`tests/sharding.py`: `--shard K/N` runs the Kth of N shares balanced by time, so the shards of one Python run
+  each test once). `tests/shard_weights.json` records the slowest tests' seconds; each test goes to the shard with
+  the least time so far, heaviest first, and every other test weighs its `default_s`. Refresh it with the command
+  its `about` names when the shards' times drift apart. A README-only change runs no test; a change to a module runs every test file that
   imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
   runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
-  passes; a 3.13 shard on a narrowed run tests nothing and says so in a notice. To run one shard locally:
-  `uv run pytest -m "not network" -n auto --shard 1/2`.
+  passes; a 3.13 shard on a run that tests on 3.12 alone (every pull request) tests nothing and says so in a notice.
+  To run one shard locally:
+  `uv run pytest -m "not network" -n auto --shard 1/10`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
   every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
   and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on each Python the
@@ -722,12 +736,24 @@ compares each changed contract with the merge base. It classifies with the stric
 - the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
 - `contracts/_change_classes.yaml` changed in a pull request that changes anything else.
 
-It prints a note, without failing, when a hub-served contract changes with no decision that lets it read the
-release built with the text it replaces: from the tag that carries the change, hosted reads of that dataset stop
-until the decision lands or a rebuilt release passes the release gate. With no merge base it fails, rather than
+It also fails a metadata-only bump that doesn't keep the merge base's exact text in
+`contracts/_history/<contract id>/<version>-<sha256>.yaml` (the message gives the `git show` that writes it), and
+any edit or removal of a file there.
+
+**Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
+[ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
+release or lake snapshot was built with and the installed text is metadata, the server reads it with no decision.
+This is computed at load, never trusted from a label (`contract_history.py`): the kept text's sha256, id and version
+must match its file name, and the diff is classified path by path with the same config as this check. Anything
+else, including an unclassified path or a missing kept text, fails closed. The server logs each such read once,
+with the dataset and both versions only.
+
+It prints a note, without failing, when a hub-served contract changes in a class that isn't metadata: from the tag
+that carries the change, hosted reads of that dataset stop until a rebuilt release passes the release gate. With no merge base it fails, rather than
 pass a check that never ran; CI on main and nightly passes `--allow-no-base`.
 
-A compatibility decision lands after the contract change it names is on main, in a pull request that changes
+A compatibility decision is no longer needed for a metadata-only change (above), but is still accepted. It lands
+after the contract change it names is on main, in a pull request that changes
 nothing but the export, and only the maintainer approves that pull request. On a full checkout of main, with the
 contract committed, the maintainer runs (the versions are examples; use your own name and reason):
 

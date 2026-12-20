@@ -15,7 +15,10 @@ import pytest
 
 from health_data_registry.registry import CONDITION_MATCHING, Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
-from tests import sharding
+from tests import (
+    registry_cache,  # caches the real registry before any test module imports it (#1001)
+    sharding,
+)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -23,7 +26,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--shard",
         default=None,
         metavar="K/N",
-        help="run every Nth collected test, starting at the Kth (CI's test shards; tests/sharding.py)",
+        help="run the Kth of N time-balanced shares of the collected tests (CI's test shards; tests/sharding.py)",
     )
 
 
@@ -45,6 +48,10 @@ def _no_inherited_pytest_addopts() -> Iterator[None]:
 SHARD_TOTAL = pytest.StashKey[int]()
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    config.pluginmanager.register(registry_cache, "hdr-registry-cache")
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """After every other selection (-m, -k), keep only this shard's share of what is left."""
@@ -59,7 +66,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     workeroutput = getattr(config, "workeroutput", None)
     if workeroutput is not None:
         workeroutput["shard_total"] = len(items)
-    keep, rest = sharding.split(items, shard, of)
+    weights = sharding.load_weights(Path(__file__).with_name("shard_weights.json"))
+    keep, rest = sharding.split(items, shard, of, lambda item: weights(getattr(item, "nodeid", str(item))))
     if rest:
         config.hook.pytest_deselected(items=rest)
     items[:] = keep

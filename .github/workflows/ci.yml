@@ -4,7 +4,9 @@ name: CI
 # - pull_request, while main has a merge queue (scripts/merge_queue.py): only what the change can affect
 #   (scripts/ci_impact.py), with tests on Python 3.12. The PR's own run is the gate (CLAUDE.md, "How changes land").
 # - pull_request while main has no merge queue (or on any doubt): everything, since nothing would run the rest
-#   before the merge.
+#   before the merge, with tests on Python 3.12 and the coverage floor (the maintainer's decision of 20 Dec 2026, to
+#   keep a PR's run near 5 minutes; 3.13 runs on main's push run, so a break on 3.13 alone shows there, after the
+#   merge).
 # - merge_group (the merge queue), push to main, nightly and by hand: everything, tests on 3.12 and 3.13 with the
 #   coverage floor.
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
@@ -37,7 +39,7 @@ concurrency:
 # same shards literally, so every check name is known before the run; the Tests job fails when the two disagree, and
 # CI result requires this many shards' coverage per Python on a full run.
 env:
-  TEST_SHARDS: "2"
+  TEST_SHARDS: "10"
 
 jobs:
   # Seconds: whether main has a merge queue, and what the change can affect. Standard library only, so no project
@@ -100,7 +102,10 @@ jobs:
               echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here."
+            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here, on 3.12."
+            uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
+            echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
+            exit 0
           elif [ "${EVENT}" = "merge_group" ]; then
             if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "No merge base with the queue's base ${QUEUE_BASE}, so what changed is unknown. Failing."
@@ -198,13 +203,13 @@ jobs:
           retention-days: 30
 
   # Offline tests, one worker per core (pytest-xdist), split into shards that run side by side on their own runners
-  # (tests/sharding.py: shard K of N runs every Nth collected test, starting at the Kth, so the shards of one Python
-  # together run each test once). A PR runs the test files its change can reach; a full run runs every test with
+  # (tests/sharding.py: shard K of N runs the Kth of N shares balanced by time from tests/shard_weights.json, so the
+  # shards of one Python together run each test once). A PR runs the test files its change can reach; a full run runs every test with
   # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
   # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
-  # the run; a shard of a Python the changes job did not select (3.13 on a narrowed run) passes without testing.
+  # the run; a shard of a Python the changes job did not select (3.13 on every pull request) passes without testing.
   test:
-    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 2)
+    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
     needs: changes
     if: needs.changes.outputs.tests != 'none'
     runs-on: ubuntu-latest
@@ -216,7 +221,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -224,6 +229,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
+          # A shard of a Python the run doesn't test (3.13 on every pull request) runs no uv command, so on a cache
+          # miss there is nothing to save; without this, setup-uv's post step fails that job.
+          ignore-nothing-to-cache: true
       - name: Install dependencies (locked)
         id: select
         env:
@@ -232,7 +240,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           # Fails closed: a list that is not JSON, is empty, lacks 3.12 or names another Python stops the job, so a
-          # 3.12 shard always tests. Only a Python the list leaves out (3.13 on a narrowed run) has nothing to run.
+          # 3.12 shard always tests. Only a Python the list leaves out (3.13 on every pull request) has nothing to run.
           select='import json, sys
           pythons = json.loads(sys.argv[1])
           if not isinstance(pythons, list) or "3.12" not in pythons or not set(pythons) <= {"3.12", "3.13"}:
