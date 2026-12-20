@@ -51,6 +51,7 @@ from health_data_registry.registry import (
     Column,
     ConditionMatching,
     Dataset,
+    GenericSeries,
     Registry,
     Series,
     UnknownDataset,
@@ -1178,6 +1179,51 @@ def search_datasets(
     return Result(cols, rows, notes).render(fmt)
 
 
+def _series_context(ds: Dataset, series: Series | GenericSeries) -> dict[str, Any]:
+    """How one series reads its figure: its metric, filters, places and time grain (describe_dataset, JSON only)."""
+    time = ds.semantic.dimension(series.time_dimension)
+    return {
+        "metric": series.metric,
+        "series_filters": dict(series.filters),
+        "asked_with": list(series.asked_with),
+        "location_dimension": series.location_dimension,
+        "place_coverage": series.place_coverage,
+        "time_dimension": series.time_dimension,
+        "time_column": time.column,
+        "time_grain": time.grain,
+        "week_dimension": series.week_dimension,
+        "measure": series.measure,
+        "case_status": series.case_status,
+        "case_definition": series.case_definition,
+    }
+
+
+def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
+    """Each metric a named or generic series reads, resolved once: the column, unit and aggregation behind it, and
+    what its measure is and isn't where the contract declares it (describe_dataset, JSON only)."""
+    model = ds.semantic
+    metrics: dict[str, dict[str, Any]] = {}
+    declared: list[Series | GenericSeries] = [*model.series, *model.generic_series]
+    for series in declared:
+        if series.metric in metrics:
+            continue
+        metric = model.metric(series.metric)
+        measure = model.measure(metric.measure)
+        meaning = ds.meaning(series)
+        metrics[metric.name] = {
+            "description": metric.description,
+            "measure": measure.name,
+            "column": measure.column,
+            "unit": measure.unit,
+            "aggregation": metric.aggregation,
+            "metric_filters": list(metric.filters),
+            "exclude_total_rows": metric.exclude_total_rows,
+            "single_value_of": list(metric.single_value_of),
+            "measure_meaning": {"is": meaning[0], "is_not": meaning[1]} if meaning else None,
+        }
+    return metrics
+
+
 def describe_dataset(
     registry: Registry, source_id: str, engine: Engine | None = None, *, fmt: Fmt = "csv"
 ) -> Out:
@@ -1236,14 +1282,14 @@ def describe_dataset(
         "one_row_is": e.grain,
         "years": _years(ds),
         "geography": e.geography,
+        "semantic_version": s.version,
+        "series_metrics": _series_metrics(ds),
+        "generic_series": [
+            {"condition_dimension": e.conditions.dimension, **_series_context(ds, x)}
+            for x in s.generic_series
+        ],
         "conditions": [
-            {
-                "condition": x.label,
-                "measure": x.measure,
-                "case_status": x.case_status,
-                "case_definition": x.case_definition,
-            }
-            for x in s.series
+            {"condition": x.label, "query_condition": x.condition, **_series_context(ds, x)} for x in s.series
         ],  # fmt: skip
         "columns": [
             {
@@ -1348,6 +1394,8 @@ def describe_dataset(
         lines.append(f"- {shown_name} ({dv['from']}): {shown}")
     lines += ["", "What each column means:"] + [f"- {col.name}: {col.description}" for col in c.columns]
     for col in c.columns:
+        if col.meaning:
+            lines += [f"  What {col.name} is: {col.meaning[0]}", f"  What {col.name} isn't: {col.meaning[1]}"]
         if col.flag_codes:
             lines.append(f"  {col.name} codes: " + "; ".join(f"'{k}' = {v}" for k, v in col.flag_codes))
         lines += [f"  '{k}' is {v}." for k, v in col.partial_places if k != "*"]

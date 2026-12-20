@@ -173,7 +173,15 @@ caveats, the open questions, how to cite it, its licence and review status.
 |---|---|---|
 | `source_id` | yes | The dataset, e.g. `cdc_nndss_weekly` |
 
-**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`).
+**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`). Where the
+dataset's contract says what a figure is and what it isn't, the description gives both, column by column.
+
+**Before you compare two sources,** check that their figures count the same thing. Two weekly percentages can
+have different denominators: CDC's ILINet percentage is of outpatient visits (weighted for the nation, unweighted
+for states), and the NSSP percentage is of emergency department visits. Matching weeks and matching units don't
+make two figures comparable. The structured form (`fmt="json"`) names, for each series, the column it reads, its
+unit, how it is added up and the filters that pick its rows; it describes what each figure is, not which places
+and weeks the loaded copy covers, which the answer itself shows.
 
 **Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?"
 
