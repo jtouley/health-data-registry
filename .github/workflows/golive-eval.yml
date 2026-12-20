@@ -20,8 +20,11 @@
 #   export     only when plan and check-env passed and the run was not cancelled: appends the runs to the ops log
 #              (private ops dataset) after validate passes on the export, writes control_plane/readiness_runs/, and
 #              opens a bot pull request that changes that folder and nothing else. It turns on auto-merge (no human
-#              review: the runs are the review) only while main's ruleset requires "CI result" and "Trusted gate";
-#              otherwise the maintainer merges it (#138). Then the job summary, and the redacted fix items as
+#              review: the runs are the review, hard rule 17) pinned to the commit it pushed, only while main's
+#              ruleset requires "CI result" and only when the API lists every file of the pull request under
+#              control_plane/readiness_runs/; otherwise the maintainer merges it. The Trusted gate is not waited
+#              for: it reads nothing in that folder, and it is never a required check (the gate audit's G17, #1017).
+#              Then the job summary, and the redacted fix items as
 #              issues, de-duplicated against every earlier one (open or closed) and capped by ci.max_issues_per_run.
 #
 # Triggers: a push to main that changes a catalog entry or contract; nightly, which also picks up datasets whose dbt
@@ -307,7 +310,7 @@ jobs:
       - name: Open the bot pull request (this folder only)
         env:
           GH_TOKEN: ${{ secrets.EVAL_BOT_TOKEN }}
-          AUTO_MERGE: "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }"
+          AUTO_MERGE: "mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $oid}) { clientMutationId } }"
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain --untracked-files=all -- control_plane/readiness_runs)" ]; then
@@ -332,15 +335,24 @@ jobs:
           number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="golive: record go-live runs (run ${GITHUB_RUN_ID})" \
             -f head="$branch" -f base=main -f body="The go-live eval's runs, exported by the eval bot. This changes control_plane/readiness_runs/ and nothing else; the runs are the review (hard rule 17)." \
             --jq .number)
-          # Auto-merge only while main's ruleset requires the checks that make "green" mean something (#138).
+          # Auto-merge only while main's ruleset requires "CI result", the check that makes green mean something, and
+          # only when the pull request, as GitHub lists it, changes the export folder and nothing else. It is pinned
+          # to the commit pushed above, so a later push to the branch can't ride along. The Trusted gate is not
+          # waited for: it reads nothing in that folder and is never a required check (G17, #1017). Any doubt (an
+          # API error, an empty list) leaves the pull request for the maintainer.
+          pushed=$(git rev-parse HEAD)
           required=$(gh api --paginate "repos/$GITHUB_REPOSITORY/rules/branches/main" \
             --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' || true)
-          if grep -qxF "CI result" <<<"$required" && grep -qxF "Trusted gate" <<<"$required"; then
-            node_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .node_id)
-            gh api graphql -f query="$AUTO_MERGE" -f id="$node_id" > /dev/null
-            echo "Opened #$number, set to merge once green."
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" --jq '.[].filename' || true)
+          others=$(grep -v '^control_plane/readiness_runs/' <<<"$files" || true)
+          if ! grep -qxF "CI result" <<<"$required"; then
+            echo "::warning::Opened #$number without auto-merge: main's ruleset doesn't require CI result, so the maintainer merges it."
+          elif [ -z "$files" ] || [ -n "$others" ]; then
+            echo "::warning::Opened #$number without auto-merge: GitHub lists files outside control_plane/readiness_runs/ (or none), so the maintainer merges it."
           else
-            echo "::warning::Opened #$number without auto-merge: main's ruleset doesn't yet require CI result and Trusted gate (#138), so the maintainer merges it."
+            node_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .node_id)
+            gh api graphql -f query="$AUTO_MERGE" -f id="$node_id" -f oid="$pushed" > /dev/null
+            echo "Opened #$number, set to merge once CI result is green on $pushed."
           fi
       - name: Job summary and fix items as issues
         if: ${{ !cancelled() }}

@@ -312,11 +312,14 @@ The judge's fix items can quote a sealed question, so their words stay in the pr
 path and a key; issues are de-duplicated by that key against every earlier fix issue, open or closed, and capped at
 `ci.max_issues_per_run` a run.
 
-The bot's pull request turns on auto-merge only while main's ruleset requires "CI result" and "Trusted gate"
-([#138](https://github.com/jtouley/health-data-registry/issues/138)); until then the workflow opens it without
-auto-merge and the maintainer merges it. CODEOWNERS asks for a code-owner review on every path, so for the bot's
-pull request to merge itself the maintainer also has to decide how its review is met; nothing here changes that
-setting. The bot's commit carries no agent trailers and runs no pre-commit hooks: it changes only the export, which
+The bot's pull request turns on auto-merge, so it merges on a green "CI result" with no maintainer click: the runs
+are the review (hard rule 17; the gate audit's G17, the maintainer's decision of 20 Dec 2026, #1017). The workflow
+does that only when main's ruleset requires "CI result" and GitHub's file list for the pull request holds only
+paths under `control_plane/readiness_runs/`, and it pins auto-merge to the commit it pushed (`expectedHeadOid`), so
+a later push to the branch can't ride along. Otherwise, or on any API error, it opens the pull request without
+auto-merge and the maintainer merges it. It doesn't wait for the Trusted gate, which reads nothing in that folder
+and is never a required check (#138, closed as not planned). Main's ruleset requires no approving review and no
+code-owner review today; if it ever does, auto-merge waits for that review too. The bot's commit carries no agent trailers and runs no pre-commit hooks: it changes only the export, which
 the pull request's full CI checks.
 
 The environment `eval` needs, besides what the sealed TEST run uses: `EVAL_HF_TOKEN` with write access to the ops

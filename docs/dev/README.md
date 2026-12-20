@@ -233,8 +233,11 @@ A pull request's own CI runs the pull request's copy of `ci.yml`, the Makefile, 
 so a pull request can edit the checks it is judged by. No person reviews pull requests here, so one check runs
 code the pull request cannot change: **Trusted gate**
 ([`.github/workflows/trusted-gate.yml`](../../.github/workflows/trusted-gate.yml)). It runs on every pull request
-into `main`; it becomes a *required* check once the maintainer adds it to the `main` ruleset
-([#138](https://github.com/jtouley/health-data-registry/issues/138)).
+into `main`. It is advisory, not a required check, and won't become one
+([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned): a red gate is a finding
+for the review round and the person who merges. The go-live bot's readiness pull request doesn't wait for it, since
+it changes only `control_plane/readiness_runs/`, which the gate never reads (the gate audit's G17,
+[#1017](https://github.com/jtouley/health-data-registry/issues/1017)).
 
 **How it stays trusted.** It runs on `pull_request_target`, so GitHub takes the workflow file from `main`, and it
 checks out `main`'s commit (main's tip when the run starts), never the pull request's. It fetches the pull

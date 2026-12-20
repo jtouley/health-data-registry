@@ -125,8 +125,9 @@ These hold for every change:
 - **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
-  checks the PR can edit (a required check once [#138](https://github.com/jtouley/health-data-registry/issues/138)
-  is done). It fails a PR that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint
+  checks the PR can edit. It is advisory, never a required check
+  ([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned), and the go-live
+  bot's readiness PR doesn't wait for it, since it reads nothing that PR changes (G17). It fails a PR that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint
   relaxation not in `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or
   removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
   ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands in the same PR as the change
