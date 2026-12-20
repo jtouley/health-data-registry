@@ -184,9 +184,16 @@ def test_offline_only_is_not_run():
 """
 
 
-def _repo(lc: ModuleType, tmp_path: Path, files: dict[str, str]) -> Path:
+# A temporary control-plane config: the real control_plane/limits.yaml is never read by these tests.
+LIMITS = "version: 1\nlive_checks:\n  retry_wait_s: 0.01\n"
+
+
+def _repo(lc: ModuleType, tmp_path: Path, files: dict[str, str], limits: str | None = LIMITS) -> Path:
     repo = tmp_path / "repo"
     (repo / "checks").mkdir(parents=True)
+    if limits is not None:
+        (repo / "control_plane").mkdir()
+        (repo / "control_plane" / "limits.yaml").write_text(limits, encoding="utf-8")
     for name, text in files.items():
         (repo / "checks" / name).write_text(text, encoding="utf-8")
     (repo / ".gitignore").write_text("__pycache__/\nlake/\n*.parquet\n", encoding="utf-8")
@@ -211,6 +218,72 @@ def test_a_failed_check_is_retried_once_and_a_passing_retry_does_not_fail(
     assert data["failed_total"] == 1 and data["failed"][0]["id"] == "checks/test_live.py::test_broken"
     text = lc.summary(report)
     assert "retried once, at most" in text and "Passed on retry" in text and "test_flaky" in text
+
+
+def test_the_one_retry_waits_the_configured_seconds_first(
+    lc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counts = tmp_path / "counts"
+    monkeypatch.setenv("COUNTS", str(counts))
+    limits = "version: 1\nlive_checks:\n  retry_wait_s: 45\n"
+    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS}, limits=limits)
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        # The wait comes between the two attempts: the flaky check has run once, not yet twice.
+        assert int((counts / "flaky").read_text()) == 1
+        waits.append(seconds)
+
+    report = lc.run_checks(repo, "checks", sleep=sleep)
+    assert waits == [45.0]
+    assert report.passed_on_retry == ["checks/test_live.py::test_flaky"]
+
+
+def test_no_wait_when_every_check_passes_first_time(lc: ModuleType, tmp_path: Path) -> None:
+    ok = "import pytest\npytestmark = pytest.mark.network\n\ndef test_ok():\n    pass\n"
+    waits: list[float] = []
+    report = lc.run_checks(_repo(lc, tmp_path, {"test_ok.py": ok}), "checks", sleep=waits.append)
+    assert not report.failed and waits == []
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        None,
+        "version: 1\n",
+        "version: 1\nlive_checks: {}\n",
+        "version: 1\nlive_checks:\n  retry_wait_s: 0\n",
+        "version: 1\nlive_checks:\n  retry_wait_s: -5\n",
+        "version: 1\nlive_checks:\n  retry_wait_s: '60'\n",
+        "version: 1\nlive_checks:\n  retry_wait_s: true\n",
+        "version: 1\nlive_checks:\n  retry_wait_s: .nan\n",
+        "version: 1\nlive_checks: [1\n",
+    ],
+)
+def test_a_missing_or_wrong_retry_wait_runs_no_check_and_fails_in_plain_words(
+    lc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limits: str | None
+) -> None:
+    counts = tmp_path / "counts"
+    monkeypatch.setenv("COUNTS", str(counts))
+    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS}, limits=limits)
+    report = lc.run_checks(repo, "checks", sleep=lambda s: pytest.fail("no wait without a config"))
+    assert list(report.failed) == [lc.RUN_ID] and report.collected == 0
+    message = report.failed[lc.RUN_ID]
+    assert "live_checks.retry_wait_s" in message and "control_plane/limits.yaml" in message
+    assert "Traceback" not in message and "\n" not in message
+    assert not counts.exists()  # no check ran
+    with pytest.raises(lc.ConfigError):
+        lc.retry_wait(repo)
+
+
+def test_the_retry_wait_is_read_as_seconds(lc: ModuleType, tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    (root / "control_plane").mkdir(parents=True)
+    (root / "control_plane" / "limits.yaml").write_text(
+        "live_checks:\n  retry_wait_s: 2.5\n", encoding="utf-8"
+    )
+    assert lc.retry_wait(root) == 2.5
+    assert lc.LIMITS_CONFIG.as_posix() == "control_plane/limits.yaml"
 
 
 def test_a_module_that_cannot_be_collected_fails_and_the_others_still_run(

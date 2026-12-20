@@ -58,8 +58,8 @@ from health_data_registry.contract_changes import (
 )
 from health_data_registry.registry import load_yaml
 
-# The limits config: nothing reads it since the maintainer's decision of 12 Dec 2026 removed the hosted rate limits.
-# It is still kept in pull requests of its own until a pull request that changes nothing else removes it.
+# The limits config, kept in pull requests of its own: the hosted rate limits in it are read by nothing since the
+# maintainer's decision of 12 Dec 2026; scripts/live_checks_nightly.py reads live_checks.retry_wait_s from it.
 LIMITS_CONFIG = PurePosixPath("control_plane/limits.yaml")
 # The discovery config (ADR 0025, #911): read by the discovery job, kept in pull requests of its own (hard rule 16).
 DISCOVERY_CONFIG = PurePosixPath("control_plane/discovery.yaml")

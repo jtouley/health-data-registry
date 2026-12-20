@@ -6,7 +6,9 @@ Usage:
 
 run: every `network` test under tests/ (what `make test-network` runs), in a child pytest that records each
 failed check's test id and the one-line message pytest gives for it. A failed check is run once more, and only
-once; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
+once, after a wait of `live_checks.retry_wait_s` seconds from control_plane/limits.yaml (hard rule 16: the run
+refuses, and runs no check, when that value is missing or not a positive number), so a publisher's rate limit can
+reset before the retry; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
 that cannot be collected is a failed check too, and the others still run. A skipped check counts as passed, and
 the report says how many skipped. HDR_LAKE points at a new, empty temporary directory; the run fails if the checks
 wrote anything there, or added, removed or rewrote any file in the checkout, ignored files included (every file's
@@ -26,7 +28,8 @@ MESSAGE_MAX characters and shown as code, so it cannot mention anyone or render 
 message can quote that much of a value the publisher sent.
 
 The token is the run's own GITHUB_TOKEN (scripts/_github_api.py: https only, never sent on a redirect).
-Standard library only, apart from pytest in the child run.
+Standard library only, apart from pytest in the child run and PyYAML in `run` (the live job, which installs the
+project); `issue` runs on a runner's own python3.
 """
 
 from __future__ import annotations
@@ -38,8 +41,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -55,6 +60,9 @@ LABEL_COLOR = "b60205"
 TITLE = "Live publisher checks failing"
 # Written in every tracking issue's body by this script only; a label alone can be added to any issue.
 ISSUE_MARK = "<!-- live-checks-nightly -->"
+# Control-plane config (hard rule 16): the wait before the one retry is read from here, never written in code.
+LIMITS_CONFIG = Path("control_plane") / "limits.yaml"
+RETRY_WAIT_KEY = ("live_checks", "retry_wait_s")
 BOT = "github-actions[bot]"
 MESSAGE_MAX = 200
 MAX_LISTED = 50
@@ -218,8 +226,53 @@ def _run_failure(a: Attempt) -> str | None:
     return None
 
 
-def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
-    """Run the live checks, retry each failed one once, and check nothing was written."""
+class ConfigError(ValueError):
+    """The control-plane config this script reads is missing a value or holds a wrong one."""
+
+
+def retry_wait(root: Path = ROOT) -> float:
+    """Seconds to wait before the one retry: live_checks.retry_wait_s in control_plane/limits.yaml, a positive number.
+
+    Fails closed: a missing file, section or key, or a value that is not a positive number, raises ConfigError."""
+    import yaml  # the live job installs the project; the issue job never calls this
+
+    where = f"{'.'.join(RETRY_WAIT_KEY)} in {LIMITS_CONFIG.as_posix()}"
+    fix = (
+        f"Set {where} to the seconds to wait before retrying a failed check (a positive number), in a pull request"
+        " that changes nothing else (hard rule 16)."
+    )
+    try:
+        data: Any = yaml.safe_load((root / LIMITS_CONFIG).read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(
+            f"The live checks could not read {LIMITS_CONFIG.as_posix()} ({type(e).__name__}). {fix}"
+        ) from None
+    for key in RETRY_WAIT_KEY:
+        if not isinstance(data, dict) or key not in data:
+            raise ConfigError(f"The live checks' retry wait is not set: {where} is missing. {fix}")
+        data = data[key]
+    if isinstance(data, bool) or not isinstance(data, (int, float)) or not data > 0 or data != data:
+        raise ConfigError(
+            f"The live checks' retry wait is not a positive number of seconds: {where} is {data!r}. {fix}"
+        )
+    return float(data)
+
+
+def run_checks(
+    root: Path = ROOT,
+    tests: str = TESTS,
+    *,
+    wait_s: float | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Report:
+    """Run the live checks, retry each failed one once after `wait_s` seconds, and check nothing was written.
+
+    `wait_s` unset reads retry_wait(root); when that config is missing or wrong, no check runs and the run fails."""
+    if wait_s is None:
+        try:
+            wait_s = retry_wait(root)
+        except ConfigError as e:
+            return Report(failed={RUN_ID: str(e)})
     before = _tree(root)
     with tempfile.TemporaryDirectory(prefix="live-checks-") as tmp_name:
         tmp = Path(tmp_name)
@@ -232,7 +285,8 @@ def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
             report.failed[RUN_ID] = why
         failed = {i: m for i, m in first.failed.items() if i != RUN_ID}
         if failed:
-            # The one retry, of the failed checks only.
+            # The one retry, of the failed checks only, after the configured wait (a rate limit may reset by then).
+            sleep(wait_s)
             second = attempt(root, lake, tmp, "retry", sorted(failed))
             again = second.failed.get(RUN_ID) or _run_failure(second)
             for test_id, message in failed.items():
@@ -262,7 +316,7 @@ def summary(report: Report) -> str:
         "## Live publisher checks",
         "",
         f"{data['collected']} live checks collected; {data['skipped']} skipped (counted as passed);"
-        f" {data['failed_total']} failures. Each failed check is retried once, at most, so a passing retry"
+        f" {data['failed_total']} failures. Each failed check is retried once, at most, after a wait, so a passing retry"
         " (network flakiness) does not fail the run.",
         "",
     ]
