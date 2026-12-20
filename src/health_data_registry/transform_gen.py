@@ -529,6 +529,9 @@ def _columns(
                 for label, why in column.not_incidence
             )
             description = f"{description} Labels whose counts are not new cases of disease: {reasons}."
+        if column.counts_deaths:
+            reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.counts_deaths)
+            description = f"{description} Labels whose counts are deaths, not cases: {reasons}."
         col: dict[str, Any] = {
             "name": c.name,
             "data_type": DBT_TYPES[c.physical_type],
@@ -541,6 +544,12 @@ def _columns(
                 "codes": list(c.codes),
                 "missing_codes": list(c.missing_codes),
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
+                **({"counts_deaths": dict(column.counts_deaths)} if column.counts_deaths else {}),
+                **(
+                    {"counts_deaths_ages": {label: ages.key for label, ages in column.counts_deaths_ages}}
+                    if column.counts_deaths_ages
+                    else {}
+                ),
                 **(
                     {"not_incidence_label": dict(column.not_incidence_label)}
                     if column.not_incidence_label

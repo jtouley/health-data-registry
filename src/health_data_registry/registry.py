@@ -1115,6 +1115,10 @@ class Column:
     # with the reason from the publisher's case definition: (label, why). Declared on the condition column; their
     # series are served under the deaths measure (#471), every other label's stay cases.
     counts_deaths: tuple[tuple[str, str], ...] = ()
+    # For a countsDeaths label, the ages its deaths are of where the publisher's case definition limits them (NNDSS:
+    # pediatric mortality is reported for children under 18): (label, AgeBand). The rate tools divide by the
+    # population of those ages where one is loaded, never silently by everyone.
+    counts_deaths_ages: tuple[tuple[str, AgeBand], ...] = ()
     # customProperties.mayBeEmpty: true when the contract says this field can be absent or empty in a whole
     # load (e.g. a field the publisher leaves empty in every row). Every other declared field must appear, and
     # it gets no fill-rate check (quality.fill_rate_rules).
@@ -1797,6 +1801,18 @@ _PAIR_PROPS = (
 )
 
 
+def _label_ages(value: Any, where: str) -> tuple[tuple[str, AgeBand], ...]:
+    """countsDeathsAges: each label's ages as {min, max} in completed years (max left out: "and over")."""
+    if value is None:
+        return ()
+    if not isinstance(value, Mapping) or not all(isinstance(v, Mapping) for v in value.values()):
+        raise RegistryError(f"{where} must map each label to its ages, {{min: ..., max: ...}}")
+    try:
+        return tuple((str(k), AgeBand(**v)) for k, v in value.items())
+    except ValidationError as e:
+        raise RegistryError(f"{where}: {e.errors()[0]['msg']}") from e
+
+
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if value is None:
         return ()
@@ -2054,6 +2070,9 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 not_incidence_label=pairs["notIncidenceLabel"],
                 incidence_counterpart=pairs["incidenceCounterpart"],
                 counts_deaths=pairs["countsDeaths"],
+                counts_deaths_ages=_label_ages(
+                    cp.get("countsDeathsAges"), f"{expected_id}.{name}.countsDeathsAges"
+                ),
                 code_list=pairs["codeList"],
                 label_links=_label_links(cp.get("labelCrosswalk"), f"{expected_id}.{name}.labelCrosswalk"),
                 no_cases_code=None if zero is None else str(zero),
@@ -3311,6 +3330,12 @@ class Dataset:
         column = self._condition_column()
         return None if column is None else dict(column.incidence_counterpart).get(label)
 
+    def counts_deaths_ages(self, label: str) -> AgeBand | None:
+        """The ages a countsDeaths label's deaths are of (the contract's countsDeathsAges, from the publisher's case
+        definition), or None when the case definition sets no age limit."""
+        column = self._condition_column()
+        return None if column is None else dict(column.counts_deaths_ages).get(label)
+
     def counts_deaths(self, label: str) -> str | None:
         """Why this publisher label's counts are deaths, not cases (the contract's countsDeaths on the condition
         column, from the publisher's case definition), or None. Never guessed from the label's words."""
@@ -3329,7 +3354,16 @@ class Dataset:
         bound = [g.bind(label, dim) for g in self.semantic.generic_series]
         if self.counts_deaths(label) is None:
             return bound
-        return [s.model_copy(update={"measure": "deaths"}) if s.measure == "cases" else s for s in bound]
+        ages = self.counts_deaths_ages(label)
+        update: dict[str, Any] = {"measure": "deaths"}
+        if ages is not None:
+            # The deaths are of these ages only, so a rate divides by their population, and no GBD call for every
+            # age is suggested beside them.
+            update["ages"] = ages
+            update["no_gbd_measure"] = (
+                f"counts deaths of {ages.words()} only, and the IHME GBD connector call here would be for every age."
+            )
+        return [s.model_copy(update=update) if s.measure == "cases" else s for s in bound]
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -3826,6 +3860,11 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
 
     # After every column's own checks, so a misplaced notIncidence is named first.
     for c in contract.columns:
+        aged = [label for label, _ in c.counts_deaths_ages if label not in dict(c.counts_deaths)]
+        if aged:
+            raise RegistryError(
+                f"{entry.id}: countsDeathsAges names {aged[0]!r}, which countsDeaths on the same column doesn't declare"
+            )
         undeclared = [label for label, _ in c.not_incidence_label if label not in dict(c.not_incidence)]
         if undeclared:
             raise RegistryError(

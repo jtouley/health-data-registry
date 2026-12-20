@@ -89,7 +89,10 @@ models:
       was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note 2). Labels
       whose counts are not new cases of disease: ''Candida auris, Screening‡'' counts people found to carry C. auris
       on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical
-      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence'').'
+      cases take a rate (a rate per 100,000 people from them is labelled ''not incidence''). Labels whose counts
+      are deaths, not cases: ''Influenza-​associated pediatric mortality'' counts deaths of children with influenza
+      reported to CDC, not cases of influenza; ''Varicella mortality'' counts deaths from varicella (chickenpox)
+      reported to CDC, not cases of varicella.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -100,6 +103,14 @@ models:
       not_incidence:
         Candida auris, Screening‡: people found to carry C. auris on screening swabs (colonisation), not new cases
           of disease in the population; for C. auris, the clinical cases take a rate
+      counts_deaths:
+        Influenza-​associated pediatric mortality: deaths of children with influenza reported to CDC, not cases
+          of influenza
+        Varicella mortality: deaths from varicella (chickenpox) reported to CDC, not cases of varicella
+      counts_deaths_ages:
+        Influenza-​associated pediatric mortality:
+        - 0
+        - 17
     constraints:
     - type: not_null
   - name: cases

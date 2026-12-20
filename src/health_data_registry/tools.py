@@ -2019,6 +2019,15 @@ def _all_series(ds: Dataset) -> list[Series]:
     ]
 
 
+def _all_words_asked(registry: Registry, label: str, asked: set[str]) -> bool:
+    """Whether a question uses every word of a label that names what it counts: all but the words of a measure
+    (mortality, deaths) and the generic label words (associated, infection)."""
+    measure_words = {w.lower() for ws in registry.words.measures.values() for w in ws}
+    # A hyphenated word is also read as its parts ("influenza-associated"), so only the parts count.
+    own = {w for w in coverage.words(label) if "-" not in w} - measure_words - coverage.GENERIC_WORDS
+    return bool(own) and own <= asked
+
+
 def _gate_used(registry: Registry, s: Series, asked: set[str]) -> bool:
     """Whether a question's words use one of a series' asked_with words, or a word of the same measure
     (_question_words.yaml: "died" asks for deaths as "deaths" does). suggest_datasets reads the whole question, so
@@ -2445,9 +2454,12 @@ def suggest_datasets(
             and hits
             and not gbd_measure
             and not _holds_measure(registry, ds, "deaths")
-            # A label the question names that counts deaths (countsDeaths, #471), though the source's series count
-            # cases ("pediatric influenza deaths" in NNDSS).
-            and not any(ds.counts_deaths(x) for x in ds.condition_labels if coverage.words(x) & specific)
+            # A label that counts deaths (countsDeaths, #471) whose every distinguishing word the question uses
+            # ("pediatric influenza deaths" in NNDSS); "influenza deaths in adults" or "COVID-19 deaths" still
+            # names the gap, since those labels count children's deaths only.
+            and not any(
+                ds.counts_deaths(x) and _all_words_asked(registry, x, asked) for x in ds.condition_labels
+            )
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
             measure_why[e.id] = why_not[-1]

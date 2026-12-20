@@ -253,7 +253,13 @@ def _at_0_1_3(text: str) -> str:
     # #226's schema changes (notIncidenceLabel, incidenceCounterpart and the notIncidence value) and the label
     # crosswalk undone; #226's descriptions are kept (metadata only).
     (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
-    later = ("notIncidenceLabel", "incidenceCounterpart", "countsDeaths", "labelCrosswalk")
+    later = (
+        "notIncidenceLabel",
+        "incidenceCounterpart",
+        "countsDeaths",
+        "countsDeathsAges",
+        "labelCrosswalk",
+    )
     kept = [p for p in label["customProperties"] if p["property"] not in later]
     assert len(kept) == len(label["customProperties"]) - len(later)
     label["customProperties"] = kept
