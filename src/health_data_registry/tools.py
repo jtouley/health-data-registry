@@ -2140,11 +2140,14 @@ def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
 
 
-def _gated_labels(registry: Registry, ds: Dataset, specific: set[str], asked: set[str]) -> list[str]:
+def _gated_labels(registry: Registry, ds: Dataset, hits: set[str], asked: set[str]) -> list[str]:
     """The asked_with words of the series of every label a question names, when each of those series is gated
     and the question uses none of their words, else []: the labels answer only a question about them in those
-    words, as get_series reads them (series_for)."""
-    series = [s for x in ds.condition_labels if coverage.words(x) & specific for s in _label_series(ds, x)]
+    words, as get_series reads them (series_for). The labels are those the roles read (_labels_asked: the catalog's
+    and the named series' own conditions, matched by the source's condition hits), so an ungated series that holds
+    the disease keeps the source, and "hepatitis B" never reaches a "Hepatitis A" label by the bare word."""
+    named, _ = _labels_asked(ds, hits, asked)
+    series = [s for x in named for s in _label_series(ds, x)]
     if not series or any(not s.asked_with or _gate_used(registry, s, asked) for s in series):
         return []
     return list(dict.fromkeys(w for s in series for w in s.asked_with))
@@ -2481,7 +2484,7 @@ def suggest_datasets(
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
             why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
-        elif hits and (words_asked := _gated_labels(registry, ds, specific, asked)):
+        elif hits and (words_asked := _gated_labels(registry, ds, set(hits), asked)):
             # The labels the question names answer only a question that uses their words (a vaccine's coverage
             # named after the disease, "Polio"), though other series here are not gated (#192).
             why_not.append(

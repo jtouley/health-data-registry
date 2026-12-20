@@ -78,8 +78,15 @@ def test_a_vaccination_question_still_gets_coverage(reg: Registry, disease: str)
     assert hits & COVERAGE, disease
 
 
-def test_a_plain_polio_question_gets_the_disease(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, "polio in Michigan in 2023", fmt="json")
+def test_a_source_holding_the_disease_is_never_ruled_out_by_a_gated_label(reg: Registry) -> None:
+    # NNDSS names hepatitis B in an ungated label; a gated coverage label elsewhere never rules NNDSS out.
+    out = tools.suggest_datasets(reg, "hepatitis B in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
-    lead = next(n for n in out["notes"] if "get_series" in n)
-    assert "Poliomyelitis" in lead, out["notes"]  # "polio" reads as CDC's poliomyelitis and poliovirus labels
+    role = out["columns"].index("role")
+    assert "cdc_nndss_weekly" in {r[0] for r in out["rows"] if r[role] == "direct"}
+
+
+def test_the_gate_reads_only_the_labels_the_source_s_hits_name(reg: Registry) -> None:
+    ds = reg.get("cdc_nis_child_coverage")
+    words = tools._gated_labels(reg, ds, {"hepatitis", "b"}, {"hepatitis", "b", "michigan"})
+    assert words and "vaccination" in words  # Hep B, gated; never "Hep A" by the bare word "hepatitis"

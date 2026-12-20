@@ -30,7 +30,6 @@ abbreviations:
   mrsa: methicillin-resistant staphylococcus aureus
   cdi: clostridioides difficile
   legionnaires: legionellosis
-  polio: poliomyelitis poliovirus
 
 # Measures only GBD models: no source here holds them, so a question about one is handed to the IHME GBD connector.
 gbd_measures:
