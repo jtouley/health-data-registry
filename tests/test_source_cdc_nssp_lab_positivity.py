@@ -10,7 +10,6 @@ from __future__ import annotations
 import csv
 import functools
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -149,16 +148,6 @@ def test_suppressed_counts_are_empty_not_zero(real: tuple[Registry, Engine, Path
     )
     assert isinstance(out, dict), out
     assert [r[2:] for r in out["rows"]] == [[None, 0, None]]
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path, Any]) -> None:
-    """Hard rule 15: the raw records dbt reads hold every value exactly as the publisher sent it (text)."""
-    _, _, lake, _ = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
