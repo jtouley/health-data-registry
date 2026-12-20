@@ -15,7 +15,10 @@ import pytest
 
 from health_data_registry.registry import CONDITION_MATCHING, Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
-from tests import sharding
+from tests import (
+    registry_cache,  # caches the real registry before any test module imports it (#1001)
+    sharding,
+)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -43,6 +46,10 @@ def _no_inherited_pytest_addopts() -> Iterator[None]:
 # worker collects and splits on its own (xdist already fails a run whose workers collect differently, so every
 # worker keeps the same share), and sends the number back to the controller through workeroutput.
 SHARD_TOTAL = pytest.StashKey[int]()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.pluginmanager.register(registry_cache, "hdr-registry-cache")
 
 
 @pytest.hookimpl(trylast=True)
