@@ -100,11 +100,11 @@ A round is up to three reviews:
    github-actions-templates.
 
 A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a mechanical
-PR: a release PR, a Dependabot PR, an allowlist-only PR, or a PR that changes one control-plane config value (the
-gate audit's G10, the maintainer's decision of 20 Dec 2026). A mechanical PR that touches `.github/workflows/`, the
-ruleset, a main-only allowlist entry (a loosened required check or a removed hook), or the fetch, SQL-sandbox or
-hosted-server code still gets one area review, the first that applies (sharp-edges or github-actions-templates),
-so nothing weakens the OpenSSF posture. For data PRs, the
+PR: a release PR, a Dependabot PR, an allowlist-only PR whose entries are not main-only, or a PR that changes one
+control-plane config value (the gate audit's G10, the maintainer's decision of 20 Dec 2026). A mechanical PR that
+touches `.github/workflows/`, the ruleset, a main-only allowlist entry (a loosened required check or a removed hook),
+or the fetch, SQL-sandbox or hosted-server code still gets one area review, the first that applies (sharp-edges or
+github-actions-templates), so nothing weakens the OpenSSF posture. For data PRs, the
 evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
 `/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
 (no scripts, installers, suites, builds or file edits).
@@ -133,12 +133,13 @@ These hold for every change:
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
   checks the PR can edit. It is advisory, never a required check
   ([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned). It fails a PR that lowers a coverage
-  or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or
-  removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
+  or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in
+  `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
   ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands in the same PR as the change
-  that needs it, and the gate lists every entry a PR adds for the review round. The exception: an entry for a
-  loosened required check or a removed hook counts only from main's copy, so it lands first, in a PR that changes
-  nothing else.
+  that needs it, and the gate lists every entry a PR adds for the review round. Whoever merges compares that list at
+  the head with the list at the commit the review round read: an entry first added after it (in the fix round) is
+  unreviewed, so it goes back for review or out of the PR. The exception: an entry for a loosened required check or
+  a removed hook counts only from main's copy, so it lands first, in a PR that changes nothing else.
 - **Owner decisions are the maintainer's alone** (hard rule 3): agents never run `decide`, and a change to
   `control_plane/owner_decisions/` lands in a PR that changes nothing else.
 - **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.

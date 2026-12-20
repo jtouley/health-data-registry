@@ -510,7 +510,8 @@ only; a failed run on main comments on the issue "Routing check failures on main
 [eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
 **A merge queue, if one is ever wanted.** `ci.yml` and `codeql.yml` have no `merge_group` trigger, so a queue
-turned on as things stand would wait forever for "CI result" and merge nothing: it fails closed. Turning one on
+turned on as things stand would get no "CI result" for a queued entry, so each entry would time out and be dropped
+(GitHub's queue status-check timeout, 60 minutes by default), merging nothing: it fails closed. Turning one on
 means adding the trigger back to both, in the same pull request as the ruleset change, and deciding then whether a
 pull request's own run may do less.
 
