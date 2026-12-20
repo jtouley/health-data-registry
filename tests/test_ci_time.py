@@ -182,11 +182,14 @@ def test_an_open_issue_gets_one_comment_per_judged_run(ct: ModuleType, tmp_path:
 
 
 def test_only_history_judges_a_job_not_its_time_on_the_clock(ct: ModuleType, tmp_path: Path) -> None:
-    # There is no fixed budget: a slow setup (516 s on the clock) with ordinary work time flags nothing.
+    # There is no fixed budget: a slow setup (516 s on the clock) with ordinary work time leaves the job's own row
+    # alone. The run row does flag it, since the run itself took longer (#1054).
     api = _api(215)
     api.jobs[100] = [_job("Tests (Python 3.12)", 215, setup=300), _job("Checks", 85)]
     _, summary = _run(ct, api, tmp_path, dry=True)
-    assert "Nothing flagged." in summary and "budget" not in summary
+    assert "| Tests (Python 3.12) | 215 s |" in summary and "**regression**" in summary
+    assert "Tests (Python 3.12): " not in summary and "budget" not in summary
+    assert f"{ct.RUN_ROW}: 516 s on the clock" in summary
     assert api.sent == []  # --dry-run files nothing
 
 
@@ -262,3 +265,22 @@ def test_overhead_matches_only_the_setup_steps_ci_yml_has(ct: ModuleType) -> Non
                 )
     assert not ct.OVERHEAD.fullmatch("Install dependencies and run dbt")
     assert not ct.OVERHEAD.fullmatch("Post results")
+
+
+def test_the_run_span_is_judged_like_a_job(ct: ModuleType) -> None:
+    """A regression in how jobs are chained (#1054): each job's work is unchanged, but the run took longer."""
+    a, b = _job("Checks", 60), _job("Tests", 60)
+    assert ct.run_span([a, b]) == 101  # both start at 0; each ends after 40 s of setup, 60 of work and 1 more
+    b_late = {
+        **b,
+        "started_at": _at(101),
+        "completed_at": _at(202),
+    }  # waits for a, as a new needs: would make it
+    assert ct.run_span([a, b_late]) == 202
+    assert ct.run_span([a, _job("Tests", 60, conclusion="failure")]) is None
+    assert ct.run_span([]) is None
+    assert ct.timings([a, b_late])[ct.RUN_ROW] == 202
+    base = {ct.RUN_ROW: [101.0] * 10, "Checks": [60.0] * 10, "Tests": [60.0] * 10}
+    verdicts, flags = ct.findings([a, b_late], base)
+    assert verdicts[ct.RUN_ROW]["flagged"] and not verdicts["Tests"]["flagged"]
+    assert len(flags) == 1 and flags[0].startswith(ct.RUN_ROW)

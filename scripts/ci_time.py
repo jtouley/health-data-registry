@@ -11,7 +11,9 @@ newest one is judged; the BASELINE_RUNS before it are its history, and history i
 no fixed budgets; the gate audit, 20 Dec 2026). A job is flagged as a regression when its work time (its steps
 without the runner's own steps, the checkout, the setup and the locked install, so queue time and a slow download
 don't count) is over both BASELINE_P90_FACTOR times the history's p90 and the history's median plus
-BASELINE_MIN_EXTRA_S seconds, with at least BASELINE_MIN_RUNS runs of history.
+BASELINE_MIN_EXTRA_S seconds, with at least BASELINE_MIN_RUNS runs of history. The run's own span (RUN_ROW: the
+first job's start to the last job's end, every job passed) is judged the same way, so a slower chain of jobs shows
+even when no job's work grew.
 A flag opens the one open issue titled ISSUE_TITLE with the label LABEL, or comments on it, once per judged run.
 A flag never fails this run: it exits 0. Only a real error (the API unreadable, no green run to judge) fails it, so a
 broken check is red rather than silent. The step summary always has the whole table.
@@ -91,6 +93,31 @@ def work_times(jobs: list[dict[str, Any]]) -> dict[str, float]:
     return out
 
 
+# The run's critical path as one more row: from the first job's start to the last job's end, so a regression in how
+# the jobs are chained (a new needs: that serialises two jobs) shows even when no job's own work got slower (#1054).
+RUN_ROW = "Run (first job start to last job end)"
+
+
+def run_span(jobs: list[dict[str, Any]]) -> float | None:
+    """Seconds from the first job's start to the last job's end; None unless every job passed and has both times."""
+    if not jobs or any(j.get("status") != "completed" or j.get("conclusion") != "success" for j in jobs):
+        return None
+    starts = [j.get("started_at") for j in jobs]
+    ends = [j.get("completed_at") for j in jobs]
+    if not all(isinstance(t, str) and t for t in starts + ends):
+        return None
+    return _seconds(min(starts), max(ends))
+
+
+def timings(jobs: list[dict[str, Any]]) -> dict[str, float]:
+    """Each passed job's work time, and the run's span under RUN_ROW when every job passed."""
+    out = work_times(jobs)
+    span = run_span(jobs)
+    if span is not None:
+        out[RUN_ROW] = span
+    return out
+
+
 def p90(values: list[float]) -> float:
     """The nearest-rank 90th percentile."""
     ordered = sorted(values)
@@ -149,7 +176,7 @@ def history(repo: str, runs: list[dict[str, Any]], get: GetJson) -> tuple[dict[s
         except Exception:  # one unreadable run leaves the history, not the whole check
             unread += 1
             continue
-        for name, took in work_times(jobs).items():
+        for name, took in timings(jobs).items():
             out.setdefault(name, []).append(took)
     return out, unread
 
@@ -162,9 +189,10 @@ def findings(
     jobs: list[dict[str, Any]], base: dict[str, list[float]]
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
     """Each job's verdict against its history, and one plain line per flagged job."""
-    verdicts = {name: judge(now, base.get(name, [])) for name, now in sorted(work_times(jobs).items())}
+    verdicts = {name: judge(now, base.get(name, [])) for name, now in sorted(timings(jobs).items())}
     flags = [
-        f"{clean(name)}: {_s(v['seconds'])} of work against a median of {_s(v['median'])} and a p90 of"
+        f"{clean(name)}: {_s(v['seconds'])} {'on the clock' if name == RUN_ROW else 'of work'} against a median of"
+        f" {_s(v['median'])} and a p90 of"
         f" {_s(v['p90'])} in the {v['runs']} green runs on main before it."
         for name, v in verdicts.items()
         if v["flagged"]
