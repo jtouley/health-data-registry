@@ -7,4 +7,4 @@
   workflows, the ruleset, a main-only allowlist entry, or the fetch, SQL-sandbox or hosted-server code; CI runs everything on every run; branch hygiene has no
   `pre-pr/` rules.
 - CLAUDE.md's "How changes land": one pull request per workstream, one commit per section, squash-merged; a
-  workstream splits only where a hard rule requires it.
+  workstream splits only where a hard rule or the Trusted gate's gate-file rule requires it.

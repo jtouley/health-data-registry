@@ -43,7 +43,9 @@ The goal: nothing red merges, and every PR gets one independent review round and
 Findings that come later become follow-ups, so no PR gets stuck in review.
 
 One PR per workstream, one commit per section, squash-merged (the maintainer's decision of 20 Dec 2026). Split a
-workstream into more PRs only where a hard rule requires it, and file follow-ups only for real defects, never nits.
+workstream into more PRs only where a hard rule or the Trusted gate's gate-file rule requires it (a change to
+`trusted-gate.yml` or `ratchet.py` comes only with tests, the allowlist and `docs/`), and file follow-ups only for
+real defects, never nits.
 
 A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
 9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
