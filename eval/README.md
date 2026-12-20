@@ -409,8 +409,12 @@ release-2026-11-25 until each passes or its entry is removed in a pull request o
 GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract and
 nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
 For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
-`ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest in registry order,
-and a priority id that is not catalogued, already live or not eligible is listed with why), it builds a fresh lake
+`ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest, fewest attempts
+at their current contract text first, then the oldest last attempt, then registry order, so a dataset that keeps
+failing never starves the others (#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull request
+is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at its
+contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
+eligible is listed with why, and the plan's summary lists every dataset that waits and why), it builds a fresh lake
 copy and the context pack, then for each of the config's
 focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
 thread and time limits), the set is registered by its sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the

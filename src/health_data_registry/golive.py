@@ -157,6 +157,16 @@ class Scoring(BaseModel):
         return self
 
 
+class Cooldown(BaseModel):
+    """ci.cooldown (optional; eval/golive_ci.plan, #459): a dataset whose last `failed_runs` runs at its current
+    contract text all failed is not planned again for `days` days after the latest, or until its contract changes."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    failed_runs: int = Field(ge=1)
+    days: int = Field(ge=1)
+
+
 class Ci(BaseModel):
     """The CI pipeline (.github/workflows/golive-eval.yml): its models, and its cost and concurrency caps, are
     config, not code. The writer, answerer and judge named here are the only ones whose runs count (Run.passes),
@@ -181,6 +191,9 @@ class Ci(BaseModel):
     # not catalogued, already live or not eligible is reported in the plan's skipped list, never an error, so the
     # list can name a dataset before it lands.
     priority: list[str] = Field(default_factory=list)
+    # Absent (the default): no cool-down, every unready dataset is planned as before (#459). Its value is set in a
+    # config pull request of its own (hard rule 16).
+    cooldown: Cooldown | None = None
 
     @field_validator("priority")
     @classmethod

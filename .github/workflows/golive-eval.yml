@@ -79,6 +79,9 @@ jobs:
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # the open bot pull requests whose runs wait to be merged (#830)
     outputs:
       datasets: ${{ steps.plan.outputs.datasets }}
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
@@ -97,15 +100,37 @@ jobs:
         run: uv sync --locked --no-dev --group eval
       - name: Plan
         id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          uv run --no-sync python -m eval.golive_ci plan > "$RUNNER_TEMP/plan.json"
+          # Runs recorded but not yet merged: each open bot/golive-runs-* pull request's run export (#830), so a
+          # dataset whose passing runs wait there is not run again. A failure to read them plans without them.
+          pending=()
+          shas=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY and (.head.ref | startswith("bot/golive-runs-"))) | .head.sha' \
+            2>/dev/null) || { echo "::warning::The open bot pull requests can't be listed; planning without their runs."; shas=""; }
+          for sha in $shas; do
+            f="$RUNNER_TEMP/pending-$sha.ndjson"
+            if gh api -H "Accept: application/vnd.github.raw" \
+              "repos/$GITHUB_REPOSITORY/contents/control_plane/readiness_runs/events.ndjson?ref=$sha" > "$f" 2>/dev/null; then
+              pending+=(--pending "$f")
+            else
+              echo "::warning::The run export of bot pull request head ${sha:0:12} can't be read; planning without it."
+            fi
+          done
+          uv run --no-sync python -m eval.golive_ci plan "${pending[@]}" > "$RUNNER_TEMP/plan.json"
           # The config's models are checked as single tokens (golive.Ci), so none can add a line here.
           jq -r '"datasets=\(.datasets | tojson)", "sets=\(.sets | tojson)", "max_parallel=\(.max_parallel)",
                  "answerer_model=\(.answerer_model)", "judge_model=\(.judge_model)"' \
             "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           {
             echo "## Go-live plan"
+            echo
+            echo "Planned: $(jq -r '.datasets | join(", ")' "$RUNNER_TEMP/plan.json")"
+            echo
+            # Why each other dataset waits: the cap, a cool-down (#459), passing runs waiting to be merged (#830).
+            jq -r '.skipped | to_entries[] | "- \(.key): \(.value)"' "$RUNNER_TEMP/plan.json"
             echo
             uv run --no-sync health-data-registry readiness status
           } >> "$GITHUB_STEP_SUMMARY"

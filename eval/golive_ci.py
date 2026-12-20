@@ -43,6 +43,7 @@ import re
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -281,12 +282,34 @@ def judge_set(
 # ---------------------------------------------------------------------------------------------- plan and summary
 
 
-def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str, str]]:
+def _when(run: golive.Run) -> datetime:
+    return datetime.fromisoformat(run.run_at)
+
+
+def plan(
+    registry: Registry,
+    asked: Sequence[str],
+    pending: Sequence[golive.Run] = (),
+    now: datetime | None = None,
+) -> tuple[list[str], dict[str, str]]:
     """The datasets to run now, and why each other one is not run: every unready one, and every one named in
     ci.priority or asked for that is not run. The config's ci.priority datasets come first, in its order, then every
-    other eligible one in registry order; the cap applies to that order."""
+    other eligible one, fewest attempts at its current contract text first, then the oldest last attempt, then
+    registry order (#719: a dataset that keeps failing never starves the rest); the cap applies to that order.
+
+    `pending` are runs not yet in main's export (an open bot pull request's, #830): with them, a dataset whose
+    passing runs wait to be merged is not run again. With ci.cooldown (#459), a dataset whose last runs at its
+    contract text all failed waits out the cool-down."""
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
+    now = now or datetime.now(UTC)
+    runs = {r.set_sha256: r for r in (*golive.load_export(registry.root).runs, *pending)}.values()
+    tried: dict[str, list[golive.Run]] = {}
+    for r in sorted(runs, key=_when):
+        ds = registry.datasets.get(r.dataset_id)
+        if ds is not None and r.contract_sha256 == ds.contract_sha256:
+            tried.setdefault(r.dataset_id, []).append(r)
+    required = cfg.question_sets.required_passing_sets
     priority = [i for i in limits.priority if not asked or i in asked]
     eligible: list[str] = []
     skipped: dict[str, str] = {}
@@ -307,9 +330,33 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
         if bad := golive.missing_models(ds, registry.root, cfg):
             skip(ds.id, "; ".join(bad))
             continue
+        attempts = tried.get(ds.id, [])
+        if len({r.set_sha256 for r in attempts if r.passes(cfg)}) >= required:
+            skip(ds.id, "its passing runs wait to be merged (an open bot pull request holds them)")
+            continue
+        cool = limits.cooldown
+        if cool is not None and len(attempts) >= cool.failed_runs:
+            last = attempts[-cool.failed_runs :]
+            until = _when(last[-1]) + timedelta(days=cool.days)
+            if not any(r.passes(cfg) for r in last) and now < until:
+                skip(
+                    ds.id,
+                    f"cooling down: its last {cool.failed_runs} runs at this contract text failed; planned again "
+                    f"from {until:%Y-%m-%d}, or sooner when its contract changes (ci.cooldown)",
+                )
+                continue
         eligible.append(ds.id)
     first = [i for i in priority if i in eligible]
-    ordered = first + [i for i in eligible if i not in first]
+    order = {ds_id: n for n, ds_id in enumerate(registry.datasets)}
+    rest = sorted(
+        (i for i in eligible if i not in first),
+        key=lambda i: (
+            len(tried.get(i, [])),
+            _when(tried[i][-1]).isoformat() if tried.get(i) else "",
+            order[i],
+        ),
+    )
+    ordered = first + rest
     run = ordered[: limits.max_datasets_per_run]
     for ds_id in ordered[limits.max_datasets_per_run :]:
         skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)")
@@ -454,10 +501,12 @@ def _anthropic_create() -> Create:
     return anthropic.Anthropic(max_retries=4).messages.create
 
 
-def plan_outputs(registry: Registry, asked: Sequence[str]) -> dict[str, Any]:
+def plan_outputs(
+    registry: Registry, asked: Sequence[str], pending: Sequence[golive.Run] = ()
+) -> dict[str, Any]:
     """plan's JSON for the workflow: the datasets, why others wait, and the config's set indexes, parallelism and
     models, so the workflow holds no model id or cap of its own (hard rule 16)."""
-    run, skipped = plan(registry, asked)
+    run, skipped = plan(registry, asked, pending)
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
     return {
@@ -481,6 +530,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan")
     pl.add_argument("--datasets", default="", help="comma-separated ids (blank: every unready dataset)")
+    pl.add_argument(
+        "--pending",
+        type=Path,
+        action="append",
+        default=[],
+        help="a run export not yet on main (an open bot pull request's events.ndjson); may repeat",
+    )
     w = sub.add_parser("write", help="the config's writer model writes one set")
     w.add_argument("dataset")
     w.add_argument("--lake", type=Path, required=True)
@@ -515,7 +571,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         registry = load_registry()
         cfg = golive.load_config(registry.root)
         if a.cmd == "plan":
-            print(json.dumps(plan_outputs(registry, [x.strip() for x in a.datasets.split(",") if x.strip()])))
+            pending = [r for f in a.pending for r in golive.parse_runs(_text(f))]
+            asked = [x.strip() for x in a.datasets.split(",") if x.strip()]
+            print(json.dumps(plan_outputs(registry, asked, pending)))
             return 0
         if a.cmd == "redact":
             redacted = redact(json.loads(_text(a.record)), json.loads(_text(a.fixes)), kept=a.kept)

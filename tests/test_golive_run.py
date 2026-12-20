@@ -4,9 +4,11 @@ Synthetic data only, and no API is called: the tests pass a stand-in for message
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -400,7 +402,10 @@ class _PlanRegistry:
         self.root = root
         self.datasets = {
             i: SimpleNamespace(
-                id=i, golive=SimpleNamespace(ready=ready), entry=SimpleNamespace(hosted=hosted)
+                id=i,
+                golive=SimpleNamespace(ready=ready),
+                entry=SimpleNamespace(hosted=hosted),
+                contract_sha256="c" * 64,
             )
             for i, (ready, hosted) in datasets.items()
         }
@@ -447,6 +452,57 @@ def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_u
     )
     assert ci.plan(reg, [])[0] == ["d_a", "d_b", "d_c"]
     assert ci.plan(reg, ["d_live"]) == ([], {"d_live": "it has already passed the go-live gate"})
+
+
+def a_run(ds_id: str, n: int, *, passed: bool, at: str, contract: str = "c" * 64) -> golive.Run:
+    """A go-live run for plan to read: only its dataset, contract text, set, outcome and time matter here."""
+    fields = {f.name: 0 for f in dataclasses.fields(golive.Run)}
+    strings = {f.name for f in dataclasses.fields(golive.Run) if f.type in ("str", str)}
+    fields |= {k: "x" for k in strings}
+    fields |= {"seq": n, "dataset_id": ds_id, "contract_sha256": contract, "set_sha256": f"{ds_id}-{n}",
+               "score": 1.0 if passed else 0.0, "run_at": at}  # fmt: skip
+    return golive.Run(**fields)
+
+
+def test_the_plan_rotates_by_attempts_skips_pending_passes_and_cools_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#719: fewest attempts at the current contract text first, then the oldest; #830: a dataset whose passing runs
+    wait in an open bot pull request is not run again; #459: ci.cooldown holds back one that keeps failing."""
+    doc = ci_config_doc(max_datasets_per_run=2)
+    (tmp_path / golive.CONFIG_PATH).parent.mkdir(parents=True)
+    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    monkeypatch.setattr(golive, "missing_models", lambda ds, root, cfg: [])
+    monkeypatch.setattr(golive.Run, "passes", lambda self, cfg: self.score >= 0.8)
+    reg = cast(Registry, _PlanRegistry(tmp_path, {i: (False, True) for i in ("d_a", "d_b", "d_c", "d_d")}))
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    tried = [
+        a_run("d_a", 1, passed=False, at="2026-12-19T00:00:00+00:00"),
+        a_run("d_a", 2, passed=False, at="2026-12-19T01:00:00+00:00"),
+        a_run("d_b", 3, passed=False, at="2026-12-10T00:00:00+00:00"),
+        a_run("d_c", 4, passed=False, at="2026-12-18T00:00:00+00:00"),
+        a_run("d_c", 5, passed=False, at="2026-12-01T00:00:00+00:00", contract="o" * 64),  # an older text
+    ]
+    # #719: d_d (never tried) first, then d_b and d_c (one try each at this text), the older last attempt first.
+    run, skipped = ci.plan(reg, [], pending=tried, now=now)
+    assert run == ["d_d", "d_b"] and skipped == {
+        "d_c": "over this run's cap of 2 datasets (next run)",
+        "d_a": "over this run's cap of 2 datasets (next run)",
+    }
+    # #830: three passing runs waiting to be merged: not run again.
+    waiting = [a_run("d_d", 10 + i, passed=True, at="2026-12-19T00:00:00+00:00") for i in range(3)]
+    assert ci.plan(reg, ["d_d"], pending=waiting, now=now)[1] == {
+        "d_d": "its passing runs wait to be merged (an open bot pull request holds them)"
+    }
+    # #459: with ci.cooldown, d_a's last two runs failed a day ago: it waits; absent, it is planned as before.
+    doc["ci"]["cooldown"] = {"failed_runs": 2, "days": 7}
+    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    run, skipped = ci.plan(reg, ["d_a", "d_c"], pending=tried, now=now)
+    assert run == ["d_c"] and skipped["d_a"].startswith(
+        "cooling down: its last 2 runs at this contract text failed"
+    )
+    assert "from 2026-12-26" in skipped["d_a"]
+    assert ci.plan(reg, ["d_a"], pending=tried, now=datetime(2026, 12, 27, tzinfo=UTC))[0] == ["d_a"]
 
 
 def test_a_priority_list_with_a_repeated_or_malformed_id_is_refused() -> None:
