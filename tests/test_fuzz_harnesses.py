@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from sqlglot.errors import OptimizeError, ParseError
 
-from health_data_registry.sql_guard import GuardedQuery
+from health_data_registry.sql_guard import GuardedQuery, SqlRefused, guard_sql
 
 ROOT = Path(__file__).resolve().parents[1]
 FUZZ = ROOT / "fuzz"
@@ -44,20 +44,24 @@ def load(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Any]:
 
 # --- fuzz_sql_guard ---------------------------------------------------------------------------------------------
 
-SQL_KNOWN = {
-    "#56 lone surrogate": ("KNOWN_LONE_SURROGATE", "SELECT 1 AS \udcff"),
-    "#57 repeated alias": ("KNOWN_OPTIMIZE_ERROR", "SELECT d.state FROM deaths d JOIN deaths d ON true"),
+# Findings fixed in the guard: each reproducer is now refused with SqlRefused, so the harness passes it with no
+# allowance (its KNOWN_* flag is gone).
+SQL_FIXED = {
+    "#56 lone surrogate": "SELECT 1 AS \udcff",
+    "#57 repeated alias": "SELECT d.state FROM deaths d JOIN deaths d ON true",
     # the input the PR fuzzing run found: the same error, first read in _check_columns
     "#57 repeated alias, column check": (
-        "KNOWN_OPTIMIZE_ERROR",
         "WITH t AS (SELECT state, ye+ar FROM pop) SELECT t.s~t-ate, count(*) FROM t JOIN deaths d ON dOVERte = "
-        "t.state AND d JOIN deaths d ON dOVERte =e",
+        "t.state AND d JOIN deaths d ON dOVERte =e"
     ),
+    "#72 initcap()": "SELECT initcap() FROM deaths",
+}
+
+SQL_KNOWN = {
     "#71 initcap": ("KNOWN_REWRITES", "SELECT initcap(state) FROM deaths"),
     "#71 two-argument length": ("KNOWN_REWRITES", "SELECT length(state, year) FROM deaths"),
     "#71 current_date(x)": ("KNOWN_REWRITES", "SELECT current_date(state) FROM deaths"),
     "#71 current_timestamp(x, y)": ("KNOWN_REWRITES", "SELECT current_timestamp(state, NULL) FROM deaths"),
-    "#72 initcap()": ("KNOWN_GENERATE_PARSE_ERROR", "SELECT initcap() FROM deaths"),
     "#77 minus tilde": ("KNOWN_MINUS_TILDE", "SELECT -~9PysLRECURSIVEsS"),
     "#77 minus tilde tilde": ("KNOWN_MINUS_TILDE", "SELECT - ~ ~state FROM deaths"),
     "#171 minus slash slash": ("KNOWN_MINUS_SLASH", "WITH t AS (SELECT state, -////op) SELECT state FROM t"),
@@ -72,6 +76,18 @@ SQL_KNOWN = {
 
 def _bytes(sql: str) -> bytes:
     return sql.encode("utf-8", errors="surrogateescape")
+
+
+@pytest.mark.parametrize("sql", SQL_FIXED.values(), ids=SQL_FIXED.keys())
+def test_sql_fixed_findings_are_refused_with_no_allowance(load: Callable[[str], Any], sql: str) -> None:
+    h = load("fuzz_sql_guard")
+    assert not any(
+        hasattr(h, f) for f in ("KNOWN_LONE_SURROGATE", "KNOWN_OPTIMIZE_ERROR", "KNOWN_GENERATE_PARSE_ERROR")
+    )
+    with pytest.raises(SqlRefused) as e:
+        guard_sql(sql, allowed_tables=h.TABLES, declared_joins=h.JOINS, max_rows=h.MAX_ROWS)
+    assert e.value.code and e.value.message
+    h.TestOneInput(_bytes(sql))  # a refusal: the property holds
 
 
 @pytest.mark.parametrize("flag,sql", SQL_KNOWN.values(), ids=SQL_KNOWN.keys())

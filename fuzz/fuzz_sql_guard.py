@@ -10,7 +10,8 @@ independently of the guard (json_serialize_sql, not sqlglot), sees as one SELECT
 - ends in a LIMIT no larger than MAX_ROWS.
 
 Any other exception, or an accepted query that breaks the property, is a finding (an uncaught exception
-makes Atheris report a crash with the input).
+makes Atheris report a crash with the input). Issues #56, #57 and #72 (a lone surrogate, a repeated table alias and
+initcap() with no value) are refused with SqlRefused now, so no exception is excused.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from __future__ import annotations
 import json
 import re
 import sys
-import traceback
 from collections.abc import Iterator, Mapping
 from typing import Any
 
@@ -28,7 +28,6 @@ with atheris.instrument_imports():
     from health_data_registry.sql_guard import SqlRefused, guard_sql
 
 import duckdb
-from sqlglot.errors import OptimizeError, ParseError
 
 TABLES: dict[str, frozenset[str]] = {
     "deaths": frozenset({"state", "year", "cause", "deaths"}),
@@ -40,10 +39,7 @@ MAX_ROWS = 100
 # Known findings, filed with reproducers; skipped so the harness keeps finding new ones. Each skip matches only its
 # issue's exact failure (exception type, raising function, message and input shape); any other failure still
 # crashes the run. Set each to False when its fix lands.
-KNOWN_LONE_SURROGATE = True  # issue #56
-KNOWN_OPTIMIZE_ERROR = True  # issue #57
 KNOWN_REWRITES = True  # issue #71
-KNOWN_GENERATE_PARSE_ERROR = True  # issue #72
 KNOWN_MINUS_TILDE = True  # issue #77
 KNOWN_MINUS_SLASH = True  # issue #171
 
@@ -286,54 +282,6 @@ def check_accepted(
                     raise Finding(f"table reference {leaf.get('type')} reached DuckDB")
 
 
-def _raised_in(e: BaseException) -> str | None:
-    """The innermost sql_guard function the exception passed through (not a comprehension or generator frame,
-    which Python 3.11, the fuzz image's version, keeps and 3.12 partly inlines)."""
-    names = [
-        # Under mutation testing (mutmut) a function `f` runs as `x_f__mutmut_orig` or `x_f__mutmut_<n>`.
-        _MUTMUT_NAME.sub(r"\1", f.name)
-        for f in traceback.extract_tb(e.__traceback__)
-        if f.filename.endswith("sql_guard.py") and not f.name.startswith("<")
-    ]
-    return names[-1] if names else None
-
-
-_MUTMUT_NAME = re.compile(r"\Ax_(.+)__mutmut_(?:orig|\d+)\Z")
-
-
-def _is_utf8(text: str) -> bool:
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
-
-
-def known_guard_error(sql: str, e: Exception) -> bool:
-    """Whether an exception escaping guard_sql is exactly one of the filed, unfixed findings."""
-    where = _raised_in(e)
-    if KNOWN_LONE_SURROGATE and type(e) is TypeError and not _is_utf8(sql):
-        # issue #56: duckdb's binding can't take a lone surrogate
-        return where == "_require_single_select" and str(e).startswith(
-            "extract_statements(): incompatible function arguments"
-        )
-    if KNOWN_OPTIMIZE_ERROR and type(e) is OptimizeError:
-        # issue #57: two sources share an alias. sqlglot raises it from the lazy Scope.selected_sources, wherever
-        # in guard_sql's scope checks that is first read (_check_scope_sources, _check_columns, ...).
-        last = traceback.extract_tb(e.__traceback__)[-1]
-        return (
-            where is not None
-            and where.startswith("_")
-            and last.name == "selected_sources"
-            and last.filename.replace("\\", "/").endswith("optimizer/scope.py")
-            and re.fullmatch(r"Alias already used: .+", str(e)) is not None
-        )
-    if KNOWN_GENERATE_PARSE_ERROR and type(e) is ParseError and _REWRITES[0][0].search(sql):
-        # issue #72: initcap() with no argument fails in sqlglot's generator, after _parse
-        return where == "guard_sql"
-    return False
-
-
 def known_rewrites(sql: str) -> tuple[frozenset[str], frozenset[str]] | None:
     """Issues #71, #77 and #171: the extra functions and classes the caller's text can produce through sqlglot's
     output."""
@@ -357,10 +305,6 @@ def TestOneInput(data: bytes) -> None:
         if not (e.code and e.message):
             raise Finding("a refusal without a code or a message") from e
         return
-    except Exception as e:
-        if known_guard_error(sql, e):
-            return
-        raise
     if not q.tables <= set(TABLES) or not 0 <= q.limit <= MAX_ROWS:
         raise Finding(f"GuardedQuery out of bounds: {q.tables} limit {q.limit}")
     try:

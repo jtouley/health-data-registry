@@ -47,7 +47,7 @@ from typing import Final
 import duckdb
 import sqlglot
 from sqlglot import TokenType, exp
-from sqlglot.errors import SqlglotError
+from sqlglot.errors import OptimizeError, SqlglotError
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
 from health_data_registry.registry import label_key
@@ -259,6 +259,15 @@ _SELECT_CLAUSES: Final = frozenset(
 _TABLE_CLAUSES: Final = frozenset({"this", "alias"})
 
 READ_ONLY = "Only SELECT queries can run: the data is read-only."
+NOT_SQL = "The query is not valid SQL."
+NOT_TEXT = "The query holds a character that isn't valid text, so it can't be read. Type the query again."
+SHARED_NAME = (
+    "Each table in the query needs a name of its own, and two of them share one. Give each table a different "
+    "name after it, as in FROM deaths AS a JOIN deaths AS b."
+)
+UNCHECKABLE = (
+    "The query's structure could not be checked. Write it more simply, or split it into smaller questions."
+)
 ONE_STATEMENT = "Send one SELECT query at a time."
 TIMED_OUT = "The query took too long and was stopped. Narrow it with WHERE, or ask for fewer groups."
 
@@ -347,7 +356,12 @@ def guard_sql(
 
     for node in tree.walk():
         node.comments = None  # the generated SQL carries no caller text outside literals and names
-    generated = tree.sql(dialect=_DIALECT)
+    try:
+        generated = tree.sql(dialect=_DIALECT)
+    except (SqlglotError, ValueError, RecursionError) as e:
+        # sqlglot's DuckDB writer parses its own templates for some functions (initcap() with no value failed
+        # there, issue #72): every failure is the guard's own refusal.
+        raise SqlRefused("parse_error", NOT_SQL) from e
     _require_single_select(generated)
     return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
 
@@ -381,6 +395,11 @@ def _total_order(tree: exp.Query) -> None:
 def _parse(sql: str) -> exp.Query:
     if not sql.strip():
         raise SqlRefused("empty", "The query is empty.")
+    try:
+        sql.encode("utf-8")
+    except UnicodeEncodeError as e:
+        # A lone surrogate (a JSON "\\udcff" escape) is not text DuckDB's parser can take (issue #56).
+        raise SqlRefused("parse_error", NOT_TEXT) from e
     if len(sql) > MAX_SQL_CHARS:
         raise SqlRefused("too_long", f"The query is longer than {MAX_SQL_CHARS:,} characters. Split it up.")
     _refuse_missing_as(sql)
@@ -388,7 +407,7 @@ def _parse(sql: str) -> exp.Query:
     try:
         trees = sqlglot.parse(sql, read=_DIALECT)
     except (SqlglotError, ValueError, RecursionError) as e:
-        raise SqlRefused("parse_error", "The query is not valid SQL.") from e
+        raise SqlRefused("parse_error", NOT_SQL) from e
     statements = [t for t in trees if t is not None]
     if len(statements) != 1:
         raise SqlRefused("multiple_statements", ONE_STATEMENT)
@@ -470,7 +489,7 @@ def _require_single_select(sql: str) -> None:
     try:
         statements = duckdb.extract_statements(sql)
     except duckdb.Error as e:
-        raise SqlRefused("parse_error", "The query is not valid SQL.") from e
+        raise SqlRefused("parse_error", NOT_SQL) from e
     if len(statements) != 1:
         raise SqlRefused("multiple_statements" if statements else "empty", ONE_STATEMENT)
     try:
@@ -584,7 +603,7 @@ def _check_nodes(tree: exp.Expr) -> None:
         if isinstance(node, exp.Star) and isinstance(node.parent, exp.Neg | exp.BitwiseNot | exp.Not):
             # A sign on * names no column, and sqlglot writes "- *" back as "-*", which DuckDB reads as one
             # unknown operator (found by fuzz_sql_guard).
-            raise SqlRefused("parse_error", "The query is not valid SQL.")
+            raise SqlRefused("parse_error", NOT_SQL)
         if isinstance(node, exp.Var):
             if isinstance(node.parent, _VAR_PARENTS):
                 continue
@@ -811,10 +830,19 @@ def _check_tables(tree: exp.Expr, tables: Mapping[str, frozenset[str]]) -> None:
 
 
 def _scopes(tree: exp.Expr) -> list[Scope]:
+    """Every scope of the query, with its sources resolved here: sqlglot works them out lazily, and two sources
+    sharing one name fail there (OptimizeError, issue #57), which must be the guard's own refusal."""
     try:
-        return list(traverse_scope(tree))
-    except (SqlglotError, ValueError, RecursionError) as e:  # pragma: no cover - defensive
-        raise SqlRefused("parse_error", "The query's structure could not be checked.") from e
+        scopes = list(traverse_scope(tree))
+        for scope in scopes:
+            _ = scope.selected_sources
+    except OptimizeError as e:
+        if str(e).startswith("Alias already used"):
+            raise SqlRefused("forbidden_construct", SHARED_NAME) from e
+        raise SqlRefused("parse_error", UNCHECKABLE) from e
+    except (SqlglotError, ValueError, RecursionError) as e:
+        raise SqlRefused("parse_error", UNCHECKABLE) from e
+    return scopes
 
 
 def _check_scope_sources(scope: Scope, tables: Mapping[str, frozenset[str]], used: set[str]) -> None:
