@@ -121,6 +121,36 @@ def test_no_row_limit_returns_every_row_and_keeps_a_limit_as_written(con: duckdb
         guard("SELECT state FROM deaths", max_rows=0)
 
 
+def test_a_set_operation_over_a_star_gets_a_total_order(con: duckdb.DuckDBPyConnection) -> None:
+    """#46: a UNION, INTERSECT or EXCEPT whose select list is a star is wrapped and ordered from outside, by its own
+    keys and then every column, so ties come back in one order and the LIMIT and OFFSET keep the same rows. The set
+    operation inside is the one the guard checked; the wrapper names no table, column or function of its own."""
+    sql = "SELECT * FROM deaths UNION ALL SELECT * FROM deaths ORDER BY year DESC LIMIT 7 OFFSET 3"
+    q = guard_sql(sql, allowed_tables=TABLES, declared_joins=JOINS, max_rows=None, ordered=True)
+    assert q.sql == (
+        "SELECT * FROM (SELECT * FROM deaths UNION ALL SELECT * FROM deaths) ORDER BY year DESC, COLUMNS(*) "
+        "LIMIT 7 OFFSET 3"
+    )
+    assert q.tables == frozenset({"deaths"}) and q.limit == 7
+    columns, rows = run_guarded(con, q)
+    assert columns == ["state", "year", "cause", "deaths"]
+    every = run_guarded(con, guard("SELECT * FROM deaths", max_rows=None))[1] * 2
+    by_order = sorted(every, key=lambda r: (r[0], r[1], r[2], r[3]))
+    by_order.sort(key=lambda r: r[1], reverse=True)  # stable: year DESC first, then every column ascending
+    assert rows == by_order[3:10]
+    positional = guard_sql(
+        "SELECT * FROM deaths INTERSECT SELECT * FROM deaths ORDER BY 2", allowed_tables=TABLES, ordered=True
+    )
+    assert positional.sql == (
+        "SELECT * FROM (SELECT * FROM deaths INTERSECT SELECT * FROM deaths) ORDER BY 2, COLUMNS(*)"
+    )
+    assert len(run_guarded(con, positional)[1]) == 30
+    with pytest.raises(SqlRefused):  # what the set operation may read is checked as before
+        guard_sql(
+            "SELECT * FROM deaths UNION SELECT * FROM secrets ORDER BY 1", allowed_tables=TABLES, ordered=True
+        )
+
+
 def test_guard_regeneratesSqlWithoutComments() -> None:
     q = guard("SELECT /* hidden */ state -- note\nFROM deaths")
     assert "hidden" not in q.sql and "note" not in q.sql

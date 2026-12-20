@@ -12,11 +12,13 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
-- Bound to 127.0.0.1 unless told otherwise; the Host and Origin headers are checked (DNS-rebinding protection)
+- Bound to 127.0.0.1 unless told otherwise; bound anywhere else without HDR_SIGNING_KEY, it warns at start that page
+  pins won't survive a restart (warn_unsigned). The Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
 - One deadline per tool call (HDR_TOOL_TIMEOUT_S, default 200 s, under claude.ai's 240 s) that caps every
   fetch, retry and download (deadline.py); one call reads the engine at a time, and a call that can't get the
-  engine before its deadline gets a plain BUSY answer.
+  engine before its deadline gets a plain BUSY answer, as does a call made while deadline.MAX_STRAGGLERS
+  downloads are still running past earlier deadlines.
 - Every query runs in a child process with an OS memory limit and a hard kill at the deadline (isolation.py), so
   no query can outrun its deadline, crash the server or touch the server's state. Anything that outlives
   its call anyway (a child that won't die, a tool body stuck in a library call, a hub download still running)
@@ -46,6 +48,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import ipaddress
 import json
 import logging
 import math
@@ -67,7 +70,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from health_data_registry import __version__, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
-from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
+from health_data_registry.deadline import BUSY, DeadlineExceeded, HelpersBusy, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, wire_size
@@ -145,6 +148,36 @@ def warn_retired(environ: Mapping[str, str] | None = None) -> list[str]:
             name,
         )
     return found
+
+
+SIGNING_KEY_ENV = "HDR_SIGNING_KEY"
+
+
+def _loopback(host: str) -> bool:
+    """True for an address only this machine can reach (127.0.0.0/8, ::1, localhost)."""
+    if host.casefold() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False  # a host name other than localhost: reachable from elsewhere, as far as we can tell
+
+
+def warn_unsigned(host: str, environ: Mapping[str, str] | None = None) -> bool:
+    """Log one warning when the server binds an address other machines can reach and HDR_SIGNING_KEY is unset.
+
+    Without the secret, page pins are signed with a random per-process key, so every restart or Space wake-up turns
+    the pins clinicians hold into refusals (start again from page 1). The line names the setting only: no address,
+    no value. Returns whether it warned."""
+    env = os.environ if environ is None else environ
+    if _loopback(host) or env.get(SIGNING_KEY_ENV, "").strip():
+        return False
+    log.warning(
+        "%s is unset on a server other machines can reach: page pins are signed with a per-process key and stop "
+        "working after every restart; set it as a secret (docs/dev/hosting.md, step 4)",
+        SIGNING_KEY_ENV,
+    )
+    return True
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
@@ -522,12 +555,6 @@ def notes_first(out: Out) -> Out:
     return f"# {notes}\n{rows}\n"
 
 
-BUSY = (
-    "The hosted server is busy answering other questions and couldn't start this one in time, so no numbers "
-    "are shown. Try again in a minute."
-)
-
-
 class CallGuard:
     """Runs one tool body under the hosted rules (server.Guard): a deadline and one engine user at a time.
 
@@ -667,6 +694,8 @@ class CallGuard:
                     box["out"] = fn()
                 # Read here, in the tool's own context, where its decline (if any) was built.
                 box["status"] = outcome_of(box["out"])
+            except HelpersBusy:  # too many downloads outlived their calls: no more is started
+                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
             except DeadlineExceeded:
                 box["status"] = ("failed", "timeout")
                 box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)
@@ -1046,6 +1075,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
         cfg = HostedConfig()
         check_limits(cfg)
         warn_retired()
+        warn_unsigned(host)
     except ValueError as e:  # a bad setting: the same plain refusal, never a traceback
         raise StartRefused(f"The hosted server did not start: {e}") from e
     app, state = build_hosted(cfg, host=host, egress_checked=True)

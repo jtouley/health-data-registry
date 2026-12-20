@@ -179,6 +179,41 @@ def test_a_retired_setting_still_set_is_named_in_a_warning(caplog: pytest.LogCap
     assert hosted.warn_retired({}) == []
 
 
+def test_a_public_bind_without_a_signing_key_warns_once_without_content(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#46: on an address other machines reach, an unset HDR_SIGNING_KEY means pins die with every restart."""
+    public, other = sorted(hosted.PUBLIC_BINDS)  # "0.0.0.0" and "::", the Space's binds
+    with caplog.at_level("WARNING", logger=hosted.METRICS_LOGGER):
+        assert hosted.warn_unsigned(public, {}) is True
+        assert hosted.warn_unsigned(other, {"HDR_SIGNING_KEY": "  "}) is True  # blank counts as unset
+        assert hosted.warn_unsigned("10.1.2.3", {}) is True
+        assert hosted.warn_unsigned("server.example", {}) is True
+        for local in ("127.0.0.1", "127.0.0.2", "localhost", "::1", "[::1]"):
+            assert hosted.warn_unsigned(local, {}) is False
+        assert hosted.warn_unsigned(public, {"HDR_SIGNING_KEY": "s3cret-value"}) is False
+    said = [r.getMessage() for r in caplog.records]
+    assert len(said) == 4 and all("HDR_SIGNING_KEY is unset" in m and "restart" in m for m in said)
+    assert not any(a in m for m in said for a in (public, "10.1.2.3", "server.example"))  # no address logged
+
+
+def test_a_bounded_call_past_the_straggler_cap_gets_the_busy_answer(tmp_path: Path) -> None:
+    """#46: deadline.HelpersBusy is answered as BUSY and counted as a busy refusal, not as a timeout."""
+    from health_data_registry.deadline import HelpersBusy
+
+    metrics = Metrics()
+    guard = CallGuard(cfg(tmp_path), metrics)
+
+    def body() -> str:
+        raise HelpersBusy()
+
+    out = guard("q", body, "csv")
+    assert isinstance(out, str) and out.startswith(hosted.BUSY)
+    as_json = guard("q", body, "json")
+    assert isinstance(as_json, dict) and as_json.get("refused") == "busy"
+    assert not guard._lock.locked()
+
+
 def test_no_rate_setting_is_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The old HDR_RATE_* settings are gone: even junk in them changes nothing, and the server still starts."""
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)

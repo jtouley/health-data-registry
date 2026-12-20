@@ -469,7 +469,9 @@ def test_query_sql_rows_come_in_a_fixed_order() -> None:
     total = guard_sql("SELECT a FROM t ORDER BY ALL", allowed_tables=cols, ordered=True).sql
     assert total == "SELECT a FROM t ORDER BY ALL"
     union = "SELECT * FROM t UNION ALL SELECT * FROM t ORDER BY a"
-    assert guard_sql(union, allowed_tables=cols, ordered=True).sql == union + ""
+    assert guard_sql(union, allowed_tables=cols, ordered=True).sql == (
+        "SELECT * FROM (SELECT * FROM t UNION ALL SELECT * FROM t) ORDER BY a, COLUMNS(*)"
+    )  # #46: a set operation over a star is ordered from outside, its own keys first, then every column
     assert guard_sql("SELECT a FROM t ORDER BY b", allowed_tables=cols).sql == "SELECT a FROM t ORDER BY b"
 
 

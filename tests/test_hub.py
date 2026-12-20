@@ -960,6 +960,43 @@ def test_a_helper_that_outlives_its_call_is_a_straggler_until_it_ends() -> None:
     assert deadline.stragglers() == base
 
 
+def test_past_the_cap_of_stragglers_a_bounded_call_refuses_busy_at_once(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """#46: abandoned helpers can't pile up. With MAX_STRAGGLERS still running, no new helper starts: the call
+    gets HelpersBusy (BUSY) at once, through the hub's own failure handling, and a finished helper stops counting."""
+    import threading
+    import time
+
+    from health_data_registry import deadline
+
+    base = deadline.stragglers()
+    monkeypatch.setattr(deadline, "MAX_STRAGGLERS", base + 2)
+    done = threading.Event()
+    for _ in range(2):
+        with deadline.call_deadline(0.05), pytest.raises(deadline.DeadlineExceeded):
+            deadline.bounded(lambda: done.wait(5))
+    started: list[str] = []
+    with deadline.call_deadline(5), pytest.raises(deadline.HelpersBusy) as busy:
+        deadline.bounded(lambda: started.append("ran"))
+    assert started == [] and busy.value.code == "busy" and str(busy.value) == deadline.BUSY
+
+    class Api:
+        def list_repo_refs(self, *a: Any, **k: Any) -> Any:
+            started.append("looked up")
+
+    with deadline.call_deadline(5), pytest.raises(deadline.HelpersBusy):  # not turned into hub_unreachable
+        Hub(url="hf://datasets/org/hub", cache=tmp_path, api=Api()).revision()
+    assert started == []
+    done.set()
+    for _ in range(200):
+        if deadline.stragglers() == base:
+            break
+        time.sleep(0.01)
+    with deadline.call_deadline(5):
+        assert deadline.bounded(lambda: "ok") == "ok"  # the helpers ended: they no longer count
+
+
 def test_bounded_and_check_outside_and_inside_a_deadline(monkeypatch: Any) -> None:
     import time
 
