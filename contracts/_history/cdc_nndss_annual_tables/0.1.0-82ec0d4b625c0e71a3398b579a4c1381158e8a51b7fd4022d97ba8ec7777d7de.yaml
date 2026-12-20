@@ -1,0 +1,239 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nndss_annual_tables
+name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CDC's finalized annual counts of nationally notifiable infectious diseases by reporting area (each state, New York City, the District of Columbia, the territories, the census regions, US residents, US territories, non-US residents and the total), from Table 2 of the National Notifiable Diseases Surveillance System's annual tables, as published on CDC Stacks. One row per printed cell."
+  usage: "Read one condition, area and year as CDC printed it, with CDC's legend code beside any cell that has no number. The region, US-residents, US-territories and Total rows sum other rows: never add them to the areas they cover. A '—' (no reported cases), N or U cell prints no number, and no number is filled in for it; whether CDC's own totals count '—' as 0 is an open question for the maintainer (openQuestions). These are finalized annual counts, a separate source from the weekly provisional tables (cdc_nndss_weekly): the two are shown beside each other, never merged."
+  limitations: "2023 only for now (the years CDC Stacks lists are an open question); counts by reporting jurisdiction of residence, no rates in Table 2, no age, sex or county. Case definitions and the case status behind most condition names are on CDC's case-definition site, not in the table."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://stacks.cdc.gov/cbrowse?pid=cdc%3A49375&parentId=cdc%3A49375", description: "CDC Stacks, National Notifiable Diseases Surveillance System (NNDSS) collection"}
+    - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113", description: "One Table 2 document (2023 Table 2p): its printed legend (—, N, U), footnotes and notes 1-8 are the codebook this contract quotes; every Table 2 document of the year prints the same legend and notes"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nndss/infectious-disease/weekly-and-annual-disease-data-tables.html", description: "CDC: the annual tables moved to CDC Stacks in January 2025"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html", description: "Publication criteria for the finalized data, cited by note 2"}
+    - {type: businessDefinition, url: "https://ndc.services.cdc.gov/", description: "National surveillance case definitions, cited by note 2"}
+servers:
+  - id: stacks_cdc_gov
+    server: stacks.cdc.gov
+    type: https
+    location: https://stacks.cdc.gov/view/cdc/
+    description: "One landing page per Table 2 document (catalog source.pdf_table.item_pages); each links its PDF. The tables are read from the PDF's drawn cell grid, every cell as printed."
+schema:
+  - name: cdc_nndss_annual_tables
+    physicalName: cdc_nndss_annual_tables
+    physicalType: table
+    logicalType: object
+    description: "Long table: one row per printed cell of Table 2, that is per reporting area, condition and year."
+    dataGranularityDescription: "table_year x reporting_area x condition"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/251113"}
+    customProperties:
+      - property: totalRows
+        value: "reporting_area IN ('U.S. Residents, excluding U.S. Territories', 'New England', 'Middle Atlantic', 'East North Central', 'West North Central', 'South Atlantic', 'East South Central', 'West South Central', 'Mountain', 'Pacific', 'U.S. Territories', 'Total')"
+        description: "Rows that sum other rows, from the printed structure of Table 2 (title: 'by region and reporting area'): the nine census-region rows each head their states, U.S. Territories heads the territories, U.S. Residents, excluding U.S. Territories sums the regions, and Total sums US residents, US territories and Non-U.S. Residents. Non-U.S. Residents is its own bucket, not a total (footnote *). Structural check on the 2023 Tables 2a-2u read 2026-12-02: the reader's reconciliation found every region and U.S. Territories row equal to the sum of the rows under it wherever none of them is a code (failed_checks), and every U.S. Residents row the sum of the nine regions and every Total row US residents + US territories + non-US residents wherever none is a code (87 checks, none failed; e.g. Table 2p, Salmonellosis: 60,934 + 503 + 6 = 61,443)."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: condition
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: table_year
+          provisionalFlag: null
+        description: "The condition is the printed column header, footnote marks kept. Case status is in the header where CDC prints one (', Confirmed', ', Probable', ', Total'); otherwise it is not stated (see openQuestions). Case definitions are on CDC's case-definition site (note 2), not in the table. Period is the year in the table's title. Every count is finalized (note 1), so there is no provisional column."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not CDC's publication, which is not stored; a warning, never a hold."
+    properties:
+      - name: table_year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The year the table counts, as printed at the end of its title ('..., 2023'). Source datasets for the 2023 tables were officially closed on November 7, 2024 (note 1)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: table_year}
+      - name: reporting_area
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Reporting area as printed: a state, New York City, the District of Columbia, a territory, a census region, U.S. Residents, excluding U.S. Territories, U.S. Territories, Non-U.S. Residents, or Total. A case is assigned to the jurisdiction that reported it when the patient's country of usual residence is the United States, a US territory, unknown or not reported; otherwise to Non-U.S. Residents (footnote *). CDC prints a zero-width space inside 'Non-U.S. Residents' (after the hyphen); it is kept as printed."
+        examples: ["Michigan", "New York (excluding New York City)", "New York City", "East North Central", "Total"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Reporting Area}
+          - property: partialPlaces
+            value: {"New York (excluding New York City)": "New York State excluding New York City, which NNDSS reports as its own area; not the whole state GBD models"}
+            description: "The printed area name says it: 'New York (excluding New York City)', with New York City as its own row."
+        quality:
+          - id: reporting_area_printed
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments:
+              validValues: ["U.S. Residents, excluding U.S. Territories", "New England", "Connecticut", "Maine", "Massachusetts", "New Hampshire", "Rhode Island", "Vermont", "Middle Atlantic", "New Jersey", "New York (excluding New York City)", "New York City", "Pennsylvania", "East North Central", "Illinois", "Indiana", "Michigan", "Ohio", "Wisconsin", "West North Central", "Iowa", "Kansas", "Minnesota", "Missouri", "Nebraska", "North Dakota", "South Dakota", "South Atlantic", "Delaware", "District of Columbia", "Florida", "Georgia", "Maryland", "North Carolina", "South Carolina", "Virginia", "West Virginia", "East South Central", "Alabama", "Kentucky", "Mississippi", "Tennessee", "West South Central", "Arkansas", "Louisiana", "Oklahoma", "Texas", "Mountain", "Arizona", "Colorado", "Idaho", "Montana", "Nevada", "New Mexico", "Utah", "Wyoming", "Pacific", "Alaska", "California", "Hawaii", "Oregon", "Washington", "U.S. Territories", "American Samoa", "Commonwealth of Northern Mariana Islands", "Guam", "Puerto Rico", "U.S. Virgin Islands", "Non-\u200bU.S. Residents", "Total"]
+            mustBe: 0
+            description: "The 70 reporting areas every 2023 Table 2 document prints, word for word (an exact structural fact: the Reporting Area column of Tables 2a-2u on CDC Stacks, read 2026-12-11). totalRows matches area names exactly as printed, so an area printed another way (a footnote mark, a respelling) would read as an ordinary area and a sum could add a region to its states; this warns, with a caveat, before that can pass unseen."
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The notifiable condition as printed in the column header, its lines joined with a space and footnote marks (†, ‡, §, ¶ and others) kept. Some headers name a case status (', Confirmed', ', Probable') or a total (', Total'); each is its own series. The footnotes say, for example, that Salmonella Paratyphi infection was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note 2)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: column_header}
+          - property: notIncidence
+            value: {"Candida auris, Screening\u2021": "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical cases take a rate"}
+            description: "Labels whose counts are not population incidence, so get_rate, compare_rates and get_trend on rates give no rate per 100,000 people for them; the counts themselves are returned as published. The same CDC case definition as cdc_nndss_weekly's 'Candida auris, screening' (the maintainer's reviewed declaration of 25 Nov 2026, PR #186): CDC's Candida auris 2023 case definition (CSTE position statement 22-ID-05, https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/) defines a screening case as a 'Person with confirmatory laboratory evidence from a swab collected for the purpose of screening for C. auris colonization regardless of site swabbed', apart from a clinical case. Carried to this table's printed header for the maintainer to confirm (see openQuestions)."
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234' is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: cell_text}
+          - {property: unit, value: "1"}
+          - {property: missingCodes, value: ["—", "N", "U"]}
+          - {property: thousandsSeparator, value: ","}
+        quality:
+          - id: cases_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE cases < 0"
+            mustBe: 0
+            description: "A count of reported cases is never negative (an exact structural fact of a count)."
+          - id: cases_empty_only_where_flagged
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND (cases_flag IS NULL OR trim(cases_flag) = '')"
+            mustBe: 0
+            description: "A count is empty only where CDC printed a legend code; the reader refuses a blank cell, so an empty count with no code is a read failure."
+      - name: cases_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's legend code in place of the count, as printed: '—' no reported cases (the reporting jurisdiction did not submit any cases to CDC), N not reportable (by law, statute or regulation in the jurisdiction), U unavailable. Empty beside a printed count. Kept as printed, never turned into a number."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: cell_text}
+          - {property: flagFor, value: cases}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value:
+              "—": "no reported cases — the reporting jurisdiction did not submit any cases to CDC"
+              "N": "not reportable — the disease or condition was not reportable by law, statute, or regulation in the reporting jurisdiction"
+              "U": "unavailable — the data are unavailable"
+            description: "The legend printed under every Table 2 (e.g. https://stacks.cdc.gov/view/cdc/251113, read 2026-12-02), word for word."
+          - property: noCasesCode
+            value: "—"
+            description: "The legend: '—: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' It is the same sentence the weekly tables print for '-', which the maintainer declared on 25 Nov 2026 (PR #186) means not reported, never a reported zero. Applied here the same way, so a '—' count has no number, keeps its code and meaning, and a sum that meets it stops; whether the declaration covers the annual tables too is an open question for the maintainer."
+        quality:
+          - id: cases_flag_codes
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["—", "N", "U"]}
+            mustBe: 0
+            description: "Codes are the three in the printed legend; the reader refuses any other text in a value cell, so another code here is a read failure."
+      - name: printed_table
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which Table 2 document the cell was printed in, as its title names it ('Table 2p'). Each document holds a few conditions; together, 2a to 2u hold every condition of 2023."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: printed_table}
+      - name: failed_checks
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The reader's checks of the printed table against its own printed totals (a region or U.S. Territories row against the rows under it), as a JSON array of sentences; '[]' when the cell passed or could not be checked (a code among the rows summed). Metadata only: no value is ever changed by a check."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: failed_checks}
+        quality:
+          - id: printed_totals_reconcile
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE failed_checks <> '[]'"
+            mustBe: 0
+            description: "Every region and U.S. Territories row equals the sum of the rows under it, where none of them is a code (the reader's check of CDC's own printed totals, failed_checks). The catalog allows no failed check (max_failed_rows: 0), so a load holding one means that allowance changed or the reader misread the table; a warning with a caveat, never a hold, and no value is changed."
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The PDF the cell was read from, on CDC Stacks."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the PDF's bytes as CDC Stacks sent them (hard rule 8)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: date
+        required: true
+        description: "When the PDF was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System, 2023 Annual Tables of Infectious Disease Data. Atlanta, GA. CDC Office of Public Health Data, Surveillance, and Technology, 2025. Available at: https://www.cdc.gov/nndss/infectious-disease/."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores every declared document as a dated, append-only load."
+  - {property: geographyBasis, value: "the reporting jurisdiction that submitted the case, when the patient's country of usual residence is the United States, a US territory, unknown or not reported; otherwise Non-U.S. Residents (footnote *)"}
+  - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no counts as unreliable in Table 2. A cell with no number carries a legend code ('—' no reported cases, N not reportable, U unavailable)."}}
+  - property: openQuestions
+    value:
+      - "notIncidence on 'Candida auris, Screening\u2021' carries cdc_nndss_weekly's reviewed declaration (PR #186, CDC's 2023 case definition) to this table's printed header. A maintainer confirms it applies to the finalized annual table too."
+      - "Years: only 2023 (Tables 2a-2u) is declared. CDC Stacks' browse listing leaves part of the series out (2023 Tables 2d, 2e, 2g, 2i, 2k, 2n and 2r carry no genre, so no listing shows them), and its series search is under /gsearch, which robots.txt disallows, so each document is declared by hand. Which other years are on Stacks (2019 is there as PDF and tab-delimited text; 2022 and 2024 were not found) is a follow-up; CDC WONDER's annual query is not read (its robots.txt refuses AI agents by name)."
+      - "Does the maintainer's 25 Nov 2026 declaration that '-' means not reported (PR #186, weekly tables) cover the identical '—' legend of the annual tables? Applied here until the maintainer says otherwise (noCasesCode); it only keeps a code from ever being a zero. Evidence for the reviewer, not a decision: in the 2023 tables (read 2026-12-02), counting '—' as 0 makes all 292 printed national checks hold (U.S. Residents = the nine regions; Total = US residents + US territories + non-US residents, across all 146 headers), while leaving '—' out allows only the 87 checks with no code, all of which hold. So CDC's own printed totals add '—' as zero."
+      - "Case status for condition headers that don't name one: do they count confirmed and probable cases together? Not stated in the table; read them as reported cases, status unspecified, and check the condition's case definition (note 2)."
+      - "Headers ending in ', Total' read as the total of the Confirmed and Probable headers of the same condition beside them; that is read from the header, not checked against the counts, so adding a Total to its parts may count the same cases twice."
+      - "Condition headers carry footnote marks (†, ‡, § and others) whose meaning is printed under the table and changes from document to document. They are kept as printed; a crosswalk to the weekly labels (cdc_nndss_weekly) for joining the finalized figure beside fct_cdc_nndss_annual's restated_* columns waits for a reviewed label mapping (follow-up)."
+      - "Is the table year the MMWR year, as in the weekly tables? The notes say cases are reported weekly and the source datasets were closed on November 7, 2024, but do not name the year's basis."
+      - "Licence: CDC Stacks shows no licence on the Table 2 documents; public-domain-us-federal is assumed from their being CDC works. Maintainer to confirm."

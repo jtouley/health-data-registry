@@ -6,7 +6,7 @@ are in [docs/adr/](../adr/README.md).
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 if needed) and Git. Run everything from the repo
+You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 if needed) and Git. Run everything from the repo
 root.
 
 ```bash
@@ -157,7 +157,7 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    installed.
 2. **Push the branch and open the PR,** as a draft while it is unfinished, if that helps. CI and CodeQL run on the
    PR. While main has no merge queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything,
-   with tests on Python 3.12; with a queue it is only what the change can affect (see [CI](#ci) below).
+   with tests on Python 3.13; with a queue it is only what the change can affect (see [CI](#ci) below).
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
@@ -223,7 +223,7 @@ In CI only (too slow for a commit): the rest of the tests, the dbt build on the 
 Projects kit (`make kit`). Mutation tests block no commit or merge: they are an optional manual run
 ([Manual mutation tests](#manual-mutation-tests)).
 
-Not checked by the hooks: CodeQL and the Python 3.13 leg of the tests (CI only), the test suite with its coverage
+Not checked by the hooks: CodeQL (CI only), the test suite with its coverage
 floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
@@ -411,7 +411,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   matrix can run, the planner grows the shard size in steps, every module's in proportion, until they fit, up to
   `MAX_SHARD_TARGET` (about 10 minutes of mutants a shard), which keeps the slowest shard inside the job limit;
   past it the listing fails and says so. No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the
-  same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
+  same Python 3.13 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`
   carries its `only_mutate` and test selection; a run stopped with Ctrl-C or SIGTERM restores it, and if a killed
@@ -440,9 +440,9 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 
 | Event | What runs |
 |---|---|
-| Pull request, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.12 |
-| Pull request, while main has no merge queue | Everything, as below, but with tests on Python 3.12 only: nothing else would run the rest before the merge. Python 3.13 runs on main's push run, so a break on 3.13 alone shows there, after the merge (the maintainer's decision of 20 Dec 2026, to keep a PR's run near 5 minutes) |
-| Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit and dbt, every test on Python 3.12 and 3.13 with the coverage floor |
+| Pull request, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.13 |
+| Pull request, while main has no merge queue | Everything, as below: nothing else would run it before the merge |
+| Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit and dbt, every test on Python 3.13 with the coverage floor |
 
 Mutation tests are in none of these: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
 
@@ -451,7 +451,7 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
 - **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
-- **Tests**: `pytest -n auto` (one worker per core), in 10 shards per Python on runners of their own
+- **Tests**: `pytest -n auto` (one worker per core), in 10 shards on Python 3.13, on runners of their own
   (`tests/sharding.py`: `--shard K/N` runs the Kth of N shares balanced by time, so the shards of one Python run
   each test once). `tests/shard_weights.json` records the slowest tests' seconds; each test goes to the shard with
   the least time so far, heaviest first, and every other test weighs its `default_s`. Refresh it with the command
@@ -459,13 +459,12 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
   imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
   runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
-  passes; a 3.13 shard on a run that tests on 3.12 alone (every pull request) tests nothing and says so in a notice.
+  passes.
   To run one shard locally:
   `uv run pytest -m "not network" -n auto --shard 1/10`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
   every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
-  and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on each Python the
-  run tested, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
+  and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on Python 3.13, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
   measures time.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
@@ -736,12 +735,24 @@ compares each changed contract with the merge base. It classifies with the stric
 - the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
 - `contracts/_change_classes.yaml` changed in a pull request that changes anything else.
 
-It prints a note, without failing, when a hub-served contract changes with no decision that lets it read the
-release built with the text it replaces: from the tag that carries the change, hosted reads of that dataset stop
-until the decision lands or a rebuilt release passes the release gate. With no merge base it fails, rather than
+It also fails a metadata-only bump that doesn't keep the merge base's exact text in
+`contracts/_history/<contract id>/<version>-<sha256>.yaml` (the message gives the `git show` that writes it), and
+any edit or removal of a file there.
+
+**Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
+[ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
+release or lake snapshot was built with and the installed text is metadata, the server reads it with no decision.
+This is computed at load, never trusted from a label (`contract_history.py`): the kept text's sha256, id and version
+must match its file name, and the diff is classified path by path with the same config as this check. Anything
+else, including an unclassified path or a missing kept text, fails closed. The server logs each such read once,
+with the dataset and both versions only.
+
+It prints a note, without failing, when a hub-served contract changes in a class that isn't metadata: from the tag
+that carries the change, hosted reads of that dataset stop until a rebuilt release passes the release gate. With no merge base it fails, rather than
 pass a check that never ran; CI on main and nightly passes `--allow-no-base`.
 
-A compatibility decision lands after the contract change it names is on main, in a pull request that changes
+A compatibility decision is no longer needed for a metadata-only change (above), but is still accepted. It lands
+after the contract change it names is on main, in a pull request that changes
 nothing but the export, and only the maintainer approves that pull request. On a full checkout of main, with the
 contract committed, the maintainer runs (the versions are examples; use your own name and reason):
 

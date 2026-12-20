@@ -1,0 +1,58 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_gbd_scope
+name: Conditions - how the GBD cause a crosswalk names relates to the observed condition
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "How the GBD cause or pathogen each catalog crosswalk names relates to the condition a source observes, as the source's contract declares it (gbdScope): the same, broader (GBD's covers more, such as a genus for a species) or narrower (GBD's covers less)."
+  usage: "Join on dataset and condition to dim_condition's label. Built by dbt from the contracts (`make contracts` generates the SQL); the server runs the same SQL in memory over the contracts it has installed, on stdio and hosted, and get_aligned_with_gbd reads each row's relationship to GBD from it. A crosswalk with no row has no declared scope, and its answer says so."
+  limitations: "Only scopes a contract declares, each with its reason and sources, are listed; the reason, sources and the words an answer uses stay in the contract and in gbd_relation.py."
+schema:
+  - name: dim_gbd_scope
+    physicalName: dim_gbd_scope
+    physicalType: table
+    logicalType: object
+    description: "One row per source and condition whose GBD crosswalk's scope its contract declares."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: dataset
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The catalogued source whose contract declares the scope."
+        customProperties: [{property: role, value: dimension}]
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The source's condition label, exactly as the catalog crosswalk names it."
+        customProperties: [{property: role, value: dimension}]
+      - name: gbd_cause
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The GBD cause the crosswalk names, as GBD spells it."
+        customProperties: [{property: role, value: attribute}]
+      - name: gbd_pathogen
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The GBD pathogen the crosswalk names, where it names one; empty when it names a cause only."
+        customProperties: [{property: role, value: attribute}]
+      - name: scope
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How GBD's cause or pathogen relates to the observed condition, as the contract declares it."
+        customProperties: [{property: role, value: attribute}, {property: codeList, value: {same: "GBD's cause or pathogen covers the same infections as the condition", broader: "GBD's covers more than the condition, such as a genus for a species", narrower: "GBD's covers less than the condition"}}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of declared scopes, not published numbers."}}

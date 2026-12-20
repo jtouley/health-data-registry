@@ -738,10 +738,16 @@ def _worksheet(
     year: int,
     week: int,
     drop_largest: Sequence[int],
-) -> list[str]:
-    """The review worksheet's lines for one source (worksheet.py). A cutoff this source's areas can't take is skipped
-    with a sentence saying so, never a refusal of the whole answer (#962's review)."""
-    from health_data_registry.worksheet import Area, worksheet
+) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """The review worksheet's lines for one source (worksheet.py), its candidates for fmt="json" and the inputs a
+    replay reads (the source, and the finalized table where the worksheet compares with it). A cutoff this
+    source's areas can't take is skipped with a sentence saying so, never a refusal of the whole answer (#962's
+    review)."""
+    from health_data_registry.worksheet import Area, candidates, worksheet
+
+    # What the finalized table holds for an area, in words, where it is compared (a whole year with a finalized
+    # table for the condition); None where it is not (#909, second slice).
+    not_compared = ("not shown", "no finalized table", "the finalized table couldn't be read")
 
     col = ds.contract.column(r.area)
 
@@ -758,7 +764,12 @@ def _worksheet(
             paired=p.status == MATCHED,
             status=p.status,
             part_of=col.partial_note(p.area_raw),
-        )
+            only_in="later" if p.status == ORIGINAL_MISSING else "first" if p.status == LATER_MISSING else None,
+            final=row[IX["final_value"]],
+            final_state=None if not row[IX["final_state"]] or str(row[IX["final_state"]]).startswith(not_compared)
+            else str(row[IX["final_state"]]),
+            trace=str(row[IX["trace"]] or ""),
+        )  # fmt: skip
 
     areas = [area(p) for p in pairs if p.role == AREA]
     numeric = sum(a.change is not None for a in areas)
@@ -773,6 +784,14 @@ def _worksheet(
         sorted({str(row[IX["later_case_status"]]) for row in area_rows if row[IX["later_case_status"]]}),
     )
     scope = ds.contract.coverage.national_scope if ds.contract.coverage else None
+    final_table = next(
+        (
+            str(p.row[IX["final_table"]])
+            for p in pairs
+            if p.row[IX["final_table"]] and area(p).final_state is not None
+        ),
+        None,
+    )
     lines = worksheet(
         areas,
         condition=s.condition,
@@ -785,6 +804,7 @@ def _worksheet(
         national=national,
         national_scope=scope.includes if scope else None,
         drop_largest=usable,
+        final_table=final_table,
     )
     if skipped:
         lines.append(
@@ -795,7 +815,108 @@ def _worksheet(
                 else "fewer than 2 areas have a number in both tables, so there is nothing to leave out."
             )
         )
-    return lines
+    inputs = [{"source_id": ds.id, "retrieved_at": str(engine_retrieved(pairs))}]
+    if final_table:  # the finalized table the worksheet compares with is read too, with its own fetch time
+        final = next(
+            (p.row for p in pairs if p.row[IX["final_source_id"]] and p.row[IX["final_retrieved_at"]]), None
+        )
+        if final is not None:
+            inputs.append({"source_id": str(final[IX["final_source_id"]]),
+                           "retrieved_at": str(final[IX["final_retrieved_at"]])})  # fmt: skip
+    return lines, [{"source_id": ds.id, **c} for c in candidates(areas, year=year)], inputs
+
+
+def engine_retrieved(pairs: Sequence[Pair]) -> str:
+    """The weekly source's fetch time, as each pair row carries it."""
+    return next((str(p.row[IX["retrieved_at"]]) for p in pairs if p.row[IX["retrieved_at"]]), "")
+
+
+def _prior_work(registry: Registry, engine: Engine, conditions: Sequence[str]) -> str:
+    """The hand-off to prior work (#907): what find_prior_work holds for the conditions, in plain words. Where the
+    abstract index isn't available it says so rather than suggest a search that returns nothing, and a failure to
+    read it drops nothing else from the answer (#1008's review)."""
+    from health_data_registry.tools import INDEX_INCOMPLETE, Result, find_prior_work
+
+    what = _and(list(dict.fromkeys(conditions)))
+    # find_prior_work is a paged tool of its own: it clears the sources the engine has read, which this answer's
+    # pin and provenance are built from, so they are put back as they were, and the abstracts it read are not
+    # this answer's sources.
+    read = dict(engine.touched)
+    found: list[Any] = []
+    incomplete = False
+    try:
+        for c in dict.fromkeys(conditions):
+            got = find_prior_work(registry, engine, condition=c, fmt="json")
+            rows = (
+                got.rows if isinstance(got, Result) else got.get("rows") if isinstance(got, Mapping) else None
+            )
+            if isinstance(got, Mapping) and got.get("refused") == INDEX_INCOMPLETE:
+                incomplete = True
+            elif rows is None:
+                return _NO_INDEX.format(what=what)
+            else:
+                found += list(rows)
+    except (
+        QueryRefused,
+        OSError,
+        LookupError,
+        ValueError,
+    ):  # the index couldn't be read: say so, answer the rest
+        return _NO_INDEX.format(what=what)
+    finally:
+        engine.touched.clear()
+        engine.touched.update(read)
+    if found:
+        return (
+            f"Prior work: find_prior_work lists {len(found)} conference "
+            f"{'abstract' if len(found) == 1 else 'abstracts'} on {what}; read them before taking a pattern here as "
+            "new."
+        )
+    if incomplete:
+        return (
+            f"Prior work: find_prior_work found no conference abstracts on {what} in the years it has fully indexed, "
+            "and some years are only partly indexed (find_prior_work lists them), so this is not a finding of none; "
+            "PubMed is the next place to look."
+        )
+    return (
+        f"Prior work: find_prior_work found no conference abstracts on {what} in the conference years it covers "
+        "(find_prior_work lists them); PubMed is the next place to look."
+    )
+
+
+_NO_INDEX = (
+    "Prior work: the registry's conference abstract index isn't available here, so no abstracts on {what} are "
+    "listed; PubMed is the next place to look."
+)
+
+
+def _and(words: Sequence[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _ask_again(
+    condition: str,
+    year: int,
+    week: int | None,
+    locations: Sequence[str],
+    drop_largest: Sequence[int],
+    source: str | None,
+) -> str:
+    """How to ask the same question again, in plain words (no ids or codes)."""
+    return (
+        f"To ask the same question again, in this or a new session: compare_publications for '{condition}', year "
+        f"{year}" + (f", week {week}" if week is not None else "")
+        + (f", for {_and(list(locations))}" if locations else "")
+        + (f", from {source}" if source else "")
+        + ", with the worksheet"
+        + (
+            ", and its views without "
+            + " and without ".join("the largest change" if k == 1 else f"the {k} largest changes" for k in drop_largest)
+            if drop_largest
+            else ""
+        )
+        + ". The same copy gives the same worksheet; if the registry's copy is refreshed, the figures can differ."
+    )  # fmt: skip
 
 
 def _matches(
@@ -859,6 +980,11 @@ def compare_publications(
     notes: list[str] = []
     summaries: list[str] = []
     sheets: list[str] = []
+    candidates_: list[dict[str, Any]] = []
+    replay_inputs: list[dict[str, Any]] = []
+    weeks_asked: set[int] = set()
+    sheet_conditions: list[str] = []
+    sheet_sources: list[str] = []
     for ds, s, r in matches:
         try:
             places: dict[Any, str] | None = None
@@ -893,7 +1019,13 @@ def compare_publications(
         rows += [p.row for p in pairs]
         summaries += summary(pairs, ds, year=year, week=w)
         if worksheet:
-            sheets += _worksheet(ds, s, r, pairs, year=year, week=w, drop_largest=cutoffs)
+            weeks_asked.add(w)
+            lines, cands, inputs = _worksheet(ds, s, r, pairs, year=year, week=w, drop_largest=cutoffs)
+            sheets += lines
+            candidates_ += cands
+            replay_inputs += inputs
+            sheet_conditions.append(s.condition)
+            sheet_sources.append(ds.entry.title)
         notes += final_note
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
@@ -944,13 +1076,37 @@ def compare_publications(
             refused="no_rows",
             next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
-    extra = {"pairing_summary": summaries} if summaries else {}
+    extra: dict[str, Any] = {"pairing_summary": summaries} if summaries else {}
     # The worksheet goes on page 1 only (paging.Result.first_page_only): it would otherwise repeat on every page and
     # take the room the rows need (#962's review).
     first_only = frozenset({"review_worksheet"}) if worksheet and sheets else frozenset()
     if first_only:
+        # Once per answer, after every source's worksheet: how to ask again, and the hand-off to prior work.
+        one_week = next(iter(weeks_asked)) if len(weeks_asked) == 1 else week
+        sheets.append(_ask_again(condition, year, one_week, locations, cutoffs,
+                                 sheet_sources[0] if source_id and sheet_sources else None))  # fmt: skip
+        sheets.append(_prior_work(registry, engine, sheet_conditions))
         extra["review_worksheet"] = sheets
     if fmt == "json":
+        if first_only:
+            # The worksheet per area, and the step a fresh client replays (study_manifest's own shapes, #905):
+            # machine-readable, so fmt="json" only, and on page 1 with the worksheet.
+            args: dict[str, Any] = {"condition": condition, "year": year}
+            if len(weeks_asked) == 1:
+                args["week"] = next(iter(weeks_asked))
+            elif week is not None:
+                args["week"] = week
+            if locations:
+                args["locations"] = list(locations)
+            if source_id:
+                args["source_id"] = source_id
+            args["worksheet"] = True
+            if cutoffs:
+                args["drop_largest"] = list(cutoffs)
+            extra["review_candidates"] = candidates_
+            extra["review_replay"] = {"step": {"tool": "compare_publications", "arguments": args},
+                                      "inputs": replay_inputs}  # fmt: skip
+            first_only = frozenset({"review_worksheet", "review_candidates", "review_replay"})
         return Result([*COLUMNS, *JSON_COLUMNS], rows, notes, extra=extra, first_page_only=first_only)
     keep = len(COLUMNS)  # CSV: the plain-words columns only
     return Result(COLUMNS, [r[:keep] for r in rows], notes, extra=extra, first_page_only=first_only)
