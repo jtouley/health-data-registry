@@ -16,6 +16,7 @@ from health_data_registry import tools
 from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
+from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import Manifest, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -86,7 +87,9 @@ def test_coverage_is_read_as_published_never_summed() -> None:
     ds = load_registry(ROOT).get(DS)
     metric = ds.semantic.metric("vaccination_coverage")
     assert metric.aggregation == "none"
-    assert metric.uncertainty == "none" and "ci_95" in (metric.uncertainty_reason or "")
+    # CDC's interval, its two ends read in staging (#172)
+    u = metric.uncertainty
+    assert u is not None and u != "none" and (u.lower, u.upper) == ("coverage_lower", "coverage_upper")
     cm = compile_metric(ds, "vaccination_coverage", group_by=["place", "survey_year"])
     assert "sum(" not in cm.sql and "not summed" in cm.method
 
@@ -232,7 +235,7 @@ WARN_RULES = (
 def test_each_hand_written_warning_fires_on_the_data_it_checks(tmp_path: Path) -> None:
     """Synthetic bad rows: each rule is read by its id, never by position (gx-configure-expectations)."""
     bad = [
-        row("Ohio", "2024", "61.0", "60.3-68.3"),  # the interval in another form
+        row("Ohio", "2024", "61.0", "6.03e1 to 68.3"),  # two parts that read as numbers, in a new form
         row(
             "Ohio", "2024", "61.0", "55.9 to 65.9", group="Hispanic", group_type="Ethnicity"
         ),  # a new group kind
@@ -257,3 +260,23 @@ def test_every_hand_written_rule_passes_on_rows_as_cdc_publishes_them(tmp_path: 
     assert {k: v for k, v in status.items() if not k.startswith("fill_rate_")} == dict.fromkeys(
         [k for k in status if not k.startswith("fill_rate_")], "pass"
     )
+
+
+def test_a_value_that_is_not_two_numbers_joined_by_to_stops_the_load(tmp_path: Path) -> None:
+    """#172: the interval's two ends are read from CDC's text; one that isn't two parts is never guessed at."""
+    with pytest.raises(
+        PublisherDataRefused, match="_95_ci that isn't written as the parts the contract declares"
+    ):
+        _build(tmp_path, [*ROWS, row("Ohio", "2024", "61.0", "60.3-68.3")])
+
+
+def test_the_interval_s_ends_come_back_beside_the_estimate(built: tuple[Registry, Engine]) -> None:
+    reg, eng = built
+    out = tools.get_series(reg, eng, condition="HPV vaccination", locations=["Michigan"], fmt="json")
+    got = {
+        str(r["year"]): (r["value"], r["lower"], r["upper"])
+        for r in _rows(out)
+        if "up to date" in r["condition"]
+    }
+    assert got["2023"][0] == 73.2 and got["2023"][1] < 73.2 < got["2023"][2]
+    assert got["2022"] == (None, None, None)  # NA: no value and no interval

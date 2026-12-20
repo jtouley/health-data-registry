@@ -5200,7 +5200,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nis_child_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -5223,8 +5223,12 @@ sources:
       data_type: varchar
       description: 'Publisher field _95_ci, as text; read into ci_95 (CDC''s 95% confidence interval for the coverage
         estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, ''lower to upper''
-        (column ''95% CI (%)''). An example is ''92.2 to 96.1''. Kept as sent: splitting it into two numbers changes
-        the value, so it waits for a staging extension (#172). No value when CDC gives no interval.)'
+        (column ''95% CI (%)''). An example is ''92.2 to 96.1''. Kept as sent; staging reads its two ends into ci_95_lower
+        and ci_95_upper. No value when CDC gives no interval.); ci_95_lower (The lower end of CDC''s 95% confidence
+        interval for the coverage estimate, in percent: the number before '' to '' in ci_95 (for example 92.2 in
+        ''92.2 to 96.1''). Empty when CDC gives no interval.); ci_95_upper (The upper end of CDC''s 95% confidence
+        interval for the coverage estimate, in percent: the number after '' to '' in ci_95 (for example 96.1 in
+        ''92.2 to 96.1''). Empty when CDC gives no interval.)'
     - name: coverage_estimate
       data_type: varchar
       description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Estimated percent of
@@ -5296,7 +5300,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nis_teen_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -5319,8 +5323,12 @@ sources:
       data_type: varchar
       description: 'Publisher field _95_ci, as text; read into ci_95 (CDC''s 95% confidence interval for the coverage
         estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, ''lower to upper''
-        (column ''95% CI (%)'', for example ''60.3 to 68.3''). Not yet split into separate lower and upper numbers;
-        read the two ends from the text. Empty when CDC gives no interval.)'
+        (column ''95% CI (%)'', for example ''60.3 to 68.3''). Kept as sent; staging reads its two ends into ci_95_lower
+        and ci_95_upper. Empty when CDC gives no interval.); ci_95_lower (The lower end of CDC''s 95% confidence
+        interval for the coverage estimate, in percent: the number before '' to '' in ci_95 (for example 60.3 in
+        ''60.3 to 68.3''). Empty when CDC gives no interval.); ci_95_upper (The upper end of CDC''s 95% confidence
+        interval for the coverage estimate, in percent: the number after '' to '' in ci_95 (for example 68.3 in
+        ''60.3 to 68.3''). Empty when CDC gives no interval.)'
     - name: coverage_estimate
       data_type: varchar
       description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Estimated percent of

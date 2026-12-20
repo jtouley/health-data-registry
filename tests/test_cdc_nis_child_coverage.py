@@ -78,7 +78,9 @@ def test_coverage_is_read_as_published_never_summed() -> None:
     ds = load_registry(ROOT).get(DS)
     metric = ds.semantic.metric("vaccination_coverage")
     assert metric.aggregation == "none"
-    assert metric.uncertainty == "none" and "ci_95" in (metric.uncertainty_reason or "")
+    # CDC's interval, its two ends read in staging (#172)
+    u = metric.uncertainty
+    assert u is not None and u != "none" and (u.lower, u.upper) == ("coverage_lower", "coverage_upper")
     assert ds.semantic.dimension("birth_year").non_additive  # cohorts include their single years
     cm = compile_metric(ds, "vaccination_coverage", group_by=["place", "birth_year"])
     assert "sum(" not in cm.sql and "not summed" in cm.method
@@ -202,6 +204,8 @@ def test_quality_rules_pass_on_a_well_formed_row() -> None:
         ("interval_text_form", {"ci_95": "92.2 – 96.1"}),
         # regexp_full_match doesn't trim: a padded interval is a change in form to review too.
         ("interval_text_form", {"ci_95": " 92.2 to 96.1"}),
+        ("interval_ends_in_order", {"coverage_estimate": None, "ci_95_lower": 96.1, "ci_95_upper": 92.2}),
+        ("estimate_inside_interval", {"coverage_estimate": 97.0, "ci_95_lower": 92.2, "ci_95_upper": 96.1}),
     ],
 )
 def test_a_quality_rule_fires_on_a_bad_row(rule: str, bad: dict[str, Any]) -> None:
@@ -233,3 +237,11 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     # as for every source on main without a declaration. It is never a "no".
     (row,) = [r for r in _rows(out) if r["source_id"] == DS]
     assert row["can_answer"] == "unknown" and "doesn't declare which places it covers" in row["why"]
+
+
+def test_get_series_gives_cdc_s_interval_beside_each_estimate(built: tuple[Registry, Engine]) -> None:
+    """#172: the two ends of CDC's '85.6 to 95.2', read in staging; the text stays as sent in ci_95."""
+    reg, eng = built
+    out = tools.get_series(reg, eng, condition=MMR, locations=["Michigan"], fmt="json")
+    got = {str(r["year"]): (r["value"], r["lower"], r["upper"]) for r in _rows(out)}
+    assert got == {"2020": (None, None, None), "2021": (91.2, 85.6, 95.2), "2022": (93.4, 87.9, 97.0)}

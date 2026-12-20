@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nis_child_coverage
 name: Vaccination Coverage among Young Children (0-35 Months)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -185,7 +185,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "CDC's 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, 'lower to upper' (column '95% CI (%)'). An example is '92.2 to 96.1'. Kept as sent: splitting it into two numbers changes the value, so it waits for a staging extension (#172). No value when CDC gives no interval."
+        description: "CDC's 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, 'lower to upper' (column '95% CI (%)'). An example is '92.2 to 96.1'. Kept as sent; staging reads its two ends into ci_95_lower and ci_95_upper. No value when CDC gives no interval."
         examples: ["92.2 to 96.1", "88.7 to 94.7"]
         customProperties:
           - {property: role, value: attribute}
@@ -199,6 +199,41 @@ schema:
             query: "SELECT COUNT(*) FROM {object} WHERE trim(ci_95) <> '' AND NOT regexp_full_match(ci_95, '[0-9]+([.][0-9]+)? to [0-9]+([.][0-9]+)?')"
             mustBe: 0
             description: "Structural: every interval published on 2026-11-25 (138,913 rows) is two numbers joined by ' to '. A value in any other form is a change to review before the interval is split into lower and upper ends."
+      - name: ci_95_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% confidence interval for the coverage estimate, in percent: the number before ' to ' in ci_95 (for example 92.2 in '92.2 to 96.1'). Empty when CDC gives no interval."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: _95_ci}
+          - {property: textPart, value: {separator: " to ", part: 1, parts: 2}}
+          - {property: unit, value: "%"}
+      - name: ci_95_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% confidence interval for the coverage estimate, in percent: the number after ' to ' in ci_95 (for example 96.1 in '92.2 to 96.1'). Empty when CDC gives no interval."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: _95_ci}
+          - {property: textPart, value: {separator: " to ", part: 2, parts: 2}}
+          - {property: unit, value: "%"}
+        quality:
+          - id: interval_ends_in_order
+            dimension: accuracy
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE ci_95_lower > ci_95_upper"
+            mustBe: 0
+            description: "Structural: an interval's lower end is never above its upper end. A row where it is was split or published wrongly; review it against CDC's table."
+          - id: estimate_inside_interval
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL AND ci_95_lower IS NOT NULL AND (coverage_estimate < ci_95_lower OR coverage_estimate > ci_95_upper)"
+            mustBe: 0
+            description: "An estimate normally lies inside its own 95% interval. A row where it doesn't is kept and shown as published; it is a question for CDC, never corrected here."
       - name: population_sample_size
         physicalType: BIGINT
         logicalType: integer
@@ -235,7 +270,7 @@ customProperties:
         - {vaccine: "Combined 7 Series", causes: [], note: "A series of several vaccines: labelled, not mapped."}
   - property: openQuestions
     value:
-      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper'. Splitting it into lower and upper numbers changes the value, so under hard rule 15 it belongs in a staging extension, not the load; until that extension lands (#172), the interval is kept and shown as sent, and get_series answers say it is not split yet. Which interval method does CDC use? ChildVaxView's data source page (not yet read) should say. On 2026-11-25, 3 rows had an estimate outside its own interval: a question for CDC once the interval is split."
+      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper'. The raw layer keeps it as sent (hard rule 15); staging reads the two ends into ci_95_lower and ci_95_upper (customProperties.textPart, #172), and stops the load on a value that isn't two parts joined by ' to '. Which interval method does CDC use? ChildVaxView's data source page (not yet read) should say. On 2026-11-25, 3 rows had an estimate outside its own interval: a question for CDC, which the estimate_inside_interval check reports."
       - "NA: this dataset's column description doesn't define NA (2,114 rows on 2026-11-25; 4 of them have a sample size). The teen and kindergarten tables call NA 'not applicable'; is it the same here, or an estimate suppressed for a small sample? Until the codebook says, NA is no value and the answer says the cell is empty."
       - "Doses and series: what do the Combined 7 Series, Hib's Full and Primary Series and the hepatitis B 1-, 2- and 3-day birth doses count, by birth year? Codebook only; until read, each label is shown exactly as CDC writes it and series are not joined across a definition change."
       - "Ages and doses: the series read coverage by 24 months (rotavirus by 8 months, hepatitis B birth dose by 3 days), and one dose or series per vaccine (DTaP and PCV at least four doses, polio and hepatitis B at least three, Hib the full series rather than the primary series or at least three doses). These are draft choices, not CDC's: which age and dose CDC treats as its headline for each vaccine is in ChildVaxView's pages, not yet read, and a maintainer confirms or changes them (each series label names its dose and age, and the catalog caveats say they are pending review). Ages and doses are never added either way."

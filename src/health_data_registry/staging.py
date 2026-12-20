@@ -34,6 +34,9 @@ What staging applies, and the contract property each comes from:
                           whole groups of three digits loses its separators
     date layout           customProperties.dateFormat on a DATE or TIMESTAMP column: the publisher's own layout
                           (CMS writes 12/31/2025) as a strptime format; without it, ISO dates only
+    packed fields         customProperties.textPart {separator, part, parts}: one part of a field that packs
+                          several values in one text (NIS's '60.3 to 68.3'), then typed as above; a value that
+                          isn't exactly the declared parts stops the load (#172)
 
 The column descriptions and code lists travel with the table as DuckDB comments and as Parquet key-value
 metadata (SILVER_METADATA_KEY), so the hub copy carries them too.
@@ -75,6 +78,7 @@ class ContractLayoutRefused(StagingRefused):
 
 
 FRACTION_MARK = "has a fraction, so it isn't a whole count"
+PARTS_MARK = "isn't written as the parts the contract declares"
 
 
 @dataclass(frozen=True)
@@ -185,12 +189,32 @@ def ungrouped_sql(text: str, sep: str | None) -> str:
     return f"CASE WHEN regexp_full_match({text}, {pattern}) THEN replace({text}, {_lit(sep)}, '') ELSE {text} END"
 
 
+def text_part_sql(src: str, c: Column) -> str:
+    """SQL for one part of a packed publisher field (customProperties.textPart), as text: empty stays empty, and a
+    value that isn't exactly the declared number of parts stops the load (error), never a guess at which part
+    is which."""
+    if c.text_part is None:
+        return src
+    sep, part, parts = c.text_part
+    s = _lit(sep)
+    count = f"((length({src}) - length(replace({src}, {s}, ''))) // length({s}))"
+    msg = _lit(
+        f"the publisher's data has a value in {c.source_field} that {PARTS_MARK} ({parts}, joined by {sep!r})"
+    )
+    return (
+        f"CASE WHEN nullif(trim({src}), '') IS NULL THEN NULL WHEN {count} <> {parts - 1} THEN error({msg}) "
+        f"ELSE split_part({src}, {s}, {part}) END"
+    )
+
+
 def _typed(contract: Contract, c: Column) -> str:
     """SQL for one column's typed value, read from its publisher field."""
     src = _q(c.source_field)
     if c.missing_codes:
         codes = ", ".join(_lit(m) for m in c.missing_codes)
         src = f"CASE WHEN trim({src}) IN ({codes}) THEN NULL ELSE {src} END"
+    if c.text_part is not None:
+        src = text_part_sql(src, c)
     if c.physical_type in _NUMERIC:
         src = ungrouped_sql(src, c.thousands_separator)
     # With inline codes, any text that isn't a plain number is a code: kept in the flag, empty here.
@@ -273,7 +297,7 @@ def stage(
             else:
                 con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
         except duckdb.Error as e:
-            if FRACTION_MARK in str(e):
+            if FRACTION_MARK in str(e) or PARTS_MARK in str(e):
                 raise PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}") from e
             raise
         for c in contract.columns:

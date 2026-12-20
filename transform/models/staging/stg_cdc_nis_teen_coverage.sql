@@ -12,6 +12,8 @@ select
   CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
   "coverage_estimate" AS "estimate_as_published",
   "_95_ci" AS "ci_95",
+  CAST(NULLIF(trim(CASE WHEN nullif(trim("_95_ci"), '') IS NULL THEN NULL WHEN ((length("_95_ci") - length(replace("_95_ci", ' to ', ''))) // length(' to ')) <> 1 THEN error('the publisher''s data has a value in _95_ci that isn''t written as the parts the contract declares (2, joined by '' to '')') ELSE split_part("_95_ci", ' to ', 1) END), '') AS DOUBLE) AS "ci_95_lower",
+  CAST(NULLIF(trim(CASE WHEN nullif(trim("_95_ci"), '') IS NULL THEN NULL WHEN ((length("_95_ci") - length(replace("_95_ci", ' to ', ''))) // length(' to ')) <> 1 THEN error('the publisher''s data has a value in _95_ci that isn''t written as the parts the contract declares (2, joined by '' to '')') ELSE split_part("_95_ci", ' to ', 2) END), '') AS DOUBLE) AS "ci_95_upper",
   CASE WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population_sample_size that has a fraction, so it isn''t a whole count') END AS "population_sample_size",
   "_snapshot_id",
   "_raw_sha256"

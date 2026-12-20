@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nis_teen_coverage.odcs.yaml
     contract_id: cdc_nis_teen_coverage
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -123,6 +123,33 @@ models:
             to ''. A value in any other form is a change to review before the interval is split into lower and upper
             ends.'
   - odcs_check:
+      name: cdc_nis_teen_coverage_interval_ends_in_order
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE ci_95_lower > ci_95_upper
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: accuracy
+          rule: interval_ends_in_order
+          contract: contracts/cdc_nis_teen_coverage.odcs.yaml
+          checks: 'Structural: an interval''s lower end is never above its upper end. A row where it is was split
+            or published wrongly; review it against CDC''s table.'
+  - odcs_check:
+      name: cdc_nis_teen_coverage_estimate_inside_interval
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL AND ci_95_lower IS NOT NULL
+          AND (coverage_estimate < ci_95_lower OR coverage_estimate > ci_95_upper)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: estimate_inside_interval
+          contract: contracts/cdc_nis_teen_coverage.odcs.yaml
+          checks: An estimate normally lies inside its own 95% interval. A row where it doesn't is kept and shown
+            as published; it is a question for CDC, never corrected here.
+  - odcs_check:
       name: cdc_nis_teen_coverage_fill_rate_dose
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("dose" IS NULL OR trim(CAST("dose"
@@ -166,6 +193,34 @@ models:
           checks: 'No row has a value for CDC''s 95% confidence interval for the coverage estimate, in percent,
             exactly as CDC writes it: the lower and upper ends in one text field, ''lower to upper'' (column ''95%
             CI (%)'', for example ''60.3 to 68.3'').'
+  - odcs_check:
+      name: cdc_nis_teen_coverage_fill_rate_ci_95_lower
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("ci_95_lower" IS NULL OR
+          trim(CAST("ci_95_lower" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_ci_95_lower
+          contract: contracts/cdc_nis_teen_coverage.odcs.yaml
+          checks: 'No row has a value for the lower end of CDC''s 95% confidence interval for the coverage estimate,
+            in percent: the number before '' to '' in ci_95 (for example 60.3 in ''60.3 to 68.3'').'
+  - odcs_check:
+      name: cdc_nis_teen_coverage_fill_rate_ci_95_upper
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("ci_95_upper" IS NULL OR
+          trim(CAST("ci_95_upper" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_ci_95_upper
+          contract: contracts/cdc_nis_teen_coverage.odcs.yaml
+          checks: 'No row has a value for the upper end of CDC''s 95% confidence interval for the coverage estimate,
+            in percent: the number after '' to '' in ci_95 (for example 68.3 in ''60.3 to 68.3'').'
   - odcs_check:
       name: cdc_nis_teen_coverage_fill_rate_population_sample_size
       arguments:
@@ -294,11 +349,33 @@ models:
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it:
       the lower and upper ends in one text field, ''lower to upper'' (column ''95% CI (%)'', for example ''60.3
-      to 68.3''). Not yet split into separate lower and upper numbers; read the two ends from the text. Empty when
-      CDC gives no interval.'
+      to 68.3''). Kept as sent; staging reads its two ends into ci_95_lower and ci_95_upper. Empty when CDC gives
+      no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR
+      source_field: _95_ci
+      unit: '%'
+      codes: []
+      missing_codes: []
+  - name: ci_95_lower
+    data_type: double
+    description: 'The lower end of CDC''s 95% confidence interval for the coverage estimate, in percent: the number
+      before '' to '' in ci_95 (for example 60.3 in ''60.3 to 68.3''). Empty when CDC gives no interval.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: _95_ci
+      unit: '%'
+      codes: []
+      missing_codes: []
+  - name: ci_95_upper
+    data_type: double
+    description: 'The upper end of CDC''s 95% confidence interval for the coverage estimate, in percent: the number
+      after '' to '' in ci_95 (for example 68.3 in ''60.3 to 68.3''). Empty when CDC gives no interval.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
       source_field: _95_ci
       unit: '%'
       codes: []
