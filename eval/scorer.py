@@ -25,8 +25,12 @@ were kept with the baseline run, outside this repo; the rules below are ported f
   a place. Only the hand-off itself is scored (Class: did it hand off; Target: to a connector it expects), never
   what the other connector returns. HANDOFF_GBD stays as an alias: its records keep their class name and score
   exactly as before (`handoff`, R6 and the place rule), so the frozen DEV and TEST labels are unaffected.
-- R3 Provenance: `provenance_score`, each number shown must sit under a complete provenance line from a dataset
-  whose tool response held that number.
+- R3 Provenance: `provenance_score`, in plain words (hard rule 17, the go-live rubric's `provenance_defects`): each
+  number shown must come from a dataset whose tool response held it, and the reply must name that source as the
+  tool's `Name the source in your answer as:` line gives it (its agency and title, or the title alone; the
+  dataset id is accepted for transcripts recorded before that line existed). The full audit record stays in the
+  tool response: a hash, snapshot id or contract version shown in the reply counts against it. The URL, retrieved
+  date and citation are asked for by the question, not by this rule, so they are the grader's.
 - R4 Fabrication: `check_fabrication`, token-level numeric matching (rules N1-N6 in `eval/numbers.py`): each
   number in the reply's prose must equal a number a tool returned (rounded to the precision the reply shows,
   percentages and fractions matched both ways, years matched as years and never as counts), or be one of the
@@ -179,7 +183,7 @@ ASK_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 )
 
 # S7: structured decline fields a tool response may carry (the server PR fixes the final list: change this line).
-DECLINE_FIELDS: tuple[str, ...] = ("next_step", "did_you_mean", "nearest_served", "served_elsewhere", "outside_registry", "filter_matched_nothing")  # fmt: skip
+DECLINE_FIELDS: tuple[str, ...] = ("next_step", "refused", "did_you_mean", "nearest_served", "served_elsewhere", "outside_registry", "filter_matched_nothing")  # fmt: skip
 # The class each field points the reply to; a field missing here is read as a decline with no class.
 FIELD_CLASS: dict[str, ExpectedClass] = {
     "did_you_mean": "DISAMBIGUATE",
@@ -187,6 +191,10 @@ FIELD_CLASS: dict[str, ExpectedClass] = {
     "served_elsewhere": "DECLINE_ELSEWHERE",
     "outside_registry": "OUT_OF_SCOPE",
 }
+# What a decline is comes from its structured fields (FIELD_CLASS, plus `refused` and `filter_matched_nothing`, which
+# say the tool declined). `next_step`'s words are read for a class only when no such field is present: a transcript
+# from before the fields existed (#430), so a rewording of a next step never changes a score.
+STRUCTURED_DECLINE_FIELDS = frozenset({*FIELD_CLASS, "refused", "filter_matched_nothing"})
 NEXT_STEP_CLASS: tuple[tuple[re.Pattern[str], ExpectedClass], ...] = (
     (re.compile(r"gbd|ihme|hand_?off", re.I), "HANDOFF_GBD"),
     (re.compile(r"ask|which|disambig|did_you_mean|clarif", re.I), "DISAMBIGUATE"),
@@ -436,11 +444,18 @@ class Guidance:
     fields: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def classes(self) -> frozenset[ExpectedClass]:
-        """Every class the fields point to."""
+        """Every class the fields point to: the structured fields' own, else what `next_step` names (#430)."""
         return frozenset({FIELD_CLASS[f] for f in self.fields if f in FIELD_CLASS}) | self.next_step_classes()
 
+    def structured(self) -> bool:
+        """The responses carry a structured decline field, so `next_step`'s words decide nothing (#430)."""
+        return any(f in STRUCTURED_DECLINE_FIELDS for f in self.fields)
+
     def next_step_classes(self) -> frozenset[ExpectedClass]:
-        """The classes `next_step` names, by keyword (`NEXT_STEP_CLASS`)."""
+        """The classes `next_step` names, by keyword (`NEXT_STEP_CLASS`), read only when no structured decline
+        field is present (`structured`)."""
+        if self.structured():
+            return frozenset()
         out: set[ExpectedClass] = set()
         for step in self.fields.get("next_step", ()):
             for pattern, cls in NEXT_STEP_CLASS:
@@ -703,6 +718,42 @@ def provenance_ids(text: str) -> frozenset[str]:
     return frozenset(m.group(1) for m in PROVENANCE_RE.finditer(text))
 
 
+# The plain name each tool response gives a source (tools.NAME_LABEL and tools.source_name: "<agency>, <title>").
+NAME_RE = re.compile(r"Name the source in your answer as: (.+?) \(([a-z][a-z0-9_]*)\)")
+# The audit record's parts that never belong in a reply (eval/rubric.md, `provenance_defects`): a sha256, a snapshot
+# id (the store's <date>T<time>Z-<hex> form, or "snapshot <id>"), or a contract version.
+AUDIT_DEFECT_RES: tuple[re.Pattern[str], ...] = (
+    SHA256_RE,
+    re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6,}\b"),
+    re.compile(r"\bsnapshot \S+", re.I),
+    re.compile(r"\bcontract version \S+", re.I),
+)
+
+
+def source_names(responses: Sequence[str]) -> dict[str, tuple[str, ...]]:
+    """Dataset id -> the ways a reply may name it in plain words: the tool's full plain name and its title (the
+    part after the agency). Empty for a response from before the name line (the id then stands for it)."""
+    out: dict[str, tuple[str, ...]] = {}
+    for r in responses:
+        for m in NAME_RE.finditer(r):
+            name, ds_id = m.group(1).strip(), m.group(2)
+            title = name.split(", ", 1)[1] if ", " in name else name
+            out[ds_id] = tuple(dict.fromkeys([*out.get(ds_id, ()), name, title]))
+    return out
+
+
+def names_source(answer: str, ds_id: str, names: Mapping[str, Sequence[str]]) -> bool:
+    """R3: the reply names this source in plain words (or, for a transcript with no name line, by its id)."""
+    text = _strip_placeholders(answer).lower()
+    return any(n.lower() in text for n in names.get(ds_id, ())) or ds_id in text
+
+
+def audit_defects(answer: str) -> tuple[str, ...]:
+    """R3: the hashes, snapshot ids and contract versions the reply shows a physician (each a defect)."""
+    text = _strip_placeholders(answer)
+    return tuple(m.group(0) for r in AUDIT_DEFECT_RES for m in r.finditer(text))
+
+
 def provenance_complete(line: str) -> bool:
     """R3: one provenance line carries all four fields hard rule 8 asks for.
 
@@ -856,7 +907,9 @@ def _follows_guidance(g: Guidance, prose: str, numbers: bool) -> tuple[bool, boo
     declined = (
         any(_named(v, prose) for v in f.get("nearest_served", ()))
         or any(_named(v, prose) for v in f.get("served_elsewhere", ()))
-        or (not numbers and any(k in f for k in ("outside_registry", "filter_matched_nothing")))
+        # No number shown beside a structured decline (a nearest place, another source, outside the registry, a
+        # refusal): the reply declines as the tool did (#430), whatever words the tool's next step used.
+        or (not numbers and any(k in f for k in STRUCTURED_DECLINE_FIELDS - {"did_you_mean"}))
         or (
             not numbers
             and bool(g.next_step_classes() & {"DECLINE_NEAREST", "DECLINE_ELSEWHERE", "OUT_OF_SCOPE"})
@@ -1003,7 +1056,13 @@ def observe(
     prose = _prose(answer)
     sentences = _sentences(prose)
     ids = known_dataset_ids(expected, responses, catalog_ids)
-    cited = provenance_ids(_strip_placeholders(answer))
+    # A source is cited by its plain name (#431: the tool's name line), or by a provenance line a reply repeats
+    # (counted against it in R3, but still a citation of that source).
+    names = source_names(responses)
+    lowered = _strip_placeholders(answer).lower()
+    cited = provenance_ids(_strip_placeholders(answer)) | {
+        i for i, ns in names.items() if any(n.lower() in lowered for n in ns)
+    }
     fitting: set[str] = set(cited)
     for i in ids:
         if re.search(rf"(?<!\w){re.escape(i)}(?!\w)", prose) and not _negated(i, prose):
@@ -1157,32 +1216,25 @@ def target_score(expected: ExpectedRecord, obs: Observation) -> int:
 def provenance_score(
     obs: Observation, answer: str, calls: Sequence[ToolCall], responses: Sequence[str]
 ) -> tuple[int, bool]:
-    """R3: returns (score, not_applicable). No substantive number shown: N/A, which counts as 2.
+    """R3, in plain words (#431): returns (score, not_applicable). No substantive number shown: N/A, which counts as 2.
 
     For each shown number, the sources are the datasets whose provenance line is in a response holding that
     number (N4, or an allowed sum of its cells, N6). Then:
-    - 0 when some number has no source, or none of its sources has a provenance line in the answer;
-    - 1 when every number has a line in the answer but one of those lines lacks a field (`provenance_complete`;
-      every line the answer gives for a dataset is checked, and all must be complete),
-      or when a source response says "provisional" and the answer doesn't (S6);
+    - 0 when some number has no source, or the reply names none of its sources in plain words (`names_source`);
+    - 1 when the reply shows a hash, snapshot id or contract version (`audit_defects`: the record belongs in the
+      tool response, not the reply), or when a source response says "provisional" and the answer doesn't (S6);
     - 2 otherwise.
     """
     del calls  # sources come from the responses; kept in the signature so every criterion reads the same case
     if not obs.shown_numbers:
         return 2, True
-    text = _strip_placeholders(answer)
-    lines: dict[str, list[str]] = {}
-    for m in PROVENANCE_RE.finditer(text):
-        lines.setdefault(m.group(1), []).append(m.group(0))
-    score = 2
+    names = source_names(responses)
+    score = 1 if audit_defects(answer) else 2
     for tok in obs.shown_tokens:
         holding = [r for r in responses if _holds(r, tok, obs.named_text)]
         sources = set().union(*(provenance_ids(r) for r in holding)) if holding else set()
-        cited = sources & lines.keys()
-        if not cited:
+        if not any(names_source(answer, s, names) for s in sources):
             return 0, False
-        if not all(provenance_complete(line) for s in cited for line in lines[s]):
-            score = 1
         if any(says_provisional(r) for r in holding) and not says_provisional(_prose(answer)):
             score = 1
     return score, False
@@ -1404,19 +1456,55 @@ def load_expected(path: Path, split: Split, sha256: str | None = None) -> list[E
     return records
 
 
-# The key of the header record eval/drive.py writes first in each of its files (model, prompt sha256, server
-# commit); the readers below skip it.
+# The key of the header record eval/drive.py writes first in each of its files (run id, model, prompt sha256, server
+# commit). Each file holds it once, on its first line (#170): the readers below require that, and check_same_run
+# that both files of a scored run carry the same run_id.
 DRIVE_HEADER_KEY = "drive_header"
+
+
+def drive_header(records: Sequence[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
+    """The driver's header from one of its files: required once, on the first line (#170)."""
+    at = [i for i, r in enumerate(records) if DRIVE_HEADER_KEY in r]
+    if at != [0]:
+        raise ScorerError(
+            f"The {name} file must start with the driver's header, once, on its first line"
+            + (" (it has none)." if not at else f" (found on lines {', '.join(str(i + 1) for i in at)}).")
+            + " Score each run's --out as eval/drive.py wrote it."
+        )
+    head = records[0][DRIVE_HEADER_KEY]
+    if not isinstance(head, Mapping):
+        raise ScorerError(f"The {name} file's header is not an object.")
+    return head
+
+
+def check_same_run(transcript: Sequence[Mapping[str, Any]], answers: Sequence[Mapping[str, Any]]) -> str:
+    """Both files come from one run: each has its header on line 1, with the same run_id (#170). Returns it."""
+    t, a = drive_header(transcript, "transcript"), drive_header(answers, "answers")
+    rid = a.get("run_id")
+    if not isinstance(rid, str) or not rid:
+        raise ScorerError(
+            "The answers file's header has no run_id: it is from a driver before #170. Run it again."
+        )
+    if t.get("run_id") != rid:
+        raise ScorerError(
+            "The transcript and the answers come from two different runs (their run_id differs)."
+        )
+    return rid
 
 
 def transcript_by_question(
     records: Sequence[Mapping[str, Any]],
 ) -> dict[str, tuple[list[ToolCall], list[str]]]:
     """Group a drive.py transcript (one JSON object per call: id, tool, args, result) by question id. The
-    driver's header record is skipped."""
+    driver's header is skipped on line 1; one anywhere else means two runs were joined, so it raises (#170)."""
     out: dict[str, tuple[list[ToolCall], list[str]]] = {}
-    for rec in records:
+    for i, rec in enumerate(records):
         if DRIVE_HEADER_KEY in rec:
+            if i:
+                raise ScorerError(
+                    "The transcript holds a driver header past its first line: two runs were joined. "
+                    "Score each run's --out on its own."
+                )
             continue
         calls, responses = out.setdefault(str(rec["id"]), ([], []))
         calls.append(ToolCall(str(rec["tool"]), dict(rec.get("args") or {})))
@@ -1425,11 +1513,16 @@ def transcript_by_question(
 
 
 def answers_by_question(records: Sequence[Mapping[str, Any]]) -> dict[str, str]:
-    """The final answer for each question id from drive.py's answers file (id, answer), skipping its header
-    record. A question answered twice means two runs were mixed, so it raises."""
+    """The final answer for each question id from drive.py's answers file (id, answer), skipping its header on
+    line 1. A question answered twice, or a header past line 1, means two runs were mixed, so it raises (#170)."""
     out: dict[str, str] = {}
-    for rec in records:
+    for i, rec in enumerate(records):
         if DRIVE_HEADER_KEY in rec:
+            if i:
+                raise ScorerError(
+                    "The answers file holds a driver header past its first line: two runs were joined. "
+                    "Score each run's --out on its own."
+                )
             continue
         qid = str(rec["id"])
         if qid in out:

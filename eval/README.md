@@ -129,17 +129,23 @@ rules:
   many candidate sums were tried (`sums_tried`). Sums it forbids (year-to-date across weeks, a total row
   added, two series added, rates or maxima added) fail, and the result says which.
   `score_question(..., legacy=True)` runs the baseline's substring check instead, for comparison only.
-- **Class** reads the structured decline fields in `DECLINE_FIELDS` (`next_step`, `did_you_mean`,
+- **Class** reads the structured decline fields in `DECLINE_FIELDS` (`next_step`, `refused`, `did_you_mean`,
   `nearest_served`, `served_elsewhere`, `outside_registry`, `filter_matched_nothing`) when a tool response
-  carries them, and falls back to fixed phrases when it doesn't. A caveat ("'-' means not reported") is not a
+  carries them, and falls back to fixed phrases when it doesn't. What a decline is comes from those fields:
+  `next_step`'s words name a class only when no other field is present (#430), so rewording a next step never
+  changes a score. A reply that shows no number beside a structured decline declines as the tool did. A caveat ("'-' means not reported") is not a
   decline, and a follow-up offer ("Would you like the weekly breakdown?") is not a question. For `ANSWER`,
   phrases lower Class only when no data tool returned rows. Wording outside the phrases is still missed when
   the fields are absent.
 - **Target** also reads the tool calls. With no number shown, the dataset a call resolved to counts as used.
   A SUM over a total row and places, over two labels, or over New York and New York City caps Target at 1,
   and so does a shown number reached the same way. A publisher's successor series (R9) is not detected.
-- **Provenance**: of the caveats, only "provisional" is checked (S6); phrases that deny it, such as "not
-  provisional", don't count. Every provenance line the reply gives for a dataset must be complete.
+- **Provenance** is plain words (#431, hard rule 17): the reply must name each number's source as the tool's
+  `Name the source in your answer as:` line gives it (its agency and title, or the title alone), and a hash,
+  snapshot id or contract version in the reply costs a point (the go-live rubric's `provenance_defects`); the full
+  record stays in the tool response. The URL, retrieved date and citation, given only when asked, are the
+  grader's. Of the caveats, only "provisional" is checked (S6); phrases that deny it, such as "not provisional",
+  don't count.
   Year-to-date reading, '-' flags and the series caveat in each question's notes are not checked.
 - **Hosted run**: with `hosted=True`, rules H1 to H5 score a run whose data tools say the data hub has no
   release (the hub's own wording, not a `query_sql` refusal). They come from the baseline's
@@ -208,17 +214,26 @@ before it decrypts anything.
   `drive.log`. The sealed workflow relies on this to run TEST. After a run that stopped partway, start again
   with a new `--out`: the partial files are not a run to score.
 
-Both files start with one header record, `{"drive_header": {...}}`: the driver's version, the model, the
-prompt's version and sha256, the server's name and its instructions' sha256, the server commit (and whether its
-tree was dirty), the snapshot id each dataset's `LATEST` names in the lake, the protocol, the tools offered, the
-limits, `max_tokens`, the temperature note, the number of questions and the start time. Then:
+Both files start with one header record, `{"drive_header": {...}}`, on line 1: a random `run_id` (the same in both
+files), the driver's version, the model, the prompt's version and sha256, the server's name and its instructions'
+sha256, the server commit (and whether its tree was dirty), the snapshot id each dataset's `LATEST` names in the
+lake, the hub release the server reads (`hub`, its default when `HDR_HUB` is unset), whether it fetches live
+sources (`fetch_at_run_time`), every `HDR_` setting passed to it (`server_settings`; only the names the stdio
+server reads are passed, never a key or token), the API's base URL, the protocol, the tools offered, the limits,
+`max_tokens`, the temperature note, the number of questions and the start time. The scorer requires the header
+once, on line 1 of each file, with the same `run_id` in both (#170). Then:
 
 - `transcript.jsonl`: one object per tool call that reached the server: `id`, `tool`, `args`, `result` (the
   text the tool returned), `turn`, `is_error` and `seconds`.
 - `answers.jsonl`: one object per question: `id`, `answer` (the final text), `status` (`answered`,
-  `turn_cap`, `deadline`, `refusal`, `max_tokens` or `stopped`), `turns`, `tool_calls`, `refused_calls`,
-  `stop_reason` and `usage` (tokens, for cost). `refusal` means the model declined to answer; it is not the
-  same as a Protocol B refused call, which is listed in `refused_calls`.
+  `turn_cap`, `deadline`, `refusal`, `max_tokens` or `stopped`), `turns`, `tool_calls`, `ok_calls` (calls that
+  did not end in an error), `refused_calls`, `stop_reason` and `usage` (tokens, for cost). `refusal` means the
+  model declined to answer; it is not the same as a Protocol B refused call, which is listed in `refused_calls`.
+
+The driver exits 0 on a complete run, 1 when the run stopped, 2 when its inputs were refused, and 3 when the run
+finished but is not valid to score: no question ended `answered`, or no tool call succeeded (#167). The sealed
+workflow publishes no score for exit 3, though the TEST use stays counted. `ANTHROPIC_BASE_URL`,
+`ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_LOG` in the environment stop the run before it starts (#169).
 
 ### A new baseline
 

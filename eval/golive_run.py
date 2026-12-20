@@ -355,8 +355,15 @@ def build_record(
     verdicts = {v["id"]: v for v in ev["questions"]}
     if sorted(verdicts) != sorted(ids) or len(verdicts) != len(ev["questions"]):
         raise RunError("evaluation.json must judge every question of the set exactly once")
-    replies = {str(r["id"]): str(r.get("answer") or "") for r in _jsonl(answers) if "drive_header" not in r}
-    log = _jsonl(calls)
+    answer_rows, log = _jsonl(answers), _jsonl(calls)
+    if any("drive_header" in r for r in (*answer_rows, *log)):
+        # eval/drive.py's files: one header each, on line 1, from the same run (#170). The harness's call log has
+        # no header (it names the commit on every call), so only drive's pair is held to this.
+        try:
+            scorer.check_same_run(log, answer_rows)
+        except scorer.ScorerError as e:
+            raise RunError(str(e)) from e
+    replies = {str(r["id"]): str(r.get("answer") or "") for r in answer_rows if "drive_header" not in r}
     # The harness logs the commit on every call; eval/drive.py's transcript names it once, in its header.
     headers = [r["drive_header"] for r in log if "drive_header" in r]
     commits = (

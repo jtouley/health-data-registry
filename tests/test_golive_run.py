@@ -76,10 +76,10 @@ def files(tmp: Path, registry: Registry, data: bytes, outcomes: dict[str, tuple[
     ids = sorted(outcomes)
     kinds = {str(q["id"]): str(q["expected_kind"]) for q in g.parse_set(data).questions}
     # eval/drive.py's transcript: a header naming the server commit, then one record per call.
-    calls = [{"drive_header": {"server_commit": "b" * 40}}]
+    calls = [{"drive_header": {"run_id": "r" * 32, "server_commit": "b" * 40}}]
     calls += [{"id": q, "tool": "get_series", "args": {}, "result": "r"} for q in ids]
     (tmp / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
-    answers: list[dict[str, Any]] = [{"drive_header": {}}]
+    answers: list[dict[str, Any]] = [{"drive_header": {"run_id": "r" * 32}}]
     answers += [{"id": q, "answer": "an answer", "usage": {"input_tokens": 10, "cache_read_input_tokens": 30}}
                 for q in ids]  # fmt: skip
     (tmp / "answers.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers))
@@ -186,7 +186,8 @@ def test_an_evaluation_that_skips_a_question_or_breaks_the_schema_is_refused(
 
 def test_an_empty_reply_is_neither_answered_nor_correct(tmp_path: Path, registry: Registry) -> None:
     f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
-    f["answers"].write_text(json.dumps({"id": "q00", "answer": " "}) + "\n")
+    head = json.dumps({"drive_header": {"run_id": "r" * 32}})
+    f["answers"].write_text(head + "\n" + json.dumps({"id": "q00", "answer": " "}) + "\n")
     rec, _ = g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
     assert rec["answered"] == 0 and rec["correct"] == 0
 
@@ -567,12 +568,14 @@ def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: 
 def test_a_run_against_uncommitted_server_changes_is_refused(tmp_path: Path, registry: Registry) -> None:
     f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
     lines = f["calls"].read_text().splitlines()
-    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40, "server_dirty": True}})
+    lines[0] = json.dumps(
+        {"drive_header": {"run_id": "r" * 32, "server_commit": "b" * 40, "server_dirty": True}}
+    )
     f["calls"].write_text("\n".join(lines) + "\n")
     with pytest.raises(g.RunError, match="uncommitted changes"):
         g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
     # The harness's own records carry the flag on every call.
-    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40}})
+    lines[0] = json.dumps({"drive_header": {"run_id": "r" * 32, "server_commit": "b" * 40}})
     lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
     f["calls"].write_text("\n".join(lines) + "\n")
     with pytest.raises(g.RunError, match="uncommitted changes"):
