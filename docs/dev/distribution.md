@@ -35,6 +35,9 @@ version bump in all four files above and the `## [X.Y.Z]` CHANGELOG section. The
 2. **Or push the tag yourself**, as before: `git tag -a vX.Y.Z -m "Release vX.Y.Z" <main commit>` and
    `git push origin vX.Y.Z`. The push starts the same three workflows.
 
+A failed cut or release opens, or comments on, the one open issue "Release failed", and a failed Space deploy the
+issue "Space deploy failed", each with a link to the run.
+
 Either way, every release is built, signed and attested from its tag's ref. Its Sigstore identity and SLSA source
 are `release.yml@refs/tags/vX.Y.Z`. No release job runs on main's ref, so the `pypi` environment can allow only
 `v*.*.*` tags, as `space` and `npm` do (Settings → Environments → `pypi` → Deployment branches and tags). A cut
