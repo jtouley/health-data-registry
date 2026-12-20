@@ -1,15 +1,17 @@
-"""Split the offline suite across CI runners: `--shard K/N` runs the Kth of N shares of the collected tests.
+"""Split the offline suite across CI runners: `--shard K/N` runs the test files of the Kth of N shares.
 
-CI runs the suite as N shards per Python version, each on its own runner, and combines their coverage before it
-checks the floor on the whole suite (.github/workflows/ci.yml, the Tests and CI result jobs). The shares are
-balanced by time: tests/shard_weights.json records the slowest tests' seconds, and each test goes to the shard with
-the least time so far, heaviest first, not whole files, so a slow module's tests are spread over every shard. Every
-shard collects the same tests in the same order and reads the same weights, so the N shards together run each test
-exactly once.
+CI runs the suite as N shards, each on its own runner, and combines their coverage before it checks the floor on the
+whole suite (.github/workflows/ci.yml, the Tests and CI result jobs). Shares are whole test files, balanced by time:
+tests/shard_weights.json records each file's seconds, and each file goes to the shard with the least time so far,
+heaviest first. A shard collects only its own files (tests/conftest.py ignores the others before collecting them),
+so no runner spends its first minute collecting the tests other runners run, and a module's fixtures are set up on
+one runner only. Every shard finds the same files in the same order and reads the same weights, so the N shards
+together run each file, and so each test, exactly once.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import heapq
 import json
 import re
@@ -54,11 +56,28 @@ def split[T](
 
 
 def load_weights(path: Path) -> Callable[[str], float]:
-    """A test id's recorded seconds from tests/shard_weights.json, else its `default_s`. A file that is missing or
-    malformed is an error: CI's shards must all balance from the same weights."""
+    """A test file's recorded seconds from tests/shard_weights.json (by its path from the repository root, e.g.
+    "tests/test_fetch.py"), else its `default_s`. A file that is missing or malformed is an error: CI's shards must
+    all balance from the same weights."""
     doc = json.loads(path.read_text(encoding="utf-8"))
     default = float(doc["default_s"])
-    recorded = {str(k): float(v) for k, v in doc["tests"].items()}
+    recorded = {str(k): float(v) for k, v in doc["files"].items()}
     if default <= 0 or any(v < 0 for v in recorded.values()):
         raise ValueError(f"{path.name}: weights are seconds, default_s above 0 and no entry below 0")
-    return lambda nodeid: recorded.get(nodeid, default)
+    return lambda name: recorded.get(name, default)
+
+
+def find_test_files(roots: Sequence[Path], patterns: Sequence[str], base: Path) -> list[str]:
+    """Every file under `roots` (files or directories) whose name matches one of `patterns` (pytest's python_files),
+    as a path from `base` with forward slashes, sorted and without repeats: the files the shards split. Hidden and
+    __pycache__ directories are skipped, as pytest skips them."""
+    found: set[str] = set()
+    for root in roots:
+        candidates = [root] if root.is_file() else sorted(root.rglob("*"))
+        for path in candidates:
+            parts = path.relative_to(root).parts if path != root else ()
+            if any(p.startswith(".") or p == "__pycache__" for p in parts[:-1]):
+                continue
+            if path.is_file() and any(fnmatch.fnmatch(path.name, pat) for pat in patterns):
+                found.add(path.resolve().relative_to(base.resolve()).as_posix())
+    return sorted(found)
