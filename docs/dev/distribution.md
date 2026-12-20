@@ -19,6 +19,29 @@ package) and `packaging/mcpb/manifest.json`. `npm test` and the `test` job of `n
 drift. Bump all four in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
 
+### Releasing
+
+A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed. First land, in one PR, the
+version bump in all four files above and the `## [X.Y.Z]` CHANGELOG section. Then either:
+
+1. **Run it from GitHub (no git credentials needed).** Actions → Release → Run workflow, with "Use workflow
+   from" set to `main` and `version` set to `vX.Y.Z`. This run only checks and tags. It checks that main's head
+   commit passed CI on main (`verify-main-ci.yml`), that `version` looks like `v1.2.3` and equals `pyproject.toml`'s
+   version, that CHANGELOG.md has its section, and that the tag doesn't exist yet. Only then does it create the
+   annotated tag on that commit. A tag made with the run's own token starts no other workflow, so its last job
+   starts `release.yml`, `deploy-space.yml` and `npm-publish.yml` on the new tag, and its summary links to each.
+   From there everything runs exactly as for a pushed tag. A run started on any other ref fails at once and says
+   so.
+2. **Or push the tag yourself**, as before: `git tag -a vX.Y.Z -m "Release vX.Y.Z" <main commit>` and
+   `git push origin vX.Y.Z`. The push starts the same three workflows.
+
+Either way, every release is built, signed and attested from its tag's ref. Its Sigstore identity and SLSA source
+are `release.yml@refs/tags/vX.Y.Z`. No release job runs on main's ref, so the `pypi` environment can allow only
+`v*.*.*` tags, as `space` and `npm` do (Settings → Environments → `pypi` → Deployment branches and tags). A cut
+that fails before **create-tag** has tagged nothing, so you can fix the problem and run it again. Once the tag
+exists, a failed release run is re-run from that run's own page (Re-run failed jobs), never by cutting again: a
+new cut refuses an existing tag, and a release is never re-tagged.
+
 ### The launcher (`npm/lib/launcher.js`)
 
 - Looks for `uv` on `PATH`, then in `$UV_INSTALL_DIR`, `$XDG_BIN_HOME`, `~/.local/bin` (the official installer's
@@ -103,21 +126,31 @@ published for classic chat Projects, so it is applied to both until one is.
 
 ## Owner steps
 
-Do these in order. Nothing here is automated yet.
+Do these in order. They are settings and accounts; the publishing itself is in the workflows.
 
-1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), then tag `vX.Y.Z`. The
+1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), then release `vX.Y.Z`
+   ([Releasing](#releasing)). The
    npm job waits up to 40 minutes for that version on PyPI and fails rather than ship a launcher that cannot start.
 2. **npm account.** Create an npm account for the GitHub owner (or an npm org) with two-factor authentication on.
    The unscoped name `health-data-registry` and the scope `@jtouley/health-data-registry` were both free on
    24 Nov 2026 (`https://registry.npmjs.org/<name>` returned 404); we use the unscoped name so the command is
    `npx -y health-data-registry`.
-3. **First npm publish by hand.** npm can only attach a trusted publisher to a package that already exists. From
-   a clean checkout of the release tag: `cp LICENSE NOTICE npm/ && cd npm && npm publish --access public`.
-4. **Trusted publisher on npm.** npmjs.com → package → Settings → Trusted publishing → GitHub Actions:
-   organisation or user `jtouley`, repository `health-data-registry`, workflow `npm-publish.yml`, environment
-   `npm`. The new configuration must see a successful publish within 2 days or it expires. Then, under
-   Publishing access, require two-factor authentication and disallow tokens. Create the `npm` environment in
-   the GitHub repository settings (tags `v*` only, with a required reviewer if wanted).
+3. **First npm publish, through the workflow.** npm can only attach a trusted publisher to a package that already
+   exists, so the first release publishes with a token instead:
+   1. On npmjs.com → Access Tokens → Generate New Token → Granular Access Token: expiry 7 days, packages and
+      scopes "Read and write", for all packages (the package doesn't exist yet), and no other permissions.
+   2. In the GitHub repository settings → Environments → `npm` → Environment secrets, add it as
+      `NPM_FIRST_PUBLISH_TOKEN`. It's an environment secret, not a repository secret, so only the `npm` job,
+      on a `v*` tag, can read it.
+   3. Release (or re-run the failed **Publish to npm** job of the release's `npm-publish.yml` run). npm tries
+      trusted publishing first and falls back to the token. `--provenance` still applies. The run warns that the
+      token was there.
+4. **Trusted publisher on npm, then remove the token.** npmjs.com → package → Settings → Trusted publishing → GitHub
+   Actions: organisation or user `jtouley`, repository `health-data-registry`, workflow `npm-publish.yml`,
+   environment `npm`. The new configuration must see a successful publish within 2 days or it expires. Then, under
+   Publishing access, require two-factor authentication and disallow tokens. **Delete the `NPM_FIRST_PUBLISH_TOKEN`
+   secret and revoke the token on npmjs.com**: every run that still finds it prints a warning. The `npm`
+   environment allows only `v*` tags (a required reviewer can be added).
 5. **Later releases** go through `npm-publish.yml`: trusted publishing needs npm 11.5.1+ (Node 24 has it) and
    `id-token: write`, which only the `npm` job has. `--provenance` is explicit; npm adds it by default for
    trusted publishing from a public repository.
