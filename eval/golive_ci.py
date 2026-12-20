@@ -12,9 +12,11 @@ CI with the Claude API, in the GitHub environment `eval`:
                expect an answer and get no rows, are dropped. Then the set is sealed (golive_run.seal).
     judge      the evaluator: one API call per set with the rubric, the key, the transcript and the answers;
                its JSON is checked against evaluation.schema.json.
-    redact     a run's fix items without the judge's words: where, file, how many questions, and a key. The
-               judge wrote each item after reading the whole key, so its text can quote a sealed question; the
-               full items go only to the private ops dataset, and only the redacted ones leave the run job.
+    redact     a run's fix items without the judge's words: where, a file the repository holds, how many
+               questions, and a key. The judge wrote each item after reading the whole key, so its text can quote
+               a sealed question: with an age recipient the full items go to the private ops dataset encrypted to
+               the maintainer's key, as the set does; without one they are deleted with the run. Only the redacted
+               items leave the run job.
     summarize  the job summary (each dataset's scores, answered rates, pass or fail, prompt-cache totals) and
                the ranked fix items, from the records and the redacted items only.
 
@@ -317,29 +319,46 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
     return run, skipped
 
 
-def redact(record: Mapping[str, Any], fixes: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """A run's fix items without the judge's words (which can quote a sealed question): where, a file that is a
-    plain repository path (else blank), how many questions each would fix, and its key. The full items stay in the
-    private ops dataset, at ops_path."""
+def _repo_file(file: str, root: Path) -> str:
+    """`file` when it is a plain path to a file the repository holds, else blank. The judge writes the file name
+    after reading the key, so a made-up path could carry a question's words; a real file's name can't."""
+    if not _REPO_PATH.fullmatch(file) or ".." in file.split("/"):
+        return ""
+    return file if (root / file).is_file() else ""
+
+
+def redact(
+    record: Mapping[str, Any], fixes: Sequence[Mapping[str, Any]], *, kept: bool, root: Path = gr.REPO
+) -> list[dict[str, Any]]:
+    """A run's fix items without the judge's words (which can quote a sealed question): where, a file the
+    repository holds (else blank), how many questions each would fix, and its key. `kept` says whether the full
+    items were stored encrypted in the private ops dataset (at ops_path) or deleted with the run."""
     out = []
     for f in fixes:
-        file = str(f.get("file") or "")
         out.append(
             {
                 "key": issue_key(f),
                 "where": str(f.get("where")) if str(f.get("where")) in FIX_WHERE else "unknown",
-                "file": file if _REPO_PATH.fullmatch(file) and ".." not in file.split("/") else "",
+                "file": _repo_file(str(f.get("file") or ""), root),
                 "questions": len(f.get("question_ids") or []),
                 "dataset_id": str(record["dataset_id"]),
                 "set_sha256": str(record["set_sha256"]),
+                "kept": kept,
             }
         )
     return out
 
 
 def ops_path(dataset_id: str, set_sha256: str) -> str:
-    """Where a run's full fix items are kept in the private ops dataset."""
-    return f"golive/{dataset_id}/fix_items/{set_sha256}.json"
+    """Where a run's full fix items are kept in the private ops dataset, encrypted with age to the maintainer."""
+    return f"golive/{dataset_id}/fix_items/{set_sha256}.json.age"
+
+
+NOT_KEPT = "not kept (no age recipient: the judge's words were deleted with the run)"
+
+
+def _where_kept(f: Mapping[str, Any]) -> str:
+    return f"`{ops_path(f['dataset_id'], f['set_sha256'])}`" if f.get("kept") else NOT_KEPT
 
 
 def summarize(
@@ -378,11 +397,12 @@ def summarize(
         "",
         "## Fix items, ranked by how many questions each would fix",
         "",
-        "Each item's words are only in the private ops dataset, at the path shown: they can quote a sealed question.",
+        "Each item's words can quote a sealed question, so they are kept only encrypted to the maintainer's age key "
+        "in the private ops dataset, at the path shown, or not at all.",
         "",
     ]
     lines += [f"{i}. `{f['key']}` [{f['where']}] {f['file'] or '(no file)'}: {f['questions']} questions, "
-              f"`{ops_path(f['dataset_id'], f['set_sha256'])}`"
+              f"{_where_kept(f)}"
               for i, f in enumerate(ranked, start=1)]  # fmt: skip
     return "\n".join(lines) + "\n"
 
@@ -401,7 +421,7 @@ def issues(fixes: Sequence[Mapping[str, Any]], limit: int) -> list[dict[str, Any
     for f in fixes:
         m = merged.setdefault(str(f["key"]), {"fix": f, "questions": 0, "paths": set()})
         m["questions"] += int(f["questions"])
-        m["paths"].add(ops_path(f["dataset_id"], f["set_sha256"]))
+        m["paths"].add(_where_kept(f))
     out = []
     for k, m in sorted(merged.items(), key=lambda kv: (-int(kv[1]["questions"]), kv[0]))[:limit]:
         f, n = m["fix"], int(m["questions"])
@@ -414,8 +434,9 @@ def issues(fixes: Sequence[Mapping[str, Any]], limit: int) -> list[dict[str, Any
                 "body": (
                     f"Found by the go-live eval (hard rule 17); it would fix {n} question(s).\n\n"
                     f"Where: {f['where']}\nFile: {f['file'] or '(none named)'}\n\n"
-                    "The item's words can quote a sealed question, so they are only in the private ops dataset: "
-                    + ", ".join(f"`{w}`" for w in sorted(m["paths"]))
+                    "The item's words can quote a sealed question, so they are kept only encrypted to the "
+                    "maintainer's age key in the private ops dataset, or not at all: "
+                    + ", ".join(sorted(m["paths"]))
                     + f" (key `{k}`).\n\n<!-- golive-fix:{k} -->"
                 ),
                 "labels": ["type:eval-fix", f"area:{f['where']}", priority],
@@ -479,6 +500,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     r.add_argument("--record", type=Path, required=True)
     r.add_argument("--fixes", type=Path, required=True)
     r.add_argument("--out", type=Path, required=True)
+    r.add_argument(
+        "--kept",
+        action="store_true",
+        help="the full items were stored encrypted in the private ops dataset (else they were deleted)",
+    )
     s = sub.add_parser("summarize")
     s.add_argument(
         "--runs", type=Path, required=True, help="the run jobs' artifacts: */record-*.json, */fixes-*.json"
@@ -492,7 +518,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(plan_outputs(registry, [x.strip() for x in a.datasets.split(",") if x.strip()])))
             return 0
         if a.cmd == "redact":
-            redacted = redact(json.loads(_text(a.record)), json.loads(_text(a.fixes)))
+            redacted = redact(json.loads(_text(a.record)), json.loads(_text(a.fixes)), kept=a.kept)
             a.out.write_text(json.dumps(redacted), encoding="utf-8")
             print(f"{len(redacted)} fix items redacted")
             return 0
