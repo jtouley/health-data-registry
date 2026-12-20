@@ -99,6 +99,8 @@ audit's data dictionary and reviewer worksheet: what a failed automated read tel
 find and reuse a table. [study-manifest.md](study-manifest.md) describes the study manifest's schema and canonical
 form (#905). [publication-revisions.md](publication-revisions.md) is the QA for `compare_publications`: a network
 check and a procedure that reconcile both weekly printings of a year with CDC's finalized annual table (#903).
+[research-connectors-test.md](research-connectors-test.md) is the manual test of the research workflow with the
+connectors a clinician has authorized (#907), and says what CI's synthetic checks don't cover.
 [evidence-table.md](evidence-table.md) describes the evidence table that links each number in one structured
 abstract to its result and checks it (#906).
 
