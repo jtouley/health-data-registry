@@ -41,7 +41,8 @@ classes:
     compatible: false
     description: >-
       How answers are read from the same stored rows: quality rules, total-row predicates, places that cover part
-      of a place, labels that are not incidence, labels that count deaths and their ages, units, freshness. The raw layer is unchanged, but the release's
+      of a place, labels that are not incidence, labels that count deaths and the ages those deaths are of, units,
+      freshness. The raw layer is unchanged, but the release's
       intermediate models and data checks were built under the old rules, so it needs a rebuilt release, never a
       compatibility decision.
   - name: terms
