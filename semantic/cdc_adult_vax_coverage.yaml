@@ -4,7 +4,8 @@ dataset: cdc_adult_vax_coverage
 # vaccination (asked_with). The series read the nation, HHS regions, states and local areas, never counties, whose
 # names repeat across states (query_sql reads them by fips). Survey years are four-digit text (a warn rule
 # reports any other form), so a year filter never mixes a pooled period with a single year.
-# 0.2.0: CDC's race and Hispanic origin groups (within each age group) and its age groups declared as breakdowns, under CDC's own labels.
+# 0.2.0: CDC's race and Hispanic origin groups (within each age group) and its age groups declared as breakdowns, under CDC's own labels;
+# a race group's name sits before the series' method aside, and an age group keeps the series' dose (#893).
 version: 0.2.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "Pneumococcal, Tetanus or Zoster (Shingles)."}
@@ -72,10 +73,12 @@ series:
 breakdowns:
   - by: race_ethnicity
     dimension: group
-    label: "{label}, {value}"
+    # The group comes before the series' method aside, so it is read with the age group it sits in (#893).
+    label: "{label_head}, {value} {label_aside}"
     source: "the contract's dimension column: Overall or a race and Hispanic origin group within the series' age group, as CDC labels it (e.g. 'Hispanic', 'Black, Non-Hispanic')"
   - by: age_group
     dimension: age
-    label: "{condition} coverage, CDC age group '{value}' (BRFSS, by year)"
+    # {label_name} keeps the series' own qualifier, such as Tetanus' dose "(Td or Tdap)", without its ages (#893).
+    label: "{label_name}, CDC age group '{value}' (BRFSS, by year)"
     source: "the contract's dimension_type column (CDC's age groups, e.g. '>=65 Years', '18-64 Years at Increased Risk')"
     note: "CDC's column description calls this column the kind of group (Age or Race/ethnicity), but every value it publishes is an age group, so it is read as the age group as published (the contract's open question 'Dimensions')."

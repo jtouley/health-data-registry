@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_haemophilus_influenzae
 name: Active Bacterial Core surveillance (ABCs) Haemophilus influenzae
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -106,6 +106,21 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: viewby2}
+        quality:
+          - id: race_view_labels_are_known
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "In the Race view (viewby Race), viewby2 is one of four labels: Overall, Black, White and Other races (every distinct value on the full table, checked 2026-12-20: 112 Race rows of 1,337, four per year from 1997 to 2024, all of them topic Case rates; observed, not a published list). A race question is matched against these exact labels, so a new or relabelled group (CDC splitting Other races, say) would go unanswered without this check. Whether the groups count Hispanic patients is not stated (see openQuestions)."
+            query: "SELECT COUNT(*) FROM {object} WHERE viewby = 'Race' AND (viewby2 IS NULL OR viewby2 NOT IN ('Overall', 'Black', 'White', 'Other races'))"
+            mustBe: 0
+          - id: race_view_values_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Fill rate for the Race view: race_view_labels_are_known passes when the table has no Race rows, so at least one must carry a value (all 112 did on 2026-12-20)."
+            query: "SELECT COUNT(*) FROM {object} WHERE viewby = 'Race' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
       - name: units
         physicalType: VARCHAR
         logicalType: string
@@ -225,3 +240,4 @@ customProperties:
       - "Case definition: invasive Haemophilus influenzae disease as ABCs defines it (isolation from a normally sterile site in a surveillance-area resident) and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."
       - "Licence: the Socrata metadata has no licence field (2026-12-11). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
       - "GBD keys: none yet (catalog gbd.causes is empty). Invasive Haemophilus influenzae disease spans GBD causes (Lower respiratory infections, Meningitis) and bacteremia without focus, which is not a GBD cause, so no one GBD cause covers a figure here. Proposed for review: pathogen Haemophilus influenzae, keyed per syndrome (Syndromes topic) if at all. No GBD location. A maintainer reviews the mapping."
+      - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 3.2, White 2.4, Other 1.4 per 100,000) and print race with no ethnicity table; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."

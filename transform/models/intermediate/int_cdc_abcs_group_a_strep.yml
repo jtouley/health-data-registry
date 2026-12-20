@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
     contract_id: cdc_abcs_group_a_strep
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -81,6 +81,37 @@ models:
           checks: Topic is one of the 26 labels on the full table (every distinct value, 1,703 rows, 2026-12-11;
             observed, not a published list). Every metric filters on these exact labels, so a new or relabelled
             topic (CDC adding an emm type, say) would make a metric return nothing without this check.
+  - odcs_check:
+      name: cdc_abcs_group_a_strep_race_view_labels_are_known
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE viewby = 'Race' AND (viewby2 IS NULL OR viewby2 NOT IN
+          ('Overall', 'Black', 'White', 'Other races'))
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: race_view_labels_are_known
+          contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
+          checks: 'In the Race view (viewby Race), viewby2 is one of four labels: Overall, Black, White and Other
+            races (every distinct value on the full table, checked 2026-12-20: 112 Race rows of 1,703, four per
+            year from 1997 to 2024, all of them topic Case rates; observed, not a published list). A race question
+            is matched against these exact labels, so a new or relabelled group (CDC splitting Other races, say)
+            would go unanswered without this check. Whether the groups count Hispanic patients is not stated (see
+            openQuestions).'
+  - odcs_check:
+      name: cdc_abcs_group_a_strep_race_view_values_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE viewby = 'Race' AND value IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: race_view_values_present
+          contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
+          checks: 'Fill rate for the Race view: race_view_labels_are_known passes when the table has no Race rows,
+            so at least one must carry a value (all 112 did on 2026-12-20).'
   - odcs_check:
       name: cdc_abcs_group_a_strep_units_is_a_known_unit
       arguments:

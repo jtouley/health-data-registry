@@ -2745,6 +2745,30 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=shown, **fields)
 
 
+def label_parts(label: str) -> tuple[str, str, str]:
+    """A series label's parts a breakdown label can name apart: (name, head, aside).
+
+    The aside is the label's closing parenthetical, parentheses kept ("(BRFSS, by year)"), or "" when it has none;
+    the head is the label without it. The name is the label up to its first comma outside parentheses: the vaccine
+    or condition with its own qualifier ("Tetanus vaccination coverage (Td or Tdap)"), before the series' ages.
+    """
+    head, aside = label, ""
+    if label.endswith(")"):
+        depth = 0
+        for i in range(len(label) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(label[i], 0)
+            if depth == 0:
+                head, aside = label[:i].rstrip(), label[i:]
+                break
+    depth, name = 0, head
+    for i, c in enumerate(head):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if c == "," and depth == 0:
+            name = head[:i]
+            break
+    return name, head, aside
+
+
 BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
 BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
 # get_series' sex, age_group and race_ethnicity arguments, in this order
@@ -2774,6 +2798,9 @@ class Breakdown(_Strict):
     metrics: dict[str, str] = Field(default_factory=dict)
     # How a subgroup row names itself, with {label} (the series' label), {condition}, {value} (the subgroup as the
     # publisher labels it) and {group} (the group label_groups names it as, e.g. "female" for WHO's "SEX_FMLE").
+    # {label_head} and {label_aside} are the series' label without its closing parenthetical and that parenthetical,
+    # so the group can sit before a long method aside ("{label_head}, {value} {label_aside}"); {label_name} is the
+    # label before its first comma, with the series' own qualifier but not its ages (label_parts).
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
@@ -2825,8 +2852,13 @@ class Breakdown(_Strict):
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        name, head, aside = label_parts(s.label)
         fields["label"] = (
             self.label.replace("{label}", s.label)
+            .replace("{label_name}", name)
+            .replace("{label_head}", head)
+            .replace(" {label_aside}", f" {aside}" if aside else "")
+            .replace("{label_aside}", aside)
             .replace("{condition}", s.condition)
             .replace("{group}", self.label_groups.get(value) or self.said(value))
             .replace("{value}", self.said(value))

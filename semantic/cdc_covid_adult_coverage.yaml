@@ -4,6 +4,7 @@ dataset: cdc_covid_adult_coverage
 # about vaccination (asked_with).
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
 # 0.3.0: CDC's race and ethnicity groups and its age groups (Age (3 Level)) declared as breakdowns, under CDC's own labels.
+# A question for ages 18 and older reads the all-adults series, CDC's Overall '18+ years' row (#893).
 version: 0.3.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "The vaccine: COVID."}
@@ -63,4 +64,4 @@ breakdowns:
     filters: {group_kind: "Age (3 Level)"}
     label: "{condition} coverage, CDC age group '{value}' (up to date this season, NIS-FRVM survey, weekly cumulative; starts again from zero each autumn when a new season begins)"
     source: "the contract's demographic_level column (value Age (3 Level)) and demographic_name column (CDC's age groups)"
-    note: "CDC's figure for all adults ('18+ years') sits beside these age groups as its Overall row, not among them; to read it, ask again without age_group."
+    note: "CDC's figure for all adults ('18+ years') is its Overall row, not one of these age groups; a question for ages 18 and older reads that row, under the all-adults series' own label."

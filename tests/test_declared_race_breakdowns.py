@@ -74,9 +74,11 @@ def _rows(out: Any) -> list[dict[str, Any]]:
 
 
 def _abcs_race(records: list[dict[str, Any]], year: str, value: str, label: str) -> list[dict[str, Any]]:
-    """The module's records plus CDC's Race view for one year: one race group and the view's Overall row."""
+    """The module's records with CDC's Race view for one year in place of theirs: one race group and the view's Overall
+    row."""
     base = next(r for r in records if r.get("viewby") == "Age" and r.get("year") == year)
-    return [*records, {**base, "viewby": "Race", "viewby2": label, "value": value},
+    kept = [r for r in records if r.get("viewby") != "Race"]
+    return [*kept, {**base, "viewby": "Race", "viewby2": label, "value": value},
             {**base, "viewby": "Race", "viewby2": "Overall", "value": "99.0"}]  # fmt: skip
 
 
@@ -139,7 +141,7 @@ def test_a_breakdowns_note_is_said_once_per_source(tmp_path: Path) -> None:
     # COVID-19 coverage has two series; asking by an age label it doesn't publish gives its breakdown's note (where
     # the all-adults row sits) once (#1068), not once per series, so it never crowds out other sources' notes.
     eng = _engine(tmp_path, covid.DS, covid.RECORDS)
-    out = tools.get_series(REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group="18+",
+    out = tools.get_series(REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group="18-29",
                            fmt="json")  # fmt: skip
     assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
     said = out["nearest_served"]
@@ -176,7 +178,11 @@ def test_adult_vaccination_reads_cdcs_race_row_within_its_age_group(tmp_path: Pa
                            source_id=adult.DS, race_ethnicity="Hispanic", fmt="json")  # fmt: skip
     got = _rows(out)
     assert [r["value"] for r in got] == [55.0]
-    assert got[0]["condition"].startswith("Pneumococcal vaccination coverage, adults 65 and older")
+    # The group sits before the series' method aside, with the age group it is within (#893).
+    assert (
+        got[0]["condition"]
+        == "Pneumococcal vaccination coverage, adults 65 and older, Hispanic (BRFSS, by year)"
+    )
 
 
 def test_adult_vaccination_reads_an_age_group_in_place_of_the_series_own(tmp_path: Path) -> None:
@@ -184,6 +190,21 @@ def test_adult_vaccination_reads_an_age_group_in_place_of_the_series_own(tmp_pat
     out = tools.get_series(REG, eng, condition="Tdap vaccination", locations=["Michigan"], source_id=adult.DS,
                            age_group="18+", fmt="json")  # fmt: skip
     assert [r["value"] for r in _rows(out)] == [31.0]
+
+
+def test_an_adult_vaccination_age_group_keeps_the_series_dose(tmp_path: Path) -> None:
+    # #893: Tetanus' "(Td or Tdap)" stays in an age group's label, so it is never read as Tdap alone.
+    records = [
+        *adult.RECORDS,
+        adult.rec("Tetanus", "Michigan", "2022", "58.0", dose="Td or Tdap", age=">=65 Years"),
+    ]
+    eng = _engine(tmp_path, adult.DS, records)
+    out = tools.get_series(REG, eng, condition="Tetanus vaccination", locations=["Michigan"], source_id=adult.DS,
+                           age_group="65+", fmt="json")  # fmt: skip
+    got = [r for r in _rows(out) if r["value"] == 58.0]
+    assert [r["condition"] for r in got] == [
+        "Tetanus vaccination coverage (Td or Tdap), CDC age group '>=65 Years' (BRFSS, by year)"
+    ]
 
 
 def test_flu_race_rows_say_their_ages_are_not_stated(tmp_path: Path) -> None:
@@ -200,6 +221,10 @@ def test_flu_race_and_age_together_are_never_read_from_one_column(tmp_path: Path
     out = tools.get_series(REG, eng, condition="Influenza vaccination", source_id=flu.DS,
                            race_ethnicity="Asian, NH", age_group="18+", fmt="json")  # fmt: skip
     assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+    # #893: the next step says to ask for one of the groups listed, so each breakdown's groups are listed.
+    listed = out["available"]
+    assert "Asian, Non-Hispanic" in listed[f"{flu.DS} race and ethnicity values"], listed
+    assert ">=18 Years" in listed[f"{flu.DS} age group values"], listed
 
 
 def test_covid_race_rows_are_for_all_adults(tmp_path: Path) -> None:
@@ -221,7 +246,11 @@ def test_rsv_race_rows_keep_their_age_group(tmp_path: Path) -> None:
                            fmt="json")  # fmt: skip
     got = _rows(out)
     assert [r["value"] for r in got] == [0.35]
-    assert "75 and older" in got[0]["condition"]
+    # The group comes before the long method aside, right after the age group it is within (#893).
+    assert got[0]["condition"] == (
+        "RSV vaccination coverage, adults 75 and older, Hispanic (ever vaccinated, NIS-FRVM survey, weekly "
+        "cumulative; a proportion from 0 to 1 as CDC publishes it)"
+    )
 
 
 @pytest.mark.parametrize(("asked", "value"), [("women", 5.0), ("men", 3.0), ("SEX_FMLE", 5.0)])
@@ -247,13 +276,24 @@ def test_covid_coverage_by_age_keeps_the_season_warning_and_says_where_all_adult
     got = _rows(out)
     assert got and all("starts again from zero each autumn" in r["condition"] for r in got)
     assert all("CDC age group '65+ years'" in r["condition"] for r in got)
+
+
+@pytest.mark.parametrize("asked", ["18+", "18 and older"])
+def test_covid_coverage_for_all_adults_reads_cdcs_overall_row(tmp_path: Path, asked: str) -> None:
+    # #893: CDC's all-adults '18+ years' row is its Overall row, not one of its Age (3 Level) groups. A question for
+    # ages 18 and older reads it, under the all-adults series' own label, and never another age group's row.
+    eng = _engine(tmp_path, covid.DS, covid.RECORDS)
     out = tools.get_series(
-        REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group="18+", fmt="json"
+        REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group=asked, fmt="json"
     )
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-    assert "ask again without age_group" in str(
-        out
-    )  # CDC's all-adults row is its Overall row, not an age group
+    got = _rows(out)
+    # Every all-adults row, Ohio's suppressed one (no value) included.
+    assert sorted((r["location"], str(r["value"])) for r in got) == [
+        ("Michigan", "10.1"), ("Ohio", "None"), ("United States", "12.5"), ("United States", "14.0")
+    ]  # fmt: skip
+    assert all(r["condition"].startswith("COVID-19 vaccination coverage, adults 18 and older (") for r in got)
+    assert 30.2 not in {r["value"] for r in got}  # the 65+ group's row
+    assert not any("aren't shown" in n for n in out["notes"]), out["notes"]
 
 
 def test_a_label_naming_the_group_needs_label_groups() -> None:
@@ -264,3 +304,25 @@ def test_a_label_naming_the_group_needs_label_groups() -> None:
     b = Breakdown(by="sex", dimension="sex", label="{label}, {group} ({value})", source="x",
                   label_groups={"F": "female"})  # fmt: skip
     assert b.label_groups["F"] == "female"
+
+
+@pytest.mark.parametrize(
+    ("label", "parts"),
+    [
+        ("Tetanus vaccination coverage (Td or Tdap), adults 18 and older (BRFSS, by year)",
+         ("Tetanus vaccination coverage (Td or Tdap)", "Tetanus vaccination coverage (Td or Tdap), adults 18 and older",
+          "(BRFSS, by year)")),
+        ("RSV vaccination coverage, adults 75 and older (ever vaccinated; a proportion (0 to 1))",
+         ("RSV vaccination coverage", "RSV vaccination coverage, adults 75 and older",
+          "(ever vaccinated; a proportion (0 to 1))")),
+        ("Legionellosis cases, United States", ("Legionellosis cases", "Legionellosis cases, United States", "")),
+    ],
+)  # fmt: skip
+def test_a_series_label_splits_into_its_name_head_and_aside(label: str, parts: tuple[str, str, str]) -> None:
+    from health_data_registry.registry import Breakdown, label_parts
+
+    assert label_parts(label) == parts
+    # With no aside, "{label_head}, {value} {label_aside}" leaves no trailing space.
+    b = Breakdown(by="sex", dimension="sex", label="{label_head}, {value} {label_aside}", source="x")
+    series = next(s for d in REG for s in d.semantic.series if not s.label.endswith(")"))
+    assert b.bind(series, "Female").label == f"{series.label}, Female"

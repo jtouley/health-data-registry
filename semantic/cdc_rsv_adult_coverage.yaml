@@ -5,7 +5,8 @@ dataset: cdc_rsv_adult_coverage
 # The series' measure is "estimate", not "percent": the values read as proportions (0 to 1), so a measure column
 # saying percent beside 0.41 would understate coverage a hundredfold.
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
-# 0.3.0: CDC's race and ethnicity groups (within each age group) and its two age groups declared as breakdowns, under CDC's own labels.
+# 0.3.0: CDC's race and ethnicity groups (within each age group) and its two age groups declared as breakdowns, under CDC's own labels;
+# a race group's name sits before the series' method aside (#893).
 version: 0.3.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
@@ -61,7 +62,8 @@ breakdowns:
     # breakdown names the metric it applies to; without this map applies_to would match no series. The metric is the
     # same, read for one group.
     metrics: {weekly_vaccination_coverage: weekly_vaccination_coverage}
-    label: "{label}, {value}"
+    # The group comes before the series' long method aside, so it is read with the age group it sits in (#893).
+    label: "{label_head}, {value} {label_aside}"
     source: "the contract's demographic_level column (value Race and Ethnicity) and demographic_name column (CDC's race and ethnicity groups), within the series' age group"
   - by: age_group
     dimension: age

@@ -165,4 +165,4 @@ breakdowns:
     filters: {view: "Race"}
     metrics: {ipd_case_rate: ipd_case_rate_by_race}
     label: "{label}, {value} (CDC's race label; the data don't say whether it counts Hispanic patients)"
-    source: "the contract's viewby column (value Race) and viewby2 column (CDC's race groups, as CDC labels them; the contract records no codebook statement on whether they include Hispanic people)"
+    source: "the contract's viewby column (value Race) and viewby2 column (Overall, Black, White, Other races: CDC's race groups as CDC labels them, checked by the contract's race_view_labels_are_known; whether they count Hispanic patients is one of the contract's open questions)"
