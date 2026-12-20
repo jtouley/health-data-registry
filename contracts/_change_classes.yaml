@@ -71,6 +71,7 @@ rules:
       - "schema[*].properties[*].examples"
       - "schema[*].properties[*].authoritativeDefinitions**"
       - "schema[*].properties[*].businessName"
+      - "schema[*].properties[*].customProperties[measureMeaning].**"
       - "**.customProperties[*].description"
       - "**.quality[*].description"
       - "**.quality[*].dimension"
