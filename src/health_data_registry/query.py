@@ -151,6 +151,7 @@ NEXT_STEPS: dict[str, str] = {
     "hub_missing_file": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "hub_hash_mismatch": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "hub_bad_manifest": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_bad_build": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
     "no_rows": "Use describe_dataset to see the years, places and conditions the source holds, and ask for one of them.",
     "unknown_column": "Use describe_dataset to see the source's columns, and ask again with one of them.",
     "unknown_dimension": "Use describe_dataset to see the values you can filter on, and ask again with one of them.",
@@ -1879,6 +1880,8 @@ class Engine:
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
             notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
+        from health_data_registry.hub import full_commit
+
         m = Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -1894,6 +1897,7 @@ class Engine:
             partial=not got.complete or bool(got.skipped),
             origin="private",
             release_ref=got.revision,
+            release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
             notes=notes,
         )
         return records, m
@@ -2062,6 +2066,8 @@ class Engine:
                 f"The private copy doesn't hold every place yet: {shown} not yet read from {e.publisher}, so "
                 "those places have no rows here.",
             )
+        from health_data_registry.hub import full_commit
+
         return Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -2077,6 +2083,7 @@ class Engine:
             partial=bool(missing) or not got.complete,
             origin="private",
             release_ref=got.revision,
+            release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
             notes=notes,
         )
 
@@ -2291,6 +2298,7 @@ class Engine:
             "output_port": port.name if port else None,
             "release_id": m.release_id if m else None,
             "release_ref": m.release_ref if m else None,
+            "release_commit": m.release_commit if m else None,
             "run_date": m.run_date if m else None,
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
@@ -2657,6 +2665,7 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "data_from": m.origin,
         "release_id": m.release_id,
         "release_ref": m.release_ref,
+        "release_commit": m.release_commit,
         "release_contract_version": m.release_contract_version,
         "release_files": dict(m.release_files),
     }

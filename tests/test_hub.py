@@ -47,6 +47,25 @@ def released(tmp_path: Path, reg: Registry) -> Path:
     return out
 
 
+COMMIT_A = "a" * 40
+COMMIT_B = "b" * 40
+
+
+class Refs:
+    """A stand-in for huggingface_hub.HfApi's list_repo_refs: each tag with the commit it names now."""
+
+    def __init__(self, tags: dict[str, str | None]) -> None:
+        self.tags = tags
+        self.calls = 0
+
+    def list_repo_refs(self, repo: str, **kw: Any) -> Any:
+        from types import SimpleNamespace
+
+        assert kw == {"repo_type": "dataset"}
+        self.calls += 1
+        return SimpleNamespace(tags=[SimpleNamespace(name=t, target_commit=c) for t, c in self.tags.items()])
+
+
 def engine(reg: Registry, tmp_path: Path, hub_dir: Path | None, **kw: Any) -> Engine:
     h = Hub(url=str(hub_dir), cache=tmp_path / "cache") if hub_dir else None
     return Engine(registry=reg, lake=tmp_path / "no-lake", hub=h, cache=tmp_path / "cache", **kw)
@@ -161,8 +180,11 @@ def test_only_immutable_releases_are_read(tmp_path: Path) -> None:
         with pytest.raises(HubError) as e:
             Hub(url=f"hf://datasets/org/hub@{rev}", cache=tmp_path).revision()
         assert e.value.code == "not_reproducible" and "could not be reproduced" in str(e.value)
-    for rev in (f"release-{RUN}", f"release-{RUN}.2", "a" * 40):
-        assert Hub(url=f"hf://datasets/org/hub@{rev}", cache=tmp_path).revision() == rev
+    api = Refs({f"release-{RUN}": COMMIT_A, f"release-{RUN}.2": COMMIT_B})
+    for rev, commit in ((f"release-{RUN}", COMMIT_A), (f"release-{RUN}.2", COMMIT_B), ("c" * 40, "c" * 40)):
+        h = Hub(url=f"hf://datasets/org/hub@{rev}", cache=tmp_path, api=api)
+        assert (h.revision(), h.commit()) == (rev, commit)
+    assert api.calls == 2  # a pinned full commit needs no lookup: it has no tag
     assert hub.is_immutable_ref(f"release-{RUN}.3") and not hub.is_immutable_ref("main")
 
 
@@ -175,12 +197,12 @@ def test_unpinned_hub_resolves_newest_release(tmp_path: Path) -> None:
 
         def list_repo_refs(self, repo: str, **kw: Any) -> Any:
             assert repo == "org/hub" and kw == {"repo_type": "dataset"}
-            return SimpleNamespace(tags=[SimpleNamespace(name=t) for t in self.tags])
+            return SimpleNamespace(tags=[SimpleNamespace(name=t, target_commit=COMMIT_A) for t in self.tags])
 
     tags = ["release-2026-11-17", f"release-{RUN}", f"release-{RUN}.2", "release-2026-11-10.5", "v1", "main"]
     h = Hub(url="hf://datasets/org/hub", cache=tmp_path, api=Api(tags))
-    assert h.revision() == f"release-{RUN}.2"
-    assert h._cache_dir() == tmp_path / "hub" / "org--hub" / f"release-{RUN}.2"
+    assert h.revision() == f"release-{RUN}.2" and h.commit() == COMMIT_A
+    assert h._cache_dir() == tmp_path / "hub" / "org--hub" / COMMIT_A  # keyed by the commit, not the tag
     with pytest.raises(HubError) as e:
         Hub(url="hf://datasets/org/hub", cache=tmp_path, api=Api(["main", "v1"])).revision()
     assert e.value.code == "no_release"
@@ -294,22 +316,93 @@ def test_remote_hub_uses_hf_download(tmp_path: Path, reg: Registry, released: Pa
     import huggingface_hub
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
-    h = Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path / "c")
+    api = Refs({f"release-{RUN}": COMMIT_A})
+    h = Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path / "c", api=api)
     eng = Engine(registry=reg, lake=tmp_path / "none", hub=h, cache=tmp_path / "c")
     assert eng.manifest("toy_cases").origin == "hub"
     assert [c[1] for c in calls] == ["manifest.json", "toy_cases/data/toy_cases.parquet"]
-    assert calls[0][0] == "org/hub" and calls[0][2]["revision"] == f"release-{RUN}"
+    # Every file is downloaded at the commit the tag named, into a folder named by that commit.
+    assert calls[0][0] == "org/hub" and {c[2]["revision"] for c in calls} == {COMMIT_A}
     assert calls[0][2]["repo_type"] == "dataset" and calls[0][2]["token"] is False
-    assert Path(calls[0][2]["local_dir"]) == tmp_path / "c" / "hub" / "org--hub" / f"release-{RUN}"
-    assert eng.manifest("toy_cases").release_ref == f"release-{RUN}"
+    assert {Path(c[2]["local_dir"]) for c in calls} == {tmp_path / "c" / "hub" / "org--hub" / COMMIT_A}
+    m = eng.manifest("toy_cases")
+    assert (m.release_ref, m.release_commit) == (f"release-{RUN}", COMMIT_A)
+    p = eng.provenance("toy_cases")
+    assert (p["release_ref"], p["release_commit"]) == (f"release-{RUN}", COMMIT_A)
+    assert api.calls == 1  # the tag is resolved once
+    from health_data_registry import tools
+
+    prov = tools.get_provenance(reg, eng, source_id="toy_cases", fmt="json")
+    assert isinstance(prov, dict)
+    assert f"(tag release-{RUN} at commit {COMMIT_A}, run {RUN}," in " ".join(prov["notes"])
+    # The audit line names the commit; the line a reply may use (the source's name) never does.
+    name, _, audit = tools.provenance_notes(reg.get("toy_cases"), m)
+    assert f"hub release release-{RUN} ({m.release_id}), commit {COMMIT_A};" in audit
+    assert COMMIT_A not in name and "audit record, never quote it in a reply" in audit
+
+    # The tag moved to another commit: a new Hub reads the new commit's files into their own folder and never
+    # reuses the files cached under the old commit.
+    moved = Hub(
+        url=f"hf://datasets/org/hub@release-{RUN}",
+        cache=tmp_path / "c",
+        api=Refs({f"release-{RUN}": COMMIT_B}),
+    )
+    calls.clear()
+    local, m2 = moved.snapshot(reg.get("toy_cases"))
+    assert m2.release_commit == COMMIT_B and {c[2]["revision"] for c in calls} == {COMMIT_B}
+    assert local.parent.parent.parent == tmp_path / "c" / "hub" / "org--hub" / COMMIT_B
+    assert [c[1] for c in calls] == ["manifest.json", "toy_cases/data/toy_cases.parquet"]  # nothing reused
+
+    # A pin to a full commit reads that commit and records it, with no tag lookup.
+    pinned = Hub(url=f"hf://datasets/org/hub@{COMMIT_A}", cache=tmp_path / "c", api=Refs({}))
+    _, m3 = pinned.snapshot(reg.get("toy_cases"))
+    assert (m3.release_ref, m3.release_commit) == (COMMIT_A, COMMIT_A) and pinned.api.calls == 0
+    eng3 = Engine(registry=reg, lake=tmp_path / "none", hub=pinned, cache=tmp_path / "c")
+    prov3 = tools.get_provenance(reg, eng3, source_id="toy_cases", fmt="json")
+    assert isinstance(prov3, dict)
+    assert f"(commit {COMMIT_A}, run {RUN}," in " ".join(prov3["notes"])
 
     def broken(*a: Any, **kw: Any) -> str:
         raise OSError("offline")
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", broken)
     with pytest.raises(HubError) as e:
-        Hub(url=f"hf://datasets/org/other@release-{RUN}", cache=tmp_path / "d").release()
+        Hub(url=f"hf://datasets/org/other@release-{RUN}", cache=tmp_path / "d", api=api).release()
     assert e.value.code == "hub_unreachable" and "could not be reached" in str(e.value)
+
+
+def test_a_release_tag_that_does_not_resolve_fails_closed(tmp_path: Path, monkeypatch: Any) -> None:
+    import huggingface_hub
+
+    def never(*a: Any, **kw: Any) -> str:
+        raise AssertionError("nothing is downloaded from a tag that doesn't resolve")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", never)
+    for tags in (
+        {f"release-{RUN}.2": COMMIT_A},  # the pinned tag is gone
+        {f"release-{RUN}": None},  # a tag with no commit
+        {f"release-{RUN}": "main"},  # nor one that names anything but a full commit id
+    ):
+        h = Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path, api=Refs(tags))
+        with pytest.raises(HubError) as e:
+            h.release()
+        assert e.value.code == "release_not_found" and h._rev is None and h._commit is None
+        assert str(e.value).startswith(
+            f"The open data hub (hf://datasets/org/hub@release-{RUN}) has no release "
+        )
+        assert "Something's wrong helper" in str(e.value) and "target_commit" not in str(e.value)
+    newest = Hub(url="hf://datasets/org/hub", cache=tmp_path, api=Refs({f"release-{RUN}": ""}))
+    with pytest.raises(HubError) as e:
+        newest.revision()
+    assert e.value.code == "release_not_found"
+
+    class Down:
+        def list_repo_refs(self, *a: Any, **kw: Any) -> Any:
+            raise OSError("offline")
+
+    with pytest.raises(HubError) as e:
+        Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path, api=Down()).commit()
+    assert e.value.code == "hub_unreachable" and f"to find release release-{RUN}" in str(e.value)
 
 
 def test_no_hub_configured_keeps_the_old_refusal(tmp_path: Path, reg: Registry) -> None:
@@ -525,7 +618,9 @@ def test_tools_surface_release_and_contract(tmp_path: Path, reg: Registry, relea
     text = " ".join(prov["notes"])
     assert "Data from: the open data hub, release " in text
     assert "data product toy-hub, port toy_cases" in text
-    assert f"(run {RUN}, contract version 0.1.0)" in text and "toy_cases/data/toy_cases.parquet " in text
+    # A local release directory has a tag and no commit.
+    assert f"(tag release-{RUN}, run {RUN}, contract version 0.1.0)" in text
+    assert "toy_cases/data/toy_cases.parquet " in text and "at commit" not in text
     desc = tools.describe_dataset(reg, "toy_cases", eng)
     assert isinstance(desc, str)
     assert "Contract: toy_cases version 0.1.0; data product toy-hub, port toy_cases" in desc
@@ -916,7 +1011,9 @@ def test_a_hub_download_ends_by_the_call_deadline(tmp_path: Path, monkeypatch: A
         return "never"
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", slow)
-    h = Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path)
+    h = Hub(
+        url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path, api=Refs({f"release-{RUN}": COMMIT_A})
+    )
     start = time.monotonic()
     with deadline.call_deadline(0.3), pytest.raises(deadline.DeadlineExceeded):
         h.fetch("manifest.json")

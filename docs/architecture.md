@@ -119,7 +119,8 @@ flowchart LR
    times, thread count and dbt's run id go to the gate's run log (`ops/builds.jsonl`). The file is written once
    and never rewritten; a hold writes none and removes `builds/LATEST`. The hub release carries it as
    `build.json`, `manifest.json` and each source's manifest name its build id and sha256, and `get_provenance`
-   reports them. The private-tier sources (catalog `models: private_tier`: the four conference abstract indexes)
+   reports them. The server reading a hub release downloads `build.json` once, checks its sha256, its layout and
+   that its build id is the hash of its pinned part, and refuses the release's sources if any check fails. The private-tier sources (catalog `models: private_tier`: the four conference abstract indexes)
    get the same generated staging and intermediate models and two generated marts: `fct_research_abstracts`,
    which never carries an abstract's text, and `fct_research_abstract_tags`. They read each source's private
    store (`lake/private/<id>/`, complete partitions only) through the `private_raw` source. Each of these

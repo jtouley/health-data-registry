@@ -106,6 +106,9 @@ class Manifest:
     origin: str = "lake"
     release_id: str | None = None
     release_ref: str | None = None  # the immutable hub reference read (release-<run date> tag or commit)
+    # The full commit id release_ref named when it was read (a Hub tag can be moved; #6); None for a lake, a live
+    # read or a local release directory.
+    release_commit: str | None = None
     run_date: str | None = None
     release_contract_version: str | None = None
     release_files: dict[str, str] = field(default_factory=dict)  # path in the release -> sha256

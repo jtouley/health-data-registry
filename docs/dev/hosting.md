@@ -18,8 +18,13 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   lives on the server, so a restart or a Space waking from sleep never breaks a client. The 2026-07-28 protocol
   is sessionless in the SDK anyway.
 - **Data:** only an immutable release of the open data hub: `HDR_HUB`, default `hf://datasets/jtouley/health-data-registry`,
-  resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`), checked against the
-  release manifest's sha256 and contract versions ([hub.py](../../src/health_data_registry/hub.py)). Never a
+  resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`, or with a full commit id),
+  checked against the release manifest's sha256 and contract versions
+  ([hub.py](../../src/health_data_registry/hub.py)). A Hugging Face tag can be moved, so the tag is resolved
+  once to the commit it names, every file is downloaded at that commit into a cache folder named by the commit,
+  and provenance records both (`release_ref`, `release_commit`); a tag that doesn't resolve is refused. The
+  release's `build.json` is downloaded once and checked (its sha256, layout, and that its build id is the hash of
+  its pinned part) before provenance names its build. Never a
   local lake. Restricted sources are read live by their rules. The private tier (`HDR_PRIVATE_HF_TOKEN`, a Space
   secret) is read only from the environment; its reader is not on this branch yet (see Open items).
 - **Every tool is read-only** (`readOnlyHint`), as on stdio.
