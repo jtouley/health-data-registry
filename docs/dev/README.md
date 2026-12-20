@@ -422,12 +422,16 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   function, or a shard none of whose names matches a mutant, has nothing to mutate and passes, locally and in
   CI.
 - **The real registry is loaded once per worker.** `tests/registry_cache.py` caches the checkout's own registry and
-  the transform files generated from it, and hands every caller its own copy (#1001). Without it, these loads
-  were about two thirds of the suite's run time. A load is cached only for the checkout's root, read with the same
-  `HDR_REGISTRY` and `HDR_CONTROL_PLANE`, and only while the test has patched nothing beyond conftest's autouse
-  fixtures. A test that monkeypatches anything else, or loads a temporary registry, gets a real load, so a test
-  that changes the catalog or a contract never needs to clear the cache. Nothing is cached under mutmut
-  (`MUTANT_UNDER_TEST`). The run fails at the end if a test reached the kept registry through its copy.
+  the transform files generated from it, and hands every caller its own copy (#1001). Before it, these loads took
+  about two thirds of the suite's run time. A load is cached only for the checkout's root, read with the same
+  `HDR_REGISTRY` and `HDR_CONTROL_PLANE` (the only environment variables a load reads), and only while nothing in
+  the package has been replaced since the test started, beyond conftest's autouse patches. That holds however the
+  test patches: pytest's `monkeypatch`, another `MonkeyPatch`, `unittest.mock` or a plain assignment. A test that
+  patches the package, or loads a temporary registry, gets a real load, so a test that changes the catalog or a
+  contract never needs to clear the cache. Tests that use `golive_enforced`, and loads made while test modules are
+  collected, get their own entry, with the real go-live gate. Nothing is cached under mutmut (`MUTANT_UNDER_TEST`).
+  The run fails at the end if a test changed the kept registry through an object its copy shares with it; under
+  pytest-xdist each worker reports that to the controller.
 - **New features and fixes add tests.** A bug fix includes a test that fails without it.
 
 ## CI
