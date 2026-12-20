@@ -442,6 +442,12 @@ jobs:
           uv run --no-sync python -m eval.drive --questions "$RUNNER_TEMP/sealed/questions.jsonl" \
             --server-dir "$GITHUB_WORKSPACE/server" --out "$RUNNER_TEMP/sealed/run" \
             > "$RUNNER_TEMP/sealed/drive.log" 2>&1 || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            # eval/drive.py INVALID_RUN: the run finished, but no question ended answered or no tool call succeeded
+            # (an empty lake or hub). The use is already logged as spent; no score is published (#167).
+            echo "::error::The run is not valid to score (no question answered, or no tool call succeeded), so no score is published. The TEST use is still counted. Run the same command on DEV to see why."
+            exit 1
+          fi
           if [ "$rc" -ne 0 ]; then
             echo "::error::The driver stopped with exit code $rc. Its log is withheld because it can quote the questions; run it on DEV to see why."
             exit 1

@@ -803,6 +803,54 @@ def test_server_commit_and_dirty_flag(tmp_path: Path) -> None:
         drive.server_commit(tmp_path / "plain")
 
 
+def test_every_hdr_name_the_server_reads_is_passed_or_blocked() -> None:
+    """#169: the server's environment is an allowlist. A new HDR_ name read in src/ fails here until it is listed as
+    a setting to pass (SERVER_SETTINGS) or one never passed (SERVER_ENV_BLOCK)."""
+    import re
+
+    names = {
+        m
+        for f in (ROOT / "src").rglob("*.py")
+        for m in re.findall(r"[\"'](HDR_[A-Z0-9_]+)[\"']", f.read_text(encoding="utf-8"))
+    }
+    assert names, "no HDR_ name found in src/: the pattern is wrong"
+    assert names - drive.SERVER_SETTINGS - drive.SERVER_ENV_BLOCK == set()
+    assert not drive.SERVER_SETTINGS & drive.SERVER_ENV_BLOCK
+    assert not any(k in n for n in drive.SERVER_SETTINGS for k in ("TOKEN", "KEY", "SECRET", "PASSWORD"))
+
+
+@pytest.mark.parametrize("name", ["ANTHROPIC_LOG", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"])
+def test_an_ambient_sdk_setting_is_refused_before_the_run(
+    tmp_path: Path,
+    run_env: dict[str, str],
+    connect: RecordingConnect,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
+    """#169: an SDK setting that would log requests, or send them elsewhere or as someone else, stops the run."""
+    # Act
+    code, _ = run_main(
+        tmp_path, {**run_env, name: "x"}, connect, ScriptedAPI(), [{"id": "a", "question": "q"}]
+    )
+    # Assert
+    assert code == 2 and f"{name} is set" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "says"),
+    [
+        ([], "it asked no question"),
+        ([drive.Outcome("a", status="deadline"), drive.Outcome("b", status="turn_cap")], "none of its 2"),
+        ([drive.Outcome("a", tool_calls=3, ok_calls=0)], "no tool call reached the server and succeeded"),
+        ([drive.Outcome("a", tool_calls=1, ok_calls=1), drive.Outcome("b", status="deadline")], None),
+    ],
+)
+def test_a_degraded_run_is_not_valid_to_score(outcomes: list[drive.Outcome], says: str | None) -> None:
+    """#167: a run with no answered question, or with no tool call that succeeded, is not valid (exit 3)."""
+    why = drive.invalid_run(outcomes)
+    assert (why is None) if says is None else (why is not None and says in why)
+
+
 def test_server_env_passes_lake_proxy_and_settings_but_no_key() -> None:
     # Arrange
     env = {
@@ -815,6 +863,7 @@ def test_server_env_passes_lake_proxy_and_settings_but_no_key() -> None:
         "EVAL_MODEL": "m",
         "HDR_PRIVATE_HF_TOKEN": "secret",
         "HDR_SIGNING_KEY": "secret",
+        "HDR_SOME_NEW_TOKEN": "secret",  # not listed: an allowlist never passes it (#169)
         "OTHER": "x",
     }
     # Act / Assert
@@ -966,9 +1015,17 @@ def test_the_header_records_the_run(
         "--max-turns",
         "4",
     )
-    # Assert
-    assert code == 0
+    # Assert: no tool call reached the server, so the run is kept but not valid to score (#167)
+    assert code == drive.INVALID_RUN
     head = read_jsonl(out / "answers.jsonl")[0][DRIVE_HEADER_KEY]
+    assert head == read_jsonl(out / "transcript.jsonl")[0][DRIVE_HEADER_KEY]
+    assert len(head["run_id"]) == 32  # one random id, the same in both files (#170)
+    # What the server read besides the lake (#168), and where the questions went (#169).
+    from health_data_registry.hub import DEFAULT_HUB
+
+    assert head["hub"] == f"{DEFAULT_HUB} (default)" and head["fetch_at_run_time"] == "1 (default)"
+    assert head["server_settings"] == {"HDR_LAKE": run_env["HDR_LAKE"]}
+    assert head["api_base_url"] == drive.API_BASE_URL == "https://api.anthropic.com"
     head_sha = git(tmp_path / "server", "rev-parse", "HEAD")
     _, prompt_sha = drive.read_prompt()
     assert head["model"] == MODEL and head["protocol"] == "B"
@@ -1500,8 +1557,8 @@ def test_main_maps_every_limit_flag_and_sums_statuses(
     code, out = run_main(
         tmp_path, run_env, connect, api, [{"id": "a", "question": "q"}, {"id": "b", "question": "q"}], *flags
     )
-    # Assert
-    assert code == 0
+    # Assert: no tool call ran (the cap stopped the second question first), so not valid to score (#167)
+    assert code == drive.INVALID_RUN
     head = read_jsonl(out / "answers.jsonl")[0][DRIVE_HEADER_KEY]
     assert head["limits"] == {
         "turns": 1,
@@ -1606,7 +1663,11 @@ def test_main_builds_the_sdk_client_with_its_own_retries_off(
         connect=connect,
     )
     # Assert
-    assert code == 0 and built == [{"max_retries": 0, "timeout": 7.0}] and len(api.requests) == 1
+    # The base URL is pinned and the key passed explicitly, so no ambient SDK setting decides where questions go.
+    assert built == [
+        {"api_key": "sk-test-not-a-key", "base_url": drive.API_BASE_URL, "max_retries": 0, "timeout": 7.0}
+    ]
+    assert code == drive.INVALID_RUN and len(api.requests) == 1
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -1694,7 +1755,7 @@ def test_library_warnings_go_to_drive_log_not_stderr(
     )
     # Assert
     captured = capsys.readouterr()
-    assert code == 0 and "SENTINEL" not in captured.out + captured.err
+    assert code == drive.INVALID_RUN and "SENTINEL" not in captured.out + captured.err
     assert "SENTINEL-QUESTION in a library warning" in (out / "drive.log").read_text()
     assert warnings.showwarning is before and logging.getLogger().handlers == handlers
 

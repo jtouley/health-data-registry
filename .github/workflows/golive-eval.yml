@@ -245,8 +245,15 @@ jobs:
                 --repo-type dataset --private --commit-message "Sealed go-live set" > "$d/upload.log" 2>&1 \
                 || { fail "it could not be stored in the ops dataset"; continue; }
             fi
+            rc=0
             with_api uv run --no-sync python -m eval.drive --questions "$d/questions.jsonl" --server-dir . --out "$d/run" \
-              > "$d/drive.log" 2>&1 || { fail "the answerer did not finish"; continue; }
+              > "$d/drive.log" 2>&1 || rc=$?
+            # Exit 3 (eval/drive.py INVALID_RUN): no question answered, or no tool call succeeded; never recorded (#167).
+            if [ "$rc" -eq 3 ]; then
+              fail "the answerer's run is not valid to score (no question answered, or no tool call succeeded)"; continue
+            elif [ "$rc" -ne 0 ]; then
+              fail "the answerer did not finish"; continue
+            fi
             with_api uv run --no-sync python -m eval.golive_ci judge --set "$d/set.jsonl" --transcript "$d/run/transcript.jsonl" \
               --answers "$d/run/answers.jsonl" --set-index "$i" --out "$d/evaluation.json" \
               --usage "$d/usage.jsonl" > "$d/judge.log" 2>&1 || { fail "it could not be judged"; continue; }
