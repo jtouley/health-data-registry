@@ -40,6 +40,7 @@ def check(
     head: dict[str, str],
     *,
     allow: str | None = None,
+    main_allow: str | None = None,
     required: list[str] | None = None,
     changes: list[Change] | None = None,
 ) -> list[Finding]:
@@ -52,7 +53,7 @@ def check(
         r.changes_between(base, head) if changes is None else changes,
         Snapshot.of(base),
         Snapshot.of(with_allow),
-        Snapshot.of(dict(base)),
+        Snapshot.of(dict(base) if main_allow is None else dict(base, **{r.ALLOWLIST: main_allow})),
         required,
     )
 
@@ -78,8 +79,8 @@ def test_render_names_file_line_rule_and_the_allowlist_entry() -> None:
     f = Finding("escape hatch", "src/a.py", 7, "adds x", "y = 1", True)
     assert f.render() == (
         "FAIL [escape hatch] src/a.py:7: adds x\n"
-        f"    If it is needed, add the entry below to {r.ALLOWLIST} in a pull request that changes nothing else,"
-        " merge that first, then run this check again (push, or edit the pull request's title):\n"
+        f"    If it is needed, add the entry below to {r.ALLOWLIST} in this pull request, with a comment saying why;"
+        " the gate's summary lists it for the review round:\n"
         "    Allowlist entry: src/a.py :: y = 1"
     )
     assert Finding("sealed sets", "eval/sealed/x", 0, "m").render() == (
@@ -283,13 +284,27 @@ def test_a_way_around_the_hooks_fails_and_cannot_be_allowlisted(line: str) -> No
 
 
 def test_a_hook_bypass_in_prose_is_not_read_but_in_code_it_cannot_be_allowlisted() -> None:
-    """The hooks rule reads code, workflows, the Makefile and scripts/ only (G12 of the gate audit)."""
+    """The hooks rule reads every text file but prose (G12 of the gate audit): a doc may name a bypass to forbid it,
+    but a config, script or settings file that could run one is read, and the finding can't be allowlisted."""
     line = f"Never use `{NO_VERIFY}`."
     assert check({"CONTRIBUTING.md": ""}, {"CONTRIBUTING.md": line + "\n"}) == []
     assert check({"docs/a.md": ""}, {"docs/a.md": line + "\n"}) == []
     command = f"git commit {NO_VERIFY} -m x"
-    for path in ("Makefile", "scripts/go.sh", "scripts/tool.txt", ".github/workflows/x.yml", "src/a.py"):
-        f = one(check({path: ""}, {path: command + "\n"}, allow=f"{path} :: {command}"))
+    for path in (
+        "Makefile",
+        "scripts/go.sh",
+        ".github/workflows/x.yml",
+        "src/a.py",
+        "pyproject.toml",
+        "ci/extra.ini",
+        ".envrc",
+        "npm/package.json",
+        ".claude/settings.json",
+        "make/extra.mk",
+        ".pre-commit-config.yaml",
+    ):
+        line = f'cmd = "{command}"' if path.endswith((".toml", ".ini")) else command
+        f = one(check({path: ""}, {path: line + "\n"}, allow=f"{path} :: {line}"))
         assert (f.rule, f.allowlistable) == ("hooks", False), path
 
 
@@ -633,7 +648,8 @@ REQUIRED = ["CI result", "Test (Python 3.12)", "Analyze (python)"]
 def required_findings(
     new: str, old: str = CI_YML, allow: str = "", required: list[str] | None = None
 ) -> list[Finding]:
-    found = check({CI: old}, {CI: new}, allow=allow, required=REQUIRED if required is None else required)
+    # Required-check entries count only from main's allowlist (MAIN_ONLY_RULES).
+    found = check({CI: old}, {CI: new}, main_allow=allow, required=REQUIRED if required is None else required)
     return [f for f in found if f.rule == "required check"]
 
 
@@ -967,7 +983,7 @@ def test_main_reads_the_allowlist_from_the_change_and_lists_what_it_adds(repo: P
     code, text = run_main("--repo", str(repo), "--base", "main", "--head", with_entry)
     assert code == 0
     assert "This change allows 1 new line (.github/ratchet-allowlist.txt):" in text
-    assert f"  src.py :: {line}" in text
+    assert f"  allowed: src.py :: {line}" in text
 
 
 def test_main_fails_closed_when_git_cannot_answer(repo: Path, tmp_path: Path) -> None:
@@ -1849,7 +1865,8 @@ def test_removing_a_pre_commit_hook_fails_and_may_be_allowlisted() -> None:
         "hook mypy",
         True,
     )
-    assert check({pc: PRE_COMMIT_YML}, {pc: new}, allow=f"{pc} :: hook mypy") == []
+    assert check({pc: PRE_COMMIT_YML}, {pc: new}, main_allow=f"{pc} :: hook mypy") == []
+    assert check({pc: PRE_COMMIT_YML}, {pc: new}, allow=f"{pc} :: hook mypy") != []  # not from the PR itself
     assert len(check({pc: PRE_COMMIT_YML}, {})) == 2
     assert check({pc: PRE_COMMIT_YML}, {pc: PRE_COMMIT_YML + "# moved\n"}) == []
     assert check({pc: "repos: ["}, {pc: ""}) == []
@@ -1945,3 +1962,121 @@ def test_moving_a_skip_within_a_file_is_not_a_new_one() -> None:
     before = f"import pytest\n\n\n{SKIP}\ndef test_a() -> None:\n    pass\n"
     after = "import pytest\n\nX = 1\n\n" + before.split("\n", 3)[3]
     assert check({"tests/test_a.py": before}, {"tests/test_a.py": after}) == []
+
+
+def _allowed(path: str, line: str) -> str:
+    return f"{path} :: {line}\n"
+
+
+def test_a_pull_request_cannot_allow_itself_a_conditional_required_job() -> None:
+    """Required-check and hooks entries count only from main's allowlist (MAIN_ONLY_RULES)."""
+    base = {
+        ".github/workflows/ci.yml": "jobs:\n  result:\n    name: CI result\n    runs-on: x\n    steps: []\n"
+    }
+    head = {
+        ".github/workflows/ci.yml": base[".github/workflows/ci.yml"].replace(
+            "    runs-on", "    if: false\n    runs-on"
+        )
+    }
+    entry = _allowed(".github/workflows/ci.yml", "if: false")
+    own = dict(head, **{r.ALLOWLIST: entry})
+    found = r.check(
+        r.changes_between(base, head), Snapshot.of(base), Snapshot.of(own), Snapshot.of(base), ["CI result"]
+    )
+    assert [f.rule for f in found] == ["required check"]
+    assert "in a pull request that changes nothing else, merge that first" in found[0].render()
+    on_main = dict(base, **{r.ALLOWLIST: entry})
+    assert (
+        r.check(
+            r.changes_between(base, head),
+            Snapshot.of(base),
+            Snapshot.of(head),
+            Snapshot.of(on_main),
+            ["CI result"],
+        )
+        == []
+    )
+
+
+def test_a_pull_request_cannot_allow_itself_a_removed_hook() -> None:
+    config = "repos:\n  - repo: local\n    hooks:\n      - id: a\n      - id: b\n"
+    base = {".pre-commit-config.yaml": config}
+    head = {".pre-commit-config.yaml": config.replace("      - id: b\n", "")}
+    own = dict(head, **{r.ALLOWLIST: _allowed(".pre-commit-config.yaml", "hook b")})
+    found = r.check(
+        r.changes_between(base, head), Snapshot.of(base), Snapshot.of(own), Snapshot.of(base), None
+    )
+    assert [f.rule for f in found] == ["hooks"]
+    on_main = dict(base, **{r.ALLOWLIST: _allowed(".pre-commit-config.yaml", "hook b")})
+    assert (
+        r.check(
+            r.changes_between(base, head), Snapshot.of(base), Snapshot.of(head), Snapshot.of(on_main), None
+        )
+        == []
+    )
+
+
+def test_other_findings_tell_the_author_to_add_the_entry_in_this_pull_request() -> None:
+    f = one(check({"src/a.py": ""}, {"src/a.py": f"x = 1  {NOQA}\n"}))
+    assert "in this pull request" in f.render() and "merge that first" not in f.render()
+
+
+def test_the_new_entries_are_printed_as_fixed_text_annotated_and_summarized(tmp_path: Path) -> None:
+    """A path or line from the pull request never starts a printed line, so an entry can't forge a workflow command;
+    with --github each is a warning, and the job summary lists them too."""
+    added = [("::stop-commands::x", "y"), ("src/a.py", f"x = 1  {NOQA}")]
+    target = tmp_path / "summary.md"
+    r.summarize_added(added, str(target))
+    text = target.read_text(encoding="utf-8")
+    assert "### This change allows 2 new lines" in text
+    assert all(line.startswith(("###", "- allowed: ")) for line in text.splitlines() if line)
+    r.summarize_added(added, None)  # outside Actions, nothing is written
+
+
+def test_main_prints_each_new_entry_after_fixed_text_and_as_a_warning(repo: Path) -> None:
+    line = f"x = 1  {NOQA}"
+    git(repo, "checkout", "-q", "pr")
+    (repo / "src.py").write_text(line + "\n")
+    (repo / ".github").mkdir(exist_ok=True)
+    (repo / ".github" / "ratchet-allowlist.txt").write_text(f"src.py :: {line}\n")
+    head = commit(repo, "allow it")
+    code, text = run_main("--repo", str(repo), "--base", "main", "--head", head, "--github")
+    assert code == 0
+    assert f"  allowed: src.py :: {line}" in text
+    assert "::warning file=.github/ratchet-allowlist.txt,title=Allowlist entry added::src.py :: " in text
+    assert not any(ln.lstrip().startswith("::") and "warning" not in ln for ln in text.splitlines())
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "x = 1  # no" + "qa: E501  # no" + "qa",
+        "x = f()  # type: ign" + "ore[arg-type]  # type: ign" + "ore",
+        "# ruff: no" + "qa: S608",
+        "# flake8: no" + "qa: S608",
+    ],
+)
+def test_in_tests_a_bare_directive_beside_a_coded_one_or_a_file_level_one_still_counts(line: str) -> None:
+    assert check({"tests/test_a.py": ""}, {"tests/test_a.py": line + "\n"})
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import pytest as pt\npt." + "skip('x')",
+        "from pytest import " + "skip\nskip('x')",
+        "from pytest import " + "skip as s\ns('x')",
+        "from pytest import mark as m\n@m." + "skip\ndef test_a() -> None: ...",
+        "from unittest import " + "skip\n@skip('x')\ndef test_b() -> None: ...",
+        "def test_c(request) -> None:\n    request.node.add_marker('" + "skip')",
+        "exec('import pytest; pytest." + "skip()')",
+    ],
+)
+def test_aliased_and_named_skips_are_found(code: str) -> None:
+    assert check({"tests/test_a.py": ""}, {"tests/test_a.py": code + "\n"}), code
+
+
+def test_a_skip_after_a_form_feed_is_reported_on_its_own_line() -> None:
+    code = f"import pytest\n\f\n{SKIP}\ndef test_a() -> None:\n    pass\n"
+    f = one(check({"tests/test_a.py": ""}, {"tests/test_a.py": code}))
+    assert f.text == SKIP and f.line == 3

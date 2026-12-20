@@ -8,8 +8,10 @@
 # after "Allowlist entry:"; copy what follows it.
 #
 # An entry lands in the same pull request as the change that needs it (the gate audit's G1, the maintainer's
-# decision of 20 Dec 2026). The gate reads this file from the pull request and lists, in its summary, every entry
-# the pull request adds, so the review round sees each line a change allows itself.
+# decision of 20 Dec 2026). The gate reads this file from the pull request and lists every entry the pull request
+# adds (log, warning annotation, job summary), so the review round sees each line a change allows itself. The
+# exceptions: an entry for a new condition on a required job or step, or for a removed pre-commit hook, counts only
+# from main's copy, so it lands first in a pull request that changes nothing else.
 #
 # One entry per line: <path> :: <the line, stripped of leading and trailing spaces>
 # A new condition on a required job or step is listed as: <workflow path> :: if: <condition, spaces collapsed>
@@ -62,7 +64,6 @@ src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE
 # run, no schedule." mutation.yml loses its nightly schedule (workflow_dispatch only), and mutation_nightly.py its
 # gate report, whose tests go with it (the follow-up PR #851 rewords hard rule 13 to match).
 .github/workflows/mutation.yml :: schedule 41 2 * * *
-
 
 # The mutation-shards commit hook goes (#918, #929), with its tests and the headroom test it mirrored, once the
 # follow-up PR makes scripts/mutate_changed.py size its shards from the mutant counts so `--list --all` always fits
