@@ -74,3 +74,11 @@ def test_every_status_the_model_writes_is_one_the_tool_words() -> None:
     from health_data_registry.revisions import STATUS_CODES
 
     assert set(tg.PAIR_STATUSES) == set(STATUS_CODES.values())
+
+
+@pytest.mark.parametrize("case", _cases(), ids=lambda c: c["name"])
+def test_each_unit_tests_rows_name_the_same_columns(case: dict[str, Any]) -> None:
+    """dbt builds each input and the expected rows as one UNION, so every row of one must name the same columns
+    (a2a18d6 failed in CI on this; DuckDB here would not)."""
+    for rows in [*(g["rows"] for g in case["given"]), case["expect"]["rows"]]:
+        assert len({tuple(sorted(r)) for r in rows}) == 1
