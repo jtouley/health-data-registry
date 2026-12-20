@@ -8,6 +8,96 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.2] - 2026-12-20
+
+One Python, 3.13, everywhere; `get_aligned_with_gbd` says how each row relates to GBD and no longer puts a GBD
+lookup on a year GBD doesn't cover; `compare_publications` sets CDC's finalized annual count beside both weekly
+printings; and `suggest_datasets` no longer offers counts for a percent-positive question. It is also the first
+release whose npm package publishes through npm trusted publishing alone, with no stored token.
+
+### Added
+
+- The weekly dataset discovery job can retry a busy catalog page (429 or 503) instead of dropping that portal for
+  the week (#946). It retries only when `control_plane/discovery.yaml` names both `catalog_api.max_retries` and
+  `catalog_api.max_wait_seconds`, waits as the page's Retry-After asks (or 5 s doubling to at most 60 s when the
+  page gives none), and never waits longer than the config allows or past the run's time limit
+  (`screen.max_run_minutes`). `run.json` records how long the listings waited. Without the two keys nothing
+  changes.
+- The `compare_publications` review worksheet now says what is counted (reported cases, as counts, with no rate
+  worked out), how final each printing is, and which areas only one table prints. For a whole year, it sets CDC's
+  finalized annual count beside both weekly printings: the national row, and for how many areas the finalized
+  annual count equals both printings, the later only, the first only, or neither. It is described, never chosen. With `fmt="json"`,
+  `review_candidates` lists each area's change, ranks, a summary without it and its publisher rows, and
+  `review_replay` gives the study-manifest step and sources for asking again in a new session. The prior-work
+  hand-off says plainly when no conference abstract index can be searched (#909).
+
+### Changed
+
+- CI's offline tests now run in 10 shards instead of 2, balanced by each test's recorded time, aiming to bring a
+  pull request's run from about 15 minutes to about 5. The 85% coverage floor still applies to every run.
+- `get_aligned_with_gbd` says on each row how it relates to GBD (#902), in a plain one-sentence note
+  (`gbd_relationship_note`). With `fmt="json"`, for client code only, two more columns give the same as codes:
+  `gbd_relationship` (`comparable_candidate`, `context_only` or `unresolved`), `gbd_reasons`
+  (reason codes separated by `;`, such as `year_outside_coverage`, `broader_pathogen_scope` or
+  `measure_unsupported`). The CSV shows the note only. A row whose year is after GBD's last
+  year, whose GBD cause or pathogen covers more or less than what was observed, or whose part of a place isn't the
+  whole place, is `context_only` and carries no call; a GBD lookup worth reading as background is listed once in
+  the new `gbd_context` section, never on a row. Every observed row is still returned.
+
+  Migrating: read columns by name, not by position (`suggested_gbd_call` is still the last column). A client that
+  joined rows to GBD on `suggested_gbd_call` alone should join only `comparable_candidate` rows, show
+  `context_only` rows as background, and show GBD's figure for an `unresolved` row as unconfirmed, saying what is
+  unknown. No GBD cause is yet declared to count the same infections as a condition (a contract's `gbdScope`
+  with `scope: same`), so until a maintainer reviews those mappings no row is `comparable_candidate`: an empty join
+  is expected, not a finding.
+- The C. auris contracts (`cdc_nndss_weekly` 0.6.1, `cdc_nndss_annual_tables` 0.1.1, `cdc_arln_cauris` 0.1.1, patch bumps: `gbdScope` is metadata, #950)
+  record, in a new `gbdScope` customProperty and in their limitations, that GBD's Candida spp. is a genus-level
+  group broader than C. auris, which was reclassified in 2024 as *Candidozyma auris*, so a GBD Candida figure is
+  never a C. auris figure. The sources are GBD 2023's meningitis study, GBD 2019's 85-pathogen study, Liu et al.
+  2024 (Persoonia) and NCBI Taxonomy. `validate` fails if a `gbdScope` entry disagrees with the catalog's
+  `gbd.causes`.
+- A metadata-only contract change no longer needs an owner compatibility decision (the maintainer's decision of
+  20 Dec 2026, ADR 0026). A hub release or lake snapshot built with the earlier text is read when every path that
+  changed since is metadata. The server works this out when it loads, from the earlier text kept byte for byte in
+  `contracts/_history`, and refuses anything else, including a change it can't classify. Rules, terms and schema
+  changes still need a rebuilt release. `make contract-versions` asks for the earlier text instead of printing a
+  `decide compatibility` command.
+- NSSP emergency department percentages now say whether each is CDC's observed or smoothed figure, that it is a
+  share of emergency department visits rather than a rate in the population, and that county rows carry their
+  Health Service Area's figure.
+- `compare_publications` now reads its weekly pairs from a generated dbt model,
+  `int_cdc_nndss_weekly_publication_pairs` (`make contracts`). The model has one row per reporting area,
+  condition, reference year and MMWR week: the year's running total in its own table beside the same year to
+  the same week in the next year's table, each pair with a status. Dash, suppressed and unpaired rows are kept,
+  and an empty cell is never a zero. The tool runs the model's own SQL, so the pairing is defined once, and its
+  answers are unchanged. dbt tests check the statuses and one row per key, and dbt unit tests cover each status
+  (#926).
+- The project now uses one Python, 3.13 (the maintainer's decision of 20 Dec 2026). The package requires Python
+  3.13 (`requires-python = ">=3.13,<3.14"`), every CI run and workflow tests or runs on 3.13 alone, and the npm
+  launcher (`npx health-data-registry`) asks uv for 3.13. The hosted Space already ran 3.13. Before, pull requests
+  tested on 3.12 while main tested on both. If you run the server with uv, it installs Python 3.13 when your
+  computer doesn't have it.
+- The Trusted gate runs on Python 3.13 too. It moved first, in a pull request of its own, so the gate could still
+  install main's locked environment once the package required 3.13.
+
+### Fixed
+
+- `get_aligned_with_gbd` no longer puts a GBD 2023 lookup on a later year's row (a 2025 C. auris count was given a
+  2023 Candida spp. call), no longer drops the measure from a pathogen lookup so the connector's default measure
+  stood in for case counts, and asks a pathogen lookup for the row's own year.
+- The Refine my hypothesis workflow, and the GBD rules in the data conventions, no longer read GBD's uncertainty
+  range as a test of reported counts.
+- `suggest_datasets` no longer offers counts as the answer to a percent-positive question ("screening positivity
+  for C. auris in Michigan"). A source that holds case counts or screening detections but not how many people were
+  tested now says so, and points to the counts it does hold. A source that publishes its own percent of tests
+  positive still answers.
+- The Trusted gate has failed to start on every pull request since 4 Dec 2026 (#421). From 2 Dec 2026, GitHub
+  blocks `pull_request_target` by default in public repositories, and the gate runs on that event so that it uses
+  main's copy of its own file. `docs/dev/README.md#the-trusted-gate` and the workflow's header now give the
+  maintainer's fix: an active Actions event policy that targets `trusted-gate.yml` only and allows the events in
+  its `on:` block. They also say how to check that the gate runs again once the workflow is turned back on, and
+  that the policy's scope is right. The workflow itself is unchanged.
+
 ## [0.1.1] - 2026-12-20
 
 New tools and answers since 0.1.0: `compare_publications`, `find_unloaded_data`, the access audit, CROI's
@@ -1755,6 +1845,7 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.2
 [0.1.1]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.1
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
