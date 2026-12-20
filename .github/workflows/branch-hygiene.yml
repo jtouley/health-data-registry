@@ -1,7 +1,7 @@
 # Branch hygiene (issue #67; how it works and how to restore a branch: docs/dev/branch-hygiene.md).
 # Every decision is made by scripts/branch_hygiene.py, from the GitHub API and config/branch_keep.yaml.
 #
-#   sweep       daily, live from the first run. Archives CI probe branches, pre-pr/* and wip/* branches whose
+#   sweep       daily, live from the first run. Archives CI probe branches, wip/* branches whose
 #               pull requests are all closed (merged or abandoned), and any branch with no push or commit for 7
 #               days; purges the purge list (no tag). At most 25 deletes a run, purges first; the rest wait for the
 #               next day, and a rate-limited run stops deleting. Archiving = annotated tag
@@ -9,7 +9,7 @@
 #               branch re-read (still at that commit, not protected, no ruleset forbidding deletion, no open pull
 #               request using it), then deleted. Any failure keeps the branch and reports it. Never touched: the
 #               default branch, protected branches (checked through the API for each branch), open pull
-#               requests' heads and bases and their pre-pr/ twins, dependabot/*, the keep list, and anything
+#               requests' heads and bases, dependabot/*, the keep list, and anything
 #               pushed to or committed to in the last 24 hours.
 #   preview     workflow_dispatch with dry_run: the same decisions with a read-only token, to the job summary
 #               only; nothing changes, the tracking issue included.
@@ -17,9 +17,8 @@
 #               the body is replaced, and a comment records each run that changed anything. The issue is the
 #               one this workflow opened (author github-actions[bot]), never one found by title alone.
 #   pr-closed   when a pull request from this repository into the default branch closes: tags its head if it
-#               merged (GitHub then auto-deletes the branch), and archives its pre-pr/<branch> twin if the
-#               twin's head is the pull request's head or an ancestor of it, no other open pull request holds
-#               it, and it is more than 24 hours old (a younger twin is left to the sweep).
+#               merged (GitHub then auto-deletes the branch). A branch closed without merging is left to the
+#               sweep.
 #
 # Every job writes its list to the job summary. Top-level token: no permissions; contents: write only on the
 # jobs that tag and delete. No pull_request_target. Event values (branch names, SHAs, PR numbers) reach the
@@ -181,17 +180,17 @@ jobs:
           fi
 
   pr-closed:
-    name: Tag the merged branch and archive its pre-pr twin
+    name: Tag the merged branch
     if: >-
       ${{ github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.base.ref == github.event.repository.default_branch
+      && github.event.pull_request.merged
       && !startsWith(github.event.pull_request.head.ref, 'dependabot/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # create archive tags and delete the pre-pr twin
-      pull-requests: read # check no open pull request still uses the twin
+      contents: write # create the archive tag
     steps:
       # The default branch's copy of the script. The steps below are this file as the pull request has it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -204,7 +203,7 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      - name: Tag and clean up
+      - name: Tag the merged head
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
