@@ -36,6 +36,7 @@ that it declares none.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -212,9 +213,23 @@ def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:
     return tuple(rules)
 
 
+# Abbreviations whose stop doesn't end a sentence, so a description's first sentence isn't cut after them.
+_ABBREVIATIONS = re.compile(r"\b(?:e\.g|i\.e|etc|vs|approx|incl|no|U\.S|Dr|St)\.$", re.IGNORECASE)
+
+
+def _first_sentence(text: str) -> str:
+    """Up to the first ". " that ends a sentence, never one that ends an abbreviation such as "e.g."."""
+    start = 0
+    while (cut := text.find(". ", start)) != -1:
+        if not _ABBREVIATIONS.search(text[: cut + 1]):
+            return text[:cut]
+        start = cut + 2
+    return text
+
+
 def _phrase(description: str) -> str:
     """A contract column description as a phrase inside a sentence: its first sentence, no closing stop."""
-    first = description.strip().split(". ")[0].strip().rstrip(".")
+    first = _first_sentence(description.strip()).strip().rstrip(".")
     return first[:1].lower() + first[1:] if first[1:2].islower() else first
 
 

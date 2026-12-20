@@ -723,3 +723,15 @@ def test_a_rerun_of_a_sample_reports_the_current_rules_not_the_stored_record(tmp
     # The kept file's stored record is never rewritten.
     (manifest_path,) = (lake / "datasets" / "toy_cases").rglob("manifest.json")
     assert Manifest.read(manifest_path).quality == first.quality
+
+
+def test_a_check_s_phrase_is_never_cut_after_an_abbreviation() -> None:
+    """#202: a description's first sentence ends at a sentence stop, not at the stop of "e.g." or "i.e."."""
+    from health_data_registry.quality import _phrase
+
+    assert _phrase("For vaccines whose name doesn't carry it: e.g. Tdap. More.") == (
+        "for vaccines whose name doesn't carry it: e.g. Tdap"
+    )
+    assert _phrase("Counts, i.e. whole numbers. Second sentence.") == "counts, i.e. whole numbers"
+    assert _phrase("One sentence. Two.") == "one sentence"
+    assert _phrase("No stop at all") == "no stop at all"

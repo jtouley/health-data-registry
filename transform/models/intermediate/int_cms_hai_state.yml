@@ -217,12 +217,13 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the table has no total rows to exclude. Every row is a published figure in its own
+      right, and a published rate, percent or estimate is never added to another.'
     meta:
       derived_from_contract: true
   - name: footnote_meaning
     data_type: varchar
-    description: What the publisher's footnote code means, quoted from its codebook (the contract's flagCodes);
-      empty when there is no code or the code is not listed.
+    description: What the publisher's flag code means, quoted from its codebook; empty when there is no code or
+      the codebook doesn't list it.
     meta:
       derived_from_contract: true

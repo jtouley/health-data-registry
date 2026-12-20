@@ -1669,10 +1669,11 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
             TOTAL_ROW,
             "boolean",
             f"coalesce(({total}), false)" if total else "false",
-            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
-            "adding one to the rows it totals counts those cases twice."
+            "True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows "
+            "it totals would count those cases twice."
             if total
-            else "Always false: the contract declares that this table has no total rows.",
+            else "Always false: the table has no total rows to exclude. Every row is a published figure in its "
+            "own right, and a published rate, percent or estimate is never added to another.",
         )
     ]
     for c in contract.columns:
@@ -1686,9 +1687,13 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"CASE {_key_sql(c.name)} {whens} ELSE {_key_sql(c.name)} END"
                     if whens
                     else _key_sql(c.name),
-                    f"{c.name} as a key for matching the same place across years: upper case, edge whitespace and "
-                    "dots removed, and a renamed label mapped to the label it continues (the read path's label "
-                    "key), so 'MINNESOTA' in one year and 'Minnesota' in the next match.",
+                    "The same label written the same way in every year, so one place or group matches across "
+                    "years: upper case, with dots and edge spaces removed"
+                    + (
+                        ", and a label the publisher renamed read as the label it continues."
+                        if c.renamed_labels
+                        else "."
+                    ),
                 )
             )
         if c.renamed_labels:
@@ -1699,8 +1704,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_label",
                     "varchar",
                     f"CASE {_key_sql(c.name)} {whens} ELSE {_q(c.name)} END",
-                    f"{c.name} with a renamed label shown as the earlier label it continues (the contract's "
-                    "renamedLabels), so every year of it reads the same.",
+                    "The label as the earliest years printed it, so a place or group the publisher renamed reads "
+                    "the same in every year.",
                 )
             )
         if c.partial_places:
@@ -1713,8 +1718,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_partial_note",
                     "varchar",
                     f"CASE WHEN {_q(c.name)} IS NULL THEN NULL ELSE {body} END",
-                    f"Why the {c.name} label covers only part of the place it is named after (the contract's "
-                    "partialPlaces); empty for a whole place.",
+                    "Why this label covers only part of the place it is named after, in the publisher's words; "
+                    "empty for a whole place.",
                 )
             )
         if c.printed_under:
@@ -1751,8 +1756,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_meaning",
                     "varchar",
                     f"CASE trim({_q(c.name)}) {whens} ELSE NULL END",
-                    f"What the publisher's {c.name} code means, quoted from its codebook (the contract's flagCodes); "
-                    "empty when there is no code or the code is not listed.",
+                    "What the publisher's flag code means, quoted from its codebook; empty when there is no code "
+                    "or the codebook doesn't list it.",
                 )
             )
             # Whether the row's code is the one the contract declares as "not reported, never a zero" (its
@@ -2343,8 +2348,8 @@ def _period_columns(
         (
             "is_total_row",
             "boolean",
-            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
-            "adding one to the rows it totals counts those cases twice.",
+            "True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows "
+            "it totals would count those cases twice.",
         ),
     ]
     if pdim.grain:

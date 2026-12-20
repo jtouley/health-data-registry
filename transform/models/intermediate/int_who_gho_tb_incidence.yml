@@ -40,7 +40,7 @@ models:
           dimension: completeness
           rule: fill_rate_parent_location_code
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: No row has a value for WHO region code of the country (e.g.
+          checks: No row has a value for WHO region code of the country (e.g. AMR); empty for aggregate rows.
   - odcs_check:
       name: who_gho_tb_incidence_fill_rate_parent_location
       arguments:
@@ -53,7 +53,7 @@ models:
           dimension: completeness
           rule: fill_rate_parent_location
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: No row has a value for WHO region name of the country (e.g.
+          checks: No row has a value for WHO region name of the country (e.g. Americas); empty for aggregate rows.
   - odcs_check:
       name: who_gho_tb_incidence_fill_rate_value_text
       arguments:
@@ -66,7 +66,8 @@ models:
           dimension: completeness
           rule: fill_rate_value_text
           contract: contracts/who_gho_tb_incidence.odcs.yaml
-          checks: 'No row has a value for WHO''s display string: estimate followed by the bounds in brackets, e.g.'
+          checks: 'No row has a value for WHO''s display string: estimate followed by the bounds in brackets, e.g.
+            ''2.9 [2.3-3.5]''.'
   - odcs_check:
       name: who_gho_tb_incidence_fill_rate_numeric_value
       arguments:
@@ -286,7 +287,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

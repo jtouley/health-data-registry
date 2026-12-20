@@ -81,7 +81,7 @@ models:
           rule: fill_rate_session_type
           contract: contracts/croi_abstracts_index.odcs.yaml
           checks: No row has a value for how the work was presented, as the page's own session-type class names
-            it (e.g.
+            it (e.g. poster or oral-abstract), written as CROI writes it.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_session_title
       arguments:
@@ -94,7 +94,7 @@ models:
           dimension: completeness
           rule: fill_rate_session_title
           contract: contracts/croi_abstracts_index.odcs.yaml
-          checks: No row has a value for the session's number and title as published, e.g.
+          checks: No row has a value for the session's number and title as published, e.g. (P-A1) and its topic.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_category
       arguments:
@@ -108,7 +108,7 @@ models:
           rule: fill_rate_category
           contract: contracts/croi_abstracts_index.odcs.yaml
           checks: No row has a value for the topic CROI filed the abstract under, as the page's own category class
-            names it (e.g.
+            names it (e.g. hiv-prevention), written as CROI writes it.
   - odcs_check:
       name: croi_abstracts_index_fill_rate_poster_url
       arguments:
@@ -370,6 +370,7 @@ models:
       build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the table has no total rows to exclude. Every row is a published figure in its own
+      right, and a published rate, percent or estimate is never added to another.'
     meta:
       derived_from_contract: true

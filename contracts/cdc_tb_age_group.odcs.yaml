@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_age_group
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age Group: United States, 1993-2024"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -24,7 +24,7 @@ schema:
     physicalName: cdc_tb_age_group
     physicalType: table
     logicalType: object
-    description: "One row per printed year and column group (after the structural step described under servers): 32 printed rows on 2026-12-12 (1993 to 2024), each made into 8 rows (all ages, six age groups, unknown or missing), so 256 rows."
+    description: "One row per printed year and column group (each printed year is first made into one row per column group, a purely structural step that changes no value): 32 printed rows on 2026-12-12 (1993 to 2024), each made into 8 rows (all ages, six age groups, unknown or missing), so 256 rows."
     dataGranularityDescription: "year x age group"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html"}

@@ -401,13 +401,13 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
   - name: flag_meaning
     data_type: varchar
-    description: What the publisher's flag code means, quoted from its codebook (the contract's flagCodes); empty
-      when there is no code or the code is not listed.
+    description: What the publisher's flag code means, quoted from its codebook; empty when there is no code or
+      the codebook doesn't list it.
     meta:
       derived_from_contract: true
