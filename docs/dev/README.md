@@ -156,8 +156,7 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
 2. **Push the branch and open the PR,** as a draft while it is unfinished, if that helps. CI and CodeQL run on the
-   PR. While main has no merge queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything,
-   with tests on Python 3.13; with a queue it is only what the change can affect (see [CI](#ci) below).
+   PR. The PR's run is everything, with every test on Python 3.13 and the coverage floor (see [CI](#ci) below).
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
@@ -182,7 +181,7 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    break together. If any step fails, merge main into the branch and wait for a new green "CI result". If main
    moves past the commit you checked before you merge, run the check again. The check is narrower than CI (no dbt,
    kit, smoke journey or full test suite), so main's own CI run after the merge catches the rest. Main's ruleset
-   doesn't require a branch to be up to date; requiring that (or a merge queue) is the maintainer's setting.
+   doesn't require a branch to be up to date; requiring that is the maintainer's setting.
 
 **What keeps a red PR from merging.** "CI result" is the one required CI check on main's ruleset, so GitHub refuses
 to merge a PR whose head has not passed it. Nothing refuses a push to a PR branch: a red commit there is fixed by
@@ -195,8 +194,8 @@ job that takes seconds has a local twin at commit, and `tests/test_ci_hooks.py` 
 neither a hook nor a stated reason it has none. Each commit hook runs at commit only. Three fix files in place
 instead of only checking them: trailing whitespace, end of file and line endings (`--fix=lf`). When one of them
 fails, it has already fixed the file: stage the change and commit again. Most hooks run only when the files they
-read are staged; `ci-budgets` and `contract-versions` run on every commit, because CI judges the whole branch, and
-return at once when the branch changes nothing they read. `not-on-main` also runs on every commit and reads git
+read are staged; `contract-versions` runs on every commit, because CI judges the whole branch, and returns at once
+when the branch changes nothing it reads. `not-on-main` also runs on every commit and reads git
 itself.
 
 At commit (`.pre-commit-config.yaml`):
@@ -208,12 +207,11 @@ At commit (`.pre-commit-config.yaml`):
 | `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
 | `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
-| `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
 
-`contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
+`contract-versions` compares with the merge base of `origin/main` as last fetched; it never fetches,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
 `make docs` and stage what it wrote. It reads the working tree, so it refuses while an untracked file sits where one
 of its checks reads: stage it if the commit needs it, or move it aside; `model-completeness` refuses the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
@@ -223,8 +221,7 @@ In CI only (too slow for a commit): the rest of the tests, the dbt build on the 
 Projects kit (`make kit`). Mutation tests block no commit or merge: they are an optional manual run
 ([Manual mutation tests](#manual-mutation-tests)).
 
-Not checked by the hooks: CodeQL (CI only), the test suite with its coverage
-floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.
+Not checked by the hooks: CodeQL (CI only) and the test suite with its coverage floor (`make precheck` runs it).
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
 (`actionlint-py` and `shellcheck-py`, pinned in `uv.lock`), and the `shellcheck-present` hook fails if shellcheck
@@ -236,8 +233,9 @@ A pull request's own CI runs the pull request's copy of `ci.yml`, the Makefile, 
 so a pull request can edit the checks it is judged by. No person reviews pull requests here, so one check runs
 code the pull request cannot change: **Trusted gate**
 ([`.github/workflows/trusted-gate.yml`](../../.github/workflows/trusted-gate.yml)). It runs on every pull request
-into `main`; it becomes a *required* check once the maintainer adds it to the `main` ruleset
-([#138](https://github.com/jtouley/health-data-registry/issues/138)).
+into `main`. It is advisory, not a required check, and won't become one
+([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned): a red gate is a finding
+for the review round and the person who merges.
 
 **How it stays trusted.** It runs on `pull_request_target`, so GitHub takes the workflow file from `main`, and it
 checks out `main`'s commit (main's tip when the run starts), never the pull request's. It fetches the pull
@@ -290,21 +288,20 @@ when the change:
 | Rule | Fails when the change | Allowlist? |
 |---|---|---|
 | threshold | lowers or removes a floor, fail-under or threshold in `pyproject.toml`, the Makefile, `scripts/`, the workflows or another tool config, or sets the coverage floor under 85 or the mutation floor under 70 anywhere there | no |
-| escape hatch | adds a skip, skipif or xfail mark, a test deselection or a pytest `-m`/`-k` filter, a no-cover or no-mutate pragma, a type-ignore or noqa comment, an inline mypy setting, a ruff, mypy, coverage, pytest or mutmut relaxation in `pyproject.toml`, a relaxing ruff or mypy flag, or a command whose failure is ignored | yes |
+| escape hatch | adds a skip, skipif or xfail mark (found in the syntax tree, aliases included, so a string that names one is not one), a test deselection or a pytest `-m`/`-k` filter, a no-cover or no-mutate pragma, a type-ignore or noqa comment (in `tests/`, one that names the code it silences passes without an entry), an inline mypy setting, a ruff, mypy, coverage, pytest or mutmut relaxation in `pyproject.toml`, a relaxing ruff or mypy flag, or a command whose failure is ignored | yes |
 | escape hatch (collection hooks) | adds or changes a collection hook in a `conftest.py` (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_collect_file`, `pytest_pycollect_makeitem`, `pytest_collection`, `pytest_generate_tests`), judged by its syntax tree, so a comment or a blank line is no change; an unparsable conftest fails | yes, per version: the entry names the hook and a digest, so the next change needs a new entry |
 | escape hatch (unreadable) | adds or changes a settings file beside `pyproject.toml` (`mypy.ini`, `setup.cfg`, `pytest.ini`, `tox.ini`, `.coveragerc`, a nested `ruff.toml` or `pyproject.toml`), puts a NUL byte in a script or config, or removes a TOML setting outright | no |
 | links | adds a symbolic link or a submodule, which the gate can't read through | no |
-| tests | leaves fewer collected tests (parametrized cases counted, literal lists and module-level constants) in the test modules it touches; moving or renaming a test is fine | yes, per test |
-| required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only |
+| required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only, from `main`'s copy |
 | sealed sets | touches `eval/sealed/` | no |
-| hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables; removes a hook from `.pre-commit-config.yaml` | only prose in Markdown, and a removed hook |
-| allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
-| budgets | loosens `ci/budgets.yml`: raises a time budget, adds a key (a new budget is a new allowance), removes one, or deletes the file | no |
-| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the manual mutation run): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
+| hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables in code, a workflow, the Makefile or `scripts/` (Markdown, reStructuredText and text files are prose, not read); removes a hook from `.pre-commit-config.yaml` | a removed hook only, from `main`'s copy |
+| gate files | changes the gate's own files with anything but tests, the allowlist, files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
 
-The gate's own files are `trusted-gate.yml`, `src/health_data_registry/ratchet.py`, `tests/test_ratchet.py` and
-`src/health_data_registry/__init__.py`. Note that `SECURITY.md`, `CLAUDE.md` and this repository's other root
-Markdown files are not under `docs/`, so they can't come with a gate change.
+The gate's own files are `trusted-gate.yml` and `src/health_data_registry/ratchet.py`. Note that `SECURITY.md`,
+`CLAUDE.md` and this repository's other root Markdown files are not under `docs/`, so they can't come with a gate
+change. The gate audit (the maintainer's decision of 20 Dec 2026, #1050) dropped three rules: a test count that
+could only fall, the CI time budgets and the mutation-job rule. Mutation tests gate nothing (hard rule 13), and the
+budgets are gone (#1053).
 
 Each failure names the file and line and says what weakened. An allowlistable one prints the exact entry after
 `Allowlist entry:`; any other one prints its `Next step:`. The required checks come from the ruleset itself
@@ -312,11 +309,13 @@ Each failure names the file and line and says what weakened. An allowlistable on
 `make ratchet` runs every rule but that one locally.
 
 **The allowlist** is [`.github/ratchet-allowlist.txt`](../../.github/ratchet-allowlist.txt): one
-`path :: exact stripped line` per entry (the file's header lists every entry shape). The gate reads it from
-`main`, and it changes only in a pull request that changes nothing else, so an entry takes effect only after its
-own pull request went through the review round and merged. Add the entry first, then the change that needs it;
-once the entry is on `main`, push or edit the pull request's title to run the gate again (re-running the old run
-reuses the `main` it started with). The allowlist may hold any number of entries, but each must be well-formed,
+`path :: exact stripped line` per entry (the file's header lists every entry shape). The gate reads it from the
+pull request, so an entry lands in the same pull request as the change that needs it, and the gate lists every
+entry a pull request adds (in its log, as a warning annotation and in the job summary), so the review round sees
+each line a change allows itself. The exception is an entry for a loosened required check or a removed hook: those
+waive the gate's strongest guarantees, so they count only from `main`'s copy. Land such an entry first, in a pull
+request that changes nothing else; once it is on `main`, push or edit the pull request's title to run the gate
+again (re-running the old run reuses the `main` it started with). The allowlist may hold any number of entries, but each must be well-formed,
 which `tests/test_ratchet.py` checks on every run: it parses as `path :: line`; its path is a plain repo-relative
 path to a file under an existing top-level directory (a file that a later pull request adds counts, so a typo below
 the top level is not caught); and a comment with text stands above it in its own block, saying why. The comments
@@ -330,12 +329,10 @@ in a pull request that changes only the allowlist, merge it, then run the checks
 merges, the next pull request is judged by the changed gate; the gate only makes such a change stand alone
 ([#141](https://github.com/jtouley/health-data-registry/issues/141)). It reads text, so it doesn't see a check
 weakened by logic (a test that asserts nothing, a step whose command is changed to `true`, a comparison flipped
-inside a script), and an allowlist entry needs no person, only its own pull request; one entry allows its line
-any number of times in that file ([#142](https://github.com/jtouley/health-data-registry/issues/142)). A job
-counts as a mutation job when its id, name, steps, env or reusable workflow mention mutation (`mutmut`, `mutate`,
-`mutation`); a release gate that checks mutation inside a script under another name is protected only by the
-threshold rule on that script's floor. Its verdict on a pull request is from the `main` it ran against: it doesn't
-run again when `main` moves.
+inside a script), and an allowlist entry needs no person, only a review round that reads the gate's list of new
+entries; one entry allows its line any number of times in that file
+([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the
+`main` it ran against: it doesn't run again when `main` moves.
 It runs only after the pull request is open, not in `make precheck`
 ([#140](https://github.com/jtouley/health-data-registry/issues/140)).
 
@@ -441,45 +438,33 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 
 ## CI
 
-`.github/workflows/ci.yml` runs only what a change can affect, and everything where it matters most:
+`.github/workflows/ci.yml` runs everything on every run: a pull request, a push to `main`, nightly and by hand.
+Main has no merge queue, so a pull request's own run is the only one before the merge (the gate audit, the
+maintainer's decision of 20 Dec 2026, which removed the narrowed pull-request runs that relied on a queue). Every
+run has Checks with the kit, the dbt build, and every test on Python 3.13 with the coverage floor. Mutation tests
+are not part of it: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
 
-| Event | What runs |
-|---|---|
-| Pull request, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the dbt build when a dbt input changed; the test files the change can reach, on Python 3.13 |
-| Pull request, while main has no merge queue | Everything, as below: nothing else would run it before the merge |
-| Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit, the dbt build, every test on Python 3.13 with the coverage floor |
-
-Mutation tests are in none of these: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
-
-- **Changes** (seconds): whether main has a merge queue (`scripts/merge_queue.py`: a `merge_queue` rule in effect
-  on main; any doubt answers no) and what the change can affect.
-- **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current
-  (`make docs`, `make contracts`), then in parallel every pre-commit hook (ruff, mypy, actionlint and the rest) and
-  the Claude Projects kit.
-- **dbt build**, on a runner of its own beside Checks: `make transform` on the fixtures when dbt inputs or the
-  Python dbt imports changed (otherwise it says so and passes). Its two bad-fixture scenarios run side by side.
-- **Tests**: `pytest -n auto` (one worker per core), in 10 shards on Python 3.13, on runners of their own
+- **Changes** (seconds): the merge base a pull request's checks compare with. A pull request whose merge base with
+  its base branch can't be found fails here; any other event has none, on purpose.
+- **Checks**: contract versions bumped (`make contract-versions`), then in parallel every pre-commit hook (ruff,
+  mypy, actionlint, generated files current and the rest) and the Claude Projects kit.
+- **dbt build**, on a runner of its own: `make transform` on the fixtures. Its two bad-fixture scenarios run side
+  by side.
+- **Tests**: `pytest -n auto` (one worker per core), in 6 shards on Python 3.13, on runners of their own
   (`tests/sharding.py`: `--shard K/N` collects and runs only the test files of the Kth of N shares, so the shards
   run each test once and none spends time collecting the others' files). Shares are whole files:
   `tests/shard_weights.json` records each test file's seconds, each file goes to the shard with the least time so
   far, heaviest first, and a file not listed weighs its `default_s`. Refresh it with the command its `about` names
-  when the shards' times drift apart. A README-only change runs no test; a change to a module runs every test file that
-  imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
-  runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
+  when the shards' times drift apart. Each shard collects coverage. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
-  (fewer test files than shards, on a narrowed run) passes; one whose files hold no test the run selects fails,
-  as does any run that selects nothing. Named test files (the narrowed run) are split the same way, after
-  collection; a test file `tests/sharding.py` doesn't find is run by every shard rather than by none.
-  To run one shard locally:
-  `uv run pytest -m "not network" -n auto --shard 1/10`.
-- **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
-  every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
-  and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on Python 3.13, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
-  measures time.
-
-**What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
-only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
-actors. A merge that bypasses it is tested by its own push run on main, too late to block it (below).
+  (fewer test files than shards) passes; one whose files hold no test the run selects fails, as does any run that
+  selects nothing. Test files named on the command line are split the same way, after collection; a test file
+  `tests/sharding.py` doesn't find is run by every shard rather than by none. To run one shard locally:
+  `uv run pytest -m "not network" -n auto --shard 1/6`.
+- **CI result**, the one required CI check: it passes only when every job passed, and a cancelled run fails it. It
+  then combines the test shards' coverage and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`)
+  on the whole suite, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job
+  or step of a CI run measures time.
 
 **Every commit on main gets its own CI run.** Each push to main has a concurrency group of its own (keyed by
 commit), so no push cancels or replaces another's run, and two merges that break only together show red on the
@@ -487,44 +472,32 @@ later commit (the maintainer's decision of 13 Dec 2026, after a shared group dro
 queue one full run each. CodeQL's pushes to main still share one group: a newer push replaces a CodeQL run still
 waiting to start, never a running one. The release, the Space deploy and the hub refresh go ahead only when a push
 run of CI passed on their exact commit (`verify-main-ci.yml`), so tag only a commit whose push run on main passed. A
-later push to main never replaces a merge-queue, nightly or manual run.
+later push to main never replaces a nightly or manual run.
 The routing check keeps one run per push to main, because it compares each push's tip with the tip before it.
 
-**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 5.
-These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
-times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
+**Job limits.** Checks, dbt build and Tests: 45 minutes. Changes: 5. CI result: 5. These catch a hung job; they are
+not time targets, and time never decides a CI run (#345). The 45 minutes are three times the slowest full Tests run
+seen when Tests were still cancelled at 15 minutes (#489).
 
 **CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
 "Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
 `scripts/ci_time.py` nightly (05:13 UTC, after CI's own nightly full run) and by hand, on main only, with
 `contents: read` and `issues: write` and nothing more:
 
-- It judges main's newest green CI run (push, nightly or by hand; each runs everything) against the 20 green runs
-  before it, read from the Actions API.
+- It judges main's newest green CI run (push, nightly or by hand) against the 20 green runs before it, read from
+  the Actions API. That history is the only yardstick: there are no fixed time budgets (the gate audit's G6,
+  20 Dec 2026).
 - A job is flagged as a regression when its work time (its steps without the runner's own steps, the checkout,
   the setup and the locked install, so queue time and a slow download don't count) is over both 1.25 times the
   history's p90 and the history's median plus 60 seconds, with at least 5 runs of history. The history moves with
-  main, so it catches a step change, not a slow drift.
-- A job, or the run's critical path (Changes plus the longest job after it, queue time left out), is also flagged
-  when it ran over its budget in `ci/budgets.yml` (profile `full`).
+  main, so it catches a step change, not a slow drift, and a regression left alone becomes the baseline after 20
+  runs. The run's critical path is not judged yet
+  ([#1054](https://github.com/jtouley/health-data-registry/issues/1054)).
 - The step summary always has the whole table. A flag opens the one open issue titled "CI time regression" with
   the label `type: ci`, or comments on it, once per judged run. Fix the slowdown and close the issue.
-- A flag never fails the nightly run; a real error does (the API unreadable, no green run on main, a bad budgets
-  file), so a broken check is red rather than silent. `tests/test_ci_time.py` checks the flagging on synthetic
-  timings, and that no CI job measures time.
-
-**Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path, as the
-nightly's input. The PR target is 3 minutes from push to every check done; the `pr` profile's job budgets add
-up to that on the critical path (`tests/test_ci_probes.py` checks the sum). Budgets only tighten: the Checks job
-fails a change that gives any job a larger effective budget (a larger number, a budget taken away, a new key or a
-reordered pattern), unless the change touches `ci/budgets.yml` alone (a pull request of its own, for the
-maintainer to approve).
-
-**Probes.** `tests/ci_probes/probes.yml` is a fixed set of tiny synthetic changes (docs only, a contract, a function
-in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new file), each with the jobs it must
-select, whether the manual mutation run would mutate it, and a time budget. `tests/test_ci_probes.py` checks every
-selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checkout, for a live timing run on a
-draft PR.
+- A flag never fails the nightly run; a real error does (the API unreadable, no green run on main), so a broken
+  check is red rather than silent. `tests/test_ci_time.py` checks the flagging on synthetic timings, and that no CI
+  job measures time.
 
 **Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
 required. It runs on a pull request into main and on the push to main when it merges, when `scripts/ci_impact.py`
@@ -537,19 +510,11 @@ summary. The sealed set runs only on main after merge and at night, in the `eval
 only; a failed run on main comments on the issue "Routing check failures on main". The workflow's header and
 [eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
-**Switching the required checks, and back.** The maintainer changes the `main` ruleset in the same sitting as the
-merge that brings in "CI result":
-
-1. In `required_status_checks`, replace the old check names (Lint (ruff), Types (mypy), Test (Python 3.12), Test
-   (Python 3.13), Pre-commit hooks (all files), Claude Projects kit, Mutation tests (changed modules), Smoke: C.
-   auris journey) with `CI result`.
-2. Turn on the `merge_queue` rule (squash, one entry at a time), with no bypass actors on that ruleset.
-3. Keep `strict_required_status_checks_policy: false`: the queue tests each merge on current main.
-
-To roll back, in this order, or the revert deadlocks (the old `ci.yml` has no `merge_group:` trigger and no "CI
-result", so a queued revert waits for a check that never reports): (1) remove the `merge_queue` rule; (2) restore
-the old required check names; (3) merge the revert. After turning the queue off for any reason, re-run CI on open
-pull requests before merging them: their narrowed runs relied on the queue.
+**A merge queue, if one is ever wanted.** `ci.yml` and `codeql.yml` have no `merge_group` trigger, so a queue
+turned on as things stand would get no "CI result" for a queued entry, so each entry would time out and be dropped
+(GitHub's queue status-check timeout, 60 minutes by default), merging nothing: it fails closed. Turning one on
+means adding the trigger back to both, in the same pull request as the ruleset change, and deciding then whether a
+pull request's own run may do less.
 
 ## Manual mutation tests
 
@@ -731,7 +696,7 @@ lists every path in each:
 
 A new contract (a new dataset's first contract) needs no bump and no decision.
 
-`make contract-versions` (also the first step of `make precheck`, and CI's Checks job, including the merge queue)
+`make contract-versions` (also the first step of `make precheck`, and CI's Checks job)
 compares each changed contract with the merge base. It classifies with the stricter of main's
 `_change_classes.yaml` and the pull request's, and counts a dataset as hub-served when either side's catalog says
 `hosting: public`. It fails when:
