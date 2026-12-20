@@ -362,8 +362,8 @@ the Friday drift check or the Tuesday refresh.
    and pytest's one-line message, and keeps going past a module that can't be collected (that module counts as a
    failed check). **Each failed check is retried once, at most**; one that passes then is listed as "passed on
    retry" in the job summary and does not fail the run, so a dropped connection doesn't open an issue, while a
-   check that fails twice does. The retry waits `live_checks.retry_wait_s` seconds first, read from
-   `control_plane/limits.yaml` (hard rule 16), so a publisher's rate limit can reset; when that value is missing
+   check that fails twice does. The retry waits `retry_wait_s` seconds first, read from
+   `control_plane/live_checks.yaml` (hard rule 16; it changes only in a pull request of its own), so a publisher's rate limit can reset; when that value is missing
    or not a positive number, the job runs no check and fails with a message saying so. A
    skipped check counts as passed; the summary says how many skipped. `HDR_LAKE` is a new, empty temporary
    directory: the job fails if the checks wrote anything there, or added, removed or rewrote any file in the

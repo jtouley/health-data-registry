@@ -1057,6 +1057,25 @@ def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
     assert any("the discovery config" in f and "pull request of its own" in f for f in found)
 
 
+def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#526): control_plane/live_checks.yaml changes only in a pull request that changes nothing
+    else."""
+    root, base = _repo(tmp_path)
+    path = root / contract_check.LIVE_CHECKS_CONFIG
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("retry_wait_s: 60\n")
+    base = _commit(root, "the live checks' config")
+    path.write_text("retry_wait_s: 90\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("live checks' config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the live checks' config" in f and "pull request of its own" in f for f in found)
+
+
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     ds_id = HOSTED[0]

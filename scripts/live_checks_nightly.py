@@ -6,7 +6,7 @@ Usage:
 
 run: every `network` test under tests/ (what `make test-network` runs), in a child pytest that records each
 failed check's test id and the one-line message pytest gives for it. A failed check is run once more, and only
-once, after a wait of `live_checks.retry_wait_s` seconds from control_plane/limits.yaml (hard rule 16: the run
+once, after a wait of `retry_wait_s` seconds from control_plane/live_checks.yaml (hard rule 16: the run
 refuses, and runs no check, when that value is missing or not a positive number), so a publisher's rate limit can
 reset before the retry; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
 that cannot be collected is a failed check too, and the others still run. A skipped check counts as passed, and
@@ -68,8 +68,8 @@ TITLE = "Live publisher checks failing"
 # Written in every tracking issue's body by this script only; a label alone can be added to any issue.
 ISSUE_MARK = "<!-- live-checks-nightly -->"
 # Control-plane config (hard rule 16): the wait before the one retry is read from here, never written in code.
-LIMITS_CONFIG = Path("control_plane") / "limits.yaml"
-RETRY_WAIT_KEY = ("live_checks", "retry_wait_s")
+LIVE_CHECKS_CONFIG = Path("control_plane") / "live_checks.yaml"
+RETRY_WAIT_KEY = "retry_wait_s"
 BOT = "github-actions[bot]"
 MESSAGE_MAX = 200
 MAX_LISTED = 50
@@ -238,26 +238,25 @@ class ConfigError(ValueError):
 
 
 def retry_wait(root: Path = ROOT) -> float:
-    """Seconds to wait before the one retry: live_checks.retry_wait_s in control_plane/limits.yaml, a positive number.
+    """Seconds to wait before the one retry: retry_wait_s in control_plane/live_checks.yaml, a positive number.
 
     Fails closed: a missing file, section or key, or a value that is not a positive number, raises ConfigError."""
     import yaml  # the live job installs the project; the issue job never calls this
 
-    where = f"{'.'.join(RETRY_WAIT_KEY)} in {LIMITS_CONFIG.as_posix()}"
+    where = f"{RETRY_WAIT_KEY} in {LIVE_CHECKS_CONFIG.as_posix()}"
     fix = (
         f"Set {where} to the seconds to wait before retrying a failed check (a positive number), in a pull request"
         " that changes nothing else (hard rule 16)."
     )
     try:
-        data: Any = yaml.safe_load((root / LIMITS_CONFIG).read_text(encoding="utf-8"))
+        data: Any = yaml.safe_load((root / LIVE_CHECKS_CONFIG).read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as e:
         raise ConfigError(
-            f"The live checks could not read {LIMITS_CONFIG.as_posix()} ({type(e).__name__}). {fix}"
+            f"The live checks could not read {LIVE_CHECKS_CONFIG.as_posix()} ({type(e).__name__}). {fix}"
         ) from None
-    for key in RETRY_WAIT_KEY:
-        if not isinstance(data, dict) or key not in data:
-            raise ConfigError(f"The live checks' retry wait is not set: {where} is missing. {fix}")
-        data = data[key]
+    if not isinstance(data, dict) or RETRY_WAIT_KEY not in data:
+        raise ConfigError(f"The live checks' retry wait is not set: {where} is missing. {fix}")
+    data = data[RETRY_WAIT_KEY]
     if isinstance(data, bool) or not isinstance(data, (int, float)) or not data > 0 or data != data:
         raise ConfigError(
             f"The live checks' retry wait is not a positive number of seconds: {where} is {data!r}. {fix}"

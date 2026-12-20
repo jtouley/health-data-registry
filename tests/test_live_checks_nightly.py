@@ -187,16 +187,16 @@ def test_offline_only_is_not_run():
 """
 
 
-# A temporary control-plane config: the real control_plane/limits.yaml is never read by these tests.
-LIMITS = "version: 1\nlive_checks:\n  retry_wait_s: 0.01\n"
+# A temporary control-plane config: the real control_plane/live_checks.yaml is never read by these tests.
+LIVE_CONFIG = "retry_wait_s: 0.01\n"
 
 
-def _repo(lc: ModuleType, tmp_path: Path, files: dict[str, str], limits: str | None = LIMITS) -> Path:
+def _repo(lc: ModuleType, tmp_path: Path, files: dict[str, str], config: str | None = LIVE_CONFIG) -> Path:
     repo = tmp_path / "repo"
     (repo / "checks").mkdir(parents=True)
-    if limits is not None:
+    if config is not None:
         (repo / "control_plane").mkdir()
-        (repo / "control_plane" / "limits.yaml").write_text(limits, encoding="utf-8")
+        (repo / "control_plane" / "live_checks.yaml").write_text(config, encoding="utf-8")
     for name, text in files.items():
         # Each synthetic module names one catalogued dataset, as every live check does, so its messages are shown.
         (repo / "checks" / name).write_text(f'DS = "{OPEN_DS}"\n' + text, encoding="utf-8")
@@ -229,8 +229,7 @@ def test_the_one_retry_waits_the_configured_seconds_first(
 ) -> None:
     counts = tmp_path / "counts"
     monkeypatch.setenv("COUNTS", str(counts))
-    limits = "version: 1\nlive_checks:\n  retry_wait_s: 45\n"
-    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS}, limits=limits)
+    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS}, config="# seconds\nretry_wait_s: 45\n")
     waits: list[float] = []
 
     def sleep(seconds: float) -> None:
@@ -251,29 +250,29 @@ def test_no_wait_when_every_check_passes_first_time(lc: ModuleType, tmp_path: Pa
 
 
 @pytest.mark.parametrize(
-    "limits",
+    "config",
     [
         None,
-        "version: 1\n",
-        "version: 1\nlive_checks: {}\n",
-        "version: 1\nlive_checks:\n  retry_wait_s: 0\n",
-        "version: 1\nlive_checks:\n  retry_wait_s: -5\n",
-        "version: 1\nlive_checks:\n  retry_wait_s: '60'\n",
-        "version: 1\nlive_checks:\n  retry_wait_s: true\n",
-        "version: 1\nlive_checks:\n  retry_wait_s: .nan\n",
-        "version: 1\nlive_checks: [1\n",
+        "other: 1\n",
+        "[60]\n",
+        "retry_wait_s: 0\n",
+        "retry_wait_s: -5\n",
+        "retry_wait_s: '60'\n",
+        "retry_wait_s: true\n",
+        "retry_wait_s: .nan\n",
+        "retry_wait_s: [1\n",
     ],
 )
 def test_a_missing_or_wrong_retry_wait_runs_no_check_and_fails_in_plain_words(
-    lc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limits: str | None
+    lc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str | None
 ) -> None:
     counts = tmp_path / "counts"
     monkeypatch.setenv("COUNTS", str(counts))
-    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS}, limits=limits)
+    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS}, config=config)
     report = lc.run_checks(repo, "checks", sleep=lambda s: pytest.fail("no wait without a config"))
     assert list(report.failed) == [lc.RUN_ID] and report.collected == 0
     message = report.failed[lc.RUN_ID]
-    assert "live_checks.retry_wait_s" in message and "control_plane/limits.yaml" in message
+    assert "retry_wait_s" in message and "control_plane/live_checks.yaml" in message
     assert "Traceback" not in message and "\n" not in message
     assert not counts.exists()  # no check ran
     with pytest.raises(lc.ConfigError):
@@ -283,11 +282,9 @@ def test_a_missing_or_wrong_retry_wait_runs_no_check_and_fails_in_plain_words(
 def test_the_retry_wait_is_read_as_seconds(lc: ModuleType, tmp_path: Path) -> None:
     root = tmp_path / "root"
     (root / "control_plane").mkdir(parents=True)
-    (root / "control_plane" / "limits.yaml").write_text(
-        "live_checks:\n  retry_wait_s: 2.5\n", encoding="utf-8"
-    )
+    (root / "control_plane" / "live_checks.yaml").write_text("retry_wait_s: 2.5\n", encoding="utf-8")
     assert lc.retry_wait(root) == 2.5
-    assert lc.LIMITS_CONFIG.as_posix() == "control_plane/limits.yaml"
+    assert lc.LIVE_CHECKS_CONFIG.as_posix() == "control_plane/live_checks.yaml"
 
 
 RESTRICTED = """
