@@ -159,8 +159,12 @@ def _mmwr(first: int, last: int) -> list[tuple[int, int, date, date]]:
 @pytest.mark.parametrize(
     ("year", "start", "weeks"),
     # CDC's rule (MMWR Weeks, business rules): week 1 holds 1 January when it falls Sunday to Wednesday, else it
-    # is the first full week. Hand-written from CDC's published weeks: 2020 and 2025 have 53 weeks.
-    [(2019, date(2018, 12, 30), 52), (2020, date(2019, 12, 29), 53), (2021, date(2021, 1, 3), 52),
+    # is the first full week. Hand-written from CDC's published weeks: 2020 and 2025 have 53 weeks. Before 2015
+    # (#666) CDC's own ILINet rows (cdc_fluview_ilinet, read 20 Dec 2026) give a week 53 in 1997, 2003, 2008 and
+    # 2014 and 52 weeks in every other year; their first weeks start on the Sunday the rule names.
+    [(1997, date(1996, 12, 29), 53), (2003, date(2002, 12, 29), 53), (2008, date(2007, 12, 30), 53),
+     (2014, date(2013, 12, 29), 53), (2009, date(2009, 1, 4), 52),
+     (2019, date(2018, 12, 30), 52), (2020, date(2019, 12, 29), 53), (2021, date(2021, 1, 3), 52),
      (2023, date(2023, 1, 1), 52), (2025, date(2024, 12, 29), 53), (2026, date(2026, 1, 4), 52)],
 )  # fmt: skip
 def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int) -> None:
