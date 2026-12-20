@@ -12,7 +12,8 @@ My area or research question, in my own words: [area, from my message]
 
 1. Use this public health data tool's suggest_datasets and search_datasets, then describe_dataset for the best two or three.
 2. For each, tell me in plain words: what one row is, the years and places it covers, what it can't answer and why, and how to cite it. Run list_caveats for anything that matters.
-3. Tell me which parts of my question need my hospital's own data, which stays in approved systems and never comes into this chat.
-4. Suggest two or three questions in this area worth refining, each in one sentence, and ask me which to take to Refine my hypothesis. A worked method for choosing them isn't written yet, so say why you picked each one.
+3. If the loaded sources don't cover part of my question, run find_unloaded_data for that part and tell me what public data exists that isn't loaded yet: what each is, how current it is, and that its usefulness is an automated suggestion, not a fact. Point me to the publisher's link, and never suggest using one marked as possibly holding one row per person; where that wasn't checked, say so.
+4. Tell me which parts of my question need my hospital's own data, which stays in approved systems and never comes into this chat.
+5. Suggest two or three questions in this area worth refining, each in one sentence, and ask me which to take to Refine my hypothesis. A worked method for choosing them isn't written yet, so say why you picked each one.
 
 Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.

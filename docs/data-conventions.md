@@ -262,15 +262,23 @@ GBD's place and cause names so you can set them beside what the IHME GBD connect
 1. **Never compare age-standardised rates across standards.** GBD uses its world standard; CDC uses US 2000.
    Rates from `get_rate` are crude.
 2. **Don't mix GBD rounds.** All GBD values in a project come from GBD 2023.
-3. **Counts are not estimates.** Observed rows have no uncertainty interval; GBD rows do. Don't call a gap a real
-   difference unless the observed value falls outside GBD's 95% uncertainty interval.
-4. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
+3. **Counts are not estimates.** Observed rows have no uncertainty interval; GBD rows do. GBD's interval describes
+   GBD's model, not the reported counts, so an observed value outside it doesn't show a real difference. Before
+   reading anything into a gap, say how the two differ in case definition, testing, reporting and place.
+4. **Compare only rows that can be compared.** Each `get_aligned_with_gbd` row has a note saying how it relates to
+   GBD. Where it says "Possible GBD counterpart", set GBD's figure beside the observed one. Where it says it isn't
+   yet known (for example, whether GBD's cause counts the same infections), you can run the call it gives, but show
+   GBD's figure as unconfirmed and say what isn't known. Where it says "Background only", show GBD as background
+   at most: the row's year is after GBD's last year, GBD's cause or pathogen is broader than the condition, GBD's
+   lookup lacks the measure or the row covers only part of a place. Until a maintainer declares that a GBD cause counts the same infections as a condition, no
+   row is a possible counterpart, so most notes say it isn't yet known.
+5. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
    pair, not to a fraction of a total.
-5. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
+6. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
    connector's etiology tool for pathogens.
-6. **Antimicrobial resistance:** keep deaths *attributable to* resistance and deaths *associated with* resistance
+7. **Antimicrobial resistance:** keep deaths *attributable to* resistance and deaths *associated with* resistance
    separate. They are different GBD measures.
-7. **Watch the place traps** listed under [Places](#places).
+8. **Watch the place traps** listed under [Places](#places).
 
 The crosswalk from each source's conditions to GBD names, as recorded in [`catalog/`](../catalog/):
 

@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       # The `browser` extra pins Playwright in uv.lock; Chromium comes from Playwright's own download for that
       # version (outside the lockfile, as in sitemaps.yml). No secret is set in this job.
@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # A workflow the maintainer disabled by hand (state disabled_manually) is left alone.
         run: |
-          for wf in refresh.yml crawl-croi.yml crawl-doi.yml fill-private.yml sitemaps.yml drift-check.yml scorecard.yml live-checks.yml; do
+          for wf in refresh.yml crawl-croi.yml crawl-doi.yml fill-private.yml sitemaps.yml discovery.yml drift-check.yml scorecard.yml live-checks.yml; do
             state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf" --jq .state || echo unknown)
             case "$state" in
               active|disabled_inactivity)

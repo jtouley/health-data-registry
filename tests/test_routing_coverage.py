@@ -391,9 +391,10 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Texas",
     )
     assert "yes" not in {v[0] for v in got.values()}
+    # The next step, in plain words (#904): which source may have it, and how to find out for Texas.
     assert any(
-        n.startswith("Next step: no source is marked as fitting because none declares") for n in out["notes"]
-    )
+        "may have" in n and "get_series for Texas shows whether it has rows" in n for n in out["notes"]
+    ), out["notes"]
     # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
     # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]
@@ -640,11 +641,14 @@ def test_get_series_honours_source_id(reg: Registry, tmp_path: Path) -> None:
     # The whole catalog is checked first: the sources that do report it are named (served_elsewhere).
     assert (
         census["message"]
-        == "census_county_pop doesn't report 'Candida auris', but other sources here do (served_elsewhere)."
+        == "census_county_pop doesn't report 'Candida auris', but other sources here do, listed below."
     )
     assert any("cdc_nndss_weekly" in x for x in census["served_elsewhere"])
     assert not census.get("nearest_served")  # never another source's labels
-    assert census["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
+    assert (
+        census["next_step"]
+        == "Ask again without source_id to get the other sources that report it, listed below."
+    )
 
 
 def test_query_sql_on_a_private_source_offers_no_other_tool(reg: Registry, tmp_path: Path) -> None:

@@ -200,7 +200,7 @@ def test_a_place_outside_a_source_gives_no_blank_source_line(reg: Registry, eng:
     out = tools.get_series(reg, eng, condition="Acute Hepatitis B", locations=["Puerto Rico"], source_id=HEP)
     assert isinstance(out, str)
     assert f"{HEP}: \n" not in out and not out.rstrip().endswith(f"{HEP}:")
-    assert "next_step: " in out and "refused: " in out
+    assert "What to do next: " in out and "refused: " not in out
 
 
 # ------------------------------------------------------------------------------ hepvax F5, resp F6: subgroups
@@ -656,3 +656,53 @@ def test_a_generic_word_ranks_sources_that_fit_as_well(reg: Registry) -> None:
     rows, _ = _table(tools.suggest_datasets(reg, "RSV hospitalisations"))
     unknown = [r["source_id"] for r in rows if r["can_answer"] == "unknown"]
     assert unknown[0] == "cdc_respnet", unknown
+
+
+def test_describe_resolves_ili_weighting_and_scope_from_the_model(reg: Registry) -> None:
+    """Each ILINet series names the metric, column, unit and filters it reads, so a comparison can check that the
+    weighted national and unweighted state percents are different figures; the text gives what each is and isn't."""
+    out = tools.describe_dataset(reg, "cdc_fluview_ilinet", fmt="json")
+    assert isinstance(out, dict)
+    rows = {row["metric"]: row for row in out["conditions"]}
+    for variant, scope in (("weighted", "National"), ("unweighted", ["States", "HHS Regions"])):
+        name = f"weekly_{variant}_ili_percent"
+        row = rows[name]
+        assert row["query_condition"] == "Influenza-like illness"
+        assert row["series_filters"] == {"place_type": scope}
+        assert (row["time_column"], row["time_grain"]) == ("week_end", "week")
+        metric = out["series_metrics"][name]
+        assert metric["column"] == f"{variant}_ili_percent"
+        assert metric["aggregation"] == "none"
+        assert metric["unit"] == "% of outpatient visits"
+        assert "laboratory-confirmed" in metric["measure_meaning"]["is_not"]
+    text = tools.describe_dataset(reg, "cdc_fluview_ilinet")
+    assert isinstance(text, str)
+    assert (
+        f"Limits of weighted_ili_percent: {out['series_metrics']['weekly_weighted_ili_percent']['measure_meaning']['is_not']}"
+        in text
+    )
+    assert "series_metrics" not in text and "query_condition" not in text
+
+
+def test_describe_preserves_generic_condition_binding(reg: Registry) -> None:
+    """A generic series names the condition dimension it binds a publisher label on, and its metric is resolved."""
+    out = tools.describe_dataset(reg, HEP, fmt="json")
+    assert isinstance(out, dict)
+    row = out["generic_series"][0]
+    assert row["condition_dimension"] == reg.get(HEP).entry.conditions.dimension
+    assert row["metric"] == "national_case_count"
+    assert row["metric"] in out["series_metrics"]
+
+
+def test_describe_lists_the_group_and_subgroup_metrics_a_series_is_answered_through(reg: Registry) -> None:
+    """A subgroup or group answer reads another metric than the series' own; each is listed with what reads it, so
+    a comparison of women-only figures checks the metric that answer used."""
+    out = tools.describe_dataset(reg, "cdc_haicviz_candidemia", fmt="json")
+    assert isinstance(out, dict)
+    metrics = out["series_metrics"]
+    assert metrics["candidemia_incidence"]["used_for"] == ["series"]
+    assert metrics["candidemia_incidence_by_group"]["used_for"] == ["group comparison"]
+    assert metrics["candidemia_incidence_by_age"]["used_for"] == ["by age_group"]
+    assert metrics["candidemia_incidence_by_sex"]["used_for"] == ["by sex"]
+    row = next(r for r in out["conditions"] if r["metric"] == "candidemia_incidence")
+    assert row["group_metric"] == "candidemia_incidence_by_group"

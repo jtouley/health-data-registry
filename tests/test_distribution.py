@@ -331,3 +331,33 @@ def test_install_steps_are_current_in_the_readme_and_setup_guide() -> None:
     assert distribution.with_block(
         "no markers", distribution.INSTALL_START, distribution.INSTALL_END, steps
     ) == ("no markers")
+
+
+def test_the_package_reports_the_version_it_is_released_as() -> None:
+    """The MCP server's version, the hosted server's info, the fetch User-Agent and private-store manifests all
+    report `__version__`; release.yml checks only pyproject.toml. A release whose two disagree would publish a
+    package that names another build (#984, #987). `__version__` comes from the installed package's metadata, so
+    pyproject.toml is the one place a release sets it."""
+    import health_data_registry
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert health_data_registry.__version__ == project["version"], (
+        f"src/health_data_registry/__init__.py has {health_data_registry.__version__}, pyproject.toml has "
+        f"{project['version']}: __version__ comes from the installed package's metadata, so run uv sync"
+    )
+
+
+def test_the_installed_package_never_reports_the_uninstalled_fallback() -> None:
+    """`__version__` comes from the installed package's metadata, with "0+unknown" only for an import from src/ with
+    nothing installed (the Trusted gate, the fuzz build). The tests run on the installed package, as the Space image,
+    the PyPI wheel and `uv run` do, so the fallback here would mean a broken install, never a version to report."""
+    from importlib import metadata
+
+    import health_data_registry
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert metadata.version("health-data-registry") == project["version"], (
+        "the installed package is stale: uv sync"
+    )
+    assert health_data_registry.__version__ != "0+unknown", "health-data-registry is not installed: uv sync"
+    assert health_data_registry.__version__ == metadata.version("health-data-registry")

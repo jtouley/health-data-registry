@@ -1140,7 +1140,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_arln_cauris.odcs.yaml
       load: snapshot
       load_key: []
@@ -5385,7 +5385,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nndss_annual_tables.odcs.yaml
       load: snapshot
       load_key: []
@@ -5471,7 +5471,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.6.1
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -5562,9 +5562,12 @@ sources:
     - name: states
       data_type: varchar
       description: 'Publisher field states, as text; read into states (Reporting area: the US total, a census division,
-        a state, New York City, a territory, US territories combined, or non-US residents. Cases are counted where
-        the patient usually lives. New York excludes New York City (structural check against US RESIDENTS, 2024).
-        Upper case through 2024, title case from 2025 (source: live data, https://data.cdc.gov/resource/x9gk-5huc.json).)'
+        a state, New York City, a territory, US territories combined, or non-US residents. A case is counted in
+        the reporting jurisdiction that submits it to NNDSS when the case''s country of usual residence is the United
+        States, a US territory, unknown or not reported; otherwise it is counted under Non-U.S. Residents (the country
+        of usual residence, COUR, algorithm; CDC WONDER''s NNDSS help, https://wonder.cdc.gov/wonder/help/nndss.html).
+        New York excludes New York City (structural check against US RESIDENTS, 2024). Upper case through 2024,
+        title case from 2025 (source: live data, https://data.cdc.gov/resource/x9gk-5huc.json).)'
     - name: week
       data_type: varchar
       description: Publisher field week, as text; read into week (MMWR week of the report (1-52, or 53 in 53-week
@@ -5765,7 +5768,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -6942,7 +6945,7 @@ sources:
       as the publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
       load: snapshot
       load_key: []
@@ -8823,7 +8826,7 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
 - name: private_raw
-  description: 'Rows of the private-tier sources (private_store: true) as their harvester stored them, every value
+  description: 'Rows of the private-tier sources (private_store: rows) as their harvester stored them, every value
     as text, read by the dbt_raw plugin from each source''s own private store on this machine (lake/private/<id>/<partition>.jsonl,
     complete partitions only, each checked against its sha256), never from the lake or a release. Only models built
     with the private_tier var read it.'
@@ -8882,7 +8885,8 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      stored_as: {}
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9051,6 +9055,193 @@ sources:
       data_type: varchar
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: croi_abstracts_index
+    description: 'Raw records of CROI conference abstracts (metadata index) as its harvester stored them, every
+      value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
+      (see the staging model). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/croi_abstracts_index.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Abstract Number
+      - Authors
+      - Session Title
+      - category
+      - condition_tags
+      - conference
+      - data_source_tags
+      - design_tags
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - geography_tags
+      - poster_url
+      - session_type
+      - title
+      - year
+      live_only: false
+      stored_as:
+        Abstract Number: abstract_number
+        Authors: authors
+        Session Title: session_title
+        document_url: page_url
+        document_sha256: raw_sha256
+        document_retrieved_at: retrieved_at
+      private_store: rows
+    columns:
+    - name: Abstract Number
+      data_type: varchar
+      description: Publisher field Abstract Number, as text; read into abstract_number (The abstract or electronic
+        poster number CROI gives it, as the abstract page's sidebar prints it (e.g. 957); the listing's number and
+        the heading's must be the same, or the crawl stops. Numbers restart each meeting, so read it with the year.
+        Not CROI's internal page id.)
+    - name: Authors
+      data_type: varchar
+      description: Publisher field Authors, as text; read into authors (Authors' names exactly as CROI lists them
+        on the abstract page.)
+    - name: Session Title
+      data_type: varchar
+      description: Publisher field Session Title, as text; read into session_title (The session's number and title
+        as published, e.g. (P-A1) and its topic.)
+    - name: category
+      data_type: varchar
+      description: Publisher field category, as text; read into category (The topic CROI filed the abstract under,
+        as the page's own category class names it (e.g. hiv-prevention), written as CROI writes it.)
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or text by our fixed word rules (research_tags.py, the same rules as every conference in the index), separated
+        by '; '.)
+    - name: conference
+      data_type: varchar
+      description: Publisher field conference, as text; read into conference (The conference, as named in the catalog
+        entry (the same on every row), so CROI's rows sit beside the other conferences' in one research index.)
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or text by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or text by our fixed word rules.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at
+        (Date and time (UTC) this registry read the abstract''s page on CROI''s site; the ''accessed'' date to cite.
+        Always filled.)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into raw_sha256 (SHA-256 of that page as received; the bytes are kept only in the private
+        area of the maintainer''s lake (lake/private/_crawl/raw/<sha256>).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into page_url (The abstract''s page on CROI''s site, where its text and poster are read.
+        Read from the page''s own address (document_url), as source_url is; the two hold the same link, under the
+        names the research index gives an abstract''s page and the request its row came from.); source_url (The
+        page this row was read from (the abstract''s page; the same link as page_url, both read from document_url),
+        named as every conference in the research index names the request its row came from.)'
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or text by our fixed word rules.)
+    - name: poster_url
+      data_type: varchar
+      description: Publisher field poster_url, as text; read into poster_url (Link to the poster PDF on CROI's site,
+        as the page links it, when there is one; the PDF itself is never fetched or copied.)
+    - name: session_type
+      data_type: varchar
+      description: Publisher field session_type, as text; read into session_type (How the work was presented, as
+        the page's own session-type class names it (e.g. poster or oral-abstract), written as CROI writes it.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The abstract's title as its page's heading prints
+        it, after the number and dash.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (The year of the CROI meeting the abstract was
+        presented at, the year the listing was searched for (each abstract page's own address names it too, and
+        must agree).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: croi_abstracts_text
+    description: 'Raw records of CROI conference abstracts (abstract text, private store) as its harvester stored
+      them, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
+      private store on this machine, complete partitions only, and only by a build that turns the private tier on
+      (the private_tier var).'
+    meta:
+      raw_contract_version: 0.2.0
+      contract: contracts/croi_abstracts_text.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Abstract Number
+      - body
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - year
+      live_only: false
+      stored_as:
+        Abstract Number: abstract_number
+        body: abstract_text
+        document_url: page_url
+        document_sha256: raw_sha256
+        document_retrieved_at: retrieved_at
+      private_store: rows
+    columns:
+    - name: Abstract Number
+      data_type: varchar
+      description: Publisher field Abstract Number, as text; read into abstract_number (The abstract or electronic
+        poster number CROI gives it, as the abstract page's sidebar prints it; the same number as in croi_abstracts_index.)
+    - name: body
+      data_type: varchar
+      description: Publisher field body, as text; read into abstract_text (The abstract body as shown on its page
+        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; private
+        store only. Shown only as an excerpt of at most 280 characters and half the text, whichever is shorter,
+        beside the abstract's link.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at
+        (Date and time (UTC) this registry read the abstract''s page on CROI''s site; the ''accessed'' date to cite.
+        Always filled.)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into raw_sha256 (SHA-256 of that page as received; the bytes are kept only in the private
+        area of the maintainer''s lake.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into page_url (The abstract''s page on CROI''s site.)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (The year of the CROI meeting the abstract was
+        presented at.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: icid_abstracts
     description: 'Raw records of ICID abstracts (IJID supplement) as its harvester stored them, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
@@ -9103,7 +9294,8 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      stored_as: {}
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9325,7 +9517,8 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      stored_as: {}
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9547,7 +9740,8 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      stored_as: {}
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar

@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -45,8 +45,9 @@ models:
   - name: reporting_area
     data_type: varchar
     description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York
-      City, a territory, US territories combined, or non-US residents. Cases are counted where the patient usually
-      lives. Upper case through 2024 and title case from 2025, so match places on place_key.'
+      City, a territory, US territories combined, or non-US residents. A case is counted in the reporting jurisdiction
+      that sends it to CDC, by country of usual residence (the geographyBasis of the source contract). Upper case
+      through 2024 and title case from 2025, so match places on place_key.'
     meta:
       logical_type: string
       physical_type: VARCHAR

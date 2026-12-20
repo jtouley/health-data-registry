@@ -100,8 +100,11 @@ def assert_private(api: Any, repo_id: str, *, repo_type: str = "dataset") -> str
     """Make sure ``repo_id`` is a private repo before private data goes to it; returns it, or raises.
 
     The repo must be ``<HDR_PRIVATE_HF_OWNER>/health-data-registry-private-...`` or ``...-ops-...``, so neither a
-    variable nor a script can point an upload at another account or at the public dataset. It is created private
-    when missing; if Hugging Face then reports it public (it was made public by hand), nothing is uploaded.
+    variable nor a script can point an upload at another account or at the public dataset. An existing repo is
+    only read, so a token that may write to it but not create repos works; a missing one is created private. If
+    Hugging Face reports it public (it was made public by hand), nothing is uploaded. A repo that is missing (404)
+    and can't be created is refused in plain words that name it; any other failure to read it (an expired token, a
+    rate limit, Hugging Face unreachable) is refused as that, never as a missing repo.
     """
     who = private_owner()
     prefixes = tuple(f"{who}/{PROJECT}-{tier}-" for tier in (PRIVATE_TIER, OPS_TIER))
@@ -109,10 +112,47 @@ def assert_private(api: Any, repo_id: str, *, repo_type: str = "dataset") -> str
         raise NotPrivate(
             f"{repo_id!r} is not a private or ops dataset of {who} (docs/dev/naming.md); nothing was uploaded"
         )
-    api.create_repo(repo_id, repo_type=repo_type, private=True, exist_ok=True)
-    if api.repo_info(repo_id, repo_type=repo_type).private is not True:
+    try:
+        info = api.repo_info(repo_id, repo_type=repo_type)
+    except (
+        Exception
+    ) as e:  # huggingface_hub's HTTP errors, and httpx's connection errors, which aren't OSErrors
+        if _status(e) != 404:  # an expired token, a rate limit, Hugging Face down: not a missing repo
+            raise NotPrivate(_unreadable(repo_id, e)) from e
+        try:
+            api.create_repo(repo_id, repo_type=repo_type, private=True, exist_ok=True)
+            info = api.repo_info(repo_id, repo_type=repo_type)
+        except Exception as created:
+            raise NotPrivate(
+                f"{repo_id} doesn't exist on Hugging Face, and it couldn't be created ({_why(created)}). Create it "
+                "as a private dataset under that exact name, or give the workflow's token (HF_CRAWL_TOKEN, else "
+                "HF_TOKEN) the right to create it; nothing was uploaded"
+            ) from created
+    if info.private is not True:
         raise NotPrivate(f"{repo_id} is public on Hugging Face; private data is never uploaded to it")
     return repo_id
+
+
+def _status(e: BaseException) -> int | None:
+    """The HTTP status of a Hub error (huggingface_hub keeps the response on it), else None."""
+    status = getattr(getattr(e, "response", None), "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def _why(e: BaseException) -> str:
+    status = _status(e)
+    return f"{type(e).__name__}, HTTP {status}" if status is not None else type(e).__name__
+
+
+def _unreadable(repo_id: str, e: BaseException) -> str:
+    status = _status(e)
+    if status in (401, 403):
+        hint = "the token is missing, expired or has no read access to it"
+    elif status is None:
+        hint = "Hugging Face couldn't be reached"
+    else:
+        hint = "Hugging Face is busy or failing"
+    return f"{repo_id} couldn't be checked on Hugging Face ({_why(e)}): {hint}. Run it again; nothing was uploaded"
 
 
 def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:

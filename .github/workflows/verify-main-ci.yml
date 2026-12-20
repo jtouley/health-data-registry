@@ -3,10 +3,11 @@
 #
 # Callers (each grants `actions: read` and `contents: read` and nothing more; this workflow holds no secret and
 # checks nothing out):
-#   release.yml       verify, before build (tag: true)
+#   release.yml       verify, before build (tag: true); verify-cut, before a manual run tags main (tag: false)
 #   deploy-space.yml  verify, before deploy (tag: true)
+#   npm-publish.yml   verify, before test and publish (tag: true)
 #   refresh.yml       verify, before publish (tag: false; the run is on main)
-# One copy, so the three paths can't disagree on what "passed CI on main" means (tests/test_mutation_nightly.py).
+# One copy, so the publish paths can't disagree on what "passed CI on main" means (tests/test_mutation_nightly.py).
 #
 # A commit whose push run of ci.yml has not finished yet fails here: re-run the failed job once CI is green.
 name: Verify main and CI
@@ -55,7 +56,7 @@ jobs:
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
             --jq .total_count)
           if [ "${passed:-0}" -lt 1 ]; then
-            echo "::error::CI has not passed on main for $GITHUB_SHA. $OUTCOME Re-run this job once it has. If its CI run was cancelled with no jobs, a newer push to main replaced it (ci.yml's concurrency) and it never will: use a later main commit whose CI run passed, and don't re-run the replaced run, which can replace main's newest pending run."
+            echo "::error::CI has not passed on main for $GITHUB_SHA. $OUTCOME Re-run this job once it has. Each main commit has a CI run of its own (ci.yml's concurrency), so if its run was cancelled or failed for a reason outside the change, re-run that CI run on main first."
             exit 1
           fi
           echo "$REF ($GITHUB_SHA) is on main and passed CI."

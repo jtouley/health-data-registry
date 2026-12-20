@@ -31,12 +31,12 @@ and citation, and that the MCP server reads them live from the publisher for eac
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
-The go-live gate (golive.py, hard rule 17) decides which `hosting: public` sources get data files. A source that
-passed it is published from the lake as above, its manifest stamped with what made it ready (`golive`). A source a
-maintainer kept live until it passes (control_plane/golive.yaml, `grandfathered`) is carried forward byte for byte
-from the release it was kept from: the same data file, card, licence text and source manifest, with its old
-contract version, so every server that read it before reads it still. Any other source is listed, not hosted,
-with what it still needs.
+Every `hosting: public` source gets data files, whether or not it has passed the go-live checks (golive.py, hard
+rule 17; ADR 0024 made them a qualification, not a gate). Its manifest is stamped (`golive`) with whether it passed
+and, if not, what it still needs. A source a maintainer kept until it passes (control_plane/golive.yaml,
+`grandfathered`) is carried forward byte for byte from the release it was kept from: the same data file, card,
+licence text and source manifest, with its old contract version, so every server that read it before reads it
+still.
 
 Every export runs the pre-publish checks first and writes nothing to the Hub if one fails.
 """
@@ -45,10 +45,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -70,7 +71,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, load_yaml
+from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"
@@ -108,10 +109,12 @@ class Release:
     local: Path
     hosted: list[str] = field(default_factory=list)
     listed: list[str] = field(default_factory=list)
-    # Hosted sources carried forward unchanged from an earlier release (kept live until they pass the gate).
+    # Hosted sources carried forward unchanged from an earlier release (kept until they pass the go-live checks).
     carried: list[str] = field(default_factory=list)
-    # `hosting: public` sources the gate left out, with what each still needs.
-    not_live: dict[str, list[str]] = field(default_factory=dict)
+    # Hosted sources that haven't passed the go-live checks yet, with what each still needs (served all the same).
+    pending: dict[str, list[str]] = field(default_factory=dict)
+    # Sources that haven't passed and had no usable lake copy this week: listed, with why (unpublishable).
+    not_published: dict[str, str] = field(default_factory=dict)
     tag: str | None = None
     unchanged: bool = False  # the identical release was already published under `tag`; nothing was uploaded
 
@@ -119,7 +122,8 @@ class Release:
         out = [f"release {self.release_id} (run {self.run_date}) written to {self.dest}"]
         out += [f"hosted {s}" + (" (carried forward unchanged; not yet passed the gate)" if s in self.carried else "")
                 for s in self.hosted]  # fmt: skip
-        out += [f"not live {s}: {'; '.join(why)}" for s, why in self.not_live.items()]
+        out += [f"checks not passed yet {s}: {'; '.join(why)}" for s, why in self.pending.items()]
+        out += [f"not published this week {s}: {why}" for s, why in self.not_published.items()]
         out += [f"listed {s} (no data files; read live from the publisher)" for s in self.listed]
         out.append(f"manual check before announcing: {self.local / CHECKLIST}")
         if self.unchanged:
@@ -233,8 +237,7 @@ def _suppression(ds: Dataset) -> list[str]:
 
 def _caveats(ds: Dataset) -> list[str]:
     out = [f"- {c}" for c in ds.entry.labelled_caveats()]
-    if ds.entry.status != "reviewed":
-        out.append(f"- {DRAFT_NOTE}")
+    out += [f"- {n}" for n in standing_notes(ds)]
     out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]
     return out
 
@@ -247,10 +250,10 @@ CLAUDE_FILE_LIMIT_NOTE = (
 )
 
 
-def not_hosted_reason(ds: Dataset, not_live: Iterable[str] = ()) -> str:
+def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     """Why a listed source has no data files in the open release, in plain words."""
-    if why := list(not_live):
-        return "it is not live yet: it hasn't passed the go-live checks (" + "; ".join(why) + ")"
+    if skipped:
+        return "this release has no checked copy of it to publish; it is published again once it has one"
     if not ds.entry.licence.redistribution:
         return f"{ds.entry.publisher}'s terms don't allow us to share a copy"
     return "it stays private until a maintainer's reviewed catalog change makes it public"
@@ -376,7 +379,7 @@ def hosted_card(
     return _front_matter(header) + "\n" + "\n".join(body)
 
 
-def listed_card(ds: Dataset, *, release: str, run_date: str, not_live: Iterable[str] = ()) -> str:
+def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = False) -> str:
     e = ds.entry
     header = {
         "pretty_name": f"{e.title} (listed, not hosted)",
@@ -389,7 +392,7 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, not_live: Iterable[
         f"# {e.title} (listed, not hosted)",
         "",
         f"{e.publisher}. This dataset is listed in release `{release}` (run {run_date}) but its data are not "
-        f"hosted here: {not_hosted_reason(ds, not_live)}.",
+        f"hosted here: {not_hosted_reason(ds, skipped=skipped)}.",
         "",
         "## Where the data live",
         "",
@@ -706,15 +709,43 @@ def _parquet_rows(path: Path) -> int:
 
 
 def public_sources(registry: Registry) -> list[Dataset]:
-    """Every source the public hub carries, hosted or listed. Private-store sources (``private_store: true``) are
+    """Every source the public hub carries, hosted or listed. Private-store sources (``private_store`` set) are
     left out entirely: not even a card, since their rows live only in their own private stores (private.py)."""
     return [ds for ds in registry if ds.entry.tier != "private"]
 
 
 def golive_plan(registry: Registry) -> dict[str, golive.GoLive]:
-    """Each `hosting: public` source's readiness as this release judges it (golive.at_release): ready ones are
-    published from the lake, grandfathered ones carried forward, the rest listed with what they need."""
+    """Each `hosting: public` source's readiness as this release judges it (golive.at_release). Grandfathered ones
+    that haven't passed are carried forward; every other one is published from the lake (ADR 0024).
+
+    Unreadable go-live records stop the export: they would drop the grandfathered entries, and the kept sources
+    would be rebuilt from the lake under their current contracts, which only a config change of its own may do
+    (hard rule 16)."""
+    if registry.golive_problems:  # the config or the run export (golive.load_state)
+        raise PublishCheckFailed(
+            "the go-live records can't be read, so nothing was published: "
+            + "; ".join(registry.golive_problems)
+        )
     return {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
+
+
+def unpublishable(registry: Registry, ds: Dataset, lake: Path) -> str | None:
+    """Why a source that hasn't passed the go-live checks has no copy this release can publish, or None. Such a
+    source is listed this week instead of stopping the whole export (one newly hosted source with a failed fetch
+    never holds back every other source's new data); a source that passed still stops it, as before."""
+    try:
+        snap_dir, snap = lake_snapshots(registry, lake, only=[ds.id])[ds.id]
+    except PublishCheckFailed as e:
+        return str(e)
+    if snap.licence != ds.entry.licence.id or not snap.redistribution:
+        return f"{ds.id}: the snapshot was taken under licence {snap.licence}, not the catalog's {ds.entry.licence.id}"
+    if snap.partial:
+        return f"{ds.id}: the snapshot is a partial development sample, not the full table"
+    if blocked := blocked_message(ds.id, judge_snapshot(snap_dir, ds), expected=expected_ids(ds.contract)):
+        return blocked
+    if snap.row_count <= 0:
+        return f"{ds.id}: the snapshot has no rows"
+    return None
 
 
 def lake_snapshots(
@@ -767,19 +798,17 @@ class Carried:
 
 def carry_forward(ds: Dataset, ready: golive.GoLive, hub_factory: HubFactory) -> Carried:
     """Read a grandfathered source from the release it was kept from, and check it is exactly what the maintainer
-    kept live (contract version, snapshot, data sha256) and that every file matches that release's manifest."""
+    kept (contract version, snapshot, data sha256) and that every file matches that release's manifest."""
     from health_data_registry.hub import HubError  # hub imports this module
 
     gf, url = ready.grandfathered, ready.grandfathered_from
     if gf is None or url is None:
-        raise PublishCheckFailed(f"{ds.id}: it is not kept live from an earlier release")
+        raise PublishCheckFailed(f"{ds.id}: it is not kept from an earlier release")
     try:
         hub = hub_factory(url)
         rel = hub.release()
     except (HubError, OSError, ValueError) as e:  # any failure to read the earlier release stops the export
-        raise PublishCheckFailed(
-            f"{ds.id}: the release it is kept live from ({url}) can't be read: {e}"
-        ) from e
+        raise PublishCheckFailed(f"{ds.id}: the release it is kept from ({url}) can't be read: {e}") from e
     sm = (rel.get("sources") or {}).get(ds.id)
     if (
         not isinstance(sm, dict)
@@ -849,7 +878,17 @@ def stage(
         for k, v in golive_by_id.items()
         if v.status == "grandfathered"
     }
-    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
+    snaps = lake_snapshots(
+        registry, lake, only=[k for k, v in golive_by_id.items() if k not in carried and v.ready]
+    )
+    skipped: dict[str, str] = {}
+    for k, v in golive_by_id.items():
+        if k in carried or v.ready:
+            continue
+        if why := unpublishable(registry, registry.get(k), lake):
+            skipped[k] = why
+        else:
+            snaps[k] = lake_snapshots(registry, lake, only=[k])[k]
     rid = release_id(
         run_date,
         [m.snapshot_id for _, m in snaps.values()]
@@ -891,7 +930,7 @@ def stage(
             for name, meta in sm["files"].items():
                 release["files"][f"{ds.id}/{name}"] = meta
             continue
-        hosted = ds.entry.hosted and ready is not None and ready.ready
+        hosted = ds.entry.hosted and ds.id not in skipped
         snap = snaps[ds.id][1] if hosted else None
         sm = _source_manifest(
             ds,
@@ -904,6 +943,8 @@ def stage(
             build=build_ref,
             ready=ready,
         )
+        if ds.id in skipped:
+            sm["not_published"] = skipped[ds.id]  # for maintainers: why it has no data files this week
         if hosted and snap is not None:
             target = out / data_path(ds.id)
             target.parent.mkdir()
@@ -930,7 +971,7 @@ def stage(
                 size=target.stat().st_size,
             )
         else:
-            card = listed_card(ds, release=rid, run_date=run_date, not_live=ready.missing if ready else ())
+            card = listed_card(ds, release=rid, run_date=run_date, skipped=ds.id in skipped)
         (folder / "README.md").write_text(card, encoding="utf-8")
         sm["files"]["README.md"] = {"sha256": sha256_file(folder / "README.md"), "rows": None}
         (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
@@ -965,7 +1006,7 @@ def _carry(
 ) -> dict[str, Any]:
     """Write a grandfathered source exactly as the earlier release held it: its files byte for byte, its source
     manifest as it was (old contract version and snapshot, so a server of that time still reads it), with this
-    release's id and run date and the go-live stamp saying it is kept live, not passed."""
+    release's id and run date and the go-live stamp saying it is kept, not passed."""
     for name, local in c.files.items():
         target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1046,7 +1087,7 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         sm = release["sources"][ds.id]
         stamp = sm.get(golive.STAMP_KEY) or {}
         if stamp.get("status") == "grandfathered":
-            # Carried forward from the release it was kept live from: every file must be that release's, unchanged.
+            # Carried forward from the release it was kept from: every file must be that release's, unchanged.
             gf = ds.golive.grandfathered
             if gf is None or not golive.grandfathered_match(ds, sm, release["files"]):
                 problems.append(
@@ -1080,10 +1121,19 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
                     f"{ds.id}: it is not `hosting: public` in its catalog entry but data files were staged"
                 )
             continue
-        if not sm["hosted"] or stamp.get("ready") is not True:
-            if data_files or sm["hosted"]:
-                problems.append(f"{ds.id}: it hasn't passed the go-live checks but data files were staged")
+        # Whether it passed the go-live checks doesn't decide this (ADR 0024): every `hosting: public` source is
+        # hosted, its stamp saying what it still needs.
+        if not sm["hosted"]:
+            # Only a source that hasn't passed, with no usable copy this week, may be listed (unpublishable).
+            if stamp.get("ready") is True or not sm.get("not_published"):
+                problems.append(
+                    f"{ds.id}: it is `hosting: public` but the release lists it without its data files"
+                )
+            if data_files:
+                problems.append(f"{ds.id}: it is listed without a copy, but data files were staged")
             continue
+        if not isinstance(stamp, Mapping) or "ready" not in stamp:
+            problems.append(f"{ds.id}: its manifest doesn't say whether it passed the go-live checks")
         # Licence confirmed and recorded.
         snap_found = latest_snapshot(lake, ds.id)
         if _licence_text(registry, e.licence.id) is None or not (folder / LICENCE_FILE).is_file():
@@ -1127,6 +1177,166 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
             problems += suppression_problems(snap_dir / "data.duckdb", ds.id, exported)
         else:
             problems.append(f"{ds.id}: the data file is missing")
+    problems += private_leaks(registry, lake, out)
+    return problems
+
+
+_log = logging.getLogger(__name__)
+
+# The leak check's sizes, from #300 (#30's fix round): a private text shorter than MIN_LEAK_CHARS is too common to
+# search for; a staged file holding any LEAK_WINDOW characters of a longer one, from a word start, holds an excerpt of
+# it. Moving them to control-plane config with the other code-held limits is a follow-up (hard rule 16).
+MIN_LEAK_CHARS = 24
+LEAK_WINDOW = 64
+# Private windows are indexed only where they start at every ANCHOR_WORDS-th word (by hash), so memory stays bounded
+# for tens of thousands of abstracts; every word-start window of a staged file is looked up, so an excerpt is caught
+# once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words.
+ANCHOR_WORDS = 4
+# The column every private abstract store keeps its text in (doi_harvest, private_listing). Only it is searched:
+# the stores' other columns (titles, licence links, journal names, DOIs, dates) are metadata public cards may print.
+PRIVATE_TEXT_COLUMN = "abstract_text"
+PARQUET_BATCH = 10_000  # staged Parquet rows read at a time, so a large public file is never held whole
+
+
+@dataclass
+class PrivateText:
+    """What the leak check searches for: each held private text's word windows and its shorter texts, with the
+    source each came from, and the stores that couldn't be read (named as problems, never skipped quietly)."""
+
+    windows: dict[int, str] = field(default_factory=dict)  # hash of a normalised anchor window -> source id
+    short: dict[str, str] = field(default_factory=dict)  # normalised text under LEAK_WINDOW -> source id
+    unreadable: list[str] = field(default_factory=list)
+
+    def __bool__(self) -> bool:
+        return bool(self.windows or self.short)
+
+    def found_in(self, text: str) -> str | None:
+        """The source whose private text ``text`` holds (whole, or any window of it from a word start), or None."""
+        norm = _normalise(text)
+        padded = f" {norm} "
+        for value, source in self.short.items():
+            if f" {value} " in padded:
+                return source
+        return next((found for w in _windows(norm) if (found := self.windows.get(hash(w))) is not None), None)
+
+
+def _normalise(text: str) -> str:
+    """Lower case, every run of characters that isn't a letter or a digit one space: so punctuation, quotes, line
+    breaks and JSON escapes on either side never hide a match."""
+    return " ".join(re.sub(r"[\W_]+", " ", text.casefold()).split())
+
+
+def _windows(norm: str, every: int = 1) -> Iterator[str]:
+    """Every LEAK_WINDOW-character slice of a normalised text that starts at a word (at every ``every``-th word)."""
+    starts = ([0] + [i + 1 for i, c in enumerate(norm) if c == " "])[::every]
+    return (norm[i : i + LEAK_WINDOW] for i in starts if len(norm) - i >= LEAK_WINDOW)
+
+
+def _strings(value: Any) -> Iterator[str]:
+    """Every string a value holds, nested lists and objects included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for v in value.values():
+            yield from _strings(v)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            yield from _strings(v)
+
+
+def private_text(registry: Registry, lake: Path) -> PrivateText:
+    """The private text held on this machine: each private-tier store's PRIVATE_TEXT_COLUMN, in its local area and
+    its hub cache, read as files. Nothing is downloaded. The raw publisher responses beside a store are not read:
+    they also hold public metadata, and a store's text is what its rows keep."""
+    from health_data_registry import private
+
+    held = PrivateText()
+    for ds in registry:
+        if ds.entry.tier != "private" or PRIVATE_TEXT_COLUMN not in ds.contract.column_names:
+            continue
+        try:
+            rows = private.held_rows(lake, ds)
+        except (OSError, ValueError) as e:
+            held.unreadable.append(
+                f"{ds.id}: its private store on this machine couldn't be read ({type(e).__name__}), so the release "
+                "couldn't be checked against its text. Repair or remove that store's files, then run export-public "
+                "again"
+            )
+            continue
+        for row in rows:
+            for text in _strings(row.get(PRIVATE_TEXT_COLUMN)):
+                norm = _normalise(text)
+                if len(norm) < MIN_LEAK_CHARS:
+                    continue
+                if len(norm) < LEAK_WINDOW:
+                    held.short.setdefault(norm, ds.id)
+                for w in _windows(norm, ANCHOR_WORDS):
+                    held.windows.setdefault(hash(w), ds.id)
+    return held
+
+
+def _staged_texts(path: Path) -> Iterator[str]:
+    """A staged file's text as a reader would get it, a piece at a time: a Parquet file's cells as text, nested
+    values included, PARQUET_BATCH rows at a time; a JSON file's decoded strings; any other file's bytes as UTF-8."""
+    if path.suffix == ".parquet":
+        con = duckdb.connect(":memory:")
+        try:
+            cur = con.execute("SELECT COLUMNS(*)::VARCHAR FROM read_parquet(?)", [str(path)])
+            while batch := cur.fetchmany(PARQUET_BATCH):
+                yield from (cell for row in batch for cell in row if cell is not None)
+        finally:
+            con.close()
+        return
+    raw = path.read_bytes().decode("utf-8", errors="ignore")
+    if path.suffix == ".json":
+        try:
+            yield from _strings(json.loads(raw))
+        except ValueError:
+            pass  # not JSON after all: read as text below
+        else:
+            return
+    yield raw
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
+    """No link into the private area, and no private abstract text held on this machine, is in the staged release:
+    neither a whole text nor an excerpt of one, with case, punctuation and whitespace ignored. An excerpt is caught
+    once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words; texts under MIN_LEAK_CHARS aren't
+    searched, and a shorter excerpt of a longer text isn't caught. With no private text held (the scheduled release on CI holds none), only links
+    are checked, and the log says so."""
+    from health_data_registry import private
+
+    held = private_text(registry, lake)
+    problems = list(held.unreadable)
+    if not held and any(ds.entry.tier == "private" for ds in registry):
+        _log.warning(
+            "No private abstract text is on this machine, so the staged release was checked only for links into the "
+            "private area, not for private text. To check the text too, run export-public where the private stores "
+            "or their hub cache are held."
+        )
+    for p in sorted(out.rglob("*")):
+        if p.is_symlink() and _inside(p, private.private_root(lake)):
+            problems.append(
+                f"{p.relative_to(out)} links into the private area of the lake ({p.resolve()}). Stage a copy of the "
+                "public file instead, then run export-public again"
+            )
+            continue
+        if not p.is_file() or not held:
+            continue
+        source = next((sid for text in _staged_texts(p) if (sid := held.found_in(text))), None)
+        if source is not None:
+            problems.append(
+                f"{p.relative_to(out)} holds abstract text from {source}, a private-tier source, so the release was "
+                "stopped. Find the step that wrote it into the staged file, then run export-public again"
+            )
     return problems
 
 
@@ -1251,10 +1461,13 @@ def export_public(
             for s, v in release["sources"].items()
             if (v.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered"
         ],
-        not_live={
+        pending={
             s: list((v.get(golive.STAMP_KEY) or {}).get("missing") or [])
             for s, v in release["sources"].items()
-            if not v["hosted"] and (v.get(golive.STAMP_KEY) or {}).get("status") == "not_live"
+            if v["hosted"] and (v.get(golive.STAMP_KEY) or {}).get("status") == "pending"
+        },
+        not_published={
+            s: str(v["not_published"]) for s, v in release["sources"].items() if v.get("not_published")
         },
     )
     if plan is not None and plan.already_published:

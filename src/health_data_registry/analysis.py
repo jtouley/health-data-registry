@@ -25,7 +25,14 @@ from health_data_registry.query import (
     breakdown_notes,
     next_step_for,
 )
-from health_data_registry.registry import BREAKDOWN_AGE_GROUP, DRAFT_NOTE, AgeBand, Dataset, Registry, Series
+from health_data_registry.registry import (
+    BREAKDOWN_AGE_GROUP,
+    AgeBand,
+    Dataset,
+    Registry,
+    Series,
+    standing_notes,
+)
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -425,8 +432,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
-        if ds.entry.status != "reviewed":
-            notes.append(f"{ds.id}: {DRAFT_NOTE}")
+        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes
@@ -619,6 +625,35 @@ def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id:
     return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 
+def _pinned_labels(ds: Dataset, s: Series) -> list[str]:
+    """The condition labels the series' filter pins on the catalog's condition dimension: one label, or each label
+    of a list."""
+    dim = ds.entry.conditions.dimension
+    pinned = s.filters.get(dim) if dim else None
+    values = pinned if isinstance(pinned, list) else [pinned]
+    return [v for v in values if isinstance(v, str)]
+
+
+def not_a_human_count(ds: Dataset, s: Series) -> str | None:
+    """The catalog's not_a_human_case_count reason for this series, or None. The catalog keys it by the publisher's
+    condition label (conditions.labels), so the series is looked up by its condition, its label, and the condition
+    labels its filter pins on the condition dimension (#645): a series whose label is a longer description, or whose
+    condition adds words to the publisher's label (CMS's '... SIR'), still carries it. A published confidence limit
+    (limit_of) carries its figure's reason: the figure is the series of the same condition whose metric limit_of
+    names, as the semantic model declares it."""
+    figures = [x for x in ds.semantic.series if x.condition == s.condition and x.metric == s.limit_of]
+    labels = [
+        s.condition,
+        s.label,
+        *_pinned_labels(ds, s),
+        *(p for f in figures for p in _pinned_labels(ds, f)),
+    ]
+    for label in labels:
+        if label and (why := ds.not_a_human_case_count(label)):
+            return why
+    return None
+
+
 def not_incidence_note(ds: Dataset, s: Series) -> str | None:
     """What a rate per 100,000 people from this series' counts is not, citing the declaration, or None.
 
@@ -627,15 +662,18 @@ def not_incidence_note(ds: Dataset, s: Series) -> str | None:
     The rate is still worked out when asked; this is the note beside it (ADR 0018). A count of one published group
     with no population of its own is group_only_reason's, not this note's.
     """
-    if why := ds.not_a_human_case_count(s.label):
-        return (
+    notes: list[str] = []
+    if why := not_a_human_count(ds, s):
+        notes.append(
             f"not a rate of disease in people: '{s.label}' counts {why} (the catalog's not_a_human_case_count for "
             f"{ds.id}), so this is that count per 100,000 people"
         )
-    for label in (s.condition, s.label):
-        if why := ds.not_incidence(label):
-            return f"{ds.not_incidence_label(label)}: '{s.label}' counts {why} (the contract's notIncidence for {ds.id})"
-    return None
+    if label := next((x for x in (s.condition, s.label) if ds.not_incidence(x)), None):
+        notes.append(
+            f"{ds.not_incidence_label(label)}: '{s.label}' counts {ds.not_incidence(label)} (the contract's "
+            f"notIncidence for {ds.id})"
+        )
+    return "; ".join(notes) or None
 
 
 def group_only_reason(s: Series) -> str | None:
@@ -692,12 +730,11 @@ def _qualified_notes(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
     declaration, and where the incidence counterpart's figure is."""
     out: list[str] = []
     for ds, s in matches:
-        if why := ds.not_a_human_case_count(s.label):
+        if why := not_a_human_count(ds, s):
             out.append(
                 f"A rate from '{s.label}' is not a rate of disease in people: it counts {why}, per 100,000 people "
                 f"({ds.id} catalog, not_a_human_case_count)."
             )
-            continue
         label = next((x for x in (s.condition, s.label) if ds.not_incidence(x)), None)
         if label is None:
             continue
@@ -769,34 +806,15 @@ SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
-    "not_reproducible", "not_live",
+    "not_reproducible", "not_checked_yet",
 })  # fmt: skip
 
 
-def left_out_note(title: str, e: QueryRefused, *, answered: bool = True, page: str = "") -> str:
-    """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal. A
-    source that isn't live on this server is named as such (hard rule 2: shown, never hidden), with no "just now":
-    waiting won't change it. It matched the condition's name only; whether it covers the places and years asked
-    isn't known, so it is never said to hold them (hard rule 1). `page` (golive.page_words) says where the
-    publisher has its figures, and ends the note so the link ends it."""
-    if e.code == "not_live":
-        where = "it was left out of this answer" if answered else "it wasn't read"
-        return (
-            f"{title} also matches this condition, but isn't yet live on this server, so {where}; it is listed "
-            "with list_sources, marked not yet live."
-            + (f" If it covers what was asked, {page}" if page else "")
-        )
+def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
+    """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
     if not answered:
         return f"{title} couldn't be read just now: {plain(e)}"
     return f"{title} was left out of this answer because it couldn't be read just now: {plain(e)}"
-
-
-def first_reason(kept: QueryRefused | None, e: QueryRefused) -> QueryRefused:
-    """The refusal to give when no source answers: the first one, except that a reason that may clear on its own (a
-    source unreachable just now) comes before "not live", so trying again is never hidden behind it."""
-    if kept is None or (kept.code == "not_live" and e.code != "not_live"):
-        return e
-    return kept
 
 
 class Unread:
@@ -812,14 +830,9 @@ class Unread:
         """Keep a source that can't be read just now; re-raise any other refusal, which is the answer's own."""
         if e.code not in SOURCE_UNAVAILABLE:
             raise e
-        self.first = first_reason(self.first, e)
-        from health_data_registry.golive import page_words_for
-
-        page = page_words_for(ds)
-        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, page=page))
-        self.refused.setdefault(
-            ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False, page=page)
-        )
+        self.first = self.first or e  # the refusal to give when no source answers: the first one
+        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e))
+        self.refused.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False))
 
     def notes(self) -> list[str]:
         return list(self.why.values())

@@ -47,9 +47,12 @@ def _rows(out: dict[str, Any]) -> dict[str, tuple[str, str]]:
 def test_aligned_shows_the_observed_rows_when_gbd_has_no_cause(registry: Registry, lake: Path) -> None:
     eng = Engine(registry=registry, lake=lake)
     out = _json(tools.get_aligned_with_gbd(registry, eng, condition="syphilis", fmt="json"))
-    rows = [r for r in out["rows"] if r[4] == "Syphilis"]
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    rows = [r for r in rows if r["condition"] == "Syphilis"]
     assert rows, out  # the observed rows are never dropped for want of a GBD cause
-    assert all(r[15] == "" and r[17] == "" for r in rows)  # no GBD cause and no made-up call
+    # no GBD cause and no made-up call
+    assert all(r["gbd_cause"] == "" and r["suggested_gbd_call"] == "" for r in rows)
+    assert all(r["gbd_relationship"] == "context_only" and r["gbd_reasons"] == "no_gbd_cause" for r in rows)
     assert any(f"has no GBD cause here ({NO_CAUSE})" in n for n in out["notes"])
 
 
@@ -105,7 +108,10 @@ def test_a_source_id_decline_names_the_sources_that_do_report_it(real: Registry,
     )
     assert out["refused"] == "unknown_condition"
     assert any("cdc_lyme_county" in x for x in out["served_elsewhere"])
-    assert out["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
+    assert (
+        out["next_step"]
+        == "Ask again without source_id to get the other sources that report it, listed below."
+    )
 
 
 def test_a_bare_gate_word_hint_names_the_series_own_condition(real: Registry) -> None:

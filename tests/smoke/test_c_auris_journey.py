@@ -196,7 +196,9 @@ def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Jo
 def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     out = journey.call("list_caveats", condition="C. auris")
     assert "Candida auris clinical cases and screening (colonisation) cases are separate series" in out
-    assert "NNDSS counts cases by state of residence" in out  # NNDSS's own caveats, from its catalog entry
+    assert (
+        "NNDSS counts a case in the reporting jurisdiction that sends it to CDC" in out
+    )  # NNDSS's own caveats, from its catalog entry
     assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
     assert "how they count is not checked here" in out
     assert "A rate from screening counts screening detections, not incidence" in out

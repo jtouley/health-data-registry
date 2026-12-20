@@ -39,6 +39,7 @@ import re
 import shutil
 import threading
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -59,18 +60,14 @@ HUB_OFF = frozenset({"off", "none", "0"})
 class HubError(ValueError):
     """The hub release can't be used for this source; the message says why in plain words.
 
-    `phrase` is the same reason as the few words suggest_datasets puts after a source's id ("isn't live on this
-    server yet (...)"); every refusal Hub.why_unreadable gives has one, so describing a source and reading its
-    numbers always agree. `reason` is the go-live check's own words for a not_live refusal (golive.stamp_problem),
-    which discovery names beside the source (tools.not_live_reason)."""
+    `phrase` is the same reason as the few words suggest_datasets puts after a source's id ("isn't served by this
+    server (...)"); every refusal Hub.why_unreadable gives has one, so describing a source and reading its
+    numbers always agree."""
 
-    def __init__(
-        self, code: str, message: str, *, phrase: str | None = None, reason: str | None = None
-    ) -> None:
+    def __init__(self, code: str, message: str, *, phrase: str | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.phrase = phrase
-        self.reason = reason
 
 
 def cache_root() -> Path:
@@ -161,13 +158,37 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
 
 
 def contract_compatible(ds: Dataset, release_version: str, release_sha256: str | None) -> bool:
-    """The installed contract can read data built with `release_version`: the same version, or the exact earlier
-    text (version and sha256) a maintainer's decision in force allows (decisions.py, through the registry:
-    Dataset.compatible_from). There is no list in code; with no decision, or a release that doesn't record its
-    contract's sha256, any other version fails closed."""
+    """The installed contract can read data built with `release_version`: the same version; the exact earlier text
+    (version and sha256) a maintainer's decision in force allows (decisions.py, through the registry:
+    Dataset.compatible_from); or an exact earlier text from which every change is metadata, which needs no decision
+    (the maintainer's decision of 20 Dec 2026; contract_history.py, Dataset.metadata_from, computed at load). There is
+    no list in code; a release that doesn't record its contract's sha256 fails closed, as does any other version."""
     if release_version == ds.contract.version:
         return True
-    return release_sha256 is not None and (release_version, release_sha256) in ds.compatible_from
+    if release_sha256 is None:
+        return False
+    if (release_version, release_sha256) in ds.compatible_from:
+        return True
+    if (release_version, release_sha256) in ds.metadata_from:
+        _log_metadata_read(ds, release_version, release_sha256)
+        return True
+    return False
+
+
+_METADATA_READS_LOGGED: set[tuple[str, str, str]] = set()
+
+
+def _log_metadata_read(ds: Dataset, release_version: str, release_sha256: str) -> None:
+    """Say once per process, in the server log, that a release or snapshot built with an earlier text was read
+    because every change since is metadata: the dataset id and both versions only, never a request's content."""
+    key = (ds.id, release_version, ds.contract.version)
+    if key not in _METADATA_READS_LOGGED:
+        _METADATA_READS_LOGGED.add(key)
+        logger.info(
+            "%s: reading data built with contract %s (sha256 %s...) under %s without a decision: every change "
+            "since is metadata",
+            ds.id, release_version, release_sha256[:12], ds.contract.version,
+        )  # fmt: skip
 
 
 def _semver_key(version: str) -> tuple[int, ...] | None:
@@ -198,9 +219,15 @@ def mismatch_phrase(ds: Dataset, release_version: str) -> str:
 NOT_ON_HUB_PHRASE = "isn't served by this server (it isn't in the open data release this server reads)"
 
 
-def not_live_phrase(why: str) -> str:
-    """golive.not_live_message's reason in a few words, with the go-live check's own reason (suggest_datasets)."""
-    return f"isn't live on this server yet ({why})"
+def release_checks_note(ds: Dataset, source_manifest: Mapping[str, Any]) -> list[str]:
+    """golive.CHECKS_PENDING for a source that passed the go-live checks when its release was built from another
+    contract text than the one that passed (same version, by a decision in force, or recorded before the text
+    changed): the checks passed for how its figures are read now, not for this copy (ADR 0024). A source that
+    hasn't passed carries the note already (registry.standing_notes), so it is never said twice."""
+    text = (source_manifest.get("contract") or {}).get("sha256")
+    if ds.golive.ready and text is not None and text != ds.contract_sha256:
+        return [golive.CHECKS_PENDING]
+    return []
 
 
 def mismatch_message(ds: Dataset, release_version: str) -> str:
@@ -583,15 +610,12 @@ class Hub:
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
-        # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
-        # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
+        # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
+        # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
+        # it being read (ADR 0024); its answers say so (registry.standing_notes).
         if golive.grandfathered_match(ds, sm, files):
             return None
-        if why := golive.stamp_problem(ds, sm):
-            return HubError(
-                "not_live", golive.not_live_message_for(ds, why), phrase=not_live_phrase(why), reason=why
-            )
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
         if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
@@ -603,9 +627,8 @@ class Hub:
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
-        Fails closed (why_unreadable): a source the release doesn't host, or one that hasn't passed the go-live gate for
-        the installed contract text, is never read; nor is a release built with another contract version than the
-        installed one, unless a maintainer's compatibility decision in force lets the installed contract text read
+        Fails closed (why_unreadable): a source the release doesn't host is never read; nor is a release built with
+        another contract version than the installed one, unless a maintainer's compatibility decision in force lets the installed contract text read
         the release's exact contract text (contract_compatible). A file whose sha256 differs from the manifest is
         never read either.
         """
@@ -652,7 +675,11 @@ class Hub:
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
-                "notes": [*hub_notes(snap), *([golive.kept_note(ds)] if kept else [])],
+                "notes": [
+                    *hub_notes(snap),
+                    *([golive.kept_note(ds)] if kept else []),
+                    *release_checks_note(ds, sm),
+                ],
                 "quality": dict(sm.get("quality") or {}),
                 "build_id": build_id,
                 "build_manifest_sha256": build_sha,

@@ -102,9 +102,12 @@ def test_partial_places_are_not_keyed_to_a_whole_state(setup: tuple[Registry, En
     ohio = [r for r in rows if r["location_as_published"] == "Ohio"]
     assert ohio and all(r["gbd_location_name"] == "" and r["fips"] == "" and r["suggested_gbd_call"] == ""
                         for r in ohio)  # fmt: skip
+    assert all("partial_geography" in r["gbd_reasons"].split(";") for r in ohio)
     mich = [r for r in rows if r["location_as_published"] == "Michigan"]
-    assert all(r["gbd_location_name"] == "Michigan" for r in mich)
-    assert "'Michigan'" in mich[0]["suggested_gbd_call"] and "Ohio" not in mich[0]["suggested_gbd_call"]
+    assert mich and all(r["gbd_location_name"] == "Michigan" for r in mich)
+    # Keyed to the state, with no call: GBD's pathogen lookup has no incidence measure (#902).
+    assert all("partial_geography" not in r["gbd_reasons"] and "measure_unsupported" in r["gbd_reasons"]
+               for r in mich)  # fmt: skip
     assert (
         "toy_cases: 'Ohio' is the Ohio sites only, not the whole state, so it is not keyed to a GBD location."
         in (out["notes"])

@@ -1,0 +1,22 @@
+dataset: croi_abstracts_text
+version: 0.2.0
+entities:
+- name: croi_abstract
+  type: foreign
+  columns: [abstract_number, year]
+  description: The abstract in croi_abstracts_index this text is of (the same number and meeting year). find_prior_work reads a short excerpt through it, never the whole text.
+dimensions:
+- name: abstract_number
+  column: abstract_number
+  type: categorical
+  description: The number CROI gives the abstract or electronic poster; the same number as in croi_abstracts_index.
+  non_additive: false
+- name: year
+  column: year
+  type: time
+  description: The year of the CROI meeting.
+  grain: year
+  non_additive: false
+measures: []
+metrics: []
+series: []

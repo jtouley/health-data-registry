@@ -140,8 +140,8 @@ def records_path(dataset_id: str, snapshot_id: str) -> str:
 
 def control_plane_files(root: Path) -> dict[str, Any]:
     """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
-    go-live gate's config (golive.CONFIG_PATH), by its file's sha256, since it decides which sources a release
-    holds (hard rule 17); null when there is none."""
+    go-live checks' config (golive.CONFIG_PATH), by its file's sha256, since it decides how a release stamps each
+    source (hard rule 17); null when there is none."""
     from health_data_registry import golive
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
@@ -187,7 +187,7 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for ds in private_tier(registry):
         try:
-            found = private.complete_partitions(lake, ds.id)
+            found = private.complete_partitions(lake, ds.id, kind=str(ds.entry.private_store))
         except (OSError, ValueError) as e:
             raise BuildManifestError(f"{ds.id}: its private store can't be pinned ({e})") from e
         out[ds.id] = {
