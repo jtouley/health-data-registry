@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_trajectories
 name: NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19, Influenza, RSV, Combined)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -124,6 +124,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_combined}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's observed percentage of all emergency department visits in the week that were for COVID-19, influenza or RSV combined, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. Because the denominator is all emergency department visits, the share also moves when visits for other reasons rise or fall. Read CDC's combined figure as published: it is not the three virus percentages added up."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name. Shown with every answer that reads it."
       - name: percent_visits_covid
         physicalType: DOUBLE
         logicalType: number
@@ -133,6 +138,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_covid}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's observed percentage of all emergency department visits in the week that were for COVID-19, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. Because the denominator is all emergency department visits, the share also moves when visits for other reasons rise or fall."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name. Shown with every answer that reads it."
       - name: percent_visits_influenza
         physicalType: DOUBLE
         logicalType: number
@@ -142,6 +152,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_influenza}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's observed percentage of all emergency department visits in the week that were for influenza, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. Because the denominator is all emergency department visits, the share also moves when visits for other reasons rise or fall. ILINet's influenza-like illness percent is of outpatient visits, so the two percentages have different denominators."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name; the ILINet sentence from CDC's FluView surveillance methods, as in that contract. Shown with every answer that reads it."
       - name: percent_visits_rsv
         physicalType: DOUBLE
         logicalType: number
@@ -151,6 +166,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_rsv}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's observed percentage of all emergency department visits in the week that were for RSV, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. Because the denominator is all emergency department visits, the share also moves when visits for other reasons rise or fall."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name. Shown with every answer that reads it."
       - name: percent_visits_smoothed_combined
         physicalType: DOUBLE
         logicalType: number
@@ -160,6 +180,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_smoothed}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's smoothed percentage of emergency department visits in the week that were for COVID-19, influenza or RSV combined, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. The table does not say what the smoothing averages over. Read CDC's combined figure as published: it is not the three virus percentages added up."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name. Shown with every answer that reads it."
       - name: percent_visits_smoothed_covid
         physicalType: DOUBLE
         logicalType: number
@@ -169,6 +194,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_smoothed_covid}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's smoothed percentage of emergency department visits in the week that were for COVID-19, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. The table does not say what the smoothing averages over."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name. Shown with every answer that reads it."
       - name: percent_visits_smoothed_influenza
         physicalType: DOUBLE
         logicalType: number
@@ -178,6 +208,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_smoothed_1}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's smoothed percentage of emergency department visits in the week that were for influenza, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. The table does not say what the smoothing averages over. ILINet's influenza-like illness percent is of outpatient visits, so the two percentages have different denominators."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name; the ILINet sentence from CDC's FluView surveillance methods, as in that contract. Shown with every answer that reads it."
       - name: percent_visits_smoothed_rsv
         physicalType: DOUBLE
         logicalType: number
@@ -187,6 +222,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_smoothed_rsv}
           - {property: unit, value: "% of all ED visits"}
+          - property: measureMeaning
+            value:
+              is: "CDC's smoothed percentage of emergency department visits in the week that were for RSV, for the area named, from data sent to CDC's National Syndromic Surveillance Program."
+              isNot: "A share of visits, not a rate in the population or a count of people. On county rows it is the Health Service Area's figure, which CDC reports for each county in the area, so counties of one area share one figure. The table does not say what the smoothing averages over."
+            description: "From CDC's dataset description for rdmq-nq56 (https://data.cdc.gov/d/rdmq-nq56, read 2026-12-20) and the column's name. Shown with every answer that reads it."
       - name: ed_trends_covid
         physicalType: VARCHAR
         logicalType: string

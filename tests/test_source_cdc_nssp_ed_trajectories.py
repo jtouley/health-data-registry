@@ -225,3 +225,23 @@ def test_each_virus_range_rule_names_its_own_columns() -> None:
 def test_a_week_that_does_not_end_on_saturday_is_named() -> None:
     assert _status([_GOOD], "week_end_is_a_saturday") == "pass"
     assert _status([{**_GOOD, "week_end": "2024-01-07"}], "week_end_is_a_saturday") == "warn"
+
+
+def test_visit_share_meanings_follow_the_answered_column(real: tuple[Registry, Engine, Path]) -> None:
+    """Each percent column says whether it is CDC's observed or smoothed figure and what it is a share of, and an
+    answer carries the meaning of the column it read: the influenza answer names ILINet's other denominator, and
+    the smoothing sentence, which belongs to the smoothed columns, stays out of an observed answer."""
+    reg, eng, _ = real
+    ds = reg.get(DS)
+    for virus in ("covid", "influenza", "rsv", "combined"):
+        for prefix in ("", "smoothed_"):
+            meaning = ds.contract.column(f"percent_visits_{prefix}{virus}").meaning
+            assert meaning is not None
+            assert ("smoothed" if prefix else "observed") in meaning[0]
+            assert "emergency department visits" in meaning[0]
+            assert ("smoothing averages over" in meaning[1]) == bool(prefix)
+    out = tools.get_series(reg, eng, condition="Influenza", locations=["Michigan"], source_id=DS, fmt="json")
+    assert isinstance(out, dict)
+    assert any("observed percentage of all emergency department visits" in n for n in out["notes"])
+    assert any("ILINet" in n and "different denominators" in n for n in out["notes"])
+    assert not any("smoothing averages over" in n for n in out["notes"])
