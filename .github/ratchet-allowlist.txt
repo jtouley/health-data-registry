@@ -29,3 +29,9 @@ src/health_data_registry/staging.py :: row = con.execute(f"SELECT count(*) FROM 
 # exception classes on a broken or hostile file, and each must become a plain refusal, never a traceback.
 src/health_data_registry/adapters/pdf_tables.py :: except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
 src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE001 - defusedxml's and expat's errors, whatever their class: a refusal
+
+# #188: staging names the column and value an undeclared code stopped a load on. The SQL is the contract's own typed
+# column expression (_typed) and quoted contract identifiers over the caller's relation, as the lines above.
+src/health_data_registry/staging.py :: con.execute(f"SELECT count({typed}) FROM {source}").fetchone()  # noqa: S608 - the contract's typed column
+src/health_data_registry/staging.py :: texts = con.execute(f"SELECT DISTINCT {src} FROM {source} ORDER BY 1 LIMIT 10000").fetchall()  # noqa: S608 - quoted contract identifiers
+src/health_data_registry/staging.py :: con.execute(f"SELECT {typed} FROM (SELECT ?::VARCHAR AS {src})", [text]).fetchone()  # noqa: S608 - the contract's typed column

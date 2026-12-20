@@ -419,6 +419,16 @@ def test_text_counts_with_a_fraction_stop_the_load(tmp_path: Path) -> None:
     assert not list(tmp_path.rglob("data.duckdb"))  # nothing kept
 
 
+def test_an_undeclared_code_in_a_count_stops_the_load_naming_its_column_and_value(tmp_path: Path) -> None:
+    """#188: 'N/A' is no number and no declared missing code, so the load stops (never guessed, hard rule 1), and
+    says so in plain words naming the column and the value, not as a database conversion error."""
+    with pytest.raises(
+        PublisherDataRefused, match="^toy_cases: the publisher's data has 'N/A' in ytd, which is neither"
+    ):
+        _setup(tmp_path, [rec("Michigan", 2025, 1, 1, "N/A", None)])
+    assert not list(tmp_path.rglob("data.duckdb"))  # nothing kept
+
+
 def test_compiled_running_total_sql_is_exact(tmp_path: Path) -> None:
     """The whole compiled query, pinned: a change to it should be a reviewed change to tests/golden."""
     reg = _registry(tmp_path)

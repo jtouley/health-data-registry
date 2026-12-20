@@ -14,6 +14,7 @@ import pytest
 
 from health_data_registry.registry import RegistryError, parse_contract
 from health_data_registry.staging import (
+    PublisherDataRefused,
     inline_flag,
     inline_number,
     stage,
@@ -100,7 +101,9 @@ def test_a_new_code_is_kept_and_reported_never_a_failed_load() -> None:
 def test_without_an_inline_flag_a_new_code_still_stops_the_load() -> None:
     contract = _contract(flag=False)
     assert inline_flag(contract, contract.column("cases")) is None
-    with pytest.raises(duckdb.ConversionException):
+    with pytest.raises(
+        PublisherDataRefused, match="has 'NA' in cases, which is neither a bigint value nor a missing code"
+    ):
         _stage(contract, ["NA"])
 
 

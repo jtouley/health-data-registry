@@ -233,6 +233,36 @@ def typed_select(contract: Contract) -> str:
     return ",\n  ".join(parts)
 
 
+def _unreadable_value(
+    con: duckdb.DuckDBPyConnection, contract: Contract, source: str
+) -> PublisherDataRefused | None:
+    """The first column whose published text doesn't convert to its declared type, and one such value, as a plain
+    refusal (#188): an undeclared code ('N/A', 'nr') never becomes a guess, and the maintainer reads which column
+    and value stopped the load instead of a database error. None when no single column can be named."""
+    for c in contract.columns:
+        if inline_number(contract, c) is not None or c.physical_type == "VARCHAR":
+            continue
+        typed = _typed(contract, c)
+        try:
+            con.execute(f"SELECT count({typed}) FROM {source}").fetchone()  # noqa: S608 - the contract's typed column
+        except duckdb.ConversionException:
+            src = _q(c.source_field)
+            texts = con.execute(f"SELECT DISTINCT {src} FROM {source} ORDER BY 1 LIMIT 10000").fetchall()  # noqa: S608 - quoted contract identifiers
+            value = "a value"
+            for (text,) in texts:
+                try:
+                    con.execute(f"SELECT {typed} FROM (SELECT ?::VARCHAR AS {src})", [text]).fetchone()  # noqa: S608 - the contract's typed column
+                except duckdb.ConversionException:
+                    value = f"'{str(text).strip()}'"
+                    break
+            return PublisherDataRefused(
+                f"{contract.id}: the publisher's data has {value} in {c.name}, which is neither a "
+                f"{c.physical_type.lower()} value nor a missing code the contract declares; never guessed, so "
+                "check the publisher's codebook and declare the code (missingCodes) or report it"
+            )
+    return None
+
+
 def absent_fields(contract: Contract, present: set[str]) -> list[str]:
     """Declared publisher fields that never appear in a load, leaving out columns the contract marks mayBeEmpty."""
     return sorted({c.source_field for c in contract.columns if not c.may_be_empty} - present)
@@ -275,6 +305,8 @@ def stage(
         except duckdb.Error as e:
             if FRACTION_MARK in str(e):
                 raise PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}") from e
+            if isinstance(e, duckdb.ConversionException) and query is None:
+                raise _unreadable_value(con, contract, source) or e from e
             raise
         for c in contract.columns:
             if c.required:

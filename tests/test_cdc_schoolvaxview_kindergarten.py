@@ -8,15 +8,16 @@ that a published code (NA, NReq, Nreq, NR) is no value, never zero, with the cod
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pytest
 
 from health_data_registry import tools
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
+from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -104,7 +105,9 @@ def test_an_undeclared_code_refuses_the_load(tmp_path: Path, code: str) -> None:
     rows = [*ROWS, row("Ohio", "2024-25", "Polio", code)]
     f = tmp_path / "rows.ndjson"
     write_ndjson(f, rows)
-    with pytest.raises(duckdb.ConversionException, match="DOUBLE"):
+    with pytest.raises(
+        PublisherDataRefused, match=f"has '{re.escape(code)}' in coverage_estimate, which is neither"
+    ):
         build_snapshot(
             lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/ijqb-a7ye.json", rows)], [f]
         )
