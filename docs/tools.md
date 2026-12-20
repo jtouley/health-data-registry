@@ -174,9 +174,22 @@ caveats, the open questions, how to cite it, its licence and review status.
 |---|---|---|
 | `source_id` | yes | The dataset, e.g. `cdc_nndss_weekly` |
 
-**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`).
+**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`). Where the
+dataset's contract says what a figure is and what it isn't, the description gives both, column by column.
 
-**Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?"
+**Before you compare two sources,** check that their figures count the same thing. Matching weeks and matching
+units don't make two figures comparable. CDC's ILINet publishes two percentages of outpatient visits for
+influenza-like illness: one weighted, for the nation, and one unweighted, for states and HHS regions. Both are a
+"% of outpatient visits", yet they are different figures. Other sources divide by something else: the NSSP
+percentage is of emergency department visits.
+
+The structured form names, for each figure, the column it reads, its unit, whether its rows are ever added up and
+the filters that pick its rows, including the figures read for one subgroup or for a comparison between groups. It
+describes what each figure is. It doesn't say which places and weeks the loaded copy covers; the description gives
+the copy's row counts and its first and last period.
+
+**Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?" Or, before a comparison:
+"Do ILINet's national and state percentages count the same thing?"
 
 ### `suggest_datasets`
 

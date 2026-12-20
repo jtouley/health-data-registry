@@ -371,7 +371,9 @@ def build_server(
     def describe_dataset(source_id: str, fmt: Fmt = "csv") -> Out:
         """A source explained in clinical words: what one row is, the conditions and case definitions, what each
         column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first
-        and last period), caveats, licence and how to cite it."""
+        and last period), caveats, licence and how to cite it. Before comparing two sources, ask with fmt="json":
+        series_metrics gives the column, unit, filters and aggregation of every metric a series is answered
+        through, so you can check that the two sources' series measure the same thing."""
         return safe("describe_dataset", lambda: tools.describe_dataset(reg, source_id, eng, fmt=fmt), fmt)
 
     @tool
