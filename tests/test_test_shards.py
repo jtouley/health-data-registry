@@ -3,6 +3,7 @@ and CI result checks the coverage floor on all of them combined."""
 
 from __future__ import annotations
 
+import json
 import os
 import runpy
 from pathlib import Path
@@ -14,6 +15,7 @@ import yaml
 from tests import conftest, sharding
 
 ROOT = Path(__file__).resolve().parents[1]
+pytest_plugins = ["pytester"]
 
 
 @pytest.mark.parametrize("of", [1, 2, 3, 4, 7])
@@ -69,15 +71,26 @@ def test_the_weighted_split_is_the_same_on_every_call() -> None:
 
 def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
     weights = sharding.load_weights(ROOT / "tests" / "shard_weights.json")
-    assert weights("tests/not_a_test.py::nothing") > 0  # a test not listed weighs the default
+    assert weights("tests/not_a_test_file.py") > 0  # a file not listed weighs the default
+    assert weights("tests/test_fetch.py") > 0
     path = tmp_path / "w.json"
-    path.write_text('{"default_s": 0.5, "tests": {"a::b": 9}}', encoding="utf-8")
+    path.write_text('{"default_s": 0.5, "files": {"tests/test_a.py": 9}}', encoding="utf-8")
     weights = sharding.load_weights(path)
-    assert (weights("a::b"), weights("c::d")) == (9.0, 0.5)
-    for bad in ('{"default_s": 0, "tests": {}}', '{"default_s": 1, "tests": {"a": -1}}', '{"tests": {}}'):
+    assert (weights("tests/test_a.py"), weights("tests/test_b.py")) == (9.0, 0.5)
+    for bad in ('{"default_s": 0, "files": {}}', '{"default_s": 1, "files": {"a": -1}}', '{"files": {}}'):
         path.write_text(bad, encoding="utf-8")
         with pytest.raises((ValueError, KeyError)):
             sharding.load_weights(path)
+
+
+def test_nearly_every_test_file_has_a_recorded_weight() -> None:
+    """Nearly every offline test file has a recorded weight, so the shards balance by time and not by the default. A
+    stale name (a file renamed or deleted since) is harmless, it is only never read, so it doesn't fail the run."""
+    doc = json.loads((ROOT / "tests" / "shard_weights.json").read_text(encoding="utf-8"))
+    files = set(sharding.find_test_files([ROOT / "tests"], ["test_*.py"], ROOT))
+    offline = {f for f in files if not f.startswith("tests/integration/")}
+    assert len(offline - set(doc["files"])) <= 10, sorted(offline - set(doc["files"]))
+    assert all(doc["files"][f] == 0 for f in doc["files"] if f.startswith("tests/integration/"))
 
 
 @pytest.mark.parametrize("spec", ["", "0/2", "3/2", "1/0", "a/b", "1", "1/2/3", "-1/2", " 2 / 2"])
@@ -91,93 +104,153 @@ def test_a_good_shard_parses() -> None:
     assert sharding.parse(" 1/1 ") == (1, 1)
 
 
-class _Hook:
-    def __init__(self) -> None:
-        self.deselected: list[str] = []
-
-    def pytest_deselected(self, items: list[str]) -> None:
-        self.deselected += items
-
-
-class _NoPlugins:
-    def get_plugin(self, name: str) -> None:
-        return None
+def _tree(tmp_path: Path) -> Path:
+    """A toy tests/ folder: four test files, a helper, a conftest and a hidden folder pytest never collects."""
+    t = tmp_path / "tests"
+    (t / "sub").mkdir(parents=True)
+    (t / ".hidden").mkdir()
+    for name in ("test_a.py", "test_b.py", "sub/test_c.py", "test_d.py", "helper.py", "conftest.py"):
+        (t / name).write_text("", encoding="utf-8")
+    (t / ".hidden" / "test_x.py").write_text("", encoding="utf-8")
+    return tmp_path
 
 
-class _Config:
-    """What the hook reads from pytest's config: the --shard option and the deselection hook."""
+def test_the_shards_split_whole_test_files_and_skip_what_pytest_skips(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    files = sharding.find_test_files([root / "tests"], ["test_*.py"], root)
+    assert files == ["tests/sub/test_c.py", "tests/test_a.py", "tests/test_b.py", "tests/test_d.py"]
+    # A file argument, or the same folder twice, finds each file once.
+    assert (
+        sharding.find_test_files([root / "tests" / "test_a.py", root / "tests"], ["test_*.py"], root) == files
+    )
+    runs: list[str] = []
+    for k in (1, 2, 3):
+        keep, rest = sharding.split(
+            files,
+            k,
+            3,
+            lambda f: 5.0 if f.endswith("a.py") else 1.0,
+        )
+        assert sorted(keep + rest) == files
+        runs += keep
+    assert sorted(runs) == files
 
-    def __init__(self, shard: str | None) -> None:
-        self.shard, self.hook = shard, _Hook()
-        self.stash: dict[Any, Any] = {}
-        self.pluginmanager = _NoPlugins()
+
+class _Stash(dict[Any, Any]):
+    pass
+
+
+class _Ini:
+    def __init__(self, root: Path, shard: str | None, args: list[str]) -> None:
+        self.rootpath = root
+        self.args = args
+        self.stash = _Stash()
+        self.shard = shard
+        self.invocation_params = type("P", (), {"dir": root})()
+        self.pluginmanager = type("PM", (), {"register": lambda *a: None, "get_plugin": lambda *a: None})()
 
     def getoption(self, name: str) -> str | None:
         assert name == "--shard"
         return self.shard
 
-
-def _run_hook(shard: str | None, items: list[str]) -> tuple[list[str], list[str]]:
-    config = _Config(shard)
-    left = list(items)
-    conftest.pytest_collection_modifyitems(cast(pytest.Config, config), cast(list[pytest.Item], left))
-    return left, config.hook.deselected
+    def getini(self, name: str) -> list[str]:
+        return {"python_files": ["test_*.py"], "testpaths": ["tests"]}[name]
 
 
-def test_the_conftest_hook_keeps_its_share_and_reports_the_rest_deselected() -> None:
-    items = [f"t{i}" for i in range(9)]
-    assert _run_hook(None, items) == (items, [])  # no --shard: every test runs, nothing deselected
+def _share(tmp_path: Path, shard: str | None, args: list[str] | None = None) -> _Ini:
+    config = _Ini(_tree(tmp_path) if not (tmp_path / "tests").exists() else tmp_path, shard, args or [])
+    conftest.pytest_configure(cast(pytest.Config, config))
+    return config
+
+
+def test_the_conftest_keeps_its_files_and_never_collects_the_others(tmp_path: Path) -> None:
     runs: list[str] = []
     for k in (1, 2, 3):
-        keep, rest = _run_hook(f"{k}/3", items)
-        assert len(keep) == 3 and sorted(keep + rest) == sorted(items)
+        config = _share(tmp_path, f"{k}/3", ["tests"])
+        keep, every = config.stash[conftest.SHARD_FILES]
+        assert len(every) == 4
+        for f in ("tests/test_a.py", "tests/test_b.py", "tests/sub/test_c.py", "tests/test_d.py"):
+            ignored = conftest.pytest_ignore_collect(tmp_path / f, cast(pytest.Config, config))
+            assert ignored is (None if f in keep else True)
+        # A helper, a conftest and a folder are never this hook's to ignore.
+        for other in ("tests/helper.py", "tests/conftest.py", "tests/sub"):
+            assert conftest.pytest_ignore_collect(tmp_path / other, cast(pytest.Config, config)) is None
         runs += keep
-    assert sorted(runs) == sorted(items)
-    assert _run_hook("1/1", items) == (items, [])
+    assert sorted(runs) == sorted(
+        ["tests/test_a.py", "tests/test_b.py", "tests/sub/test_c.py", "tests/test_d.py"]
+    )
 
 
-def test_a_bad_shard_option_stops_the_run() -> None:
+def test_without_a_shard_the_conftest_ignores_nothing(tmp_path: Path) -> None:
+    config = _share(tmp_path, None, ["tests"])
+    assert conftest.SHARD_FILES not in config.stash
+    assert (
+        conftest.pytest_ignore_collect(tmp_path / "tests" / "test_a.py", cast(pytest.Config, config)) is None
+    )
+
+
+def test_the_shard_splits_the_files_it_is_given_and_testpaths_without_any(tmp_path: Path) -> None:
+    """CI's narrowed run passes test files (and pytest node ids); a bare run falls back to testpaths."""
+    config = _share(tmp_path, "1/1", ["tests/test_a.py::test_one", "tests/test_b.py"])
+    both = frozenset({"tests/test_a.py", "tests/test_b.py"})
+    assert config.stash[conftest.SHARD_FILES] == (both, both)
+    config = _share(tmp_path, "1/1", [])
+    assert len(config.stash[conftest.SHARD_FILES][1]) == 4
+
+
+def test_a_bad_shard_option_stops_the_run(tmp_path: Path) -> None:
     with pytest.raises(pytest.UsageError, match="K/N"):
-        _run_hook("4/3", ["t"])
+        _share(tmp_path, "4/3", ["tests"])
 
 
 class _Session:
-    def __init__(self, shard: str | None, total: int | None, collected: int, status: pytest.ExitCode) -> None:
-        self.config = _Config(shard)
-        if total is not None:
-            self.config.stash[conftest.SHARD_TOTAL] = total
+    def __init__(
+        self, share: tuple[frozenset[str], frozenset[str]] | None, collected: int, status: pytest.ExitCode
+    ) -> None:
+        self.config = _Ini(Path("."), "2/2" if share is not None else None, [])
+        if share is not None:
+            self.config.stash[conftest.SHARD_FILES] = share
         self.testscollected, self.exitstatus = collected, status
 
 
+ONE = frozenset({"tests/test_a.py"})
+TWO = frozenset({"tests/test_a.py", "tests/test_b.py"})
+
+
 @pytest.mark.parametrize(
-    ("shard", "total", "collected", "status", "after"),
+    ("share", "collected", "status", "after"),
     [
-        ("2/2", 1, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.OK),  # an empty share passes
         (
-            "2/2",
+            (frozenset(), ONE),
             0,
+            pytest.ExitCode.NO_TESTS_COLLECTED,
+            pytest.ExitCode.OK,
+        ),  # an empty share passes
+        (
+            (frozenset(), frozenset()),
             0,
             pytest.ExitCode.NO_TESTS_COLLECTED,
             pytest.ExitCode.NO_TESTS_COLLECTED,
-        ),  # nothing selected
-        ("2/2", None, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.NO_TESTS_COLLECTED),  # no count
-        (None, 5, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.NO_TESTS_COLLECTED),  # not sharded
-        ("1/2", 3, 2, pytest.ExitCode.TESTS_FAILED, pytest.ExitCode.TESTS_FAILED),  # a failure stays one
+        ),  # no file
+        (
+            (ONE, TWO),
+            0,
+            pytest.ExitCode.NO_TESTS_COLLECTED,
+            pytest.ExitCode.NO_TESTS_COLLECTED,
+        ),  # files, no test
+        (None, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.NO_TESTS_COLLECTED),  # not sharded
+        ((ONE, TWO), 2, pytest.ExitCode.TESTS_FAILED, pytest.ExitCode.TESTS_FAILED),  # a failure stays one
     ],
 )
 def test_only_a_shard_with_an_empty_share_turns_no_tests_into_a_pass(
-    shard: str | None, total: int | None, collected: int, status: pytest.ExitCode, after: pytest.ExitCode
+    share: tuple[frozenset[str], frozenset[str]] | None,
+    collected: int,
+    status: pytest.ExitCode,
+    after: pytest.ExitCode,
 ) -> None:
-    session = _Session(shard, total, collected, status)
+    session = _Session(share, collected, status)
     conftest.pytest_sessionfinish(cast(pytest.Session, session), int(status))
     assert session.exitstatus == after
-
-
-def test_a_worker_count_reaches_the_controller() -> None:
-    config = _Config("2/2")
-    node = type("Node", (), {"workeroutput": {"shard_total": 7}, "config": config})()
-    conftest.pytest_testnodedown(node, None)
-    assert config.stash[conftest.SHARD_TOTAL] == 7
 
 
 def test_a_test_that_runs_pytest_itself_does_not_inherit_the_shard() -> None:
@@ -186,10 +259,80 @@ def test_a_test_that_runs_pytest_itself_does_not_inherit_the_shard() -> None:
     assert "PYTEST_ADDOPTS" not in os.environ
 
 
-def test_the_hook_runs_after_the_other_selections() -> None:
-    """trylast: -m and -k deselect first, so the shards split only what is left, evenly."""
-    impl = conftest.pytest_collection_modifyitems
-    assert getattr(impl, "pytest_impl", {}).get("trylast") is True
+def test_the_shards_together_collect_every_test_once(pytester: pytest.Pytester) -> None:
+    """End to end through pytest itself: three shards of a toy suite collect disjoint files that add up to the
+    whole, and -m still deselects within a shard's own files."""
+    pytester.makeconftest(
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT)!r})\n"
+        "from tests import conftest as shards\n"
+        "pytest_addoption = shards.pytest_addoption\n"
+        "pytest_configure = shards.pytest_configure\n"
+        "pytest_ignore_collect = shards.pytest_ignore_collect\n"
+        "pytest_sessionfinish = shards.pytest_sessionfinish\n"
+    )
+    pytester.makeini("[pytest]\nmarkers =\n    network: live\n")
+    for i in range(5):
+        pytester.makepyfile(
+            **{
+                f"test_m{i}": "import pytest\n\ndef test_x():\n    pass\n\n@pytest.mark.network\ndef test_net():\n    pass\n"
+            }
+        )
+    seen: list[str] = []
+    for k in (1, 2, 3):
+        result = pytester.runpytest(
+            "-m", "not network", "--collect-only", "-q", f"--shard={k}/3", "-p", "no:cacheprovider"
+        )
+        ids = [line for line in result.outlines if "::" in line]
+        assert all(i.endswith("::test_x") for i in ids)
+        seen += ids
+    assert sorted(seen) == sorted(f"test_m{i}.py::test_x" for i in range(5))
+
+
+def _toy_suite(pytester: pytest.Pytester, n: int) -> None:
+    pytester.makeconftest(
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT)!r})\n"
+        "from tests import conftest as shards\n"
+        "pytest_addoption = shards.pytest_addoption\n"
+        "pytest_configure = shards.pytest_configure\n"
+        "pytest_ignore_collect = shards.pytest_ignore_collect\n"
+        "pytest_collection_modifyitems = shards.pytest_collection_modifyitems\n"
+        "pytest_sessionfinish = shards.pytest_sessionfinish\n"
+    )
+    for i in range(n):
+        pytester.makepyfile(**{f"test_m{i}": "def test_x():\n    pass\n"})
+
+
+def _collected(pytester: pytest.Pytester, *args: str) -> list[str]:
+    result = pytester.runpytest("--collect-only", "-q", "-p", "no:cacheprovider", *args)
+    return [line for line in result.outlines if "::" in line]
+
+
+def test_named_test_files_are_split_too(pytester: pytest.Pytester) -> None:
+    """CI's narrowed run names its test files on the command line, and pytest never asks pytest_ignore_collect about
+    those: the shards still split them, each test once."""
+    _toy_suite(pytester, 4)
+    named = [f"test_m{i}.py" for i in range(4)]
+    seen = [i for k in (1, 2) for i in _collected(pytester, f"--shard={k}/2", *named)]
+    assert sorted(seen) == sorted(f"{f}::test_x" for f in named)
+
+
+def test_a_test_file_the_split_never_saw_runs_on_every_shard(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If pytest collects a file tests/sharding.py doesn't find, no shard owns it, so every shard runs it: the gap
+    shows as a test run twice, never as one run nowhere."""
+    _toy_suite(pytester, 3)
+    real = sharding.find_test_files
+    monkeypatch.setattr(
+        sharding, "find_test_files", lambda *a: [f for f in real(*a) if not f.endswith("m2.py")]
+    )
+    for k in (1, 2):
+        result = pytester.runpytest_inprocess(
+            "--collect-only", "-q", "-p", "no:cacheprovider", f"--shard={k}/2"
+        )
+        assert "test_m2.py::test_x" in result.outlines
 
 
 def _step(job: dict[str, Any], name: str) -> dict[str, Any]:
