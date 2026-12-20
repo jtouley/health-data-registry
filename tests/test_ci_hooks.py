@@ -27,7 +27,6 @@ LOCAL: dict[str, list[str]] = {
     "Install dependencies (locked)": ["uv-lock"],
     "Budgets only tighten": ["ci-budgets"],
     "Contract versions bumped": ["contract-versions"],
-    "Generated files are current": ["generated-current"],
     "Hooks and kit (in parallel)": ["all hooks"],
 }
 # Steps that check nothing in the change, so no hook could stop a failure of theirs.

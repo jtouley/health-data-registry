@@ -104,18 +104,13 @@ SCENARIOS = [
 ]
 
 
-def run(scenario: Scenario) -> list[str]:
-    """Break a copy of the fixture build, run the scenario's checks, and return what came out wrong. What it reports
-    is printed in one piece at the end, so scenarios run side by side don't mix their lines."""
+def run(scenario: Scenario) -> tuple[list[str], list[str], list[str]]:
+    """Break a copy of the fixture build and run the scenario's checks: (its report lines, its error lines, what came
+    out wrong). It prints nothing itself, so scenarios run side by side never mix their output; main prints each
+    scenario's lines in the listed order."""
     out: list[str] = []
     err: list[str] = []
-    try:
-        return _run(scenario, out, err)
-    finally:
-        if out:
-            print("\n".join(out))
-        if err:
-            print("\n".join(err), file=sys.stderr)
+    return out, err, _run(scenario, out, err)
 
 
 def _run(scenario: Scenario, out: list[str], err: list[str]) -> list[str]:
@@ -133,7 +128,9 @@ def _run(scenario: Scenario, out: list[str], err: list[str]) -> list[str]:
         "HDR_TRANSFORM_DB": str(bad_db),
         "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
     }
+    # Its own target and log folders: two scenarios side by side share no dbt state, not even dbt.log.
     cmd = ["dbt", "test", "--profiles-dir", ".", "--project-dir", ".", "--target-path", str(run_dir)]
+    cmd += ["--log-path", str(run_dir)]
     cmd += ["--select", *scenario.expected]
     done = subprocess.run(cmd, cwd=TRANSFORM, env=env, check=False, capture_output=True, text=True)
     record = run_dir / "run_results.json"
@@ -164,7 +161,14 @@ def main() -> int:
     # Each scenario breaks its own copy of the build and writes its own run folder, so they run side by side; the
     # results are read in the listed order.
     with ThreadPoolExecutor(max_workers=len(SCENARIOS)) as pool:
-        wrong = [w for found in pool.map(run, SCENARIOS) for w in found]
+        reports = list(pool.map(run, SCENARIOS))
+    wrong: list[str] = []
+    for out, err, found in reports:
+        if out:
+            print("\n".join(out))
+        if err:
+            print("\n".join(err), file=sys.stderr)
+        wrong += found
     if wrong:
         print("A data-quality check did not catch its deliberately bad fixture:\n  " + "\n  ".join(wrong))
         return 1
