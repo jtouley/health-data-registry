@@ -83,7 +83,7 @@ serve-http: ## Run the hosted read-only server over Streamable HTTP on port 7860
 contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/
 	$(UV) run python -m health_data_registry.transform_gen
 
-transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then pin the build and dbt build (models and tests, the live-only and private-tier sources' too) on the synthetic fixtures in tests/fixtures/transform, as CI runs it
+transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then pin the build and dbt build (models and tests, the live-only and private-tier sources' too) on the synthetic fixtures in tests/fixtures/transform, then the bad-fixture, live-parity and corrupt-raw checks, as CI runs it
 	$(UV) run python -m health_data_registry.transform_gen --check
 	$(UV) run python scripts/dbt_packages.py --installed || { \
 		DBT_SEND_ANONYMOUS_USAGE_STATS=false $(UV) run --directory transform dbt deps --profiles-dir . --project-dir . \
@@ -96,6 +96,8 @@ transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; sk
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir . --vars '{live_only_models: true, private_tier: true}'
 	$(UV) run python -m health_data_registry.transform_gen --check-compiled transform/target
 	$(UV) run python scripts/dq_bad_fixtures.py
+	$(UV) run python scripts/live_mart_parity.py
+	$(UV) run python scripts/dbt_corrupt_raw.py
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts
