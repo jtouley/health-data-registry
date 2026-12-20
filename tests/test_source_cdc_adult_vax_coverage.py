@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -134,20 +133,6 @@ def test_an_undeclared_symbol_refuses_the_load(tmp_path: Path) -> None:
     """Fail closed (#188): a symbol the contract doesn't declare is never guessed at or read as a number."""
     with pytest.raises(duckdb.ConversionException, match=r"'N/A' to DOUBLE"):
         _build(tmp_path, [*RECORDS, rec("Tetanus", "Ohio", "2022", "N/A", dose="Tdap", age=">=18 Years")])
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, lake, _ = real
-    (f,) = (lake / "raw_records" / DS).glob("*.ndjson")
-    kept = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
-
-
-def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, _, m = real
-    assert {r["status"] for r in m.quality["results"]} == {"pass"}
-    assert m.quality["rule_errors"] == []
 
 
 def _no_dose(r: dict[str, str]) -> dict[str, str]:

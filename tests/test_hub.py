@@ -1072,6 +1072,9 @@ def test_aligned_with_gbd_declines_when_no_source_could_be_read(
         out = fn(reg, eng, condition="Legionellosis", fmt="json")
         assert isinstance(out, dict) and out["rows"] == [] and out["refused"] == ["source_unreadable"]
         assert any("couldn't be read" in n and "No numbers were read" in n for n in out["notes"])
+        # What happened is a note of its own; the next step is a step (better-writing on #1018).
+        assert out["next_step"] == ["Follow the step in each source's note above."]
+        assert tools.NOTHING_READ_NOTE in out["notes"] or "suggested_gbd_call" in out
         assert out["columns"]  # the table's shape is still shown
         assert not any(
             "beside these observed rows" in n for n in out["notes"]

@@ -173,7 +173,7 @@ def test_a_hospitalization_answer_names_the_gbd_cause_but_suggests_no_incidence_
     assert "suggested_gbd_call" not in out and not any(r["suggested_gbd_call"] for r in rows)
     notes = " ".join(out.get("notes", []))
     # The reason is the declared one (GBD has no hospitalization measure), never "isn't declared" (#752 review).
-    assert "No suggested_gbd_call: no GBD measure counts what these figures count" in notes
+    assert "No IHME GBD connector call is given: no GBD measure counts what these figures count" in notes
     assert "GBD has no measure for that" in notes and "not stays in hospital" in notes
     assert "isn't declared" not in notes
     assert "measure='incidence'" not in str(out)

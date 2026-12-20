@@ -399,7 +399,7 @@ the registry holds it. Today that is clinical *C. auris* for 2023.
 
 **Returns:** for each area, both weekly figures (`original_value`, `later_value`), the difference, and what changed
 in plain words. When the comparison covers the whole year, CDC's finalized annual count (`final_value`) is shown beside
-them, with its own source and date. `pairing_summary` counts the areas by what changed. The national row and the
+them, with its own source and date. The counts over the reporting areas say how many changed and how (`pairing_summary` in JSON). The national row and the
 census-division rows are shown apart from the areas and never counted with them.
 
 All three are CDC's own figures. The tool shows them side by side and never picks one. A code such as `-` (CDC's "no

@@ -11,7 +11,9 @@ request's head with its merge base (git merge-base BASE HEAD) and fails when the
 1. thresholds: lowers a coverage or mutation floor, or any other floor, fail-under or threshold in pyproject.toml,
    the Makefile, scripts/, the workflows or another tool config, or removes one; or sets the coverage floor below
    85 or the mutation floor below 70 anywhere in those files;
-2. escape hatches: adds a skip, skipif or xfail mark (found in the syntax tree, so a string that names one is not
+2. escape hatches: adds or changes a collection hook in a conftest.py (pytest_ignore_collect,
+   pytest_collection_modifyitems and the other hooks that decide which tests run; allowlisted per version by a
+   digest of the hook), adds a skip, skipif or xfail mark (found in the syntax tree, so a string that names one is not
    one), a test deselection or a pytest -m/-k filter, a no-cover or no-mutate pragma, a mutmut exclusion, a
    type-ignore or noqa comment (in tests/, one that names the code it silences, a rule code after noqa or an
    error code in brackets after the ignore, is not counted), an inline mypy setting, or a ruff, mypy, coverage or pytest
@@ -43,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import io
 import itertools
 import json
@@ -595,6 +598,77 @@ def check_markers(
                         applied.allowlistable,
                     )
                 )  # fmt: skip
+    return out
+
+
+# Rule 2: collection hooks, which decide which tests run (#1045) ---------------------------------------------
+
+# A conftest hook that ignores files or deselects items is a test deselection the line markers can't see: a one-line
+# change to its body can drop tests on every shard. So a new or changed one is a finding, allowlistable per version:
+# the entry names the hook and a digest of its syntax tree, so the next change to it needs an entry of its own.
+COLLECTION_HOOKS = frozenset(
+    {
+        "pytest_ignore_collect",
+        "pytest_collection_modifyitems",
+        "pytest_collect_file",
+        "pytest_pycollect_makeitem",
+        "pytest_collection",
+        "pytest_generate_tests",
+    }
+)
+
+
+def collection_hooks(text: str | None) -> dict[str, tuple[int, str]] | None:
+    """Hook name -> (line, digest of its syntax tree) for each collection hook the module defines at top level;
+    None when the text can't be parsed (too large, or not Python)."""
+    if text is None:
+        return {}
+    if len(text) > MAX_PARSE_BYTES:
+        return None
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    out = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in COLLECTION_HOOKS:
+            digest = hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()[:16]
+            out[node.name] = (node.lineno, digest)
+    return out
+
+
+def check_collection_hooks(
+    changes: list[Change], base: Snapshot, head: Snapshot, allow: frozenset[tuple[str, str]]
+) -> list[Finding]:
+    """A collection hook in a conftest.py that is new, or whose syntax tree changed, unless its entry is allowed."""
+    out = []
+    for change in changes:
+        if change.new is None or PurePosixPath(change.new).name != "conftest.py":
+            continue
+        new = collection_hooks(head.read(change.new))
+        old = collection_hooks(base.read(change.old)) if change.old else {}
+        if new is None:
+            out.append(
+                Finding(
+                    "escape hatch", change.new, 0,
+                    "could not be parsed, so the gate cannot check its collection hooks",
+                    next_step="Make the conftest valid Python under the parse size limit.",
+                )
+            )  # fmt: skip
+            continue
+        for name, (line, digest) in sorted(new.items()):
+            if old is not None and old.get(name, (0, ""))[1] == digest:
+                continue
+            text = f"collection hook {name} {digest}"
+            if (change.new, text) in allow:
+                continue
+            what = "changes" if old and name in old else "adds"
+            out.append(
+                Finding(
+                    "escape hatch", change.new, line,
+                    f"{what} the collection hook {name}, which decides which tests run", text, True,
+                )
+            )  # fmt: skip
     return out
 
 
@@ -1342,6 +1416,7 @@ def check(
         + check_links(changes, base, head)
         + check_thresholds(changes, base, head)
         + check_markers(changes, base, head, allow)
+        + check_collection_hooks(changes, base, head, allow)
         + check_toml(changes, base, head, allow)
         + check_side_configs(changes)
         + (check_required(base, head, required, trusted_allow) if required is not None else [])
