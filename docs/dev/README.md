@@ -155,9 +155,10 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    `transform/package-digests.yml` (`scripts/dbt_packages.py`). The first install needs `hub.getdbt.com` and
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
-2. **Push the branch and open the PR,** as a draft while it is unfinished, if that helps. CI and CodeQL run on the
-   PR. While main has no merge queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything,
-   with tests on Python 3.13; with a queue it is only what the change can affect (see [CI](#ci) below).
+2. **Push the branch and open the PR,** as a draft while it is unfinished, if that helps. CI runs on the PR, and
+   CodeQL when it changes Python code (`codeql.yml`) or a workflow (`codeql-actions.yml`). While main has no merge
+   queue (`scripts/merge_queue.py` answers on every run), the PR's run is everything, with tests on Python 3.13;
+   with a queue it is only what the change can affect (see [CI](#ci) below).
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.

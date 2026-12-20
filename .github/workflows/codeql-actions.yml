@@ -1,0 +1,55 @@
+# CodeQL for the workflows themselves (injection, excessive permissions, untrusted checkout). Split from codeql.yml so
+# that a pull request starts it only when a workflow changes; push to main, the merge queue and the weekly run
+# analyse everything. Not a required check ("CI result" is the only one).
+name: CodeQL (actions)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+  push:
+    branches: [main]
+  # The merge queue: Analyze must report on the queued merge, or the queue waits for it forever.
+  merge_group:
+  schedule:
+    - cron: "47 5 * * 3"
+
+permissions:
+  contents: read
+
+# A newer push to the same PR cancels the superseded run. Pushes to main share one group without
+# cancel-in-progress: a running analysis always finishes, and a newer push replaces only one still waiting to start;
+# each analysis reads main's whole tree, so the newest covers every commit it replaced. (ci.yml, unlike this, gives
+# each push to main a group of its own, so every merged commit gets its own CI run.) Merge-queue
+# entries and scheduled runs each get a group of their own (keyed by commit), so none is cancelled or dropped.
+concurrency:
+  group: codeql-actions-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Upload results to the code-scanning dashboard.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:${{ matrix.language }}"

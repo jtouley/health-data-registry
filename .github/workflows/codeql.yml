@@ -1,7 +1,14 @@
+# CodeQL for the Python code. The workflows are analysed by codeql-actions.yml, so a pull request starts each only
+# when it changes what that one reads: a Python file here, a workflow there. Push to main, the merge queue and the
+# weekly run analyse everything. Neither is a required check ("CI result" is the only one), so a pull request whose
+# run is not started is never blocked waiting for it.
 name: CodeQL
 
 on:
   pull_request:
+    paths:
+      - "**/*.py"
+      - ".github/workflows/codeql.yml"
   push:
     branches: [main]
   # The merge queue: Analyze must report on the queued merge, or the queue waits for it forever.
@@ -33,8 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # actions: the workflows themselves (injection, excessive permissions, untrusted checkout).
-        language: [python, actions]
+        language: [python]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

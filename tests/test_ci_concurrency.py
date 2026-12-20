@@ -97,7 +97,7 @@ EVENTS = {
 }
 
 
-@pytest.mark.parametrize("workflow", ["ci.yml", "codeql.yml"])
+@pytest.mark.parametrize("workflow", ["ci.yml", "codeql.yml", "codeql-actions.yml"])
 def test_main_pushes_share_a_group_and_nothing_running_is_cancelled(workflow: str) -> None:
     conc = _concurrency(workflow)
     group = {k: _resolve(conc["group"], ctx) for k, ctx in EVENTS.items()}

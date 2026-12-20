@@ -188,3 +188,24 @@ def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
         assert code not in body.casefold(), code
     assert "word for word" in body
     assert "Candida" not in body
+
+
+def test_codeql_analyses_both_languages_on_main_and_each_on_the_pull_requests_it_reads() -> None:
+    """codeql.yml (Python) and codeql-actions.yml (the workflows): main, the merge queue and the weekly run analyse
+    both, unfiltered, under the same categories as before the split, so the code-scanning history carries on. A pull
+    request starts each only when it changes what that one reads."""
+    want = {
+        "codeql.yml": ("python", ["**/*.py", ".github/workflows/codeql.yml"]),
+        "codeql-actions.yml": ("actions", [".github/workflows/**"]),
+    }
+    for name, (language, pr_paths) in want.items():
+        wf = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        on = wf[True]  # PyYAML reads the key `on` as True
+        assert on["pull_request"]["paths"] == pr_paths, name
+        assert on["push"] == {"branches": ["main"]}, name
+        assert "merge_group" in on and "schedule" in on, name
+        job = wf["jobs"]["analyze"]
+        assert job["strategy"]["matrix"]["language"] == [language], name
+        assert job["name"] == "Analyze (${{ matrix.language }})", name
+        analyze = next(s for s in job["steps"] if s.get("name") == "Analyze")
+        assert analyze["with"]["category"] == "/language:${{ matrix.language }}", name
