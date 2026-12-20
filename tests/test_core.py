@@ -218,7 +218,8 @@ def test_get_series_csv(lake: Path, registry: Registry) -> None:
     )
     lines = out.splitlines()
     assert lines[0].startswith(
-        "location,year,value,lower,upper,observation_type,period_status,flag,measure,condition,case_status"
+        'Place,Year,Reported value,"Published range, lower","Published range, upper",Kind of figure,'
+        "Final or provisional,Publisher's flag,Measure,Condition,Case status"
     )
     assert lines[1].startswith(
         "Michigan,2022,300,,,as_published,the publisher marks no provisional or final status for this row,,cases,"

@@ -90,7 +90,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
          "toy_cases", "toy_cases"]
     ]  # fmt: skip
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
-    assert isinstance(csv, str) and csv.startswith("location,year,condition,measure,cases,population,")
+    assert isinstance(csv, str) and csv.startswith("Place,Year,Condition,Measure,Cases,Population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
         "message": "No loaded source reports 'mumps' as counts of cases, deaths or hospitalized patients.",
         "refused": "unknown_condition",

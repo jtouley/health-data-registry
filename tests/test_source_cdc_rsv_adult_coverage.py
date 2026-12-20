@@ -7,8 +7,6 @@ published scale (a proportion) and the way Socrata leaves a suppressed field out
 
 from __future__ import annotations
 
-import csv
-import io
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +17,7 @@ from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from health_data_registry.tools import series_for
+from health_data_registry.tools import csv_records, series_for
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,7 +83,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path, Any]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+    return csv_records(text)
 
 
 def test_a_plain_rsv_question_never_gets_vaccination_coverage() -> None:

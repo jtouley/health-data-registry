@@ -41,6 +41,8 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 import duckdb
+import sqlglot
+import sqlglot.errors
 
 from health_data_registry.dq_checks import RULE_ID, is_check
 from health_data_registry.sql_guard import SqlRefused, guard_sql, require_single_select
@@ -100,6 +102,9 @@ class Rule:
     # The column's mayBeEmpty: an all-empty column is then expected, so a value rule on it passes rather than
     # counting as not evaluated.
     may_be_empty: bool = False
+    # The rows the rule judges, as one SQL condition over the table's columns (the rule's customProperty slice,
+    # #608): a finding then qualifies only the answers that read such rows, never every answer from the source.
+    slice: str | None = None
 
     def bound_text(self) -> str:
         words = {
@@ -128,6 +133,34 @@ def _guard_rule_sql(query: str, columns: frozenset[str], where: str) -> None:
         raise QualityRuleInvalid(
             f"{where}: a sql rule is one read-only SELECT over {{object}} ({e.message})"
         ) from e
+
+
+def _slice(item: Mapping[str, Any], columns: frozenset[str], where: str) -> str | None:
+    """A sql rule's declared slice (customProperty slice): one condition over the table's columns naming the rows
+    the rule judges, checked by query_sql's guard as a WHERE over {object}. None when the rule declares none, so its
+    finding qualifies every answer from the source, as before."""
+    found = [
+        cp.get("value")
+        for cp in item.get("customProperties") or []
+        if isinstance(cp, Mapping) and cp.get("property") == "slice"
+    ]
+    if not found:
+        return None
+    text = found[0]
+    if len(found) > 1 or not isinstance(text, str) or not text.strip():
+        raise QualityRuleInvalid(
+            f"{where}: a rule's slice is one SQL condition over the table's columns, as text"
+        )
+    # Checked as a WHERE over the table, built as a tree, so the guard reads exactly the condition declared.
+    try:
+        probe = sqlglot.select("COUNT(*)").from_(GUARD_TABLE).where(text, dialect="duckdb").sql("duckdb")
+        guard_sql(probe, allowed_tables={GUARD_TABLE: columns})
+    except (SqlRefused, sqlglot.errors.ParseError) as e:
+        why = e.message if isinstance(e, SqlRefused) else "it doesn't read as one SQL condition"
+        raise QualityRuleInvalid(
+            f"{where}: a rule's slice is one condition over the table's columns ({why})"
+        ) from e
+    return " ".join(text.split())
 
 
 def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: frozenset[str]) -> Rule:
@@ -166,7 +199,10 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         if "{object}" not in query or not query.lstrip().upper().startswith("SELECT"):
             raise QualityRuleInvalid(f"{where}: a sql rule is one SELECT over {{object}}")
         _guard_rule_sql(query, columns, where)
-        return Rule(rid, kind, description, dimension, severity, comparator, bound, column, query=query)
+        return Rule(
+            rid, kind, description, dimension, severity, comparator, bound, column, query=query,
+            slice=_slice(item, columns, where),
+        )  # fmt: skip
     metric = str(item.get("metric") or "")
     if metric not in LIBRARY_METRICS:
         raise QualityRuleInvalid(
@@ -620,6 +656,17 @@ def run_rules(con: duckdb.DuckDBPyConnection, table: str, rules: Sequence[Rule])
                 "column": rule.column,
                 "observed": value,
                 "expected": rule.bound_text(),
+                **({"slice": rule.slice} if rule.slice else {}),
             }
         )
     return QualityReport(tuple(results), tuple(errors), tuple(rule.id for rule in rules))
+
+
+def sliced_caveats(quality: Mapping[str, Any] | None) -> list[tuple[str, str]]:
+    """(caveat, slice) for each finding of a rule that declares the rows it judges (#608): the caveat qualifies an
+    answer only when the answer reads rows in that slice. A finding without a slice qualifies every answer."""
+    out: list[tuple[str, str]] = []
+    for r in (quality or {}).get("results") or []:
+        if isinstance(r, Mapping) and isinstance(r.get("slice"), str) and r["slice"].strip():
+            out += [(c, str(r["slice"])) for c in QualityReport((dict(r),), ()).caveats()]
+    return out

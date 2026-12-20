@@ -13,7 +13,7 @@ import hashlib
 import logging
 import os
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
@@ -1698,6 +1698,9 @@ class Contract:
     # unconfirmed, e.g. ("caseDefinitions", "which CSTE definition applies each year ..."): an answer that reads
     # across that declaration quotes it, rather than assuming the declaration is complete.
     open_questions_about: tuple[tuple[str, str], ...] = ()
+    # Every open question with what it touches, where the contract declares it (#289): the columns and years whose
+    # figures it leaves unconfirmed. A numeric answer that reads them quotes the question beside its rows.
+    open_question_scopes: tuple[OpenQuestion, ...] = ()
     # The rule, if any, by which the publisher suppresses or marks unreliable values (from its own codebook).
     unreliable: UnreliableSpec = field(default_factory=lambda: UnreliableSpec("none", "Not stated."))
     # What a place means here (e.g. "patient residence"); "unresolved: ..." blocks GBD comparisons by place.
@@ -2127,8 +2130,11 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         columns=tuple(cols),
         total_rows=None if total_s.lower() == "none" else total_s,
         table_shape=str(obj_custom.get("tableShape", "")),
-        open_questions=tuple(q for q, _ in _open_questions(oq, expected_id)),
-        open_questions_about=tuple((a, q) for q, a in _open_questions(oq, expected_id) if a),
+        open_questions=tuple(q.question for q in _open_questions(oq, expected_id, names)),
+        open_questions_about=tuple(
+            (q.about, q.question) for q in _open_questions(oq, expected_id, names) if q.about
+        ),
+        open_question_scopes=tuple(_open_questions(oq, expected_id, names)),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_text(top_custom.get("geographyBasis")),
@@ -2209,27 +2215,94 @@ def _check_case_definitions(value: Any, where: str) -> None:
 OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
 
 
-def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
-    """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
+@dataclass(frozen=True)
+class OpenQuestion:
+    """One question the contract leaves open, with what it touches where the contract declares it: `about` (the
+    top-level customProperty it leaves unconfirmed), `columns` (the contract columns whose figures it is about)
+    and `years` (the years it is about). With no columns and no years it is about the source as a whole."""
+
+    question: str
+    about: str = ""
+    columns: tuple[str, ...] = ()
+    years: tuple[int, ...] = ()
+    id: str = ""
+
+    @property
+    def scoped(self) -> bool:
+        return bool(self.columns or self.years)
+
+    def touches(self, columns: Collection[str] | None, years: Collection[int] | None) -> bool:
+        """Whether an answer reading these columns and years reads what the question is about. None means the
+        answer doesn't say, so a declared scope is taken as touched rather than left out (ADR 0018)."""
+        if not self.scoped:
+            return False
+        cols = columns is None or not self.columns or bool(set(self.columns) & set(columns))
+        yrs = years is None or not self.years or bool(set(self.years) & set(years))
+        return cols and yrs
+
+
+_OPEN_QUESTION_KEYS = frozenset({"question", "about", "columns", "years", "id"})
+
+
+def _open_questions(items: Any, where: str, names: Collection[str] = ()) -> list[OpenQuestion]:
+    """Each openQuestions item: a plain string, or {question, about?, columns?, years?, id?} where `about` names the
     top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
-    one of OPEN_QUESTION_ABOUT."""
+    one of OPEN_QUESTION_ABOUT; `columns` the contract columns and `years` the years whose figures it is about."""
     if not isinstance(items, list):
         raise RegistryError(f"{where}: openQuestions is a list")
-    out: list[tuple[str, str]] = []
+    out: list[OpenQuestion] = []
     for q in items:
-        if isinstance(q, Mapping):
-            if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
-                raise RegistryError(
-                    f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
-                )
-            if q["about"] not in OPEN_QUESTION_ABOUT:
-                raise RegistryError(
-                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
-                    f"not {q['about']!r}"
-                )
-            out.append((q["question"], q["about"]))
-        else:
-            out.append((str(q), ""))
+        if not isinstance(q, Mapping):
+            out.append(OpenQuestion(str(q)))
+            continue
+        text = q.get("question")
+        if (
+            "question" not in q
+            or set(q) - _OPEN_QUESTION_KEYS
+            or not isinstance(text, str)
+            or not text.strip()
+        ):
+            raise RegistryError(
+                f"{where}: an openQuestions item is a string, or {{question, about, columns, years, id}} with the "
+                "question as text"
+            )
+        about = q.get("about", "")
+        if "about" in q and not (isinstance(about, str) and about in OPEN_QUESTION_ABOUT):
+            raise RegistryError(
+                f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
+                f"not {about!r}"
+            )
+        columns = q.get("columns", [])
+        if not isinstance(columns, list) or any(c not in names for c in columns):
+            raise RegistryError(
+                f"{where}: an openQuestions item's columns are a list of this contract's columns"
+            )
+        years = q.get("years", [])
+        if not isinstance(years, list) or any(type(y) is not int for y in years):
+            raise RegistryError(f"{where}: an openQuestions item's years are a list of years (2016)")
+        out.append(OpenQuestion(text, str(about), tuple(columns), tuple(years), str(q.get("id", "") or "")))
+    return out
+
+
+def open_question_notes(
+    ds: Dataset, columns: Collection[str] | None = None, years: Collection[int] | None = None
+) -> list[str]:
+    """What a numeric answer carries of its source's open questions (#289): each one declared as about the columns
+    or years the answer reads, quoted; and, when others are open, one line saying how many and where they are
+    listed. A caveat never settles what an open question leaves open, so the question travels with the figure."""
+    scopes = ds.contract.open_question_scopes
+    quoted = [q for q in scopes if q.touches(columns, years)]
+    out = [
+        f'{ds.id}: not yet confirmed with the publisher, and about these figures: "{q.question}"'
+        for q in quoted
+    ]
+    rest = len(scopes) - len(quoted)
+    if rest:
+        what = "question about this source is" if rest == 1 else "questions about this source are"
+        more = "other " if quoted else ""
+        out.append(
+            f"{ds.id}: {rest} {more}{what} not yet confirmed with the publisher; describe_dataset lists them."
+        )
     return out
 
 

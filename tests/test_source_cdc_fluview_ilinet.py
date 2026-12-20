@@ -6,7 +6,6 @@ CDC's own.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import io
 import json
@@ -24,6 +23,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from health_data_registry.tools import csv_records
 from tests.adapters.helpers import fetch_of
 from tests.conftest import raw_fetch
 
@@ -74,7 +74,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+    return csv_records(text)
 
 
 def _sql(eng: Engine, sql: str) -> list[list[Any]]:

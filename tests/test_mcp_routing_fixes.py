@@ -11,8 +11,6 @@ semantic models and hand-written rows (hard rule 5). What each pins:
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 from pathlib import Path
 from typing import Any
@@ -24,6 +22,7 @@ from health_data_registry.hub import NOT_ON_HUB_PHRASE, HubError, not_on_hub_mes
 from health_data_registry.query import Engine
 from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from health_data_registry.tools import csv_records
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,7 +100,7 @@ def _table(out: Any) -> tuple[list[dict[str, str]], list[str]]:
     text = out if isinstance(out, str) else out.render("csv")
     lines = text.splitlines()
     body = [x for x in lines if not x.startswith("#")]
-    return list(csv.DictReader(io.StringIO("\n".join(body)))), [x[2:] for x in lines if x.startswith("# ")]
+    return csv_records("\n".join(body)), [x[2:] for x in lines if x.startswith("# ")]
 
 
 def _suggest(reg: Registry, question: str, eng: Engine | None = None) -> dict[str, str]:

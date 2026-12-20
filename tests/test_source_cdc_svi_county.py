@@ -25,6 +25,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, _check_covariate, load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from health_data_registry.tools import csv_records
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_svi_county"
@@ -71,7 +72,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path, list[dict[str, Any]]]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+    return csv_records(text)
 
 
 def test_the_catalog_entry_is_a_covariate_with_no_series_and_no_conditions() -> None:

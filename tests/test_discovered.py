@@ -141,7 +141,7 @@ def test_plain_text_has_no_codes_or_scores(registry: Registry, lake: Path) -> No
     text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
     assert isinstance(text, str)
     header = text.splitlines()[0].split(",")
-    assert header == discovered.COLUMNS
+    assert header == [tools.csv_header(c) for c in discovered.COLUMNS]  # plain headers (#951)
     words = re.sub(r"https://\S+", "", text)  # a link may hold the publisher's own id, which is fine
     for code in (
         "aaaa-0001",
