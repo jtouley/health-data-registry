@@ -4,7 +4,7 @@ Usage (CI, the changes job): python scripts/merge_queue.py --repo OWNER/NAME [--
 
 Prints `true` only when the rules in effect on the branch (GET /repos/{repo}/rules/branches/{branch}, read with the
 run's own GITHUB_TOKEN) include a `merge_queue` rule. Anything else (no such rule, an API error, an unexpected
-answer) prints `false`: then a pull request runs everything (every test on Python 3.12 and 3.13, the coverage
+answer) prints `false`: then a pull request runs everything (every test on Python 3.13, the coverage
 floor, dbt and the kit). Narrowing a pull request's run is only safe while a queue runs everything on the merge
 before it lands.
 

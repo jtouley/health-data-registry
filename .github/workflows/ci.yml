@@ -1,14 +1,13 @@
 name: CI
 
 # What runs where (docs/dev/README.md#ci):
+# Every run tests on Python 3.13, the one Python the project uses (the maintainer's decision of 20 Dec 2026; it
+# replaces the 3.12-on-pull-requests split of the same day).
 # - pull_request, while main has a merge queue (scripts/merge_queue.py): only what the change can affect
-#   (scripts/ci_impact.py), with tests on Python 3.12. The PR's own run is the gate (CLAUDE.md, "How changes land").
+#   (scripts/ci_impact.py). The PR's own run is the gate (CLAUDE.md, "How changes land").
 # - pull_request while main has no merge queue (or on any doubt): everything, since nothing would run the rest
-#   before the merge, with tests on Python 3.12 and the coverage floor (the maintainer's decision of 20 Dec 2026, to
-#   keep a PR's run near 5 minutes; 3.13 runs on main's push run, so a break on 3.13 alone shows there, after the
-#   merge).
-# - merge_group (the merge queue), push to main, nightly and by hand: everything, tests on 3.12 and 3.13 with the
-#   coverage floor.
+#   before the merge, with the coverage floor.
+# - merge_group (the merge queue), push to main, nightly and by hand: everything, with the coverage floor.
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job the changes job selected passed and every
 # other job was skipped for a reason it knows. Time never decides it: no job here measures time. The nightly
@@ -66,7 +65,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       # A PR's run may skip what its change cannot affect only while a merge queue runs everything on the
       # merge before it lands. Any doubt (no rule, an API error) answers false, and then everything runs.
       - name: Does main have a merge queue?
@@ -99,12 +98,12 @@ jobs:
             echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
             if [ "${QUEUE}" = "true" ]; then
               uv run --no-project python scripts/ci_impact.py --base "${merge_base}" --github-output "$GITHUB_OUTPUT"
-              echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
+              echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here, on 3.12."
+            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here."
             uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
-            echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
+            echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
             exit 0
           elif [ "${EVENT}" = "merge_group" ]; then
             if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -116,7 +115,7 @@ jobs:
             echo "merge_base=" >> "$GITHUB_OUTPUT"
           fi
           uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
-          echo 'pythons=["3.12","3.13"]' >> "$GITHUB_OUTPUT"
+          echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
 
   # The fast checks in one job, one install: generated files current (docs, transform/), then in parallel every
   # pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and dbt build on the fixtures.
@@ -135,7 +134,7 @@ jobs:
           fetch-depth: ${{ needs.changes.outputs.merge_base != '' && '0' || '1' }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
       # A budget in ci/budgets.yml may only tighten, unless the change touches that file alone (scripts/ci_budget.py).
@@ -207,7 +206,7 @@ jobs:
   # shards of one Python together run each test once). A PR runs the test files its change can reach; a full run runs every test with
   # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
   # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
-  # the run; a shard of a Python the changes job did not select (3.13 on every pull request) passes without testing.
+  # the run.
   test:
     name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
     needs: changes
@@ -220,7 +219,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
+        python-version: ["3.13"]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -229,9 +228,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-          # A shard of a Python the run doesn't test (3.13 on every pull request) runs no uv command, so on a cache
-          # miss there is nothing to save; without this, setup-uv's post step fails that job.
-          ignore-nothing-to-cache: true
       - name: Install dependencies (locked)
         id: select
         env:
@@ -239,12 +235,12 @@ jobs:
           PY: ${{ matrix.python-version }}
           SHARD: ${{ matrix.shard }}
         run: |
-          # Fails closed: a list that is not JSON, is empty, lacks 3.12 or names another Python stops the job, so a
-          # 3.12 shard always tests. Only a Python the list leaves out (3.13 on every pull request) has nothing to run.
+          # Fails closed: a list that is not JSON or is anything but ["3.13"] stops the job, so every shard tests on
+          # the one Python the project uses.
           select='import json, sys
           pythons = json.loads(sys.argv[1])
-          if not isinstance(pythons, list) or "3.12" not in pythons or not set(pythons) <= {"3.12", "3.13"}:
-              sys.exit(f"The Pythons to test on are not a list that holds 3.12: {sys.argv[1]}")
+          if pythons != ["3.13"]:
+              sys.exit(f"The Pythons to test on are not the list [\"3.13\"]: {sys.argv[1]}")
           print("yes" if sys.argv[2] in pythons else "no")'
           if ! run="$(python3 -c "${select}" "${PYTHONS}" "${PY}")"; then
             echo "Failing."
@@ -272,8 +268,8 @@ jobs:
             *) echo "The install step did not say whether this shard runs. Failing."; exit 1 ;;
           esac
           # The matrix's shards and TEST_SHARDS must agree, or part of the suite would run on no shard.
-          if [ "${SHARD}" -gt "${SHARDS}" ] || [ $((JOBS % SHARDS)) -ne 0 ] || [ $((JOBS / SHARDS)) -ne 2 ]; then
-            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on 2 Pythons. Failing."
+          if [ "${SHARD}" -gt "${SHARDS}" ] || [ "${JOBS}" -ne "${SHARDS}" ]; then
+            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on one Python. Failing."
             exit 1
           fi
           # Through PYTEST_ADDOPTS, so the gated pytest line stays as it is. tests/conftest.py removes it from the
@@ -348,7 +344,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
@@ -369,8 +365,8 @@ jobs:
           # shard's data. coverage at uv.lock's version, without installing the project; the floor is the Makefile's.
           list='import json, sys
           pythons = json.loads(sys.argv[1])
-          if not isinstance(pythons, list) or "3.12" not in pythons or not set(pythons) <= {"3.12", "3.13"}:
-              sys.exit(f"The Pythons to test on are not a list that holds 3.12: {sys.argv[1]}")
+          if pythons != ["3.13"]:
+              sys.exit(f"The Pythons to test on are not the list [\"3.13\"]: {sys.argv[1]}")
           print("\n".join(pythons))'
           pythons="$(python3 -c "${list}" "${PYTHONS}")" || fail "No list of Pythons."
           lock='import sys, tomllib

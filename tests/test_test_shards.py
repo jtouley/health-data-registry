@@ -216,14 +216,15 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert matrix["shard"] == list(range(1, shards + 1))
     assert tests_step["env"]["SHARDS"] == coverage_step["env"]["SHARDS"] == "${{ env.TEST_SHARDS }}"
     assert f"of {shards})" in test["name"]
-    # The Tests job fails when the matrix and TEST_SHARDS disagree (2 Pythons in the matrix).
-    assert matrix["python-version"] == ["3.12", "3.13"]
+    # One Python, 3.13 (the maintainer's decision of 20 Dec 2026); the Tests job fails when the matrix and
+    # TEST_SHARDS disagree.
+    assert matrix["python-version"] == ["3.13"]
     assert tests_step["env"]["JOBS"] == "${{ strategy.job-total }}"
-    assert "$((JOBS / SHARDS)) -ne 2" in tests_step["run"]
+    assert '[ "${JOBS}" -ne "${SHARDS}" ]' in tests_step["run"]
     # Whether a shard runs comes from a checked list (failing closed) through a step output, never $GITHUB_ENV.
     assert select["id"] == "select" and tests_step["env"]["RUN"] == "${{ steps.select.outputs.run }}"
     assert "GITHUB_ENV" not in select["run"] and "GITHUB_ENV" not in tests_step["run"]
-    assert '"3.12" not in pythons' in select["run"] and "::notice::" in select["run"]
+    assert 'if pythons != ["3.13"]:' in select["run"] and "::notice::" in select["run"]
     assert "*) echo" in tests_step["run"]  # neither yes nor no: fail
     # CI result checks the Pythons the run tested, from the same list, against the Makefile's floor, with coverage
     # alone (never the project) at the locked version.
@@ -235,9 +236,9 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert 'PYTEST_ADDOPTS="${PYTEST_ADDOPTS} --cov --cov-report="' in tests_step["run"]
     # The gated pytest line is the one main has (the Trusted gate refuses any change to it).
     assert 'uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"' in tests_step["run"]
-    # A shard that runs nothing (3.13 on a pull request) saves no uv cache, which must not fail its job.
+    # Every shard installs the matrix's Python, the one the lock is resolved for.
     setup_uv = next(s for s in test["steps"] if "setup-uv" in str(s.get("uses")))
-    assert setup_uv["with"]["ignore-nothing-to-cache"] is True
+    assert setup_uv["with"]["python-version"] == "${{ matrix.python-version }}"
     upload = next(s for s in test["steps"] if "upload-artifact" in str(s.get("uses")))
     assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the
@@ -275,14 +276,14 @@ def _run_check(
 @pytest.mark.parametrize(
     ("pythons", "py", "out"),
     [
-        ('["3.12","3.13"]', "3.13", "yes"),
-        ('["3.12"]', "3.13", "no"),
-        ('["3.12"]', "3.12", "yes"),
+        ('["3.13"]', "3.13", "yes"),
+        ('["3.13"]', "3.12", "no"),
+        ('["3.12"]', "3.13", None),
         ("[]", "3.13", None),
-        ('["3.13"]', "3.13", None),
-        ('["3.12 "]', "3.12", None),
-        ("not json", "3.12", None),
-        ('"3.12"', "3.12", None),
+        ('["3.12","3.13"]', "3.13", None),
+        ('["3.13 "]', "3.13", None),
+        ("not json", "3.13", None),
+        ('"3.13"', "3.13", None),
     ],
 )
 def test_the_shard_selection_fails_closed(
@@ -293,20 +294,20 @@ def test_the_shard_selection_fails_closed(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A 3.12 shard always tests; only a valid list that leaves a Python out idles that Python's shards."""
+    """Every shard tests on 3.13; any list but exactly ["3.13"] stops the job."""
     run = _step(_workflow()["jobs"]["test"], "Install dependencies (locked)")["run"]
     assert _run_check(run, [pythons, py], tmp_path, monkeypatch, capsys) == out
 
 
-@pytest.mark.parametrize(("pythons", "out"), [('["3.12"]', ["3.12"]), ('["3.12","3.13"]', ["3.12", "3.13"])])
+@pytest.mark.parametrize(("pythons", "out"), [('["3.13"]', ["3.13"]), ('["3.12","3.13"]', None)])
 def test_ci_result_checks_coverage_on_the_pythons_the_run_tested(
     pythons: str,
-    out: list[str],
+    out: list[str] | None,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A narrowed run that selects every test (a CI change) tests 3.12 only, so only 3.12's shards are required."""
+    """Every run tests on 3.13 alone, so CI result checks 3.13's shards, and refuses any other list."""
     run = _step(_workflow()["jobs"]["result"], "Coverage of the whole suite on each Python")["run"]
     printed = _run_check(run, [pythons], tmp_path, monkeypatch, capsys)
-    assert printed is not None and printed.split() == out
+    assert (None if printed is None else printed.split()) == out

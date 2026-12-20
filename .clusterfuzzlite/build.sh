@@ -1,7 +1,7 @@
 #!/bin/bash -eu
 # Builds every Atheris harness in fuzz/ into $OUT, with its seed corpus, dictionary and libFuzzer options.
 #
-# The OSS-Fuzz Python image runs Python 3.11 while the package needs 3.12, so the package isn't pip-installed:
+# The OSS-Fuzz Python image runs Python 3.11 while the package needs 3.13, so the package isn't pip-installed:
 # PyInstaller bundles src/ directly (--paths src). The modules the harnesses import run on 3.11 (query.py, which
 # doesn't, is never imported by them). Dependencies come hash-pinned from fuzz/requirements.txt, so the build
 # installs exactly the reviewed wheels and nothing else (--no-deps).
