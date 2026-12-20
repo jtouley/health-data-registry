@@ -6,13 +6,12 @@
 # purge:  branches deleted WITHOUT an archive tag, because their content must not stay in the repo. Exact names.
 # probes: CI probe branches. Archived by the daily sweep once nothing has been pushed or committed to them for
 #         24 hours. An exact name, or a glob with a fixed part past the first `/` that contains the word probe
-#         and matches no ordinary name (main, feat/x, pre-pr/x); a wider glob is refused.
+#         and matches no ordinary name (main, feat/x, wip/x); a wider glob is refused.
 #
 # Whatever these lists say, never touched: the default branch, protected branches (branch protection or a
 # ruleset that restricts deletion, checked through the API), the head or base of an open pull request from this
-# repository, the pre-pr/<head> twin of an open pull request, and dependabot/*. The daily sweep also leaves any branch pushed to
-# or committed to in the last 24 hours. The pre-pr/ rules and probes clean up after the pre-PR step the maintainer
-# dropped on 9 Dec 2026; new probes are ci/ branches with a draft pull request (docs/dev/branch-hygiene.md).
+# repository, and dependabot/*. The daily sweep also leaves any branch pushed to or committed to in the last 24
+# hours. New probes are ci/ branches with a draft pull request (docs/dev/branch-hygiene.md).
 keep: []
 
 purge:
@@ -22,7 +21,3 @@ purge:
 probes:
   - name: ci/fast-ci-probe-*
     reason: fast-CI probe
-  - name: pre-pr/ci-fast-*probe*
-    reason: fast-CI probe left from the retired pre-PR step
-  - name: pre-pr/ci/fast-mutation-rerun
-    reason: mutation re-run probe left from the retired pre-PR step
