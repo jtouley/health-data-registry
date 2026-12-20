@@ -1070,6 +1070,10 @@ def test_the_workflow_runs_mains_copy_read_only_with_no_secret() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     wf = yaml.safe_load(text)
     assert set(wf[True]) == {"pull_request_target"}  # no merge_group: main has no merge queue
+    assert wf["concurrency"] == {
+        "group": "trusted-gate-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": True,
+    }
     assert wf[True]["pull_request_target"]["branches"] == ["main"]
     assert wf["permissions"] == {}
     (job,) = wf["jobs"].values()

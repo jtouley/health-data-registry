@@ -245,7 +245,10 @@ request's commit as git objects and reads it as text (`git cat-file`, `git diff`
 workflows with `yaml.safe_load` and TOML with `tomllib`: nothing from the pull request is imported, installed or
 run. The token is `contents: read`, no secret is used, the uv cache is off, and only SHAs from the event payload
 reach a shell. It has no `merge_group` trigger: main has no merge queue, and in one GitHub would run the queued
-commit's copy of the workflow, so a pull request that changed `trusted-gate.yml` would report its own result.
+commit's copy of the workflow, so a pull request that changed `trusted-gate.yml` would report its own result. The
+gate is not a required check (#138, closed as not planned), so a merge queue turned on later would not wait for it;
+it would wait for "CI result", which needs `merge_group` back in `ci.yml` and `codeql.yml` first
+([CI](#ci)). Adding `merge_group` back here as well would bring the self-reported run back.
 
 **The event policy it needs.** Since 2 Dec 2026, GitHub blocks `pull_request_target` by default in public
 repositories, unless an Actions event policy allows it
@@ -255,10 +258,11 @@ annotation. Every gate run from 4 Dec 2026 ended that way, and the workflow was 
 ([#421](https://github.com/jtouley/health-data-registry/issues/421)). Only the maintainer can allow the event:
 
 1. Settings → Actions → Policies: add an event policy targeted at the workflow file
-   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow the event in the
+   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow only the event in the
    file's `on:` block, `pull_request_target` (event rules are an allowlist for the workflows they target). A policy
-   that also allows `merge_group`, as set up before 20 Dec 2026, still works; the workflow no longer has that
-   trigger. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
+   set up before 20 Dec 2026 also allows `merge_group`: narrow it to `pull_request_target` alone, so that a
+   `merge_group` trigger added back to the file later ends in `startup_failure` instead of running the queued
+   commit's own copy of the gate. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
    contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
    run is still blocked.
 2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
