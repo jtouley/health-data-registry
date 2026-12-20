@@ -289,9 +289,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The generator must be called by tag (below), so a tag moved upstream would change the code that runs with
+  # id-token and contents write. Before provenance, check the tag still names the commit reviewed here (#1046).
+  slsa-pin:
+    name: SLSA generator tag still names the reviewed commit
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Compare the tag with the reviewed commit
+        env:
+          REPO: https://github.com/slsa-framework/slsa-github-generator
+          GENERATOR_TAG: v2.1.0
+          REVIEWED: f7dd8c54c2067bafc12ca7a55595d5ee9b75204a
+        run: |
+          set -euo pipefail
+          refs="$(git ls-remote "$REPO" "refs/tags/${GENERATOR_TAG}" "refs/tags/${GENERATOR_TAG}^{}")"
+          # An annotated tag lists the commit it points at under ^{}; a lightweight one names the commit itself.
+          commit="$(awk -v t="refs/tags/${GENERATOR_TAG}^{}" '$2 == t {print $1}' <<<"$refs")"
+          [ -n "$commit" ] || commit="$(awk -v t="refs/tags/${GENERATOR_TAG}" '$2 == t {print $1}' <<<"$refs")"
+          if [ "$commit" != "$REVIEWED" ]; then
+            echo "::error::slsa-github-generator's ${GENERATOR_TAG} now names '${commit:-nothing}', not the reviewed ${REVIEWED}. Review the new commit and update release.yml before releasing."
+            exit 1
+          fi
+          echo "${GENERATOR_TAG} still names ${REVIEWED}."
+
   provenance:
     name: SLSA provenance
-    needs: build
+    needs: [build, slsa-pin]
     permissions:
       actions: read # read the workflow run
       id-token: write # sign the provenance
