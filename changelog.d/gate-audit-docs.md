@@ -6,7 +6,5 @@
   one-value control-plane config pull requests get `/code-review` only, plus one area review when they touch
   workflows, the ruleset, a main-only allowlist entry, or the fetch, SQL-sandbox or hosted-server code; CI runs everything on every run; branch hygiene has no
   `pre-pr/` rules.
-- The go-live eval's readiness pull request is merged like any other pull request, on a green "CI result"; the bot
-  no longer waits for the Trusted gate to be required before it can merge (the gate audit's G17, #1017).
 - CLAUDE.md's "How changes land": one pull request per workstream, one commit per section, squash-merged; a
   workstream splits only where a hard rule requires it.

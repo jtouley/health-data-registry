@@ -260,8 +260,8 @@ annotation. Every gate run from 4 Dec 2026 ended that way, and the workflow was 
    file's `on:` block, `pull_request_target` (event rules are an allowlist for the workflows they target). A policy
    set up before 20 Dec 2026 also allows `merge_group`: narrow it to `pull_request_target` alone, so that a
    `merge_group` trigger added back to the file later ends in `startup_failure` instead of running the queued
-   commit's own copy of the gate. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
-   contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
+   commit's own copy of the gate. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from
+   Dependabot and outside contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
    run is still blocked.
 2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
 3. Check that it works: edit the title of an open pull request into `main`. A `Trusted gate` run then starts, its

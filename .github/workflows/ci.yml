@@ -7,7 +7,10 @@ name: CI
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job passed. Time never decides it: no job here
 # measures time. The nightly .github/workflows/ci-time.yml compares main's run times with main's own recent runs and
-# files a regression as an issue.
+# files a regression as an issue. A run by hand on a branch other than main (how golive-eval.yml starts CI on its bot
+# pull request, which GITHUB_TOKEN opens and so starts no pull_request run) also reads main's merge base, so a
+# dispatched run can't stand in for a pull request's run without the merge-base checks; the branch is tested as it
+# stands, not merged with main as a pull request's run is.
 on:
   pull_request:
   push:
@@ -50,15 +53,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # A pull request compares with its base branch; fail if the base was not fetched (fetch-depth 0 above). Any
-      # other event has no merge base on purpose, and the checks that read one say so.
+      # A pull request compares with its base branch, and a run by hand on any branch but main with main; fail if the
+      # base was not fetched (fetch-depth 0 above). Any other event has no merge base on purpose, and the checks that
+      # read one say so.
       - name: The merge base
         id: base
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref || 'main' }}
+          REF: ${{ github.ref }}
         run: |
-          if [ "${EVENT}" = "pull_request" ]; then
+          if [ "${EVENT}" = "pull_request" ] || { [ "${EVENT}" = "workflow_dispatch" ] && [ "${REF}" != "refs/heads/main" ]; }; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "No merge base with origin/${BASE_REF}, so what changed is unknown. Failing."
               exit 1
@@ -94,7 +99,8 @@ jobs:
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
       # health_data_registry.contract_check). Any run that is not a pull request (a push to
-      # main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
+      # main, nightly, by hand on main) has no merge base on purpose, and --allow-no-base says so; a run by hand on
+      # another branch (the go-live eval's bot pull request) has main's.
       - name: Contract versions bumped
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
