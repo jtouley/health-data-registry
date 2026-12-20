@@ -101,6 +101,8 @@ form (#905). [publication-revisions.md](publication-revisions.md) is the QA for 
 check and a procedure that reconcile both weekly printings of a year with CDC's finalized annual table (#903).
 [research-connectors-test.md](research-connectors-test.md) is the manual test of the research workflow with the
 connectors a clinician has authorized (#907), and says what CI's synthetic checks don't cover.
+[evidence-table.md](evidence-table.md) describes the evidence table that links each number in one structured
+abstract to its result and checks it (#906).
 
 **Checking the crawl keys.** The `crawl` environment holds `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN` and
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
@@ -246,6 +248,31 @@ reach a shell. One exception: in the merge queue (`merge_group`), GitHub runs th
 workflow, so for a pull request that changes `trusted-gate.yml` the queue's result comes from that pull request's
 own YAML (the workflow's header comment says the same).
 
+**The event policy it needs.** Since 2 Dec 2026, GitHub blocks `pull_request_target` by default in public
+repositories, unless an Actions event policy allows it
+([changelog](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)). A
+blocked run ends in `startup_failure`. In this repository's runs it had no job, and the run view showed no
+annotation. Every gate run from 4 Dec 2026 ended that way, and the workflow was turned off on 9 Dec
+([#421](https://github.com/jtouley/health-data-registry/issues/421)). Only the maintainer can allow the event:
+
+1. Settings → Actions → Policies: add an event policy targeted at the workflow file
+   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow the events in the
+   file's `on:` block, `pull_request_target` and `merge_group`: event rules are an allowlist for the workflows
+   they target, so a policy that names only `pull_request_target` could block the merge queue's runs once `main`
+   has one. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
+   contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
+   run is still blocked.
+2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
+3. Check that it works: edit the title of an open pull request into `main`. A `Trusted gate` run then starts, its
+   job runs, and the run ends in success or failure, not `startup_failure`.
+4. Check its scope, which step 3 can't show: open the policy and confirm its workflow target lists exactly
+   `.github/workflows/trusted-gate.yml`. Policy insights (Settings → Actions → Policies) should show the new run
+   as allowed by the policy, and the December `startup_failure` runs as blocked by the default rule.
+
+That scope rests on the setting alone. A later change to `trusted-gate.yml` keeps the event without the policy
+being looked at again, so review such a change with that in mind. No check yet fails a second workflow that
+declares `pull_request_target` ([#993](https://github.com/jtouley/health-data-registry/issues/993)).
+
 The preferred enforcement is a ruleset "required workflows" rule that pins `trusted-gate.yml` to
 `refs/heads/main`: GitHub then runs main's copy on every pull request, whatever the pull request changes, and no
 other job can stand in for it. `ci.yml` is not pinned, so a pull request that changes CI is tested with its own
@@ -312,7 +339,8 @@ It runs only after the pull request is open, not in `make precheck`
 
 The gate fails closed, and every pull request, a fix to the gate included, is judged by `main`'s copy. So a false
 positive on most diffs, a change in the ruleset API's answer, a broken action pin or a `uv sync --locked` failure
-on main's lock blocks every pull request. Only the maintainer can lift it:
+on main's lock blocks every pull request. When every run ends in `startup_failure` with no job, check the event
+policy first, in Policy insights ([above](#the-trusted-gate)). Only the maintainer can lift it:
 
 1. Open an issue recording what broke and the failing run.
 2. Stop requiring the check: Settings → Rules → Rulesets → `main`, remove `Trusted gate` from the required status
