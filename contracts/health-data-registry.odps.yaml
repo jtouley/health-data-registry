@@ -224,7 +224,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_hiv_surveillance_report
     customProperties:
       - {property: hosted, value: true}
@@ -385,7 +385,7 @@ outputPorts:
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: nchs_resp_deaths_pct
     customProperties:
       - {property: hosted, value: true}
@@ -427,14 +427,14 @@ outputPorts:
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_sti_annual
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_sti_state_rates
     description: CDC STI Surveillance 2023 rates of chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis, by state and territory and year, 2014-2023.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_sti_state_rates
     customProperties:
       - {property: hosted, value: true}
@@ -448,35 +448,35 @@ outputPorts:
   - name: ahead_ehe_indicators
     description: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: ahead_ehe_indicators
     customProperties:
       - {property: hosted, value: false}
   - name: ahead_ehe_jurisdictions
     description: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: ahead_ehe_jurisdictions
     customProperties:
       - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hiv_incidence
     customProperties:
       - {property: hosted, value: false}
   - name: who_gho_tb_incidence
     description: WHO estimated tuberculosis incidence. Listed, not hosted (non-commercial terms).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: who_gho_tb_incidence
     customProperties:
       - {property: hosted, value: false}
   - name: detroit_dhd_epi_annual
     description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: detroit_dhd_epi_annual
     customProperties:
       - {property: hosted, value: false}
@@ -484,7 +484,7 @@ outputPorts:
   - name: detroit_dhd_resp_ed_weekly
     description: Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: detroit_dhd_resp_ed_weekly
     customProperties:
       - {property: hosted, value: false}
@@ -492,7 +492,7 @@ outputPorts:
   - name: detroit_dhd_covid_archive_daily
     description: Detroit Health Department COVID-19 Archived Dashboard, daily cases by disease date, 2020-2026. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: detroit_dhd_covid_archive_daily
     customProperties:
       - {property: hosted, value: false}
@@ -500,7 +500,7 @@ outputPorts:
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.4.0
+    version: 0.5.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}
