@@ -3256,6 +3256,8 @@ class QuestionWords(_Strict):
     cause_ranking_measure: str = ""
     # Words that ask about laboratory isolates or specimens, not people (suggest_datasets' roles, #904).
     not_people_words: list[str] = Field(default_factory=list)
+    # Words that ask for a percent of tests positive, which counts without the number tested can't give.
+    positivity_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:

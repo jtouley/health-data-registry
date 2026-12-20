@@ -50,8 +50,9 @@ def test_counts_without_the_number_tested_do_not_answer_a_positivity(reg: Regist
 
 def test_a_source_that_publishes_its_own_percent_positive_still_answers(reg: Registry) -> None:
     parts, notes = _ask(reg, "What percent of RSV tests were positive in the United States in 2024?")
-    assert "measure" not in parts
-    assert not any("percent positive" in n and "tested" in n for n in notes), notes
+    assert "cdc_nrevss_positivity" not in parts.get("measure", {}).get("detail", "")  # its own percent
+    assert "percent of tests positive" in notes[1], notes  # the lead is the source that publishes it
+    assert not any("worked out" in n for n in notes), notes  # the counts' gap isn't stacked on that answer
 
 
 def test_people_who_tested_positive_are_a_count(reg: Registry) -> None:
