@@ -117,8 +117,10 @@ jobs:
           uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
           echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
 
-  # The fast checks in one job, one install: generated files current (docs, transform/), then in parallel every
-  # pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and dbt build on the fixtures.
+  # The fast checks in one job, one install: in parallel every pre-commit hook (ruff, mypy, actionlint, generated
+  # files current for docs and transform/, and the rest) and the Claude Projects kit. dbt build on the fixtures is
+  # the dbt job below, on a runner of its own, so the hooks and the build no longer share four cores and the longer
+  # of the two sets the run's time, not their sum.
   checks:
     name: Checks
     needs: changes
@@ -152,22 +154,10 @@ jobs:
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
         run: uv run python -m health_data_registry.contract_check --base "${MERGE_BASE}" --allow-no-base
-      # docs/helpers.md, the template's skills, the plugin and the tool lists (make docs), and the dbt staging
-      # models (make contracts), must be exactly what their generators write; an uncommitted output is drift too.
-      - name: Generated files are current
-        run: |
-          make docs
-          make contracts
-          git diff --exit-code
-          test -z "$(git status --porcelain --untracked-files=all)" || {
-            git status --porcelain --untracked-files=all
-            exit 1
-          }
       # In parallel, each with its own log, printed in full; the step fails if any of them failed.
-      - name: Hooks, kit and dbt (in parallel)
+      - name: Hooks and kit (in parallel)
         env:
           KIT: ${{ needs.changes.outputs.kit }}
-          DBT: ${{ needs.changes.outputs.dbt }}
         run: |
           logs="${RUNNER_TEMP}/checks"
           mkdir -p "${logs}"
@@ -177,10 +167,6 @@ jobs:
           if [ "${KIT}" = "true" ]; then
             make kit > "${logs}/kit.log" 2>&1 &
             pids[kit]=$!
-          fi
-          if [ "${DBT}" = "true" ]; then
-            make transform > "${logs}/dbt.log" 2>&1 &
-            pids[dbt]=$!
           fi
           failed=""
           for name in "${!pids[@]}"; do
@@ -201,9 +187,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # dbt build on the synthetic fixtures (make transform: models, every contract rule as a dbt test, the compiled-SQL
+  # check and the bad-fixture checks) when a dbt input or a module the build imports changed (scripts/ci_impact.py),
+  # on its own runner. No job-level `if:`: the step decides from the changes job's output, so CI result always has a
+  # result to read, and an output that is neither true nor false fails the job.
+  dbt:
+    name: dbt build
+    needs: changes
+    runs-on: ubuntu-latest
+    # A backstop for a hung job only, as for Checks; time never decides a CI run.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - name: dbt build on the fixtures
+        env:
+          DBT: ${{ needs.changes.outputs.dbt }}
+        run: |
+          case "${DBT}" in
+            true) uv sync --locked && make transform ;;
+            false)
+              msg="No dbt input and no module the dbt build imports changed: nothing was built."
+              echo "${msg}"
+              echo "${msg}" >> "${GITHUB_STEP_SUMMARY}"
+              ;;
+            *) echo "The changes job did not say whether dbt runs ('${DBT}'). Failing."; exit 1 ;;
+          esac
+
   # Offline tests, one worker per core (pytest-xdist), split into shards that run side by side on their own runners
-  # (tests/sharding.py: shard K of N runs the Kth of N shares balanced by time from tests/shard_weights.json, so the
-  # shards of one Python together run each test once). A PR runs the test files its change can reach; a full run runs every test with
+  # (tests/sharding.py: shard K of N collects and runs the test files of the Kth of N shares, whole files balanced by
+  # time from tests/shard_weights.json, so the shards together run each test once and none collects another's
+  # files). A PR runs the test files its change can reach; a full run runs every test with
   # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
   # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
   # the run.
@@ -291,7 +309,7 @@ jobs:
             mapfile -t files <<< "${list}"
             echo "Running shard ${SHARD} of ${SHARDS} of the ${#files[@]} test files the change can reach (scripts/ci_impact.py)."
           fi
-          # A shard whose share is empty (fewer tests selected than shards) passes; see tests/conftest.py.
+          # A shard whose share is empty (fewer test files than shards) passes; see tests/conftest.py.
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
           if [ "${TESTS}" = "all" ]; then
             mv .coverage "coverage-${PY}-${SHARD}.db"
@@ -311,7 +329,7 @@ jobs:
   # every job it selected passed and every other job was skipped.
   result:
     name: CI result
-    needs: [changes, checks, test]
+    needs: [changes, checks, dbt, test]
     if: always()
     runs-on: ubuntu-latest
     # Combining the test shards' coverage installs coverage alone, never the project; a backstop for a hang only,
@@ -322,12 +340,14 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CHECKS: ${{ needs.checks.result }}
+          DBT: ${{ needs.dbt.result }}
           TEST: ${{ needs.test.result }}
           TESTS: ${{ needs.changes.outputs.tests }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
           [ "${CHANGES}" = "success" ] || fail "The changes job ended with '${CHANGES}', so nothing was selected."
           [ "${CHECKS}" = "success" ] || fail "Checks ended with '${CHECKS}'."
+          [ "${DBT}" = "success" ] || fail "dbt build ended with '${DBT}'."
           if [ "${TESTS}" = "none" ]; then
             [ "${TEST}" = "skipped" ] || fail "No test was selected, yet the tests ended with '${TEST}'."
           else
