@@ -221,7 +221,9 @@ pages). The crawlers read that diff as their queue.
   cloud IPs and serves the same public sitemap to a browser. The maintainer allowed the browser fetcher on
   government hosts under stop conditions: [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md).
   robots.txt is read first, by the same browser, and its Disallow and Crawl-delay rules are obeyed; requests to
-  one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead.
+  one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead. The job runs in
+  Playwright's container image for the Playwright version `uv.lock` pins, pinned by digest, so Chromium comes with
+  the image and nothing is downloaded outside the lockfile (`tests/test_playwright_image.py` keeps the two equal).
 - **Hosts:** only seed hosts a catalog entry names, plus the two ADR 0013 records as exceptions until the
   Michigan catalog entries land (`www.michigan.gov`, `www.kentcountymi.gov`). Child sitemaps must be HTTPS on
   the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
@@ -279,12 +281,12 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 
 `check-contracts` asks each publisher whether it still serves every field its contract reads, for every
 catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
-answer only a real browser, so this job installs the `browser` extra and Chromium, as `sitemaps.yml` does; the
-refresh's publish job checks only the `hosting: public` sources it fetched and installs no browser. A run that
-reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the
-issue "Contract drift: a publisher changed", or comments on the open one; when the failure came before any
-publisher was asked (installing the dependencies or the browser), it uses the issue "Drift check could not run"
-instead. Only that job has `issues: write`.
+answer only a real browser, so this job installs the `browser` extra and runs in Playwright's container image,
+pinned by digest, as `sitemaps.yml` does; the refresh's publish job checks only the `hosting: public` sources it
+fetched and installs no browser. A run that reads no publisher (every selected source skipped) fails rather than
+pass. On failure on main, the job opens the issue "Contract drift: a publisher changed", or comments on the open
+one; when the failure came before any publisher was asked (pulling the image or installing the dependencies), it
+uses the issue "Drift check could not run" instead. Only that job has `issues: write`.
 
 The keep-alive job re-enables each scheduled workflow through the API every week (`actions: write`, that job
 only). GitHub disables scheduled workflows in a public repository after 60 days with no repository activity.
