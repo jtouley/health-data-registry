@@ -269,7 +269,7 @@ def cut(costs: Sequence[int], room: int) -> list[tuple[int, int]]:
 
 def _render_page(res: Result, lo: int, hi: int, page: int, bounds: Sequence[tuple[int, int]], tool: str,
                  args: Mapping[str, Any], token: str, extra: Sequence[str], fmt: Fmt) -> Out:  # fmt: skip
-    from health_data_registry.tools import Result
+    from health_data_registry.tools import Result, extra_heading
 
     pages, total = len(bounds), len(res.rows)
     head = header(page, pages, lo + 1, hi, total)
@@ -280,7 +280,12 @@ def _render_page(res: Result, lo: int, hi: int, page: int, bounds: Sequence[tupl
     )
     guidance = [PAGING_GUIDANCE.format(pages=pages, total=f"{total:,}")]
     kept = {k: v for k, v in res.extra.items() if page == 1 or k not in res.first_page_only}
-    on_first = [f"{k} is on page 1." for k in sorted(res.first_page_only) if k in res.extra and page > 1]
+    # By its key in JSON, by its plain heading in CSV (#954).
+    on_first = [
+        f"{k if fmt == 'json' else extra_heading(k).rstrip(':')} is on page 1."
+        for k in sorted(res.first_page_only)
+        if k in res.extra and page > 1
+    ]
     notes = [*nxt, *guidance, *res.notes, *extra, *on_first]
     body = Result(res.columns, res.rows[lo:hi], notes, kept).render(fmt)
     if isinstance(body, dict):

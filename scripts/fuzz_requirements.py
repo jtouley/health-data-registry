@@ -1,6 +1,6 @@
 """Keep fuzz/requirements.txt in lockstep with uv.lock.
 
-The ClusterFuzzLite image runs Python 3.11 and uv.lock is resolved for 3.12+, so the fuzz build can't install from
+The ClusterFuzzLite image runs Python 3.11 and uv.lock is resolved for 3.13, so the fuzz build can't install from
 the lock directly (it has no 3.11 wheels). Instead:
 
     uv run python scripts/fuzz_requirements.py write   # make fuzz-requirements; needs PyPI

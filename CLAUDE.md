@@ -10,7 +10,7 @@ The users are doctors, not developers. Developer docs are in [docs/dev/](docs/de
 
 ## Commands
 
-Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). `make help` lists them all.
+Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv/). `make help` lists them all.
 
 | Command | What it does |
 |---|---|
