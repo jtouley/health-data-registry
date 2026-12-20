@@ -575,10 +575,9 @@ def test_a_mutant_outside_the_split_is_reported(mc: ModuleType) -> None:
     assert mc.unassigned_mutants(stray, A, bins) == [f"{A}.x_new_function__mutmut_1: matches 0 shards"]
 
 
-@reads_real_sources
-@pytest.mark.parametrize("module", ["health_data_registry.registry", "health_data_registry.query"])
-def test_the_real_split_covers_mutmuts_own_mutants_once(mc: ModuleType, module: str) -> None:
-    # mutmut's own generator, no test run: every mutant it makes of the module is in exactly one shard.
+def check_real_split(mc: ModuleType, module: str) -> None:
+    """mutmut's own generator, no test run: every mutant it makes of the module is in exactly one shard. Each real
+    module's case is its own test file (test_mutate_changed_split_*.py), so CI's shards run the slow cases apart."""
     from mutmut.mutation.file_mutation import mutate_file_contents
 
     path = mc.module_path(module)

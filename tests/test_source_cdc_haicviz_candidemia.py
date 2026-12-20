@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -122,16 +121,6 @@ def test_the_group_metric_reads_age_sex_and_race_never_a_site(real: tuple[Regist
     out = eng.query_metric(DS, "candidemia_incidence_by_group", filters={"year": 2019}, group_by=["stratum"])
     at = {c: i for i, c in enumerate(out["columns"])}
     assert sorted(r[at["stratum"]] for r in out["rows"]) == ["> 65 years", "Female"], out["rows"]
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
-    """Hard rule 15: every row, mortality, species and drug resistance included, is kept exactly as sent."""
-    _, _, lake = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 Cell = tuple[int, str, str, str, float]

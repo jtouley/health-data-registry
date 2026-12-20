@@ -72,7 +72,9 @@ PERSONS = {
 }
 
 
-def boot(sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: list[str] = ()) -> bytes:
+def boot(
+    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
+) -> bytes:
     first = {
         "sheetName": "TB",
         "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
