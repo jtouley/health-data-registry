@@ -171,10 +171,13 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert matrix["shard"] == list(range(1, shards + 1))
     assert tests_step["env"]["SHARDS"] == coverage_step["env"]["SHARDS"] == "${{ env.TEST_SHARDS }}"
     assert f"of {shards})" in test["name"]
-    # The Tests job fails when the matrix and TEST_SHARDS disagree (2 Pythons in the matrix).
-    assert matrix["python-version"] == ["3.12", "3.13"]
+    # The matrix's Pythons are the changes job's list, so a run on 3.12 alone starts no idle 3.13 job; the Tests job
+    # fails when the matrix and TEST_SHARDS disagree for that many Pythons.
+    assert matrix["python-version"] == "${{ fromJSON(needs.changes.outputs.pythons) }}"
     assert tests_step["env"]["JOBS"] == "${{ strategy.job-total }}"
-    assert "$((JOBS / SHARDS)) -ne 2" in tests_step["run"]
+    assert tests_step["env"]["PYTHONS_COUNT"] == "${{ steps.select.outputs.pythons }}"
+    assert '$((JOBS / SHARDS)) -ne "${PYTHONS_COUNT}"' in tests_step["run"]
+    assert '[[ "${PYTHONS_COUNT}" =~ ^[12]$ ]]' in tests_step["run"]
     # Whether a shard runs comes from a checked list (failing closed) through a step output, never $GITHUB_ENV.
     assert select["id"] == "select" and tests_step["env"]["RUN"] == "${{ steps.select.outputs.run }}"
     assert "GITHUB_ENV" not in select["run"] and "GITHUB_ENV" not in tests_step["run"]
@@ -227,9 +230,9 @@ def _run_check(
 @pytest.mark.parametrize(
     ("pythons", "py", "out"),
     [
-        ('["3.12","3.13"]', "3.13", "yes"),
-        ('["3.12"]', "3.13", "no"),
-        ('["3.12"]', "3.12", "yes"),
+        ('["3.12","3.13"]', "3.13", "yes 2"),
+        ('["3.12"]', "3.13", "no 1"),
+        ('["3.12"]', "3.12", "yes 1"),
         ("[]", "3.13", None),
         ('["3.13"]', "3.13", None),
         ('["3.12 "]', "3.12", None),

@@ -4,7 +4,9 @@ name: CI
 # - pull_request, while main has a merge queue (scripts/merge_queue.py): only what the change can affect
 #   (scripts/ci_impact.py), with tests on Python 3.12. The PR's own run is the gate (CLAUDE.md, "How changes land").
 # - pull_request while main has no merge queue (or on any doubt): everything, since nothing would run the rest
-#   before the merge.
+#   before the merge, with tests on Python 3.12 and the coverage floor (the maintainer's decision of 20 Dec 2026, to
+#   keep a PR's run near 5 minutes; 3.13 runs on main's push run, so a break on 3.13 alone shows there, after the
+#   merge).
 # - merge_group (the merge queue), push to main, nightly and by hand: everything, tests on 3.12 and 3.13 with the
 #   coverage floor.
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
@@ -37,7 +39,7 @@ concurrency:
 # same shards literally, so every check name is known before the run; the Tests job fails when the two disagree, and
 # CI result requires this many shards' coverage per Python on a full run.
 env:
-  TEST_SHARDS: "2"
+  TEST_SHARDS: "10"
 
 jobs:
   # Seconds: whether main has a merge queue, and what the change can affect. Standard library only, so no project
@@ -100,7 +102,10 @@ jobs:
               echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here."
+            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here, on 3.12."
+            uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
+            echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
+            exit 0
           elif [ "${EVENT}" = "merge_group" ]; then
             if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "No merge base with the queue's base ${QUEUE_BASE}, so what changed is unknown. Failing."
@@ -202,9 +207,10 @@ jobs:
   # together run each test once). A PR runs the test files its change can reach; a full run runs every test with
   # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
   # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
-  # the run; a shard of a Python the changes job did not select (3.13 on a narrowed run) passes without testing.
+  # the run. The Pythons come from the changes job's list, so a run that tests on 3.12 alone (every pull request)
+  # starts 3.12's shards only and leaves no idle job waiting for a runner.
   test:
-    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 2)
+    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
     needs: changes
     if: needs.changes.outputs.tests != 'none'
     runs-on: ubuntu-latest
@@ -215,8 +221,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
-        shard: [1, 2]
+        # A list that isn't JSON fails the job before it starts, so CI result fails; the select step below checks
+        # the list's contents.
+        python-version: ${{ fromJSON(needs.changes.outputs.pythons) }}
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -237,12 +245,14 @@ jobs:
           pythons = json.loads(sys.argv[1])
           if not isinstance(pythons, list) or "3.12" not in pythons or not set(pythons) <= {"3.12", "3.13"}:
               sys.exit(f"The Pythons to test on are not a list that holds 3.12: {sys.argv[1]}")
-          print("yes" if sys.argv[2] in pythons else "no")'
-          if ! run="$(python3 -c "${select}" "${PYTHONS}" "${PY}")"; then
+          print("yes" if sys.argv[2] in pythons else "no", len(pythons))'
+          if ! answer="$(python3 -c "${select}" "${PYTHONS}" "${PY}")"; then
             echo "Failing."
             exit 1
           fi
+          read -r run count <<< "${answer}"
           echo "run=${run}" >> "$GITHUB_OUTPUT"
+          echo "pythons=${count}" >> "$GITHUB_OUTPUT"
           if [ "${run}" = "no" ]; then
             echo "::notice::This run tests on ${PYTHONS} only: Python ${PY}, shard ${SHARD} runs no test."
             exit 0
@@ -253,6 +263,7 @@ jobs:
           TESTS: ${{ needs.changes.outputs.tests }}
           TEST_ARGS: ${{ needs.changes.outputs.test_args }}
           RUN: ${{ steps.select.outputs.run }}
+          PYTHONS_COUNT: ${{ steps.select.outputs.pythons }}
           PY: ${{ matrix.python-version }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ env.TEST_SHARDS }}
@@ -264,8 +275,9 @@ jobs:
             *) echo "The install step did not say whether this shard runs. Failing."; exit 1 ;;
           esac
           # The matrix's shards and TEST_SHARDS must agree, or part of the suite would run on no shard.
-          if [ "${SHARD}" -gt "${SHARDS}" ] || [ $((JOBS % SHARDS)) -ne 0 ] || [ $((JOBS / SHARDS)) -ne 2 ]; then
-            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on 2 Pythons. Failing."
+          if ! [[ "${PYTHONS_COUNT}" =~ ^[12]$ ]] || [ "${SHARD}" -gt "${SHARDS}" ] || [ $((JOBS % SHARDS)) -ne 0 ] \
+            || [ $((JOBS / SHARDS)) -ne "${PYTHONS_COUNT}" ]; then
+            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on ${PYTHONS_COUNT} Pythons. Failing."
             exit 1
           fi
           # Through PYTEST_ADDOPTS, so the gated pytest line stays as it is. tests/conftest.py removes it from the
