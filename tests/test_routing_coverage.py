@@ -723,7 +723,11 @@ def test_a_city_source_is_not_ruled_out_by_a_county_named_beside_its_city(reg: R
     source that reports at one level the question names stays in the answer, saying which level it lacks."""
     q = "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County, 2014-2024"
     can, why = verdicts(reg, q)["detroit_dhd_epi_annual"]
-    assert can == "unknown" and "goes down to city, state only, not county, so it may answer for some" in why
+    assert (
+        can == "unknown"
+        and "goes down to city, state only, not county, so it may answer for Detroit and not for Wayne County"
+        in why
+    )
     # A source holding none of the levels asked is still a no.
     assert verdicts(reg, "syphilis in Wayne County")["detroit_dhd_epi_annual"][0] == "no"
     # Review of #725: a breakdown of a named place ("Michigan counties") still rules out a source without it.
