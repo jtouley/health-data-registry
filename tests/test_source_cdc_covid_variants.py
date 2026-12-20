@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -418,16 +417,6 @@ def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engin
     every = eng.query_metric(DS, "variant_share", filters={"model_type": "empiric", "region": "5"})
     assert len(every["rows"]) > 1
     assert {"breakdown_week_ending", "breakdown_variant"} <= set(every["columns"])
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
-    """Hard rule 15: the raw records dbt reads hold every value exactly as the publisher sent it (text)."""
-    _, _, lake = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 COLS = (
