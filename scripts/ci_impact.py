@@ -2,7 +2,7 @@
 
 Usage:
   python scripts/ci_impact.py --base MERGE_BASE [--github-output FILE]   # a pull request
-  python scripts/ci_impact.py --full [--github-output FILE]              # main, the merge queue, nightly
+  python scripts/ci_impact.py --full [--github-output FILE]              # everything
   python scripts/ci_impact.py --base MERGE_BASE --root CHECKOUT          # another checkout (routing.yml)
 
 It prints one JSON object and, with --github-output, writes the same keys as step outputs:
@@ -35,9 +35,8 @@ plus untracked files when run locally):
    only the docs checks, which always run in the Checks job (pre-commit, docs drift from `make docs`, the kit),
    plus tests/test_workflows.py when docs/helpers.md changes. No dbt, no other test.
 
-CI narrows a pull request's run with this map only while main has a merge queue (scripts/merge_queue.py), which
-runs the full suite (--full) on the merge before it lands; without a queue a pull request runs --full itself. So a
-test this map misses never reaches main untested through the queue. Main and nightly run --full too.
+ci.yml no longer narrows any run with this map: main has no merge queue, so every CI run runs everything (the gate
+audit, 20 Dec 2026). routing.yml reads the map's routing answer (--base --root).
 Standard library only (with scripts/mutate_changed.py), so the job needs no project install.
 """
 
@@ -84,7 +83,6 @@ DATA_TOPS = (
     "npm/",
     "space/",
     "eval/",
-    "tests/ci_probes/",
 )
 # control_plane/: the owner-decision export, a dbt source (control_plane.owner_decisions) as well as the registry's.
 DBT_TOPS = ("contracts/", "control_plane/", "semantic/", "catalog/", "transform/")
@@ -200,7 +198,7 @@ def impact(paths: list[str], root: Path = ROOT, full: bool = False) -> Impact:
     """What a change to `paths` can affect (the rules in the module docstring)."""
     out = Impact()
     if full:
-        out.everything("a full run (main, the merge queue or nightly)")
+        out.everything("a full run")
         return out
     files, deps = mc.import_graph(root)
     sources = {n: (root / rel).read_text(encoding="utf-8") for n, rel in files.items()}
@@ -276,7 +274,7 @@ def _imports_closure(modules: frozenset[str], deps: dict[str, set[str]]) -> set[
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", help="the merge base to compare with (a commit)")
-    ap.add_argument("--full", action="store_true", help="run everything (main, the merge queue, nightly)")
+    ap.add_argument("--full", action="store_true", help="run everything")
     ap.add_argument("--github-output", type=Path, help="append the results as step outputs to this file")
     ap.add_argument(
         "--root",

@@ -96,7 +96,7 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """With --shard, the tests of a file named on the command line (CI's narrowed run) that another shard owns are
+    """With --shard, the tests of a file named on the command line that another shard owns are
     deselected, after -m and -k."""
     if config.stash.get(SHARD_FILES, None) is None:
         return

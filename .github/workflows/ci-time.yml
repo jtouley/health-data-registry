@@ -2,10 +2,11 @@ name: CI time
 
 # CI time as a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026:
 # "Why run this in CI at all then? Make it a nightly regression run only."). No job of ci.yml measures time.
-# scripts/ci_time.py judges main's newest green CI run against the 20 green runs before it and ci/budgets.yml
-# (profile "full"), writes the table to the step summary, and on a regression opens the one open issue titled
-# "CI time regression" with the label "type: ci", or comments on it. A regression never fails this run; only a
-# real error does (the API unreadable, a bad budgets file), so a broken check is red rather than silent.
+# scripts/ci_time.py judges main's newest green CI run against the 20 green runs before it (its own history, the
+# only yardstick: no fixed budgets), writes the table to the step summary, and on a regression opens the one open
+# issue titled "CI time regression" with the label "type: ci", or comments on it. A regression never fails this
+# run, and nothing here fails any other; only a real error does (the API unreadable), so a broken check is red
+# rather than silent.
 # docs/dev/README.md#ci has the rules.
 on:
   schedule:

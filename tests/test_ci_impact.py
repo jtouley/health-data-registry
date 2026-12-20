@@ -1,5 +1,5 @@
-"""scripts/ci_impact.py: which CI work a change can affect. CI runs only that on a pull request; main, the merge queue
-and nightly run everything."""
+"""scripts/ci_impact.py: which CI work a change can affect. routing.yml reads its routing answer; ci.yml runs
+everything on every run."""
 
 from __future__ import annotations
 
