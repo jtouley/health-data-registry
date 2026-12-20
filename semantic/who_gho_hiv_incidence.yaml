@@ -1,6 +1,8 @@
 dataset: who_gho_hiv_incidence
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0 (#495): WHO's female and male estimates are the sex breakdown of the both-sexes series, so get_series(sex=...)
+# reads them, each WHO's own estimate, never added to make both sexes.
+version: 0.3.0
 dimensions:
   - {name: place, column: spatial_dim, type: categorical, non_additive: true, non_additive_reason: "WHO regions and the globe are aggregates of the countries beside them, and rates are never added", description: "Country (ISO3), WHO region or GLOBAL."}
   - {name: place_type, column: spatial_dim_type, type: categorical, non_additive: true, non_additive_reason: "a region or the globe contains the countries, and rates are never added", description: "COUNTRY, REGION or GLOBAL."}
@@ -26,8 +28,7 @@ metrics:
     exclude_total_rows: false
     filters: ["dim1 = 'SEX_BTSX'"]
     uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
-  # No series reads this metric yet: it serves query_sql and query_metric readers who ask by sex, and the test that
-  # female and male are never added. A by-sex series would need get_series to split by sex (it doesn't yet).
+  # Read through the sex breakdown below (get_series(sex=...)), and by query_sql; female and male are never added.
   - name: hiv_incidence_rate_by_sex
     description: "WHO's estimated new HIV infections per 1000 uninfected people per year for one sex (female or male), with its uncertainty range; never added to make both sexes."
     measure: hiv_incidence
@@ -42,3 +43,13 @@ series:
     measure: estimate
     location_dimension: place
     time_dimension: year
+# WHO's SEX dimension codes (the contract's dim1 column; GHO's DIMENSION/SEX values: SEX_FMLE Female, SEX_MLE Male),
+# each its own estimate. Both sexes is the series' own row, never the sum of the two (#495).
+breakdowns:
+  - by: sex
+    dimension: sex
+    metrics: {hiv_incidence_rate: hiv_incidence_rate_by_sex}
+    label: "{label}, {value}"
+    source: "WHO GHO's SEX dimension (the contract's dim1 column): SEX_FMLE Female and SEX_MLE Male, from https://ghoapi.azureedge.net/api/DIMENSION/SEX/DimensionValues"
+    label_groups: {SEX_FMLE: female, SEX_MLE: male}
+    value_labels: {SEX_FMLE: female, SEX_MLE: male}

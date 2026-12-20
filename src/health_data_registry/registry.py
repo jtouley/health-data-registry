@@ -1630,6 +1630,122 @@ class CaseStatusSpan:
         return f"{self.from_year}-{self.to_year}" if self.from_year != self.to_year else str(self.from_year)
 
 
+PERIOD_STATUSES = ("provisional", "final", "part_year")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class PeriodStatement:
+    """A status the publisher states for the whole dataset, or for named years, in its notes rather than in a cell
+    (the contract's periodStatus; #191, #594, #625): `status` provisional, final or (years only) part_year, with the
+    last day the part year covers (`through`). `statement` quotes the publisher and `source` is the page or file that
+    says it (hard rule 1). With `raw_sha256`, the statement holds only for that raw file: a load of any other file
+    never inherits it, since a new release can change what its notes say."""
+
+    status: str
+    statement: str
+    source: str
+    years: tuple[int, ...] = ()  # empty: the whole dataset
+    through: dt.date | None = None
+    raw_sha256: str | None = None
+
+    def holds_for(self, raw_sha256: Sequence[str]) -> bool:
+        """Whether the statement holds for a load of these raw files: always, unless it names a file they aren't."""
+        return self.raw_sha256 is None or self.raw_sha256 in raw_sha256
+
+
+def _period_statement(item: Any, at: str, *, whole: bool) -> PeriodStatement:
+    keys = {"status", "statement", "source", "rawSha256"} | (set() if whole else {"years", "through"})
+    if not isinstance(item, Mapping) or not {"status", "statement", "source"} <= set(item) <= keys:
+        raise RegistryError(
+            f"{at} has the keys status, statement and source, and may have {sorted(keys - {'status', 'statement', 'source'})}"
+        )
+    status, statement, source = (str(item[k] or "").strip() for k in ("status", "statement", "source"))
+    allowed = PERIOD_STATUSES[:2] if whole else PERIOD_STATUSES
+    if status not in allowed:
+        raise RegistryError(f"{at}: status is one of {', '.join(allowed)}, not {status!r}")
+    if not statement:
+        raise RegistryError(f"{at}: statement quotes the publisher's own words; it is never empty")
+    if not source.startswith("https://"):
+        raise RegistryError(f"{at}: source is the https address of the publisher's page or file that says it")
+    sha = item.get("rawSha256")
+    if sha is not None and not _SHA256.match(str(sha)):
+        raise RegistryError(
+            f"{at}: rawSha256 is the 64-character sha256 of the raw file the statement is about"
+        )
+    years: tuple[int, ...] = ()
+    through: dt.date | None = None
+    if not whole:
+        raw_years = item.get("years")
+        if not isinstance(raw_years, list) or not raw_years:
+            raise RegistryError(f"{at}: years lists the whole years the statement is about")
+        years = tuple(sorted({y for y in (_year_or_none(v, at) for v in raw_years) if y is not None}))
+        if len(years) != len(raw_years):
+            raise RegistryError(f"{at}: years are whole years, each once")
+        raw_through = item.get("through")
+        if (status == "part_year") != (raw_through is not None):
+            raise RegistryError(
+                f"{at}: a part_year status, and only one, gives through: the last day it covers"
+            )
+        if raw_through is not None:
+            through = raw_through if isinstance(raw_through, dt.date) else None
+            if through is None:
+                try:
+                    through = dt.date.fromisoformat(str(raw_through))
+                except ValueError:
+                    raise RegistryError(f"{at}: through is a date (YYYY-MM-DD)") from None
+            if len(years) != 1 or through.year != years[0] or through >= dt.date(years[0], 12, 31):
+                raise RegistryError(
+                    f"{at}: a part_year names one year and a through date before its 31 December"
+                )
+    return PeriodStatement(status, statement, source, years, through, None if sha is None else str(sha))
+
+
+@dataclass(frozen=True)
+class PeriodStatus:
+    """The contract's periodStatus: one status for the whole dataset, and statuses for named years, each from the
+    publisher's notes. A year's own statement comes before the dataset's."""
+
+    dataset: PeriodStatement | None
+    periods: tuple[PeriodStatement, ...]
+
+    def statements(self, raw_sha256: Sequence[str]) -> tuple[PeriodStatement | None, list[PeriodStatement]]:
+        """The dataset's statement and the years' statements that hold for a load of these raw files."""
+        whole = self.dataset if self.dataset and self.dataset.holds_for(raw_sha256) else None
+        return whole, [p for p in self.periods if p.holds_for(raw_sha256)]
+
+    def stale(self, raw_sha256: Sequence[str]) -> list[PeriodStatement]:
+        """The statements tied to a raw file this load isn't: their status is not given to its rows."""
+        return [p for p in (self.dataset, *self.periods) if p is not None and not p.holds_for(raw_sha256)]
+
+
+def _period_status(value: Any, where: str) -> PeriodStatus | None:
+    """periodStatus: {dataset: {status, statement, source, rawSha256?}, periods: [{years, status, statement, source,
+    through?, rawSha256?}]}, either part optional. A year is in at most one period statement."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or not set(value) or not set(value) <= {"dataset", "periods"}:
+        raise RegistryError(f"{where}: periodStatus has dataset, periods or both")
+    whole = (
+        None
+        if value.get("dataset") is None
+        else _period_statement(value["dataset"], f"{where}: periodStatus.dataset", whole=True)
+    )
+    raw = value.get("periods") or []
+    if not isinstance(raw, list):
+        raise RegistryError(f"{where}: periodStatus.periods is a list")
+    periods = tuple(
+        _period_statement(item, f"{where}: periodStatus.periods[{i}]", whole=False)
+        for i, item in enumerate(raw)
+    )
+    seen: set[int] = set()
+    for p in periods:
+        if seen & set(p.years):
+            raise RegistryError(f"{where}: periodStatus gives {sorted(seen & set(p.years))} two statuses")
+        seen |= set(p.years)
+    return PeriodStatus(whole, periods)
+
+
 def _year_or_none(value: Any, where: str) -> int | None:
     if value is None:
         return None
@@ -1720,6 +1836,8 @@ class Contract:
     gbd_scope: Mapping[str, GbdScope] = field(default_factory=dict)
     # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
     case_status_spans: tuple[CaseStatusSpan, ...] = ()
+    # A status the publisher states for the whole dataset or for named years in its notes, not in a cell.
+    period_status: PeriodStatus | None = None
 
     def case_status_in(self, condition: str, year: int) -> str | None:
         """The case status the publisher says this label's counts hold in this year, if the contract declares one."""
@@ -2145,6 +2263,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
+        period_status=_period_status(top_custom.get("periodStatus"), expected_id),
     )
 
 
@@ -2564,6 +2683,37 @@ class PublisherAgeAdjusted(_Strict):
     by: str | None = None
 
 
+class ComparisonAdvice(_Strict):
+    """A publisher's advice that a series' figures not be used to compare places or years (#623): its own words
+    (`advice`), the page that says it (`source`), and, where the same source publishes one without the problem, the
+    label of that series (`beside`). get_rate, compare_rates and get_trend say it on every answer built on the
+    series, and name the series beside it (ADR 0018: qualify, never refuse)."""
+
+    advice: str = Field(min_length=1)
+    source: str = Field(pattern=r"^https://")
+    beside: str | None = None
+
+
+class GroupChange(_Strict):
+    """A dated change in who a series' group counts (#824): from `year` on, `change` in plain words, from the
+    publisher's own footnote at `source` (an exact structural fact, hard rule 1). get_trend is split there and
+    compare_rates(other_year) across it says so."""
+
+    year: int
+    change: str = Field(min_length=1)
+    source: str = Field(pattern=r"^https://")
+
+
+class SameFigure(_Strict):
+    """Another source's series that prints the same figure as this one (#882): the dataset and series label, and
+    the publisher's page or the checked structural fact that says so. An answer that shows both says they are one
+    figure printed twice, never two counts to add or compare."""
+
+    dataset: str
+    series: str
+    source: str = Field(min_length=1)
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -2620,6 +2770,12 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # The publisher's advice that this series' figures not be used to compare places or years (#623).
+    not_for_comparison: ComparisonAdvice | None = None
+    # Dated changes in who the series' group counts (#824), oldest first.
+    group_changes: list[GroupChange] = Field(default_factory=list)
+    # Series of other sources that print the same figure (#882).
+    same_figure_as: list[SameFigure] = Field(default_factory=list)
 
     @field_validator("asked_with")
     @classmethod
@@ -2911,6 +3067,21 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"series {ser.condition} reads one value a row of {found[0]}, which holds several values a row"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _advice_beside_is_a_series(self) -> SemanticModel:
+        """A series' not_for_comparison names, beside it, a series of this model by its label, never itself."""
+        labels = {s.label for s in self.series}
+        for s in self.series:
+            beside = s.not_for_comparison.beside if s.not_for_comparison else None
+            if beside is not None and (beside not in labels or beside == s.label):
+                raise ValueError(
+                    f"series {s.label!r}: not_for_comparison.beside names no other series of this model"
+                )
+            years = [c.year for c in s.group_changes]
+            if years != sorted(set(years)):
+                raise ValueError(f"series {s.label!r}: group_changes are oldest first, one per year")
         return self
 
     @model_validator(mode="after")
@@ -4046,6 +4217,7 @@ def load_registry(root: Path | None = None) -> Registry:
     _check_hosts_agree(datasets.values())
     _check_entities(datasets.values())
     _check_finalizes(datasets)
+    _check_same_figures(datasets)
     _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
     state = golive.load_state(root)
@@ -4110,6 +4282,23 @@ def _check_entities(datasets: Iterable[Dataset]) -> None:
                     f"{owner.id}'s is {', '.join(keyed)} ({', '.join(other)}); the same columns, of the same "
                     "types, in the same order"
                 )
+
+
+def _check_same_figures(datasets: Mapping[str, Dataset]) -> None:
+    """A series' same_figure_as names another catalogued source's series by its label, never one of its own source."""
+    for ds in datasets.values():
+        for s in ds.semantic.series:
+            for same in s.same_figure_as:
+                other = datasets.get(same.dataset)
+                if (
+                    same.dataset == ds.id
+                    or other is None
+                    or same.series not in {x.label for x in other.semantic.series}
+                ):
+                    raise RegistryError(
+                        f"{ds.id}: series {s.label!r} says it prints the same figure as {same.dataset}'s "
+                        f"{same.series!r}, which is not another catalogued source's series"
+                    )
 
 
 def _check_finalizes(datasets: Mapping[str, Dataset]) -> None:

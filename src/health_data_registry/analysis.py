@@ -22,7 +22,11 @@ from health_data_registry.query import (
     PERIOD_END_UNSTATED,
     Engine,
     QueryRefused,
+    apart_dimensions,
+    apart_key,
+    apart_words,
     breakdown_notes,
+    breakdown_values,
     next_step_for,
 )
 from health_data_registry.registry import (
@@ -94,6 +98,8 @@ class Obs:
     # subsequent_year_restatement (next year's table's figure for the same year, which the metric declares with
     # restated_by): the same observation types get_series shows, each worked out on its own, never merged.
     observation: str = "as_published"
+    # A published figure's breakdown (query.breakdown_values): what tells two figures for one place and year apart.
+    breakdown: tuple[tuple[str, str], ...] = ()
 
 
 def _place_name(text: str) -> str:
@@ -202,6 +208,7 @@ def read_series(
                 not_total,
                 suppressed,
                 YEAR_END if running else "as_published",
+                breakdown_values(r, out["columns"]),
             )
         )
         if "restated" in at and str(r[at["restated_status"]] or "").startswith(RESTATED_STATUS):
@@ -338,6 +345,72 @@ def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> st
         f"{ds.id}: the contract records no change in case definition, so this trend assumes the definition "
         "stayed the same over these years."
     )
+
+
+def group_change_years(s: Series) -> list[tuple[int, str]]:
+    """(first year, change) for each dated change in who the series' group counts (Series.group_changes)."""
+    return [(c.year, c.change) for c in s.group_changes]
+
+
+def group_change_notes(ds: Dataset, s: Series, years: Iterable[int], *, split: bool) -> list[str]:
+    """What a trend or a comparison across years says of a change in who the series' group counts, dated by the
+    publisher's footnote (#824): split there (a trend), or read across it (a comparison of two years)."""
+    ys = sorted(set(years))
+    if not ys:
+        return []
+    return [
+        f"'{s.label}' ({ds.id}): from {c.year}, {c.change.rstrip('.')} ({ds.entry.agency}'s footnote, {c.source}). "
+        + (
+            "The trend is split there and the parts are never joined."
+            if split
+            else "The years compared fall on both sides of that change, so part of any difference may be who the "
+            "group counts, not the disease."
+        )
+        for c in s.group_changes
+        if ys[0] < c.year <= ys[-1]
+    ]
+
+
+def series_notes(answered: Sequence[tuple[Dataset, Series]]) -> list[str]:
+    """What the series an answer was built on declare about reading them (ADR 0018: said, never refused): a
+    publisher's advice not to compare their figures (#623), with the series without that problem named beside it,
+    and two series in the answer that print one figure (#882)."""
+    shown = {(ds.id, s.label) for ds, s in answered}
+    out: list[str] = []
+    for ds, s in answered:
+        if (adv := s.not_for_comparison) is not None:
+            out.append(
+                f"'{s.label}' ({ds.id}): {ds.entry.agency} advises against comparing these figures between places "
+                f'or over time: "{adv.advice.rstrip()}" ({adv.source}). The figures are worked out as asked; read '
+                "any comparison or trend of them with that in mind."
+                + (
+                    f" '{adv.beside}' is the same source's series without that problem: ask for it by name to "
+                    "compare with it."
+                    if adv.beside
+                    else ""
+                )
+            )
+        for same in s.same_figure_as:
+            if (same.dataset, same.series) in shown:
+                out.append(
+                    f"'{s.label}' ({ds.id}) and '{same.series}' ({same.dataset}) are one figure printed in two "
+                    f"tables ({same.source}): they are shown each as published, never as two counts to add or "
+                    "compare."
+                )
+    return list(dict.fromkeys(out))
+
+
+def _answered(
+    matches: Sequence[tuple[Dataset, Series]], found: Iterable[tuple[str, str]]
+) -> list[tuple[Dataset, Series]]:
+    """The matched series that gave an answer row, by (source id, label)."""
+    got = set(found)
+    return [(ds, s) for ds, s in matches if (ds.id, s.label) in got]
+
+
+def same_figure(a: tuple[Dataset, Series], b: tuple[str, str]) -> bool:
+    """Whether series `a` declares that it prints the same figure as series b (dataset id, label)."""
+    return any((x.dataset, x.series) == b for x in a[1].same_figure_as)
 
 
 def is_count(value: float | None) -> bool:
@@ -764,9 +837,19 @@ def _partial_population(place: str, year: int, n: int) -> str:
     )
 
 
-def _partial_sum(o: Obs) -> str:
-    """The note on a count that is the sum of its group's reported values only."""
+def _partial_sum(o: Obs, ds: Dataset | None = None) -> str:
+    """The note on a count that is the sum of its group's reported values only. Where the publisher blanks small
+    counts itself (the contract's unreliableRule publisher_suppressed, e.g. Detroit's '<16'), the sum is a minimum,
+    said as one and citing the rule (#543); no range is guessed for the values left out (hard rule 1)."""
     n = o.suppressed
+    rule = ds.contract.unreliable if ds is not None else None
+    if rule is not None and rule.kind == "publisher_suppressed" and o.value is not None:
+        below = f" (below {rule.threshold:g})" if rule.threshold is not None else ""
+        return (
+            f"at least {o.value:g}: {n} value{'s' if n != 1 else ''} the publisher shows as suppressed{below} "
+            f"{'are' if n != 1 else 'is'} not in it (the contract's unreliableRule, publisher_suppressed), so the "
+            "true count is this or more"
+        )
     return (
         f"the count is the sum of the reported values only: {n} value{'s' if n != 1 else ''} in it had no number "
         "in the source and are not counted (never as 0), so the count may be too low"
@@ -797,6 +880,7 @@ class RateRow:
     # With pop_ages: the whole population of the place and year, so a comparison can also set both sides against it.
     whole_population: float | None = None
     condition: str = ""  # the series' condition, whose condition caveats the answer carries
+    breakdown: tuple[tuple[str, str], ...] = ()  # as on Obs
 
 
 # The refusals that mean a source can't be read right now (publisher unreachable, a stale or damaged release or
@@ -970,7 +1054,7 @@ def _rate_rows(
                 if ages_flag:
                     flags.append(ages_flag)
                 if o.suppressed:
-                    flags.append(_partial_sum(o))
+                    flags.append(_partial_sum(o, ds))
                 if pop_gaps:
                     flags.append(_partial_population(o.place, o.year, pop_gaps))
                 if rule and rule.applies(o.value, est):
@@ -1003,6 +1087,7 @@ def _rate_rows(
                     pop_ages,
                     whole,
                     s.condition,
+                    o.breakdown,
                 )
             )
             if pds is not None:
@@ -1171,6 +1256,7 @@ def _get_rate_counts(
         *_restatement_notes([r.observation for r in rows]),
         *_not_cases_notes([(r.label, r.measure) for r in rows]),
         *dict.fromkeys(n for r in rows if (n := r.unit_note)),
+        *series_notes(_answered(matches, ((r.case_ds.id, r.label) for r in rows))),
     ]
     if unmatched:
         out_notes.append(f"No rows for: {', '.join(unmatched)}.")
@@ -1238,6 +1324,19 @@ def _compare_rates_counts(
         return refusal(unread.first, fmt)  # the only sources that could answer couldn't be read
     # Both sides come from one series (same source and label), so a ratio never mixes two kinds of count.
     found = sorted({(r.case_ds.id, r.label) for r in a_rows + b_rows})
+    # Series that declare they print one figure (#882) are that figure once: compared from the first, the other
+    # named in the notes, never set against each other or refused as two counts.
+    lead = next(((ds, sr) for ds, sr in matches if (ds.id, sr.label) == found[0]), None) if found else None
+    once = [
+        f
+        for f in found[1:]
+        if lead is not None
+        and (same_figure(lead, f) or any(same_figure(m, found[0]) for m in _answered(matches, [f])))
+    ]
+    if once:
+        a_rows = [r for r in a_rows if (r.case_ds.id, r.label) not in once]
+        b_rows = [r for r in b_rows if (r.case_ds.id, r.label) not in once]
+        found = [f for f in found if f not in once]
     if len(found) > 1:
         return message(
             f"'{condition}' matches more than one series ("
@@ -1256,10 +1355,21 @@ def _compare_rates_counts(
         )
     # One comparison per kind of figure present on both sides (a running total's year-end figure and next year's
     # restatement of it), each on its own: a ratio never sets one kind against the other.
+    # Two published figures for one side that differ by a breakdown (a label in two views) are each compared with
+    # the other side's figure of the same breakdown, on rows of their own, never the first of them (#548).
+    apart = apart_dimensions(
+        ((r.place, r.year, r.observation), r.breakdown) for side in (a_rows, b_rows) for r in side
+    )
     pairs = []
-    for obs in dict.fromkeys(r.observation for r in a_rows + b_rows):
-        a_obs = next((r for r in a_rows if r.est and r.observation == obs), None)
-        b_obs = next((r for r in b_rows if r.est and r.observation == obs), None)
+    for obs, key in dict.fromkeys((r.observation, apart_key(r.breakdown, apart)) for r in a_rows + b_rows):
+        a_obs = next(
+            (r for r in a_rows if r.est and r.observation == obs and apart_key(r.breakdown, apart) == key),
+            None,
+        )
+        b_obs = next(
+            (r for r in b_rows if r.est and r.observation == obs and apart_key(r.breakdown, apart) == key),
+            None,
+        )
         if a_obs is not None and b_obs is not None:
             pairs.append((a_obs, b_obs))
     if not pairs:
@@ -1307,7 +1417,9 @@ def _compare_rates_counts(
     table: list[list[Any]] = []
     like_for_like = False
     for a, b in pairs:
-        table += _comparison_rows(a, b, len(pairs) > 1)
+        if words := apart_words(apart_key(a.breakdown, apart)):
+            a, b = replace(a, place=f"{a.place} ({words})"), replace(b, place=f"{b.place} ({words})")
+        table += _comparison_rows(a, b, len({x.observation for x, _ in pairs}) > 1)
         # Divided by different populations (people aged 13 and over on one side, everyone on the other): the same
         # comparison with both counts over the whole population, beside it (ADR 0018).
         if a.pop_ages != b.pop_ages and (wa := _on_whole_population(a)) and (wb := _on_whole_population(b)):
@@ -1375,7 +1487,18 @@ def _compare_rates_counts(
             if x.pop_ages != y.pop_ages
         ),
     ]
+    out_notes += series_notes(_answered(matches, [(a.case_ds.id, a.label)]))
+    out_notes += [
+        f"'{a.label}' ({a.case_ds.id}) and '{label}' ({ds_id}) are one figure printed in two tables, so the "
+        f"comparison is made once, from {a.case_ds.id}."
+        for ds_id, label in once
+    ]
     if a.year != b.year:
+        out_notes += [
+            n
+            for ds, sr in _answered(matches, [(a.case_ds.id, a.label)])
+            for n in group_change_notes(ds, sr, (a.year, b.year), split=False)
+        ]
         try:
             defs = case_definition_years(a.case_ds, _series_condition(a.case_ds, a.label))
         except QueryRefused as e:
@@ -1556,11 +1679,24 @@ def _get_trend_counts(
             changes = case_definition_years(ds, s.condition) if got else []
             if not got:
                 continue
+            defined = {y for y, _ in changes}
+            # A dated change in who the group counts splits the fit too (#824), said in its own note.
+            groups = group_change_years(s)
+            notes += group_change_notes(ds, s, [o.year for o in got], split=True)
             used.append(ds)
             conditions.setdefault(ds.id, set()).add(s.condition)
-            for observation in dict.fromkeys(o.observation for o in got):
-                sub = [o for o in got if o.observation == observation]
-                for eff, years in _segments([o.year for o in sub], changes):
+            # Figures that differ by a breakdown (#548) are fitted each on their own, named by it, never as one series.
+            apart = apart_dimensions(((o.place, o.year, o.observation), o.breakdown) for o in got)
+            for observation, key in dict.fromkeys(
+                (o.observation, apart_key(o.breakdown, apart)) for o in got
+            ):
+                sub = [
+                    o for o in got if o.observation == observation and apart_key(o.breakdown, apart) == key
+                ]
+                told = f" ({apart_words(key)})" if key else ""  # on the location cell, beside the place
+                for eff, years in _segments([o.year for o in sub], sorted([*changes, *groups])):
+                    # case_definition_from names the case definition in force, never a group change's year.
+                    eff = max((y for y in defined if y <= min(years)), default=None)
                     seg = [o for o in sub if o.year in years]
                     left_out = [f"{o.year} not the year's total ({o.not_total})" for o in seg if o.not_total]
                     left_out += [
@@ -1580,7 +1716,7 @@ def _get_trend_counts(
                         f"{o.year} still in progress (its count so far is its own row)" for o in partial
                     ]
                     so_far += [
-                        [o.place, s.label, str(o.year), 0, None, None, None, fit_text, eff if eff is not None else "",
+                        [o.place + told, s.label, str(o.year), 0, None, None, None, fit_text, eff if eff is not None else "",
                          f"count so far {o.value:g} ({o.status}): a year still in progress is not a whole year, so "
                          "it is never fitted", None, ds.id, observation]
                         for o in partial
@@ -1655,7 +1791,7 @@ def _get_trend_counts(
                         if ages_note is not None and ages_note not in notes:
                             notes.append(ages_note)
                     table.append([
-                        pts[0].place, s.label, f"{min(o.year for o in pts)}-{max(o.year for o in pts)}", len(pts),
+                        pts[0].place + told, s.label, f"{min(o.year for o in pts)}-{max(o.year for o in pts)}", len(pts),
                         _sig(fit.apc), _sig(fit.lower), _sig(fit.upper), fit_text,
                         eff if eff is not None else "", "; ".join(left_out), _sig(fit.dispersion, 3), ds.id,
                         observation,
@@ -1750,6 +1886,7 @@ def _get_trend_counts(
         )
     )
     out_notes += spelling_notes([str(r[1]) for r in table])
+    out_notes += series_notes(_answered(matches, ((str(r[11]), str(r[1])) for r in table)))
     if fit_on == "counts":
         out_notes.append(
             "This is a trend in case counts: population growth or decline is not taken into account, so part of "
@@ -2275,9 +2412,11 @@ def _check_signal_counts(
         return message(
             f"The check can't be made: {e}. Use get_series to see the counts.", fmt, refused="no_signal"
         )
-    # The same check on the complete 4-week periods only, beside it, where the current one is complete (ADR 0018).
+    # The same check on the historical 4-week periods with a number for every week, beside it (ADR 0018): also when
+    # the current period itself misses a week (#308), since the gaps in the history tilt the limits either way. Both
+    # rows then carry the current period's own qualification, so the reader sees how far the gaps move the limits.
     alt = None
-    if gaps and not current_gap and len(complete) >= 2 and len(complete) < len(hist):
+    if gaps and len(complete) >= 2 and len(complete) < len(hist):
         try:
             alt = stats.historical_limits(float(current), complete)
         except stats.StatsError:
@@ -2292,24 +2431,29 @@ def _check_signal_counts(
     used = f"{len(hist)} historical 4-week totals" + (
         "; a total with weeks that have no number adds the reported weeks only" if gaps else ""
     )
-    verdict = words[sig.flag]
-    if not_yet:
-        # Weeks of the current period not in the data yet: the total so far can't be judged against whole periods.
-        verdict = (
-            f"not judged: week{'s' if len(not_yet) > 1 else ''} {', '.join(map(str, not_yet))} of the current "
-            f"4 weeks {'are' if len(not_yet) > 1 else 'is'} not in the data yet, so the current total covers part "
-            f"of the period (it would read {verdict})"
-        )
-    elif current_gap:
-        verdict = (
-            f"{verdict}, on a current total that adds the reported weeks only ({current_gap.split(': ', 1)[-1]}), "
-            "so it may be too low"
-        )
+
+    def judged(flag: str) -> str:
+        """The verdict, qualified by what the current period itself is missing."""
+        verdict = words[flag]
+        if not_yet:
+            # Weeks of the current period not in the data yet: the total so far can't be judged against whole periods.
+            return (
+                f"not judged: week{'s' if len(not_yet) > 1 else ''} {', '.join(map(str, not_yet))} of the current "
+                f"4 weeks {'are' if len(not_yet) > 1 else 'is'} not in the data yet, so the current total covers part "
+                f"of the period (it would read {verdict})"
+            )
+        if current_gap:
+            return (
+                f"{verdict}, on a current total that adds the reported weeks only ({current_gap.split(': ', 1)[-1]}), "
+                "so it may be too low"
+            )
+        return verdict
+
     table = [[place, s.label, year, f"{week - WINDOW + 1}-{week}", sig.current, _sig(sig.mean), _sig(sig.sd),
-              _sig(sig.ratio), _sig(sig.lower_limit), _sig(sig.upper_limit), verdict, used, ds.id]]  # fmt: skip
+              _sig(sig.ratio), _sig(sig.lower_limit), _sig(sig.upper_limit), judged(sig.flag), used, ds.id]]  # fmt: skip
     if alt is not None:
         table.append([place, s.label, year, f"{week - WINDOW + 1}-{week}", alt.current, _sig(alt.mean),
-                      _sig(alt.sd), _sig(alt.ratio), _sig(alt.lower_limit), _sig(alt.upper_limit), words[alt.flag],
+                      _sig(alt.sd), _sig(alt.ratio), _sig(alt.lower_limit), _sig(alt.upper_limit), judged(alt.flag),
                       f"the {len(complete)} historical 4-week totals with a number for every week", ds.id])  # fmt: skip
     notes = (
         [
@@ -2325,7 +2469,13 @@ def _check_signal_counts(
             )
             + "."
             + (
-                " The second row is the same check on the historical totals that have a number for every week."
+                " The second row is the same check on the historical totals that have a number for every week"
+                + (
+                    "; the current total misses a week too, so neither row is free of gaps: read the two together "
+                    "to see how far the historical gaps move the limits."
+                    if current_gap
+                    else "."
+                )
                 if alt is not None
                 else ""
             )
@@ -2355,6 +2505,10 @@ def _check_signal_counts(
         "Weekly counts are provisional and can change as late reports arrive.",
         *_not_cases_notes([(m.label, m.measure) for _, m in matches], "count"),
     ]
+    try:
+        out_notes[2:2] = _baseline_definition_notes(ds, s, sorted(held), year)
+    except QueryRefused as e:
+        return refusal(e, fmt)
     if len(held) < HISTORY_YEARS:
         out_notes.insert(
             1,
@@ -2369,6 +2523,45 @@ def _check_signal_counts(
         out_notes + notes,
         "computed here: CDC historical limits from the published weekly counts",
     )
+
+
+def _baseline_definition_notes(ds: Dataset, s: Series, held: Sequence[int], year: int) -> list[str]:
+    """What check_signal's baseline years were counted under, where the contract dates a change (#927): a case
+    definition (caseDefinitions) or what the label counts (caseStatusByCondition) that differs between a baseline
+    year and the year checked. Said, citing the contract, never refused (ADR 0018). With neither declared, the
+    contract's open questions about its case definitions, quoted."""
+    if not held:
+        return []
+    out: list[str] = []
+    changes = [(y, d) for y, d in case_definition_years(ds, s.condition) if held[0] < y <= year]
+    for eff, definition in changes:
+        before = [y for y in held if y < eff]
+        out.append(
+            f"{ds.id}: the case definition changed in {eff}"
+            + (f' ("{definition}")' if definition else "")
+            + f", so the baseline's {', '.join(map(str, before))} counts were made under the earlier definition "
+            f"and {year}'s under the later one (the contract's caseDefinitions): part of a flag may be the "
+            "definition, not the disease."
+        )
+    now = ds.contract.case_status_in(s.condition, year)
+    other = sorted(
+        {
+            (st, y)
+            for y in held
+            if (st := ds.contract.case_status_in(s.condition, y)) is not None and st != now
+        },
+        key=lambda t: t[1],
+    )
+    if other:
+        said = "; ".join(f"{y}: {st}" for st, y in other)
+        out.append(
+            f"{ds.id}: what '{s.condition}' counts is not the same across the baseline ({said}; {year}: "
+            f"{now or 'not stated'}; {ds.entry.agency}'s own notes, in the contract's caseStatusByCondition): the "
+            "baseline counts something different from the weeks checked, so part of a flag may be that change."
+        )
+    if not out and not case_definition_years(ds, s.condition):
+        out += _open_definition_notes(ds, [*held, year])
+    return out
 
 
 # ---------------------------------------------------------------------------------- the tools

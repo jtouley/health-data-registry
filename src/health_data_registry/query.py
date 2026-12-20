@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import OrderedDict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -26,6 +26,7 @@ from health_data_registry.registry import (
     Dataset,
     Dimension,
     Metric,
+    PeriodStatement,
     Registry,
     Uncertainty,
     filter_pins,
@@ -289,7 +290,10 @@ def compile_metric(
     filters: Mapping[str, FilterValue] | None = None,
     group_by: Sequence[str] = (),
     period: Mapping[str, Any] | None = None,
+    raw_sha256: Sequence[str] = (),
 ) -> CompiledMetric:
+    """The metric as one SELECT. raw_sha256: the raw files of the load it reads, so a status the contract's
+    periodStatus ties to one file is given only to a load of that file."""
     sem = ds.semantic
     try:
         metric = sem.metric(metric_name)
@@ -518,6 +522,19 @@ def compile_metric(
             f"nullif(concat_ws('; ', {part}, {sel.removesuffix(' AS period_mark')}), '') AS period_mark"
             for sel in mark_sel
         ] or [part + " AS period_mark"]
+    # A status the publisher states in its notes for the whole dataset or for named years (periodStatus), after any
+    # status read from the row itself, so the row's own mark is read first.
+    stated_time = next((dims[g] for g in group_by if g in dims and dims[g].type == "time"), None)
+    stated = (
+        period_status_sql(ds, ds.contract.column(stated_time.column), raw_sha256)
+        if stated_time is not None and ds.contract.period_status is not None
+        else None
+    )
+    if stated is not None:
+        mark_sel = [
+            f"nullif(concat_ws('; ', {sel.removesuffix(' AS period_mark')}, {stated}), '') AS period_mark"
+            for sel in mark_sel
+        ] or [stated + " AS period_mark"]
     where = where + period_where
     params = params + period_params + late_params
     # where_sql is the WHERE clause and, when the metric reads the newest release, the QUALIFY after it (holding
@@ -578,6 +595,18 @@ def compile_metric(
                 else ""
             )
         )
+        if ds.contract.unreliable.kind == "publisher_suppressed":
+            # The publisher blanks small values itself, so a group's sum with suppressed_rows is a minimum (#543).
+            below = (
+                f" (below {ds.contract.unreliable.threshold:g})"
+                if ds.contract.unreliable.threshold is not None
+                else ""
+            )
+            method += (
+                f" The publisher shows small values as suppressed{below} (the contract's unreliableRule, "
+                "publisher_suppressed), so a group with suppressed_rows has at least the sum shown: the true figure "
+                "is that or more."
+            )
         if multi_grouped:
             method += " " + multi_valued_note([dims[g] for g in multi_grouped])
         if across_within:
@@ -684,6 +713,8 @@ def compile_metric(
                 else ""
             )
         )
+    if stated is not None or (stated_time is not None and ds.contract.period_status is not None):
+        method += period_status_note(ds, raw_sha256)
     return CompiledMetric(sql=sql, params=params, columns=out_cols, method=method)
 
 
@@ -706,6 +737,42 @@ def breakdown_notes(rows: Sequence[Sequence[Any]], columns: Sequence[str], n_key
         "; " + ", ".join(f"{name}: {r[i]}" for i, name in told) if told and seen[k] > 1 else ""
         for r, k in zip(rows, keys, strict=True)
     ]
+
+
+def breakdown_values(row: Sequence[Any], columns: Sequence[str]) -> tuple[tuple[str, str], ...]:
+    """A published figure's breakdown (the dimensions the question neither grouped by nor fixed), as
+    (dimension, value) pairs: what tells it apart from another figure for the same place and period (#548)."""
+    return tuple(
+        (c.removeprefix(BREAKDOWN_PREFIX), str(row[i]))
+        for i, c in enumerate(columns)
+        if c.startswith(BREAKDOWN_PREFIX)
+    )
+
+
+def apart_dimensions(keyed: Iterable[tuple[tuple[Any, ...], tuple[tuple[str, str], ...]]]) -> frozenset[str]:
+    """The breakdown dimensions whose value differs between figures that share a key (place, period, kind): the
+    ones an analysis must keep apart, rather than take the first of two figures for one group (#548). A breakdown
+    that is the same for every figure of a key (a place's own code) is never one of them."""
+    seen: dict[tuple[Any, ...], set[tuple[tuple[str, str], ...]]] = {}
+    for key, values in keyed:
+        seen.setdefault(key, set()).add(values)
+    return frozenset(
+        name
+        for found in seen.values()
+        if len(found) > 1
+        for name in {n for v in found for n, _ in v}
+        if len({dict(v).get(name) for v in found}) > 1
+    )
+
+
+def apart_key(values: tuple[tuple[str, str], ...], dims: frozenset[str]) -> tuple[tuple[str, str], ...]:
+    """The part of a figure's breakdown an analysis keeps it apart by."""
+    return tuple((n, v) for n, v in values if n in dims)
+
+
+def apart_words(key: tuple[tuple[str, str], ...]) -> str:
+    """A breakdown key in words, e.g. "view: Age" ('' for none)."""
+    return ", ".join(f"{n.replace('_', ' ')}: {v}" for n, v in key)
 
 
 RUNNING_TOTAL_BESIDE = "year_to_date_at_last_week"
@@ -935,6 +1002,66 @@ def value_band_sql(column: Column) -> str:
         for label, low, high in column.value_bands
     )
     return f"(CASE {whens} ELSE {_lit(NOT_IN_A_BAND)} END)"
+
+
+def stated_status_words(p: PeriodStatement) -> str:
+    """What a status from the publisher's notes says on each row it applies to: "provisional: ...", "final: ..." or,
+    for a part year, the PART_YEAR status every analysis already reads as a period in progress."""
+    said = f'the publisher\'s notes say "{p.statement.rstrip()}"'
+    if p.status == "part_year" and p.through is not None:
+        return f"{PART_YEAR} {p.through.isoformat()}, not the whole year ({said})"
+    return f"{p.status}: {said}"
+
+
+def period_status_sql(ds: Dataset, column: Column, raw_sha256: Sequence[str]) -> str | None:
+    """SQL for the status the contract's periodStatus gives a row by its period's calendar year: a named year's own
+    statement, else the whole dataset's; NULL when neither holds for this load (a statement tied to another raw
+    file is never given to it). The period itself is never changed."""
+    decl = ds.contract.period_status
+    if decl is None:
+        return None
+    whole, years = decl.statements(raw_sha256)
+    if whole is None and not years:
+        return None
+    col = _q(column.name)
+    year = (
+        f"year({col})"
+        if column.physical_type in ("DATE", "TIMESTAMP")
+        else f"try_cast(left(trim(CAST({col} AS VARCHAR)), 4) AS INTEGER)"
+    )
+    whens = " ".join(
+        f"WHEN {year} IN ({', '.join(map(str, p.years))}) THEN {_lit(stated_status_words(p))}" for p in years
+    )
+    other = _lit(stated_status_words(whole)) if whole is not None else "NULL"
+    return f"(CASE {whens} ELSE {other} END)" if whens else other
+
+
+def period_status_note(ds: Dataset, raw_sha256: Sequence[str]) -> str:
+    """The method's words on a status from the publisher's notes: where each comes from, and which the contract ties
+    to another release of the file, so this copy's rows don't carry it. Empty when the contract declares none."""
+    decl = ds.contract.period_status
+    if decl is None:
+        return ""
+    whole, years = decl.statements(raw_sha256)
+    said = [*([whole] if whole else []), *years]
+    out = ""
+    if said:
+        out += (
+            " period_status also says what the publisher's notes say of "
+            + "; ".join(
+                f"{'the whole dataset' if not p.years else ', '.join(map(str, p.years))} ({p.source})"
+                for p in said
+            )
+            + f" (the contract's periodStatus for {ds.id}): a year is kept and qualified, never dropped."
+        )
+    if stale := decl.stale(raw_sha256):
+        out += (
+            " The contract quotes the publisher's notes on "
+            + "; ".join("the whole dataset" if not p.years else ", ".join(map(str, p.years)) for p in stale)
+            + " for another release of the file, so this copy's rows don't carry that status: whether it still "
+            "holds is not recorded."
+        )
+    return out
 
 
 def period_through_sql(column: Column, *, aggregated: bool) -> str:
@@ -1277,6 +1404,14 @@ def _added_across(
         f"{status} AS period_status",
         "string_agg(DISTINCT flag, ', ' ORDER BY flag) AS flag",
     ]
+    # The next table's restated figures, added up the same way beside the sum, with their own count of parts with no
+    # number (#545, ADR 0018): never merged into the sum, as year_to_date_at_last_week sits beside a weekly sum.
+    restated = "restated" in inner.columns
+    if restated:
+        sel += [
+            f"sum({_q('restated')}) AS {_q(RESTATED_ADDED_UP)}",
+            f"count(*) FILTER (WHERE {_q('restated')} IS NULL) AS {_q(RESTATED_NO_NUMBER)}",
+        ]
     sql = _select(sel, f"({inner.sql})")
     if cols:
         sql += " GROUP BY ALL ORDER BY ALL"
@@ -1293,7 +1428,14 @@ def _added_across(
     ]
     note = (
         f" Then added up across {', '.join(across)}: each {', '.join(across)} value's own figure, read as above "
-        "(the next table's restated figure is not in the sum). A figure with no number is not counted as 0: "
+        + (
+            f"(the next table's restated figures are not in the sum: they are added up beside it, in "
+            f"{RESTATED_ADDED_UP}, and {RESTATED_NO_NUMBER} says how many parts had no restated figure, so that "
+            "sum covers only the parts that have one)"
+            if restated
+            else "(the next table's restated figure is not in the sum)"
+        )
+        + ". A figure with no number is not counted as 0: "
         "suppressed_rows says how many had none, and period_status and flag carry what each part's own status "
         "and the publisher's flags say."
         + (
@@ -1306,9 +1448,22 @@ def _added_across(
     return CompiledMetric(
         sql=sql,
         params=inner.params,
-        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag"],
+        columns=[
+            *group_by,
+            metric.name,
+            "suppressed_rows",
+            "period_status",
+            "flag",
+            *([RESTATED_ADDED_UP, RESTATED_NO_NUMBER] if restated else []),
+        ],
         method=inner.method + note,
     )
+
+
+# The restated figures added up beside a running total's sum across years or places (_added_across), and how many
+# parts had no restated figure.
+RESTATED_ADDED_UP = "restated_added_up"
+RESTATED_NO_NUMBER = "restated_parts_with_no_number"
 
 
 def _undeclared(dim: Any) -> str:
@@ -2316,7 +2471,9 @@ class Engine:
     ) -> dict[str, Any]:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
-        cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        cm = compile_metric(
+            ds, metric, filters=filters, group_by=group_by, period=period, raw_sha256=manifest.raw_sha256
+        )
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
         _note_read((ds.id,), len(rows))
         m = ds.semantic.metric(metric)

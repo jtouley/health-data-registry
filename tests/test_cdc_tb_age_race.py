@@ -344,3 +344,61 @@ def test_a_grouped_label_must_be_one_the_breakdown_words(tmp_path: Path) -> None
     p.write_text(text.replace(worded, ""))
     with pytest.raises(RegistryError, match=re.escape("label group for 'Non-Hispanic | White', which its")):
         load_registry(root)
+
+
+# ------------------------------------------------------------------ #882, #824: the count tools on plain TB
+
+
+@pytest.fixture
+def with_census(tmp_path: Path) -> tuple[Registry, Engine]:
+    """Both TB tables, test_source_census_state_pop_age's synthetic Census file (a U.S. population) and the dbt
+    fixtures' county populations, in one lake: every population source a rate reads is loaded."""
+    from tests.test_source_census_state_pop_age import _load as load_census
+
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    reg = load_census(Path(__file__).resolve().parents[1], lake)
+    county = {"census_county_pop": next((FIXTURES / "census_county_pop").glob("*.ndjson")).stem}
+    for ds_id, snap in {**SNAPSHOTS, **county}.items():
+        ds = reg.get(ds_id)
+        text = (FIXTURES / ds_id / f"{snap}.ndjson").read_text()
+        records = [json.loads(line) for line in text.splitlines() if line.strip()]
+        f = tmp_path / f"{ds_id}.ndjson"
+        write_ndjson(f, records)
+        build_snapshot(lake, ds, [raw_fetch(ds.entry.source.api_url, records)], [f])
+    return reg, Engine(registry=reg, lake=lake)
+
+
+def test_each_count_tool_answers_plain_tb_once_per_source(with_census: tuple[Registry, Engine]) -> None:
+    """#882: both tables print CDC's U.S. total, and each series declares what its one figure covers (place_coverage:
+    the 50 states and DC), so the count tools never key it to the United States on their own (hard rule 1). Asked
+    of the whole area, get_rate gives one row per table and year, each as published, never merged or doubled;
+    asked of the United States, neither table's figure is given as that place's."""
+    reg, eng = with_census
+    cases = {AGE: 1100.0, RACE: 1000.0}
+    for source in (AGE, RACE):
+        rate = _named(
+            analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, source_id=source, fmt="json")
+        )
+        assert [(r["case_source"], r["year"], r["cases"], r["location"]) for r in rate] == [
+            (source, 2024, cases[source], "as published")
+        ]
+    us = analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, locations=["United States"],
+                           source_id=AGE, fmt="json")  # fmt: skip
+    assert isinstance(us, dict) and not any(r[us["columns"].index("source_id")] == AGE for r in us["rows"])
+
+
+def test_the_asian_groups_definition_break_is_said_across_2002_and_2003(
+    loaded: tuple[Registry, Engine],
+) -> None:
+    """#824: CDC's footnotes 2 and 3 date the change in who the Asian group counts at 2003, so a comparison of 2002
+    with 2024 says the two years fall on both sides of it."""
+    reg, eng = loaded
+    label = next(s.label for s in reg.get(RACE).semantic.series if s.group_changes)
+    out = analysis.compare_rates(reg, eng, condition=label, location="United States", year=2024, other_year=2002,
+                                 source_id=RACE, fmt="json")  # fmt: skip
+    assert _named(out), out
+    said = [
+        n for n in out["notes"] if "from 2003, the group no longer includes Pacific Islander persons" in n
+    ]
+    assert said and "fall on both sides of that change" in said[0] and "race-ethnicity.html" in said[0]

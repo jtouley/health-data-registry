@@ -7,7 +7,9 @@ dataset: cdc_tb_race_ethnicity
 # words with CDC's footnotes said in words (value_labels). CDC prints no all-groups rate in this table, so there is no
 # all-groups rate series for the breakdown to split: each group's rate is its own series, gated on race and ethnicity
 # words, which get_series returns side by side for a question such as "tuberculosis rate by race".
-version: 0.2.0
+# 0.3.0 (#824): the non-Hispanic Asian rate series dates its group change at 2003 (footnotes 2 and 3), so get_trend is
+# split there and compare_rates across 2002 and 2003 says so.
+version: 0.3.0
 dimensions:
   - name: race_ethnicity
     column: race_ethnicity
@@ -73,6 +75,13 @@ series:
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
+    # Footnotes 2 and 3 (the contract's footnoteKey, verbatim): Asian "Includes Pacific Islander persons from
+    # 1993-2002", and Native Hawaiian or Other Pacific Islander race was "first reported separately in 2003". An exact
+    # structural fact of CDC's table (#824).
+    group_changes:
+      - year: 2003
+        change: "the group no longer includes Pacific Islander persons, who are reported separately as Native Hawaiian or Other Pacific Islander (CDC's table footnotes 2 and 3); through 2002 it includes them"
+        source: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic Black or African American (CDC national surveillance, United States)"
     metric: tb_incidence_rate_by_group

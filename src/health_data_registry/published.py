@@ -25,7 +25,15 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
-from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
+from health_data_registry.query import (
+    PART_PERIODS,
+    Engine,
+    QueryRefused,
+    apart_dimensions,
+    apart_key,
+    apart_words,
+    breakdown_values,
+)
 from health_data_registry.registry import Dataset, Registry, Series, Uncertainty, standing_notes
 from health_data_registry.tools import (
     Fmt,
@@ -140,6 +148,14 @@ class Point:
     flag: Any = None
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
     not_listed: str = ""  # the newest release (a date) that doesn't list this value on its own for the period
+    breakdown: tuple[
+        tuple[str, str], ...
+    ] = ()  # what tells two figures for one place and period apart (#548)
+
+
+def _apart(points: Sequence[Point]) -> frozenset[str]:
+    """The breakdown dimensions two figures for one place, group and period differ by (query.apart_dimensions)."""
+    return apart_dimensions(((p.place, p.group, p.when.label), p.breakdown) for p in points)
 
 
 def matches(
@@ -269,6 +285,7 @@ def read(
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
                 str(get(r, "release"))[:10] if get(r, "not_listed") else "",
+                breakdown_values(r, out["columns"]),
             )
         )
     points.sort(key=lambda p: (p.place, p.group, p.when.day or date.min, p.when.year or 0.0, p.when.label))
@@ -499,14 +516,20 @@ def get_rate(
     rows: list[list[Any]] = []
     notes: list[str] = []
     for ds, s in pub:
-        for p in run.read(engine, ds, s, locations, year, last):
+        pts = run.read(engine, ds, s, locations, year, last)
+        apart = _apart(pts)  # two figures for one place and period: each named by its breakdown (#548)
+        for p in pts:
+            told = apart_words(apart_key(p.breakdown, apart))
+            status = "; ".join(x for x in (p.status, told) if x)
             rows.append([p.place, _when_text(p), s.label, p.value, unit(ds, s), p.lower, p.upper,
-                         interval_note(ds, s), p.status, _flags(p, ds), ds.id])  # fmt: skip
+                         interval_note(ds, s), status, _flags(p, ds), ds.id])  # fmt: skip
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({unit(ds, s)}): {_what(ds, s)}. These "
             "are the publisher's own figures, one row per period it publishes, never added together; no Census "
             "population is applied here."
         )
+        if any(r[-1] == ds.id and r[2] == s.label for r in rows):
+            notes += series_notes([(ds, s)])
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
     return _answer(
@@ -563,21 +586,60 @@ def _compare_one(
         ]
         for side in (a_side, b_side)
     )
-    a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
     if len(_pick(a_pts, None)) < len(a_pts) or len(_pick(b_pts, None)) < len(b_pts):
+        # More than one published figure for one side's period: each is compared with the other side's figure of the
+        # same breakdown, on rows of its own (#548), never the first of them.
+        apart = apart_dimensions(((p.when.label,), p.breakdown) for pts in (a_pts, b_pts) for p in pts)
+        keys = list(dict.fromkeys(apart_key(p.breakdown, apart) for p in [*a_pts, *b_pts]))
+        if not apart or any(len(_pick([p for p in pts if apart_key(p.breakdown, apart) == k], None)) <
+                            len([p for p in pts if apart_key(p.breakdown, apart) == k]) for k in keys for pts in (a_pts, b_pts)):  # fmt: skip
+            notes.append(
+                f"'{s.label}': no comparison, because one side has more than one published figure for the same "
+                "period and nothing the publisher prints tells them apart. Ask get_series or describe_dataset for "
+                "the group labels."
+            )
+            return rows, notes
+        for k in keys:
+            got, said = _compare_points(
+                ds, s, a_side, b_side,
+                [p for p in a_pts if apart_key(p.breakdown, apart) == k],
+                [p for p in b_pts if apart_key(p.breakdown, apart) == k],
+                week, metric, what, apart_words(k),
+            )  # fmt: skip
+            rows += got
+            notes += said
         notes.append(
-            f"'{s.label}': no comparison, because one side has more than one published figure for the same "
-            "period (the group you asked for matches more than one of the publisher's groups). Ask get_series or "
-            "describe_dataset for the group labels."
+            f"'{s.label}': the publisher prints more than one figure for the same period, told apart by "
+            f"{', '.join(sorted(n.replace('_', ' ') for n in apart))}; each is compared on rows of its own, named by it."
         )
         return rows, notes
+    return _compare_points(ds, s, a_side, b_side, a_pts, b_pts, week, metric, what, "")
+
+
+def _compare_points(
+    ds: Dataset,
+    s: Series,
+    a_side: _Side,
+    b_side: _Side,
+    a_pts: Sequence[Point],
+    b_pts: Sequence[Point],
+    week: int | None,
+    metric: str | None,
+    what: str,
+    told: str,
+) -> tuple[list[list[Any]], list[str]]:
+    """The comparison of one side's figures with the other's (one breakdown's, named by `told`, when the publisher
+    prints several for a period)."""
+    rows: list[list[Any]] = []
+    notes: list[str] = []
+    a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
     both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
     u = unit(ds, s, metric)
     # A difference of two percents is in percentage points, never a percent (get_trend says the same).
     diff_unit = "percentage points" if scale_kind(ds, s) == "percent" else u
 
     def name(p: Point, side: _Side) -> str:
-        return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
+        return " ".join(x for x in (p.place, side.group, _when_text(p), f"({told})" if told else "") if x)
 
     if not a_pts and not b_pts:
         return rows, notes  # nothing read on either side; the run's notes say why
@@ -590,7 +652,7 @@ def _compare_one(
             "latest figure on each side is shown. Ask get_series to see every period"
             + (
                 ", then ask again with week=<an MMWR week both sides have>."
-                if any(p.when.weekly for p in a_pts + b_pts)
+                if any(p.when.weekly for p in [*a_pts, *b_pts])
                 else ", then ask again for a year both sides have."
             )
         )
@@ -756,7 +818,10 @@ def compare_rates(
         got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
         rows += got
         notes += said
+        if got:
+            notes += series_notes([(ds, s)])
         if got and year != year_b:
+            notes += group_change_notes(ds, s, (year, year_b), split=False)
             between = [
                 y
                 for y, _ in case_definition_years(ds, s.condition)
@@ -841,11 +906,17 @@ def get_trend(
             continue
         u = unit(ds, s)
         log_scale = scale_kind(ds, s) != "percent"
-        changes = case_definition_years(ds, s.condition)
+        # A dated change in who the series' group counts splits the fit as a case definition change does (#824),
+        # each said in its own words.
+        defined = case_definition_years(ds, s.condition)
+        changes = sorted([*defined, *group_change_years(s)])
         split_at: set[int] = set()
         crossed: set[int] = set()
-        for place in dict.fromkeys(p.place for p in pts):
-            every = [p for p in pts if p.place == place]
+        apart = _apart(pts)
+        # Figures that differ by a breakdown (#548) are fitted each on their own, the breakdown named beside the place.
+        for place, key in dict.fromkeys((p.place, apart_key(p.breakdown, apart)) for p in pts):
+            every = [p for p in pts if p.place == place and apart_key(p.breakdown, apart) == key]
+            place = f"{place} ({apart_words(key)})" if key else place
             weekly = all(p.when.weekly for p in every)
             weekly_any = weekly_any or weekly
             mine_all = every[-span:] if weekly else every
@@ -862,17 +933,21 @@ def get_trend(
             for mine in parts:
                 # Each fitted part lists only its own points left out, never another part's or place's.
                 rows.append(_published_trend_row(ds, s, place, mine, weekly, include_provisional, []))
-        if split_at:
+        group_years = {y for y, _ in group_change_years(s)}
+        if split_at - group_years:
             notes.append(
-                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "
-                "split there and the parts are never joined."
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at - group_years)))}; "
+                "the trend is split there and the parts are never joined."
             )
-        if crossed - split_at:
+        if crossed - split_at - group_years:
             notes.append(
-                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(crossed - split_at)))}, "
-                "within these weeks; this weekly trend is one fit across the change, so part of it may be the "
-                "definition, not the disease."
+                f"{ds.id}: the case definition changed in "
+                f"{', '.join(map(str, sorted(crossed - split_at - group_years)))}, within these weeks; this weekly "
+                "trend is one fit across the change, so part of it may be the definition, not the disease."
             )
+        years_read = [y for p in pts if (y := p.when.calendar_year) is not None]
+        notes += group_change_notes(ds, s, years_read, split=bool(split_at & group_years))
+        notes += series_notes([(ds, s)])
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
             + (
@@ -918,6 +993,27 @@ def get_trend(
         [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
+
+
+def series_notes(answered: Sequence[tuple[Dataset, Series]]) -> list[str]:
+    """analysis.series_notes (imported when called, since analysis imports this module)."""
+    from health_data_registry.analysis import series_notes as notes
+
+    return notes(answered)
+
+
+def group_change_years(s: Series) -> list[tuple[int, str]]:
+    """analysis.group_change_years, as above."""
+    from health_data_registry.analysis import group_change_years as years
+
+    return years(s)
+
+
+def group_change_notes(ds: Dataset, s: Series, years: Sequence[int], *, split: bool) -> list[str]:
+    """analysis.group_change_notes, as above."""
+    from health_data_registry.analysis import group_change_notes as notes
+
+    return notes(ds, s, years, split=split)
 
 
 def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
