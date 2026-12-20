@@ -78,6 +78,12 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
         print("No GEMINI_API_KEY: nothing was screened this run.", file=sys.stderr)
     if report.screen_stopped:
         print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
+    if report.listing_wait_seconds:
+        print(
+            f"The listings waited {report.listing_wait_seconds:g} s for busy catalog pages, out of the run's "
+            f"{config.max_run_minutes} minutes.",
+            file=sys.stderr,
+        )
     for domain in report.listings_cut_short:
         print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
     for domain, why in report.listings_failed.items():
@@ -154,6 +160,12 @@ def validate(registry: Registry, lake: Path) -> int:
         print(f"FAIL condition dims: {e}", file=sys.stderr)
         return 1
     print(f"ok   condition dims: {len(dim.names)} names, {len(dim.links)} label links")
+    try:
+        scopes = registry.gbd_scopes
+    except (RegistryError, ValueError, FileNotFoundError) as e:
+        print(f"FAIL dim_gbd_scope: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   dim_gbd_scope: {len(scopes.rows)} declared scopes")
     # Topic data products (contracts/products/): each port against the model contracts.
     from health_data_registry.product import load_products, product_problems
     from health_data_registry.transform_gen import mart_view, view_mart

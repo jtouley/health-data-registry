@@ -30,8 +30,8 @@
 #              control_plane/readiness_runs/ and nothing else (git status, then contract_check against main, the
 #              same isolation check CI runs), pushes a bot/golive-runs-* branch, and opens a pull request. A pull
 #              request opened with GITHUB_TOKEN starts no pull_request workflow, so the job then starts CI on that
-#              branch by workflow_dispatch; a dispatch off main reads main's merge base, so the budget, contract
-#              version and isolation checks run (the branch is tested as it stands, not merged with main). Its "CI
+#              branch by workflow_dispatch; a dispatch off main reads main's merge base, so the contract-version
+#              and isolation checks run (the branch is tested as it stands, not merged with main). Its "CI
 #              result" check run lands on the branch's head commit, which is the pull request's head, and main's
 #              ruleset asks for exactly that check from GitHub Actions. It closes any earlier open bot pull request,
 #              which this export supersedes. The Trusted gate starts only when someone edits the title (#1017). The
@@ -91,7 +91,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --group eval
@@ -184,7 +184,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install the locked dependencies, and age when sealing with it
         run: |
@@ -317,7 +317,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --group eval
@@ -412,7 +412,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked; contract_check needs no eval group)
         run: uv sync --locked --no-dev
@@ -472,7 +472,7 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/issues/$old/comments" -f body="Superseded by #$number, which holds these runs and every later one." > /dev/null
               gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$old" -f state=closed > /dev/null
             done
-          # CI on the branch: a dispatch off main reads main's merge base (ci.yml), so budgets, contract versions and
-          # the export's isolation run as on a pull request. Its "CI result" check run is on $head, the PR's head.
+          # CI on the branch: a dispatch off main reads main's merge base (ci.yml), so contract versions and the
+          # export's isolation run as on a pull request. Its "CI result" check run is on $head, the PR's head.
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref="$branch" > /dev/null
           echo "Opened #$number at $head and started CI on $branch; the maintainer approves and merges it."

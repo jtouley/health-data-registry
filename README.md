@@ -161,7 +161,7 @@ The technical detail lives in these pages:
 
 ### Run it locally
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 or 3.13 if needed) and Git.
+You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 if needed) and Git.
 
 ```bash
 git clone https://github.com/jtouley/health-data-registry.git
@@ -187,7 +187,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -196,7 +196,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 | `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
 | `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |

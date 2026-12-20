@@ -61,7 +61,7 @@ jobs:
       # differs from the one listed here.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Base (the last green run's commit)
         id: base
         env:
@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
       - name: Collect mutmut's stats over every test
@@ -128,7 +128,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

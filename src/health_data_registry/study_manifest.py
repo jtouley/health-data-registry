@@ -467,6 +467,7 @@ REPLAY_FINDINGS = (
     "source_added",  # a source the replay read that the recorded study didn't
     "source_changed",  # a source was read from another copy than the one recorded
     "definitions_changed",  # how a source's figures are read changed (contract or semantic version)
+    "population_changed",  # the protocol's population or inclusion criteria, or the places or subgroup asked, changed
     "analysis_changed",  # the steps, the app or its dependencies changed
     "formatting_only",  # the table's layout or notes changed, its numbers didn't
     "values_changed",  # the numbers changed, with one of the reasons above
@@ -551,6 +552,67 @@ def _row_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str],
         f"{', '.join(str(x) for x in k)} (removed)" for k in removed[: max(0, _EXAMPLES - len(examples))]
     ]
     return counts, examples
+
+
+# What sets the population a study's figures describe: the protocol's own fields, and the step arguments that pick
+# the places or the subgroup, each with the words a physician reads. A period (years, weeks) is not a population.
+_POPULATION_PROTOCOL = ("population", "inclusion")
+_POPULATION_ARGUMENTS = {
+    "locations": "the places",
+    "location": "the main place",
+    "other_location": "the place compared against",
+    "sex": "the sex subgroup",
+    "age_group": "the age group",
+    "race_ethnicity": "the race and ethnicity subgroup",
+    "group_by": "how the groups are split",
+    "group": "the first group",
+    "other_group": "the group compared against",
+}
+
+
+def _same_meaning(value: Any) -> Any:
+    """A value as compared for a population: a list as a set (the same places in another order are the same
+    places), text without case or extra spaces (Michigan and michigan are one place)."""
+    if isinstance(value, list):
+        return frozenset(_same_meaning(v) for v in value)
+    if isinstance(value, str):
+        return " ".join(value.split()).casefold()
+    return value
+
+
+def _population_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str], list[str], bool]:
+    """What changed the study population, and whether the steps changed in any other way, as (protocol fields,
+    step arguments, other). Each population argument is compared over all the steps together, as the set of values
+    asked, so swapped or added steps that ask about the same places and groups are no population change, and a
+    changed place is named even when the steps changed too."""
+    protocol = [
+        k
+        for k in _POPULATION_PROTOCOL
+        if _same_meaning(a["protocol"].get(k)) != _same_meaning(b["protocol"].get(k))
+    ]
+
+    def asked(steps: Sequence[Mapping[str, Any]], k: str) -> frozenset[Any]:
+        return frozenset(_same_meaning(x["arguments"][k]) for x in steps if k in x["arguments"])
+
+    def rest(steps: Sequence[Mapping[str, Any]]) -> list[Any]:
+        return [
+            (x["tool"], {k: v for k, v in x["arguments"].items() if k not in _POPULATION_ARGUMENTS})
+            for x in steps
+        ]
+
+    sa, sb = a["steps"], b["steps"]
+    arguments = [k for k in _POPULATION_ARGUMENTS if asked(sa, k) != asked(sb, k)]
+
+    def meant(steps: Sequence[Mapping[str, Any]]) -> list[Any]:
+        return [(x["tool"], {k: _same_meaning(v) for k, v in x["arguments"].items()}) for x in steps]
+
+    # Steps that only ask in another order are still a change of steps; the same steps in another case are not.
+    other = rest(sa) != rest(sb) or (not arguments and meant(sa) != meant(sb))
+    return protocol, arguments, other
+
+
+def _and(words: Sequence[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def _namer(inputs: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> dict[str, str]:
@@ -641,7 +703,20 @@ def verify(
                 f"Since the study was recorded, {called[sid]}'s definitions (how its figures are read) were updated, "
                 "so a difference can come from that."
             )
-    steps_changed = a["steps"] != b["steps"]
+    protocol, arguments, steps_changed = _population_changes(a, b)
+    if protocol or arguments:
+        findings.append(_finding("population_changed", "; ".join([*protocol, *arguments])))
+    if arguments:
+        said.append(
+            "The replay asked about a different population than the recorded study "
+            f"({_and([_POPULATION_ARGUMENTS[k] for k in arguments])} changed), so a difference can come from that."
+        )
+    if protocol:
+        what = _and(["its population" if k == "population" else "its inclusion criteria" for k in protocol])
+        said.append(
+            f"The replay's protocol describes {what} differently from the recorded study's, so it may be about a "
+            "different population, and a difference can come from that."
+        )
     software = {(x["app_revision"], x["dependency_ref"]) for x in a["inputs"]} != {
         (y["app_revision"], y["dependency_ref"]) for y in b["inputs"]
     }
@@ -702,3 +777,45 @@ def new_revision(original: Mapping[str, Any], replayed: Mapping[str, Any]) -> di
     revised["schema_version"] = SCHEMA_VERSION
     revised["revision_of"] = digest(original)
     return load(revised)
+
+
+# How an older manifest is brought to SCHEMA_VERSION: each (major, minor) version names the next and the step that
+# gets there; a patch version migrates as its minor version does. A step never changes the study (protocol, steps,
+# inputs, result): it only fills in what the newer version adds. A new minor version adds its step here in the same
+# change; a new major version adds a step from the previous major's last version (for 1.0.0, from the last 0.x).
+def _to_0_2_0(doc: dict[str, Any]) -> dict[str, Any]:
+    return doc  # 0.2.0 only added the optional revision_of: nothing to fill in
+
+
+_MIGRATIONS: dict[tuple[int, int], tuple[str, Any]] = {(0, 1): ("0.2.0", _to_0_2_0)}
+
+
+def _parts(version: str) -> tuple[int, int, int]:
+    major, minor, patch = (int(x) for x in version.split("."))
+    return major, minor, patch
+
+
+def migrate(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """A checked copy of a manifest at SCHEMA_VERSION, brought there one step at a time without changing the study;
+    the manifest given is never changed. A manifest newer than this server reads, or older than it can bring up to
+    date, is refused in plain words with what to do."""
+    if not isinstance(doc, Mapping):
+        raise StudyManifestError("the manifest must be an object: a study manifest is a JSON object")
+    out = copy.deepcopy(dict(doc))
+    _check_version(out)
+    version = out["schema_version"]
+    if _parts(version) > _parts(SCHEMA_VERSION):
+        raise StudyManifestError(
+            f"this manifest uses schema version {version}, newer than this server reads ({SCHEMA_VERSION}); "
+            "read it with a newer version of the server"
+        )
+    while _parts(version)[:2] != _parts(SCHEMA_VERSION)[:2]:
+        if _parts(version)[:2] not in _MIGRATIONS:
+            raise StudyManifestError(
+                f"schema version {version} is older than this server can bring up to date ({SCHEMA_VERSION}); "
+                "read the manifest with an earlier version of the server"
+            )
+        version, step = _MIGRATIONS[_parts(version)[:2]]
+        out = step(out)
+    out["schema_version"] = SCHEMA_VERSION
+    return load(out)

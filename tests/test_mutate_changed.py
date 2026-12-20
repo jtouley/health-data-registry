@@ -894,7 +894,7 @@ def _jobs() -> tuple[str, str]:
 @reads_real_sources  # .github/ is not copied into mutants/
 def test_the_list_job_splits_with_the_shards_python() -> None:
     list_job, shard_job = _jobs()
-    pin = 'python-version: "3.12"'
+    pin = 'python-version: "3.13"'
     assert pin in list_job and pin in shard_job
     assert "python3 scripts/mutate_changed.py" not in list_job
     assert "uv run --no-project python scripts/mutate_changed.py --list" in list_job

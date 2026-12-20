@@ -8,6 +8,255 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.2] - 2026-12-20
+
+One Python, 3.13, everywhere; `get_aligned_with_gbd` says how each row relates to GBD and no longer puts a GBD
+lookup on a year GBD doesn't cover; `compare_publications` sets CDC's finalized annual count beside both weekly
+printings; and `suggest_datasets` no longer offers counts for a percent-positive question. It is also the first
+release whose npm package publishes through npm trusted publishing alone, with no stored token.
+
+### Added
+
+- The weekly dataset discovery job can retry a busy catalog page (429 or 503) instead of dropping that portal for
+  the week (#946). It retries only when `control_plane/discovery.yaml` names both `catalog_api.max_retries` and
+  `catalog_api.max_wait_seconds`, waits as the page's Retry-After asks (or 5 s doubling to at most 60 s when the
+  page gives none), and never waits longer than the config allows or past the run's time limit
+  (`screen.max_run_minutes`). `run.json` records how long the listings waited. Without the two keys nothing
+  changes.
+- The `compare_publications` review worksheet now says what is counted (reported cases, as counts, with no rate
+  worked out), how final each printing is, and which areas only one table prints. For a whole year, it sets CDC's
+  finalized annual count beside both weekly printings: the national row, and for how many areas the finalized
+  annual count equals both printings, the later only, the first only, or neither. It is described, never chosen. With `fmt="json"`,
+  `review_candidates` lists each area's change, ranks, a summary without it and its publisher rows, and
+  `review_replay` gives the study-manifest step and sources for asking again in a new session. The prior-work
+  hand-off says plainly when no conference abstract index can be searched (#909).
+
+### Changed
+
+- CI's offline tests now run in 10 shards instead of 2, balanced by each test's recorded time, aiming to bring a
+  pull request's run from about 15 minutes to about 5. The 85% coverage floor still applies to every run.
+- `get_aligned_with_gbd` says on each row how it relates to GBD (#902), in a plain one-sentence note
+  (`gbd_relationship_note`). With `fmt="json"`, for client code only, two more columns give the same as codes:
+  `gbd_relationship` (`comparable_candidate`, `context_only` or `unresolved`), `gbd_reasons`
+  (reason codes separated by `;`, such as `year_outside_coverage`, `broader_pathogen_scope` or
+  `measure_unsupported`). The CSV shows the note only. A row whose year is after GBD's last
+  year, whose GBD cause or pathogen covers more or less than what was observed, or whose part of a place isn't the
+  whole place, is `context_only` and carries no call; a GBD lookup worth reading as background is listed once in
+  the new `gbd_context` section, never on a row. Every observed row is still returned.
+
+  Migrating: read columns by name, not by position (`suggested_gbd_call` is still the last column). A client that
+  joined rows to GBD on `suggested_gbd_call` alone should join only `comparable_candidate` rows, show
+  `context_only` rows as background, and show GBD's figure for an `unresolved` row as unconfirmed, saying what is
+  unknown. No GBD cause is yet declared to count the same infections as a condition (a contract's `gbdScope`
+  with `scope: same`), so until a maintainer reviews those mappings no row is `comparable_candidate`: an empty join
+  is expected, not a finding.
+- The C. auris contracts (`cdc_nndss_weekly` 0.6.1, `cdc_nndss_annual_tables` 0.1.1, `cdc_arln_cauris` 0.1.1, patch bumps: `gbdScope` is metadata, #950)
+  record, in a new `gbdScope` customProperty and in their limitations, that GBD's Candida spp. is a genus-level
+  group broader than C. auris, which was reclassified in 2024 as *Candidozyma auris*, so a GBD Candida figure is
+  never a C. auris figure. The sources are GBD 2023's meningitis study, GBD 2019's 85-pathogen study, Liu et al.
+  2024 (Persoonia) and NCBI Taxonomy. `validate` fails if a `gbdScope` entry disagrees with the catalog's
+  `gbd.causes`.
+- A metadata-only contract change no longer needs an owner compatibility decision (the maintainer's decision of
+  20 Dec 2026, ADR 0026). A hub release or lake snapshot built with the earlier text is read when every path that
+  changed since is metadata. The server works this out when it loads, from the earlier text kept byte for byte in
+  `contracts/_history`, and refuses anything else, including a change it can't classify. Rules, terms and schema
+  changes still need a rebuilt release. `make contract-versions` asks for the earlier text instead of printing a
+  `decide compatibility` command.
+- NSSP emergency department percentages now say whether each is CDC's observed or smoothed figure, that it is a
+  share of emergency department visits rather than a rate in the population, and that county rows carry their
+  Health Service Area's figure.
+- `compare_publications` now reads its weekly pairs from a generated dbt model,
+  `int_cdc_nndss_weekly_publication_pairs` (`make contracts`). The model has one row per reporting area,
+  condition, reference year and MMWR week: the year's running total in its own table beside the same year to
+  the same week in the next year's table, each pair with a status. Dash, suppressed and unpaired rows are kept,
+  and an empty cell is never a zero. The tool runs the model's own SQL, so the pairing is defined once, and its
+  answers are unchanged. dbt tests check the statuses and one row per key, and dbt unit tests cover each status
+  (#926).
+- The project now uses one Python, 3.13 (the maintainer's decision of 20 Dec 2026). The package requires Python
+  3.13 (`requires-python = ">=3.13,<3.14"`), every CI run and workflow tests or runs on 3.13 alone, and the npm
+  launcher (`npx health-data-registry`) asks uv for 3.13. The hosted Space already ran 3.13. Before, pull requests
+  tested on 3.12 while main tested on both. If you run the server with uv, it installs Python 3.13 when your
+  computer doesn't have it.
+- The Trusted gate runs on Python 3.13 too. It moved first, in a pull request of its own, so the gate could still
+  install main's locked environment once the package required 3.13.
+
+### Fixed
+
+- `get_aligned_with_gbd` no longer puts a GBD 2023 lookup on a later year's row (a 2025 C. auris count was given a
+  2023 Candida spp. call), no longer drops the measure from a pathogen lookup so the connector's default measure
+  stood in for case counts, and asks a pathogen lookup for the row's own year.
+- The Refine my hypothesis workflow, and the GBD rules in the data conventions, no longer read GBD's uncertainty
+  range as a test of reported counts.
+- `suggest_datasets` no longer offers counts as the answer to a percent-positive question ("screening positivity
+  for C. auris in Michigan"). A source that holds case counts or screening detections but not how many people were
+  tested now says so, and points to the counts it does hold. A source that publishes its own percent of tests
+  positive still answers.
+- The Trusted gate has failed to start on every pull request since 4 Dec 2026 (#421). From 2 Dec 2026, GitHub
+  blocks `pull_request_target` by default in public repositories, and the gate runs on that event so that it uses
+  main's copy of its own file. `docs/dev/README.md#the-trusted-gate` and the workflow's header now give the
+  maintainer's fix: an active Actions event policy that targets `trusted-gate.yml` only and allows the events in
+  its `on:` block. They also say how to check that the gate runs again once the workflow is turned back on, and
+  that the policy's scope is right. The workflow itself is unchanged.
+
+## [0.1.1] - 2026-12-20
+
+New tools and answers since 0.1.0: `compare_publications`, `find_unloaded_data`, the access audit, CROI's
+abstracts in `find_prior_work`, and plainer refusals. It is also the first release whose npm package can publish
+through the release workflow from its own tag, including npm's first publish.
+
+### Added
+
+- The access audit (#908) now lists every resource whose publisher terms, institutional reading, application
+  policy and actual storage disagree first, for the maintainer to settle; it settles none. With `--lake` it also
+  reads the lake's snapshot manifests as automated attempts, beside the fetch log, and names any manifest it can't
+  read instead of stopping.
+- The access audit's first slice (#908), for maintainers only: a data dictionary and reviewer worksheet
+  (`docs/dev/access-audit.md`) and an offline report, `health-data-registry access-audit`, that keeps policy
+  exclusions, refusals, browser-only tables, parse failures, suppression, wrong places and successes apart. It
+  fetches nothing and adds nothing to the MCP server. Each fetch-log error row now carries its refusal code.
+- `compare_publications` now shows CDC's finalized annual figure (NNDSS annual Table 2) beside both weekly
+  printings for a whole-year comparison, with the change from each where both are numbers, in numbers and in
+  words, and the finalized table's own source and fetch time. A weekly figure that equals the finalized one is still
+  a provisional weekly figure. Areas are matched only by place, by the declared part of a place, or by a reviewed
+  link between the two tables' names; finalized rows left unmatched are named in the answer. For now this covers
+  clinical C. auris in 2023, the one condition and year the registry holds (#903, #11).
+- `compare_publications` (and the `compare-publications` command): did a year's figure change when the next year's
+  table printed it again? For CDC's NNDSS weekly tables, one row per reporting area at one MMWR week, pairing year
+  Y's own year-to-date with the Y+1 table's prior-year year-to-date. Each row has both figures, their flags, what
+  each side holds, the difference for two numbers, each side's case status and the publisher's row keys. A
+  `pairing_summary` counts the areas by pairing status, place kind and transition, and shows the national row
+  separately. A week the later year doesn't have (week 53) is reported as unpaired, never matched to another week.
+  Neither figure is called final, and no reason for a change is given (#903).
+- An optional network check (`tests/integration/test_live_nndss_table2d_reconcile.py`, marker `network`) reconciles
+  CDC's three printings of 2023 clinical *C. auris*: the 2023 and 2024 week-52 weekly tables and the finalized annual
+  Table 2d. It reconciles them area by area, with the registry's own matching rules, and checks structure only,
+  never that the printings agree. [docs/dev/publication-revisions.md](docs/dev/publication-revisions.md) is the QA
+  procedure that compares `compare_publications`' answer with the check's output (#903).
+- [docs/tools.md](docs/tools.md#compare_publications) describes `compare_publications`, with a worked example
+  for physicians (#903).
+- CROI's abstracts join the conference abstract index. `health-data-registry crawl-listing croi_abstracts_index`
+  crawls CROI's own abstract search at its robots.txt pace (one request every 120 s), in slices of a set number of
+  requests that resume where the last one stopped, into two private stores: titles, authors, sessions, links and
+  word-rule tags in one, the abstract text in the other. A year is stored only once every abstract CROI's search
+  lists for it has been read. Poster PDFs are linked, never fetched, and nothing from CROI is ever in a public
+  release. Once a year is stored, find_prior_work lists CROI's abstracts beside IDWeek's, SHEA's, APIC's and ICID's,
+  each with its link on CROI's site; the text is never shown. The scheduled CROI crawl now runs this command
+  instead of skipping, and fails in plain words when it has no Hugging Face token.
+- Dataset discovery (ADR 0025, proposed): `health-data-registry discover` and a weekly workflow list the public
+  datasets of the portals in `control_plane/discovery.yaml` (data.cdc.gov first), mark the ones the catalog already
+  holds, and ask an automated screen about each new or changed one. The run goes to the private ops dataset
+  `health-data-registry-ops-source-index` under `discovery/`. The screen's answers are a suggestion for a reviewer,
+  never a fact; how current a dataset is comes from the publisher's own date; a dataset that may hold one row per
+  person is marked and listed by name and columns only. Nothing is loaded. The tool that shows the list comes next.
+- `find_unloaded_data` (ADR 0025): the public data that exists but isn't loaded here yet, from the weekly check of
+  CDC's data portal and the maintainer's own list of Michigan sources. For each source: what it is and who publishes
+  it, how current it is in the publisher's words ('CDC says "Weekly"; last updated in September 2026'), whether it
+  may be the same data as a source already loaded, whether it may hold one row per person (then only its name and
+  columns are shown), and an automated screen's rating, labelled as a suggestion not yet reviewed by a person. Codes
+  and scores appear only in JSON answers. The Scope my area helper uses it for the parts of a question the loaded
+  sources don't cover.
+- The "Refine my hypothesis" helper now sets the closest studies from the search side by side (#907). The table
+  has one row per study, with its population, place and setting, case definition, reporting period, units, how
+  cases were found, whether its figures are observed or modelled, and its primary source. Where two of them, or
+  one and the registry data, seem to disagree, a second table checks those points for both and notes when they may
+  draw on the same underlying data. Each pair is labelled in plain words: "background only", "not yet known
+  whether these measure the same thing" or "possibly comparable". A broader GBD cause or pathogen group, or a count
+  from hospitals set against a count for a whole reporting area, is background only and never an equal number. A
+  reason for a difference is given as a possibility, never as the answer. Both tables are saved with the
+  hypothesis card.
+- The "Refine my hypothesis" helper now keeps a search log while checking that a question is new (#907), as a
+  table in the same artifact as the hypothesis card. It has one row per search, including searches that failed or
+  whose tool isn't connected. Each row gives the tool, date, exact search words and filters, which conferences and
+  years were searched, how many results came back, and which records were read and kept. Each record is listed
+  once by its DOI or PMID, or else by its conference, year and abstract number. A conference abstract and a later
+  paper are linked for the clinician to check, never merged. The log holds no patient information or passwords,
+  and nothing is logged on the server.
+- `find_prior_work` now says, for each conference, which years it searched, how many abstracts matched and which
+  years the index doesn't hold (#907). With no years asked, it checks against the years the catalog lists. When any
+  part went unsearched, the answer says a study missing from the list may still exist. A search with no match says
+  it doesn't show the topic is unstudied, and the "Check it's new" step never calls a question new when part of the
+  index wasn't searched. In JSON, `search_outcome` and `search_coverage` carry the same record for a client's
+  search log.
+- `compare_publications(worksheet=true)` adds a review worksheet. It sets out the scope and pairing rules and what
+  each printing counts. It shows the publisher's national row separately. For the areas with a number in both
+  tables it gives the up, down and unchanged counts and the median change. It also gives the total size of the
+  changes, labelled "a size of revision, not a count of patients". All changes are listed by size, and areas are
+  ranked by case count in each table, with ties stated. The same figures are repeated with each area left out in
+  turn. `drop_largest` (for example `[1, 3]`) also shows them without the 1 and the 3 areas with the largest
+  changes. Areas that are unpaired, flagged or newly numeric are kept apart. It ends with what the data cannot
+  establish and a next step. It works out no percentage and concludes nothing. A long answer carries it on page 1
+  only (#909).
+- `suggest_datasets` says in plain words how much of your question public data here can answer: the best
+  available answer and where to get it, then the one or two gaps that change how you'd read it, such as "No public
+  source here breaks C. auris (clinical cases) down by county; CDC NNDSS Weekly Data's figure for Michigan as a
+  whole is the closest: use get_series for Michigan." A gap is never given as zero cases (#904).
+- `suggest_datasets` has a new `role` column after `what_it_supports`, saying what each source adds to your
+  question (#904). `direct` means it holds the figure you asked for. `supporting` means it is read beside a direct
+  answer, such as the Census population that is the denominator of a crude rate, or a covariate. `context` means
+  it is related but not the figure asked. `unknown` means the source doesn't yet say enough (its places, for
+  example) to tell, and `none` means it doesn't answer. The columns before it are unchanged, so a reader that looks
+  columns up by name keeps working; a question about papers or abstracts gets the column too.
+- find_prior_work shows a short excerpt of each CROI abstract beside its link: the opening words, cut to the excerpt
+  limit CROI's text contract declares, never the whole text. The text stays in its private store; query_sql never reads
+  that table, and it never reaches a public release.
+- find_prior_work's search record (#907) also names the years held only in part (a sample harvest), and its JSON
+  gives each conference year's status (`search_years`: indexed, index_incomplete or not_indexed). When nothing
+  matches and a year asked for that the catalog lists isn't fully indexed, the answer says so (`index_incomplete`)
+  instead of "no match". For CROI, the answer says when search words were matched in titles only.
+- CROI's abstracts are modelled in the private-tier dbt build, beside the DOI-keyed research abstracts:
+  `fct_croi_abstracts` (one row per abstract number and year), `fct_croi_abstract_tags`, and
+  `fct_croi_abstract_texts`, which lists the abstracts whose text is held without the text.
+- Semantic models can declare a dimension holding several values a row (`separator`, the abstracts' word-rule tags)
+  and the keys they share (`entities`, e.g. `croi_abstract`); validate checks both. A count grouped by such a
+  dimension counts each abstract once under each of its tags and says those rows overlap. CROI's semantic model
+  counts abstracts by number and year (`abstract_count`).
+- `describe_dataset` says what each figure is and isn't, column by column, where the dataset's contract says so.
+  With `fmt="json"` it also names each series' metric, column, unit, filters and time grain, and the metrics its
+  subgroup and group answers read, so you can check that two sources count the same thing before comparing them.
+- `docs/dev/research-connectors-test.md`: a manual test of the "Refine my hypothesis" workflow with the connectors a
+  clinician has authorized (#907). It covers a known positive, a covered year with no match, a year the index
+  doesn't hold, a connector that isn't connected, and the two comparison tables. It also covers how to record a
+  deployed run apart from CI's synthetic checks.
+
+### Changed
+
+- `compare_publications` gains nine columns, from `final_table` to `final_retrieved_at`, before `source_id` and
+  `retrieved_at`, so those two move nine places to the right in CSV.
+- NNDSS weekly C. auris answers now say what each year's count holds: confirmed and probable clinical cases through
+  2022, confirmed cases only from 2023 under CDC's 2023 case definition (CSTE 22-ID-05). `get_series` and
+  `get_aligned_with_gbd` fill each row's `case_status` (and, from 2023, `case_definition`) by its year, and an answer
+  spanning 2022 and 2023 says the years are not one series. The 2022 figure printed in the 2023 table says CDC
+  doesn't state which status it counts. A C. auris trend is split at 2023 (#299).
+- The NNDSS weekly contract (0.6.0) names how CDC assigns a case to a reporting area (the jurisdiction that sends
+  it, by country of usual residence), quotes CDC's public-domain statement for the licence, and links the 2023
+  C. auris case definition.
+- When a tool can't answer, its plain-text reply now reads as sentences only: what happened, "What to do next:" and
+  any close spellings, nearest places or other sources under their own plain headings. It no longer prints a
+  status code or field names (`refused: …`, `next_step: …`, `did_you_mean: …`), and next steps no longer name
+  fields. JSON replies keep `refused` and `next_step` for programs (#949).
+- Each private store's catalog entry now says what the store holds (#768): `private_store: records` for the
+  publisher's records as sent, which the source's models read on each question (MDHHS STI county tables), or
+  `private_store: rows` for rows by contract column that the tools read themselves (the four conference abstract
+  indexes). Before, the kind followed from whether the entry also declared `models` or `dbt_models`, so removing one
+  of those could quietly switch how a store was read. Now `validate` refuses an entry whose kind doesn't fit its
+  models, and a store of rows that says nowhere where its models are. Each new partition's manifest records its
+  kind. An answer leaves out a partition that holds the other kind and says so in a note, and a private-tier dbt
+  build and its pin leave it out too, with a warning. Partitions stored earlier are read as before: their kind
+  follows from whether their manifest names the pages they were read from.
+
+### Fixed
+
+- `suggest_datasets` no longer says the registry has no data for a condition it lists, and gives one next step for
+  a gap instead of two that disagree.
+- A C. auris question names the series it asked for: the clinical cases, or the screening (colonisation) cases,
+  said to be screening detections rather than incidence, with the clinical figure beside them.
+- A question about C. auris isolates or antifungal susceptibility no longer marks NNDSS case counts as able to
+  answer it. They count cases in people, so they are shown as context.
+- A crude-rate question names the Census population as the denominator. It says plainly when the ages the case
+  counts cover aren't declared, and leaves out a population of other ages.
+- A county question that only state figures can answer keeps the state source as context, with a note naming the
+  missing county coverage and how to get the state's figure.
+
 ## [0.1.0] - 2026-12-12
 
 The first tagged release. Deploying it moves the hosted connector
@@ -1596,5 +1845,7 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.2
+[0.1.1]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.1
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0

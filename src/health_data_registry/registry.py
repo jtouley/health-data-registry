@@ -16,7 +16,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Final, Literal, get_args
+from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -28,6 +28,7 @@ from health_data_registry.golive import NOT_ASSESSED, GoLive
 
 if TYPE_CHECKING:
     from health_data_registry.conditions import ConditionDim
+    from health_data_registry.gbd_scope import ScopeDim
 from health_data_registry.source_config import (
     ALSO_FOR,
     BLOCK_REQUIRED,
@@ -602,6 +603,11 @@ TYPE_BLOCKS: tuple[str, ...] = (
 )
 
 
+# How the GBD cause or pathogen a crosswalk names relates to the observed condition: the contract's gbdScope.
+GbdScope = Literal["same", "broader", "narrower"]
+GBD_SCOPES: tuple[str, ...] = get_args(GbdScope)
+
+
 class GbdCause(_Strict):
     condition: str
     cause: str
@@ -1059,6 +1065,27 @@ def _label_links(value: Any, where: str) -> tuple[LabelLink, ...]:
 
 
 @dataclass(frozen=True)
+class Excerpt:
+    """The longest excerpt of a text column any tool may show (Column.excerpt): ``max_chars`` characters, and never
+    more than ``max_share`` of the whole text, whichever is shorter, so a short text is never shown whole."""
+
+    max_chars: int
+    max_share: float
+
+    def cut(self, text: str) -> str:
+        """The opening of ``text``, its lines joined, cut at a word within both limits, with an ellipsis; empty when
+        no whole word fits. Never the whole text."""
+        body = " ".join(line.strip() for line in text.splitlines() if line.strip())
+        limit = min(self.max_chars, int(len(body) * self.max_share))
+        if limit <= 0 or limit >= len(body):
+            return ""
+        head = body[: limit + 1]
+        cut = head.rsplit(" ", 1)[0] if " " in head else ""
+        cut = cut.rstrip(" ,;:")
+        return f"{cut} \u2026" if cut else ""
+
+
+@dataclass(frozen=True)
 class Column:
     name: str
     physical_type: str
@@ -1137,6 +1164,11 @@ class Column:
     # within): the heading a row is printed under is the nearest row at or before it, in that order and within
     # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
     printed_under: tuple[str, str, tuple[str, ...]] | None = None
+    # customProperties.excerpt on a text column whose terms allow only a short quotation (CROI's abstract text, ©
+    # CROI Foundation): {maxChars, maxShare}, the longest excerpt any tool shows, in characters and as a share of
+    # the whole text, whichever is shorter. Such a column is served as an excerpt with its link and never whole:
+    # no tool returns it, query_sql never reads its table, and find_prior_work cuts each excerpt to these limits.
+    excerpt: Excerpt | None = None
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -1682,6 +1714,10 @@ class Contract:
     conformed: ConformedDimensions | None = None
     # Which places the source covers, how and when (the coverage block); None when not declared yet.
     coverage: CoverageDeclaration | None = None
+    # How the GBD cause or pathogen a catalog crosswalk names relates to each observed condition (#902): condition ->
+    # same, broader or narrower, from the contract's gbdScope declaration with its sources. A condition not listed is
+    # undeclared. get_aligned_with_gbd reads it into each row's relationship to GBD (gbd_relation.py).
+    gbd_scope: Mapping[str, GbdScope] = field(default_factory=dict)
     # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
     case_status_spans: tuple[CaseStatusSpan, ...] = ()
 
@@ -1723,6 +1759,27 @@ class Contract:
     def flag_column(self, column: str) -> Column | None:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
+
+    @property
+    def stored_columns(self) -> dict[str, str]:
+        """For a store of contract rows (private.write_rows, each column under its own name): each source field
+        staging reads, and the one stored column it is read from. One rule for every reader (Engine._read_private
+        and the dbt raw source, transform_gen.stored_as): the column named as the field when there is one, else the
+        first column in contract order that reads it. Two columns reading one field (CROI's page_url and
+        source_url, both the page's address) are written from that field, so they hold the same value; a test over
+        the fixture stores checks that they do."""
+        out: dict[str, str] = {}
+        for c in self.columns:
+            if c.source_field == c.name:
+                out[c.source_field] = c.name
+            else:
+                out.setdefault(c.source_field, c.name)
+        return out
+
+    @property
+    def excerpt_only(self) -> list[Column]:
+        """The text columns served only as a short excerpt (Column.excerpt): their table is never read whole."""
+        return [c for c in self.columns if c.excerpt is not None]
 
 
 def _custom(props: Any) -> dict[str, Any]:
@@ -1838,6 +1895,31 @@ def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[s
     return tuple(out)
 
 
+def _excerpt(value: Any, ptype: str, where: str) -> Excerpt | None:
+    """customProperties.excerpt: {maxChars: a whole number from 1, maxShare: a share above 0 and below 1}, on a
+    text column only."""
+    if value is None:
+        return None
+    chars = value.get("maxChars") if isinstance(value, Mapping) else None
+    share = value.get("maxShare") if isinstance(value, Mapping) else None
+    if (
+        ptype != "VARCHAR"
+        or not isinstance(value, Mapping)
+        or set(value) != {"maxChars", "maxShare"}
+        or not isinstance(chars, int)
+        or isinstance(chars, bool)
+        or chars < 1
+        or not isinstance(share, int | float)
+        or isinstance(share, bool)
+        or not 0 < share < 1
+    ):
+        raise RegistryError(
+            f"{where}: excerpt goes on a text (VARCHAR) column as {{maxChars: a whole number from 1, maxShare: a "
+            "share of the text above 0 and below 1}"
+        )
+    return Excerpt(max_chars=chars, max_share=float(share))
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -1939,6 +2021,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 "%Y, %m, %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them (e.g. '%m/%d/%Y')"
             )
         printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
+        excerpt = _excerpt(cp.get("excerpt"), ptype, f"{expected_id}.{name}")
         through = cp.get("periodThrough")
         if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
             raise RegistryError(
@@ -1988,6 +2071,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 date_format=date_format,
                 printed_under=printed,
                 period_through=through,
+                excerpt=excerpt,
             )
         )
     if not cols:
@@ -2060,7 +2144,45 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         conformed=conformed,
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
+        gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
     )
+
+
+def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
+    """gbdScope: a list of {condition, gbdCause, gbdPathogen, scope, reason, sources}, one per condition whose GBD
+    crosswalk's scope is declared (an exact structural fact or a maintainer's reviewed declaration, hard rule 1). Each
+    names the GBD cause and pathogen it is about, so validate can check them against the catalog's gbd.causes, and
+    at least one source."""
+    if value is None:
+        return {}
+    if not isinstance(value, list):
+        raise RegistryError(
+            f"{where}: gbdScope is a list of {{condition, gbdCause, gbdPathogen, scope, reason, sources}}"
+        )
+    out: dict[str, GbdScope] = {}
+    for item in value:
+        if not isinstance(item, Mapping) or not {
+            "condition",
+            "gbdCause",
+            "scope",
+            "reason",
+            "sources",
+        } <= set(item):
+            raise RegistryError(
+                f"{where}: each gbdScope item names condition, gbdCause, gbdPathogen (or null), scope, reason and "
+                "sources"
+            )
+        cond, scope = str(item["condition"]), str(item["scope"])
+        if scope not in GBD_SCOPES:
+            raise RegistryError(
+                f"{where}: gbdScope for {cond!r} is {scope!r}; use one of {', '.join(GBD_SCOPES)}"
+            )
+        if not str(item["reason"]).strip() or not item["sources"]:
+            raise RegistryError(f"{where}: gbdScope for {cond!r} needs a reason and at least one source")
+        if cond in out:
+            raise RegistryError(f"{where}: gbdScope declares {cond!r} twice")
+        out[cond] = cast(GbdScope, scope)
+    return out
 
 
 def _check_case_definitions(value: Any, where: str) -> None:
@@ -2182,11 +2304,20 @@ class Dimension(_Strict):
     # of its last day, such as CMS's 12-month window: read as the year it ends in). The marts carry the same
     # declaration.
     grain: Literal["week", "year", "season", "school_year", "survey_cycle", "period_end"] | None = None
+    # Set when one row holds several values of this dimension in one text value, joined by this separator (a
+    # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
+    # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
+    # joined text as one value (query.compile_metric). A categorical dimension on a text column only.
+    separator: str | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
         if self.grain is not None and self.type != "time":
             raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
+        if self.separator is not None and (self.type != "categorical" or not self.separator.strip()):
+            raise ValueError(
+                f"dimension {self.name}: separator goes only on a categorical dimension, and is not blank"
+            )
         if self.non_additive and not (self.non_additive_reason or "").strip():
             raise ValueError(
                 f"dimension {self.name}: non_additive: true needs a non_additive_reason saying why"
@@ -2228,12 +2359,30 @@ class Measure(_Strict):
     # without the flag is left out too and counted with the other values that have no number (ADR 0018). validate
     # checks the range against the contract's unreliableRule and the flag against its columns.
     suppressed: Suppression | None = None
+    # For a record_count whose records are keyed by more than one column (a CROI abstract: its number and its
+    # meeting year): the model's primary entity, whose columns are counted together, each distinct key once. Its
+    # column is then one of the entity's columns. Unset, a record_count counts its one-column primary key.
+    entity: str | None = None
 
     @model_validator(mode="after")
     def _suppressed_on_a_count(self) -> Measure:
         if self.suppressed is not None and self.kind != "count":
             raise ValueError(f"measure {self.name}: suppressed goes only on a count measure")
+        if self.entity is not None and self.kind != "record_count":
+            raise ValueError(f"measure {self.name}: entity goes only on a record_count measure")
         return self
+
+
+class Entity(_Strict):
+    """A key the semantic model shares with other models (MetricFlow's entities). ``primary`` is this model's own
+    key, the contract's primary key columns; ``foreign`` names another model's primary entity, on columns of this
+    model that hold the same values (CROI's text store points at its metadata index's abstracts). A join between two
+    models' rows goes only through a declared entity; validate checks both ends."""
+
+    name: str
+    type: Literal["primary", "foreign"]
+    columns: list[str] = Field(min_length=1)
+    description: str = ""
 
 
 class Uncertainty(_Strict):
@@ -2723,6 +2872,46 @@ class SemanticModel(_Strict):
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
+    # The keys this model shares with other models (Entity): at most one primary entity, its own.
+    entities: list[Entity] = Field(default_factory=list)
+
+    def primary_entity(self) -> Entity | None:
+        return next((e for e in self.entities if e.type == "primary"), None)
+
+    @model_validator(mode="after")
+    def _entities_and_multi_valued(self) -> SemanticModel:
+        """At most one primary entity, entity names unique; a record_count's entity is the primary one; a dimension
+        holding several values a row (separator) is never a series' dimension or a metric's single value, order or
+        release, which each read one value a row."""
+        names = [e.name for e in self.entities]
+        if len(set(names)) != len(names):
+            raise ValueError("a semantic model names each entity once")
+        if sum(e.type == "primary" for e in self.entities) > 1:
+            raise ValueError("a semantic model has at most one primary entity, its own key")
+        primary = self.primary_entity()
+        for m in self.measures:
+            if m.entity is None:
+                continue
+            if primary is None or m.entity != primary.name or m.column not in primary.columns:
+                raise ValueError(
+                    f"measure {m.name}: entity names this model's primary entity, and its column is one of that "
+                    "entity's columns"
+                )
+        multi = {d.name for d in self.dimensions if d.separator is not None}
+        for metric in self.metrics:
+            used = [*metric.single_value_of, *(x for x in (metric.order_by, metric.newest_release) if x)]
+            if found := sorted(multi.intersection(used)):
+                raise ValueError(
+                    f"metric {metric.name} reads one value a row of {found[0]}, which holds several values a row"
+                )
+        for ser in self.series:
+            reads = [ser.time_dimension, ser.location_dimension, ser.week_dimension, ser.age_dimension]
+            named = [*ser.filters, *(x for x in reads if x)]
+            if found := sorted(multi.intersection(named)):
+                raise ValueError(
+                    f"series {ser.condition} reads one value a row of {found[0]}, which holds several values a row"
+                )
+        return self
 
     @model_validator(mode="after")
     def _breakdowns_apart(self) -> SemanticModel:
@@ -3114,6 +3303,10 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # The earlier (version, sha256) texts this contract reads with no owner decision, because every path that
+    # changed since is metadata (the maintainer's decision of 20 Dec 2026; contract_history.py): computed at load from
+    # the texts kept in contracts/_history, never trusted from a label. Empty: none, or any doubt.
+    metadata_from: frozenset[tuple[str, str]] = frozenset()
     # How words are matched to condition labels (config/condition_matching.yaml), shared by every dataset.
     matching: ConditionMatching = field(default_factory=ConditionMatching)
     # Whether it passed the go-live checks for this contract text, and what it lacks (golive.py, hard rule 17): the
@@ -3225,6 +3418,13 @@ class Registry:
 
         return ConditionDim(self)
 
+    @functools.cached_property
+    def gbd_scopes(self) -> ScopeDim:
+        """dim_gbd_scope for this registry (gbd_scope.py): each crosswalk's declared scope, built once on first use."""
+        from health_data_registry.gbd_scope import ScopeDim
+
+        return ScopeDim(self)
+
     @property
     def hosts(self) -> frozenset[str]:
         """Every source's own publisher host: the allowlist of every fetcher but a DOI harvest's. A doi source's
@@ -3256,6 +3456,10 @@ class QuestionWords(_Strict):
     cause_ranking_measure: str = ""
     # Words that ask about laboratory isolates or specimens, not people (suggest_datasets' roles, #904).
     not_people_words: list[str] = Field(default_factory=list)
+    # Words that ask for a percent of tests positive, which counts without the number tested can't give.
+    positivity_words: list[str] = Field(default_factory=list)
+    # Words that ask for positivity only beside a percent word (measures.percent); alone they ask for a count.
+    positive_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:
@@ -3394,8 +3598,15 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     _cross_check(entry, contract, semantic)
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+    from health_data_registry.contract_history import readable_without_decision
+
     return Dataset(
-        entry=entry, contract=contract, semantic=semantic, contract_sha256=sha, matching=load_matching(root)
+        entry=entry,
+        contract=contract,
+        semantic=semantic,
+        contract_sha256=sha,
+        matching=load_matching(root),
+        metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )
 
 
@@ -3494,6 +3705,20 @@ RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGIN
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
+    # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
+    # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
+    crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}
+    for item in _custom(contract.raw.get("customProperties")).get("gbdScope") or []:
+        scoped = str(item["condition"])
+        about = (str(item["gbdCause"]), None if item.get("gbdPathogen") is None else str(item["gbdPathogen"]))
+        if crosswalk.get(scoped) != about:
+            raise RegistryError(
+                f"{entry.id}: the contract's gbdScope declares {scoped!r} against GBD {about[0]!r}"
+                + (f" ({about[1]})" if about[1] else "")
+                + ", but the catalog's gbd.causes "
+                + (f"maps it to {crosswalk[scoped]!r}" if scoped in crosswalk else "has no such condition")
+                + "; keep the two the same"
+            )
     # A condition caveat is looked up by the condition an answer's series carries (tools._dataset_notes), so its key
     # must be one: else it would pass here and never reach an answer.
     answered = {s.condition for s in semantic.series} | (
@@ -3543,6 +3768,20 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for d in semantic.dimensions:
         if d.column not in cols:
             raise RegistryError(f"{entry.id}: dimension {d.name} uses unknown column {d.column}")
+        if d.separator is not None and contract.column(d.column).physical_type.upper() != "VARCHAR":
+            raise RegistryError(
+                f"{entry.id}: dimension {d.name} holds several values a row (separator), so its column "
+                f"{d.column} is text (VARCHAR)"
+            )
+    keys = _primary_key(contract)
+    for ent in semantic.entities:
+        if unknown := [c for c in ent.columns if c not in cols]:
+            raise RegistryError(f"{entry.id}: entity {ent.name} uses unknown column {unknown[0]}")
+        if ent.type == "primary" and sorted(ent.columns) != sorted(keys):
+            raise RegistryError(
+                f"{entry.id}: primary entity {ent.name} is {', '.join(ent.columns)}, but the contract's primary key "
+                f"is {', '.join(keys) or 'not declared'}"
+            )
     for metric in semantic.metrics:
         if metric.newest_release is None:
             continue
@@ -3558,13 +3797,12 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         if m.column not in cols:
             raise RegistryError(f"{entry.id}: measure {m.name} uses unknown column {m.column}")
         if m.kind == "record_count":
-            # A record count counts distinct keys, so its column is the contract's one-column primary key.
-            keys = [str(p.get("name")) for o in contract.raw.get("schema") or [] for p in o.get("properties") or []
-                    if p.get("primaryKey") is True]  # fmt: skip
-            if keys != [m.column]:
+            # A record count counts distinct keys: the contract's one-column primary key, or, keyed by several
+            # columns, the model's primary entity (whose columns validate holds to the primary key, above).
+            if m.entity is None and keys != [m.column]:
                 raise RegistryError(
                     f"{entry.id}: record_count measure {m.name} must count the contract's one-column primary key, "
-                    f"not {m.column}"
+                    f"not {m.column}, or name the model's primary entity (entity) when the key has several columns"
                 )
         elif contract.column(m.column).role != "measure":
             raise RegistryError(
@@ -3806,6 +4044,7 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
+    _check_entities(datasets.values())
     _check_finalizes(datasets)
     _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
@@ -3827,6 +4066,50 @@ def load_registry(root: Path | None = None) -> Registry:
         decision_problems=tuple(problems),
         golive_problems=state.problems,
     )
+
+
+def _primary_key(contract: Contract) -> list[str]:
+    """The contract's primary key columns, in the order its properties list them."""
+    return [str(p.get("name")) for o in contract.raw.get("schema") or [] for p in o.get("properties") or []
+            if p.get("primaryKey") is True]  # fmt: skip
+
+
+def entity_owner(datasets: Iterable[Dataset], name: str) -> Dataset | None:
+    """The dataset whose semantic model declares ``name`` as its primary entity, or None."""
+    return next((ds for ds in datasets if (e := ds.semantic.primary_entity()) and e.name == name), None)
+
+
+def _check_entities(datasets: Iterable[Dataset]) -> None:
+    """Each primary entity is declared by one model only, and every foreign entity names another model's primary
+    entity, on columns of the same types in the same order, so a join on it compares like with like."""
+    every = list(datasets)
+    owners: dict[str, str] = {}
+    for ds in every:
+        if (own := ds.semantic.primary_entity()) is not None:
+            if own.name in owners:
+                raise RegistryError(
+                    f"{ds.id}: primary entity {own.name} is already {owners[own.name]}'s; each key has one owner"
+                )
+            owners[own.name] = ds.id
+    for ds in every:
+        for ent in ds.semantic.entities:
+            if ent.type != "foreign":
+                continue
+            owner = entity_owner(every, ent.name)
+            if owner is None or owner.id == ds.id:
+                raise RegistryError(
+                    f"{ds.id}: foreign entity {ent.name} names no other model's primary entity"
+                )
+            theirs = owner.semantic.primary_entity()
+            keyed = theirs.columns if theirs is not None else []
+            mine = [ds.contract.column(c).physical_type.upper() for c in ent.columns]
+            other = [owner.contract.column(c).physical_type.upper() for c in keyed]
+            if mine != other:
+                raise RegistryError(
+                    f"{ds.id}: foreign entity {ent.name} is {', '.join(ent.columns)} ({', '.join(mine)}), but "
+                    f"{owner.id}'s is {', '.join(keyed)} ({', '.join(other)}); the same columns, of the same "
+                    "types, in the same order"
+                )
 
 
 def _check_finalizes(datasets: Mapping[str, Dataset]) -> None:

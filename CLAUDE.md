@@ -10,7 +10,7 @@ The users are doctors, not developers. Developer docs are in [docs/dev/](docs/de
 
 ## Commands
 
-Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). `make help` lists them all.
+Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv/). `make help` lists them all.
 
 | Command | What it does |
 |---|---|
@@ -158,7 +158,9 @@ src/health_data_registry/
   analysis.py     the analysis tools: rates, comparisons, trends, age adjustment, signals, with the source's
                   own flags carried through
   revisions.py    compare_publications: one year's running total as two weekly tables printed it (NNDSS m3 in year
-                  Y's table, m4 in Y+1's), paired by reporting area at one MMWR week, from declared roles only
+                  Y's table, m4 in Y+1's), paired by reporting area at one MMWR week, from declared roles only; the
+                  pairs are the dbt model int_<id>_publication_pairs, whose SQL (transform_gen.publication_pairs)
+                  the tool runs over the engine's rows
   worksheet.py    compare_publications(worksheet=true): the opt-in review worksheet over the reconciled pairs (#909):
                   describes changes, ranks and leave-out views for a person; concludes nothing
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
@@ -214,13 +216,16 @@ src/health_data_registry/
                   hourly counters (tool, outcome, latency; per source read: rows and size buckets) and caps-report
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
-                  text only by a maintainer's decision), bounded cache
+                  text only by a maintainer's decision, or with no decision when every change since is metadata,
+                  ADR 0026), bounded cache
   decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by the
                   maintainer's `decide`, one read-only file per event, latest per subject wins, each naming exact
                   contract texts by sha256; its export control_plane/owner_decisions/ (ODCS contract, sha256) is
                   what the registry, hub, release gate, validate and dbt read, with the same checks. Kinds:
                   contract compatibility and contract review (hard rule 3)
   contract_changes.py  classifies a contract change by contracts/_change_classes.yaml (config, not code)
+  contract_history.py  the earlier contract texts in contracts/_history a contract reads with no decision, because
+                  every change since is metadata (ADR 0026): checked and classified at load, failing closed
   contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
@@ -244,6 +249,9 @@ src/health_data_registry/
   study_manifest.py the study manifest (#905, docs/dev/study-manifest.md): a versioned record a client composes
                   in its own workspace (protocol, allowlisted steps, inputs with replay status, the result in key
                   order and its hash); never stored by the server
+  evidence.py     the evidence table for one structured abstract (#906, docs/dev/evidence-table.md): each
+                  number in a sentence linked to its result, recomputed before rounding and checked for the
+                  wrong row, dropped qualifiers and missing citations; a person's sign-off is never inferred
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
@@ -254,8 +262,9 @@ catalog/          one reviewed YAML per dataset: infectious-disease sources, Cen
                   covariates that explain their rates (hard rule 11); contracts all draft
 contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
-                  and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
-                  bump each needs
+                  _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
+                  bump each needs, and _history/: earlier contract texts, byte for byte, that a metadata-only change
+                  keeps readable (ADR 0026)
 contracts/products/  one ODPS file per topic data product (e.g. sti.odps.yaml): its output ports are data product
                   views (transform_gen.VIEW), each generated over one mart from its contract in contracts/models/
 control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
@@ -288,7 +297,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -297,7 +306,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
 | `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
@@ -353,6 +362,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
    `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
    For going live, hard rule 17's passing runs are the review: `decide review` is available but not required.
+   A metadata-only contract change needs no owner compatibility decision (the maintainer's decision of 20 Dec 2026,
+   relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr;
+   [ADR 0026](docs/adr/0026-metadata-changes-need-no-decision.md)): a release built with the earlier text is read
+   when every changed path is metadata, computed at load from the earlier text kept in `contracts/_history`, never
+   from a label, and failing closed on anything else. Rules, terms and schema changes still need a rebuilt release.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).

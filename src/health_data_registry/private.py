@@ -54,6 +54,15 @@ MANIFEST_SUFFIX = ".manifest.json"
 _log = logging.getLogger(__name__)
 _SOURCE_ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _PARTITION = re.compile(r"^[a-z0-9][a-z0-9_=.-]{0,63}$")
+# A partition of one conference year, as the DOI harvest (doi_harvest.py) and the listing crawl (private_listing.py)
+# both name it: year=<year>.
+_YEAR_PARTITION = re.compile(r"^year=(\d{4})$")
+
+
+def partition_year(partition: str) -> int | None:
+    """The year a partition named year=<year> holds, or None for a partition named any other way."""
+    found = _YEAR_PARTITION.match(partition)
+    return int(found.group(1)) if found else None
 
 
 class PrivateRefused(ValueError):

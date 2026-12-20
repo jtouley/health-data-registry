@@ -1,17 +1,19 @@
 [project]
 name = "health-data-registry"
-version = "0.1.0"
+version = "0.1.2"
 description = "Ask Claude about observed public health data (CDC, WHO and more), alongside the GBD connector, in plain English: a read-only MCP server over reviewed dataset contracts."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.13,<3.14"
 authors = [{ name = "Jason Touleyrou" }]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Healthcare Industry",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
 dependencies = [
@@ -95,7 +97,7 @@ HDR_PUBLIC_URL = "https://jtouley-health-data-registry-mcp.hf.space/mcp"
 
 [tool.ruff]
 line-length = 110
-target-version = "py312"
+target-version = "py313"
 extend-exclude = ["eval/sealed"]
 
 [tool.ruff.lint]
@@ -108,7 +110,7 @@ ignore = ["E501"]
 "src/health_data_registry/ratchet.py" = ["S603", "S607"]  # the Trusted gate reads git objects with fixed arguments
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.13"
 files = ["src", "eval", "tools", "scripts/branch_hygiene.py"]
 exclude = ["^eval/sealed/"]
 strict = true

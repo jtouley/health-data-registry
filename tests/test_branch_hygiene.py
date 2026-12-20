@@ -5,8 +5,10 @@ from __future__ import annotations
 import email.message
 import io
 import re
+import time
 import urllib.error
 import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,7 +27,7 @@ FRESH = "2026-11-25T01:00:00Z"  # under 24 hours
 CFG = bh.Config(
     keep={"research/*": "kept for the ledger"},
     purge={"claude/mi-sitemap-seeds": "sitemap data"},
-    probes={"ci/fast-ci-probe-*": "probe", "pre-pr/ci-fast-*probe*": "pre-pr probe"},
+    probes={"ci/fast-ci-probe-*": "probe"},
 )
 
 
@@ -66,8 +68,8 @@ class FakeGitHub:
     rate_limited: bool = False
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-        for (m, prefix), status in self.fail.items():
-            if m == method and path.startswith(prefix):
+        for (verb, prefix), status in self.fail.items():
+            if verb == method and path.startswith(prefix):
                 raise bh.ApiError(status, f"{method} {path}: HTTP {status}")
         path, _, query = path.partition("?")
         params = dict(urllib.parse.parse_qsl(query))
@@ -223,23 +225,22 @@ def gh() -> FakeGitHub:
     g.branch("feat/mid", 4, MID)
     g.branch("feat/open-pr", 5, OLD)
     g.branch("feat/stack-base", 6, OLD)
-    g.branch("pre-pr/feat/open-pr", 12, OLD)
     g.branch("dependabot/uv/x", 7, OLD)
     g.branch("research/notes", 8, OLD)
     g.branch("claude/mi-sitemap-seeds", 9, MID)
     g.branch("wip/feat-merged", 10, MID)
     g.branch("wip/feat-active", 11, MID)
-    g.branch("pre-pr/feat-done", 13, MID)
-    g.branch("pre-pr/feat-abandoned", 14, MID)
+    g.branch("wip/feat-done", 13, MID)
+    g.branch("wip/feat-abandoned", 14, MID)
     g.branch("ci/fast-ci-probe-base", 15, OLD, pushed="2026-11-24T08:00:00Z")
-    g.branch("pre-pr/ci-fast-mutation-probe-2", 16, MID)
-    g.branch("pre-pr/ci-fast-ci-probe-new", 17, OLD, pushed="2026-11-25T09:00:00Z")
+    g.branch("ci/fast-ci-probe-old", 16, MID)
+    g.branch("ci/fast-ci-probe-new", 17, OLD, pushed="2026-11-25T09:00:00Z")
     g.branch("feat/old-commit-new-push", 18, OLD, pushed=MID)
     g.open_pulls = [("feat/open-pr", "main"), ("feat/on-stack", "feat/stack-base")]
     g.commit_pulls[sha(10)] = [closed(19)]
     g.commit_pulls[sha(11)] = [{"number": 20, "state": "open", "merged_at": None}, closed(9)]
     g.commit_pulls[sha(13)] = [closed(21), closed(3)]
-    g.abandoned("feat-abandoned", 14, 22)
+    g.abandoned("wip/feat-abandoned", 14, 22)
     return g
 
 
@@ -247,6 +248,8 @@ def test_plan_sorts_every_branch_into_keep_archive_or_purge(gh: FakeGitHub) -> N
     decisions, _ = run(gh, dry_run=True)
     assert actions(decisions) == {
         "ci/fast-ci-probe-base": "archive",
+        "ci/fast-ci-probe-new": "keep",
+        "ci/fast-ci-probe-old": "archive",
         "claude/mi-sitemap-seeds": "purge",
         "dependabot/uv/x": "keep",
         "feat/mid": "keep",
@@ -255,14 +258,11 @@ def test_plan_sorts_every_branch_into_keep_archive_or_purge(gh: FakeGitHub) -> N
         "feat/stack-base": "keep",
         "feat/stale": "archive",
         "main": "keep",
-        "pre-pr/ci-fast-ci-probe-new": "keep",
-        "pre-pr/ci-fast-mutation-probe-2": "archive",
-        "pre-pr/feat-abandoned": "archive",
-        "pre-pr/feat-done": "archive",
-        "pre-pr/feat/open-pr": "keep",
         "release": "keep",
         "research/notes": "keep",
+        "wip/feat-abandoned": "archive",
         "wip/feat-active": "keep",
+        "wip/feat-done": "archive",
         "wip/feat-merged": "archive",
     }
     reasons = {d.branch: d.reason for d in decisions}
@@ -270,17 +270,17 @@ def test_plan_sorts_every_branch_into_keep_archive_or_purge(gh: FakeGitHub) -> N
     assert reasons["release"] == "protected branch"
     assert reasons["feat/open-pr"] == "has an open pull request"
     assert reasons["feat/stack-base"] == "base of an open pull request"
-    assert reasons["pre-pr/feat/open-pr"] == "pre-pr twin of an open pull request"
     assert reasons["dependabot/uv/x"] == "dependabot branch"
     assert reasons["research/notes"] == "keep list: kept for the ledger"
     assert reasons["feat/stale"] == "no push or commit since 2026-11-01"
     assert reasons["feat/mid"] == "active: last push or commit 2026-11-23"
     assert reasons["feat/old-commit-new-push"] == "active: last push or commit 2026-11-23"
     assert reasons["wip/feat-merged"] == "its pull request #19 was merged"
-    assert reasons["pre-pr/feat-done"] == "its pull request #21 was merged"
-    assert reasons["pre-pr/feat-abandoned"] == "its pull request #22 was closed without merging"
+    assert reasons["wip/feat-done"] == "its pull request #21 was merged"
+    assert reasons["wip/feat-abandoned"] == "its pull request #22 was closed without merging"
     assert reasons["ci/fast-ci-probe-base"] == "CI probe branch (probe)"
-    assert reasons["pre-pr/ci-fast-ci-probe-new"] == "active in the last 24 hours"
+    assert reasons["ci/fast-ci-probe-old"] == "CI probe branch (probe)"
+    assert reasons["ci/fast-ci-probe-new"] == "active in the last 24 hours"
     assert reasons["claude/mi-sitemap-seeds"] == "purge list: sitemap data"
 
 
@@ -293,29 +293,27 @@ OPEN = {"number": 30, "state": "open", "merged_at": None}
 SELECTION = [
     ("main", OLD, None, False, [], [], "keep", "default branch"),
     ("release", OLD, None, True, [], [], "keep", "protected branch"),
-    ("pre-pr/feat", OLD, None, True, [], [closed(1)], "keep", "protected branch"),
+    ("wip/feat", OLD, None, True, [], [closed(1)], "keep", "protected branch"),
     ("feat/a", OLD, None, False, [("feat/a", "main")], [], "keep", "has an open pull request"),
     ("feat/base", OLD, None, False, [("feat/b", "feat/base")], [], "keep", "base of an open pull request"),
-    ("pre-pr/feat/a", OLD, None, False, [("feat/a", "main")], [closed(1)], "keep",
-     "pre-pr twin of an open pull request"),
+    # A pre-pr/ name gets no special treatment: an open pull request from the name it once shadowed keeps
+    # nothing, and its closed pull requests don't archive it.
+    ("pre-pr/feat/a", OLD, None, False, [("feat/a", "main")], [closed(1)], "archive",
+     "no push or commit since 2026-11-01"),
     ("wip/a", OLD, None, False, [("wip/a", "main")], [closed(1)], "keep", "has an open pull request"),
     ("dependabot/pip/x", OLD, None, False, [], [], "keep", "dependabot branch"),
-    ("pre-pr/feat/c", FRESH, None, False, [], [closed(2)], "keep", "active in the last 24 hours"),
+    ("wip/feat/c", FRESH, None, False, [], [closed(2)], "keep", "active in the last 24 hours"),
     ("wip/c", OLD, FRESH, False, [], [closed(2)], "keep", "active in the last 24 hours"),
     ("ci/fast-ci-probe-9", FRESH, None, False, [], [], "keep", "active in the last 24 hours"),
-    ("pre-pr/feat/d", MID, None, False, [], [closed(3)], "archive", "its pull request #3 was merged"),
-    ("pre-pr/feat/e", MID, None, False, [], [closed(4, merged=False)], "archive",
+    ("wip/feat/d", MID, None, False, [], [closed(3)], "archive", "its pull request #3 was merged"),
+    ("wip/feat/e", MID, None, False, [], [closed(4, merged=False)], "archive",
      "its pull request #4 was closed without merging"),
     ("wip/f", MID, None, False, [], [closed(5), closed(6, merged=False)], "archive",
      "its pull request #6 was closed without merging"),
     ("wip/g", MID, None, False, [], [OPEN, closed(5)], "keep", "active: last push or commit 2026-11-23"),
-    ("pre-pr/h", MID, None, False, [], [], "keep", "active: last push or commit 2026-11-23"),
+    ("wip/h", MID, None, False, [], [], "keep", "active: last push or commit 2026-11-23"),
     ("feat/i", MID, None, False, [], [closed(7)], "keep", "active: last push or commit 2026-11-23"),
     ("ci/fast-ci-probe-x", MID, None, False, [], [], "archive", "CI probe branch (fast-CI probe)"),
-    ("pre-pr/ci-fast-ci-probe-y", MID, None, False, [], [], "archive",
-     "CI probe branch (fast-CI probe left from the retired pre-PR step)"),
-    ("pre-pr/ci/fast-mutation-rerun", MID, None, False, [], [], "archive",
-     "CI probe branch (mutation re-run probe left from the retired pre-PR step)"),
     ("ci/fast-mutation-rerun", MID, None, False, [], [], "keep", "active: last push or commit 2026-11-23"),
     ("claude/mi-sitemap-seeds", MID, None, False, [], [], "purge",
      "purge list: contains sitemap data that must not stay in the repo (issue #67)"),
@@ -328,7 +326,7 @@ SELECTION = [
     # A fork's branch of the same name says nothing about ours.
     ("claude/mi-sitemap-seeds", MID, None, False, [("claude/mi-sitemap-seeds", "main", "eve/registry")], [],
      "purge", "purge list: contains sitemap data that must not stay in the repo (issue #67)"),
-    ("pre-pr/feat/z", MID, None, False, [("feat/z", "main", "eve/registry")], [closed(8)], "archive",
+    ("wip/z", MID, None, False, [("wip/z", "main", "eve/registry")], [closed(8)], "archive",
      "its pull request #8 was merged"),
     # A fork's pull request into one of our branches can't keep it silently: a maintainer decides.
     ("claude/mi-sitemap-seeds", MID, None, False, [("x", "claude/mi-sitemap-seeds", "eve/registry")], [],
@@ -362,7 +360,7 @@ def test_selection_table(
     g.commit_pulls[sha(2)] = [p for p in head_pulls if p["state"] == "open" or p["merged_at"]]
     for p in head_pulls:
         if p["state"] == "closed" and not p["merged_at"]:
-            g.abandoned(name.removeprefix("pre-pr/"), 2, p["number"])
+            g.abandoned(name, 2, p["number"])
     cfg = bh.load_config(bh.DEFAULT_CONFIG)
     (d,) = [d for d in bh.plan(g, REPO, cfg, NOW) if d.branch == name]
     assert (d.action, d.reason) == (action, reason)
@@ -371,7 +369,7 @@ def test_selection_table(
 def test_nothing_under_24_hours_old_is_archived() -> None:
     g = FakeGitHub()
     g.branch("main", 1, OLD)
-    g.branch("pre-pr/x", 2, FRESH)
+    g.branch("wip/x", 2, FRESH)
     g.branch("ci/fast-ci-probe-y", 3, FRESH)
     g.branch("wip/z", 4, OLD, pushed=FRESH)
     g.branch("edge", 5, "2026-11-24T12:00:01Z")
@@ -418,9 +416,9 @@ def test_live_run_tags_verifies_then_deletes_and_purges_without_a_tag(gh: FakeGi
             "ci/fast-ci-probe-base",
             "claude/mi-sitemap-seeds",
             "feat/stale",
-            "pre-pr/ci-fast-mutation-probe-2",
-            "pre-pr/feat-abandoned",
-            "pre-pr/feat-done",
+            "ci/fast-ci-probe-old",
+            "wip/feat-abandoned",
+            "wip/feat-done",
             "wip/feat-merged",
         ]
     )
@@ -430,14 +428,13 @@ def test_live_run_tags_verifies_then_deletes_and_purges_without_a_tag(gh: FakeGi
     assert {o.action for o in outcomes} == {"archived", "purged"}
 
 
-def test_open_pull_request_branches_and_their_twins_are_never_touched(gh: FakeGitHub) -> None:
+def test_open_pull_request_branches_are_never_touched(gh: FakeGitHub) -> None:
     gh.open_pulls += [("claude/mi-sitemap-seeds", "main"), ("ci/fast-ci-probe-base", "main")]
     decisions, _ = run(gh)
     for name in (
         "claude/mi-sitemap-seeds",
         "ci/fast-ci-probe-base",
         "feat/open-pr",
-        "pre-pr/feat/open-pr",
         "feat/stack-base",
         "main",
         "release",
@@ -527,23 +524,23 @@ def test_a_branch_that_moved_or_became_protected_after_the_plan_is_kept(gh: Fake
 
 def test_a_pull_request_opened_after_the_plan_keeps_the_branch(gh: FakeGitHub) -> None:
     decisions = bh.plan(gh, REPO, CFG, NOW)
-    gh.open_pulls += [("feat/stale", "main"), ("feat/x", "wip/feat-merged"), ("feat-done", "main")]
+    gh.open_pulls += [("feat/stale", "main"), ("feat/x", "wip/feat-merged"), ("wip/feat-done", "main")]
     gh.open_pulls += [("ci/fast-ci-probe-base", "main", "eve/registry")]  # a fork's head says nothing
     outcomes = bh.apply(gh, REPO, decisions, DAY, False)
     assert outcome(outcomes, "feat/stale").detail == "an open pull request uses it now"
     assert outcome(outcomes, "wip/feat-merged").detail == "it is now the base of an open pull request"
-    assert outcome(outcomes, "pre-pr/feat-done").detail == "its pull request is open again"
+    assert outcome(outcomes, "wip/feat-done").detail == "an open pull request uses it now"
     assert outcome(outcomes, "ci/fast-ci-probe-base").action == "archived"
-    assert {"feat/stale", "wip/feat-merged", "pre-pr/feat-done"} <= set(gh.branches)
+    assert {"feat/stale", "wip/feat-merged", "wip/feat-done"} <= set(gh.branches)
     gh.open_pulls = [("feat/mid", "main")]
     assert bh.open_pull(gh, REPO, "feat/mid") == "an open pull request uses it now"
-    assert bh.open_pull(gh, REPO, "pre-pr/feat/mid") == "its pull request is open again"
+    assert bh.open_pull(gh, REPO, "pre-pr/feat/mid") is None  # a pre-pr/ name gets no special treatment
     assert bh.open_pull(gh, REPO, "main") == "it is now the base of an open pull request"
     assert bh.open_pull(gh, REPO, "feat/other") is None
-    assert bh.open_pull(gh, REPO, "pre-pr/feat/other") is None
     gh.fail[("GET", f"/repos/{REPO}/pulls")] = 500
     d = bh.Decision("feat/mid", sha(4), "archive", "r")
-    assert bh.check_deletable(gh, REPO, d.branch, d.sha).startswith("could not read its open pull requests")
+    why = bh.check_deletable(gh, REPO, d.branch, d.sha)
+    assert why is not None and why.startswith("could not read its open pull requests")
 
 
 def test_a_run_deletes_at_most_max_deletes_purges_first(
@@ -615,12 +612,12 @@ def test_a_purge_lists_older_archive_tags(gh: FakeGitHub) -> None:
 def test_a_ruleset_that_forbids_deletion_is_checked_not_assumed(gh: FakeGitHub) -> None:
     gh.rules["feat/stale"] = [{"type": "deletion"}]
     gh.rules["wip/feat-merged"] = [{"type": "required_signatures"}]
-    gh.fail[("GET", f"/repos/{REPO}/rules/branches/pre-pr/feat-done")] = 500
+    gh.fail[("GET", f"/repos/{REPO}/rules/branches/wip/feat-done")] = 500
     _, outcomes = run(gh)
     assert outcome(outcomes, "feat/stale").detail == "a ruleset forbids deleting it"
     assert "wip/feat-merged" in gh.deleted()
-    assert outcome(outcomes, "pre-pr/feat-done").detail.startswith("could not read the rulesets")
-    assert "feat/stale" in gh.branches and "pre-pr/feat-done" in gh.branches
+    assert outcome(outcomes, "wip/feat-done").detail.startswith("could not read the rulesets")
+    assert "feat/stale" in gh.branches and "wip/feat-done" in gh.branches
 
 
 def test_a_branch_already_gone_counts_as_done(gh: FakeGitHub) -> None:
@@ -646,9 +643,9 @@ def test_unreadable_history_keeps_the_branch(gh: FakeGitHub) -> None:
     assert "could not read its last commit or push" in {d.branch: d.reason for d in decisions}["feat/stale"]
     g = FakeGitHub()
     g.branch("main", 1, OLD)
-    g.branch("pre-pr/x", 2, MID)
+    g.branch("wip/x", 2, MID)
     g.fail[("GET", f"/repos/{REPO}/commits/{sha(2)}/pulls")] = 500
-    (d,) = [d for d in bh.plan(g, REPO, CFG, NOW) if d.branch == "pre-pr/x"]
+    (d,) = [d for d in bh.plan(g, REPO, CFG, NOW) if d.branch == "wip/x"]
     assert (d.action, d.reason.startswith("could not read its pull requests")) == ("keep", True)
 
 
@@ -719,7 +716,7 @@ def test_apply_records_every_outcome_in_order_and_logs_each(
         bh.Decision("wip/feat-merged", sha(10), "archive", "merged"),
         bh.Decision("x/held", sha(5), "hold", "fork base"),
         bh.Decision("claude/mi-sitemap-seeds", sha(9), "purge", "purge list: sitemap data"),
-        bh.Decision("pre-pr/feat-done", sha(13), "archive", "done"),
+        bh.Decision("wip/feat-done", sha(13), "archive", "done"),
         bh.Decision("ci/fast-ci-probe-base", sha(15), "archive", "probe"),
     ]
     out: list[bh.Outcome] = []
@@ -732,7 +729,7 @@ def test_apply_records_every_outcome_in_order_and_logs_each(
         bh.Outcome("claude/mi-sitemap-seeds", "purged", "purge list: sitemap data"),
         bh.Outcome("feat/stale", "archived", "old", "archive/feat/stale/2026-11-25"),
         bh.Outcome("wip/feat-merged", "archived", "merged", "archive/wip/feat-merged/2026-11-25"),
-        bh.Outcome("pre-pr/feat-done", "deferred", "left for the next run (at most 3 a run): done"),
+        bh.Outcome("wip/feat-done", "deferred", "left for the next run (at most 3 a run): done"),
         bh.Outcome("ci/fast-ci-probe-base", "deferred", "left for the next run (at most 3 a run): probe"),
     ]
     assert paused == [bh.PAUSE, bh.PAUSE]
@@ -785,13 +782,14 @@ def test_closed_pr_finds_an_abandoned_pull_request_by_head_branch() -> None:
     g = FakeGitHub()
     g.abandoned("feat/x", 5, 30)
     assert g.request("GET", f"/repos/{REPO}/commits/{sha(5)}/pulls") == []
-    assert bh.closed_pr(g, REPO, "pre-pr/feat/x", sha(5)) == (30, False)
     assert bh.closed_pr(g, REPO, "feat/x", sha(5)) == (30, False)
+    # Found by the branch's own name only: a pre-pr/ name gets no special treatment.
+    assert bh.closed_pr(g, REPO, "pre-pr/feat/x", sha(5)) is None
     # A pull request whose last head is another commit says nothing about this one.
-    assert bh.closed_pr(g, REPO, "pre-pr/feat/x", sha(6)) is None
+    assert bh.closed_pr(g, REPO, "feat/x", sha(6)) is None
     # Another owner's branch of the same name is not ours.
     g.closed_pulls[0]["head"]["repo"] = {"full_name": "eve/registry"}
-    assert bh.closed_pr(g, REPO, "pre-pr/feat/x", sha(5)) is None
+    assert bh.closed_pr(g, REPO, "feat/x", sha(5)) is None
 
 
 def test_peel_follows_nested_tags_and_refuses_non_commits() -> None:
@@ -816,7 +814,7 @@ def test_report_lists_actions_restore_commands_and_kept_branches(gh: FakeGitHub)
     decisions, outcomes = run(gh)
     text = bh.report(decisions, outcomes, dry_run=False, run_url="https://example.test/run/1", day=DAY)
     assert text.startswith("Branch hygiene, 2026-11-25, live. Run: https://example.test/run/1\n")
-    assert "18 branches: 6 archived, 1 purged, 0 not deleted (needs a maintainer), 11 kept." in text
+    assert "17 branches: 6 archived, 1 purged, 0 not deleted (needs a maintainer), 10 kept." in text
     assert "### Archived (tagged, verified, then deleted)" in text
     assert "### Purged (deleted with no tag)" in text
     restore = (
@@ -824,7 +822,7 @@ def test_report_lists_actions_restore_commands_and_kept_branches(gh: FakeGitHub)
         ' && git push origin "refs/tags/archive/feat/stale/2026-11-25^{commit}:refs/heads/feat/stale"'
     )
     assert f"  - restore: `{restore}`" in text
-    assert "<details><summary>Kept: 11 branch(es)</summary>" in text
+    assert "<details><summary>Kept: 10 branch(es)</summary>" in text
     assert "- `main`: default branch" in text
     purged = text.split("### Purged")[1].split("###")[0]
     assert "restore:" not in purged
@@ -876,33 +874,32 @@ def pr_repo() -> FakeGitHub:
     g = FakeGitHub()
     g.commits[sha(3)] = OLD
     g.branch("main", 1, OLD)
-    g.branch("pre-pr/feat/x", 3, MID)
     return g
 
 
-def test_pr_merged_tags_the_head_and_archives_the_twin() -> None:
+def test_pr_merged_tags_the_head() -> None:
     g = pr_repo()
     out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, True, CFG, NOW)
-    assert [(o.branch, o.action) for o in out] == [("feat/x", "tagged"), ("pre-pr/feat/x", "archived")]
+    assert [(o.branch, o.action) for o in out] == [("feat/x", "tagged")]
+    assert out[0].detail == "merged in pull request #41"
     assert bh.peel(g, REPO, "archive/feat/x/2026-11-25") == sha(3)
-    assert bh.peel(g, REPO, "archive/pre-pr/feat/x/2026-11-25") == sha(3)
-    assert g.deleted() == ["pre-pr/feat/x"]
+    assert g.deleted() == []
     again = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, True, CFG, NOW)
     assert [o.action for o in again] == ["tagged"]
-    assert [k for k, _ in g.writes].count("tag-object") == 2
+    assert [k for k, _ in g.writes].count("tag-object") == 1
 
 
 def test_pr_merged_tags_the_head_when_github_shows_the_new_tag_late(monkeypatch: pytest.MonkeyPatch) -> None:
     # Runs 48449482023 and 48689411286: the tag was created, the read straight after it answered 404, and the
     # job failed with "resolves to nothing". The read is tried again after each wait until the tag shows.
     waits: list[float] = []
-    monkeypatch.setattr(bh.time, "sleep", waits.append)
+    monkeypatch.setattr(time, "sleep", waits.append)
     g = pr_repo()
     g.lag = 3
     out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, True, CFG, NOW)
-    assert [(o.branch, o.action) for o in out] == [("feat/x", "tagged"), ("pre-pr/feat/x", "archived")]
-    assert waits == [1.0, 2.0, 4.0] * 2  # three 404s for each of the two tags it made
-    assert [k for k, _ in g.writes].count("tag-object") == 2
+    assert [(o.branch, o.action) for o in out] == [("feat/x", "tagged")]
+    assert waits == [1.0, 2.0, 4.0]  # three 404s before the tag showed
+    assert [k for k, _ in g.writes].count("tag-object") == 1
 
 
 def test_a_new_tag_still_missing_after_every_wait_keeps_the_branch() -> None:
@@ -965,47 +962,12 @@ def test_read_back_waits_only_on_a_missing_tag() -> None:
     assert waits == [1.0]
 
 
-def test_pr_closed_unmerged_archives_the_twin_only() -> None:
+def test_pr_closed_unmerged_does_nothing() -> None:
     g = pr_repo()
-    out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)
-    assert [(o.branch, o.action) for o in out] == [("pre-pr/feat/x", "archived")]
-    assert "closed without merging" in out[0].detail
-
-
-def test_pr_twin_with_other_work_or_still_in_use_is_kept() -> None:
-    g = pr_repo()
-    g.branches["pre-pr/feat/x"] = (sha(4), False)
-    g.commits[sha(4)] = MID
-    out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)
-    assert out[-1].action == "kept" and "not a commit of pull request #41" in out[-1].detail
-    g.ancestors[sha(3)] = {sha(4)}  # the twin's head is an earlier commit of the pull request
-    assert bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)[-1].action == "archived"
-    g2 = pr_repo()
-    g2.open_pulls = [("feat/x", "main")]  # reopened meanwhile
-    assert bh.pr_closed(g2, REPO, "feat/x", sha(3), 41, False, CFG, NOW)[-1].action == "kept"
-    g3 = pr_repo()
-    g3.branches["pre-pr/feat/x"] = (sha(3), True)
-    assert bh.pr_closed(g3, REPO, "feat/x", sha(3), 41, False, CFG, NOW)[-1].detail == "protected branch"
-    assert g.deleted() == ["pre-pr/feat/x"] and g2.deleted() == [] and g3.deleted() == []
-
-
-def test_pr_twin_also_held_by_another_open_pull_request_is_kept() -> None:
-    g = pr_repo()
-    g.commit_pulls[sha(3)] = [
-        {"number": 41, "state": "closed", "merged_at": None},
-        {"number": 50, "state": "open"},
-    ]
-    out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)
-    assert (out[-1].action, out[-1].detail) == ("kept", "its head is also in open pull request #50")
-    assert g.deleted() == []
-
-
-def test_pr_closed_reports_unreadable_open_pull_requests() -> None:
-    g = pr_repo()
-    g.fail[("GET", f"/repos/{REPO}/pulls")] = 404
-    out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)
-    assert (out[-1].branch, out[-1].action) == ("pre-pr/feat/x", "failed")
-    assert out[-1].detail.startswith("could not read the open pull requests")
+    g.branch("pre-pr/feat/x", 3, MID)  # a pre-pr/ name gets no special treatment
+    g.fail[("GET", f"/repos/{REPO}")] = 500  # not one read is made
+    assert bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW) == []
+    assert g.writes == [] and g.reads == {}
 
 
 def test_pr_closed_edge_cases() -> None:
@@ -1014,45 +976,20 @@ def test_pr_closed_edge_cases() -> None:
     assert bh.pr_closed(g, REPO, "feat/x", "HEAD", 1, True, CFG, NOW)[0].action == "failed"
     assert bh.pr_closed(g, REPO, "claude/mi-sitemap-seeds", sha(3), 1, True, CFG, NOW) == []
     assert bh.pr_closed(g, REPO, "feat/none", sha(3), 1, False, CFG, NOW) == []
-    assert [o.action for o in bh.pr_closed(g, REPO, "pre-pr/feat/x", sha(3), 1, True, CFG, NOW)] == ["tagged"]
     assert g.deleted() == []
-    g.fail[("GET", f"/repos/{REPO}/branches/pre-pr")] = 500
-    assert bh.pr_closed(g, REPO, "feat/x", sha(3), 1, False, CFG, NOW)[-1].action == "failed"
-    g4 = pr_repo()
-    g4.branches["pre-pr/feat/x"] = (sha(4), False)
-    g4.fail[("GET", f"/repos/{REPO}/commits/{sha(4)}/pulls")] = 500
-    assert bh.pr_closed(g4, REPO, "feat/x", sha(3), 1, False, CFG, NOW)[-1].action == "failed"
     g5 = pr_repo()
     g5.tag_points_elsewhere = True
-    assert [o.action for o in bh.pr_closed(g5, REPO, "feat/x", sha(3), 1, True, CFG, NOW)] == [
-        "failed",
-        "failed",
-    ]
+    assert [o.action for o in bh.pr_closed(g5, REPO, "feat/x", sha(3), 1, True, CFG, NOW)] == ["failed"]
     assert g5.deleted() == []
-
-
-def test_pr_closed_leaves_a_twin_active_in_the_last_24_hours_to_the_sweep() -> None:
-    g = pr_repo()
-    g.commits[sha(3)] = FRESH
-    out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)
-    assert [(o.branch, o.action) for o in out] == [("pre-pr/feat/x", "kept")]
-    assert out[0].detail == "active in the last 24 hours; the daily sweep archives it later"
-    g2 = pr_repo()
-    g2.pushes["pre-pr/feat/x"] = FRESH  # an old commit pushed again just now
-    assert bh.pr_closed(g2, REPO, "feat/x", sha(3), 41, False, CFG, NOW)[-1].action == "kept"
-    g3 = pr_repo()
-    g3.fail[("GET", f"/repos/{REPO}/activity")] = 500
-    assert bh.pr_closed(g3, REPO, "feat/x", sha(3), 41, False, CFG, NOW)[-1].action == "failed"
-    assert g.deleted() == [] and g2.deleted() == [] and g3.deleted() == []
 
 
 def test_load_config(tmp_path: Path) -> None:
     real = bh.load_config(bh.DEFAULT_CONFIG)
     assert "claude/mi-sitemap-seeds" in real.purge
-    assert real.probe("ci/fast-ci-probe-base") and real.probe("pre-pr/ci-fast-mutation-probe-2")
-    assert real.probe("pre-pr/ci/fast-mutation-rerun")
-    assert real.probe("pre-pr/ci/fast-mutation-rerun-2") is None
-    assert real.probe("pre-pr/ci-fast-ci") is None and real.probe("ci/fast-mutation") is None
+    assert real.probe("ci/fast-ci-probe-base")
+    assert real.probe("ci/fast-ci-probe") is None and real.probe("ci/fast-mutation") is None
+    # The probes of the pre-pr/ step are gone: a pre-pr/ name gets no special treatment.
+    assert real.probe("pre-pr/ci-fast-mutation-probe-2") is None
     p = tmp_path / "c.yaml"
     p.write_text("keep:\n  - name: 'x/*'\n    reason: r\npurge: []\n", encoding="utf-8")
     cfg = bh.load_config(p)
@@ -1069,7 +1006,7 @@ def test_load_config(tmp_path: Path) -> None:
         "probes:\n  - name: '**'\n    reason: r\n",
         "probes:\n  - name: '?*'\n    reason: r\n",
         "probes:\n  - name: '*/*'\n    reason: r\n",
-        "probes:\n  - name: 'pre-pr/*'\n    reason: r\n",
+        "probes:\n  - name: 'wip/*'\n    reason: r\n",
         "keep:\n  - just-a-string\n",
     ):
         p.write_text(bad, encoding="utf-8")
@@ -1080,13 +1017,13 @@ def test_load_config(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("pattern", "ok"),
     [
-        ("pre-pr/ci/fast-mutation-rerun", True),  # exact
+        ("ci/fast-mutation-rerun", True),  # exact
         ("ci/fast-ci-probe-*", True),
-        ("pre-pr/ci-fast-*probe*", True),
+        ("wip/ci-fast-*probe*", True),
         ("?*", False),
         ("*-*", False),
         ("[!~]*", False),
-        ("pre-pr/*probe*", False),  # nothing fixed past the first /
+        ("wip/*probe*", False),  # nothing fixed past the first /
         ("ci-probe-*", False),  # no fixed first path segment
         ("ci/fast-*", False),  # not named a probe
         ("ci/x*probe*", True),
@@ -1126,7 +1063,7 @@ def test_github_api_says_when_a_refusal_is_the_rate_limit(
     def refuse(req: Any, timeout: float) -> Any:
         raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", msg, io.BytesIO(body))
 
-    monkeypatch.setattr(bh.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
     api = bh.GitHubApi("t")
     with pytest.raises(bh.ApiError) as err:
         api.request("GET", "/repos/o/r/branches/x")
@@ -1138,7 +1075,11 @@ def test_q_quotes_everything_but_slashes() -> None:
     assert bh.q("a/b c#d") == "a/b%20c%23d"
 
 
-def test_main_run_writes_the_report_and_changes(gh: FakeGitHub, tmp_path: Path, capsys: Any) -> None:
+def test_main_run_writes_the_report_and_changes(
+    gh: FakeGitHub, tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # main's read-back waits run on a fake sleep
+    monkeypatch.setattr(time, "sleep", [].append)
     gh.tag_points_elsewhere = True
     report, changes = tmp_path / "r.md", tmp_path / "c.md"
     argv = ["run", "--repo", REPO, "--report", str(report), "--changes", str(changes), "--run-url", "u"]
@@ -1151,8 +1092,9 @@ def test_main_run_writes_the_report_and_changes(gh: FakeGitHub, tmp_path: Path, 
 
 
 def test_main_run_that_stops_early_still_reports_what_it_deleted(
-    gh: FakeGitHub, tmp_path: Path, capsys: Any
+    gh: FakeGitHub, tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(time, "sleep", [].append)  # main's read-back waits run on a fake sleep
     real = gh.request
 
     def broken(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
@@ -1192,8 +1134,8 @@ def test_main_pr_closed(tmp_path: Path, capsys: Any) -> None:
     base = ["--repo", REPO, "--sha", sha(3), "--report", str(report)]
     assert bh.main(["pr-closed", *base, "--branch", "feat/x", "--pr", "5", "--merged"], lambda: g) == 0
     text = report.read_text(encoding="utf-8")
-    assert text.startswith("Pull request #5 closed: 1 archived, 0 purged, 0 not deleted")
-    assert "### Tagged" in text and "restore:" in text
+    assert text.startswith("Pull request #5 closed: 0 archived, 0 purged, 0 not deleted")
+    assert "### Tagged" in text and "- `feat/x`: merged in pull request #5; tag `archive/feat/x/" in text
     assert bh.main(["pr-closed", *base, "--branch", "bad name", "--pr", "5"], lambda: g) == 1
     assert "::warning::" in capsys.readouterr().out
 
