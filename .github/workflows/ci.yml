@@ -36,7 +36,7 @@ concurrency:
 # literally, so every check name is known before the run; the Tests job fails when the two disagree, and CI result
 # requires this many shards' coverage.
 env:
-  TEST_SHARDS: "10"
+  TEST_SHARDS: "6"
 
 jobs:
   # Seconds: the merge base a pull request's checks compare with. No project install.
@@ -158,7 +158,7 @@ jobs:
   # files). Every run runs every test with coverage, and CI result combines the shards' coverage and checks the
   # floor on the whole suite. The matrix is literal so every check name is known before the run.
   test:
-    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
+    name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 6)
     runs-on: ubuntu-latest
     # A backstop for a hung job only, never a time budget (2 Dec 2026, #345; see the Checks job). Tests used to be
     # cancelled at 15 minutes while the same commit passed on another attempt (#489); 45 is three times the slowest
@@ -168,7 +168,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.13"]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

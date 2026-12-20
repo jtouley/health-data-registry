@@ -12,7 +12,6 @@ from health_data_registry.adapters.row_guard import (
     check_grain,
     is_identifier,
     is_measure_field,
-    is_person_field,
     is_population_field,
     person_kind,
     unwrap,
@@ -157,7 +156,7 @@ def test_a_text_count_is_not_a_one() -> None:
      ("ZIP code, age >= 65", True), ("Date of birth (age < 1)", True), ("Sex, All ages", True)],
 )  # fmt: skip
 def test_person_fields(field: str, person: bool) -> None:
-    assert is_person_field(field) is person
+    assert (person_kind(field) is not None) is person
 
 
 @pytest.mark.parametrize(
