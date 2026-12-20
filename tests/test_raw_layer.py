@@ -1,7 +1,8 @@
 """Hard rule 15 for every stored source: the raw records dbt reads hold each value exactly as the publisher sent it.
 
 One test per stored source, from its synthetic transform fixture (tests/fixtures/transform/raw_records), so a new
-source gets the check from its fixture alone, with no test file of its own (#1001). The per-source tests that only
+source needs its fixture and its id in STORED, never a test file of its own (#1001); the guard below fails a stored
+source that has neither. The per-source tests that only
 repeated this check run here too, on their own hand-written records; per-source tests that also check a source's
 own absent values or labels stay in their files.
 """
@@ -130,6 +131,9 @@ def _assert_kept_as_sent(sent: list[dict[str, Any]], kept: list[dict[str, Any]])
 
 @pytest.mark.parametrize("dataset_id", STORED)
 def test_a_stored_source_s_raw_layer_keeps_its_fixture_as_sent(tmp_path: Path, dataset_id: str) -> None:
+    """A source's fixture files are loaded as one snapshot. A fixture with two files (cdc_nndss_weekly) models two
+    loads for dbt, and the second is no complete publisher pull on its own: its quality checks can't be judged, so
+    a refresh would refuse it alone. The raw layer keeps every row it is given, so the check holds either way."""
     records = [
         json.loads(line)
         for path in sorted((FIXTURES / dataset_id).glob("*.ndjson"))
@@ -145,8 +149,10 @@ def test_a_source_test_s_own_records_are_kept_as_sent(tmp_path: Path, name: str)
     _assert_kept_as_sent(module.RECORDS, _kept(tmp_path, load_registry(REPO), module.DS, module.RECORDS))
 
 
-def test_every_stored_source_with_a_fixture_is_listed() -> None:
+def test_every_stored_source_has_a_fixture_and_is_listed() -> None:
     stored = {ds.id for ds in tg.stored(load_registry(REPO))}
     with_fixture = {p.name for p in FIXTURES.iterdir() if p.is_dir()}
     assert set(STORED) == (stored & with_fixture) - set(NOT_LOADABLE_FROM_FIXTURE)
+    # A stored source without a fixture would otherwise get no raw-layer test at all.
+    assert stored - with_fixture <= set(NOT_LOADABLE_FROM_FIXTURE), sorted(stored - with_fixture)
     assert len(STORED) == len(set(STORED)) and len(SOURCE_TESTS) == len(set(SOURCE_TESTS))
