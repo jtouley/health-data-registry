@@ -2721,11 +2721,28 @@ class GenericSeries(_Strict):
     label_template: str | None = None
     publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
     group_metric: str | None = None  # as on Series
+    # The catalog labels this template serves (#537): only these (labels), or every label but these (except_labels);
+    # neither for every label. A template whose metric filters it to some labels declares them, so a question about
+    # another label never runs a query that is empty by construction. The registry checks each is catalogued.
+    labels: list[str] = Field(default_factory=list)
+    except_labels: list[str] = Field(default_factory=list)
 
     @field_validator("asked_with")
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @model_validator(mode="after")
+    def _one_label_list(self) -> GenericSeries:
+        if self.labels and self.except_labels:
+            raise ValueError("a generic series gives labels or except_labels, not both")
+        return self
+
+    def serves(self, label: str) -> bool:
+        """Whether this template answers for the catalog label (labels / except_labels)."""
+        if self.labels:
+            return label in self.labels
+        return label not in self.except_labels
 
     @field_validator("label_template")
     @classmethod
@@ -2738,7 +2755,7 @@ class GenericSeries(_Strict):
 
     def bind(self, label: str, dimension: str | None) -> Series:
         """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
-        fields = self.model_dump(exclude={"label_template"})
+        fields = self.model_dump(exclude={"label_template", "labels", "except_labels"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
         shown = self.label_template.replace("{label}", label) if self.label_template else label
@@ -3365,7 +3382,7 @@ class Dataset:
         dim = self.entry.conditions.dimension
         if dim is None:
             return list(self.semantic.series)
-        return [g.bind(label, dim) for g in self.semantic.generic_series]
+        return [g.bind(label, dim) for g in self.semantic.generic_series if g.serves(label)]
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -3836,6 +3853,19 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
+        if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(cond.labels)):
+            raise RegistryError(
+                f"{entry.id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which conditions.labels "
+                "doesn't list; a template's labels and except_labels name catalogued labels"
+            )
+    if unserved := [
+        x
+        for x in cond.labels
+        if semantic.generic_series and not any(g.serves(x) for g in semantic.generic_series)
+    ]:
+        raise RegistryError(
+            f"{entry.id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label needs one"
+        )
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]
