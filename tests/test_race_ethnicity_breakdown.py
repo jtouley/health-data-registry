@@ -152,7 +152,7 @@ def test_a_source_with_no_race_breakdown_says_so_with_a_next_step(reg: Registry,
     assert got == []
     assert notes == [
         f"cdc_respnet: get_series can't read {s.label} by race and ethnicity, so it isn't shown. What to do next: "
-        "ask again without race_ethnicity to see it for everyone."
+        "Ask again without race_ethnicity to see it for everyone."
     ]
 
 

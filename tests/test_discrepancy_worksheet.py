@@ -140,7 +140,7 @@ def test_limits_and_next_steps_are_said_and_nothing_is_concluded(tmp_path: Path)
     assert "does not establish" in text
     for word in ("reporting error", "transmission", "caus", "publishab", "novel"):
         assert word in text  # each named as something the data cannot establish
-    assert "What to do next:" in text and "find_prior_work" in text
+    assert "Check each area you care about" in text and "find_prior_work" in text
 
 
 def test_the_scope_is_stated(tmp_path: Path) -> None:
@@ -244,7 +244,7 @@ def test_the_worksheet_is_on_page_one_only(tmp_path: Path, monkeypatch: pytest.M
     assert isinstance(second, dict) and "review_worksheet" not in second
     assert "review_worksheet is on page 1." in second["notes"]
     csv_first = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True)
-    assert isinstance(csv_first, str) and "# Review worksheet: " in csv_first
+    assert isinstance(csv_first, str) and "\n# Review worksheet:\n#   " in csv_first
     pin = re.search(r"pin='([^']+)'", csv_first)
     assert pin, csv_first[:300]
     csv_second = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, page=2,

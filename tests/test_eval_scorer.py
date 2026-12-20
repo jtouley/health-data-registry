@@ -1296,6 +1296,20 @@ def test_a_table_answers_named_parts_read_as_the_scorer_reads_them() -> None:
     }
     as_json = tools.Result(["a"], [[1]], [], extra={"refused": ["source_unreadable"]}).render("json")
     assert isinstance(as_json, dict) and as_json["refused"] == ["source_unreadable"]
+    # A part of several items prints its heading once, the items under it; a connector by its name, not its id.
+    ids = list(tools.LITERATURE_CONNECTORS)
+    many = tools.Result(
+        ["a"], [[1]], [], extra={"presentation_rules": ["One.", "Two."], "hand_off_to": ids}
+    ).render("csv")
+    assert isinstance(many, str)
+    assert "# How to present these figures:\n#   One.\n#   Two.\n" in many
+    assert many.count("Literature connectors to search:") == 1
+    for cid, name in tools.CSV_PART_NAMES["hand_off_to"].items():
+        assert f"#   {name}\n" in many or f"Literature connectors to search: {name}\n" in many
+        assert cid == name or f" {cid}\n" not in many
+    assert scorer.structured_fields(many) == {}
+    as_json = tools.Result(["a"], [[1]], [], extra={"hand_off_to": ids}).render("json")
+    assert isinstance(as_json, dict) and as_json["hand_off_to"] == ids
 
 
 def test_one_next_step_label_and_no_note_starts_with_it() -> None:

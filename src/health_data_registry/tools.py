@@ -169,9 +169,17 @@ class Result:
             }
         # Each named part under its plain heading (EXTRA_HEADINGS), never its key (#954); a decline's code stays in
         # fmt="json" only.
-        self.notes += [
-            f"{extra_heading(k)} {v}" for k, vs in self.extra.items() if k not in JSON_ONLY_EXTRA for v in vs
-        ]
+        for k, vs in self.extra.items():
+            if k in JSON_ONLY_EXTRA or not vs:
+                continue
+            heading = extra_heading(k)
+            items = [CSV_PART_NAMES.get(k, {}).get(str(v), v) for v in vs]
+            if k in _SCORED_PARTS or len(items) == 1:
+                # A decline's part keeps its heading on each line, as eval/scorer.py reads it (PLAIN_HEADINGS).
+                self.notes += [f"{heading} {v}" for v in items]
+            else:
+                # The heading once, its items under it: a heading on every line reads as a stamp, not a heading.
+                self.notes += [heading, *(f"  {v}" for v in items)]
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(self.columns)
@@ -223,12 +231,14 @@ EXTRA_HEADINGS: dict[str, str] = {
     "presentation_rules": "How to present these figures:",
     "hand_off_to": "Literature connectors to search:",
     "suggested_gbd_call": "IHME GBD connector call to run next:",
-    "gbd_context": "Background:",
+    "gbd_context": "GBD lookups:",
     "pairing_summary": "Counts over the reporting areas:",
     "review_worksheet": "Review worksheet:",
 }
 # Named parts a table answer carries for programs only: a decline's code.
 JSON_ONLY_EXTRA = frozenset({"refused"})
+# A decline's parts, which eval/scorer.py reads line by line under their headings.
+_SCORED_PARTS = frozenset({"next_step", *_DECLINE_PARTS})
 
 
 def extra_heading(key: str) -> str:
@@ -592,17 +602,17 @@ def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
         said = " or ".join(f"'{n}'" for n in dict.fromkeys(n for n, _ in cases))
         sources = list(dict.fromkeys(f"{d.entry.title} ({d.id})" for _, d in cases))
         return (
-            f"{ds.id} counts no cases. What to do next: for counts of cases, ask get_series for {said} without "
+            f"{ds.id} counts no cases. What to do next: For counts of cases, ask get_series for {said} without "
             "source_id, or with one of these sources: " + "; ".join(sources[:8]) + "."
         )
     other = list(dict.fromkeys(f"{s.label} ({d.id}, {s.measure})" for _, d, s in elsewhere))
     if other:
         return (
-            f"No source here counts {condition.strip()} cases. What to do next: ask for one of these, which report "
+            f"No source here counts {condition.strip()} cases. What to do next: Ask for one of these, which report "
             "it as another measure, named for what each is: " + "; ".join(other[:6]) + "."
         )
     return (
-        f"No other source here reports {condition.strip()}. What to do next: open describe_dataset on {ds.id} for "
+        f"No other source here reports {condition.strip()}. What to do next: Open describe_dataset on {ds.id} for "
         "more about what it holds."
     )
 
@@ -1147,8 +1157,10 @@ def list_sources(
         ]
         if rows
         else [
-            "No source matches; try without a condition or geography.",
-            NO_SOURCE_FITS + next_step_for("unknown_condition"),
+            # One next step for one gap: the two ways forward in one sentence.
+            f"No source matches. {NEXT_STEP_HEADING} Try again without a condition or geography, or "
+            + (step := next_step_for("unknown_condition"))[0].lower()
+            + step[1:],
             NO_DATA_HERE,
         ]
     )
@@ -1685,6 +1697,9 @@ _POPULATION_WORDS = frozenset(w for p in _VOCAB.population_words for w in covera
 # The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
 LITERATURE_CONNECTORS = tuple(cid for cid, _ in _VOCAB.literature_connectors)
 _CONNECTOR_NAMES = [name for _, name in _VOCAB.literature_connectors]
+# The plain name a named part's value prints as in CSV, where it has one (fmt="json" keeps the id): the connectors'
+# own names, never their ids.
+CSV_PART_NAMES: dict[str, dict[str, str]] = {"hand_off_to": dict(_VOCAB.literature_connectors)}
 # The one way every answer names that hand-off.
 SEARCH_PUBMED = f"search your {_CONNECTOR_NAMES[0]} connector" + (
     f" (or {' or '.join(_CONNECTOR_NAMES[1:])}, if you have it)" if len(_CONNECTOR_NAMES) > 1 else ""
@@ -2622,16 +2637,16 @@ def suggest_datasets(
     elif unplaced:
         notes.append(
             f"{_not_places(unplaced)} (it looks up US places only), so no source is marked as fitting there. What "
-            f"to do next: name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask "
+            f"to do next: Name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask "
             "again without the place."
         )
     elif not specific and not asks_population:
         notes.append(
-            "No condition was named. What to do next: name the condition (a disease or pathogen) and ask again."
+            "No condition was named. What to do next: Name the condition (a disease or pathogen) and ask again."
         )
     elif any(r[1].endswith("unknown") for r in rows):
         notes.append(
-            "No source is marked as fitting because none declares all of what was asked yet. What to do next: use "
+            "No source is marked as fitting because none declares all of what was asked yet. What to do next: Use "
             "describe_dataset on a source marked unknown to see its places, conditions and years, then use "
             "get_series."
         )
@@ -3774,13 +3789,13 @@ def with_breakdowns(
                         notes.append(
                             f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by "
                             f"{said}, read side by side, not through {kind}, so they aren't shown here. What to do "
-                            f"next: to see every group side by side, ask again without {kind}, with '{said}' in the "
+                            f"next: To see every group side by side, ask again without {kind}, with '{said}' in the "
                             "question."
                         )
                 else:
                     notes.append(
                         f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. What to do next: "
-                        f"ask again without {kind} to see it for everyone."
+                        f"Ask again without {kind} to see it for everyone."
                     )
                 bound = []
                 break
@@ -3802,7 +3817,7 @@ def with_breakdowns(
                 # breakdown reads yet, so the note never says it hasn't.
                 notes.append(
                     f"{ds.id}: get_series can't read {s.label} by {breakdown_words(clash)} and by {said} together "
-                    "yet, so it isn't shown. What to do next: ask for one of them at a time, or open describe_dataset "
+                    "yet, so it isn't shown. What to do next: Ask for one of them at a time, or open describe_dataset "
                     "for the other groups this source publishes."
                 )
                 bound = []
@@ -3843,11 +3858,11 @@ def with_breakdowns(
                     notes.append(
                         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
                         f"({_listed_labels(shown)}). None of them names the same group as '{text}', so its rows "
-                        f"for {s.label} aren't shown. What to do next: to see them, ask again with one of these labels "
+                        f"for {s.label} aren't shown. What to do next: To see them, ask again with one of these labels "
                         "as written."
                         if values
                         else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
-                        f"none of its rows is shown for '{text}'. What to do next: ask again without {kind} to see its "
+                        f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
                         "rows for everyone."
                     )
                 bound = []
@@ -3920,7 +3935,7 @@ def _conditions_named(
     return [
         f"'{condition}' names {len(by_condition)} different conditions here, and the rows of each are below, "
         f"labelled in the condition column; they are different conditions, so read them apart. {named}. What "
-        "to do next: to see one condition only, ask again with its name as written here.",
+        "to do next: To see one condition only, ask again with its name as written here.",
         *also,
     ]
 
@@ -4122,16 +4137,17 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
 # note, never an empty table that reads as "no cases" (ADR 0018: shown and qualified, not hidden).
 NOTHING_READ: dict[str, list[str]] = {
     "refused": ["source_unreadable"],
-    "next_step": [
-        "None of the sources that report it could be read here, so no numbers are shown; each source's note "
-        "above says why and what to do."
-    ],
+    "next_step": ["Follow the step in each source's note above."],
 }
+# What happened, said as a note of its own before that step.
+NOTHING_READ_NOTE = "None of the sources that report it could be read here, so no numbers are shown."
 
 
 def nothing_read(columns: list[str], notes: list[str]) -> Result:
     """get_series's answer when every source that reports it failed (NOTHING_READ)."""
-    return Result(columns, [], notes, extra={k: list(v) for k, v in NOTHING_READ.items()})
+    return Result(
+        columns, [], [NOTHING_READ_NOTE, *notes], extra={k: list(v) for k, v in NOTHING_READ.items()}
+    )
 
 
 def _series_only(e: Exception) -> bool:
@@ -4583,6 +4599,8 @@ def get_aligned_with_gbd(
     if nothing:
         # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
         extra |= {k: list(v) for k, v in NOTHING_READ.items()}
+        if "suggested_gbd_call" not in extra:  # else the note on the GBD call says no observed rows were read
+            notes.insert(0, NOTHING_READ_NOTE)
     if fmt == "csv":
         # The CSV is what a clinician reads: each row's plain note, never the relationship and reason codes, which
         # stay in fmt="json" for a client that sorts or joins rows by them.

@@ -121,7 +121,7 @@ def test_a_question_that_names_no_condition_says_so(reg: Registry) -> None:
     assert out["notes"][0] == "Read as: condition words none, places Michigan, years any."
     assert not any(r[2].startswith("doesn't cover this condition") for r in out["rows"])
     assert [n for n in out["notes"] if "What to do next:" in n] == [
-        "No condition was named. What to do next: name the condition (a disease or pathogen) and ask again."
+        "No condition was named. What to do next: Name the condition (a disease or pathogen) and ask again."
     ]
 
 
@@ -283,10 +283,10 @@ def test_the_hand_off_shows_in_csv_too(reg: Registry) -> None:
     out = tools.suggest_datasets(reg, "Prior work on C. auris", fmt="csv")
     assert (
         isinstance(out, str)
-        and "# Literature connectors to search: pubmed" in out
+        and "# Literature connectors to search:\n#   PubMed\n" in out
         and "hand_off_to" not in out
     )
-    assert "# Literature connectors to search: openalex" in out
+    assert "#   OpenAlex\n" in out
 
 
 @pytest.mark.parametrize(
