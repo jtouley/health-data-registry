@@ -11,15 +11,14 @@ reviewer posted it, on the PR, and judge it against the code as it is, not as yo
 
 ## Done means
 
-- Every finding has a reply on the PR: fixed in this PR (name the commit), or not a defect (say why). A finding is
-  never filed as a follow-up issue (the maintainer's decision of 20 Dec 2026); a follow-up issue is only for work
-  outside the PR's scope that the maintainer asks for.
+- Every finding is either fixed in the PR (name the commit) or noted in the PR as a nit, and nothing else: no
+  follow-up issues (the maintainer's rule of 20 Dec 2026).
 - The PR's head commit has a green "CI result" on the PR (CLAUDE.md, "How changes land").
 
 ## Scope
 
-The findings from `/code-review` and every area review are the scope. A review or comment posted later is answered
-the same way, fixed in this PR or answered as not a defect, without a second review round, so don't review your own
+The findings from `/code-review` and every area review are the scope. A review or comment posted later is handled
+the same way, fixed in the PR or noted in the PR as a nit, without a second review round, so don't review your own
 fixes as one.
 
 ## While fixing

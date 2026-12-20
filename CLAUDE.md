@@ -40,9 +40,8 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 ## How changes land
 
 The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
-A review finding is fixed in the PR it came from or answered as not a defect; it is never filed as a follow-up
-(the maintainer's decision of 20 Dec 2026). A follow-up issue is only for work outside the PR's scope that the
-maintainer asks for.
+Every finding is either fixed in the PR or noted in the PR as a nit, and nothing else: no follow-up issues (the
+maintainer's rule of 20 Dec 2026).
 
 One PR per workstream, one commit per section, squash-merged (the maintainer's decision of 20 Dec 2026). Split a
 workstream into more PRs only where a hard rule or the Trusted gate's gate-file rule requires it (a change to
@@ -116,10 +115,9 @@ evaluation's sealed question sets (`make eval`) are the functional review. An ag
 
 Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
 an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
-[the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it in the PR, or say why it is not a defect, and
-reply on the PR to each. A finding posted later is answered the same way, in the same PR; it never starts a second
-review round. A follow-up issue is only for work outside the PR's scope that the maintainer asks for. The round ends
-when the PR's head has a green "CI result".
+[the fix-round skill](.claude/skills/fix-round/SKILL.md): every finding is either fixed in the PR or noted in the PR
+as a nit, and nothing else: no follow-up issues. A finding posted later is handled the same way, in the same PR; it
+never starts a second review round. The round ends when the PR's head has a green "CI result".
 
 ### Boundaries
 
