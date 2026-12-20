@@ -93,7 +93,7 @@ def test_each_national_declaration_says_what_its_national_row_includes(reg: Regi
 
 def test_dim_place_sql_lists_every_fixed_key_once(reg: Registry) -> None:
     contract = dict(tg.model_contracts(REPO))
-    sql = tg.dim_place_sql(next(c for p, c in contract.items() if c.id == "dim_place"))
+    sql = tg.dim_place_sql(next(c for p, c in contract.items() if c.id == "dim_place"), reg)
     for key in geo.fixed_keys():
         assert sql.count(f"('{key.replace(chr(39), chr(39) * 2)}', ") == 1, key
 
@@ -336,7 +336,7 @@ def _fct(reg: Registry) -> dict[tuple[str, str, int], str]:
     )
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
     for name, sql in (
-        ("dim_place", tg.dim_place_sql(dim_place)),
+        ("dim_place", tg.dim_place_sql(dim_place, reg)),
         ("coverage_declarations", tg.coverage_declarations_sql(reg)),
         ("dim_dataset_coverage", (MODELS / "marts" / "dim_dataset_coverage.sql").read_text()),
         ("fct", (MODELS / "marts" / "fct_dataset_place_year_coverage.sql").read_text()),
@@ -462,7 +462,7 @@ def test_every_nndss_territory_label_reaches_its_place_in_dbt(reg: Registry) -> 
         "as t(sumlev, state_fips, county_fips, county_name, year)"
     )
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
-    con.execute(f"create table dim_place as {_render(tg.dim_place_sql(dim_place))}")
+    con.execute(f"create table dim_place as {_render(tg.dim_place_sql(dim_place, reg))}")
     con.execute(f"create table observed as {_render(tg.observed_places_sql(reg))}")
     got = {
         k

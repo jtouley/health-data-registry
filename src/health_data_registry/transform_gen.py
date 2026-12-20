@@ -1892,7 +1892,19 @@ def unmapped_labels_sql(registry: Registry) -> str:
     )
 
 
-CENSUS = "census_county_pop"
+def county_denominator(registry: Registry) -> str:
+    """The one population denominator (research area `denominator`) that covers counties, from the catalog: the
+    source dim_place's county rows come from, never a dataset id written here (hard rule 16)."""
+    found = [
+        ds.id
+        for ds in registry
+        if "denominator" in ds.entry.research_areas and "county" in ds.entry.geography
+    ]
+    if len(found) != 1:
+        raise ValueError(
+            f"dim_place needs exactly one population denominator that covers counties; the catalog has {found or 'none'}"
+        )
+    return found[0]
 
 
 def _sql_value(v: object, typ: str = "varchar") -> str:
@@ -1915,7 +1927,7 @@ def _values(columns: list[tuple[str, str]], rows: list[list[object]]) -> str:
     return f"(values\n    {body}\n) as t({names})"
 
 
-def dim_place_sql(contract: Contract) -> str:
+def dim_place_sql(contract: Contract, registry: Registry) -> str:
     """dim_place: the fixed places its contract lists (the one definition geo.py reads), then the Census counties."""
     places = next(
         cp["value"] for cp in contract.raw.get("customProperties") or [] if cp.get("property") == "places"
@@ -1950,7 +1962,7 @@ def dim_place_sql(contract: Contract) -> str:
         "    cast(null as varchar) as territory_of,\n"
         "    state_fips || county_fips as fips,\n"
         "    cast(null as varchar) as postal\n"
-        f"from {{{{ ref('int_{CENSUS}') }}}}\n"
+        f"from {{{{ ref('int_{county_denominator(registry)}') }}}}\n"
         "where sumlev = '050' and state_fips is not null and county_fips is not null\n"
         "group by state_fips, county_fips\n"
     )
@@ -3435,7 +3447,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             if contract.id == "dim_place":
-                out[MODELS_DIR / layer / "dim_place.sql"] = dim_place_sql(contract)
+                out[MODELS_DIR / layer / "dim_place.sql"] = dim_place_sql(contract, registry)
             elif contract.id == "coverage_declarations":
                 out[MODELS_DIR / layer / "coverage_declarations.sql"] = coverage_declarations_sql(registry)
             elif contract.id == "int_observed_places":

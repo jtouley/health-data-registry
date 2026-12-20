@@ -13,9 +13,12 @@ server, and an answer from a dataset whose contract text hasn't passed carries o
 nothing more (ADR 0022). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
 
     models     the contract and semantic model (the registry loads both), and each dbt layer the config names
-               (staging, intermediate, mart) exist. Checked where transform/ is (the release, the run tooling);
-               a run is recorded only after this and validate, the conformance tests and the guard passed for
-               the dataset (REQUIRED_CHECKS), so a passing run carries that proof to readers without transform/.
+               (staging, intermediate, mart) built in the judged dbt build with every test on it passing
+               (missing_models: dbt's own record when there is one, else the model files). Checked where
+               transform/ is (the release, the run tooling); a run is recorded only after this and validate, the
+               conformance tests (tests/conformance) and the no-hard-coding guard (scripts/hardcode_guard.py)
+               passed for the dataset (REQUIRED_CHECKS), so a passing run carries that proof to readers without
+               transform/.
     runs       `required_passing_sets` runs pass, each from a different sealed, newly written question set, each
                at least `min_correct_rate` correct and `min_answered_rate` answered (eval/README.md, "Go-live
                runs"). A set is used once, pass or fail; a new contract text needs new sets.
@@ -576,13 +579,69 @@ def assess(ds: Dataset, state: State) -> GoLive:
     return GoLive(not missing, tuple(missing), sets, entry, origin)
 
 
-def missing_models(ds: Dataset, root: Path, cfg: Config) -> list[str]:
-    """The dbt layers the config requires that this dataset has no model for, in plain words."""
-    return [
+# Where dbt writes its record of a build (run_results.json and manifest.json), under the checkout (#409).
+DBT_TARGET = Path("transform") / "target"
+
+
+def missing_models(ds: Dataset, root: Path, cfg: Config, target: Path | None = None) -> list[str]:
+    """The dbt layers the config requires that this dataset lacks, in plain words.
+
+    With a dbt build's record (`target`, default transform/target under `root`), each layer's model (named by its
+    path's file name, so a model moved into a subfolder still counts) must have built with status success, and every
+    test attached to it must have passed or warned (#409): a model that failed, was skipped or left out of the run,
+    or whose test failed or was excluded, is missing. With no record, only the model files are checked, as a run in
+    a checkout that hasn't built transform/ can't judge more."""
+    paths = cfg.model_paths(ds.id)
+    out = [
         f"no {layer} model ({path.as_posix()})"
-        for layer, path in cfg.model_paths(ds.id).items()
+        for layer, path in paths.items()
         if not (root / path).is_file()
     ]
+    record = (root / DBT_TARGET) if target is None else target
+    if not ((record / "run_results.json").is_file() and (record / "manifest.json").is_file()):
+        return out
+    judged = judge_models(record)
+    for layer, path in paths.items():
+        if (root / path).is_file() and (why := judged.get(path.stem, "was not in the judged dbt build")):
+            out.append(f"the {layer} model {path.stem} {why}")
+    return out
+
+
+def judge_models(target: Path) -> dict[str, str]:
+    """Each model in one dbt build's record (target/run_results.json and manifest.json), by name: "" when it built
+    and every test attached to it passed or warned, else why not, in plain words."""
+    try:
+        results = json.loads((target / "run_results.json").read_text(encoding="utf-8"))
+        manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}  # an unreadable record judges nothing as built: every layer reads as missing
+    status = {str(r.get("unique_id")): str(r.get("status")) for r in results.get("results") or []}
+    nodes: dict[str, Any] = manifest.get("nodes") or {}
+    out: dict[str, str] = {}
+    for uid, node in nodes.items():
+        if node.get("resource_type") != "model":
+            continue
+        got = status.get(uid)
+        out[str(node.get("name"))] = (
+            ""
+            if got == "success"
+            else "was not in the judged dbt build"
+            if got is None
+            else f"did not build ({got})"
+        )
+    for uid, node in nodes.items():
+        if node.get("resource_type") != "test":
+            continue
+        got = status.get(uid)
+        if got in ("pass", "warn"):
+            continue
+        for model in (node.get("depends_on") or {}).get("nodes") or []:
+            name = str((nodes.get(model) or {}).get("name") or "")
+            if out.get(name) == "":
+                out[name] = (
+                    f"has a test that {'was not run' if got is None else f'did not pass ({got})'}: {node.get('name')}"
+                )
+    return out
 
 
 def at_release(ds: Dataset, root: Path) -> GoLive:
