@@ -89,15 +89,24 @@ def standing_notes(ds: Dataset) -> list[str]:
     ]
 
 
-# What an answer says for each of a source's open questions (the contract's openQuestions), beside the figures they
-# qualify (#289, hard rule 2): in a physician's words, never the field's name.
-UNCONFIRMED = "Not yet confirmed with the publisher: {question}"
+# What an answer that returns a source's figures says while the source has open questions (the contract's
+# openQuestions: what isn't yet confirmed with the publisher about how its figures read), in a physician's words
+# (#289, hard rule 2). The questions themselves are written for the maintainer, in the contract's own terms, so an
+# answer never quotes them (hard rule 12); it says how many there are and where each is set out in full.
+UNCONFIRMED = (
+    "{count} about how this source's figures read {verb} not yet confirmed with the publisher, so a figure may not "
+    "mean what it seems to. What to do next: describe_dataset sets out each one."
+)
 
 
 def unconfirmed_notes(ds: Dataset) -> list[str]:
-    """Every open question of this source, one note each, for every answer that returns its figures (#289). Each
-    may change how a figure reads, and none is declared to leave some figures untouched, so all of them travel."""
-    return [UNCONFIRMED.format(question=" ".join(q.split())) for q in ds.contract.open_questions]
+    """One note for every answer that returns this source's figures, when its contract has open questions (#289):
+    any of them may change how a figure reads, and none is declared to leave some figures untouched."""
+    n = len(ds.contract.open_questions)
+    if not n:
+        return []
+    count = "One question" if n == 1 else f"{n} questions"
+    return [UNCONFIRMED.format(count=count, verb="is" if n == 1 else "are")]
 
 
 class RegistryError(ValueError):
