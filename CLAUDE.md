@@ -66,14 +66,14 @@ own PR, and Scorecard counts only approvals from people with write access), and 
 agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
 checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
-The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files), refuse a commit on main, and run the quick test that new sources most often
+The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
+and generated files), refuse a commit on main, and run the quick test that new sources most often
 failed in CI (model completeness). There is no push hook. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
-machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL, the required check, and the narrowed
-CI runs that apply only while main has a merge queue.
+machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
+runs everything; main has no merge queue.
 
 ### Review round
 
@@ -96,7 +96,9 @@ A round is up to three reviews:
    workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
    github-actions-templates.
 
-A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. For data PRs, the
+A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a release
+PR, a Dependabot PR, an allowlist-only PR and a PR that changes one config value, whatever paths they touch (the
+gate audit's G10, the maintainer's decision of 20 Dec 2026). For data PRs, the
 evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
 `/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
 (no scripts, installers, suites, builds or file edits).
@@ -125,21 +127,20 @@ These hold for every change:
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
   checks the PR can edit (a required check once [#138](https://github.com/jtouley/health-data-registry/issues/138)
   is done). It fails a PR that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint
-  relaxation not in `.github/ratchet-allowlist.txt`, drops tests, loosens a required check or `ci/budgets.yml`,
-  weakens a mutation job, touches `eval/sealed/` or bypasses the hooks
-  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands first, in a PR that
-  changes nothing else.
+  relaxation not in `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or
+  removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
+  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands in the same PR as the change
+  that needs it, and the gate lists every entry a PR adds for the review round. The exception: an entry for a
+  loosened required check or a removed hook counts only from main's copy, so it lands first, in a PR that changes
+  nothing else.
 - **Owner decisions are the maintainer's alone** (hard rule 3): agents never run `decide`, and a change to
   `control_plane/owner_decisions/` lands in a PR that changes nothing else.
 - **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.
 - **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
   PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
-  delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
-  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list. The `pre-pr/` rules
-  only clean up the branches left from the pre-PR step the maintainer dropped on 9 Dec 2026, and stay in the sweep
-  until those branches are gone
-  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
-  [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
+  delete) CI probe branches, `wip/*` branches whose PRs are all closed, and a branch with no push for 7 days, but
+  never an open PR's branch, `dependabot/*` or the keep list
+  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md)).
 
 ## Architecture map
 
