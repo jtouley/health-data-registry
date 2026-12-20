@@ -154,6 +154,12 @@ def validate(registry: Registry, lake: Path) -> int:
         print(f"FAIL condition dims: {e}", file=sys.stderr)
         return 1
     print(f"ok   condition dims: {len(dim.names)} names, {len(dim.links)} label links")
+    try:
+        scopes = registry.gbd_scopes
+    except (RegistryError, ValueError, FileNotFoundError) as e:
+        print(f"FAIL dim_gbd_scope: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   dim_gbd_scope: {len(scopes.rows)} declared scopes")
     # Topic data products (contracts/products/): each port against the model contracts.
     from health_data_registry.product import load_products, product_problems
     from health_data_registry.transform_gen import mart_view, view_mart
