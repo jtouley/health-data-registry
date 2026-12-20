@@ -21,6 +21,8 @@ page the same way:
 - Provenance is on every page: the same `Provenance for …` line every answer carries (tools.provenance_note:
   source URL, retrieved_at, raw-file sha256, snapshot, contract version and status, hub release, licence,
   citation), plus the answer's own notes; rows keep every column (period_status, computed and the rest).
+- A line of a page-1-only part can be worked out only when page 1 is sent (`Deferred`, #1028): every page is cut and
+  measured with its longest possible text, so the cut never depends on it and a later page never works it out.
 - A public-domain source read from a hub release also gets the release file's direct download link, so a whole
   dataset can be downloaded rather than paged. A restricted source (redistribution false) never gets one. The link
   is a static release file path: it never carries a question or an argument.
@@ -38,6 +40,7 @@ import os
 import re
 import secrets
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from health_data_registry.helpers import PAGING_GUIDANCE
@@ -48,6 +51,38 @@ if TYPE_CHECKING:
     from health_data_registry.registry import Dataset
     from health_data_registry.store import Manifest
     from health_data_registry.tools import Fmt, Out, Result
+
+
+@dataclass(frozen=True)
+class Deferred:
+    """One line of a page-1-only part (Result.first_page_only) that is worked out only when page 1 is sent (#1028):
+    `make` gives the line, and `widest` is the longest text it can be. Every page is cut and measured with `widest`
+    in its place, so the pages are the same whichever page is asked for, page 1 never runs over the budget, and a
+    later page, which leaves the part out, never runs `make` (compare_publications' prior-work line reads the
+    abstract index)."""
+
+    make: Callable[[], str]
+    widest: str
+
+    def __str__(self) -> str:  # a Result rendered outside respond still says the line
+        return self.make()
+
+
+def _filled(res: Result, *, made: bool) -> Result:
+    """A copy of `res` with each Deferred line made (`made`) or set to its widest text; `res` itself is unchanged,
+    since rendering a Result adds its parts to its notes."""
+    # A part is a list of lines, or a mapping (compare_publications' review_replay).
+    lists = [vs for vs in res.extra.values() if isinstance(vs, list)]
+    if not any(isinstance(v, Deferred) for vs in lists for v in vs):
+        return replace(res, notes=list(res.notes))
+    extra = {
+        k: [(v.make() if made else v.widest) if isinstance(v, Deferred) else v for v in vs]
+        if isinstance(vs, list)
+        else vs
+        for k, vs in res.extra.items()
+    }
+    return replace(res, notes=list(res.notes), extra=extra)
+
 
 DEFAULT_PAGE_CHARS = 120_000
 MIN_PAGE_CHARS = 2_000
@@ -383,10 +418,14 @@ def respond(
     token = pin_token(used, res.rows)
     res.notes = list(dict.fromkeys([*res.notes, *provenance_lines(used)]))
     limit = budget if budget is not None else page_budget()
-    whole = res.render(fmt)
+    # Measured with each Deferred line at its widest; the page sent to the clinician has it made (page 1 only).
+    # Each render works on its own copy: rendering adds a Result's parts to its notes, which would otherwise carry a
+    # page-1-only part onto every later page.
+    measured = _filled(res, made=False)
+    whole = _filled(res, made=False).render(fmt)
     if wire_size(whole) <= limit:  # the whole answer is one page, whatever page was asked for
         if page in (None, 1):
-            return whole
+            return _filled(res, made=True).render(fmt)
         return message(
             f"This answer fits on one page, so there is no page {page}. Leave page out, or ask for page=1.",
             fmt,
@@ -394,12 +433,12 @@ def respond(
         )
     downloads = download_lines(eng, used)
 
-    def render(lo: int, hi: int, n: int, bounds: list[tuple[int, int]]) -> Out:
-        return _render_page(res, lo, hi, n, bounds, tool, args, token, downloads, fmt)
+    def render(lo: int, hi: int, n: int, bounds: list[tuple[int, int]], of: Result = measured) -> Out:
+        return _render_page(of, lo, hi, n, bounds, tool, args, token, downloads, fmt)
 
     if len(res.rows) <= 1:  # one row too long for a page: no cut can help, so it comes whole
         return (
-            whole
+            _filled(res, made=True).render(fmt)
             if page in (None, 1)
             else message(
                 f"This answer fits on one page, so there is no page {page}. Leave page out, or ask for page=1.",
@@ -421,7 +460,8 @@ def respond(
         )
     # Even a plan of one page is rendered and measured: `whole` is already over the limit.
     lo, hi = bounds[n - 1]
-    return render(lo, hi, n, bounds)  # only a page of one row can be over the budget (plan re-cuts the rest)
+    # Only a page of one row can be over the budget (plan re-cuts the rest).
+    return render(lo, hi, n, bounds, _filled(res, made=True) if n == 1 else measured)
 
 
 def paged(tool: str) -> Callable[[Callable[..., Result | Out]], Callable[..., Out]]:

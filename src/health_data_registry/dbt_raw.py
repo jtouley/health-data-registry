@@ -71,6 +71,7 @@ from health_data_registry.build_manifest import (
     read_pin,
     records_path,
 )
+from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.registry import load_yaml
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 
@@ -78,10 +79,6 @@ from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 SNAPSHOT_COLUMN = "_snapshot_id"
 SHA256_COLUMN = "_raw_sha256"
 PROVENANCE = (SNAPSHOT_COLUMN, SHA256_COLUMN)
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:

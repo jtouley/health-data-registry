@@ -20,6 +20,7 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline
+from health_data_registry.quoting import quote_ident
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -218,8 +219,7 @@ class QueryRefused(ValueError):
         self.next_step = next_step or next_step_for(code)
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
+_q = quote_ident  # tools.py reads it from here
 
 
 def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:

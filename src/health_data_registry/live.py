@@ -33,6 +33,7 @@ from typing import Any, Final
 import duckdb
 
 from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_rules
+from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
@@ -506,10 +507,6 @@ def _insert(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: 
 def live_provenance(manifest: Manifest) -> tuple[str, str]:
     """The provenance every row of a live read carries: its snapshot id and its raw sha256s, space-separated."""
     return manifest.snapshot_id, " ".join(manifest.raw_sha256)
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def run_models(

@@ -149,6 +149,8 @@ ALLOWED_IMPORTS = {"__future__", "collections", "collections.abc", "dataclasses"
                    "health_data_registry.source_config", "health_data_registry.adapters.extensions", "math",
                    # The one layout refusal, in a module of its own with no imports (checked below).
                    "health_data_registry.adapters.errors",
+                   # The one SQL identifier quoter (#9): string work only, no imports (tests/test_quoting.py).
+                   "health_data_registry.quoting",
                    "decimal", "unicodedata", "string", "itertools", "functools", "html", "json",
                    # The HTML reader parse extensions use: a pure parser (checked below), no network or files.
                    "health_data_registry.adapters.html"}  # fmt: skip

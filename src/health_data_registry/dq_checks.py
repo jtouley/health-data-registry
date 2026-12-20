@@ -45,6 +45,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from health_data_registry.quoting import quote_ident
+
 ENGINE = "dbt-expectations"
 DIMENSIONS = frozenset(
     {"accuracy", "completeness", "conformity", "consistency", "coverage", "timeliness", "uniqueness"}
@@ -301,7 +303,7 @@ def dbt_test(check: Check, dataset: str, contract: str) -> dict[str, Any]:
     for k, v in check.params.items():
         values[k] = LAYERS[v].format(dataset=dataset) if ctype.params[k] in RELATION_KINDS else v
     if check.column is not None:
-        values["column"] = '"' + check.column.replace('"', '""') + '"'
+        values["column"] = quote_ident(check.column)
     if check.sla is not None:
         values["sla_datepart"], values["sla_interval"] = check.sla
     arguments = {

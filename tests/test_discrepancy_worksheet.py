@@ -481,3 +481,38 @@ def test_a_prior_work_failure_drops_only_its_own_line(
     monkeypatch.setattr(tools, "find_prior_work", broken)
     text = _text(_sheet(_offsetting(tmp_path)))
     assert "conference abstract index isn't available here" in text and "Changes by size" in text
+
+
+def test_the_prior_work_index_is_read_once_across_a_multi_page_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1028: the worksheet is on page 1 only, so a later page never reads the abstract index for its prior-work
+    line; the pages are the same either way, since every page is cut with the line at its longest."""
+    from health_data_registry import tools
+
+    calls: list[str] = []
+
+    def counted(*a: Any, condition: str = "", **k: Any) -> Any:
+        calls.append(condition)
+        return {"rows": [["a"]], "columns": ["doi"]}
+
+    states = ["OHIO", "MICHIGAN", "INDIANA", "ILLINOIS", "WISCONSIN", "IOWA", "MINNESOTA", "MISSOURI"]
+    reg, eng = _serve(tmp_path, [
+        *_table(2023, 52, {st: (str(10 + i), None) for i, st in enumerate(states)}),
+        *_table(2024, 52, {st: (None, str(12 + i)) for i, st in enumerate(states)}),
+    ])  # fmt: skip
+    monkeypatch.setattr(tools, "find_prior_work", counted)
+    monkeypatch.setenv("HDR_PAGE_CHARS", "6000")
+    first = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, fmt="json")
+    assert isinstance(first, dict) and first["page"]["pages"] > 2, first.get("page")
+    assert "find_prior_work lists 1 conference abstract on Legionellosis" in _text(first["review_worksheet"])
+    assert len(calls) == 1
+    for n in range(2, first["page"]["pages"] + 1):
+        later = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, page=n,
+                                               pin=first["page"]["pin"], fmt="json")  # fmt: skip
+        assert isinstance(later, dict) and "rows" in later and "review_worksheet" not in later
+    assert len(calls) == 1, calls
+    # The rows are cut the same way whichever page is asked: page 1 asked again gives the same rows.
+    again = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, page=1,
+                                           pin=first["page"]["pin"], fmt="json")  # fmt: skip
+    assert isinstance(again, dict) and again["rows"] == first["rows"]

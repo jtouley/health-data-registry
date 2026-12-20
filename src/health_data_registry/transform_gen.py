@@ -75,6 +75,7 @@ from health_data_registry import geo
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
+from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.registry import (
     Contract,
     Dataset,
@@ -1646,10 +1647,6 @@ _SELECT, _FROM = "select ", " from "
 def _select(columns: str, source: str, tail: str = "") -> str:
     """One SELECT of quoted contract identifiers over a dbt ref or a CTE name (generated, never user input)."""
     return _SELECT + columns + _FROM + source + tail
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:

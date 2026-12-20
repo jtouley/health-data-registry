@@ -50,6 +50,7 @@ from typing import Any
 import duckdb
 
 from health_data_registry.quality import QualityReport, rules_for, run_rules
+from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.registry import CatalogEntry, Column, Contract
 
 SILVER_METADATA_KEY = "health_data_registry.silver"
@@ -113,10 +114,6 @@ class StagingReport:
             "row_count": self.row_count,
             "unlisted_codes": {k: list(v) for k, v in sorted(self.unlisted_codes.items())},
         }
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:

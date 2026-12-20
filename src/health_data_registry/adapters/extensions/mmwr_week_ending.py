@@ -23,6 +23,7 @@ from collections.abc import Iterable
 from pydantic import Field, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
+from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.source_config import Strict
 
 _NAME = r"^[^\"\x00-\x1f]{1,64}$"  # a field name generated SQL can quote
@@ -40,10 +41,6 @@ class Args(Strict):
         if len({self.year_field, self.week_field, self.into}) != 3:
             raise ValueError("year_field, week_field and into are three different fields")
         return self
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def input_fields(args: Args) -> list[str]:
