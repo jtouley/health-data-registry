@@ -2186,6 +2186,23 @@ def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
 
 
+def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked: set[str]) -> list[str]:
+    """The asked_with words of the gated series, among those of the labels a question names, whose gate the
+    question uses ("polio vaccination coverage" opens NIS-Child's "Polio" coverage), else []."""
+    named, _ = _labels_asked(ds, hits, asked)
+    words = {w.lower() for w in asked}
+    return sorted(
+        {
+            w
+            for x in named
+            for s in _label_series(ds, x)
+            if s.asked_with and _gate_used(registry, s, asked)
+            for w in s.asked_with
+            if w.lower() in words
+        }
+    )
+
+
 def _gated_labels(registry: Registry, ds: Dataset, hits: set[str], asked: set[str]) -> list[str]:
     """The asked_with words of the series of every label a question names, when each of those series is gated
     and the question uses none of their words, else []: the labels answer only a question about them in those
@@ -2407,6 +2424,24 @@ def suggest_datasets(
     names_condition = any(hits_by_source.values())
     # What the question asks about that is not cases in people (isolates), from the sources' own declarations.
     asked_other = _asked_not_in_people(registry, asked, hits_by_source) if specific else []
+    # A question in the own words of a source whose every series is gated ("polio vaccination coverage": the
+    # coverage sources) about a condition it names: the gate words asked, so a source of the condition's case counts
+    # is not its answer (#1021). Read from the series' declared asked_with words only.
+    gate_asked = sorted(
+        {
+            w
+            for d in registry
+            if hits_by_source[d.id] and _only_when_asked_with(d) and not asked_other
+            for w in _gate_words_answered(registry, d, set(hits_by_source[d.id]), coverage.words(low))
+        }
+    )
+    # ...only when the question names a condition: a source matched it on a word that is no such source's gate word.
+    # A question in gate words alone ("vaccination coverage in Michigan") is every coverage source's.
+    gate_vocab = {
+        w.lower() for d in registry if _only_when_asked_with(d) for x in _all_series(d) for w in x.asked_with
+    }
+    if not any(set(h) - gate_vocab for h in hits_by_source.values()):
+        gate_asked = []
     asks_rate = coverage.phrase_pattern(registry.words.measures.get("rate", [])).search(low) is not None
     picked_by_source: dict[str, list[str]] = {}
     roles: dict[str, str] = {}
@@ -2526,6 +2561,20 @@ def suggest_datasets(
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, {NOT_TESTED}")
             measure_why[e.id] = why_not[-1]
+        elif (
+            gate_asked and hits and not set(hits) - {w.lower() for x in _all_series(ds) for w in x.asked_with}
+        ):
+            # It matched the question on its own gate words alone ("vaccination"), not on the condition asked.
+            why_not.append("doesn't cover this condition")
+        # The question asks for what a coverage source's series hold about a condition (its vaccination coverage):
+        # this source's own figures for the condition (its case counts) sit beside that answer as context, still
+        # offered, never the lead (#1021).
+        beside_gate = bool(
+            gate_asked
+            and hits
+            and not _gate_words_answered(registry, ds, set(hits), asked)
+            and not set(gate_asked) & _haystack(ds)
+        )
         gated = _only_when_asked_with(ds)
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
@@ -2577,6 +2626,13 @@ def suggest_datasets(
         can = "no" if why_not else "unknown" if unknown else "yes"
         if role == "none":
             role = {"yes": "direct", "unknown": "unknown"}.get(can, "none")
+        gate_note = ""
+        if beside_gate and role in ("direct", "unknown"):
+            role = "context"
+            gate_note = (
+                f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures of the condition, beside the "
+                f"{_listed([repr(w) for w in gate_asked], 'or')} {NOT_ASKED}"
+            )
         # A place the source covers only part of still fits, with the caveat in plain words; for the United States
         # the answer names what this source's national row includes (#223).
         partly = (
@@ -2589,6 +2645,7 @@ def suggest_datasets(
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         fit = _direct_fit(ds, named_labels, picked) if role == "direct" else "fits"
         why = "; ".join(why_not or unknown) or "; ".join([fit, *dict.fromkeys(partly)])
+        why = f"{gate_note}; {why}" if gate_note else why
         roles[e.id] = role
         rows.append([e.id, can, why, supports,
                      (len(unknown), -len(hits), -context, -years_held,
@@ -2939,6 +2996,9 @@ def _feasibility_said(
     return out + gaps[:2]
 
 
+# Why a source of a condition's own figures (its case counts) is not the answer to a question in another source's
+# gate words about it ("polio vaccination coverage"), #1021.
+NOT_ASKED = "figures asked about"
 # Why a source of counts alone can't answer a percent of tests positive (suggest_datasets' measure gap).
 NOT_TESTED = "not the number of people tested, so no percent positive can be worked out from it"
 
