@@ -7,9 +7,12 @@
 #     name a class marked compatible, and is refused across any change in a class that isn't;
 #   - the server, at load (contract_history.py, ADR 0026): a release or lake snapshot built with an earlier contract
 #     text kept in contracts/_history is read with NO decision when every path changed since is in a compatible
-#     class (the maintainer's decision of 20 Dec 2026). So `compatible: true` directly decides what the hosted server
-#     serves: marking a class compatible, or moving a pattern into one, widens what is read without anyone deciding
-#     it. The contract-version check refuses a change to this file that would make any kept text newly readable.
+#     class (the maintainer's decision of 20 Dec 2026). So `compatible: true` directly decides what the server reads,
+#     hosted and on stdio. Marking a class compatible, or moving a pattern into one, widens it with no decision per
+#     contract: the contract-version check refuses such an edit when it makes a text already kept newly readable,
+#     but later metadata-only bumps are classified by the widened rule. Narrowing works the other way and fails
+#     closed: moving a pattern out of a compatible class can make a kept text unreadable, and the server then refuses
+#     the release or snapshot built with it until one is rebuilt, so the dataset stops being read from it.
 #
 # Only `metadata` is compatible (the maintainer's ruling on #311): quality rules run when a hub release is built, so a
 # release built under old rules carries no result for new ones (hard rule 2: a check that never ran blocks), and
