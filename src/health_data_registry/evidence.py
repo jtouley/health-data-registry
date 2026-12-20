@@ -267,7 +267,7 @@ def _claim_items(
                         f"Say it is {q}.",
                     }
                 )
-    if claim.get("kind") == "interpretation" and not claim.get("support"):
+    if _interprets(claim) and not claim.get("support"):
         items.append(
             {
                 "code": "unsupported_interpretation",
@@ -276,6 +276,12 @@ def _claim_items(
             }
         )
     return items
+
+
+def _interprets(claim: Mapping[str, Any]) -> bool:
+    """Whether a claim is read as an interpretation: anything not marked a plain fact, so a claim with no kind, or a
+    kind the checks don't know, needs evidence of its own and a person, never "supported" by the checks alone."""
+    return claim.get("kind") != "fact"
 
 
 def _said(status: str, count: int) -> str:
@@ -309,7 +315,7 @@ def review(table: Mapping[str, Any]) -> dict[str, Any]:
             status = "incomplete"
         elif claim.get("review") == "human_verified":
             status = "human_verified"
-        elif claim.get("kind") == "interpretation":
+        elif _interprets(claim):
             status = "needs_human_review"
         else:
             status = "supported"

@@ -27,7 +27,7 @@ A **result** is one number:
 | `uncertainty` | `kind`: `none`, `publisher` (published by the source) or `analyst` (calculated here, with its `method`); `lower`, `upper` and `level` (95 unless given) |
 
 A **claim** is one sentence of the abstract: `id`, `section`, `kind` (`fact` or `interpretation`), `results` (the
-results it rests on), `text`, `support` (for an interpretation, the evidence it cites) and `review`, which is
+results it rests on; a claim with no kind, or another kind, is read as an interpretation), `text`, `support` (for an interpretation, the evidence it cites) and `review`, which is
 `human_verified` only when a person has signed it off.
 
 ## The checks

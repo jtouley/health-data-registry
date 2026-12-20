@@ -252,3 +252,10 @@ def test_a_changed_sentence_is_named_for_review() -> None:
 def test_an_interval_without_a_method_still_says_whose() -> None:
     result = {"uncertainty": {"kind": "analyst", "lower": "1", "upper": "2", "level": "90"}}
     assert ev.uncertainty_words(result) == "90% interval calculated here: 1 to 2"
+
+
+@pytest.mark.parametrize("kind", [None, "conclusion"])
+def test_a_claim_not_marked_a_fact_is_read_as_an_interpretation(kind: str | None) -> None:
+    table = _table()
+    table["claims"][1]["kind"] = kind
+    assert _codes(_review(table)["c2"]) == {"unsupported_interpretation"}
