@@ -1192,6 +1192,7 @@ def _series_context(ds: Dataset, series: Series | GenericSeries) -> dict[str, An
         "time_column": time.column,
         "time_grain": time.grain,
         "week_dimension": series.week_dimension,
+        "group_metric": series.group_metric,
         "measure": series.measure,
         "case_status": series.case_status,
         "case_definition": series.case_definition,
@@ -1199,19 +1200,35 @@ def _series_context(ds: Dataset, series: Series | GenericSeries) -> dict[str, An
 
 
 def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
-    """Each metric a named or generic series reads, resolved once: the column, unit and aggregation behind it, and
-    what its measure is and isn't where the contract declares it (describe_dataset, JSON only)."""
+    """Each metric a named or generic series can be answered through, resolved once: the series' own metric, its
+    group_metric (compare_rates group_by) and each subgroup metric a breakdown maps it to (get_series sex=,
+    age_group=, race_ethnicity=). Each gives the column, unit and aggregation behind it, what its measure is and isn't
+    where the contract declares it, and `used_for`: which answers read it (describe_dataset, JSON only)."""
     model = ds.semantic
-    metrics: dict[str, dict[str, Any]] = {}
+    uses: dict[str, list[str]] = {}
+
+    def use(name: str, what: str) -> None:
+        if what not in uses.setdefault(name, []):
+            uses[name].append(what)
+
     declared: list[Series | GenericSeries] = [*model.series, *model.generic_series]
     for series in declared:
-        if series.metric in metrics:
-            continue
-        metric = model.metric(series.metric)
+        use(series.metric, "series")
+        if series.group_metric is not None:
+            use(series.group_metric, "group comparison")
+        for b in model.breakdowns:
+            if series.metric in b.metrics:
+                use(b.metrics[series.metric], f"by {b.by}")
+    metrics: dict[str, dict[str, Any]] = {}
+    for name, used_for in uses.items():
+        metric = model.metric(name)
         measure = model.measure(metric.measure)
-        meaning = ds.meaning(series)
+        meaning = (
+            ds.contract.column(measure.column).meaning if measure.column in ds.contract.column_names else None
+        )
         metrics[metric.name] = {
             "description": metric.description,
+            "used_for": used_for,
             "measure": measure.name,
             "column": measure.column,
             "unit": measure.unit,
@@ -1395,7 +1412,7 @@ def describe_dataset(
     lines += ["", "What each column means:"] + [f"- {col.name}: {col.description}" for col in c.columns]
     for col in c.columns:
         if col.meaning:
-            lines += [f"  What {col.name} is: {col.meaning[0]}", f"  What {col.name} isn't: {col.meaning[1]}"]
+            lines += [f"  What {col.name} is: {col.meaning[0]}", f"  Limits of {col.name}: {col.meaning[1]}"]
         if col.flag_codes:
             lines.append(f"  {col.name} codes: " + "; ".join(f"'{k}' = {v}" for k, v in col.flag_codes))
         lines += [f"  '{k}' is {v}." for k, v in col.partial_places if k != "*"]

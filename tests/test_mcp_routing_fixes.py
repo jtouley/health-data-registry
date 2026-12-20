@@ -673,7 +673,7 @@ def test_describe_resolves_ili_weighting_and_scope_from_the_model(reg: Registry)
     text = tools.describe_dataset(reg, "cdc_fluview_ilinet")
     assert isinstance(text, str)
     assert (
-        f"What weighted_ili_percent isn't: {out['series_metrics']['weekly_weighted_ili_percent']['measure_meaning']['is_not']}"
+        f"Limits of weighted_ili_percent: {out['series_metrics']['weekly_weighted_ili_percent']['measure_meaning']['is_not']}"
         in text
     )
     assert "series_metrics" not in text and "query_condition" not in text
@@ -687,3 +687,17 @@ def test_describe_preserves_generic_condition_binding(reg: Registry) -> None:
     assert row["condition_dimension"] == reg.get(HEP).entry.conditions.dimension
     assert row["metric"] == "national_case_count"
     assert row["metric"] in out["series_metrics"]
+
+
+def test_describe_lists_the_group_and_subgroup_metrics_a_series_is_answered_through(reg: Registry) -> None:
+    """A subgroup or group answer reads another metric than the series' own; each is listed with what reads it, so
+    a comparison of women-only figures checks the metric that answer used."""
+    out = tools.describe_dataset(reg, "cdc_haicviz_candidemia", fmt="json")
+    assert isinstance(out, dict)
+    metrics = out["series_metrics"]
+    assert metrics["candidemia_incidence"]["used_for"] == ["series"]
+    assert metrics["candidemia_incidence_by_group"]["used_for"] == ["group comparison"]
+    assert metrics["candidemia_incidence_by_age"]["used_for"] == ["by age_group"]
+    assert metrics["candidemia_incidence_by_sex"]["used_for"] == ["by sex"]
+    row = next(r for r in out["conditions"] if r["metric"] == "candidemia_incidence")
+    assert row["group_metric"] == "candidemia_incidence_by_group"
