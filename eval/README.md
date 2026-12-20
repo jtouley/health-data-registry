@@ -352,8 +352,9 @@ per-question row. Error messages from parsers are withheld, because they can quo
 
 **The driver** is `eval/drive.py` ([Driving a run](#driving-a-run)). If a commit lacks it, `evaluate` stops
 before it fetches or decrypts anything, so no use of TEST is spent. The workflow calls it twice, with
-`HDR_LAKE`, `ANTHROPIC_API_KEY` and `EVAL_MODEL` set (`EVAL_MODEL` is a variable of the `eval` environment, not a
-secret, and the job summary names it):
+`HDR_LAKE`, `ANTHROPIC_API_KEY` and `EVAL_MODEL` set. `EVAL_MODEL` is the config's `ci.answerer_model` in
+`control_plane/golive.yaml`, read by the workflow, never a repository variable (#720), and the job summary names
+it:
 
 ```sh
 python -m eval.drive --check --server-dir <server checkout> --out <dir>
@@ -383,6 +384,13 @@ the issue "Sealed TEST use log": date, mode, wave, server and harness commits, a
 sha256s, and the link to the run attempt. So the count can run high, never low. The use-log job's summary gives
 the number of evaluation runs of those labels, counting the run of TEST v1 before the log existed (`PRIOR_USES`),
 and, apart, the number of label-check decryptions.
+
+Before either decrypting job starts, a job of its own (`intent`, no secret) adds a `sealed-test-intent` comment
+naming the run. An evaluation intent whose run never logged a use (its runner was lost, or it stopped before the
+decrypt step) is counted as a use too (#145). The issue is pinned by number in `eval/sealed_run.py`
+(`USE_LOG_ISSUE`, changed only in a reviewed pull request); `eval/use_log_issue.sh` fails the run if the pinned
+issue is gone or renamed, so the count is never started again. Until it is pinned, the workflow finds the issue it
+created by title, or creates it, and asks in a warning for the number to be pinned.
 
 ## Go-live runs
 

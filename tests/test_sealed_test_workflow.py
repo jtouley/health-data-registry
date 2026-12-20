@@ -32,13 +32,13 @@ SECRET_STEPS = {
 }
 # Environment variables (vars.*, not secrets) and the steps that read them. GitHub hands a step none unless its
 # env names it.
-VAR_STEPS = {
-    "EVAL_MODEL": {
-        "Check the eval environment's secrets are set",
-        "Check the driver can ask one DEV question through the server",
-        "Ask every question through the server",
-        "Score the run and write the aggregate tables",
-    },
+# The answering model is read from control_plane/golive.yaml (ci.answerer_model, #720), not a repository variable.
+VAR_STEPS: dict[str, set[str]] = {}
+MODEL_STEPS = {
+    "Check the eval environment's secrets are set",
+    "Check the driver can ask one DEV question through the server",
+    "Ask every question through the server",
+    "Score the run and write the aggregate tables",
 }
 DRIVER_STEPS = {
     "Check the driver can ask one DEV question through the server",
@@ -76,7 +76,8 @@ def test_no_token_by_default_and_least_privilege_per_job(wf: dict[Any, Any]) -> 
         "inputs": {"actions": "read", "contents": "read"},
         "evaluate": {"contents": "read"},
         "label-check": {"contents": "read"},
-        "use-log": {"issues": "write"},
+        "intent": {"contents": "read", "issues": "write"},
+        "use-log": {"contents": "read", "issues": "write"},
     }
 
 
@@ -86,7 +87,7 @@ def test_only_the_eval_environment_jobs_read_secrets_and_only_on_main(wf: dict[A
         assert uses_secrets == (j.get("environment") == "eval"), job
         if uses_secrets:
             assert "github.ref == 'refs/heads/main'" in j["if"], job
-            assert j["needs"] == "inputs", job
+            assert j["needs"] == ["inputs", "intent"], job  # the intent entry is logged first (#145)
 
 
 def test_each_secret_is_set_only_on_the_steps_that_need_it(wf: dict[Any, Any]) -> None:
@@ -193,15 +194,56 @@ def test_the_inputs_job_checks_the_environment_is_main_only(wf: dict[Any, Any]) 
 
 def test_use_log_runs_whenever_a_decrypt_was_started(wf: dict[Any, Any]) -> None:
     j = wf["jobs"]["use-log"]
-    assert j["needs"] == ["inputs", "evaluate", "label-check"]
+    assert j["needs"] == ["inputs", "intent", "evaluate", "label-check"]
     assert j["if"].startswith("always() && (")
     for job in ("evaluate", "label-check"):
         assert f"needs.{job}.outputs.decrypt_started == 'true'" in j["if"]
         assert wf["jobs"][job]["outputs"]["decrypt_started"] == "${{ steps.mark.outputs.decrypt_started }}"
-    run = j["steps"][0]["run"]
+    step = j["steps"][-1]
+    run = step["run"]
     assert "| head" not in run
     assert run.index('issues/$issue/comments" -f body') < run.index("/lock")
-    assert "run_attempt" in j["steps"][0]["env"]["RUN_URL"]
+    assert "run_attempt" in step["env"]["RUN_URL"]
+    assert "issue=$(use_log_issue)" in run  # the pinned issue, never one found afresh by title (#145)
+    assert "^sealed-test-intent kind=evaluate " in run  # an intent with no logged use still counts
+
+
+def test_the_intent_is_logged_before_any_decrypt_with_no_secret(wf: dict[Any, Any]) -> None:
+    j = wf["jobs"]["intent"]
+    assert j["needs"] == "inputs"
+    assert "github.ref == 'refs/heads/main'" in j["if"]
+    assert "environment" not in j and "secrets." not in yaml.safe_dump(j)
+    for job in ("evaluate", "label-check"):
+        assert "intent" in wf["jobs"][job]["needs"], job
+    run = j["steps"][-1]["run"]
+    assert "issue=$(use_log_issue)" in run
+    assert 'entry="sealed-test-intent kind=$MODE ' in run and "run=$RUN_URL" in run
+    assert "run_attempt" in j["steps"][-1]["env"]["RUN_URL"]
+
+
+def test_the_use_log_issue_is_pinned_where_the_workflow_reads_it(tmp_path: Path) -> None:
+    from eval import sealed_run
+
+    script = (ROOT / "eval" / "use_log_issue.sh").read_text(encoding="utf-8")
+    found = re.search(r"sed -n '([^']+)' eval/sealed_run\.py", script)
+    assert found, "use_log_issue.sh reads USE_LOG_ISSUE from eval/sealed_run.py"
+    source = (ROOT / "eval" / "sealed_run.py").read_text(encoding="utf-8")
+    line = next(x for x in source.splitlines() if x.startswith("USE_LOG_ISSUE"))
+    assert line == f"USE_LOG_ISSUE: int | None = {sealed_run.USE_LOG_ISSUE}"
+
+    def pinned(path: Path) -> str:
+        out = _run_step(
+            'sed -n "$PATTERN" "$FILE"\n', {"PATTERN": found.group(1), "FILE": str(path)}, tmp_path
+        )
+        assert out.returncode == 0, out.stderr
+        return out.stdout.strip()
+
+    assert pinned(ROOT / "eval" / "sealed_run.py") == (
+        "" if sealed_run.USE_LOG_ISSUE is None else line.split()[-1]
+    )
+    copy = tmp_path / "sealed_run.py"
+    copy.write_text(source.replace(line, "USE_LOG_ISSUE: int | None = 1234"), encoding="utf-8")
+    assert pinned(copy) == "1234"
 
 
 def driver_calls(run: str) -> list[list[str]]:
@@ -237,7 +279,7 @@ def test_every_driver_step_gets_the_key_and_the_model(wf: dict[Any, Any]) -> Non
         if s.get("name") in DRIVER_STEPS:
             env = s.get("env", {})
             assert env.get("ANTHROPIC_API_KEY") == "${{ secrets.ANTHROPIC_API_KEY }}", s["name"]
-            assert env.get("EVAL_MODEL") == "${{ vars.EVAL_MODEL }}", s["name"]
+            assert env.get("EVAL_MODEL") == "${{ steps.model.outputs.model }}", s["name"]
 
 
 def test_each_variable_is_set_only_on_the_steps_that_read_it(wf: dict[Any, Any]) -> None:
@@ -249,14 +291,13 @@ def test_each_variable_is_set_only_on_the_steps_that_read_it(wf: dict[Any, Any])
     assert set(re.findall(r"vars\.(\w+)", WORKFLOW.read_text(encoding="utf-8"))) == set(VAR_STEPS)
 
 
-def test_the_secrets_check_refuses_an_empty_model(wf: dict[Any, Any]) -> None:
-    check = next(
-        s
-        for s in wf["jobs"]["evaluate"]["steps"]
-        if s.get("name") == "Check the eval environment's secrets are set"
-    )
-    assert 'if [ -z "${EVAL_MODEL// /}" ]; then' in check["run"]
-    assert "no EVAL_MODEL variable" in check["run"]
+def test_the_answering_model_comes_from_the_config(wf: dict[Any, Any]) -> None:
+    evaluate = wf["jobs"]["evaluate"]["steps"]
+    model = next(s for s in evaluate if s.get("id") == "model")
+    assert "ci.answerer_model" in model["run"]
+    seen = {s.get("name") for s in evaluate if "steps.model.outputs.model" in yaml.safe_dump(s)}
+    assert seen and seen <= MODEL_STEPS, seen
+    assert evaluate.index(model) < min(evaluate.index(s) for s in evaluate if s.get("name") in seen)
 
 
 # ------------------------------------------------------------------------------------------ defaults and the key

@@ -45,6 +45,9 @@ from .scorer import TEST_SHA256, answers_by_question, load_expected, score_quest
 
 # Runs of a label set before the workflow kept a use log, by plaintext sha256 (TEST v1 was run once).
 PRIOR_USES: Mapping[str, int] = MappingProxyType({TEST_SHA256: 1})
+# The "Sealed TEST use log" issue's number (#145), pinned once the workflow's first run has created it, and changed
+# only by a reviewed pull request. eval/use_log_issue.sh reads this line, so keep its form: `= <number>` or `= None`.
+USE_LOG_ISSUE: int | None = None
 
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 AGE_IDENTITY_RE = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]+")
