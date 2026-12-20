@@ -40,7 +40,12 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 ## How changes land
 
 The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
-Findings that come later become follow-ups, so no PR gets stuck in review.
+Every finding is either fixed in the PR or noted in the PR as a nit, and nothing else: no follow-up issues (the
+maintainer's rule of 20 Dec 2026).
+
+One PR per workstream, one commit per section, squash-merged (the maintainer's decision of 20 Dec 2026). Split a
+workstream into more PRs only where a hard rule or the Trusted gate's gate-file rule requires it (a change to
+`trusted-gate.yml` or `ratchet.py` comes only with tests, the allowlist and `docs/`).
 
 A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
 9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
@@ -64,16 +69,16 @@ A change goes straight to its PR branch, and the PR's own CI is the gate (the ma
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
 agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
-checks that they were answered. Follow-ups get their own PRs on the same cycle.
+checks that they were answered.
 
-The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files), refuse a commit on main, and run the quick test that new sources most often
+The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
+and generated files), refuse a commit on main, and run the quick test that new sources most often
 failed in CI (model completeness). There is no push hook. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
-machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL, the required check, and the narrowed
-CI runs that apply only while main has a merge queue.
+machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
+runs everything; main has no merge queue.
 
 ### Review round
 
@@ -96,7 +101,12 @@ A round is up to three reviews:
    workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
    github-actions-templates.
 
-A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. For data PRs, the
+A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a mechanical
+PR: a release PR, a Dependabot PR, an allowlist-only PR whose entries are not main-only, or a PR that changes one
+control-plane config value (the gate audit's G10, the maintainer's decision of 20 Dec 2026). A mechanical PR that
+touches `.github/workflows/`, the ruleset, a main-only allowlist entry (a loosened required check or a removed hook),
+or the fetch, SQL-sandbox or hosted-server code still gets one area review, the first that applies (sharp-edges or
+github-actions-templates), so nothing weakens the OpenSSF posture. For data PRs, the
 evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
 `/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
 (no scripts, installers, suites, builds or file edits).
@@ -105,10 +115,9 @@ evaluation's sealed question sets (`make eval`) are the functional review. An ag
 
 Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
 an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
-[the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it, file it as a follow-up issue, or say why it is
-not a defect, and reply on the PR to each. Its scope is the findings posted when it starts; anything posted later
-becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head has a green
-"CI result".
+[the fix-round skill](.claude/skills/fix-round/SKILL.md): every finding is either fixed in the PR or noted in the PR
+as a nit, and nothing else: no follow-up issues. A finding posted later is handled the same way, in the same PR; it
+never starts a second review round. The round ends when the PR's head has a green "CI result".
 
 ### Boundaries
 
@@ -123,23 +132,23 @@ These hold for every change:
 - **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
-  checks the PR can edit (a required check once [#138](https://github.com/jtouley/health-data-registry/issues/138)
-  is done). It fails a PR that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint
-  relaxation not in `.github/ratchet-allowlist.txt`, drops tests, loosens a required check or `ci/budgets.yml`,
-  weakens a mutation job, touches `eval/sealed/` or bypasses the hooks
-  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands first, in a PR that
-  changes nothing else.
+  checks the PR can edit. It is advisory, never a required check
+  ([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned). It fails a PR that lowers a coverage
+  or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in
+  `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
+  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands in the same PR as the change
+  that needs it, and the gate lists every entry a PR adds for the review round. Whoever merges compares that list at
+  the head with the list at the commit the review round read: an entry first added after it (in the fix round) is
+  unreviewed, so it goes back for review or out of the PR. The exception: an entry for a loosened required check or
+  a removed hook counts only from main's copy, so it lands first, in a PR that changes nothing else.
 - **Owner decisions are the maintainer's alone** (hard rule 3): agents never run `decide`, and a change to
   `control_plane/owner_decisions/` lands in a PR that changes nothing else.
 - **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.
 - **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
   PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
-  delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
-  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list. The `pre-pr/` rules
-  only clean up the branches left from the pre-PR step the maintainer dropped on 9 Dec 2026, and stay in the sweep
-  until those branches are gone
-  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
-  [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
+  delete) CI probe branches, `wip/*` branches whose PRs are all closed, and a branch with no push for 7 days, but
+  never an open PR's branch, `dependabot/*` or the keep list
+  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md)).
 
 ## Architecture map
 
