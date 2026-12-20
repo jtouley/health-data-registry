@@ -82,7 +82,7 @@ def test_a_place_outside_the_us_beside_a_us_state_keeps_the_states_answer(reg: R
 def test_a_question_with_no_place_read_is_unchanged(reg: Registry) -> None:
     _parts, rows, notes = _ask(reg, "Clinical C. auris cases in Lagos in 2024")
     assert rows["cdc_nndss_weekly"]["can_answer"] != "yes"
-    assert any(n.startswith("Next step: 'Lagos' isn't a place") for n in notes)
+    assert any(n.startswith("'Lagos' isn't a place") for n in notes)
 
 
 def test_county_qualified_by_its_state_is_unchanged(reg: Registry) -> None:
@@ -139,7 +139,7 @@ def test_a_rate_phrasing_is_never_read_as_a_condition(reg: Registry) -> None:
     for one, never "no source tracks common"."""
     parts, _rows, notes = _ask(reg, "How common is it in Michigan in 2024?")
     assert "condition words none" in notes[0]
-    assert any("name the condition" in n for n in notes)
+    assert any("name the condition" in n.lower() for n in notes)
     assert "common" not in parts.get("condition", {}).get("detail", "")
     _parts, _rows, notes = _ask(reg, "How frequent is legionellosis per 100k in Michigan in 2024?")
     assert "frequent" not in notes[0] and "100k" not in notes[0]
