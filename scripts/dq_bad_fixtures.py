@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -103,8 +104,16 @@ SCENARIOS = [
 ]
 
 
-def run(scenario: Scenario) -> list[str]:
-    """Break a copy of the fixture build, run the scenario's checks, and return what came out wrong."""
+def run(scenario: Scenario) -> tuple[list[str], list[str], list[str]]:
+    """Break a copy of the fixture build and run the scenario's checks: (its report lines, its error lines, what came
+    out wrong). It prints nothing itself, so scenarios run side by side never mix their output; main prints each
+    scenario's lines in the listed order."""
+    out: list[str] = []
+    err: list[str] = []
+    return out, err, _run(scenario, out, err)
+
+
+def _run(scenario: Scenario, out: list[str], err: list[str]) -> list[str]:
     bad_db = TARGET / f"dq_{scenario.name}.duckdb"
     run_dir = TARGET / f"dq_{scenario.name}"
     shutil.copyfile(GOOD_DB, bad_db)
@@ -119,27 +128,29 @@ def run(scenario: Scenario) -> list[str]:
         "HDR_TRANSFORM_DB": str(bad_db),
         "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
     }
+    # Its own target and log folders: two scenarios side by side share no dbt state, not even dbt.log.
     cmd = ["dbt", "test", "--profiles-dir", ".", "--project-dir", ".", "--target-path", str(run_dir)]
+    cmd += ["--log-path", str(run_dir)]
     cmd += ["--select", *scenario.expected]
     done = subprocess.run(cmd, cwd=TRANSFORM, env=env, check=False, capture_output=True, text=True)
     record = run_dir / "run_results.json"
     # dbt test exits 1 when a test fails, as some must here; anything else, or no run record, means it never ran.
     if done.returncode not in (0, 1) or not record.is_file():
-        print(f"dbt could not run the {scenario.name} checks (exit {done.returncode}):", file=sys.stderr)
-        print(done.stdout + done.stderr, file=sys.stderr)
+        err.append(f"dbt could not run the {scenario.name} checks (exit {done.returncode}):")
+        err.append(done.stdout + done.stderr)
         return [f"{scenario.name}: dbt test did not run"]
     results = json.loads(record.read_text(encoding="utf-8"))["results"]
     got = {r["unique_id"].split(".")[2]: r["status"] for r in results}
     wrong = []
     for name, want in scenario.expected.items():
         ok = got.get(name) == want
-        print(
+        out.append(
             f"{'ok ' if ok else 'BAD'} {scenario.name} {name}: {got.get(name, 'no result')} (expected {want})"
         )
         if not ok:
             wrong.append(f"{scenario.name} {name}: expected {want}, got {got.get(name, 'no result')}")
     if wrong:
-        print(done.stdout, file=sys.stderr)
+        err.append(done.stdout)
     return wrong
 
 
@@ -147,7 +158,17 @@ def main() -> int:
     if not GOOD_DB.is_file():
         print(f"{GOOD_DB} is missing: run the fixture build first (make transform)", file=sys.stderr)
         return 1
-    wrong = [w for scenario in SCENARIOS for w in run(scenario)]
+    # Each scenario breaks its own copy of the build and writes its own run folder, so they run side by side; the
+    # results are read in the listed order.
+    with ThreadPoolExecutor(max_workers=len(SCENARIOS)) as pool:
+        reports = list(pool.map(run, SCENARIOS))
+    wrong: list[str] = []
+    for out, err, found in reports:
+        if out:
+            print("\n".join(out))
+        if err:
+            print("\n".join(err), file=sys.stderr)
+        wrong += found
     if wrong:
         print("A data-quality check did not catch its deliberately bad fixture:\n  " + "\n  ".join(wrong))
         return 1
