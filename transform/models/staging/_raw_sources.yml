@@ -7690,7 +7690,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -7746,7 +7746,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -7810,7 +7810,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -7869,7 +7869,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -8644,7 +8644,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -8740,7 +8740,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []

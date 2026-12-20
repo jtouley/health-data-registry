@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_epi_annual
 name: Detroit and Michigan annual cases and rates (Detroit Health Department Epidemiology Dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -49,6 +49,8 @@ schema:
           - {property: role, value: attribute}
           - {property: sourceField, value: view}
       - name: worksheet
+        primaryKey: true
+        primaryKeyPosition: 1
         physicalType: VARCHAR
         logicalType: string
         required: true
@@ -58,6 +60,8 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: worksheet}
       - name: location_label
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: VARCHAR
         logicalType: string
         required: true
@@ -67,6 +71,8 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: "Location (alias)"}
       - name: year
+        primaryKey: true
+        primaryKeyPosition: 3
         physicalType: BIGINT
         logicalType: integer
         required: true

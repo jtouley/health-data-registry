@@ -13,9 +13,17 @@ models:
   meta:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_id: who_gho_tb_incidence
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - spatial_dim_type
+    - spatial_dim
+    - time_dim
+  data_tests:
+  - one_row_per_key:
+      name: stg_who_gho_tb_incidence_one_row_per_spatial_dim_type_spatial_dim_time_dim
+      arguments:
+        columns: *id001
   columns:
   - name: id
     data_type: bigint

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_archive_daily
 name: Daily COVID-19 cases in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -57,6 +57,8 @@ schema:
           - {property: role, value: attribute}
           - {property: sourceField, value: worksheet}
       - name: disease_date
+        primaryKey: true
+        primaryKeyPosition: 1
         physicalType: DATE
         logicalType: date
         required: true
@@ -65,6 +67,8 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: "Confirmed & Probably Disease Date"}
       - name: case_status
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: VARCHAR
         logicalType: string
         required: false
