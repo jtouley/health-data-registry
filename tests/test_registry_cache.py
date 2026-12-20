@@ -174,3 +174,12 @@ def test_nothing_is_cached_under_mutmut() -> None:
         assert registry_cache.stats == loads
     finally:
         registry_cache.ENABLED = was
+
+
+def test_model_contracts_come_back_as_a_new_copy_and_another_root_is_read_from_disk(tmp_path: Path) -> None:
+    first, second = tg.model_contracts(REPO), tg.model_contracts(REPO)
+    assert first == second and first is not second and first[0][1] is not second[0][1]
+    first.clear()
+    assert tg.model_contracts(REPO) == second
+    (tmp_path / tg.MODEL_CONTRACTS).mkdir(parents=True)
+    assert tg.model_contracts(tmp_path) == []  # not the checkout's: a real read, of an empty folder
