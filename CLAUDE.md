@@ -441,6 +441,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
       a hash, snapshot id or contract version (the rubric marks each as a defect).
     - Mutation tests gate nothing here (rule 13: an optional manual run).
+18. **Thin surfaces over one core** ([ADR 0027](docs/adr/0027-surfaces-are-thin-adapters.md), #51). The MCP server,
+    the hosted HTTP API and the CLI are thin adapters over one shared core (registry, query, tools). No surface may
+    contain its own query, aggregation, refusal or provenance logic; `tests/test_surfaces.py` checks each one.
 
 ## Skills and how to use them
 
