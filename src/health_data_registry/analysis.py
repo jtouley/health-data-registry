@@ -16,6 +16,7 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
+from health_data_registry.period_status import row_status
 from health_data_registry.query import (
     PART_COUNT_PERIODS,
     PART_YEAR,
@@ -173,9 +174,10 @@ def read_series(
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     told = breakdown_notes(out["rows"], out["columns"], n)
     for r, apart in zip(out["rows"], told, strict=True):
-        status = str(r[at["period_status"]] or "") if "period_status" in at else ""
-        if not status and "period_mark" in at:
-            status = str(r[at["period_mark"]] or "")
+        status = row_status(
+            r[at["period_mark"]] if "period_mark" in at else None,
+            r[at["period_status"]] if "period_status" in at else None,
+        )
         status = (
             f"{status}{apart}" if status else apart.removeprefix("; ")
         )  # which of two figures for one group
@@ -434,7 +436,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")

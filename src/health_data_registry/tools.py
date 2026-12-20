@@ -30,6 +30,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asks_places
 from health_data_registry.paging import paged, respond
+from health_data_registry.period_status import row_status
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -3399,7 +3400,7 @@ def series_rows(
         year = r[n_keys - 1]
         # Every row says how final it is, so a running total part way through a year never reads as final and a
         # row the publisher marks provisional says so (the contract's idDimensions or periodMarks declares where).
-        mark = str(get(r, "period_status") or get(r, "period_mark") or "")
+        mark = row_status(get(r, "period_mark"), get(r, "period_status"))
         status = mark or "the publisher marks no provisional or final status for this row"
         # An empty value keeps its period's status beside it (a part year stays a part year).
         also = f"; {mark}" if mark else ""
@@ -3557,7 +3558,7 @@ def _dataset_notes(
     notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
-    notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds)]
+    notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
     notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")

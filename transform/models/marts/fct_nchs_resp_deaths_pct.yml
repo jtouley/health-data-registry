@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_nchs_resp_deaths_pct.odcs.yaml
     contract_id: fct_nchs_resp_deaths_pct
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - week_end
@@ -187,6 +187,20 @@ models:
         name: fct_nchs_resp_deaths_pct_provisional_filled
         config:
           severity: warn
+  - name: period_status
+    data_type: varchar
+    description: 'How final NCHS says the row is: ''provisional'' with its own mark quoted where the row carries
+      one, else that NCHS marks its provisional rows and doesn''t call an unmarked one final. It qualifies the row
+      and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: suppression_note
     data_type: varchar
     description: NCHS's suppression note, exactly as published; empty where nothing was suppressed.

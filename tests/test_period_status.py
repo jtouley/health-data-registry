@@ -194,6 +194,10 @@ def test_no_declaration_means_no_status_column() -> None:
         ({"datasetStatus": {**STATEMENT, "source": "http://example.gov/a"}}, "https source"),
         ({"datasetStatus": "provisional"}, "must be a mapping"),
         ({"provisionalFlag": "mark", "datasetStatus": STATEMENT}, "declare one of them"),
+        ({"datasetStatus": {**STATEMENT, "statement": "{{ env_var('HDR_SECRET') }}"}}, "no brace"),
+        ({"datasetStatus": {**STATEMENT, "statement": "All data {# x #} are provisional."}}, "no brace"),
+        ({"datasetStatus": {**STATEMENT, "statement": "All data\x07 are provisional."}}, "control character"),
+        ({"datasetStatus": {**STATEMENT, "source": "https://"}}, "https source"),
     ],
 )
 def test_a_declaration_the_server_cannot_read_fails_at_load(ids: dict[str, Any], said: str) -> None:
@@ -282,3 +286,40 @@ def test_the_server_starts_without_dbt_installed(monkeypatch: pytest.MonkeyPatch
     ):
         importlib.import_module(name)
     assert "health_data_registry.dbt_raw" not in sys.modules
+
+
+def test_a_flag_that_is_one_column_s_name_and_another_s_publisher_field_fails_at_load() -> None:
+    """Sharp-edges review of #1030, finding 3: a name that could mean two columns is never settled silently."""
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["properties"][0]["customProperties"].append({"property": "sourceField", "value": "mark"})
+    doc["schema"][0]["customProperties"][1]["value"]["provisionalFlag"] = "mark"
+    with pytest.raises(RegistryError, match="never settled silently"):
+        parse_contract(doc, expected_id="toy")
+
+
+def test_a_declared_status_on_a_source_that_reads_the_newest_release_fails_at_load() -> None:
+    """dbt review of #1030, finding 4: a newest-release read fills a missing period with an empty row that would
+    carry no status, against the column's not_null test."""
+    ds = next(d for d in _registry().datasets.values() if any(m.newest_release for m in d.semantic.metrics))
+    declared = dataclasses.replace(
+        ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+    )
+    with pytest.raises(RegistryError, match="newest release"):
+        _check_period_status_readable(ds.id, declared, ds.semantic)
+
+
+@pytest.mark.parametrize(
+    ("mark", "status", "row"),
+    [
+        ("incomplete: through week 30", "provisional: the publisher marks this row \"(provisional)\"",
+         "incomplete: through week 30; provisional: the publisher marks this row \"(provisional)\""),
+        ("", "provisional: x", "provisional: x"),
+        ("2024*", None, "2024*"),
+        (None, None, ""),
+    ],
+)  # fmt: skip
+def test_a_period_mark_is_read_first_and_never_hidden_by_the_status(mark: Any, status: Any, row: str) -> None:
+    """Code review of #1030: a part-year note leads, so the analysis tools still read the period as not whole."""
+    from health_data_registry.period_status import row_status
+
+    assert row_status(mark, status) == row

@@ -13,6 +13,13 @@ PERIOD_STATUS = "period_status"
 UNMARKED_STATUS = "not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final"
 
 
+def row_status(period_mark: object, period_status: object) -> str:
+    """One row's status for an answer: its period's own mark first (a part-year note, which the analysis tools read
+    from the start of the text, or a footnote mark like '2024*'), then how final the publisher says it is. Neither
+    hides the other."""
+    return "; ".join(s for s in (str(period_mark or "").strip(), str(period_status or "").strip()) if s)
+
+
 def _q(ident: str) -> str:
     return '"' + ident.replace('"', '""') + '"'
 

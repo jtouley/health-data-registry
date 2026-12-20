@@ -7,3 +7,5 @@
   final. A total over several rows says how many of them are marked. A publisher's statement for a whole table is
   now declared as `idDimensions.datasetStatus` and quoted on every row (#191): NREVSS test positivity ("All data
   are provisional and subject to change."; contract 0.2.0, re-pull).
+- The facts for NREVSS test positivity and NCHS's weekly percent of deaths now carry the same period status, and a
+  row's part-year or footnote mark is read first, beside its status, never hidden by it.

@@ -25,6 +25,7 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
+from health_data_registry.period_status import row_status
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
 from health_data_registry.registry import (
     Dataset,
@@ -272,7 +273,7 @@ def read(
                 None if v is None else float(v),
                 None if lo is None else float(lo),
                 None if hi is None else float(hi),
-                str(get(r, "period_status") or get(r, "period_mark") or ""),
+                row_status(get(r, "period_mark"), get(r, "period_status")),
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
                 str(get(r, "release"))[:10] if get(r, "not_listed") else "",
@@ -317,7 +318,7 @@ def _source_notes(
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(own)]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, own)]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")

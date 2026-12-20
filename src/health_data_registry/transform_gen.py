@@ -1778,9 +1778,14 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                 PERIOD_STATUS,
                 "varchar",
                 status,
-                "How final the publisher says this row is, from the contract's idDimensions: its own provisional "
-                "mark as published (provisionalFlag), an unmarked row never called final, or its statement for "
-                "the whole dataset (datasetStatus; where it says so is in the contract and provenance).",
+                (
+                    f"How final the publisher says this row is: its own provisional mark in {contract.provisional_column}, "
+                    "as published, or, for an unmarked row, that the publisher marks its provisional rows and "
+                    "doesn't call an unmarked one final."
+                    if contract.provisional_column
+                    else "How final the publisher says this row is: its statement for the whole dataset, quoted (where "
+                    "it says so is in the contract and provenance)."
+                ),
             )
         )
     taken = contract.column_names
