@@ -735,3 +735,33 @@ def test_a_check_s_phrase_is_never_cut_after_an_abbreviation() -> None:
     assert _phrase("Counts, i.e. whole numbers. Second sentence.") == "counts, i.e. whole numbers"
     assert _phrase("One sentence. Two.") == "one sentence"
     assert _phrase("No stop at all") == "no stop at all"
+
+
+def test_every_contract_sql_rule_is_a_count() -> None:
+    """#156: a sql rule counts rows, so it never returns NULL over an empty table (quality.py's docstring relies on
+    this): every query is SELECT COUNT(...) or a CASE over counts."""
+    import glob
+    import re
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    odd = []
+    for path in sorted(glob.glob(str(root / "contracts" / "**" / "*.odcs.yaml"), recursive=True)):
+        if "_history" in path:
+            continue
+
+        def walk(node: object, path: str = path) -> None:
+            if isinstance(node, dict):
+                if node.get("type") == "sql" and "query" in node:
+                    q = str(node["query"]).strip()
+                    if not re.match(r"SELECT\s+(COUNT\s*\(|CASE\s+WHEN\s+COUNT\s*\()", q, re.IGNORECASE):
+                        odd.append((path, q[:80]))
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+
+        walk(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    assert odd == []

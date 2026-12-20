@@ -26,6 +26,13 @@ connection (staging.check_snapshot).
 The same rules become named dbt tests (transform_gen.py), so the transform build and the read path check the
 same things.
 
+What "not evaluated" covers (#156): a library invalidValues rule on a column with no values at all is not evaluated
+(it blocks at error severity), because the rule judges that one column's values. A sql rule counts the rows its own
+query names, so on an all-empty column it counts none and passes: its guarantee is only "no row breaks this", and
+the column's fill-rate check is what says the column is empty. Every sql rule in the contracts is a count (COUNT, or
+a CASE over counts; tests/test_quality.py checks this), so none returns NULL over an empty table; were one to, NULL
+would be a rule error as above, and the rule should be rewritten as a count.
+
 A run that leaves a check with no result proves nothing (issue #222). Every report carries the ids of the checks
 it was asked to run (`expected_checks`); an expected check with neither a result nor a rule error, a result whose
 status is not one run_rules writes, or a record with no result at all, is not evaluated, and that blocks, whatever
