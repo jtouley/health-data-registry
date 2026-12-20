@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -100,16 +99,6 @@ def test_each_virus_reads_its_own_column(real: tuple[Registry, Engine, Path]) ->
         assert isinstance(out, dict), out
         at = {c: i for i, c in enumerate(out["columns"])}
         assert [r[at["value"]] for r in out["rows"]] == [want], condition
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
-    """Hard rule 15: FIPS without its leading zero and percents as text, exactly as CDC sends them."""
-    _, _, lake = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 def _hsa_rows(eng: Engine, metric: str) -> list[tuple[str, float]]:

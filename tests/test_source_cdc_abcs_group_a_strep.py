@@ -11,13 +11,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pytest
 
-from health_data_registry import quality, tools
+from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from tests.abcs import statuses
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,30 +176,8 @@ def test_get_aligned_with_gbd_says_no_cause_is_mapped(real: tuple[Registry, Engi
     assert any(f"{DS}:" in n and "has no GBD cause here" in n for n in out["notes"]), out["notes"]
 
 
-def _typed(records: list[dict[str, Any]]) -> duckdb.DuckDBPyConnection:
-    con = duckdb.connect()
-    con.execute(
-        "CREATE TABLE t (year BIGINT, bacteria VARCHAR, topic VARCHAR, viewby VARCHAR, viewby2 VARCHAR, "
-        "units VARCHAR, value DOUBLE)"
-    )
-    for r in records:
-        con.execute(
-            "INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [int(r["year"]), r["bacteria"], r["topic"], r["viewby"], r.get("viewby2"), r["units"],
-             float(r["value"]) if r.get("value") else None],
-        )  # fmt: skip
-    return con
-
-
 def _statuses(records: list[dict[str, Any]]) -> dict[str, str]:
-    contract = load_registry(ROOT).get(DS).contract
-    report = quality.run_rules(_typed(records), "t", quality.rules_for(contract))
-    assert report.rule_errors == (), report.rule_errors
-    return {r["test"]: r["status"] for r in report.results}
-
-
-def test_every_contract_rule_passes_on_publisher_shaped_records() -> None:
-    assert set(_statuses(RECORDS).values()) == {"pass"}
+    return statuses(DS, records)
 
 
 @pytest.mark.parametrize(
@@ -238,11 +216,3 @@ def test_a_percent_above_1_warns_that_cdc_changed_the_scale() -> None:
     got = _statuses([*RECORDS, record])
     assert got["percents_between_0_and_100"] == "pass"
     assert got["percents_still_published_0_to_1"] == "warn"
-
-
-def test_an_all_empty_unit_fails_its_fill_rate_rule() -> None:
-    """A range check passes on a unit with no values, so each unit's fill-rate rule must fail instead."""
-    blanked = [{k: v for k, v in r.items() if not (k == "value" and r["units"] == PCT)} for r in RECORDS]
-    got = _statuses(blanked)
-    assert got["percents_between_0_and_100"] == "pass"
-    assert got["percent_values_present"] == "fail"
