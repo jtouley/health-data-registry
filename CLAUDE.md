@@ -40,12 +40,13 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 ## How changes land
 
 The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
-Findings that come later become follow-ups, so no PR gets stuck in review.
+A review finding is fixed in the PR it came from or answered as not a defect; it is never filed as a follow-up
+(the maintainer's decision of 20 Dec 2026). A follow-up issue is only for work outside the PR's scope that the
+maintainer asks for.
 
 One PR per workstream, one commit per section, squash-merged (the maintainer's decision of 20 Dec 2026). Split a
 workstream into more PRs only where a hard rule or the Trusted gate's gate-file rule requires it (a change to
-`trusted-gate.yml` or `ratchet.py` comes only with tests, the allowlist and `docs/`), and file follow-ups only for
-real defects, never nits.
+`trusted-gate.yml` or `ratchet.py` comes only with tests, the allowlist and `docs/`).
 
 A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
 9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
@@ -69,7 +70,7 @@ A change goes straight to its PR branch, and the PR's own CI is the gate (the ma
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
 agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
-checks that they were answered. Follow-ups get their own PRs on the same cycle.
+checks that they were answered.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
 and generated files), refuse a commit on main, and run the quick test that new sources most often
@@ -115,10 +116,10 @@ evaluation's sealed question sets (`make eval`) are the functional review. An ag
 
 Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
 an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
-[the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it, file it as a follow-up issue, or say why it is
-not a defect, and reply on the PR to each. Its scope is the findings posted when it starts; anything posted later
-becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head has a green
-"CI result".
+[the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it in the PR, or say why it is not a defect, and
+reply on the PR to each. A finding posted later is answered the same way, in the same PR; it never starts a second
+review round. A follow-up issue is only for work outside the PR's scope that the maintainer asks for. The round ends
+when the PR's head has a green "CI result".
 
 ### Boundaries
 

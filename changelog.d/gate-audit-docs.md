@@ -8,3 +8,6 @@
   `pre-pr/` rules.
 - CLAUDE.md's "How changes land": one pull request per workstream, one commit per section, squash-merged; a
   workstream splits only where a hard rule or the Trusted gate's gate-file rule requires it.
+- A review finding is fixed in the pull request it came from or answered as not a defect, never filed as a
+  follow-up (CLAUDE.md and the fix-round skill); follow-up issues are only for out-of-scope work the maintainer
+  asks for.
