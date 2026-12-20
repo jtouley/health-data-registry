@@ -233,24 +233,21 @@ jobs:
         env:
           PYTHONS: ${{ needs.changes.outputs.pythons }}
           PY: ${{ matrix.python-version }}
-          SHARD: ${{ matrix.shard }}
         run: |
-          # Fails closed: a list that is not JSON or is anything but ["3.13"] stops the job, so every shard tests on
-          # the one Python the project uses.
+          # Fails closed: a list that is not JSON or is anything but ["3.13"], or a matrix Python not in it, stops the
+          # job, so every shard either tests on the one Python the project uses or fails. No shard passes untested.
           select='import json, sys
           pythons = json.loads(sys.argv[1])
           if pythons != ["3.13"]:
               sys.exit(f"The Pythons to test on are not the list [\"3.13\"]: {sys.argv[1]}")
-          print("yes" if sys.argv[2] in pythons else "no")'
+          if sys.argv[2] not in pythons:
+              sys.exit(f"This shard is on Python {sys.argv[2]}, not one of {sys.argv[1]}")
+          print("yes")'
           if ! run="$(python3 -c "${select}" "${PYTHONS}" "${PY}")"; then
             echo "Failing."
             exit 1
           fi
           echo "run=${run}" >> "$GITHUB_OUTPUT"
-          if [ "${run}" = "no" ]; then
-            echo "::notice::This run tests on ${PYTHONS} only: Python ${PY}, shard ${SHARD} runs no test."
-            exit 0
-          fi
           uv sync --locked
       - name: Tests
         env:
@@ -263,7 +260,6 @@ jobs:
           JOBS: ${{ strategy.job-total }}
         run: |
           case "${RUN}" in
-            no) echo "Nothing to run on Python ${PY} in this run."; exit 0 ;;
             yes) ;;
             *) echo "The install step did not say whether this shard runs. Failing."; exit 1 ;;
           esac

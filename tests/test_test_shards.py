@@ -224,8 +224,10 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     # Whether a shard runs comes from a checked list (failing closed) through a step output, never $GITHUB_ENV.
     assert select["id"] == "select" and tests_step["env"]["RUN"] == "${{ steps.select.outputs.run }}"
     assert "GITHUB_ENV" not in select["run"] and "GITHUB_ENV" not in tests_step["run"]
-    assert 'if pythons != ["3.13"]:' in select["run"] and "::notice::" in select["run"]
-    assert "*) echo" in tests_step["run"]  # neither yes nor no: fail
+    assert 'if pythons != ["3.13"]:' in select["run"] and "if sys.argv[2] not in pythons:" in select["run"]
+    # No shard passes having run no test: there is no "no" path in either step.
+    assert "::notice::" not in select["run"] and "no)" not in tests_step["run"]
+    assert "*) echo" in tests_step["run"]  # anything but yes: fail
     # CI result checks the Pythons the run tested, from the same list, against the Makefile's floor, with coverage
     # alone (never the project) at the locked version.
     assert coverage_step["env"]["PYTHONS"] == "${{ needs.changes.outputs.pythons }}"
@@ -277,7 +279,7 @@ def _run_check(
     ("pythons", "py", "out"),
     [
         ('["3.13"]', "3.13", "yes"),
-        ('["3.13"]', "3.12", "no"),
+        ('["3.13"]', "3.12", None),
         ('["3.12"]', "3.13", None),
         ("[]", "3.13", None),
         ('["3.12","3.13"]', "3.13", None),
