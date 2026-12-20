@@ -493,10 +493,10 @@ def _ruled(sql: str) -> Any:
     return guard_sql(sql, allowed_tables=tables, sum_rules={"n": rule}, max_rows=10)
 
 
-def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> None:
-    """A row-count sum passes the non-additive check as count_if does, but it is still a sum: on a table with total
-    rows it takes them in and says so, with the count without them beside it (ADR 0018). count_if is not a sum and
-    counts them (#166).
+def test_a_sum_of_ones_and_count_if_follow_the_tables_rules_alike() -> None:
+    """A row-count sum passes the non-additive check as count_if does, and on a table with total rows both take them
+    in and say so, with the count without them beside it (ADR 0018). count_if used to count them silently (#166,
+    #298): the two spellings of one question now give one answer, qualified the same way.
     """
     for sql in (
         "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM n",
@@ -506,8 +506,10 @@ def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> N
         assert "FILTER(WHERE NOT COALESCE((NOT n.location2 IS NULL), FALSE))" in q.sql
         assert any("total rows" in n for n in q.notes)
         assert "ERROR(" not in q.sql  # m1 is only tested, so an empty m1 doesn't stop the count
-    plain = _ruled("SELECT count_if(m1 > 0) FROM n")
-    assert "FILTER" not in plain.sql and not plain.notes
+    for sql in ("SELECT count_if(m1 > 0) FROM n", "SELECT count(*) FROM n"):
+        counted = _ruled(sql)
+        assert "FILTER(WHERE NOT COALESCE((NOT n.location2 IS NULL), FALSE))" in counted.sql
+        assert any("total rows" in n and "one more place" in n for n in counted.notes)
     # A sum that adds m1 itself is still checked against every rule: across weeks it is worked out with the
     # weekly-count note (ADR 0018), never treated as a row count.
     added = _ruled("SELECT sum(CASE m1 WHEN 0 THEN m1 ELSE 0 END) FROM n")

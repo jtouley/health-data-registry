@@ -111,8 +111,10 @@ number), with the week it was read at and how many places had none; in `query_sq
 year-to-date column to read at the year's last week. `get_series` reads each year at its last week already. A sum of year-to-date counts across weeks
 says that it counts each case again in every later week. A `query_sql` sum across places that takes in CDC's
 summary rows (the US totals, US territories combined and the nine census divisions) says so and gives the sum
-without them beside it; Non-U.S. Residents is not a summary row and counts as its own bucket. These `query_sql`
-notes apply to sums only.
+without them beside it; Non-U.S. Residents is not a summary row and counts as its own bucket. A `query_sql` count,
+largest or smallest value, average, product or rank across places gets the same note and the figure without the
+summary rows beside it, and an average or product of weekly counts across weeks the weekly-count note
+([query_sql](tools.md#last-resort-query_sql)).
 
 An empty NNDSS count flagged `-` is CDC's "no reported cases": the jurisdiction did not submit any cases (dataset
 notes). It is read as **not reported**, the maintainer's declaration of 25 Nov 2026, which reverses the earlier

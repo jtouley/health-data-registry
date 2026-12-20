@@ -102,8 +102,10 @@ class SumRules:
     worked out when asked; where one of these rules applies, the answer says so in plain words, names the rule
     and, where it can, puts the figure without that problem beside it (hard rule 2, ADR 0018).
 
-    These rules apply to sums (``sum`` and the summing functions in _SUM_FUNCTIONS) only, like the
-    non-additive check; other aggregates are not looked at.
+    _apply_sum_rules holds sums (``sum`` and the summing functions in _SUM_FUNCTIONS) to every rule below;
+    _qualify_aggregates holds every other aggregate and window function to the same rules where they apply (total
+    rows taken in as more areas, counts with no number read as reported values only, and an average or product
+    across weeks), with the same notes and columns beside it (issues #214, #298).
 
     total_rows: the contract's totalRows predicate (registry.check_predicate checked it at load). A sum that adds
         up several areas (no column of `areas` filtered to one value or grouped by) takes the summary rows in with
@@ -351,8 +353,12 @@ def guard_sql(
         _check_sums(scope, tables, loose, across)
     # Every catalogued table named anywhere, a CTE no scope reads included, is checked as one more scope.
     _check_pairs({t.name.casefold() for t in tree.find_all(exp.Table)} & set(tables), joins)
+    # Every other aggregate of each scope, found before any rewrite: the columns the guard adds beside a figure hold
+    # aggregates of their own, which are never qualified again.
+    others = {id(scope): _other_aggregates(scope) for scope in scopes} if rules else {}
     for scope in scopes:  # after every check: these rewrite the tree the checks read
         notes += _apply_sum_rules(scope, tables, rules)
+        notes += _qualify_aggregates(scope, tables, rules, others.get(id(scope), []))
     limit = _apply_limit(tree, max_rows)
     if ordered:
         _total_order(tree)
@@ -1184,7 +1190,8 @@ def _check_pairs(names: Iterable[str], joins: frozenset[frozenset[str]]) -> None
                 )
 
 
-# Aggregates that add values up. Other aggregates (count, avg, min, max) don't add a column's values together.
+# Aggregates that add values up. Other aggregates (count, avg, min, max) don't add a column's values together; they
+# are qualified by _qualify_aggregates.
 _SUM_FUNCTIONS: Final = frozenset({"fsum", "sumkahan", "kahan_sum"})
 
 
@@ -1404,7 +1411,7 @@ def _sum_columns(node: exp.Expr, alias: str, owners: Mapping[str, str]) -> list[
     ]
 
 
-def _select_item(select: exp.Select, node: exp.Expr) -> tuple[exp.Expr, str] | None:
+def _select_item(select: exp.Select, node: exp.Expr, prefix: str = "sum") -> tuple[exp.Expr, str] | None:
     """For a sum that is a whole select-list item of the outer query (with its own FILTER and alias), the sum with
     its FILTER and the name its column has; None for a sum inside an expression, a window or an inner query, which
     gets no column beside it."""
@@ -1419,7 +1426,7 @@ def _select_item(select: exp.Select, node: exp.Expr) -> tuple[exp.Expr, str] | N
     # Unaliased: named from the columns it adds up (sum(cases) -> sum_cases), so two sums' columns never share
     # a name that says nothing about which sum they go with.
     inside = list(dict.fromkeys(c.name for c in node.find_all(exp.Column)))
-    return top, "_".join(["sum", *inside])
+    return top, "_".join([prefix, *inside])
 
 
 # Operations that give an empty result for an empty input, so a value with no number stays empty through them. Any
@@ -1679,6 +1686,283 @@ def _apply_sum_rules(
             )
     # The publisher's suppressed counts each plain lower-bound sum left out, counted beside it.
     notes += _count_suppressed(select, bounded)
+    return notes
+
+
+# Aggregates other than sums (issues #214, #298). A sum is held to every SumRules rule by _apply_sum_rules; any other
+# aggregate across areas, or of a count with no number, or across weeks, is qualified here the same way: worked out as
+# asked, with a note citing the rule and, for a whole output column, the figure without that problem beside it.
+_ANONYMOUS_AGGREGATES: Final = frozenset(
+    {
+        "favg", "product", "geomean", "geometric_mean", "entropy", "mad", "quantile", "quantile_disc",
+        "quantile_cont", "bool_and", "bool_or", "max_by", "min_by", "arg_max_null", "arg_min_null", "count_star",
+        "var_samp", "var_pop", "stddev_samp", "stddev_pop", "regr_avgx", "regr_avgy", "regr_sxx", "regr_syy",
+        "regr_sxy",
+    }
+)  # fmt: skip
+# Window functions: they read the rows of their window (a rank, the row before), take no FILTER, and get the WHERE
+# that leaves total rows out as their next step.
+_WINDOW_ONLY: Final = _classes(
+    "RowNumber", "Rank", "DenseRank", "PercentRank", "CumeDist", "Ntile", "Lag", "Lead", "FirstValue", "LastValue",
+    "NthValue",
+)  # fmt: skip
+# Aggregates that combine a column's values into one figure as a sum does: across weeks they undercount (weekly
+# counts) or count each case again (running totals) just as a sum would. avg(m) * count(m) is a sum in all but name.
+_COMBINING: Final = _classes("Avg")
+_ANONYMOUS_COMBINING: Final = frozenset({"favg", "product", "geomean", "geometric_mean"})
+
+
+def _is_other_aggregate(node: exp.Expr) -> bool:
+    if _is_sum(node):
+        return False
+    if isinstance(node, exp.Anonymous):
+        return str(node.name).casefold() in _ANONYMOUS_AGGREGATES
+    return isinstance(node, exp.AggFunc | exp.RowNumber)
+
+
+def _other_aggregates(scope: Scope) -> list[exp.Expr]:
+    """The aggregates and window functions of one SELECT that are not sums, outermost first."""
+    select = scope.expression
+    if not isinstance(select, exp.Select):
+        return []
+    return [
+        n
+        for n in select.walk()
+        if _is_other_aggregate(n)
+        and n.find_ancestor(exp.Select, exp.SetOperation) is select
+        and not any(_is_other_aggregate(a) or _is_sum(a) for a in _ancestors(n, select))
+    ]
+
+
+def _ancestors(node: exp.Expr, top: exp.Expr) -> Iterator[exp.Expr]:
+    parent = node.parent
+    while parent is not None and parent is not top:
+        yield parent
+        parent = parent.parent
+
+
+def _shown(node: exp.Expr) -> str:
+    """How a note names an aggregate: count(*), count(), max(), product()."""
+    name = _function_name(node)
+    return "count(*)" if isinstance(node, exp.Count) and isinstance(node.this, exp.Star) else f"{name}()"
+
+
+def _qualify_aggregates(
+    scope: Scope,
+    tables: Mapping[str, frozenset[str]],
+    rules: Mapping[str, SumRules],
+    aggregates: Sequence[exp.Expr],
+) -> list[str]:
+    """Each catalogued table's SumRules, on the aggregates of one SELECT that are not sums (issues #214, #298).
+    Nothing is refused: a count, count_if, max, min, avg, product or rank across areas takes in the total rows as
+    more areas, an aggregate of a count reads its reported values only, and a mean or product of weekly counts across
+    weeks undercounts as their sum does. Each runs as asked; the notes say so, citing the rule, and an aggregate that
+    is a whole item of the outer select list gets the figure without the total rows, and how many values had no
+    number, in columns beside it (ADR 0018)."""
+    select = scope.expression
+    if not isinstance(select, exp.Select) or not rules or not aggregates:
+        return []
+    where = select.args.get("where")
+    pinned = pinned_columns(where.this if where is not None else None)
+    grouped = _grouped_columns(select)
+    sources = scope.selected_sources
+    owners = _owners(scope, tables)
+    filters = [
+        *([where] if where is not None else []),
+        *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
+    ]
+    notes: list[str] = []
+    for alias, (_node, source) in sources.items():
+        if not isinstance(source, exp.Table):
+            ruled = sorted(t for t in _reachable(source, tables) if rules.get(t))
+            if ruled:
+                shown = ", ".join(dict.fromkeys(_shown(n) for n in aggregates))
+                notes.append(
+                    f"This query's {shown} read{'s' if len(aggregates) == 1 else ''} rows of an inner query or WITH "
+                    f"table built from {', '.join(ruled)}, so it can't be said here whether total rows, weeks or counts "
+                    "with no number are among them. Leave them out in the inner query, or ask the table directly to "
+                    "see what the answer takes in."
+                )
+            continue
+        rule = rules.get(source.name.casefold())
+        if not rule:
+            continue
+        a = alias.casefold()
+        where_measures = {
+            c.name.casefold()
+            for f in filters
+            for c in f.find_all(exp.Column)
+            if c.name.casefold() in rule.measures
+            and (c.table.casefold() == a or (not c.table and owners.get(c.name.casefold()) == a))
+        }
+        totals_beside: list[str] = []
+        totals_unseen: list[str] = []
+        empties_beside: list[str] = []
+        empties_unseen: dict[str, set[str]] = {}
+        weekly: dict[str, list[str]] = {}
+        read_measures: set[str] = set()
+        for n in aggregates:
+            window = n.find_ancestor(exp.Window)
+            held = set(pinned) | grouped
+            if window is not None and window.find_ancestor(exp.Select) is select:
+                held |= {
+                    (p.table.casefold(), p.name.casefold())
+                    for p in (_bare(x) for x in window.args.get("partition_by") or [])
+                    if isinstance(p, exp.Column)
+                }
+
+            def is_held(col: str, held: set[tuple[str, str]] = held, a: str = a) -> bool:
+                return bool({("", col), (a, col)} & held)
+
+            reads = window if window is not None and isinstance(n, _WINDOW_ONLY) else n
+            inside = _sum_columns(reads, a, owners)
+            item = None if isinstance(n, _WINDOW_ONLY) else _select_item(select, n, _function_name(n))
+            shown = _shown(n)
+            if rule.total_rows and (inside or len(sources) == 1) and not any(is_held(c) for c in rule.areas):
+                if item is None:
+                    totals_unseen.append(shown)
+                else:
+                    totals_beside.append(
+                        _beside(
+                            select,
+                            _filtered(item[0], n.copy(), _not_total(rule.total_rows, alias)),
+                            f"{item[1]}_without_total_rows",
+                        )
+                    )
+            # count(m) counts the reported values (that is what it asks), count_if and a column read only to pick a
+            # CASE branch test a count rather than read its value, and a window function reads its row's value.
+            measured = (
+                []
+                if isinstance(n, (exp.Count, exp.CountIf, *_WINDOW_ONLY))
+                else [c for c in inside if c.name.casefold() in rule.measures and not _in_condition(c, n)]
+            )
+            if measured:
+                read_measures |= {c.name for c in measured}
+                if item is None:
+                    empties_unseen.setdefault(shown, set()).update(c.name for c in measured)
+                else:
+                    own_filter = {
+                        x.name.casefold()
+                        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
+                    }
+                    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
+                    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
+                    counted = (
+                        exp.cast(exp.Null(), "BIGINT")
+                        if hidden
+                        else _filtered(item[0], exp.Count(this=exp.Star()), empty)
+                    )
+                    empties_beside.append(_beside(select, counted, f"{item[1]}_values_with_no_number"))
+            combining = isinstance(n, _COMBINING) or (
+                isinstance(n, exp.Anonymous) and str(n.name).casefold() in _ANONYMOUS_COMBINING
+            )
+            if combining and rule.within and not is_held(rule.within):
+                for c in measured or inside:
+                    if c.name.casefold() in rule.per_week:
+                        weekly.setdefault(shown, []).append(c.name)
+        notes += _aggregate_notes(
+            source.name,
+            rule,
+            totals_beside,
+            totals_unseen,
+            empties_beside,
+            empties_unseen,
+            sorted(read_measures),
+            weekly,
+        )
+    return notes
+
+
+def _not_total(total_rows: str, alias: str) -> exp.Expr:
+    """NOT coalesce((totalRows), false), its columns read from `alias`: true on every row that is not a total row."""
+    predicate = sqlglot.parse_one(total_rows, dialect=_DIALECT)
+    for c in predicate.find_all(exp.Column):
+        c.set("table", exp.to_identifier(alias))
+    return exp.Not(this=exp.Coalesce(this=exp.Paren(this=predicate), expressions=[exp.false()]))
+
+
+def _aggregate_notes(
+    table: str,
+    rule: SumRules,
+    totals_beside: Sequence[str],
+    totals_unseen: Sequence[str],
+    empties_beside: Sequence[str],
+    empties_unseen: Mapping[str, set[str]],
+    read_measures: Sequence[str],
+    weekly: Mapping[str, Sequence[str]],
+) -> list[str]:
+    """The plain-words notes on one table's aggregates other than sums: what each may mislead about, the rule it
+    comes from, and the figure without that problem (a column beside it, or how to get it)."""
+    notes: list[str] = []
+    if totals_beside or totals_unseen:
+        without = (
+            f" {', '.join(totals_beside)} beside it give{'s' if len(totals_beside) == 1 else ''} the same figure "
+            "without them."
+            if totals_beside
+            else ""
+        )
+        unseen = (
+            f" For {', '.join(dict.fromkeys(totals_unseen))} without them, add WHERE NOT coalesce(({rule.total_rows}), "
+            "false) to the query."
+            if totals_unseen
+            else ""
+        )
+        notes.append(
+            f"This query reads {table}'s total rows (summary rows such as national or regional totals, which the "
+            "source's contract names as totalRows) as if they were more areas: a count counts each of them as one "
+            "more place, and a largest, smallest, average or ranked value can be a total rather than an area."
+            f"{without}{unseen}"
+        )
+    if empties_beside or empties_unseen:
+        meaning = f" {rule.empty_meaning}" if rule.empty_meaning else ""
+        count = (
+            f" {', '.join(empties_beside)} say{'s' if len(empties_beside) == 1 else ''} how many values had no number."
+            if empties_beside
+            else ""
+        )
+        cols = sorted({c for cs in empties_unseen.values() for c in cs})
+        unseen = (
+            f" count(*) FILTER (WHERE {' OR '.join(f'{c} IS NULL' for c in cols)}) counts them."
+            if cols
+            else ""
+        )
+        notes.append(
+            f"A count in {table} with no number (not reported, unavailable or suppressed; the flag column next to it "
+            "gives the publisher's reason) is never counted as 0: an average, largest or smallest value of it (or any "
+            f"other figure worked out from it) reads the reported values only.{meaning}{count}{unseen}"
+        )
+        for c in read_measures:
+            sup = rule.lower_bound.get(c.casefold())
+            if sup is not None:
+                notes.append(
+                    f"{table}.{c} is empty where the publisher suppressed a count from {sup.low} to {sup.high} (its "
+                    f"flag in {sup.flag}), so an average, largest or smallest value of it reads only the counts shown, "
+                    "never those rows."
+                )
+    if weekly:
+        why = (
+            f" (semantic model for {table}: weeks are non-additive, because {rule.within_reason})"
+            if rule.within_reason
+            else ""
+        )
+        ytd = (
+            f"the year-to-date count ({rule.year_to_date})" if rule.year_to_date else "the year-to-date count"
+        )
+        what = ", ".join(f"{fn} of {', '.join(dict.fromkeys(cs))}" for fn, cs in weekly.items())
+        running = sorted({c for cs in weekly.values() for c in cs if c.casefold() in rule.running})
+        if running:
+            notes.append(
+                f"This query combines running totals across weeks ({what}), so each case counts again in every later "
+                f"week{why}. A running total read at one week is the figure without that problem; get_series gives "
+                "the year's for each year."
+            )
+        else:
+            notes.append(
+                f"This query combines weekly counts across weeks ({what}), as a sum does. Weekly counts undercount the "
+                "year: reports that arrive late are added to the year-to-date count, not to the week they belong to"
+                f"{why}. The figure without that problem is {ytd} at the year's last week; get_series gives it for "
+                "each year."
+            )
     return notes
 
 
