@@ -1,8 +1,9 @@
-"""A test-session cache of the checkout's own registry and of its generated transform files (#1001).
+"""A test-session cache of the checkout's own registry, its generated transform files and its model contracts (#1001).
 
 Loading the real registry reads and cross-checks every catalog entry, contract and semantic model: about a second.
 The suite did it about 2,600 times, two thirds of its run time, and generated the transform files from it about 100
-times, six seconds each. This plugin loads each once per worker and hands every caller its own copy.
+times, six seconds each. transform_gen also parses contracts/models (about 0.7 s) for every live mart and model
+schema it writes. This plugin does each once per worker and hands every caller its own copy.
 
 - **A fresh copy each time.** The cache keeps the loaded registry and hands every caller a deep copy of it, so a
   test that changes what it was given changes only its own copy. The generated files come back as a new dict each
@@ -67,8 +68,16 @@ _installed: list[bool] = []
 _real_assess = golive.assess
 _registries: dict[tuple[Any, ...], tuple[registry_mod.Registry, str, list[logging.LogRecord]]] = {}
 _generated: dict[tuple[Any, ...], dict[Path, str]] = {}
+_model_contracts: dict[Path, list[Any]] = {}
 _node_problems: list[str] = []
-stats = {"registry_hits": 0, "registry_loads": 0, "generate_hits": 0, "generate_runs": 0}
+stats = {
+    "registry_hits": 0,
+    "registry_loads": 0,
+    "generate_hits": 0,
+    "generate_runs": 0,
+    "model_contracts_hits": 0,
+    "model_contracts_runs": 0,
+}
 
 
 def _snapshot() -> dict[tuple[str, ...], int]:
@@ -188,8 +197,27 @@ def _wrap_generate(
     return generate
 
 
+def _wrap_model_contracts(real: Callable[[Path], list[Any]]) -> Callable[[Path], list[Any]]:
+    """The checkout's model contracts (contracts/models), parsed once: transform_gen reads them for every live
+    mart and model schema it writes, about 0.7 s each time. Each call gets its own deep copy."""
+
+    @functools.wraps(real)
+    def model_contracts(root: Path) -> list[Any]:
+        if not ENABLED or not _patches_allow_caching(_current[0]) or root.resolve() != REPO:
+            return real(root)
+        if REPO not in _model_contracts:
+            _model_contracts[REPO] = real(root)
+            stats["model_contracts_runs"] += 1
+        else:
+            stats["model_contracts_hits"] += 1
+        fresh: list[Any] = copy.deepcopy(_model_contracts[REPO])
+        return fresh
+
+    return model_contracts
+
+
 def install() -> None:
-    """Import the whole package (so every module has a baseline), then replace the two functions before any test
+    """Import the whole package (so every module has a baseline), then replace the three functions before any test
     module imports them by name."""
     if not ENABLED or _installed:
         return
@@ -197,6 +225,7 @@ def install() -> None:
         importlib.import_module(info.name)
     registry_mod.load_registry = _wrap_load(registry_mod.load_registry)
     transform_gen.generate = _wrap_generate(transform_gen.generate)
+    transform_gen.model_contracts = _wrap_model_contracts(transform_gen.model_contracts)
     _installed.append(True)
 
 
