@@ -213,7 +213,12 @@ source adds to your question:
 - `unknown`: the source doesn't yet say enough (its places, for example) to tell.
 - `none`: it doesn't answer this question.
 
-A rate question names the population only when it uses the word "rate"; "per 100,000" alone doesn't yet.
+A rate question names the population whether it says "rate" or puts it another way, such as "per 100,000" or
+"how common".
+
+A place the server can't look up doesn't stop the places it can from being answered. If you name Michigan and
+"Wayne County", Michigan is answered, and the notes say that Wayne County isn't a place the server can look up and
+how to write it ("Wayne County, Michigan"). With two states named, they show both spellings and don't choose one.
 
 The notes say how your question was read (condition words, places, years), and repeat that public data shows what
 and where, while your hospital's own data, kept in approved systems, answers why.

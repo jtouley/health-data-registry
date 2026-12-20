@@ -2633,6 +2633,16 @@ def suggest_datasets(
             holds, lacking = partly_of[r[0]]
             lacks = f"holds {holds} only, so nothing for {lacking}"
             r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
+    # A county set aside beside a place read ("Detroit and Wayne County"): a source that answers for the place read
+    # but has no counties keeps its verdict, and says which level it lacks (#725, #904).
+    if any(u.county for u in unread):
+        for r in rows:
+            geography = registry.get(r[0]).entry.geography
+            if r[1] in ("yes", "unknown") and "county" not in geography:
+                r[2] = (
+                    f"{r[2]}; goes down to {_geography_words(geography)} only, not county, so it may answer for "
+                    "some of the places asked and not others"
+                )
     rank = {"yes": 0, "unknown": 1, "no": 2}
 
     def order(r: list[Any]) -> tuple[Any, ...]:
