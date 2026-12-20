@@ -282,6 +282,14 @@ class Robots:
         """The wait between two requests to ``host`` this policy enforces, from what it has read so far."""
         return self._delays(host, self.rules.get(host))[1]
 
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt now, as the next request to it would (one request, after which the next page
+        waits its turn), unless a copy under a day old is held, so ``pace_for`` counts its Crawl-delay before a
+        live read is budgeted. True when its rules are known; False when it can't be read now (it is asked for again
+        before the next page). A blocked host, or one whose robots.txt refuses this client, is refused here."""
+        self._refuse_if_blocked(host)
+        return self._rules(host) is not None
+
     def allowed(self, url: str) -> bool:
         """May the browser make this request? A blocked host never; a government host yes; else its robots.txt."""
         from health_data_registry.fetch import FetchRefused
@@ -433,6 +441,11 @@ class PoliteGetter:
     def pace_for(self, host: str) -> float:
         """The wait this getter's access policy keeps between two requests to ``host``."""
         return self.policy.pace_for(host) if self.policy is not None else MIN_INTERVAL_S
+
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt through this getter's access policy (Robots.read_robots); True with no
+        policy, which reads none."""
+        return self.policy.read_robots(host) if self.policy is not None else True
 
     def close_redirects(self, reason: str) -> None:
         """Log each redirect handed back to a source's type (#642) that the type never asked for as an error naming

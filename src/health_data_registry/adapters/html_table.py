@@ -275,15 +275,32 @@ def live_budget(read: Read, needed: int) -> tuple[int, float]:
     """How many templated pages a live read may fetch, and the seconds budgeted for each: the catalog's
     live_max_pages, cut to what the hosted call's deadline leaves time for at the host's pace plus the catalog's
     live_seconds_per_page. Unlike access.clamp_live there is no floor of one page: with less than one page's time
-    left the answer is 0, so the read is refused before its first request rather than cut short."""
+    left the answer is 0, so the read is refused before its first request rather than cut short.
+
+    The host's robots.txt is read first, through the getter's access policy (``Read.read_robots``), so its
+    Crawl-delay or Request-rate is in the pace before any page is budgeted; that request is the access policy's
+    own, and the deadline's time left is taken after it. A robots.txt that can't be read now is asked for again
+    before every page (crawl.Robots), so each page is budgeted that request's time too. The source's own
+    min_interval_s can only slow the pace (access.pace_s)."""
+    import time
+
     from health_data_registry import deadline
+    from health_data_registry.access import pace_s
     from health_data_registry.crawl import MIN_INTERVAL_S
 
     cfg: HtmlTableConfig = read.config
     if cfg.pages is None:  # only called for a templated source
         raise ValueError(f"{read.entry.id} has no page template")
-    pace = read.pace_for(read.entry.source.host) if read.pace_for is not None else MIN_INTERVAL_S
-    per_page = max(pace, 0.0) + cfg.pages.live_seconds_per_page
+    host = read.entry.source.host
+    robots_s = 0.0
+    if read.read_robots is not None:
+        started = time.monotonic()
+        if not read.read_robots(host):
+            robots_s = max(0.0, time.monotonic() - started)
+    policy = read.pace_for(host) if read.pace_for is not None else MIN_INTERVAL_S
+    pace = pace_s(floor=policy, crawl_delay=None, request_rate=None, api_interval=None,
+                  source_min=read.entry.source.min_interval_s)  # fmt: skip
+    per_page = robots_s + pace + cfg.pages.live_seconds_per_page
     allowed = min(cfg.pages.live_max_pages, needed)
     left = deadline.remaining()
     if left is not None:

@@ -15,7 +15,7 @@ from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefu
 # Imported by name, so mutation testing maps these tests to the module.
 from health_data_registry.adapters.html_table import read_table, template_pages
 from health_data_registry.source_config import HtmlTableConfig
-from tests.adapters.helpers import HOST, Site, config_of, entry, published
+from tests.adapters.helpers import HOST, WHEN, Site, config_of, entry, published
 
 TEMPLATE = "https://{host}/toy/data/trends.asp?Type={area_type}&Code={area_code}&Stat={stat}"
 AREAS: dict[str, Any] = {
@@ -187,6 +187,115 @@ def test_the_live_seconds_per_page_come_from_the_catalog() -> None:
     ):
         list(pages(slow, s, live=True, scope=scope))
     assert s.calls == []
+
+
+class PolicySite(Site):
+    """A publisher read through a real access policy (crawl.Robots): robots.txt is read and each page waits its
+    turn, on a fake clock."""
+
+    def __init__(self, pages: Any, policy: Any) -> None:
+        super().__init__(pages)
+        self.policy = policy
+        self.robots_asked: list[str] = []  # every robots.txt request the policy sent
+
+    def __call__(self, url: str) -> Any:
+        self.policy.wait_turn(url)
+        return super().__call__(url)
+
+    def pace_for(self, host: str) -> float:
+        return float(self.policy.pace_for(host))
+
+    def read_robots(self, host: str) -> bool:
+        return bool(self.policy.read_robots(host))
+
+
+def policy_site(
+    monkeypatch: pytest.MonkeyPatch, robots: bytes | Exception, *, robots_s: float = 0.0
+) -> PolicySite:
+    """A site whose host's robots.txt answers ``robots`` (a body, or the error its fetch raises) after
+    ``robots_s`` seconds; the policy paces the host at 10 s, as it does a government host. The clock is fake,
+    and the hosted call's deadline reads it too."""
+    from health_data_registry import crawl
+    from health_data_registry import fetch as fetch_mod
+    from health_data_registry.fetch import FetchResult
+
+    now = [1_000.0]
+    asked: list[str] = []
+
+    def fetch(url: str, **_kw: Any) -> Any:
+        asked.append(url)
+        now[0] += robots_s
+        if isinstance(robots, Exception):
+            raise robots
+        return FetchResult(url=url, final_url=url, status=200, content=robots, content_type=None,
+                           sha256="0" * 64, retrieved_at=WHEN)  # fmt: skip
+
+    def sleep(sec: float) -> None:
+        now[0] += sec
+
+    monkeypatch.setattr(fetch_mod, "fetch", fetch)
+    monkeypatch.setattr(deadline.time, "monotonic", lambda: now[0])
+    policy = crawl.Robots(frozenset({HOST}), paced_hosts=frozenset({HOST}), sleep=sleep, clock=lambda: now[0])
+    s = PolicySite(site().pages, policy)
+    s.robots_asked = asked
+    return s
+
+
+FOUR = {"area_type": frozenset({"S", "C"}), "area_code": frozenset({"82", "0"})}  # four pages
+
+
+def test_the_live_budget_reads_robots_txt_first_and_counts_its_crawl_delay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # #652: at 10 s + 5 s a page, 61 s has time for 4 pages; robots.txt's Crawl-delay of 20 s leaves time for 2.
+    s = policy_site(monkeypatch, b"User-agent: *\nCrawl-delay: 20\n")
+    with (
+        deadline.call_deadline(61.0),
+        pytest.raises(LiveReadTooLarge, match="about 25 seconds apart, .* time for 2"),
+    ):
+        list(pages(entry("html_table", block()), s, live=True, scope=FOUR))
+    assert s.robots_asked == [f"https://{HOST}/robots.txt"]  # read once, through the access policy
+    assert s.calls == []  # refused before the first page
+
+
+def test_a_live_read_within_the_hosts_crawl_delay_goes_ahead_with_one_robots_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    s = policy_site(monkeypatch, b"User-agent: *\nCrawl-delay: 2\n")  # below our own floor: 10 s still holds
+    with deadline.call_deadline(61.0):
+        got = list(pages(entry("html_table", block()), s, live=True, scope=FOUR))
+    assert len(got) == 4 and len(s.calls) == 4
+    assert s.robots_asked == [f"https://{HOST}/robots.txt"]  # the budget's read is the one the pages use
+
+
+def test_the_robots_request_counts_against_the_live_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    # robots.txt takes 9 s to answer: 61 s of the 70 are left, time for 4 pages at 15 s each.
+    s = policy_site(monkeypatch, b"", robots_s=9.0)
+    with deadline.call_deadline(70.0):
+        assert len(list(pages(entry("html_table", block()), s, live=True, scope=FOUR))) == 4
+    # Unreadable now (a timeout), it is asked for again before every page: each page is budgeted its 9 s too.
+    from health_data_registry.fetch import FetchRefused
+
+    s = policy_site(monkeypatch, FetchRefused("timeout", "slow"), robots_s=9.0)
+    with (
+        deadline.call_deadline(70.0),
+        pytest.raises(LiveReadTooLarge, match="about 24 seconds apart, .* time for 2"),
+    ):
+        list(pages(entry("html_table", block()), s, live=True, scope=FOUR))
+    assert s.calls == [] and len(s.robots_asked) == 1
+
+
+def test_a_sources_own_pace_only_slows_the_live_budget() -> None:
+    s = PacedSite(site().pages)  # the policy's 10 s
+    slow = entry("html_table", block(), min_interval_s=25.0)
+    with (
+        deadline.call_deadline(61.0),
+        pytest.raises(LiveReadTooLarge, match="about 30 seconds apart, .* time for 2"),
+    ):
+        list(pages(slow, s, live=True, scope=FOUR))
+    fast = entry("html_table", block(), min_interval_s=1.0)  # never faster than the policy's pace
+    with deadline.call_deadline(61.0):
+        assert len(list(pages(fast, s, live=True, scope=FOUR))) == 4
 
 
 def test_a_live_templated_read_follows_no_redirect() -> None:
