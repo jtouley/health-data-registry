@@ -102,14 +102,20 @@ jobs:
 
       # The launcher runs `uvx --from health-data-registry==X.Y.Z`; publishing before PyPI has it would ship a
       # package that cannot start. release.yml publishes to PyPI from the same tag. It asks every 10 seconds (one
-      # small JSON request each, about a dozen on a usual release), for 40 minutes at most.
+      # small JSON request each, about a dozen on a usual release), until 40 minutes have passed.
       - name: Wait for the PyPI release
+        # Above the 40-minute deadline below, under the job's 45, so this step fails with its own message.
+        timeout-minutes: 42
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          for _ in $(seq 1 240); do
-            if curl -fsS -o /dev/null "https://pypi.org/pypi/health-data-registry/${version}/json"; then
+          # A 40-minute deadline by the clock, and each request bounded too, so a slow or stalled reply can't stretch
+          # the wait past the job's timeout and lose the message below.
+          deadline=$((SECONDS + 2400))
+          while [ "${SECONDS}" -lt "${deadline}" ]; do
+            if curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null \
+              "https://pypi.org/pypi/health-data-registry/${version}/json"; then
               echo "health-data-registry ${version} is on PyPI"
               exit 0
             fi
