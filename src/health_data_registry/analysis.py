@@ -34,6 +34,7 @@ from health_data_registry.registry import (
     standing_notes,
 )
 from health_data_registry.tools import (
+    NEXT_STEP_HEADING,
     Fmt,
     Out,
     Result,
@@ -586,7 +587,7 @@ def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]])
             out.append(
                 f"{ds.id} publishes this condition under other labels in other years: "
                 + "; ".join(f"'{x}'" for x in others)
-                + ". Next step: ask again with one of them; each is its own series."
+                + ". What to do next: Ask again with one of them; each is its own series."
             )
             out += link_notes(registry, ds, [*asked, *others])
     return out
@@ -812,9 +813,14 @@ SOURCE_UNAVAILABLE = frozenset({
 
 def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
     """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
+    text = plain(e)
+    # A step the refusal carries apart from its message (a restricted source's own page: query.restricted_not_checked)
+    # is printed after it, as tools._failure_note does; a code's generic step is already in the message's words.
+    step = e.next_step if e.next_step != next_step_for(e.code) and e.next_step not in text else ""
+    tail = f" {NEXT_STEP_HEADING} {step}" if step else ""
     if not answered:
-        return f"{title} couldn't be read just now: {plain(e)}"
-    return f"{title} was left out of this answer because it couldn't be read just now: {plain(e)}"
+        return f"{title} couldn't be read just now: {text}{tail}"
+    return f"{title} was left out of this answer because it couldn't be read just now: {text}{tail}"
 
 
 class Unread:
@@ -2075,9 +2081,10 @@ def _counts_by_age(
         "Method for the all-ages row: crude rate = count / Census July 1 population x 100,000, with the exact "
         "Poisson (Garwood) 95% interval for the count divided by the population.",
         *_not_cases_notes([(r.label, r.measure) for r in rows]),
-        *([f"Next step: {why.next_step}"] if why.next_step else []),
-        "Next step: compare crude rates only between places or years with similar age structures, and say in your "
-        "write-up that they are not age-adjusted. The IHME GBD connector has age-standardised estimates.",
+        "These are crude rates. What to do next: "
+        + (f"{why.next_step} Otherwise, compare" if why.next_step else "Compare")
+        + " crude rates only between places or years with similar age structures, and say in your write-up that "
+        "they are not age-adjusted. The IHME GBD connector has age-standardised estimates.",
         *unread.notes(),
     ]
     return _computed(

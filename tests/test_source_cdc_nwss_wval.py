@@ -178,7 +178,7 @@ def test_a_virus_alone_pinned_here_gets_the_level_named_for_what_it_is(
     assert is_not.startswith("Not a case count and not a rate")
     assert f"{DS}: what this figure is: {is_}" in out["notes"]
     assert f"{DS}: what it is not: {is_not}" in out["notes"]
-    step = next(n for n in out["notes"] if n.startswith("Next step:"))
+    step = next(n for n in out["notes"] if "What to do next:" in n)
     counted = {ds.id for ds, s in tools.series_for(reg, "COVID-19") if s.measure == "cases"}
     assert counted and all(f"({sid})" in step for sid in counted), step
     assert "ask get_series for 'COVID-19' without source_id" in step  # the name those sources answer to
