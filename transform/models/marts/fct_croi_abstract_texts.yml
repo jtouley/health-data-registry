@@ -36,6 +36,18 @@ models:
       name: fct_croi_abstract_texts_rows_match_int_croi_abstracts_text
       arguments:
         compare_model: ref('int_croi_abstracts_text')
+  - keys_exist_in:
+      name: fct_croi_abstract_texts_croi_abstract_in_fct_croi_abstracts
+      arguments:
+        to: ref('fct_croi_abstracts')
+        columns:
+        - abstract_number
+        - year
+        to_columns:
+        - abstract_number
+        - year
+      config:
+        severity: warn
   columns:
   - name: abstract_number
     data_type: varchar

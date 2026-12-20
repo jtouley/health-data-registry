@@ -378,10 +378,11 @@ Every answer says, for each conference, which years were searched in full, which
 year's abstracts, not all of them) and which not at all. When nothing matches and a year you asked for isn't fully
 indexed, the answer says so instead of "no match", and points you to the conference's own site and PubMed.
 
-A CROI abstract comes with a short excerpt of its text beside its link: the opening words, cut to the length CROI's
-text store declares, never the whole text. CROI Foundation owns that text, so read the abstract in full on CROI's
-site. The index doesn't hold CROI's text itself, so for CROI your words are matched in titles (and in word-rule
-tags, which were read from the full text); the answer says so. Each conference's abstracts sit in their own private
+A CROI abstract comes with a short excerpt of its text beside its link: the opening words, cut to the excerpt limit
+(a few hundred characters; each answer gives the number), never the whole text. CROI Foundation owns that text, so
+read the abstract in full on CROI's site. The search index holds only CROI's titles, not its abstract text, so for
+CROI your words are matched in titles (and in word-rule tags, which our word rules set from each abstract's full
+text); the answer says so. Each conference's abstracts sit in their own private
 store, because their terms don't allow a public copy. When a store can't be reached, the answer names it and gives
 that conference's own page.
 
@@ -641,8 +642,8 @@ The common ones:
 | "The abstract index doesn't hold …'s abstracts" | `find_prior_work`: that conference isn't indexed; the answer lists the ones that are | Ask for a conference listed, or search PubMed |
 | "The abstract index holds no abstracts for …" or "… holds no abstracts yet" | `find_prior_work`: those years aren't indexed, or the conference's store is empty; the answer lists the years it holds | Ask for years listed, or search PubMed |
 | "'…' isn't a year or a span of years" | `find_prior_work` couldn't read `years` | Ask with a year (2024) or a span (2023-2025) |
-| "No abstract matched in the years the index holds in full, but … isn't fully indexed for …" | `find_prior_work`: nothing matched, and some years you asked for are held only in part or not at all | Search the conference's own abstract site for those years, or PubMed |
-| "… holds abstract text that its publisher's terms let this server quote only briefly" | `query_sql` on CROI's text store, which no query reads | Use `find_prior_work`, which shows each abstract's link and a short excerpt |
+| "No abstract matched in the years the index holds in full. … not fully indexed for …, so this doesn't show that nothing was presented" | `find_prior_work`: nothing matched, and some years you asked for are held only in part or not at all | Search the conference's own abstract site for those years, or PubMed |
+| "…'s terms let this server quote its abstract text only briefly" | `query_sql` or a data tool on CROI's text store, which they never read | Use `find_prior_work`, which shows each abstract's link and a short excerpt |
 | "No conference abstracts could be read …" | `find_prior_work`: no conference's private store could be reached on this setup | Open the conference pages listed, or search PubMed |
 | "Prior work isn't searched here yet …" | This setup holds no conference abstract index | Search PubMed |
 | "The open data hub … could not be reached …" | The hub didn't answer just then (a passing outage or no internet) | Check the connection and try again in a few minutes |

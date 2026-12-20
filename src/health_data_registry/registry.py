@@ -1751,6 +1751,22 @@ class Contract:
         return next((c for c in self.columns if c.flag_for == column), None)
 
     @property
+    def stored_columns(self) -> dict[str, str]:
+        """For a store of contract rows (private.write_rows, each column under its own name): each source field
+        staging reads, and the one stored column it is read from. One rule for every reader (Engine._read_private
+        and the dbt raw source, transform_gen.stored_as): the column named as the field when there is one, else the
+        first column in contract order that reads it. Two columns reading one field (CROI's page_url and
+        source_url, both the page's address) are written from that field, so they hold the same value; a test over
+        the fixture stores checks that they do."""
+        out: dict[str, str] = {}
+        for c in self.columns:
+            if c.source_field == c.name:
+                out[c.source_field] = c.name
+            else:
+                out.setdefault(c.source_field, c.name)
+        return out
+
+    @property
     def excerpt_only(self) -> list[Column]:
         """The text columns served only as a short excerpt (Column.excerpt): their table is never read whole."""
         return [c for c in self.columns if c.excerpt is not None]

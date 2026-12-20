@@ -4,10 +4,13 @@ the croi_abstract entity. Synthetic rows only, written to a temporary private st
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from health_data_registry import private, tools
@@ -51,10 +54,15 @@ def _index_row(n: str, year: int, title: str, **over: Any) -> dict[str, Any]:
     return r
 
 
+def _sha(n: str, year: int) -> str:
+    """A text page's own synthetic sha256, one per page."""
+    return hashlib.sha256(f"{n}-{year}".encode()).hexdigest()
+
+
 def _text_row(n: str, year: int, body: str) -> dict[str, Any]:
     return {
         "abstract_number": n, "year": year, "abstract_text": body, "page_url": _page(n, year),
-        "raw_sha256": "a" * 64, "retrieved_at": f"{year}-03-01T12:00:00+00:00",
+        "raw_sha256": _sha(n, year), "retrieved_at": f"{year}-03-01T12:00:00+00:00",
     }  # fmt: skip
 
 
@@ -118,10 +126,14 @@ def test_find_prior_work_shows_croi_excerpts_with_their_links_never_the_text(
         assert r["link"] == _page("101" if "Kenya" in r["title"] else "102", 2025)
         assert r["excerpt"].startswith("Background Tenofovir use") and r["excerpt"].endswith("\u2026")
         assert len(r["excerpt"]) <= 282 and r["retrieved_at"] and len(r["metadata_sha256"]) == 64
+        assert r["text_may_be_shown"] == "excerpt only (read the full text at the link)"
     text = str(out)
     assert "SECRET-TAIL-WORDS" not in text and BODY not in text
     notes = " ".join(_json(out)["notes"])
     assert "at most 280 characters, never the whole text" in notes and "© CROI Foundation" in notes
+    # The excerpt's time is the text store's own read, and the catalog's internal title never sits mid-sentence.
+    assert "read from CROI Foundation's abstract pages, most recently on 2026-03-01" in notes
+    assert "(abstract text, private store)" not in notes
     # with_text never adds CROI's text either: only CC BY or CC0 text, and CROI's store has none.
     wide = _rows(
         tools.find_prior_work(reg, eng, condition="hiv", conference="CROI", with_text=True, fmt="json")
@@ -137,8 +149,54 @@ def test_without_a_text_store_the_links_stand_alone_and_the_answer_says_why(
 ) -> None:
     eng = _lake(reg, tmp_path, text=False)
     out = _json(tools.find_prior_work(reg, eng, condition="hiv", conference="CROI", fmt="json"))
-    assert out["rows"] and all(r["excerpt"] == "" for r in _rows(out))
+    assert out["rows"] and all(r["excerpt"] == "none shown (read it at the link)" for r in _rows(out))
+    assert all(r["text_may_be_shown"] == "no (read it at the link)" for r in _rows(out))
     assert any(n.startswith(f"No excerpts of {CROI}'s abstracts are shown") for n in out["notes"])
+
+
+def _corrupt_text_store(lake: Path) -> None:
+    """A half-written line in the text store's 2025 file, its manifest's sha256 matching (a write cut off)."""
+    data = lake / "private" / TEXT / "year=2025.jsonl"
+    data.write_bytes(data.read_bytes() + b'{"abstract_number": "103", "year": 20\n')
+    meta = lake / "private" / TEXT / "year=2025.manifest.json"
+    doc = json.loads(meta.read_text())
+    meta.write_text(json.dumps({**doc, "sha256": hashlib.sha256(data.read_bytes()).hexdigest()}))
+
+
+def test_a_text_store_that_cannot_be_read_leaves_the_links_and_never_fails_the_answer(
+    reg: Registry, tmp_path: Path
+) -> None:
+    eng = _lake(reg, tmp_path)
+    _corrupt_text_store(tmp_path)
+    out = _json(tools.find_prior_work(reg, eng, condition="hiv", conference="CROI", fmt="json"))
+    rows = _rows(out)
+    assert {r["title"] for r in rows} == {"Tenofovir cohort in Kenya", "Screening for tuberculosis"}
+    assert all(r["link"] and r["excerpt"] == "none shown (read it at the link)" for r in rows)
+    assert (
+        f"No excerpts of {CROI}'s abstracts are shown, because the store holding their text could not be read "
+        "now. Read each one at its link." in out["notes"]
+    )
+    assert "JSONDecodeError" not in str(out) and "SECRET" not in str(out)
+
+
+def test_an_abstract_with_no_text_held_says_so_in_its_excerpt_cell(reg: Registry, tmp_path: Path) -> None:
+    eng = _lake(reg, tmp_path)
+    # The 2025 text partition holds abstract 101 only: 102's text isn't held.
+    private.write_rows(tmp_path, reg.get(TEXT), "year=2025", [_text_row("101", 2025, BODY)], complete=True,
+                       replace=True)  # fmt: skip
+    rows = {r["title"]: r for r in _rows(tools.find_prior_work(reg, eng, condition="hiv", conference="CROI",
+                                                                fmt="json"))}  # fmt: skip
+    assert rows["Tenofovir cohort in Kenya"]["excerpt"].startswith("Background Tenofovir")
+    assert rows["Screening for tuberculosis"]["excerpt"] == "none held (read it at the link)"
+    assert rows["Screening for tuberculosis"]["text_may_be_shown"] == "no (read it at the link)"
+
+
+def test_a_no_excerpt_refusal_is_in_plain_words(reg: Registry, tmp_path: Path) -> None:
+    eng = _lake(reg, tmp_path)
+    with pytest.raises(QueryRefused) as why:
+        eng.excerpts(reg.get(TEXT), [("101", 2025)], ["abstract_number", "no_such_column"])
+    assert why.value.code == "no_excerpt"
+    assert str(why.value) == "CROI Foundation's abstract text could not be matched to these abstracts."
 
 
 def test_the_hosted_server_shows_no_excerpt_from_a_store_not_yet_checked(
@@ -163,8 +221,9 @@ def test_query_sql_never_reads_the_croi_text_store(reg: Registry, tmp_path: Path
         assert out["refused"] == "excerpt_only" and "SECRET" not in str(out)
         assert "find_prior_work" in out["next_step"]
     assert TEXT not in eng.manifests  # refused before the store was read
-    with pytest.raises(QueryRefused, match="quote only briefly"):
+    with pytest.raises(QueryRefused, match="quote its abstract text only briefly") as why:
         eng.manifest(TEXT)
+    assert str(why.value).count("abstract text") == 1
     # The metadata index is still a table query_sql reads (it holds no text).
     ok = _json(tools.query_sql(eng, f"SELECT abstract_number, year FROM {INDEX} ORDER BY 1, 2", fmt="json"))
     assert ok["rows"] == [["101", 2025], ["101", 2026], ["102", 2025]]
@@ -199,10 +258,18 @@ def test_a_sample_year_is_index_incomplete_and_never_no_match(reg: Registry, tmp
     eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
     out = _json(tools.find_prior_work(reg, eng, condition="measles", conference="IDWeek", years="2024-2025",
                                       fmt="json"))  # fmt: skip
-    assert (
-        out["refused"] == "index_incomplete" and "not an answer that nothing was presented" in out["message"]
+    assert out["refused"] == "index_incomplete" and out["message"] == (
+        "No abstract matched in the years the index holds in full. IDWeek is not fully indexed for 2024-2025, so "
+        "this doesn't show that nothing was presented. Each conference's years are below."
     )
     assert any("only part of 2025" in a for a in out["available"]) and "PubMed" in out["next_step"]
+    # The decline carries the same search record as an answer (#907).
+    assert out["search_outcome"] == ["none_matched_coverage_partial"]
+    assert out["search_coverage"] and set(out["search_coverage"]) <= set(out["available"])
+    assert {c["year"]: c["status"] for c in out["search_years"]} == {
+        2024: "indexed",
+        2025: "index_incomplete",
+    }
     # A year held in full with no match is a true "no match"; counting still gives every held year a row.
     full = _json(tools.find_prior_work(reg, eng, condition="measles", conference="IDWeek", years="2024",
                                        fmt="json"))  # fmt: skip
@@ -217,11 +284,54 @@ def test_a_sample_year_is_index_incomplete_and_never_no_match(reg: Registry, tmp
     }
 
 
+def test_an_incomplete_index_names_each_conference_once_with_every_coverage_line(
+    reg: Registry, tmp_path: Path
+) -> None:
+    eng = _lake(reg, tmp_path)  # CROI holds 2025-2026; the catalog lists 2024 too
+    ds = reg.get("idweek_abstracts")
+    private.write_rows(
+        tmp_path, ds, "year=2024", [a_row("10.1/a", year=2024, title="Hand hygiene")], complete=True
+    )
+    private.write_rows(
+        tmp_path, ds, "year=2025", [a_row("10.1/b", year=2025, title="Sepsis")], complete=False
+    )
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    out = _json(tools.find_prior_work(reg, eng, condition="measles", years="2024-2025", fmt="json"))
+    assert out["refused"] == "index_incomplete"
+    assert out["message"].startswith(
+        f"No abstract matched in the years the index holds in full. {CROI} and IDWeek are not fully indexed for "
+        "2024-2025, so this doesn't show that nothing was presented."
+    )
+    # Every conference's coverage line, each once: the ones searched and the ones whose store couldn't be read.
+    assert len(out["available"]) == len(set(out["available"]))
+    assert set(out["search_coverage"]) <= set(out["available"])
+    assert any(a.startswith("IDWeek: 0 matching abstracts in 2024-2025") for a in out["available"])
+    assert sum(a.startswith(f"{CROI}:") for a in out["search_coverage"]) == 1
+    assert len(out["served_elsewhere"]) == len(set(out["served_elsewhere"])) == 2
+    assert {(c["conference"], c["year"]) for c in out["search_years"]} >= {("IDWeek", 2025), (CROI, 2024)}
+
+
+def test_status_codes_are_in_json_only_and_plain_answers_say_coverage_in_sentences(
+    reg: Registry, tmp_path: Path
+) -> None:
+    eng = _lake(reg, tmp_path)
+    codes = ("index_incomplete", "not_indexed", "search_years", "search_outcome", '"indexed"', "'indexed'")
+    for asked in ({"condition": "hiv"}, {"condition": "measles", "years": "2024-2025"}):
+        text = tools.find_prior_work(reg, eng, conference="CROI", **asked)
+        assert isinstance(text, str) and not any(c in text for c in codes), text
+        assert f"{CROI}: " in text and "not in the index" in text  # coverage said in a plain sentence
+        as_json = _json(tools.find_prior_work(reg, eng, conference="CROI", fmt="json", **asked))
+        assert {c["status"] for c in as_json["search_years"]} >= {"indexed", "not_indexed"}
+
+
 def test_a_croi_word_matched_in_titles_only_says_so(reg: Registry, tmp_path: Path) -> None:
     eng = _lake(reg, tmp_path)
     out = _json(tools.find_prior_work(reg, eng, condition="adolescents", conference="CROI", fmt="json"))
     assert out["rows"] == []  # 'adolescents' is only in the text, which the index doesn't hold
-    assert any(n.startswith(f"For {CROI}, the index holds no abstract text") for n in out["notes"])
+    assert any(
+        n.startswith(f"For {CROI}, the search index holds only titles, not abstract text")
+        for n in out["notes"]
+    )
 
 
 # ------------------------------------------------------------------------------------------------ semantics
@@ -238,6 +348,42 @@ def test_croi_abstracts_are_counted_by_number_and_year_and_by_each_tag(reg: Regi
     assert one["rows"][0][0] == 1  # the abstract tagged 'hiv; tuberculosis' holds it among others
     blank = eng.query_metric(INDEX, "abstract_count", group_by=["design"])
     assert {r[0]: r[1] for r in blank["rows"]} == {"cohort": 1, None: 2}  # no tag: counted, never dropped
+
+
+def test_a_filter_and_a_group_on_one_multi_valued_dimension_give_only_the_values_asked(
+    reg: Registry, tmp_path: Path
+) -> None:
+    eng = _lake(reg, tmp_path)
+    # 'hiv; tuberculosis' matches the filter, but its tuberculosis tag was not asked for.
+    got = eng.query_metric(INDEX, "abstract_count", filters={"condition": "hiv"}, group_by=["condition"])
+    assert {r[0]: r[1] for r in got["rows"]} == {"hiv": 2}
+    two = eng.query_metric(
+        INDEX, "abstract_count", filters={"condition": ["hiv", "stis"]}, group_by=["condition"]
+    )
+    assert {r[0]: r[1] for r in two["rows"]} == {"hiv": 2, "stis": 1}
+    # Grouped by another dimension, the filter still reads every value of a row: the abstract is counted once.
+    by_design = eng.query_metric(
+        INDEX, "abstract_count", filters={"condition": "tuberculosis"}, group_by=["design"]
+    )
+    assert [tuple(r[:2]) for r in by_design["rows"]] == [(None, 1)]
+
+
+def test_a_key_with_an_empty_part_is_a_suppressed_row_never_an_abstract(reg: Registry) -> None:
+    ds = reg.get(INDEX)
+    compiled = compile_metric(ds, "abstract_count")
+    con = duckdb.connect()
+    types = ", ".join(f'"{c.name}" {c.physical_type}' for c in ds.contract.columns)
+    con.execute(f'CREATE TABLE "{INDEX}" ({types})')
+    cols = [c.name for c in ds.contract.columns]
+    for n, y in (("101", 2025), ("102", 2025), ("102", 2025), ("103", None), (None, 2026)):
+        con.execute(
+            f'INSERT INTO "{INDEX}" ("abstract_number", "year", "conference") VALUES (?, ?, ?)', [n, y, CROI]
+        )
+    assert {"abstract_number", "year"} <= set(cols)
+    row = dict(
+        zip(compiled.columns, con.execute(compiled.sql, compiled.params).fetchone() or (), strict=False)
+    )
+    assert row["abstract_count"] == 2 and row["suppressed_rows"] == 2
 
 
 def test_a_multi_valued_dimension_is_never_read_as_one_value(reg: Registry) -> None:
@@ -312,8 +458,41 @@ def test_an_excerpt_limit_is_declared_in_full_on_a_text_column(reg: Registry, va
 def test_describe_and_provenance_never_offer_the_text_store_as_a_table(reg: Registry, tmp_path: Path) -> None:
     eng = _lake(reg, tmp_path)
     text = str(tools.describe_dataset(reg, TEXT, engine=eng))
-    assert "no tool reads this table; find_prior_work shows a short excerpt" in text
+    assert (
+        "query_sql and the data tools never read this table; find_prior_work shows a short excerpt of each "
+        "abstract beside its link" in text
+    )
     assert "query_sql can still read the table" not in text
+    # Provenance is read from the store's manifests, never its text (hard rule 8): one row per page read.
     prov = _json(tools.get_provenance(reg, eng, source_id=TEXT, fmt="json"))
-    assert prov["refused"] == "excerpt_only" and "CROI Foundation's own site" in prov["message"]
-    assert "SECRET" not in str(prov) and TEXT not in eng.manifests
+    assert "refused" not in prov, prov
+    assert {(r[1], r[3]) for r in prov["rows"]} == {(_page(n, y), _sha(n, y)) for n, y in
+                                                    (("101", 2025), ("102", 2025), ("101", 2026))}  # fmt: skip
+    assert {r[2] for r in prov["rows"]} == {"2026-03-01T12:00:00+00:00"}  # the store's latest read
+    assert any("3 rows" in n for n in prov["notes"]) and any("2025 to 2026" in n for n in prov["notes"])
+    assert "SECRET" not in str(prov) and "Background" not in str(prov)
+    # Never staged as a table: query_sql, metrics and select are still refused.
+    assert TEXT not in eng.manifests and eng._con is not None
+    assert TEXT not in {r[0] for r in eng._con.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
+    with pytest.raises(QueryRefused) as why:
+        eng.select(TEXT, f'SELECT abstract_number FROM "{TEXT}"')
+    assert why.value.code == "excerpt_only"
+    # describe_dataset and list_sources now say when the store was read and how many rows it holds.
+    described = _json(tools.describe_dataset(reg, TEXT, engine=eng, fmt="json"))
+    assert described["last_fetched"] == "2026-03-01" and described["retrieved_at"].startswith("2026-03-01")
+    listed = _json(tools.list_sources(reg, eng, fmt="json"))
+    row = next(dict(zip(listed["columns"], r, strict=True)) for r in listed["rows"] if r[0] == TEXT)
+    assert row["retrieved_at"].startswith("2026-03-01") and row["audit_raw_sha256"].split(" ")[0] in {
+        _sha("101", 2025),
+        _sha("102", 2025),
+        _sha("101", 2026),
+    }
+
+
+def test_the_hosted_server_gives_no_provenance_for_a_text_store_not_yet_checked(
+    reg: Registry, tmp_path: Path
+) -> None:
+    eng = _lake(reg, tmp_path)
+    eng.hosted = True
+    prov = _json(tools.get_provenance(reg, eng, source_id=TEXT, fmt="json"))
+    assert prov["refused"] == "not_checked_yet"

@@ -327,8 +327,7 @@ def _years_overlap(ds: Dataset, start: int | None, end: int | None) -> bool:
 def _freshness(engine: Engine | None, ds: Dataset) -> str:
     if engine is None:
         return ""
-    engine.connect()
-    m = engine.manifests.get(ds.id)
+    m = engine.held_manifest(ds.id)
     return m.retrieved_at[:10] if m else "not fetched yet"
 
 
@@ -345,8 +344,7 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
     has been), the raw files' sha256, the snapshot and contract version, the licence, citation and review state."""
     m = None
     if engine is not None:
-        engine.connect()
-        m = engine.manifests.get(ds.id)
+        m = engine.held_manifest(ds.id)
     hashes = list(m.raw_sha256 or []) if m else []
     sha = " ".join(hashes[:2]) + (
         f" (+{len(hashes) - 2} more; get_provenance lists all)" if len(hashes) > 2 else ""
@@ -1035,8 +1033,7 @@ def _retrieved_at(engine: Engine | None, ds: Dataset) -> str:
     """When the source was fetched, to the second, as every result's retrieved_at gives it (hard rule 8)."""
     if engine is None:
         return ""
-    engine.connect()
-    m = engine.manifests.get(ds.id)
+    m = engine.held_manifest(ds.id)
     return str(m.retrieved_at)[:19] if m else "not fetched yet"
 
 
@@ -1045,8 +1042,7 @@ def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str, str]:
     snapshot id and the contract version."""
     m = None
     if engine is not None:
-        engine.connect()
-        m = engine.manifests.get(ds.id)
+        m = engine.held_manifest(ds.id)
     if m is None:
         return "not fetched yet", "not fetched yet", ds.contract.version
     hashes = list(m.raw_sha256 or [])
@@ -1329,8 +1325,8 @@ def describe_dataset(
         )
     elif not s.series and ds.contract.excerpt_only:
         lines.append(
-            "- none: its text may only be quoted briefly, so no tool reads this table; find_prior_work shows a short "
-            "excerpt of each abstract beside its link"
+            "- none: its text may only be quoted briefly, so query_sql and the data tools never read this table; "
+            "find_prior_work shows a short excerpt of each abstract beside its link"
         )
     elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
@@ -4392,7 +4388,9 @@ def get_provenance(
 ) -> Result | Out:
     try:
         ds = registry.get(source_id)
-        m = engine.manifest(source_id)
+        m = engine.source_manifest(
+            source_id
+        )  # an excerpt-only text store's too, never its text (hard rule 8)
     except (KeyError, QueryRefused) as e:
         return refusal(e, fmt)
     rows: list[list[Any]] = [
@@ -4821,22 +4819,33 @@ def find_prior_work(
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, params)
-        quoted: dict[tuple[str, ...], str] = {}
+        quoted: dict[tuple[str, ...], str] | None = {}
         if text_store is not None and found:
             quoted = _excerpts_for(engine, ds, text_store[0], found, excerpt_notes)
+        # An empty excerpt cell says why, in plain words (a gap is data, hard rule 2): the store holds no text for
+        # the abstract (or none short enough to quote), or the store could not be read for this answer at all.
+        no_excerpt = (
+            "none held (read it at the link)" if quoted is not None else "none shown (read it at the link)"
+        )
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
              apis, when, src, sha, one, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
             if text_store is not None:
-                excerpts[(ds.id, str(one))] = quoted.get(tuple(str(k) for k in key), "")
+                excerpts[(ds.id, str(one))] = (quoted or {}).get(tuple(str(k) for k in key), "")
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
                         counted.append((str(conf), int(y), str(one), kind, t))
                 continue
-            row = [ds.id, conf, y, title, doi, link, excerpts.get((ds.id, str(one)), ""), c_tags, d_tags, s_tags,
-                   g_tags, "yes" if shown == "public" else "no (read it at the link)"]  # fmt: skip
+            quote = excerpts.get((ds.id, str(one)), "")
+            may_show = (
+                "yes" if shown == "public"
+                else "excerpt only (read the full text at the link)" if quote
+                else "no (read it at the link)"
+            )  # fmt: skip
+            row = [ds.id, conf, y, title, doi, link, quote or (no_excerpt if text_store is not None else ""),
+                   c_tags, d_tags, s_tags, g_tags, may_show]  # fmt: skip
             if with_text:
                 row += [text, authors, journal, licence]
             rows.append([*row, apis, when, src, sha])
@@ -4886,9 +4895,9 @@ def find_prior_work(
         )
     if titles_only:
         notes.append(
-            f"For {_listed(titles_only)}, the index holds no abstract text, so search words were matched in titles "
-            "only (and in word-rule tags, which were read from the full text when it was indexed): an abstract that "
-            "names them only in its text may be missing."
+            f"For {_listed(titles_only)}, the search index holds only titles, not abstract text, so search words "
+            "were matched in titles only (and in word-rule tags, which our word rules set from each abstract's full "
+            "text): an abstract that names them only in its text may be missing."
         )
     notes += excerpt_notes
     notes.append(
@@ -4956,16 +4965,20 @@ def find_prior_work(
             "record's."
         )
     if not rows and gaps:
-        # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how.
+        # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
+        # every conference searched (each line once), with the same search record a found answer carries.
+        short = list(dict.fromkeys(gaps))  # a conference with two sources is named once
         return message(
-            f"No abstract matched in the years the index holds in full, but {_listed(gaps)} isn't fully indexed for "
-            f"{years}, so this is not an answer that nothing was presented. Each conference's years are below.",
+            f"No abstract matched in the years the index holds in full. {_listed(short)} "
+            f"{'is' if len(short) == 1 else 'are'} not fully indexed for {years}, so this doesn't show that nothing "
+            "was presented. Each conference's years are below.",
             fmt,
             refused=INDEX_INCOMPLETE,
             next_step=f"Search the conference's own abstract site for the years not fully indexed. {pubmed}",
-            available=[n for n in [*notes, *lines] if any(n.startswith(f"{g}:") for g in gaps)],
-            served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds in sources
-                              if _conference_name(ds) in gaps],
+            available=[n for n in dict.fromkeys(notes) if any(n.startswith(f"{name}:") for name in scope)],
+            served_elsewhere=list(dict.fromkeys(f"{_conference_name(ds)}: {ds.entry.source.landing_url}"
+                                                for ds in sources if _conference_name(ds) in short)),
+            **record(False),
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
@@ -4974,27 +4987,36 @@ def find_prior_work(
 
 def _excerpts_for(
     engine: Engine, ds: Dataset, store: Dataset, found: Sequence[Sequence[Any]], notes: list[str]
-) -> dict[tuple[str, ...], str]:
+) -> dict[tuple[str, ...], str] | None:
     """Short excerpts of the abstracts found, from the source's text store (Engine.excerpts), keyed by the
     abstract's entity columns (the last columns of each row found); notes say where they came from, or why there are
-    none, in plain words. A store that can't be read leaves the links alone, never the answer."""
+    none, in plain words. A store that can't be read, for any reason but the call running out of time, leaves the
+    links alone, never the answer: None then, so each row's excerpt cell says none was shown."""
+    name = _conference_name(ds)
     own = ds.semantic.primary_entity()
     width = len(own.columns) if own is not None else 0
     keys = [tuple(r[len(r) - width :]) for r in found] if width else []
     theirs = next(e for e in store.semantic.entities if own is not None and e.name == own.name)
     try:
         got, m = engine.excerpts(store, keys, theirs.columns)
+    except DeadlineExceeded:
+        raise  # out of time: the call's own plain message (DeadlineExceeded is an OSError)
     except QueryRefused as why:
+        notes.append(f"No excerpts of {name}'s abstracts are shown: {why} Read each one at its link.")
+        return None
+    except Exception:  # a corrupt or half-written store: one store's failure is never the whole answer's
         notes.append(
-            f"No excerpts of {_conference_name(ds)}'s abstracts are shown: {why} Read each one at its link."
+            f"No excerpts of {name}'s abstracts are shown, because the store holding their text could not be read "
+            "now. Read each one at its link."
         )
-        return {}
+        return None
     cut = store.contract.excerpt_only[0].excerpt
     limit = f"at most {cut.max_chars} characters" if cut is not None else "a short excerpt"
+    # When the text was read: the text store's own fetch time (its manifest), never the index's retrieved_at column.
+    when = f", most recently on {m.retrieved_at[:10]}" if m.retrieved_at else ""
     notes.append(
-        f"Each {_conference_name(ds)} excerpt is the opening of the abstract's text ({limit}, never the whole text), "
-        f"from {store.entry.title}, read from {store.entry.agency}'s pages at the time each row gives; read the "
-        "whole abstract at its link."
+        f"Each {name} excerpt is the opening of the abstract's text ({limit}, never the whole text), read from "
+        f"{store.entry.agency}'s abstract pages{when}; read the whole abstract at its link."
     )
     notes += [n for n in m.notes if n not in notes]
     return got

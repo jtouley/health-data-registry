@@ -65,7 +65,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -229,14 +229,10 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
 
 
 def stored_as(ds: Dataset) -> dict[str, str]:
-    """For a private-tier source: each field a column renames, and the column its store writes it under. Two
-    columns reading one field (CROI's page_url and source_url, both the page's address) hold the same value, as
-    the crawl writes both from that field, so the field is read from the first of them, in contract order."""
-    out: dict[str, str] = {}
-    for c in ds.contract.columns:
-        if c.source_field != c.name:
-            out.setdefault(c.source_field, c.name)
-    return out
+    """For a private-tier source: each field read from a column of another name, and that column (the rule every
+    reader follows, Contract.stored_columns: the column named as the field, else the first in contract order that
+    reads it). A field read from its own name is left out: the raw source reads it under that name."""
+    return {f: c for f, c in ds.contract.stored_columns.items() if f != c}
 
 
 def raw_sources(registry: Registry) -> str:
@@ -1117,6 +1113,55 @@ def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
         if DERIVED_BY not in custom and str(custom.get("sourceField") or name) == name and name in declared:
             out.add(name)
     return frozenset(out)
+
+
+def _pass_through(contract: Contract) -> str | None:
+    """The source a generated mart reads row for row (its intermediate model, renamed only), else None (a
+    hand-written, stacked, unnested, view or period model)."""
+    src = mart_source(contract)
+    props = _schema_props(contract)
+    if src is None or mart_view(contract) is not None or STACKS in props or UNNESTS in props:
+        return None
+    return src if mart_input(contract) == f"int_{src}" else None
+
+
+def entity_tests(
+    contract: Contract, registry: Registry, by_id: Mapping[str, Contract]
+) -> list[dict[str, Any]]:
+    """A warning for each key a generated mart shares with another source's mart: where its source's semantic
+    model declares a foreign entity naming the other source's primary entity (CROI's text store and its index,
+    croi_abstract), every key in this mart exists in the other's (keys_exist_in). Two stores may hold different
+    years, so a key with no partner is a warning that names it, never an error and never a row removed."""
+    src = _pass_through(contract)
+    if src is None:
+        return []
+
+    def columns_for(mart: Contract, read: Sequence[str]) -> list[str] | None:
+        found = [next((c.name for c in mart.columns if c.source_field == r), None) for r in read]
+        return None if None in found else [str(c) for c in found]
+
+    out: list[dict[str, Any]] = []
+    for entity in registry.get(src).semantic.entities:
+        if entity.type != "foreign":
+            continue
+        for other in registry:
+            own = other.semantic.primary_entity()
+            if own is None or own.name != entity.name:
+                continue
+            for target in sorted(by_id.values(), key=lambda c: c.id):
+                mine, theirs = columns_for(contract, entity.columns), columns_for(target, own.columns)
+                if _pass_through(target) != other.id or mine is None or theirs is None:
+                    continue
+                out.append(
+                    {
+                        "keys_exist_in": {
+                            "name": f"{contract.id}_{entity.name}_in_{target.id}",
+                            "arguments": {"to": f"ref('{target.id}')", "columns": mine, "to_columns": theirs},
+                            "config": {"severity": "warn"},
+                        }
+                    }
+                )
+    return out
 
 
 def mart_input(contract: Contract) -> str:
@@ -3052,6 +3097,10 @@ def generate(registry: Registry) -> dict[Path, str]:
         tests, column_tests = mart_tests(contract)
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
+        if (
+            not live
+        ):  # a live mart's tests are the live read's too (mart_checks), which runs no cross-mart test
+            tests += entity_tests(contract, registry, by_id)
         private = mart_source(contract) in private_ids
         if private != is_private_model(contract):
             raise ValueError(

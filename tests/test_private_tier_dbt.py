@@ -399,6 +399,66 @@ def test_a_private_tier_source_reads_a_renamed_field_from_the_column_its_store_w
     assert renamed and all(tg.stored_as(ds)[c.source_field] in ds.contract.column_names for c in renamed)
 
 
+def test_a_field_two_columns_read_is_read_from_one_column_by_dbt_and_the_server_and_both_agree(
+    tmp_path: Path,
+) -> None:
+    """CROI's page_url and source_url both read document_url. dbt (stored_as) and the server
+    (Engine._read_private) read the field from the same stored column (Contract.stored_columns: the first in
+    contract order), and the fixture stores hold the same value in both columns on every row."""
+    from health_data_registry.query import Engine
+
+    ds = REGISTRY.get("croi_abstracts_index")
+    readers = [c.name for c in ds.contract.columns if c.source_field == "document_url"]
+    assert readers == ["page_url", "source_url"]
+    assert ds.contract.stored_columns["document_url"] == tg.stored_as(ds)["document_url"] == "page_url"
+    for src in tg.private_tier(REGISTRY):
+        shared: dict[str, list[str]] = {}
+        for c in src.contract.columns:
+            shared.setdefault(c.source_field, []).append(c.name)
+        twice = {f: cols for f, cols in shared.items() if len(cols) > 1}
+        assert all(f not in tg.stored_as(src) or tg.stored_as(src)[f] == src.contract.stored_columns[f]
+                   for f in shared)  # fmt: skip
+        for path in sorted((FIXTURES / "private" / src.id).glob("*.jsonl")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                for f, cols in twice.items():
+                    assert len({row.get(c) for c in cols}) == 1, (src.id, path.name, f, cols)
+    # The server hands staging the value from page_url, as dbt reads it, even where source_url differs.
+    lake = tmp_path / "lake"
+    shutil.copytree(FIXTURES / "private" / ds.id, lake / "private" / ds.id)
+    engine = Engine(registry=REGISTRY, lake=lake, hub=None, fetch_at_run_time=False)
+    data = lake / "private" / ds.id / "year=2026.jsonl"
+    rows = [{**json.loads(x), "source_url": "https://www.croiconference.org/elsewhere/"}
+            for x in data.read_text(encoding="utf-8").splitlines()]  # fmt: skip
+    data.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    meta = lake / "private" / ds.id / "year=2026.manifest.json"
+    doc = json.loads(meta.read_text(encoding="utf-8"))
+    doc["sha256"] = hashlib.sha256(data.read_bytes()).hexdigest()
+    meta.write_text(json.dumps(doc), encoding="utf-8")
+    records, _ = engine._read_private(ds)
+    assert {r["document_url"] for r in records if r["year"] == "2026"} == {
+        "https://www.croiconference.org/abstract/synthetic-abstract-101-2026/"
+    }
+
+
+def test_a_text_mart_warns_on_a_key_its_index_mart_lacks() -> None:
+    """The croi_abstract entity (semantic models) becomes a warn-severity test that every (abstract_number, year)
+    in fct_croi_abstract_texts exists in fct_croi_abstracts; no other mart gets one."""
+    files = tg.generate(REGISTRY)
+    texts = __import__("yaml").safe_load(files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"])
+    (found,) = [t["keys_exist_in"] for t in texts["models"][0]["data_tests"] if "keys_exist_in" in t]
+    assert found == {
+        "name": "fct_croi_abstract_texts_croi_abstract_in_fct_croi_abstracts",
+        "arguments": {"to": "ref('fct_croi_abstracts')", "columns": ["abstract_number", "year"],
+                      "to_columns": ["abstract_number", "year"]},
+        "config": {"severity": "warn"},
+    }  # fmt: skip
+    others = [p for p, text in files.items() if p.suffix == ".yml" and "keys_exist_in" in text]
+    assert others == [tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"]
+    macro = (REPO / "transform" / "macros" / "generic_tests.sql").read_text(encoding="utf-8")
+    assert "{% test keys_exist_in(model, to, columns, to_columns) %}" in macro
+
+
 def test_the_croi_facts_are_keyed_by_number_and_year_and_never_carry_the_text() -> None:
     files = tg.generate(REGISTRY)
     fact = files[tg.MODELS_DIR / "marts" / "fct_croi_abstracts.sql"]

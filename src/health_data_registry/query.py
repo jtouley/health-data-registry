@@ -377,9 +377,15 @@ def compile_metric(
             raise QueryRefused("empty_filter", f"filter {name} has no values")
         if dims[name].separator is not None:
             # A row holds several values: it is read when any of them is one asked for, never by the whole text.
+            # Grouped by the same dimension, each row is read once per value it holds, so the filter applies to that
+            # one value: only the values asked for are counted, never the co-tags of a row that matched.
             asked = list(value) if isinstance(value, list | tuple) else [value]
-            to.append(f"list_has_any({_values_sql(_q(dim(name)), str(dims[name].separator))}, ?)")
-            to_params.append([str(v) for v in asked])
+            if name in multi_grouped:
+                to.append(f"{_q(_multi_alias(name))} IN ({', '.join('?' for _ in asked)})")
+                to_params.extend(str(v) for v in asked)
+            else:
+                to.append(f"list_has_any({_values_sql(_q(dim(name)), str(dims[name].separator))}, ?)")
+                to_params.append([str(v) for v in asked])
         elif isinstance(value, list | tuple):
             to.append(f"{col} IN ({', '.join('?' for _ in value)})")
             to_params.extend(value)
@@ -517,10 +523,19 @@ def compile_metric(
         # a group with an empty value gets the sum of its reported values, and suppressed_rows says how many had
         # no number (ADR 0018); a group with no reported value at all has no sum.
         zero = flag.no_cases_code if flag else None
-        is_empty = f"{m_col} IS NULL"
+        # A key of several columns is empty when any part of it is: DuckDB never reads a row value (a, b) as NULL,
+        # so each part is tested, and only a key with every part filled is counted (a partial key is one of the
+        # rows suppressed_rows counts, never an abstract of its own).
+        is_empty = " OR ".join(f"{_q(c)} IS NULL" for c in keyed.columns) if keyed else f"{m_col} IS NULL"
         empty = f"count(*) FILTER (WHERE {is_empty})"
         # A record count counts the records (one per distinct key value), never a number the publisher sent.
-        total = f"count(DISTINCT {m_col})" if measure.kind == "record_count" else f"sum({m_col})"
+        total = (
+            f"count(DISTINCT {m_col}) FILTER (WHERE NOT ({is_empty}))"
+            if keyed and measure.kind == "record_count"
+            else f"count(DISTINCT {m_col})"
+            if measure.kind == "record_count"
+            else f"sum({m_col})"
+        )
         sel = [*select_dims, f"{total} AS {_q(metric.name)}", f"{empty} AS suppressed_rows"]
         shown = flag or note
         out_cols = [*group_by, metric.name, "suppressed_rows", *(["flag"] if shown else [])]
@@ -1372,6 +1387,9 @@ class Engine:
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
+    # dataset id -> the manifest of an excerpt-only text store as last read (Engine.excerpts, Engine.source_manifest):
+    # its provenance only, never a table; the text itself is never kept
+    _text_manifests: dict[str, Manifest] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
@@ -1825,11 +1843,17 @@ class Engine:
         }
         # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
-        # contract maps a printed label such as CROI's "Abstract Number" to it).
-        records = [{c.source_field: r.get(c.name) for c in ds.contract.columns} for r in records]
+        # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
+        # dbt raw source reads it from too (Contract.stored_columns).
+        fields = ds.contract.stored_columns
+        records = [{f: r.get(col) for f, col in fields.items()} for r in records]
         urls: list[str] = []
         shas: list[str] = []
-        cols = [("source_url", "raw_sha256")] + [
+        # Each row's bytes and the address they came from: source_url, or in a store that has none (CROI's text
+        # store) the page each row was read from, page_url (hard rule 8: its provenance is read like any other's).
+        names = ds.contract.column_names
+        own_url = "source_url" if "source_url" in names or "page_url" not in names else "page_url"
+        cols = [(own_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
         for r in got.rows:
@@ -1885,16 +1909,18 @@ class Engine:
         from health_data_registry.quality import expected_ids, unchecked_message
 
         texts = ds.contract.excerpt_only
+        # The two no_excerpt refusals reach a clinician's note (find_prior_work), so they say what happened in plain
+        # words; the contract detail behind them (how many text columns, which key columns are missing) is
+        # validate's to report to a maintainer (registry._check_entities and the excerpt checks), not an answer's.
+        unmatched = f"{ds.entry.agency}'s abstract text could not be matched to these abstracts."
         if len(texts) != 1:
-            raise QueryRefused("no_excerpt", f"{ds.entry.title} declares no one text column to quote from.")
+            raise QueryRefused("no_excerpt", unmatched)
         text = texts[0]
         if self.hosted and not ds.entry.hosted and not ds.golive.ready:
             raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
         unknown = [c for c in columns if c not in ds.contract.column_names]
         if unknown or not columns:
-            raise QueryRefused(
-                "no_excerpt", f"{ds.entry.title} has no column {', '.join(unknown) or 'to key by'}."
-            )
+            raise QueryRefused("no_excerpt", unmatched)
         records, manifest = self._read_private(ds)
         key = list(columns)
         con = duckdb.connect(":memory:")
@@ -1916,7 +1942,29 @@ class Engine:
             if one in wanted and body and cut is not None and (shown := cut.cut(str(body))):
                 out[one] = shown
         notes = [*manifest.notes, *staged.notes()]
-        return out, replace(manifest, notes=notes)
+        self._text_manifests[ds.id] = replace(manifest, notes=notes)
+        return out, self._text_manifests[ds.id]
+
+    def source_manifest(self, dataset_id: str) -> Manifest:
+        """A source's manifest for its provenance (get_provenance, hard rule 8): manifest() for every source but an
+        excerpt-only text store, which is never read as a table (_obtain refuses it). That store's manifest (its
+        URLs, retrieved_at, sha256s and row count) is read from its private store, the rows dropped at once and the
+        text never staged or kept; refused as reading it for excerpts would be on the hosted server."""
+        ds = self.registry.datasets.get(dataset_id)
+        if ds is None or not ds.contract.excerpt_only:
+            return self.manifest(dataset_id)
+        deadline.check()
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
+        _, m = self._read_private(ds)
+        self._text_manifests[ds.id] = m
+        return m
+
+    def held_manifest(self, dataset_id: str) -> Manifest | None:
+        """The manifest of a copy already read this session, without reading anything: a table's (manifests), or an
+        excerpt-only text store's (source_manifest, excerpts); None when neither has been read."""
+        self.connect()
+        return self.manifests.get(dataset_id) or self._text_manifests.get(dataset_id)
 
     def _lacking_places(self, ds: Dataset) -> list[str]:
         """The current question's places whose pages the private store last read doesn't hold, in catalog order (none
@@ -2203,8 +2251,7 @@ class Engine:
         from health_data_registry.publish import HF_PREFIX, add_to_claude
 
         ds = self.registry.get(dataset_id)
-        self.connect()
-        m = self.manifests.get(dataset_id)
+        m = self.held_manifest(dataset_id)
         port = load_ports(self.registry.root).get(ds.contract.id)
         if m is not None:
             origin = {
@@ -2362,6 +2409,8 @@ class Engine:
         Read from the data, never downloaded, like loaded_values; one query for the rows and periods and one per
         flag column, kept per snapshot like distinct_values; a column the copy can't count is left out."""
         ds = self.registry.get(dataset_id)
+        if ds.contract.excerpt_only:
+            return self._text_profile(ds)
         m = self.manifests.get(dataset_id)
         key = (dataset_id, "", m.snapshot_id, m.release_ref) if m is not None else None
         if key is not None and key in self._profiles:
@@ -2418,6 +2467,25 @@ class Engine:
         if m is not None and m.origin not in ("publisher", "private"):
             self._profiles[(dataset_id, "", m.snapshot_id, m.release_ref)] = profile
         return profile
+
+    def _text_profile(self, ds: Dataset) -> dict[str, Any] | None:
+        """An excerpt-only text store counted from what its last read recorded, never from its text: the rows its
+        manifest counts, and its years from the partitions read (year=<year>); None until it has been read."""
+        from health_data_registry.private import partition_year
+
+        m = self._text_manifests.get(ds.id)
+        if m is None:
+            return None
+        years = sorted(
+            y for p in self._private_complete.get(ds.id, {}) if (y := partition_year(p)) is not None
+        )
+        dim = next((d.name for d in ds.semantic.dimensions if d.type == "time"), None)
+        periods = (
+            {dim: {"first": years[0], "last": years[-1], "count": len(years)}}
+            if years and dim is not None
+            else {}
+        )
+        return {"total_rows": m.row_count, "rows_by_flag": {}, "periods": periods}
 
     def _read_loaded(self, dataset_id: str, sql: str, timeout_s: float) -> list[tuple[Any, ...]] | None:
         """Rows of one read-only query over a copy already on this computer, or None when there is no copy or it
@@ -2512,8 +2580,8 @@ def excerpt_only_message(ds: Dataset) -> str:
     """Why a table of text that may only be quoted briefly is not read, in plain words."""
     names = ", ".join(c.name.replace("_", " ") for c in ds.contract.excerpt_only)
     return (
-        f"{ds.entry.title} holds {names} that its publisher's terms let this server quote only briefly, so it is "
-        f"never read as a table. Its full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
+        f"{ds.entry.agency}'s terms let this server quote its {names} only briefly, so query_sql and the data tools "
+        f"never read it as a table. The full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
     )
 
 

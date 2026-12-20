@@ -1,7 +1,7 @@
 ### Added
 
-- find_prior_work shows a short excerpt of each CROI abstract beside its link: the opening words, cut to the length
-  CROI's text contract declares, never the whole text. The text stays in its private store; query_sql never reads
+- find_prior_work shows a short excerpt of each CROI abstract beside its link: the opening words, cut to the excerpt
+  limit CROI's text contract declares, never the whole text. The text stays in its private store; query_sql never reads
   that table, and it never reaches a public release.
 - find_prior_work's search record (#907) also names the years held only in part (a sample harvest), and its JSON
   gives each conference year's status (`search_years`: indexed, index_incomplete or not_indexed). When nothing
