@@ -48,6 +48,7 @@ catalog. `control_plane/limits.yaml` is no longer read and goes in a pull reques
 | A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
 | Request body | 1 MiB | a tool call is a few KB |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
+| Tools that need no engine, at once | `HDR_ENGINE_FREE_CALLS` (2, at least 1) | `choose_output_format` and `get_publication_outlook` run beside the engine; one more is told the server is busy |
 | Poisoned before the server restarts itself | `HDR_POISONED_EXIT_S` (900 s) | only a restart clears work that never ends |
 
 Every setting must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no deadline",
@@ -171,7 +172,11 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   the call's budget. A query is stopped by its child's own kill at the deadline. When a call overruns anyway
   (stuck outside a query), the guard interrupts the engine connections, which stops only work in the server's
   own process, takes the engine lock back, answers, and keeps the engine poisoned until the overrunning call ends.
-  At most 8 calls queue for the engine; the rest are told the server is busy at once.
+- **Tools that need no engine run beside it.** `choose_output_format` and `get_publication_outlook` read only the
+  package's own files (`hosted.ENGINE_FREE_TOOLS`), so they run outside the engine lock, under the same deadline
+  and counters, and a slow one never holds up a data question. At most `HDR_ENGINE_FREE_CALLS` (default 2) run at
+  once; one more is told the server is busy at once. One that overruns its deadline is answered as out of time
+  and keeps its place until it ends, but poisons nothing, since it holds no engine.
 - **Host checks.** `serve --http` binds to 127.0.0.1 unless `--host` says otherwise, and the Host and Origin
   headers are checked (the SDK's DNS-rebinding protection) whenever the address isn't the explicitly public
   `0.0.0.0` or `::`. The Space passes `--host 0.0.0.0` behind Hugging Face's proxy.
@@ -179,16 +184,20 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   HTTP CONNECT proxy, which looks up the publisher's address itself, so the fetcher's refusal of private or
   loopback addresses becomes advisory (`fetch.py`). `serve --http` therefore refuses to start while
   `HDR_HTTPS_PROXY` is set, with a plain message that names the next step. The opt-in is
-  `HDR_PROXY_ENFORCES_ALLOWLIST=1`: set it only when the proxy itself allows nothing but the catalogued publisher
-  hosts on public addresses. While `HDR_HTTPS_PROXY` is set, its only accepted value is `1`; any other value
-  (`0`, `false`, `yes`) stops the server just as an unset opt-in does, so a typo never turns the check off. With
-  no proxy the opt-in is ignored, and the server logs a warning that it has nothing to vouch for, so a stale one
-  can be removed before a proxy is added later. With the opt-in, the proxy address must look like
-  `http://host:port` with no credentials, or the server doesn't start; it then logs one warning that names the
-  proxy's host and port. The opt-in also means `HDR_EXTRA_CA_FILE`, if set, is trusted for every publisher, as it
-  is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you control. Local use
-  (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and warns. The Space
-  sets no proxy.
+  `HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>`, the host and port of the proxy `HDR_HTTPS_PROXY` names (for
+  `HDR_HTTPS_PROXY=http://proxy.internal:3128`, set `HDR_PROXY_ENFORCES_ALLOWLIST=proxy.internal:3128`; a proxy
+  URL with no port is port 80). Set it only when that proxy itself allows nothing but the catalogued publisher
+  hosts on public addresses. The declaration vouches for that one proxy: when it names a different host or port,
+  it is void, the server logs a warning that says so and doesn't start, so pointing `HDR_HTTPS_PROXY` at a new
+  proxy never inherits the old declaration. A value that isn't `host:port` (the old `1`, `true`, a URL) is read as
+  not set, with a warning that names the expected form, so the server doesn't start and a typo never turns the
+  check off. With no proxy the opt-in is ignored, and the server logs a warning that it has nothing to vouch for,
+  so a stale one can be removed before a proxy is added later. With a matching opt-in, the proxy address must
+  look like `http://host:port` with no credentials, or the server doesn't start; it then logs one warning that
+  names the proxy's host and port. The opt-in also means `HDR_EXTRA_CA_FILE`, if set, is trusted for every
+  publisher, as it is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you
+  control. Local use (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and
+  warns. The Space sets no proxy.
 
 ## Privacy
 

@@ -18,7 +18,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - One deadline per tool call (HDR_TOOL_TIMEOUT_S, default 200 s, under claude.ai's 240 s) that caps every
   fetch, retry and download (deadline.py); one call reads the engine at a time, and a call that can't get the
   engine before its deadline gets a plain BUSY answer, as does a call made while deadline.MAX_STRAGGLERS
-  downloads are still running past earlier deadlines.
+  downloads are still running past earlier deadlines. Tools that need no engine (ENGINE_FREE_TOOLS) run beside
+  it, at most HDR_ENGINE_FREE_CALLS at once (default 2), and one more gets BUSY at once.
 - Every query runs in a child process with an OS memory limit and a hard kill at the deadline (isolation.py), so
   no query can outrun its deadline, crash the server or touch the server's state. Anything that outlives
   its call anyway (a child that won't die, a tool body stuck in a library call, a hub download still running)
@@ -33,8 +34,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
   result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
 - Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
   addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
-  HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy itself allows only the catalogued publisher hosts on
-  public addresses (check_egress). Local CLI use is unchanged.
+  HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>, naming that same proxy, declares that the proxy itself allows only
+  the catalogued publisher hosts on public addresses (check_egress). Local CLI use is unchanged.
 - Privacy: no request body, tool argument, query string, prompt, session id or IP address is ever logged.
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
@@ -62,6 +63,7 @@ from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
@@ -181,11 +183,32 @@ def warn_unsigned(host: str, environ: Mapping[str, str] | None = None) -> bool:
 
 
 PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
-PROXY_OPT_IN_VALUE = "1"
+PROXY_OPT_IN_FORM = "host:port"  # the proxy the declaration vouches for, as HDR_HTTPS_PROXY names it
 
 
 class StartRefused(ValueError):
     """The hosted server will not start as configured; the message says why and what to do, in plain words."""
+
+
+def _declared_proxy(value: str) -> tuple[str, int] | None:
+    """The (host, port) an opt-in value names, or None when it isn't exactly `host:port` (a bare `1`, a URL,
+    credentials, a path or a missing port are all None). The host is compared without case, as a URL's is."""
+    try:
+        parts = urlsplit(f"//{value}")
+        port = parts.port
+    except ValueError:
+        return None
+    if (
+        any(c.isspace() for c in value)
+        or not parts.hostname
+        or port is None
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        return None
+    if parts.netloc != value or parts.path or parts.query or parts.fragment:
+        return None
+    return parts.hostname.lower(), port
 
 
 def check_egress(environ: Mapping[str, str] | None = None) -> None:
@@ -194,11 +217,14 @@ def check_egress(environ: Mapping[str, str] | None = None) -> None:
     Under HDR_HTTPS_PROXY the proxy resolves the publisher's host itself, so fetch.py's refusal of private and
     loopback addresses is advisory: the TCP target is no longer the address that was checked. A hosted server
     fetches live on behalf of anyone, so it fails closed unless the operator declares, with
-    HDR_PROXY_ENFORCES_ALLOWLIST=1 and nothing else, that the proxy itself allows only the catalogued publisher
-    hosts on public addresses. Any other value of the opt-in is refused too, so a "0", "false" or "no" never
-    reads as yes. With the opt-in, the proxy address is checked here as fetch.py would check it, so a bad one
-    stops the server now instead of failing every live fetch later. The local CLI never calls this; its
-    behaviour is unchanged.
+    HDR_PROXY_ENFORCES_ALLOWLIST=<host:port of that proxy>, that the proxy itself allows only the catalogued
+    publisher hosts on public addresses. The declaration vouches for that one proxy only (#273): when it names a
+    different host or port than HDR_HTTPS_PROXY, it is void, so pointing HDR_HTTPS_PROXY at a new proxy never
+    inherits the old declaration. A value that isn't host:port (the old `1`, "true", a URL) is read as not set,
+    with a warning that names the expected form and never the value, so a stale `=1` vouches for no proxy. With a
+    matching declaration, the proxy address is checked here as fetch.py would check it, so a bad one stops the
+    server now instead of failing every live fetch later. The local CLI never calls this; its behaviour is
+    unchanged.
 
     The decision is taken once, at start-up (main and build_hosted both call it): code must never set
     HDR_HTTPS_PROXY at run time, because a proxy set after start-up is not covered by this check.
@@ -215,7 +241,17 @@ def check_egress(environ: Mapping[str, str] | None = None) -> None:
                 PROXY_ENV,
             )
         return
-    if opt_in == PROXY_OPT_IN_VALUE:
+    declared = _declared_proxy(opt_in) if opt_in else None
+    if opt_in and declared is None:
+        log.warning(
+            "%s is set but is not a %s, so it is read as not set and vouches for no proxy; its value must be "
+            "the %s of the proxy %s names",
+            PROXY_OPT_IN_ENV,
+            PROXY_OPT_IN_FORM,
+            PROXY_OPT_IN_FORM,
+            PROXY_ENV,
+        )
+    if declared is not None:
         try:
             parsed = _proxy_from_env(env)
         except FetchRefused as e:  # the address is never echoed: fetch.py's sentence doesn't contain it
@@ -224,29 +260,37 @@ def check_egress(environ: Mapping[str, str] | None = None) -> None:
                 f"credentials, or unset it (see docs/dev/hosting.md)."
             ) from e
         where = f"{parsed.host}:{parsed.port}" if parsed else "?"  # non-blank, so the parser returned one
+        if parsed is not None and (parsed.host.lower(), parsed.port) == declared:
+            log.warning(
+                "%s is set and %s declares that the proxy at %s allows only the catalogued publisher hosts on "
+                "public addresses; the server's own check against private or loopback addresses is advisory "
+                "behind it, and %s (if set) is trusted for every publisher",
+                PROXY_ENV,
+                PROXY_OPT_IN_ENV,
+                where,
+                EXTRA_CA_ENV,
+            )
+            return
         log.warning(
-            "%s is set and %s=1 declares that the proxy at %s allows only the catalogued publisher hosts on "
-            "public addresses; the server's own check against private or loopback addresses is advisory behind "
-            "it, and %s (if set) is trusted for every publisher",
-            PROXY_ENV,
+            "%s names a different proxy than %s (now %s), so the declaration is void: it vouched for another "
+            "proxy, not this one",
             PROXY_OPT_IN_ENV,
+            PROXY_ENV,
             where,
-            EXTRA_CA_ENV,
         )
-        return
-    if opt_in:
         raise StartRefused(
-            f"The hosted server did not start: {PROXY_ENV} is set, and {PROXY_OPT_IN_ENV} is {opt_in!r}, which "
-            f"isn't a yes (only '{PROXY_OPT_IN_VALUE}' is). Behind that proxy the server can't stop a fetch from "
-            f"reaching a private or loopback address. Next step: unset {PROXY_ENV}, or set "
-            f"{PROXY_OPT_IN_ENV}={PROXY_OPT_IN_VALUE} only if that proxy allows nothing but the catalogued "
-            "publisher hosts on public addresses (see docs/dev/hosting.md)."
+            f"The hosted server did not start: {PROXY_ENV} is set, and {PROXY_OPT_IN_ENV} vouches for a "
+            f"different proxy, so it doesn't cover this one. Behind an unvouched proxy the server can't stop a "
+            f"fetch from reaching a private or loopback address. Next step: unset {PROXY_ENV}, or set "
+            f"{PROXY_OPT_IN_ENV} to the {PROXY_OPT_IN_FORM} that {PROXY_ENV} names, only if that proxy allows "
+            "nothing but the catalogued publisher hosts on public addresses (see docs/dev/hosting.md)."
         )
     raise StartRefused(
         f"The hosted server did not start: {PROXY_ENV} is set. That proxy looks up addresses itself, so the "
         "server can't stop a fetch from reaching a private or loopback address. Next step: unset "
         f"{PROXY_ENV}. If the proxy allows only the catalogued publisher hosts on public addresses, set "
-        f"{PROXY_OPT_IN_ENV}={PROXY_OPT_IN_VALUE} instead (see docs/dev/hosting.md)."
+        f"{PROXY_OPT_IN_ENV} to its {PROXY_OPT_IN_FORM} (the host and port {PROXY_ENV} names) instead (see "
+        "docs/dev/hosting.md)."
     )
 
 
@@ -270,6 +314,8 @@ class HostedConfig:
     max_result_chars: int = field(
         default_factory=lambda: _env_int("HDR_MAX_RESULT_CHARS", 140_000, minimum=MIN_PAGE_CHARS)
     )
+    # At most this many engine-free calls (ENGINE_FREE_TOOLS) run at once; one more is answered BUSY at once.
+    engine_free_calls: int = field(default_factory=lambda: _env_int("HDR_ENGINE_FREE_CALLS", 2, minimum=1))
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
 
@@ -555,8 +601,20 @@ def notes_first(out: Out) -> Out:
     return f"# {notes}\n{rows}\n"
 
 
+# Tools whose bodies never touch the engine (query.Engine, its DuckDB connection or the hub): they read only the
+# package's own YAML and compute in pure Python. CallGuard runs them under the same deadline, counters and size mark
+# as every tool, but outside the engine lock, so a slow one (choose_output_format's draws) never holds up a data
+# question (#303). At most cfg.engine_free_calls run at once. A tool goes here only if its body takes no engine.
+ENGINE_FREE_TOOLS = frozenset({"choose_output_format", "get_publication_outlook"})
+
+
 class CallGuard:
     """Runs one tool body under the hosted rules (server.Guard): a deadline and one engine user at a time.
+
+    A tool in ENGINE_FREE_TOOLS takes no engine, so it runs outside the engine lock, under the same deadline,
+    counters and size mark, in one of cfg.engine_free_calls slots of its own; with every slot taken it is answered
+    BUSY at once. It is refused while the engine is poisoned, like every call. One that outlives its deadline is
+    answered as out of time and keeps its slot until it ends; it poisons nothing, since it holds no engine.
 
     The engine lock is never held past a call's deadline. A query runs in a child process that isolation.py kills
     at its own timer, at the deadline; that kill, not this guard, stops a query. When a body ignores its deadline
@@ -586,6 +644,7 @@ class CallGuard:
         self._lock = threading.Lock()  # query.Engine holds one DuckDB connection and is not thread safe
         self._state = threading.Lock()  # guards _owner and _stuck
         self._owner: object | None = None  # the call that holds _lock now
+        self._free_owners: set[object] = set()  # the engine-free calls that hold a slot now
         self._stuck: list[threading.Thread] = []  # workers that outlived their deadline and are still running
 
     def poison_reasons(self) -> list[str]:
@@ -665,8 +724,22 @@ class CallGuard:
             self._owner = None
         self._lock.release()
 
+    def _acquire_free(self, owner: object) -> bool:
+        """One of cfg.engine_free_calls slots for an engine-free call, without waiting; False when all are taken."""
+        with self._state:
+            if len(self._free_owners) >= self.cfg.engine_free_calls:
+                return False
+            self._free_owners.add(owner)
+            return True
+
+    def _release_free(self, owner: object) -> None:
+        """Give back `owner`'s slot; a no-op when it holds none."""
+        with self._state:
+            self._free_owners.discard(owner)
+
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         start = time.monotonic()
+        engine_free = tool in ENGINE_FREE_TOOLS
         budget = self.cfg.tool_timeout_s
         # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
         # which the counters keep only when it is in REFUSAL_KINDS.
@@ -679,8 +752,19 @@ class CallGuard:
             self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
             return refused
 
+        def acquire() -> bool:
+            if engine_free:
+                return self._acquire_free(owner)
+            return self._acquire(owner, budget - (time.monotonic() - start))
+
+        def release() -> None:
+            if engine_free:
+                self._release_free(owner)
+            else:
+                self._release(owner)
+
         def work() -> None:
-            if not self._acquire(owner, budget - (time.monotonic() - start)):
+            if not acquire():
                 box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
                 return
             try:
@@ -703,12 +787,16 @@ class CallGuard:
                 box["out"] = tools.refusal(e, fmt)
                 box["status"] = outcome_of_exception(e)
             finally:
-                self._release(owner)
+                release()
 
         worker = threading.Thread(target=copy_context().run, args=(work,), daemon=True, name=f"tool-{tool}")
         worker.start()
         worker.join(budget + GRACE_S)
-        if worker.is_alive():  # the body ignored its deadline (e.g. inside a library call): answer anyway
+        if worker.is_alive() and engine_free:
+            # It holds no engine, so nothing is poisoned or interrupted; it keeps its slot until it ends, so stuck
+            # engine-free calls never number more than cfg.engine_free_calls.
+            box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
+        elif worker.is_alive():  # the body ignored its deadline (e.g. inside a library call): answer anyway
             self._interrupt()
             with self._state:
                 self._stuck.append(worker)  # poisoned until it ends: no new call runs beside it

@@ -825,6 +825,15 @@ def test_a_result_cap_below_one_page_stops_the_server(raw: str, monkeypatch: pyt
     assert HostedConfig().max_result_chars == 2000
 
 
+@pytest.mark.parametrize("raw", ["0", "abc", "-1", "1.5"])
+def test_an_engine_free_bound_below_one_stops_the_server(raw: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_ENGINE_FREE_CALLS", raw)
+    with pytest.raises(ValueError, match=r"^HDR_ENGINE_FREE_CALLS must be a whole number of at least 1"):
+        HostedConfig()
+    monkeypatch.delenv("HDR_ENGINE_FREE_CALLS")
+    assert HostedConfig().engine_free_calls == 2
+
+
 # ------------------------------------------------------------------ answer shapes (12 Dec 2026)
 
 
