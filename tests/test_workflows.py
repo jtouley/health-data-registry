@@ -295,3 +295,19 @@ def test_branch_hygiene_installs_only_pyyaml_from_the_lock() -> None:
     ), installs
     groups = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]
     assert groups["hygiene"] == ["pyyaml>=6"]
+
+
+def test_dependabot_cools_down_where_it_can_and_keeps_the_space_on_its_python() -> None:
+    """A 7-day cooldown on every ecosystem whose registry gives a publication date (#304); the Space's Python moves
+    only with requires-python and the lock, never by a Dependabot minor or major bump (#355)."""
+    config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    by_dir = {(u["package-ecosystem"], u["directory"]): u for u in config["updates"]}
+    for key in (("github-actions", "/"), ("uv", "/"), ("docker", "/space")):
+        assert by_dir[key]["cooldown"] == {"default-days": 7}, key
+    assert "cooldown" not in by_dir[("docker", "/.clusterfuzzlite")]  # gcr.io gives no publication date
+    assert {
+        "dependency-name": "python",
+        "update-types": ["version-update:semver-major", "version-update:semver-minor"],
+    } in by_dir[("docker", "/space")]["ignore"]
+    dockerfile = (ROOT / ".clusterfuzzlite" / "Dockerfile").read_text(encoding="utf-8")
+    assert "base-builder-python:ubuntu-24-04@sha256:" in dockerfile  # the channel it tracks, and the digest
