@@ -398,14 +398,20 @@ For each unready `hosting: public` dataset with complete models (`python -m eval
 and a priority id that is not catalogued, already live or not eligible is listed with why), it builds a fresh lake
 copy and the context pack, then for each of the config's
 focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
-thread and time limits), the set is sealed and stored encrypted in the private ops dataset, the answerer
+thread and time limits), the set is registered by its sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the
+maintainer's age key and stored in the private ops dataset), the answerer
 (`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness
 record. The writer, answerer and judge models are the config's (`ci.writer_model`, `ci.answerer_model`,
-`ci.judge_model`), and a run counts toward going live only when its models are those. A last job appends the runs to
-the ops log, opens a bot pull request that changes `control_plane/readiness_runs/` and nothing else (set to merge
-itself once green only while main's ruleset requires the CI checks, docs/dev/automation.md), writes the job summary
-(scores, answered rates, pass or fail, prompt-cache totals per dataset), and files the fix items as issues (labelled
-type, area and priority, de-duplicated against every earlier one, open or closed).
+`ci.judge_model`), and a run counts toward going live only when its models are those. An export job appends the runs
+to the ops log, writes the job summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and
+files the fix items as issues (labelled type, area and priority, de-duplicated against every earlier one, open or
+closed). A last job opens a bot pull request with `GITHUB_TOKEN` that changes `control_plane/readiness_runs/` and
+nothing else, and starts its CI by `workflow_dispatch`; the maintainer merges it (docs/dev/automation.md).
+
+The `eval` environment needs two secrets, `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN`; the run fails closed and names
+any that is missing. Age sealing is optional: it is for the maintainer, who can then open a set or its fix items
+later (to audit a verdict, check a disputed key, read a fix item's words). Without `EVAL_AGE_RECIPIENT` a set
+cannot be opened again by anyone, and only its sha256 and scored record remain.
 
 Every Claude API call uses prompt caching: the stable part comes first with an explicit cache breakpoint (the
 writer's prompt and the context pack, the same for a dataset's three sets; the judge's prompt, rubric, schema and
@@ -415,8 +421,8 @@ that every call is cached and that the writer's prefix is byte-identical across 
 
 No question, key or answer is printed in a log: every step's output goes to files in the runner's temporary
 directory, which the job deletes. The judge's fix items are written after it read the key, so their words are kept
-only in the private ops dataset; the summary, the artifact and the issues carry where, a repository path and a key
-(`golive_ci redact`). Models, cost and concurrency caps are config (`ci` in `control_plane/golive.yaml`); without
+only encrypted to the maintainer's age key in the private ops dataset, or, without age sealing, not at all; the
+summary, the artifact and the issues carry where, a file the repository holds, and a key (`golive_ci redact`). Models, cost and concurrency caps are config (`ci` in `control_plane/golive.yaml`); without
 that block every step refuses.
 
 ### By hand: three agents
@@ -449,7 +455,9 @@ and output schema another (`rubric_sha256`). Both are pinned in `tests/test_goli
 
    The set is checked: a catalogued dataset at its current contract text, at least `min_questions` questions, and
    at least `min_answer_share` of them expecting numbers. Then it is encrypted with age and its sha256 is registered
-   in `control_plane/readiness_runs/sets.jsonl`. That file is committed and holds no question. The questions alone go to
+   in `control_plane/readiness_runs/sets.jsonl`. Without `--recipient` and `--ciphertext` only the sha256 is
+   registered (`ciphertext_sha256` null): no copy exists, so the set can't be unsealed, and the evaluator has to read
+   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). That file is committed and holds no question. The questions alone go to
    `questions.jsonl` for the answerer. Upload the ciphertext to the private ops dataset
    `<owner>/health-data-registry-ops-eval` under `golive/<dataset>/<set sha256>.age`, then delete the plaintext.
    Builders never read a set (hard rule 14). A set is used once, pass or fail; a new contract text needs new sets.

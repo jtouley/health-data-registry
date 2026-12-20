@@ -6,7 +6,8 @@ name: CI
 # - pull_request while main has no merge queue (or on any doubt): everything, since nothing would run the rest
 #   before the merge.
 # - merge_group (the merge queue), push to main, nightly and by hand: everything, tests on 3.12 and 3.13 with the
-#   coverage floor.
+#   coverage floor. By hand with compare_with_main (how golive-eval.yml starts CI on its bot pull request), also the
+#   merge-base checks against main.
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job the changes job selected passed and every
 # other job was skipped for a reason it knows. Time never decides it: no job here measures time. The nightly
@@ -19,6 +20,15 @@ on:
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
+    inputs:
+      # The go-live eval's bot pull request (golive-eval.yml) is opened with GITHUB_TOKEN, which starts no
+      # pull_request run, so that workflow starts this one on the bot's branch with this set: the run then compares
+      # with main as a pull request's run does (budgets, contract versions, the export's isolation) and runs
+      # everything. Its "CI result" lands on the branch's head commit, the pull request's head.
+      compare_with_main:
+        description: "Compare with main's merge base, as a pull request's run does"
+        type: boolean
+        default: false
 
 # Read-only token for every job; no job here writes to the repository.
 permissions:
@@ -88,6 +98,7 @@ jobs:
           BASE_REF: ${{ github.base_ref || 'main' }}
           QUEUE: ${{ steps.queue.outputs.queue }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          COMPARE_WITH_MAIN: ${{ github.event_name == 'workflow_dispatch' && inputs.compare_with_main && 'true' || 'false' }}
         run: |
           if [ "${EVENT}" = "pull_request" ]; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -104,6 +115,12 @@ jobs:
           elif [ "${EVENT}" = "merge_group" ]; then
             if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "No merge base with the queue's base ${QUEUE_BASE}, so what changed is unknown. Failing."
+              exit 1
+            fi
+            echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
+          elif [ "${COMPARE_WITH_MAIN}" = "true" ]; then
+            if ! merge_base="$(git merge-base origin/main HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "No merge base with origin/main, so what changed is unknown. Failing."
               exit 1
             fi
             echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
@@ -143,7 +160,8 @@ jobs:
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
       # health_data_registry.contract_check). Any run that is not a pull request or the merge
-      # queue (a push to main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
+      # queue (a push to main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so; a run by
+      # hand with compare_with_main (the go-live eval's bot pull request) has main's, as a pull request does.
       - name: Contract versions bumped
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}

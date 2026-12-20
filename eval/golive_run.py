@@ -4,9 +4,12 @@ A go-live run is a three-agent pipeline the lead runs with Claude Code subagents
 no API key is needed. This module is the part that must not depend on any agent's word:
 
     seal     check the writer's set (eval/golive/prompts/writer.md: a header line, then about 15 questions with
-             expected answers and data), encrypt it with age to the maintainer's public key, register its sha256 in
-             control_plane/readiness_runs/sets.jsonl, and write the questions alone (id and question) for the answerer. Builders never
-             read the plaintext; it is deleted once sealed.
+             expected answers and data), register its sha256 in control_plane/readiness_runs/sets.jsonl, and write
+             the questions alone (id and question) for the answerer. With an age recipient (the maintainer's public
+             key) it also encrypts the set, so the maintainer can open it later; without one there is no copy at
+             all, only the sha256, and the set can never be opened again. Builders never read the plaintext; it is
+             deleted once sealed, unless --keep-plaintext says the caller (CI) deletes it after the judge and record
+             have read it.
     unseal   decrypt a sealed set for the evaluator only (identity on standard input), checked against its
              registered sha256, written 0600 outside the repo.
     record   take the three agents' files (the set, the harness's call log, the answers, the evaluator's
@@ -176,9 +179,18 @@ def _write_private(path: Path, data: bytes) -> None:
 
 
 def seal(
-    plaintext: Path, recipient: str, ciphertext: Path, questions_out: Path, *, age: str = "age"
+    plaintext: Path,
+    recipient: str | None,
+    ciphertext: Path | None,
+    questions_out: Path,
+    *,
+    age: str = "age",
+    keep_plaintext: bool = False,
 ) -> dict[str, Any]:
-    """Check, encrypt, register; write the questions alone for the answerer. Returns the registration."""
+    """Check, register, and encrypt when given an age recipient; write the questions alone for the answerer.
+    Returns the registration. Without a recipient (and ciphertext) nothing but the sha256 outlives the set."""
+    if (recipient is None) != (ciphertext is None):
+        raise RunError("give both an age recipient and a ciphertext path, or neither")
     data = plaintext.read_bytes()
     qs = parse_set(data)
     registry = load_registry()
@@ -186,17 +198,21 @@ def seal(
     set_sha = sha256_bytes(data)
     if set_sha in registered():
         raise RunError("this set is already sealed; a set is sealed and used once")
-    if not recipient.startswith("age1"):
-        raise RunError("the recipient must be an age public key (age1...)")
-    try:
-        proc = _run([age, "--encrypt", "--recipient", recipient, "--output", str(ciphertext)], input=data)
-    except FileNotFoundError as e:
-        raise RunError("the age command is not installed") from e
-    if proc.returncode != 0 or not ciphertext.is_file():
-        raise RunError("age could not encrypt the set; nothing was registered")
+    ciphertext_sha: str | None = None
+    if recipient is not None and ciphertext is not None:
+        if not recipient.startswith("age1"):
+            raise RunError("the recipient must be an age public key (age1...)")
+        try:
+            proc = _run([age, "--encrypt", "--recipient", recipient, "--output", str(ciphertext)], input=data)
+        except FileNotFoundError as e:
+            raise RunError("the age command is not installed") from e
+        if proc.returncode != 0 or not ciphertext.is_file():
+            raise RunError("age could not encrypt the set; nothing was registered")
+        ciphertext_sha = sha256_bytes(ciphertext.read_bytes())
     entry = {
         "set_sha256": set_sha,
-        "ciphertext_sha256": sha256_bytes(ciphertext.read_bytes()),
+        # None: the set was never encrypted, so no copy of it exists anywhere and it can't be unsealed.
+        "ciphertext_sha256": ciphertext_sha,
         "dataset_id": qs.header["dataset_id"],
         "contract_version": qs.header["contract_version"],
         "contract_sha256": qs.header["contract_sha256"],
@@ -217,8 +233,10 @@ def seal(
     SETS.parent.mkdir(parents=True, exist_ok=True)
     with SETS.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, sort_keys=True) + "\n")
-    # Sealed and registered: the answer key now lives only in the ciphertext, as the module docstring promises.
-    plaintext.unlink()
+    # Registered: the answer key now lives only in the ciphertext, if there is one, as the module docstring
+    # promises. CI keeps the file for the judge and record, in a temporary directory the job deletes.
+    if not keep_plaintext:
+        plaintext.unlink()
     return entry
 
 
@@ -230,6 +248,8 @@ def unseal(ciphertext: Path, set_sha: str, out: Path, identity: str, *, age: str
     reg = registered().get(set_sha)
     if reg is None:
         raise RunError("that set is not registered in control_plane/readiness_runs/sets.jsonl")
+    if reg.get("ciphertext_sha256") is None:
+        raise RunError("that set was sealed without an age recipient, so no copy of it exists to open")
     if sha256_bytes(ciphertext.read_bytes()) != reg["ciphertext_sha256"]:
         raise RunError("the ciphertext is not the one registered for that set")
     try:
@@ -416,9 +436,18 @@ def parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("seal")
     s.add_argument("plaintext", type=Path)
-    s.add_argument("--recipient", required=True, help="the maintainer's age public key (age1...)")
-    s.add_argument("--ciphertext", type=Path, required=True)
+    s.add_argument(
+        "--recipient",
+        default=None,
+        help="the maintainer's age public key (age1...); without it (and --ciphertext) only the sha256 is kept",
+    )
+    s.add_argument("--ciphertext", type=Path, default=None, help="where the encrypted set is written")
     s.add_argument("--questions-out", type=Path, required=True, help="the questions alone, for the answerer")
+    s.add_argument(
+        "--keep-plaintext",
+        action="store_true",
+        help="leave the set in place for the judge and record (CI, whose temporary directory is deleted after)",
+    )
     u = sub.add_parser("unseal", help="the age identity is read from standard input")
     u.add_argument("ciphertext", type=Path)
     u.add_argument("--set-sha256", required=True)
@@ -447,9 +476,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = parser().parse_args(argv)
     try:
         if a.cmd == "seal":
-            entry = seal(a.plaintext, a.recipient, a.ciphertext, a.questions_out)
+            entry = seal(
+                a.plaintext, a.recipient, a.ciphertext, a.questions_out, keep_plaintext=a.keep_plaintext
+            )
+            how = "encrypted with age" if entry["ciphertext_sha256"] else "sha256 only, no copy kept"
             print(
-                f"sealed set {entry['set_sha256']} for {entry['dataset_id']}: {entry['questions']} questions"
+                f"sealed set {entry['set_sha256']} for {entry['dataset_id']}: {entry['questions']} questions ({how})"
             )
             return 0
         if a.cmd == "unseal":

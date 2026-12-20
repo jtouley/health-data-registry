@@ -10,19 +10,30 @@
 #              only reports which datasets the release would serve and which it would leave out.
 #   check-env  (no secrets) the eval environment allows main only: its secrets are never read from another branch.
 #   run        one job per dataset (fail-fast off, ci.max_parallel at a time) in the environment `eval`: a fresh lake
-#              copy of the dataset, its context pack, three writer calls (one per focus), each set sealed with age to
-#              the maintainer's key and stored encrypted in the private ops dataset, the answerer (eval/drive.py
-#              through the real server), one judge call per set, and the readiness record. Every API call uses
-#              prompt caching (eval/golive_ci.py). Questions, keys, answers and the judge's fix items live only in
-#              the runner's temporary directory (0600) and the private ops dataset; only records, usage, set
-#              registrations and redacted fix items (where, file, a key) leave the job. Each command gets only the
-#              secret it needs. The job fails when any set failed, after trying every set.
+#              copy of the dataset, its context pack, three writer calls (one per focus), each set registered by its
+#              sha256, the answerer (eval/drive.py through the real server), one judge call per set, and the
+#              readiness record. Every API call uses prompt caching (eval/golive_ci.py). Questions, keys, answers and
+#              the judge's fix items live only in the runner's temporary directory (0600), which the job deletes;
+#              only records, usage, set registrations and redacted fix items (where, a file the repository holds, a
+#              key) leave the job. Age sealing is optional (EVAL_AGE_RECIPIENT, below): with it, each set and its
+#              full fix items are also stored encrypted to the maintainer's key in the private ops dataset, so the
+#              maintainer can open them later (to audit a judge's verdict or read a fix item's words); without it,
+#              nothing of a set outlives the job but its sha256 and its scored record. Either way no agent and no
+#              file in git or on Hugging Face holds a question in plaintext (hard rule 14). Each command gets only
+#              the secret it needs. The job fails when any set failed, after trying every set.
 #   export     only when plan and check-env passed and the run was not cancelled: appends the runs to the ops log
-#              (private ops dataset) after validate passes on the export, writes control_plane/readiness_runs/, and
-#              opens a bot pull request that changes that folder and nothing else. It turns on auto-merge (no human
-#              review: the runs are the review) only while main's ruleset requires "CI result" and "Trusted gate";
-#              otherwise the maintainer merges it (#138). Then the job summary, and the redacted fix items as
-#              issues, de-duplicated against every earlier one (open or closed) and capped by ci.max_issues_per_run.
+#              (private ops dataset) after validate passes on the export, keeps control_plane/readiness_runs/ as an
+#              artifact, writes the job summary and files the redacted fix items as issues, de-duplicated against
+#              every earlier one (open or closed) and capped by ci.max_issues_per_run.
+#   pull-request  no secret and no environment: GITHUB_TOKEN alone, with contents, pull-requests and actions write
+#              for this job only. It puts the export on main's checkout, refuses unless it changes
+#              control_plane/readiness_runs/ and nothing else (git status, then contract_check against main, the
+#              same isolation check CI runs), pushes a bot/golive-runs-* branch, and opens a pull request. A pull
+#              request opened with GITHUB_TOKEN starts no pull_request workflow, so the job then starts CI on that
+#              branch by workflow_dispatch with compare_with_main, which runs the merge-base checks a pull request's
+#              run does; its "CI result" check run lands on the branch's head commit, which is the pull request's
+#              head, and main's ruleset asks for exactly that check from GitHub Actions. The maintainer approves and
+#              merges it: nothing here turns on auto-merge.
 #
 # Triggers: a push to main that changes a catalog entry or contract; nightly, which also picks up datasets whose dbt
 # models were completed or whose config changed since (transform/, semantic/ and the config are left off the push
@@ -33,11 +44,10 @@
 # into main starts this workflow, and every job but plan's release report is skipped on it: no job here may be made a
 # required check, because a skipped job counts as passing.
 #
-# Owner steps (docs/dev/automation.md): the environment `eval` allows main only and holds ANTHROPIC_API_KEY,
-# EVAL_HF_TOKEN (write to <owner>/health-data-registry-ops-eval) and EVAL_BOT_TOKEN (a GitHub App or fine-grained
-# token with contents and pull-requests write on this repository, so the bot's pull request runs CI; GITHUB_TOKEN's
-# pull requests don't), and the variable EVAL_AGE_RECIPIENT (the maintainer's age public key). The job fails closed
-# when any is missing.
+# Owner steps (docs/dev/automation.md): the environment `eval` allows main only and holds two secrets,
+# ANTHROPIC_API_KEY and EVAL_HF_TOKEN (write to <owner>/health-data-registry-ops-eval). The run fails closed, naming
+# each one missing. Optional: the variable EVAL_AGE_RECIPIENT (the maintainer's age public key, age1...) turns on age
+# sealing; when it is set but isn't an age public key, the run fails closed too.
 name: Go-live eval
 
 on:
@@ -133,7 +143,7 @@ jobs:
       DATASET: ${{ matrix.dataset }}
       HDR_LAKE: ${{ github.workspace }}/lake
     steps:
-      - name: Every secret and variable is set (fails closed)
+      - name: Both secrets are set (fails closed)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
@@ -143,12 +153,24 @@ jobs:
             echo "WORK=$RUNNER_TEMP/golive"
             echo "OUT=$RUNNER_TEMP/out"
           } >> "$GITHUB_ENV"
-          missing=""
-          [ -n "$ANTHROPIC_API_KEY" ] || missing="$missing ANTHROPIC_API_KEY"
-          [ -n "$EVAL_HF_TOKEN" ] || missing="$missing EVAL_HF_TOKEN"
-          [[ "$EVAL_AGE_RECIPIENT" =~ ^age1[a-z0-9]+$ ]] || missing="$missing EVAL_AGE_RECIPIENT"
-          if [ -n "$missing" ]; then
-            echo "::error::The eval environment lacks:$missing. Nothing was run."
+          # Only whether each is empty is read, never a value.
+          missing=()
+          [ -n "$ANTHROPIC_API_KEY" ] || missing+=("ANTHROPIC_API_KEY (the Claude API key for the writer, answerer and judge)")
+          [ -n "$EVAL_HF_TOKEN" ] || missing+=("EVAL_HF_TOKEN (a Hugging Face token with write access to the private ops eval dataset)")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            for m in "${missing[@]}"; do
+              echo "::error::The eval environment has no secret $m. Add it in Settings > Environments > eval. Nothing was run."
+            done
+            exit 1
+          fi
+          # Optional: age sealing. A value that isn't an age public key is a mistake, not a choice to go without.
+          if [ -z "$EVAL_AGE_RECIPIENT" ]; then
+            echo "SEAL=none" >> "$GITHUB_ENV"
+            echo "No EVAL_AGE_RECIPIENT: each set is kept as its sha256 only, and its plaintext is deleted with the job."
+          elif [[ "$EVAL_AGE_RECIPIENT" =~ ^age1[a-z0-9]+$ ]]; then
+            echo "SEAL=age" >> "$GITHUB_ENV"
+          else
+            echo "::error::The eval environment's variable EVAL_AGE_RECIPIENT is set but isn't an age public key (age1...). Fix it or delete it. Nothing was run."
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,17 +180,19 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: false
-      - name: Install age and the locked dependencies
+      - name: Install the locked dependencies, and age when sealing with it
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends age
+          if [ "$SEAL" = "age" ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends age
+          fi
           uv sync --locked --no-dev --group eval
           install -d -m 700 "$WORK" "$OUT"
       - name: A fresh lake copy of the dataset
         run: uv run --no-sync health-data-registry fetch "$DATASET"
       - name: Its context pack
         run: uv run --no-sync health-data-registry context-pack "$DATASET" --out "$WORK/pack.json" 2> "$WORK/pack.log"
-      - name: Write, seal, answer, judge and record each set
+      - name: Write, register, answer, judge and record each set
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
@@ -186,7 +210,10 @@ jobs:
           no_secret() { env -u EVAL_HF_TOKEN -u ANTHROPIC_API_KEY "$@"; }
           written_at=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
           ops=$(no_secret uv run --no-sync python -m health_data_registry.naming ops eval)
-          with_hf uv run --no-sync python -m health_data_registry.naming assert-private "$ops"
+          # Only an age-sealed run uploads anything from this job, and then only ciphertext.
+          if [ "$SEAL" = "age" ]; then
+            with_hf uv run --no-sync python -m health_data_registry.naming assert-private "$ops"
+          fi
           failed=0
           for i in $(jq -r '.[]' <<<"$SETS"); do
             d="$WORK/set$i"; install -d -m 700 "$d"
@@ -195,13 +222,19 @@ jobs:
             with_api uv run --no-sync python -m eval.golive_ci write "$DATASET" --lake "$HDR_LAKE" --pack "$WORK/pack.json" \
               --set-index "$i" --written-at "$written_at" --out "$d/set.jsonl" --usage "$d/usage.jsonl" \
               > "$d/write.log" 2>&1 || { fail "the writer's set could not be used"; continue; }
-            no_secret uv run --no-sync python -m eval.golive_run seal "$d/set.jsonl" --recipient "$EVAL_AGE_RECIPIENT" \
-              --ciphertext "$d/set.age" --questions-out "$d/questions.jsonl" > "$d/seal.log" 2>&1 \
+            # The judge and record read the set below, so seal keeps it in $WORK, which this loop and the last step
+            # delete. With age it is also encrypted; without, only its sha256 is registered.
+            seal_args=(--keep-plaintext)
+            [ "$SEAL" = "age" ] && seal_args+=(--recipient "$EVAL_AGE_RECIPIENT" --ciphertext "$d/set.age")
+            no_secret uv run --no-sync python -m eval.golive_run seal "$d/set.jsonl" "${seal_args[@]}" \
+              --questions-out "$d/questions.jsonl" > "$d/seal.log" 2>&1 \
               || { fail "it could not be sealed"; continue; }
             sha=$(sha256sum "$d/set.jsonl" | cut -d' ' -f1)
-            with_hf uv run --no-sync hf upload "$ops" "$d/set.age" "golive/$DATASET/$sha.age" \
-              --repo-type dataset --private --commit-message "Sealed go-live set" > "$d/upload.log" 2>&1 \
-              || { fail "it could not be stored in the ops dataset"; continue; }
+            if [ "$SEAL" = "age" ]; then
+              with_hf uv run --no-sync hf upload "$ops" "$d/set.age" "golive/$DATASET/$sha.age" \
+                --repo-type dataset --private --commit-message "Sealed go-live set" > "$d/upload.log" 2>&1 \
+                || { fail "it could not be stored in the ops dataset"; continue; }
+            fi
             with_api uv run --no-sync python -m eval.drive --questions "$d/questions.jsonl" --server-dir . --out "$d/run" \
               > "$d/drive.log" 2>&1 || { fail "the answerer did not finish"; continue; }
             with_api uv run --no-sync python -m eval.golive_ci judge --set "$d/set.jsonl" --transcript "$d/run/transcript.jsonl" \
@@ -211,14 +244,25 @@ jobs:
               --answers "$d/run/answers.jsonl" --evaluation "$d/evaluation.json" --answerer-model "$EVAL_MODEL" \
               --evaluator-model "$JUDGE_MODEL" --server-dir . --usage "$d/usage.jsonl" --out "$d/out" > "$d/record.log" 2>&1 \
               || { fail "it could not be recorded (a check failed, or the files disagree)"; continue; }
-            # The judge's fix items can quote the key: in full only to the private ops dataset, redacted to the artifact.
-            with_hf uv run --no-sync hf upload "$ops" "$d/out/fix_items.json" "golive/$DATASET/fix_items/$sha.json" \
-              --repo-type dataset --private --commit-message "Go-live fix items" > "$d/fixes-upload.log" 2>&1 \
-              || { fail "its fix items could not be stored in the ops dataset"; continue; }
+            # The judge's fix items can quote the key, so they never leave in plaintext: with age, encrypted to the
+            # maintainer's key in the private ops dataset; without, deleted with the set. Only the redacted items
+            # (golive_ci redact) go to the artifact.
+            kept=()
+            if [ "$SEAL" = "age" ]; then
+              no_secret age --encrypt --recipient "$EVAL_AGE_RECIPIENT" --output "$d/fix_items.json.age" \
+                "$d/out/fix_items.json" > "$d/fixes-seal.log" 2>&1 \
+                || { fail "its fix items could not be encrypted"; continue; }
+              with_hf uv run --no-sync hf upload "$ops" "$d/fix_items.json.age" "golive/$DATASET/fix_items/$sha.json.age" \
+                --repo-type dataset --private --commit-message "Go-live fix items (age)" > "$d/fixes-upload.log" 2>&1 \
+                || { fail "its fix items could not be stored in the ops dataset"; continue; }
+              kept=(--kept)
+            fi
             no_secret uv run --no-sync python -m eval.golive_ci redact --record "$d/out/record.json" \
-              --fixes "$d/out/fix_items.json" --out "$OUT/fixes-$i.json" > "$d/redact.log" 2>&1 \
+              --fixes "$d/out/fix_items.json" "${kept[@]}" --out "$OUT/fixes-$i.json" > "$d/redact.log" 2>&1 \
               || { fail "its fix items could not be redacted"; continue; }
             cp "$d/out/record.json" "$OUT/record-$i.json"
+            # Recorded: the set's plaintext, the answers and the full fix items are no longer needed here.
+            rm -rf "$d"
             echo "Set $i recorded."
           done
           # The sealed sets' registrations (sha256 only) travel with the records.
@@ -240,7 +284,7 @@ jobs:
         run: rm -rf "$WORK"
 
   export:
-    name: Record the runs and open the bot pull request
+    name: Record the runs in the ops log
     needs: [plan, check-env, run]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.check-env.result == 'success' && needs.plan.outputs.datasets != '[]' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
@@ -249,15 +293,15 @@ jobs:
     permissions:
       contents: read
       issues: write # the fix items
+    outputs:
+      changed: ${{ steps.keep.outputs.changed }}
     steps:
-      - name: The bot's token and the ops token are set (fails closed)
+      - name: The ops token is set (fails closed)
         env:
-          EVAL_BOT_TOKEN: ${{ secrets.EVAL_BOT_TOKEN }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
         run: |
           echo "RUNS=$RUNNER_TEMP/runs" >> "$GITHUB_ENV"
-          [ -n "$EVAL_BOT_TOKEN" ] || { echo "::error::The eval environment has no EVAL_BOT_TOKEN; the runs were not exported."; exit 1; }
-          [ -n "$EVAL_HF_TOKEN" ] || { echo "::error::The eval environment has no EVAL_HF_TOKEN; the runs were not exported."; exit 1; }
+          [ -n "$EVAL_HF_TOKEN" ] || { echo "::error::The eval environment has no secret EVAL_HF_TOKEN (a Hugging Face token with write access to the private ops eval dataset), so the runs were not recorded. Add it in Settings > Environments > eval."; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -304,44 +348,25 @@ jobs:
           no_secret uv run --no-sync health-data-registry validate
           with_hf uv run --no-sync hf upload "$ops" lake/ops/readiness golive/readiness --repo-type dataset --private \
             --commit-message "Go-live run log, run ${GITHUB_RUN_ID}" > /dev/null
-      - name: Open the bot pull request (this folder only)
-        env:
-          GH_TOKEN: ${{ secrets.EVAL_BOT_TOKEN }}
-          AUTO_MERGE: "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }"
+      - name: Keep the export for the pull request job (this folder only)
+        id: keep
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain --untracked-files=all -- control_plane/readiness_runs)" ]; then
             echo "No new runs to export."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git status --porcelain --untracked-files=all | cut -c4- | grep -v '^control_plane/readiness_runs/' || true)
-          [ -z "$changed" ] || { echo "::error::The export would change other files ($changed); nothing was pushed."; exit 1; }
-          branch="bot/golive-runs-${GITHUB_RUN_ID}"
-          git config user.name "health-data-registry eval bot"
-          git config user.email "eval-bot@users.noreply.github.com"
-          git checkout -b "$branch"
-          git add control_plane/readiness_runs
-          git commit -q -m "golive: record go-live runs from run ${GITHUB_RUN_ID}" \
-            -m "Exported by the go-live eval (.github/workflows/golive-eval.yml): ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          # The token goes to git through its environment as an auth header, never on a command line or in a URL.
-          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$basic"
-          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
-            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic" \
-            git push -q "https://github.com/${GITHUB_REPOSITORY}.git" "$branch"
-          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="golive: record go-live runs (run ${GITHUB_RUN_ID})" \
-            -f head="$branch" -f base=main -f body="The go-live eval's runs, exported by the eval bot. This changes control_plane/readiness_runs/ and nothing else; the runs are the review (hard rule 17)." \
-            --jq .number)
-          # Auto-merge only while main's ruleset requires the checks that make "green" mean something (#138).
-          required=$(gh api --paginate "repos/$GITHUB_REPOSITORY/rules/branches/main" \
-            --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' || true)
-          if grep -qxF "CI result" <<<"$required" && grep -qxF "Trusted gate" <<<"$required"; then
-            node_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .node_id)
-            gh api graphql -f query="$AUTO_MERGE" -f id="$node_id" > /dev/null
-            echo "Opened #$number, set to merge once green."
-          else
-            echo "::warning::Opened #$number without auto-merge: main's ruleset doesn't yet require CI result and Trusted gate (#138), so the maintainer merges it."
-          fi
+          [ -z "$changed" ] || { echo "::error::The export would change other files ($changed); nothing was kept."; exit 1; }
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - if: steps.keep.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-export
+          path: control_plane/readiness_runs/
+          if-no-files-found: error
+          retention-days: 7
       - name: Job summary and fix items as issues
         if: ${{ !cancelled() }}
         env:
@@ -357,3 +382,65 @@ jobs:
             grep -qF "golive-fix:$key" <<<"$filed" && continue
             jq '{title, body, labels}' <<<"$issue" | gh api "repos/$GITHUB_REPOSITORY/issues" --input - > /dev/null
           done
+
+  pull-request:
+    name: Open the bot pull request and start its CI
+    needs: export
+    if: ${{ !cancelled() && needs.export.result == 'success' && needs.export.outputs.changed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # No environment and no secret: GITHUB_TOKEN alone, with these three writes for this job only.
+    permissions:
+      contents: write # push the bot/golive-runs-* branch
+      pull-requests: write # open its pull request
+      actions: write # start CI on it (workflow_dispatch), since a GITHUB_TOKEN pull request starts no workflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --group eval
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: readiness-export
+          path: ${{ runner.temp }}/export
+      - name: The export changes control_plane/readiness_runs/ and nothing else
+        run: |
+          set -euo pipefail
+          cp -R "$RUNNER_TEMP/export/." control_plane/readiness_runs/
+          changed=$(git status --porcelain --untracked-files=all | cut -c4- | grep -v '^control_plane/readiness_runs/' || true)
+          [ -z "$changed" ] || { echo "::error::The export would change other files ($changed); nothing was pushed."; exit 1; }
+          # The isolation and append-only checks CI's Checks job runs, against the main this branch starts from.
+          uv run --no-sync python -m health_data_registry.contract_check --base "$GITHUB_SHA"
+      - name: Open the bot pull request and start CI on it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="bot/golive-runs-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add control_plane/readiness_runs
+          git commit -q -m "golive: record go-live runs from run ${GITHUB_RUN_ID}" \
+            -m "Exported by the go-live eval (.github/workflows/golive-eval.yml): ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          head=$(git rev-parse HEAD)
+          # The token goes to git through its environment as an auth header, never on a command line or in a URL.
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic" \
+            git push -q "https://github.com/${GITHUB_REPOSITORY}.git" "$branch"
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="golive: record go-live runs (run ${GITHUB_RUN_ID})" \
+            -f head="$branch" -f base=main \
+            -f body="The go-live eval's runs, exported by the workflow. This changes control_plane/readiness_runs/ and nothing else (checked with contract_check before the push). Its CI was started by workflow_dispatch, since a pull request opened with GITHUB_TOKEN starts none; the maintainer approves and merges it (hard rule 17)." \
+            --jq .number)
+          # CI on the branch, with the merge-base checks a pull request's run has (budgets, contract versions and the
+          # export's isolation). Its "CI result" check run is on $head, the pull request's head commit.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" \
+            -f ref="$branch" -f "inputs[compare_with_main]=true" > /dev/null
+          echo "Opened #$number at $head and started CI on $branch; the maintainer approves and merges it."
