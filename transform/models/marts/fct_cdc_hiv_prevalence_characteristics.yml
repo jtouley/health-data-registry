@@ -229,9 +229,9 @@ models:
   - name: prevalence_rate_caution
     data_type: varchar
     description: 'CDC''s caution on the rate (prevalence_rate), read from the count it is built on (persons_living_with_hiv):
-      ''fewer than 12, interpret with caution (CDC)'' when that count is below 12, else ''as published'' (also on
-      the transmission categories, which have no rate). CDC''s note names rates as well as numbers. It qualifies
-      the row and removes nothing.'
+      ''fewer than 12, interpret with caution (CDC)'' when that count is below 12, else ''as published''; ''no rate
+      published'' on the transmission categories, where CDC prints ''—''. CDC''s note names rates as well as numbers.
+      It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -241,6 +241,10 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            column: prevalence_rate
+            filled: false
+          then: no rate published
         - when:
             column: persons_living_with_hiv
             below: 12
@@ -253,7 +257,42 @@ models:
         name: fct_cdc_hiv_prevalence_characteristics_prevalence_rate_caution_declared
         arguments:
           values:
+          - '''no rate published'''
           - '''fewer than 12, interpret with caution (CDC)'''
+          - '''as published'''
+          quote: false
+  - name: year_caution
+    data_type: varchar
+    description: 'CDC''s caution on the year: ''preliminary death data, interpret with caution (CDC)'' on 2024,
+      ''2020, the onset of COVID-19, interpret with caution (CDC)'' on 2020, else ''as published''. It qualifies
+      the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: year
+            equals: 2024
+          then: preliminary death data, interpret with caution (CDC)
+        - when:
+            column: year
+            equals: 2020
+          then: 2020, the onset of COVID-19, interpret with caution (CDC)
+        otherwise: as published
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_hiv_prevalence_characteristics_year_caution_declared
+        arguments:
+          values:
+          - '''preliminary death data, interpret with caution (CDC)'''
+          - '''2020, the onset of COVID-19, interpret with caution (CDC)'''
           - '''as published'''
           quote: false
   - name: is_total_row

@@ -26,7 +26,7 @@ schema:
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_atlasplus_sti}
-      - {property: candidateKey, value: [condition, year, place, race_ethnicity, sex, age_group], description: "One row per cell: observed on 2026-12-12, not a key CDC states (hard rule 1). The source contract's rule one_row_per_cell warns on int_cdc_atlasplus_sti; this fact only renames and qualifies those rows."}
+      - {property: candidateKey, value: [condition, year, year_label, place, race_ethnicity, sex, age_group], description: "One row per cell (year_label tells apart rows whose year code the codebook doesn't list): observed on 2026-12-12, not a key CDC states (hard rule 1). The source contract's rule one_row_per_cell warns on int_cdc_atlasplus_sti; this fact only renames and qualifies those rows."}
       - {property: totalRows, value: none}
       - {property: tableShape, value: rate_table}
     properties:
@@ -39,9 +39,15 @@ schema:
       - name: year
         physicalType: BIGINT
         logicalType: integer
-        required: true
-        description: "The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only."
+        required: false
+        description: "The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only. Empty only where CDC's codebook gives no year for the row's year code: year_label then says why, and year_code keeps the code."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: year}]
+      - name: year_label
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's codebook label for the row's year code where it isn't a plain year (for example 'not in CDC's codebook of <date>: code <n>'). Empty beside a year."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: year_label}]
       - name: place
         physicalType: VARCHAR
         logicalType: string
@@ -66,6 +72,12 @@ schema:
         required: true
         description: "CDC's age group, as its codebook labels it ('All age groups', 'Ages 13 years and older', or a group). The groups overlap and are never added."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: age_group}]
+      - name: transmission_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's transmission category: 'All transmission categories' on every STI row (AtlasPlus has no STI transmission categories)."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: transmission_category}]
       - name: cases
         physicalType: BIGINT
         logicalType: integer
@@ -116,6 +128,12 @@ schema:
         required: false
         description: "AtlasPlus's integer code for the STI, as sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: indicator_code}]
+      - name: year_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "AtlasPlus's integer code for the year, as sent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: year_code}]
       - name: geography_code
         physicalType: VARCHAR
         logicalType: string
@@ -140,6 +158,12 @@ schema:
         required: false
         description: "AtlasPlus's integer code for the age group, as sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: age_code}]
+      - name: transmission_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "AtlasPlus's integer code for the transmission category, as sent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: transmission_code}]
       - name: suppression_code
         physicalType: VARCHAR
         logicalType: string

@@ -116,13 +116,29 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "CDC's caution on the rate (prevalence_rate), read from the count it is built on (persons_living_with_hiv): 'fewer than 12, interpret with caution (CDC)' when that count is below 12, else 'as published' (also on the transmission categories, which have no rate). CDC's note names rates as well as numbers. It qualifies the row and removes nothing."
+        description: "CDC's caution on the rate (prevalence_rate), read from the count it is built on (persons_living_with_hiv): 'fewer than 12, interpret with caution (CDC)' when that count is below 12, else 'as published'; 'no rate published' on the transmission categories, where CDC prints '—'. CDC's note names rates as well as numbers. It qualifies the row and removes nothing."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "Table 12a's note: 'Numbers less than 12, and rates and trends based on these numbers, should be interpreted with caution.' (read 2026-12-12)."
             value:
-              cases: [{when: {column: persons_living_with_hiv, below: 12}, then: "fewer than 12, interpret with caution (CDC)"}]
+              cases:
+                - {when: {column: prevalence_rate, filled: false}, then: "no rate published"}
+                - {when: {column: persons_living_with_hiv, below: 12}, then: "fewer than 12, interpret with caution (CDC)"}
+              otherwise: "as published"
+      - name: year_caution
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's caution on the year: 'preliminary death data, interpret with caution (CDC)' on 2024, '2020, the onset of COVID-19, interpret with caution (CDC)' on 2020, else 'as published'. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "Table 12a's notes: 'Prevalence data for 2024 should be interpreted with caution due to the use of preliminary death data for that year' and footnote a, 'The data for 2020, which coincided with the onset of the COVID-19 pandemic, should be interpreted with caution.' (read 2026-12-12)."
+            value:
+              cases:
+                - {when: {column: year, equals: 2024}, then: "preliminary death data, interpret with caution (CDC)"}
+                - {when: {column: year, equals: 2020}, then: "2020, the onset of COVID-19, interpret with caution (CDC)"}
               otherwise: "as published"
       - name: is_total_row
         physicalType: BOOLEAN

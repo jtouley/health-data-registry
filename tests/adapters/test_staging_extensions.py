@@ -387,9 +387,24 @@ def test_codebook_decode_keeps_a_listed_codes_empty_label_as_sent() -> None:
     assert (rows[0]["indicator"], rows[0]["race"]) == (None, "Black/African American")
 
 
-def test_codebook_decode_with_no_codebook_labels_every_code_unknown_without_a_date() -> None:
-    rows = _decoded([("data", "206", None, "10", None, None, None, "x", "s1")])
-    assert rows[0]["indicator"] == "not in CDC's codebook of no date: code 206"
+def test_codebook_decode_with_no_codebook_record_refuses_the_load() -> None:
+    """Coded data rows with no codebook record at all (a wrong codebook_kind, or a changed answer) would label every
+    code unknown: the step refuses instead (#1072 review)."""
+    with pytest.raises(duckdb.InvalidInputException, match="no CDC codebook records"):
+        _decoded([("data", "206", None, "10", None, None, None, "x", "s1")])
+
+
+def test_codebook_decode_with_an_undated_codebook_says_no_date() -> None:
+    rows = _decoded([("data", "999", None, "10", None, None, None, "x", "s1"),
+                     ("book", None, None, None, "206", "1", "Chlamydia", None, "s1")])  # fmt: skip
+    assert rows[0]["indicator"] == "not in CDC's codebook of no date: code 999"
+
+
+@pytest.mark.parametrize("empty", ["", "  "])
+def test_codebook_decode_leaves_an_empty_codes_label_empty(empty: str) -> None:
+    """An empty code is no code: its label stays empty, never 'not in the codebook' (#1072 review)."""
+    rows = _decoded([("data", empty, "554", "10", None, None, None, "x", "s1"), *BOOK_ROWS])
+    assert (rows[0]["indicator"], rows[0]["race"]) == (None, "Black/African American")
 
 
 @pytest.mark.parametrize(
@@ -416,6 +431,8 @@ def test_codebook_decode_refuses_a_load_it_would_misread(fields: list[str], matc
         ({"names": {"p2": "indicator"}}, "appears once"),
         ({"decode": [{"field": "p0", "type": "1", "into": "kind"}]}, "kind can't be a code or label field"),
         ({"names": {"p2": "name"}}, "name can't be a code or label field"),
+        ({"names": {"p2": "at"}}, "at can't be a code or label field"),
+        ({"decode": [{"field": "p0", "type": "1", "into": "document_url"}]}, "document_url can't be a code"),
         ({"publisher": "CDC's"}, "should match pattern"),
         ({"decode": []}, "at least 1"),
     ],

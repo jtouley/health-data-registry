@@ -211,6 +211,33 @@ def test_a_codebook_that_lists_a_code_twice_stops_the_load(tmp_path: Path) -> No
         build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, twice)], [f])
 
 
+@pytest.mark.parametrize("kind", ["varvals", None])
+def test_a_record_of_another_kind_stops_the_load(tmp_path: Path, kind: str | None) -> None:
+    """A raw record that is neither a data row nor a codebook record would be left out of staging unseen: the load
+    is refused instead (#1072 review)."""
+    reg = load_registry(ROOT)
+    other = [*RECORDS, {**ROWS[0], "record_kind": kind}]
+    f = tmp_path / "a.ndjson"
+    write_ndjson(f, other)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    with pytest.raises(StagingRefused, match="neither a data row"):
+        build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, other)], [f])
+
+
+def test_data_rows_without_a_codebook_stop_the_load(tmp_path: Path) -> None:
+    """Data rows with the codebook's fields but no codebook record (a changed answer, or a wrong codebook_kind) would
+    label every code unknown: the load is refused (#1072 review)."""
+    reg = load_registry(ROOT)
+    rows = [{**r, "id": None, "name": None, "sortid": None, "vtid": None} for r in ROWS]
+    f = tmp_path / "a.ndjson"
+    write_ndjson(f, rows)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    with pytest.raises(StagingRefused, match="no CDC codebook records"):
+        build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, rows)], [f])
+
+
 _COLS = {"indicator": "VARCHAR", "year": "BIGINT", "year_label": "VARCHAR", "geography": "VARCHAR", "suppression": "VARCHAR",
          "race_ethnicity": "VARCHAR", "sex": "VARCHAR", "age_group": "VARCHAR", "transmission_category": "VARCHAR",
          "cases": "BIGINT", "rate": "DOUBLE"}  # fmt: skip

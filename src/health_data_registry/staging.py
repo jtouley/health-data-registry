@@ -417,15 +417,30 @@ def raw_fields(entry: CatalogEntry, contract_fields: Sequence[str]) -> list[str]
     return sorted(inputs | (set(contract_fields) - produced))
 
 
+def _raw_split(entry: CatalogEntry) -> tuple[str, str | None] | None:
+    """The first staging step's predicates over the raw relation: the rows it stages and the rows it keeps in the raw
+    layer. Only the first step reads the raw relation, so only it may pick rows; a later step that does is refused,
+    never ignored."""
+    found = [
+        (i, where, step.raw_rows_set_aside)
+        for i, (ext, args) in enumerate(_steps(entry))
+        if (where := (step := ext.run(args, "raw", list(ext.input_fields(args)))).raw_rows_where)
+    ]
+    if not found:
+        return None
+    if len(found) > 1 or found[0][0] != 0:
+        raise ValueError(
+            f"{entry.id}: only the first staging step reads the raw records, so only it may pick which of them are "
+            "staged; put the step that picks them first, and only one such step"
+        )
+    return found[0][1], found[0][2]
+
+
 def raw_rows_where(entry: CatalogEntry) -> str | None:
     """The predicate over the raw relation that picks the rows the source's staging step stages, when its load holds
     records of more than one kind (codebook_decode's data rows beside their codebook); None: every raw row."""
-    found = [
-        w
-        for ext, args in _steps(entry)
-        if (w := ext.run(args, "raw", list(ext.input_fields(args))).raw_rows_where)
-    ]
-    return found[0] if found else None
+    split = _raw_split(entry)
+    return split[0] if split else None
 
 
 def staged_source(
@@ -481,14 +496,29 @@ def stage_entry(
     except ExtensionRefused as e:
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
     check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
-    where = raw_rows_where(entry)
-    if (
-        where
-    ):  # only the rows the step stages: a predicate a registered extension built from validated arguments
-        source = " ".join(["(SELECT * FROM", source, "WHERE", where, ")"])
+    split = _raw_split(entry)
+    where = split[0] if split else None
+    if split:
+        # Predicates a registered extension built from validated arguments: the rows the step stages, the rows it
+        # keeps in the raw layer, and every other raw record (another kind, or none), which refuses the load.
+        stages, aside = split
+        other = f"NOT coalesce(({stages}), false)" + (f" AND NOT coalesce(({aside}), false)" if aside else "")
+        row = con.execute(" ".join(["SELECT count(*) FROM", source, "WHERE", other])).fetchone()
+        if row and row[0]:
+            raise ContractLayoutRefused(
+                f"{contract.id}: {row[0]} raw record{'s are' if row[0] != 1 else ' is'} neither a data row nor a "
+                "record the staging step keeps in the raw layer (another kind, or none); nothing was kept"
+            )
+        source = " ".join(["(SELECT * FROM", source, "WHERE", stages, ")"])
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
     raw_rows = int(row[0]) if row else 0
-    report = stage(con, contract, sql, table=table, temp=temp, present=fields, query=query)
+    try:
+        report = stage(con, contract, sql, table=table, temp=temp, present=fields, query=query)
+    except duckdb.InvalidInputException as e:
+        if "codebook_decode:" not in str(e):
+            raise
+        con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
+        raise ContractLayoutRefused(f"{contract.id}: {str(e).split('codebook_decode: ', 1)[1]}") from e
     if report.row_count != raw_rows * rows_per_row:
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
         raise ContractLayoutRefused(

@@ -4016,9 +4016,14 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
             )
     schema = (contract.raw.get("schema") or [{}])[0]
     keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
-    for ext, args in resolved(entry.source.extensions, "staging"):
+    for i, (ext, args) in enumerate(resolved(entry.source.extensions, "staging")):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
+        if step.raw_rows_where and i:
+            raise RegistryError(
+                f"{entry.id}: staging extension {ext.name} picks which raw records are staged, so it is the first "
+                "staging step (only the first reads the raw records), and the only one that picks them"
+            )
         made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
         clash = [f for f in catalog_added if f.casefold() in made]
         if clash:

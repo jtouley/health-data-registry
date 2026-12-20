@@ -8,12 +8,15 @@ variable type. So a year id can't decode a race position, even if CDC reused a n
 
 Nothing is guessed (hard rule 1). A code the codebook doesn't list keeps its code, and its label says so in plain
 words ("not in CDC's codebook of 2026-12-12: code 999", the codebook's own fetch date). A contract rule of warning
-severity counts such rows, so one new code never holds back the rest (ADR 0018). An empty code leaves its label
-empty. The codebook's records are not data rows, so they are not staged: they stay in the raw layer and in the
+severity counts such rows, so one new code never holds back the rest (ADR 0018). An empty code (null, or only
+spaces) leaves its label empty. A load whose data rows have a code but no codebook record at all is refused: every
+label would read "not in the codebook", which says the catalog's codebook_kind or the publisher's answer changed,
+not that every code is new. The codebook's records are not data rows, so they are not staged: they stay in the raw layer and in the
 snapshot's provenance beside the data they decoded (ADR 0017).
 
 Declared cardinality: one data row in, one row out. The core counts the data rows (``kind_field`` equal to
-``data_kind``) and refuses a load whose staged count differs. A codebook that lists one code twice under one type
+``data_kind``) and refuses a load whose staged count differs, and refuses one with any record of another kind
+(neither ``data_kind`` nor ``codebook_kind``, or none), so no record is left unstaged without notice. A codebook that lists one code twice under one type
 would repeat rows, so it stops the load rather than pick a label.
 """
 
@@ -25,7 +28,7 @@ from typing import Annotated
 from pydantic import Field, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
-from health_data_registry.source_config import Strict
+from health_data_registry.source_config import ROW_FIELD_RESERVED, Strict
 
 _NAME = r"^[^\"\x00-\x1f]{1,64}$"  # a field name generated SQL can quote
 _VALUE = r"^[^'\x00-\x1f]{1,64}$"  # a value generated SQL can write as a literal
@@ -73,7 +76,7 @@ class Args(Strict):
         ]
         if len(set(out)) != len(out):
             raise ValueError("each code field, label field, named field and new name appears once")
-        clash = sorted(set(out) & {self.kind_field, *codebook, _ASOF})
+        clash = sorted(set(out) & {self.kind_field, *codebook, self.as_of_field, _ASOF, *ROW_FIELD_RESERVED})
         if clash:
             raise ValueError(
                 f"{', '.join(clash)} can't be a code or label field: the step reads it to tell the records apart, "
@@ -137,6 +140,11 @@ def data_rows(args: Args) -> str:
     return f"{_q(args.kind_field)} = {_lit(args.data_kind)}"
 
 
+def codebook_rows(args: Args) -> str:
+    """The predicate that picks the codebook records: kept in the raw layer, not staged."""
+    return f"{_q(args.kind_field)} = {_lit(args.codebook_kind)}"
+
+
 def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     fields = list(fields)
     check_fields(args, fields)
@@ -145,7 +153,15 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     )
     of_codebook = " ".join(["FROM", relation, "WHERE", kind, "=", _lit(args.codebook_kind)])
     codebook = " ".join(["(SELECT", f"{code}, {vtype}, {label}", of_codebook + ")"])
-    as_of = " ".join(["(SELECT", f"left(min({_q(args.as_of_field)}), 10) AS {_q(_ASOF)}", of_codebook + ")"])
+    # The codebook's date, 'no date' when its records carry none; NULL only when the load has no codebook record.
+    dated = f"coalesce(left(min({_q(args.as_of_field)}), 10), 'no date')"
+    as_of = " ".join(
+        ["(SELECT", f"CASE WHEN count(*) > 0 THEN {dated} END AS {_q(_ASOF)}", of_codebook + ")"]
+    )
+    refused = _lit(
+        f"codebook_decode: the load has coded data rows but no {args.publisher} codebook records "
+        f"(kind {args.codebook_kind}); check the catalog entry's codebook_kind and the publisher's answer"
+    )
     unknown = _lit(f"not in {args.publisher}'s codebook of ")
     # Every data row's own fields pass through as sent; the codebook's fields, empty on a data row, are left out.
     renamed = "".join([" RENAME (", ", ".join(f"{_q(k)} AS {_q(v)}" for k, v in args.names.items()), ")"])
@@ -156,8 +172,9 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
         cols.append(
             # A code the codebook lists keeps its label as sent, an empty one included; only an unmatched code is
             # labelled as missing from the codebook.
-            f"CASE WHEN d.{_q(d.field)} IS NULL THEN NULL WHEN {c}.{code} IS NOT NULL THEN {c}.{label} ELSE {unknown} || "
-            f"coalesce(a.{_q(_ASOF)}, 'no date') || ': code ' || d.{_q(d.field)} END AS {_q(d.into)}"
+            f"CASE WHEN nullif(trim(d.{_q(d.field)}), '') IS NULL THEN NULL WHEN {c}.{code} IS NOT NULL THEN {c}.{label} "
+            f"WHEN a.{_q(_ASOF)} IS NULL THEN error({refused}) "
+            f"ELSE {unknown} || a.{_q(_ASOF)} || ': code ' || d.{_q(d.field)} END AS {_q(d.into)}"
         )
         joins.append(
             f"LEFT JOIN {codebook} {c} ON {c}.{code} = d.{_q(d.field)} AND {c}.{vtype} = {_lit(d.type)}"
@@ -168,7 +185,13 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     sql = " ".join(["(SELECT", ", ".join(cols), "FROM", data, "d CROSS JOIN", as_of, "a", *joins]) + ")"
     dropped = {args.code_field, args.type_field, args.label_field}
     out = (*(args.names.get(f, f) for f in fields if f not in dropped), *(d.into for d in args.decode))
-    return StagingStep(sql=sql, fields=out, rows_per_row=1, raw_rows_where=data_rows(args))
+    return StagingStep(
+        sql=sql,
+        fields=out,
+        rows_per_row=1,
+        raw_rows_where=data_rows(args),
+        raw_rows_set_aside=codebook_rows(args),
+    )
 
 
 EXTENSION = register(

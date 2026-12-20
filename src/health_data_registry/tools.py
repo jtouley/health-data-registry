@@ -325,6 +325,8 @@ def refusal(e: Exception, fmt: Fmt = "csv") -> Out:
 
 
 def _tokens(text: str) -> set[str]:
+    # A number written with thousands separators ("per 100,000") is one number, not the words "100" and "000".
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     words = re.findall(r"[a-z0-9][a-z0-9\-]*", text.lower().replace(".", ""))
     return {w for w in words if w not in _STOP and len(w) > 1}
 

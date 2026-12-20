@@ -79,6 +79,9 @@ class StagingStep:
     # than one kind (codebook_decode: data rows beside the codebook that decodes them). The core checks the staged
     # count against the rows it picks; None: every raw row is staged.
     raw_rows_where: str | None = None
+    # With raw_rows_where: the predicate picking the raw rows the step reads but keeps in the raw layer (the
+    # codebook). The core refuses a load with a raw row neither predicate picks, so none is left out unseen.
+    raw_rows_set_aside: str | None = None
 
 
 @dataclass(frozen=True)

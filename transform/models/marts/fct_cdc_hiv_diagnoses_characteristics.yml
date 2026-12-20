@@ -228,9 +228,9 @@ models:
   - name: diagnosis_rate_caution
     data_type: varchar
     description: 'CDC''s caution on the rate (diagnosis_rate), read from the count it is built on (diagnoses): ''fewer
-      than 12, interpret with caution (CDC)'' when that count is below 12, else ''as published'' (also on the transmission
-      categories, which have no rate). CDC''s note names rates as well as numbers. It qualifies the row and removes
-      nothing.'
+      than 12, interpret with caution (CDC)'' when that count is below 12, else ''as published''; ''no rate published''
+      on the transmission categories, where CDC prints ''—''. CDC''s note names rates as well as numbers. It qualifies
+      the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -240,6 +240,10 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            column: diagnosis_rate
+            filled: false
+          then: no rate published
         - when:
             column: diagnoses
             below: 12
@@ -252,6 +256,7 @@ models:
         name: fct_cdc_hiv_diagnoses_characteristics_diagnosis_rate_caution_declared
         arguments:
           values:
+          - '''no rate published'''
           - '''fewer than 12, interpret with caution (CDC)'''
           - '''as published'''
           quote: false

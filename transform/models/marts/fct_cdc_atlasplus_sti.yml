@@ -38,6 +38,7 @@ models:
         columns:
         - condition
         - year
+        - year_label
         - place
         - race_ethnicity
         - sex
@@ -61,7 +62,9 @@ models:
     - type: not_null
   - name: year
     data_type: bigint
-    description: 'The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only.'
+    description: 'The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only. Empty only where
+      CDC''s codebook gives no year for the row''s year code: year_label then says why, and year_code keeps the
+      code.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -69,8 +72,22 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_atlasplus_sti_year_filled
+        config:
+          severity: warn
+  - name: year_label
+    data_type: varchar
+    description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
+      in CDC''s codebook of <date>: code <n>''). Empty beside a year.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: year_label
+      unit: null
+      codes: []
+      missing_codes: []
   - name: place
     data_type: varchar
     description: 'The place as AtlasPlus''s codebook names it: United States, a state, District of Columbia, or
@@ -122,6 +139,22 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: transmission_category
+    data_type: varchar
+    description: 'CDC''s transmission category: ''All transmission categories'' on every STI row (AtlasPlus has
+      no STI transmission categories).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: transmission_category
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_atlasplus_sti_transmission_category_filled
+        config:
+          severity: warn
   - name: cases
     data_type: bigint
     description: CDC's count of reported cases, as sent; empty where CDC sent none, never a zero in its place.
@@ -255,6 +288,21 @@ models:
         name: fct_cdc_atlasplus_sti_indicator_code_filled
         config:
           severity: warn
+  - name: year_code
+    data_type: varchar
+    description: AtlasPlus's integer code for the year, as sent.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: year_code
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_atlasplus_sti_year_code_filled
+        config:
+          severity: warn
   - name: geography_code
     data_type: varchar
     description: AtlasPlus's integer code for the place, as sent.
@@ -313,6 +361,21 @@ models:
     data_tests:
     - not_all_empty:
         name: fct_cdc_atlasplus_sti_age_code_filled
+        config:
+          severity: warn
+  - name: transmission_code
+    data_type: varchar
+    description: AtlasPlus's integer code for the transmission category, as sent.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: transmission_code
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_atlasplus_sti_transmission_code_filled
         config:
           severity: warn
   - name: suppression_code
