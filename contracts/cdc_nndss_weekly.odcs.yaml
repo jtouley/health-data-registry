@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.6.1
+version: 0.7.0
 status: draft
 domain: infectious_disease
 description:
@@ -162,6 +162,36 @@ schema:
                 evidence: "https://ndc.services.cdc.gov/conditions/hepatitis-b-acute-v2/"
                 quote: "2024 Current Hepatitis B, acute ... Case Definition(s) Hepatitis B, acute and chronic | 2024 Case Definition Related Condition(s) ... Hepatitis B, acute (historical version)"
                 note: "From 2024 CDC counts acute hepatitis B under a new case definition (2024) and publishes confirmed and probable cases apart; the earlier label used the earlier definition, so its years are not the same series."
+              - earlier: "Hansen's disease"
+                later: ["Leprosy (Hansen's disease)"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/hansens-disease/"
+                quote: "National Notifiable Condition/Subtype From Year To Year 1970 Current Leprosy (Hansen's Disease) Case Definition(s) Leprosy (Hansen's Disease) | 2025 Case Definition Hansen's Disease / Leprosy ( Mycobacterium leprae ) | 2013 Case Definition"
+                note: "One nationally notifiable condition since 1970, now named Leprosy (Hansen's Disease), with a new case definition in 2025. CDC's page doesn't say the later label's counts continue the earlier label's, and the definition changed, so the two are kept as separate series."
+              - earlier: "Varicella morbidity"
+                later: ["Varicella disease"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/varicella/"
+                quote: "National Notifiable Condition/Subtype From Year To Year 2003 Current Varicella 1972 1981 Varicella Case Definition(s) Varicella / Chickenpox | 2024 Case Definition Varicella / Chickenpox | 2010 Case Definition"
+                note: "One nationally notifiable condition (varicella) since 2003, with a new case definition in 2024. CDC's page doesn't say the later label's counts continue the earlier label's, so the two are kept as separate series."
+              - earlier: "Hepatitis, A, acute"
+                later: ["Hepatitis A, Confirmed"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/hepatitis-a-acute/"
+                quote: "National Notifiable Condition/Subtype From Year To Year 1966 Current Hepatitis A, acute Case Definition(s) Hepatitis A, Acute | 2019 Case Definition"
+                note: "CDC's page lists one notifiable condition, acute hepatitis A; the later label names a case status (Confirmed) that the earlier one doesn't, and the page doesn't say whether the earlier counts held probable cases, so the two are kept as separate series."
+              - earlier: "Hepatitis B, perinatal infection"
+                later: ["Hepatitis B, perinatal, Confirmed"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/hepatitis-b-perinatal-virus-infection/"
+                quote: "National Notifiable Condition/Subtype From Year To Year 2017 Current Hepatitis B, perinatal infection 1995 2016 Hepatitis B, perinatal virus infection Case Definition(s) Hepatitis B, Perinatal Infection | 2017 Case Definition"
+                note: "CDC's page lists one notifiable condition, perinatal hepatitis B infection; the later label names a case status (Confirmed) that the earlier one doesn't, and the page doesn't say the counts are the same, so the two are kept as separate series."
+              - earlier: "Hepatitis C, perinatal infection"
+                later: ["Hepatitis C, perinatal, Confirmed"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/hepatitis-c-perinatal-infection/"
+                quote: "National Notifiable Condition/Subtype From Year To Year 2018 Current Hepatitis C, perinatal infection Case Definition(s) Hepatitis C, Perinatal Infection | 2018 Case Definition"
+                note: "CDC's page lists one notifiable condition, perinatal hepatitis C infection; the later label names a case status (Confirmed) that the earlier one doesn't, and the page doesn't say the counts are the same, so the two are kept as separate series."
               - earlier: "Coccidioidomycosis"
                 later: ["Coccidioidomycosis, Confirmed", "Coccidioidomycosis, Probable", "Coccidioidomycosis, total", "Coccidioidomycosis, Total"]
                 relation: related_not_same

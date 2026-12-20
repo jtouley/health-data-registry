@@ -33,6 +33,7 @@ to a flag. Four models' rows come from the registry itself, and their SQL is gen
     reference/coverage_declarations.sql     every contract's coverage block, one row per declared place and interval
     intermediate/int_observed_places.sql    the places and years each stored source's rows name (coverage.observed)
     flag/flag_unmapped_labels.sql           labels missing from each source's catalog list
+    flag/flag_label_overlap.sql             a crosswalk's earlier and later labels published for one place and period
 
 Any other model's SQL is hand-written beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
@@ -1892,6 +1893,54 @@ def unmapped_labels_sql(registry: Registry) -> str:
     )
 
 
+LABEL_OVERLAP = MODELS_DIR / "flag" / "flag_label_overlap.sql"
+
+
+def label_overlap_sql(registry: Registry) -> str:
+    """The label-overlap review queue (#174): for each labelCrosswalk link of a stored source, how often the earlier
+    label and a later one are both published for the same place and period (NNDSS printed five conditions under
+    both labels, with the same counts, in 2023 weeks 45-49). Place and period are the source's generic series'
+    dimensions; a source without generic series is left out. Labels are compared exactly as published."""
+    parts = []
+    for ds in stored(registry):
+        cond = ds.entry.conditions
+        if cond.dimension is None or not ds.semantic.generic_series:
+            continue
+        label = _q(ds.semantic.dimension(cond.dimension).column)
+        # The finest grain the source's templates read: a weekly one where there is one, so two labels in different
+        # weeks of one year (a rename mid-year) are never paired.
+        g = next((x for x in ds.semantic.generic_series if x.week_dimension), ds.semantic.generic_series[0])
+        dims = [d for d in (g.location_dimension, g.time_dimension, g.week_dimension) if d]
+        cols = [_q(ds.semantic.dimension(d).column) for d in dims]
+        time = _q(ds.semantic.dimension(g.time_dimension).column)
+        on = " and ".join(f"e.{c} = l.{c}" for c in cols)
+        for link in (x for c in ds.contract.columns for x in c.label_links):
+            later = ", ".join(_lit(x) for x in link.later)
+            parts.append(
+                f"select {_lit(ds.id)} as dataset, {_lit(link.earlier)} as earlier_label, l.{label} as later_label,\n"  # noqa: S608 - generated from quoted contract identifiers
+                f"    count(*) as times_both_published,\n"
+                f"    string_agg(distinct cast(e.{time} as varchar), ', ' order by cast(e.{time} as varchar)) as years\n"
+                f"from {{{{ ref('int_{ds.id}') }}}} as e\n"
+                f"inner join {{{{ ref('int_{ds.id}') }}}} as l on {on}\n"
+                f"where e.{label} = {_lit(link.earlier)} and l.{label} in ({later})\n"
+                f"group by l.{label}"
+            )
+    body = "\nunion all\n".join(parts) or (
+        "select cast(null as varchar) as dataset, cast(null as varchar) as earlier_label, "
+        "cast(null as varchar) as later_label, cast(0 as bigint) as times_both_published, cast(null as varchar) as years where false"
+    )
+    return (
+        f"-- {HEADER.format(src='contracts/ (labelCrosswalk) and semantic/ (generic_series dimensions)')}\n"
+        "-- Review queue (contracts/models/flag_label_overlap.odcs.yaml): labels compared exactly as published.\n"
+        f"with overlap as (\n{body}\n)\n\n"
+        "select dataset, earlier_label, later_label, times_both_published, years,\n"
+        "    'Both labels are published for the same place and period ' || times_both_published || ' times (' || years || '). '\n"
+        "    || 'They are kept as separate series and never added together; adding them would count those cases '\n"
+        "    || 'twice. Check with the publisher which label the figures belong to.' as reason\n"
+        "from overlap\n"
+    )
+
+
 CENSUS = "census_county_pop"
 
 
@@ -3367,6 +3416,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(period_models(ds))
         out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    out[LABEL_OVERLAP] = label_overlap_sql(registry)
     built = {c.id for _, c in model_contracts(registry.root)}
     for path, dim_sql in (
         (DIM_CONDITION, dim_condition_sql),
