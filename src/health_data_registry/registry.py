@@ -781,6 +781,43 @@ class Discontinued(_Strict):
 Hosting = Literal["public", "private"]
 
 
+class ApiColumns(_Strict):
+    """The columns that record the answer an enriching API gave a row (hard rule 8)."""
+
+    source_url: str
+    raw_sha256: str
+    retrieved_at: str
+
+
+class ResearchColumns(_Strict):
+    """Which column of a research-index source (conference abstracts) holds each role the harvester and the
+    publish checks read, declared in its catalog entry rather than written in code (hard rule 16, #1066). Every
+    column named here must be one of the contract's columns (cross-checked at load)."""
+
+    text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
+    text_tier: str | None = None  # public, private or link_only, kept with the text
+    text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    ids: list[str] = Field(
+        default_factory=list
+    )  # PubMed ids an enriching API gave, kept when it can't be read
+    attribution: Attribution | None = (
+        None  # the attribution fields a public (CC BY or CC0) abstract must carry
+    )
+    provenance: dict[str, ApiColumns] = Field(default_factory=dict)  # by enriching API
+    # The columns every research-index row shares with the other conferences' rows, so all land in one index.
+    index: list[str] = Field(default_factory=list)
+
+    def named(self) -> list[str]:
+        """Every column named here."""
+        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        if self.attribution is not None:
+            out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
+        out += [
+            c for api in self.provenance.values() for c in (api.source_url, api.raw_sha256, api.retrieved_at)
+        ]
+        return [c for c in out if c is not None]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -819,6 +856,8 @@ class CatalogEntry(_Strict):
     # the public lake or a release, and it says what that store holds (PrivateStore: records or rows). Needs
     # `hosting: private` and a licence that forbids redistribution.
     private_store: PrivateStore | None = None
+    # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
+    research_columns: ResearchColumns | None = None
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -3463,6 +3502,9 @@ class QuestionWords(_Strict):
     # Phrasings that ask for a rate without the word "rate" ("per 100,000", "how common"): suggest_datasets names a
     # population as the denominator for them (#925). Their own key, so they never rank a source as measures.rate do.
     rate_phrases: list[str] = Field(default_factory=list)
+    # Words for people as a rate's base ("per 100,000 people", "population"): a declared unit per anything else
+    # ("per 100,000 live births") is a rate a Census population is never the denominator of (#1067).
+    people_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:
@@ -3739,6 +3781,12 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: caseStatusByCondition names {', '.join(map(repr, stray))}, which is no condition label "
             "of the catalog or the semantic model"
+        )
+    if entry.research_columns is not None and (
+        stray := sorted(set(entry.research_columns.named()) - contract.column_names)
+    ):
+        raise RegistryError(
+            f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:

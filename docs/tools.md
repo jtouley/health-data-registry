@@ -215,7 +215,8 @@ source adds to your question:
 
 For a rate question, the answer names the Census population as the denominator, whether the question says "rate"
 or puts it another way, such as "per 100,000" or "how common". Those words ask for a rate; they are never read as
-the name of a condition.
+the name of a condition. A rate per something other than people, such as congenital syphilis "per 100,000 live
+births", is never given a Census population as its denominator, and the answer says why.
 
 The notes say how your question was read (condition words, places, years), and repeat that public data shows what
 and where, while your hospital's own data, kept in approved systems, answers why.

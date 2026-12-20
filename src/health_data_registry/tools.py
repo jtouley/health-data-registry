@@ -2203,6 +2203,24 @@ ROLES = ("direct", "supporting", "context", "unknown", "none")
 DENOMINATOR_ONLY = "counts people, not cases: use it as the denominator of a rate (get_rate)"
 
 
+def _rate_base_asked(registry: Registry, low: str) -> str | None:
+    """The base a question's rate is asked per, when it isn't people: one a semantic model declares in a measure's
+    unit ("per 100,000 live births" gives "live births"), whose words are none of _question_words.yaml's
+    people_words, written in the question after "per" and a number ("per 100,000 live births", "per 100k live
+    births"). None for a rate per person, or a question that asks per nothing declared (#1067)."""
+    people = {w.lower() for w in registry.words.people_words}
+    bases = {
+        m[1].strip().lower()
+        for ds in registry
+        for measure in ds.semantic.measures
+        if (m := re.match(r"per\s+[\d,]+\s+(.+)$", measure.unit.strip(), re.I))
+    }
+    for base in sorted((b for b in bases if not coverage.words(b) & people), key=len, reverse=True):
+        if re.search(rf"\bper\s+[\d][\d,.\s\u202f]*k?\s*{re.escape(base)}\b", low):
+            return base
+    return None
+
+
 def _labels_asked(ds: Dataset, hits: set[str], asked: set[str]) -> tuple[list[str], list[str]]:
     """The condition labels of a source the question's condition words name (from its catalog labels and the
     conditions of its named series), and of those the ones the question picks: where the labels differ only by a
@@ -2479,6 +2497,10 @@ def suggest_datasets(
     phrase_words = {
         w for m in (rate_phrased.finditer(low) if rate_phrased else ()) for w in coverage.words(m[0])
     }
+    # A rate asked per something other than people ("per 100,000 live births", #1067): its base words never name a
+    # condition, and a Census population is never its denominator.
+    other_base = _rate_base_asked(registry, low)
+    phrase_words |= coverage.words(other_base or "")
     not_topic = set(_GEO_WORDS) | {w.lower() for w in not_places} | phrase_words
     topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
     specific = (
@@ -2686,6 +2708,11 @@ def suggest_datasets(
             # the finer level asked inside it ("Wayne County, Michigan": Michigan's figure).
             role = "context"
             coarser.append((e.id, whole))
+        elif why_not == [DENOMINATOR_ONLY] and other_base:
+            why_not = [
+                f"counts people, not {other_base}: the rate asked is per {other_base}, so a population count isn't "
+                "its denominator"
+            ]
         elif why_not == [DENOMINATOR_ONLY] and asks_rate:
             denominators.append(e.id)
         can = "no" if why_not else "unknown" if unknown else "yes"

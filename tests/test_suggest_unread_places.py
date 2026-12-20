@@ -226,3 +226,27 @@ def test_no_status_code_or_source_id_reaches_the_text(reg: Registry, question: s
     notes = str(csv).split("\n\n", 1)[-1]
     for code in [*tools.FEASIBILITY, "cdc_nndss_weekly"]:
         assert f" {code} " not in f" {notes} ".replace(",", " ") or code in ("unknown",)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Congenital syphilis per 100,000 live births in Michigan in 2023",
+        "Congenital syphilis rate per 100k live births in Michigan, 2023",
+    ],
+)
+def test_a_rate_per_live_births_is_never_offered_a_census_denominator(reg: Registry, question: str) -> None:
+    """#1067: a rate asked per a base a semantic model declares that isn't people ("per 100,000 live births",
+    cdc_sti_state_rates' congenital syphilis) is never given a Census population as its denominator, says why in
+    plain words, and its base words are never read as a condition's."""
+    assert "people" in reg.words.people_words
+    _parts, rows, notes = _ask(reg, question)
+    census = {sid: r for sid, r in rows.items() if sid.startswith("census_")}
+    assert census and all(r["role"] != "supporting" for r in census.values())
+    assert all("the rate asked is per live births" in r["why"] for r in census.values())
+    assert "births" not in notes[0] and "live" not in notes[0]
+
+
+def test_a_rate_per_people_still_names_the_denominator(reg: Registry) -> None:
+    _parts, rows, _ = _ask(reg, "Syphilis rate per 100,000 people in Michigan in 2023")
+    assert any(sid.startswith("census_") and r["role"] == "supporting" for sid, r in rows.items())
