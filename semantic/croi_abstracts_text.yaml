@@ -1,5 +1,10 @@
 dataset: croi_abstracts_text
-version: 0.1.0
+version: 0.2.0
+entities:
+- name: croi_abstract
+  type: foreign
+  columns: [abstract_number, year]
+  description: The abstract in croi_abstracts_index this text is of (the same number and meeting year). find_prior_work reads a short excerpt through it, never the whole text.
 dimensions:
 - name: abstract_number
   column: abstract_number
