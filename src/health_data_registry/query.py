@@ -87,11 +87,17 @@ DEFAULT_NEXT_STEP = "Ask suggest_datasets with your whole question to see which 
 NEXT_STEPS: dict[str, str] = {
     "unknown_condition": "Open describe_dataset for a source search_datasets lists, pick one of its condition "
     "labels, and ask again with that label.",
-    "filter_matched_nothing": "Ask again with one of the values listed as available.",
+    "filter_matched_nothing": "Ask again with one of the values listed below.",
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
+    "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
+    "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "
+    "maintainer so they can fix the store's settings.",
+    "discovery_index_token_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and "
+    "tell the maintainer so they can fix the store's settings.",
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
@@ -100,6 +106,11 @@ NEXT_STEPS: dict[str, str] = {
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
+    "no_publication_pairs": "Use get_series to read its figures by year.",
+    "bad_cutoff": "Ask again with drop_largest values of 1 or more (each leaves out that many of the largest changes), "
+    "or leave drop_largest out.",
+    "no_such_week": "Ask for a week from 1 to the MMWR year's last week (52 or 53), or leave week out for the latest "
+    "week in the registry's copy.",
     "publisher_unreachable": "Try again in a few minutes.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
@@ -147,10 +158,10 @@ NEXT_STEPS: dict[str, str] = {
     "link), and run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
     "(see the setup guide), which can load this source.",
-    "modelled_measure": "Run the outside_registry call with the IHME GBD connector. For observed counts here, ask "
+    "modelled_measure": "Run the IHME GBD connector call given below. For observed counts here, ask "
     "get_series for the condition without the modelled measure.",
     "served_as_other_measure": "Use get_series to read the figures as the publisher gives them.",
-    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed as available.",
+    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed below.",
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
@@ -1752,6 +1763,10 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
+        # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
+        # from the field its sourceField names, so hand each value on under that field (the same name, unless the
+        # contract maps a printed label such as CROI's "Abstract Number" to it).
+        records = [{c.source_field: r.get(c.name) for c in ds.contract.columns} for r in records]
         urls: list[str] = []
         shas: list[str] = []
         cols = [("source_url", "raw_sha256")] + [
@@ -1764,10 +1779,14 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
-        if not got.complete:
+        if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        for partition, why in reversed(
+            got.skipped
+        ):  # a partition of another kind than the store holds (#768)
+            notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
         m = Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -1780,7 +1799,7 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete,
+            partial=not got.complete or bool(got.skipped),
             origin="private",
             release_ref=got.revision,
             notes=notes,

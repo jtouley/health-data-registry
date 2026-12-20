@@ -402,10 +402,23 @@ def check_item(entry: CatalogEntry, cfg: ListingConfig, item: ListingItem, year:
     if rule is None:
         return
     listed = match_whole(rule.link_text_pattern, item.text.strip())
-    values = [r.get(rule.field) for r in records]
-    printed = [match_whole(rule.field_pattern, str(v).strip()) for v in values if v is not None]
+    printed = [
+        match_whole(pattern, str(v).strip())
+        for name, pattern in rule.patterns()
+        for v in (r.get(name) for r in records)
+        if v is not None
+    ]
     page_numbers = {p.group(1) for p in printed if p is not None}
     listed_number = listed.group(1) if listed is not None else None
+    # Each `also` field must be on the page and print a number: a misspelled or missing field, or one whose text
+    # doesn't match its pattern, refuses the page rather than adding nothing to the check (it fails closed).
+    for name, pattern in rule.also.items():
+        values = [str(v).strip() for v in (r.get(name) for r in records) if v is not None]
+        if not values or any(match_whole(pattern, v) is None for v in values):
+            raise LayoutError(
+                f"{entry.id}: {item.url} has no {name} that prints its number as the catalog's item_number.also "
+                "declares; the page's layout changed, or the catalog names a field the page doesn't have"
+            )
     if page_numbers != ({listed_number} if listed_number is not None else set()):
         shown = ", ".join(sorted(page_numbers)) or "none"
         raise LayoutError(

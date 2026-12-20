@@ -37,12 +37,13 @@ catalog_api:
 # sent. Each stored answer also says whether the description sent was cut short, so an answer about text the screen
 # may not have seen (such as suppression, often noted at the end) is read with that.
 #
-# The key is the GEMINI_API_KEY secret of the discovery job's GitHub environment, sent in the x-goog-api-key header
-# to screen.url's host only, over HTTPS with no redirect followed, never logged and never stored. max_per_run bounds
-# one run's requests (the first full listing of data.cdc.gov was 1,063); a run that reaches it scores the rest next
-# week and says so. On a 429 the job waits as the answer asks (Retry-After), at most max_retries times per dataset;
-# a single wait longer than max_wait_seconds, or a run that reaches max_run_minutes, stops the run's screening and
-# says so, and the datasets not yet asked wait for the next run.
+# The key is the DISCOVERY_SCREEN_KEY secret of the discovery GitHub environment, which the job reads as the
+# GEMINI_API_KEY environment variable. It is sent in the x-goog-api-key header to screen.url's host only, over HTTPS
+# with no redirect followed, never logged and never stored. max_per_run bounds one run's requests (the first full
+# listing of data.cdc.gov was 1,063); a run that reaches it scores the rest next week and says so. On a 429 the job
+# waits as the answer asks (Retry-After), at most max_retries times per dataset; a single wait longer than
+# max_wait_seconds, or a run that reaches max_run_minutes, stops the run's screening and says so, and the datasets not
+# yet asked wait for the next run.
 screen:
   url: "https://generativelanguage.googleapis.com/v1beta/decisions"
   model: "gemini-decision-2"
