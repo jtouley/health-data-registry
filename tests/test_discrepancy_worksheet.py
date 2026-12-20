@@ -13,8 +13,8 @@ from health_data_registry import revisions
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from tests.smoke.fixtures import nndss
-from tests.test_compare_publications import DIVISION, _serve, _table
-from tests.test_release_blockers import LEGIO
+from tests.test_compare_publications import DIVISION, _annual, _cauris_2023, _serve, _table
+from tests.test_release_blockers import CLIN, LEGIO
 
 
 def _sheet(served: tuple[Registry, Engine], **kw: Any) -> list[str]:
@@ -242,3 +242,142 @@ def test_the_worksheet_is_on_page_one_only(tmp_path: Path, monkeypatch: pytest.M
                                             pin=first["page"]["pin"], fmt="json")  # fmt: skip
     assert isinstance(second, dict) and "review_worksheet" not in second
     assert "review_worksheet is on page 1." in second["notes"]
+
+
+# ------------------------------------------------------------------------------------- #909, second slice
+
+
+def _json(served: tuple[Registry, Engine], condition: str = LEGIO, **kw: Any) -> dict[str, Any]:
+    reg, eng = served
+    out = revisions.compare_publications(
+        reg, eng, condition=condition, year=2023, worksheet=True, fmt="json", **kw
+    )
+    assert isinstance(out, dict) and "rows" in out, out
+    return out
+
+
+def test_the_header_says_what_is_counted_and_how_final_each_printing_is(tmp_path: Path) -> None:
+    text = _text(_sheet(_offsetting(tmp_path)))
+    assert (
+        "reported cases, as counts" in text and "no population denominator, so no rate is worked out" in text
+    )
+    assert "how final each printing is: the 2023 and 2024 weekly tables are both provisional" in text
+
+
+def test_areas_only_one_table_prints_are_named_as_a_coverage_change(tmp_path: Path) -> None:
+    served = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None), "IOWA": ("3", None)}),
+        *_table(2024, 52, {"OHIO": (None, "11"), "KANSAS": (None, "2")}),
+    ])  # fmt: skip
+    text = _text(_sheet(served))
+    assert (
+        "The two tables don't print the same areas: only the 2023 table prints IOWA; only the 2024 table prints "
+        "KANSAS" in text
+    )
+
+
+def test_the_finalized_count_is_described_beside_both_printings_never_as_the_right_one(
+    tmp_path: Path,
+) -> None:
+    served = _cauris_2023(tmp_path, [
+        _annual("California", "551"), _annual("Nevada", "600"), _annual("New York (excluding New York City)", "50"),
+        _annual("U.S. Residents, excluding U.S. Territories", "3200"),
+    ])  # fmt: skip
+    text = _text(_json(served, CLIN)["review_worksheet"])
+    assert "finalized annual count for 2023" in text
+    assert "national row: 3200 in CDC's finalized annual count" in text
+    # California: the later printing (551); New York: the first (50); Nevada: neither (2, 607, 600).
+    assert "1 equals the 2024 printing, 1 equals the 2023 printing and 1 differs from both" in text
+    assert "NEW YORK CITY" in text.split("finalized annual count")[1]  # unmatched, named
+    for word in ("correct", "right one", "safer", "true figure", "accurate"):
+        assert word not in text.lower()
+
+
+def test_a_part_year_worksheet_says_the_finalized_count_is_for_the_whole_year(tmp_path: Path) -> None:
+    served = _serve(tmp_path, [
+        *_table(2023, 10, {"OHIO": ("1", None)}, label=CLIN), *_table(2024, 10, {"OHIO": (None, "2")}, label=CLIN),
+    ])  # fmt: skip
+    text = _text(_json(served, CLIN)["review_worksheet"])
+    assert "finalized annual count" not in text or "whole year" in text
+
+
+def test_each_candidate_is_listed_for_a_reviewer_in_json_only(tmp_path: Path) -> None:
+    served = _offsetting(tmp_path)
+    out = _json(served)
+    cands = {c["area"]: c for c in out["review_candidates"]}
+    ohio = cands["OHIO"]
+    assert ohio["change"] == -100 and ohio["rank_original"] == 1 and ohio["rank_later"] == 1
+    assert ohio["without_this_area"].startswith("3 areas have a number in both tables")
+    assert "2023 table row" in ohio["trace"] and "2024 table row" in ohio["trace"]
+    assert "WISCONSIN" in cands and cands["WISCONSIN"]["change"] is None  # kept, never a zero
+    reg, eng = served
+    csv = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True)
+    assert "review_candidates" not in str(csv) and "review_replay" not in str(csv)
+
+
+def test_the_replay_step_is_a_study_manifest_step_for_a_fresh_client(tmp_path: Path) -> None:
+    import asyncio
+    import os
+    from unittest import mock
+
+    from health_data_registry import study_manifest
+    from health_data_registry.query import Engine as _Engine
+    from health_data_registry.registry import load_registry
+    from health_data_registry.server import build_server
+    from tests.test_study_manifest import _doc
+
+    out = _json(_offsetting(tmp_path), drop_largest=[2])
+    replay = out["review_replay"]
+    step = replay["step"]
+    assert step == {
+        "tool": "compare_publications",
+        "arguments": {"condition": LEGIO, "year": 2023, "week": 52, "worksheet": True, "drop_largest": [2]},
+    }
+    with mock.patch.dict(os.environ, {"HDR_HUB": "off"}):
+        reg = load_registry()
+        listed = asyncio.run(build_server(reg, _Engine(registry=reg, lake=tmp_path, hub=None)).list_tools())
+    registered = {t.name: set(t.input_schema["properties"]) for t in listed}
+    doc = _doc()
+    doc["steps"] = [step]
+    assert study_manifest.step_problems(study_manifest.load(doc), registered) == []
+    assert [i["source_id"] for i in replay["inputs"]] == ["cdc_nndss_weekly"]
+    assert all(set(i) == {"source_id", "retrieved_at"} for i in replay["inputs"])
+
+
+def test_the_csv_worksheet_says_how_to_ask_again_with_no_codes_or_ids(tmp_path: Path) -> None:
+    reg, eng = _offsetting(tmp_path)
+    out = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True)
+    text = str(out)
+    assert "To ask the same question again in a new session" in text
+    for code in ("matched", "ambiguous_key", "cdc_nndss_weekly", "sha256", "snapshot"):
+        assert code not in _text(_sheet((reg, eng)))
+
+
+def test_asking_twice_gives_byte_identical_answers(tmp_path: Path) -> None:
+    reg, eng = _offsetting(tmp_path)
+    for fmt in ("csv", "json"):
+        a = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, fmt=fmt)
+        b = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, fmt=fmt)
+        assert repr(a) == repr(b)
+
+
+def test_changing_one_outlier_changes_only_that_candidates_own_figures(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a = {c["area"]: c for c in _json(_offsetting(tmp_path / "a"))["review_candidates"]}
+    b = {c["area"]: c for c in _json(_serve(tmp_path / "b", [
+        *_table(2023, 52, {"OHIO": ("500", None), "MICHIGAN": ("100", None), "INDIANA": ("40", None),
+                           "ILLINOIS": ("300", None), "WISCONSIN": (None, None)}, national=("940", None)),
+        *_table(2024, 52, {"OHIO": (None, "480"), "MICHIGAN": (None, "198"), "INDIANA": (None, "44"),
+                           "ILLINOIS": (None, "300"), "WISCONSIN": (None, "7")}, national=(None, "942")),
+    ]))["review_candidates"]}  # fmt: skip
+    assert a["OHIO"]["change"] == -100 and b["OHIO"]["change"] == -20
+    for area in ("MICHIGAN", "INDIANA", "ILLINOIS", "WISCONSIN"):
+        assert a[area]["change"] == b[area]["change"] and a[area]["trace"] == b[area]["trace"]
+        assert a[area]["without_this_area"] != b[area]["without_this_area"] or a[area]["change"] is None
+
+
+def test_the_prior_work_hand_off_says_plainly_when_no_index_can_be_searched(tmp_path: Path) -> None:
+    text = _text(_sheet(_offsetting(tmp_path)))
+    assert "find_prior_work" not in text.split("Next step")[-1] or "can't be searched" in text
+    assert "conference abstract index can't be searched here for Legionellosis" in text
