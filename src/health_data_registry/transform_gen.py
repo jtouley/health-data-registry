@@ -2149,6 +2149,8 @@ def intermediate_yml(ds: Dataset) -> str:
 # period's dates and its number of weeks, so the period is complete when the whole table reaches its last week.
 # Nothing is added up across groups or weeks; nothing about any source is written in this code.
 CALENDAR_BY_GRAIN = {("year", "week"): "mmwr_calendar"}
+# Each calendar model's period and order columns, as its contract names them.
+CALENDAR_COLUMNS = {"mmwr_calendar": ("mmwr_year", "mmwr_week")}
 # The kinds the period model writes, each tested with accepted_values so a change to the SQL that misspells or adds
 # one fails the build. value_kind's first is '<grain>_end' ('period_end' where the period declares no grain).
 VALUE_KINDS = ("running_total", "incomplete", "not_published")
@@ -2620,16 +2622,21 @@ def publication_pairs(
     rows: str | None = None,
     reach: str | None = None,
     calendar: str | None = None,
+    printed: str | None = None,
     carry: Sequence[str] = (),
     prelude: Sequence[str] = (),
     where: str = "",
 ) -> tuple[list[tuple[str, str, str]], str]:
-    """The pair model's columns as (name, dbt type, description), and its SQL. `rows` is the relation of
-    int_<id>'s rows (default: its dbt ref), `reach` the relation the later tables' reach is read from (every
-    condition, so a later year whose tables don't print this condition is told from one not yet loaded; default
-    the same ref), `calendar` the calendar relation (mmwr_year, mmwr_week). `carry` names further columns of `rows`
-    read from the chosen row, as they are (the read path's place level); the dbt model carries none. `prelude` puts the read
-    path's own CTEs (the relations it names) first, and `where` narrows the final select (over k, the pairs' keys)."""
+    """The pair model's columns as (name, dbt type, description), and its SQL.
+
+    `rows` is the relation of int_<id>'s rows that are paired (default: its dbt ref). `reach` is the relation the
+    later tables' reach is read from, over every condition, so a later year whose tables don't print this condition
+    is told from one not yet loaded (default: the same ref). `printed` is the relation that says whether the later
+    tables print the condition at all, over every place (default: the rows paired; the read path pairs only the places
+    asked for). `calendar` is the calendar relation (CALENDAR_COLUMNS). `carry` names further columns of `rows` read
+    from the chosen row, as they are (the read path's place level); the dbt model carries none. `prelude` puts the
+    read path's own CTEs (the relations it names) first, and `where` narrows the final select (over k, the pairs'
+    keys)."""
     spec = pair_spec(ds)
     sem, contract = ds.semantic, ds.contract
     if spec is None or sem is None:
@@ -2637,6 +2644,7 @@ def publication_pairs(
     period, order_by, measure, restating = spec
     pdim, odim = sem.dimension(period), sem.dimension(order_by)
     cal_model = CALENDAR_BY_GRAIN[(pdim.grain or "", odim.grain or "")]
+    cal_period, cal_order = CALENDAR_COLUMNS[cal_model]
     rows = rows or _ref(f"int_{ds.id}")
     reach = reach or _ref(f"int_{ds.id}")
     calendar = calendar or _ref(cal_model)
@@ -2645,46 +2653,57 @@ def publication_pairs(
     t, ob = _q(pdim.column), _q(odim.column)
     places = _place_dimensions(ds)
     cats = [d for d in sem.dimensions if d.type == "categorical"]
-    printed = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
-    order_col = printed[0][1] if printed else None
+    headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
+    order_col = headings[0][1] if headings else None
     # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
     # order, so the chosen row never depends on how the engine breaks a tie.
     order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
     order_parts += [f"cast({_q(order_col)} as varchar)"] if order_col else []
     by = "[" + ", ".join(order_parts or ["''"]) + "]"
     cols: list[tuple[str, str, str]] = []
-    keys: list[tuple[str, str]] = []
-    chosen: list[str] = []
+    keys: list[tuple[str, str]] = []  # (output name, SQL over a row of `rows`)
+    chosen: list[tuple[str, str]] = []  # the chosen row's descriptive columns: (output name, SQL over a row)
     for d in cats:
-        key = f"{d.column}_key" if f"{d.column}_key" in derived else d.column
-        label = f"{d.column}_label" if f"{d.column}_label" in derived else d.column
+        # The key int_<id> derives (renamed labels included). A place with none is matched on registry.label_key's
+        # own SQL, the read path's canonical_label for a column with no renamed labels; any other dimension on its
+        # value as written, as int_<id>_by_<period> keys it.
+        key = (
+            _q(f"{d.column}_key") if f"{d.column}_key" in derived
+            else _key_sql(d.column) if d.name in places else _q(d.column)
+        )  # fmt: skip
         keys.append((f"{d.name}_key", key))
-        cols.append((f"{d.name}_key", typ[d.column], f"The {d.name} as the key both tables are matched on ({key} of "
-                     f"int_{ds.id}): one row per key, whatever spellings share it."))  # fmt: skip
-        chosen.append(d.name)
-        cols.append((d.name, typ[d.column], f"The {d.name} as the publisher wrote it ({label}), from the reference "
-                     f"{period}'s table where it has a row, else from the next {period}'s."))  # fmt: skip
+        cols.append((f"{d.name}_key", typ[d.column], f"The {d.name} as the key both tables are matched on "
+                     f"({key.strip(chr(34))} of int_{ds.id}): one row per key, whatever spellings share it."))  # fmt: skip
+        if f"{d.column}_label" in derived:
+            label, label_doc = _q(f"{d.column}_label"), f"({d.column}_label)"
+        elif d.name in places:  # the read path shows the contract's display label (registry.display_label)
+            label, label_doc = "cast(NULL as varchar)", "(empty: the contract derives no display label)"
+        else:
+            label, label_doc = _q(d.column), f"({d.column})"
+        chosen.append((d.name, label))
+        cols.append((d.name, typ[d.column], f"The {d.name} as the publisher wrote it {label_doc}, from the chosen row: "
+                     f"the reference {period}'s table where it has a row for the key, else the next {period}'s."))  # fmt: skip
         if d.name in places:
-            chosen.append(f"{d.name}_as_printed")
-            cols.append((f"{d.name}_as_printed", typ[d.column], f"The {d.name} exactly as printed in that row "
+            chosen.append((f"{d.name}_as_printed", _q(d.column)))
+            cols.append((f"{d.name}_as_printed", typ[d.column], f"The {d.name} exactly as printed in the chosen row "
                          f"({d.column})."))  # fmt: skip
         for extra, desc in (
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
-             "(the contract's partialPlaces); empty otherwise."),
-            ("printed_under", f"The heading row the publisher printed the {d.name} under in that row, as a key (the "
-             "contract's printedUnder); empty when none comes before it."),
+             "(the contract's partialPlaces), in the chosen row; empty otherwise."),
+            ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
+             "(the contract's printedUnder); empty when none comes before it."),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
-                chosen.append(f"{d.name}_{extra}")
+                chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))
                 cols.append((f"{d.name}_{extra}", "varchar", desc))
-    src = {n: k for n, k in keys}
-    src.update({d.name: (f"{d.column}_label" if f"{d.column}_label" in derived else d.column) for d in cats})
-    src.update({f"{d.name}_as_printed": d.column for d in cats})
-    src.update({f"{d.name}_{x}": f"{d.column}_{x}" for d in cats for x in ("partial_note", "printed_under")})
+    chosen.append(("is_total_row", "is_total_row"))
+    chosen += [(x, _q(x)) for x in carry]
     gnames = [n for n, _ in keys]
-    group = ", ".join(f"{_q(k)} as {_q(n)}" for n, k in keys)
+    group = ", ".join(f"{k} as {_q(n)}" for n, k in keys)
     cols += [
-        (period, typ[pdim.column], f"The reference {period}: the {period} whose running total both tables print."),
+        (period, typ[pdim.column], f"The reference {period}: the {period} whose running total both tables print. "
+         f"Only {period}s whose own tables the copy holds: the first loaded {period}'s figures as the next table "
+         "reprints them have no table of their own to pair with."),
         (order_by, typ[odim.column], f"The {order_by} both figures are read at: the same in both tables, never "
          "another."),
         ("is_total_row", "boolean", "True on the publisher's total and summary rows (the contract's totalRows), in "
@@ -2695,23 +2714,26 @@ def publication_pairs(
         c = _q(col)
         f = contract.flag_column(col)
         fq = _q(f.name) if f else "NULL"
+        meaning = f is not None and f"{f.name}_meaning" in derived
         trace = (
             f"cast({t} as varchar) || ' table row ' || "
             + (f"coalesce(nullif(cast({_q(order_col)} as varchar), ''), '(no order key)')" if order_col
                else "'(no order key)'")
         )  # fmt: skip
-        picked = ", ".join(f"arg_min({_q(src[n])}, {by}) as {_q(n)}" for n in chosen if n not in gnames)
-        carried = "".join(f", arg_min({_q(x)}, {by}) as {_q(x)}" for x in carry)
+        # The chosen row whole, one struct per key: arg_min skips a NULL value, so each column taken on its own
+        # could come from a different row (#986's review).
+        pick = "struct_pack(" + ", ".join(f"{_q(n)} := {e}" for n, e in chosen) + ")"
         sql = _select(
             f"{group}, {t}{shift} as p, {ob} as w, count(*) as n, "
             f"case when count(*) = 1 then any_value({c}) end as v, "
             f"case when count(*) = 1 then any_value({fq}) end as f, "
-            f"string_agg({trace}, '; ' order by {by}) as trace, {picked}, "
-            f"arg_min(is_total_row, {by}) as is_total_row{carried}, "
+            + (f"case when count(*) = 1 then any_value({_q(f.name + '_meaning')}) end as fm, " if f and meaning
+               else "cast(NULL as varchar) as fm, ")
+            + f"string_agg({trace}, '; ' order by {by}) as trace, arg_min({pick}, {by}) as r, "
             "max(_snapshot_id) as snapshot_id, max(_raw_sha256) as raw_sha256",
             "base",
             " group by ALL",
-        )
+        )  # fmt: skip
         out = [
             (f"{name}_rows", "bigint", f"How many rows the {name} table prints for this key at this {order_by}: 1 "
              "pairs; more than 1 means two spellings share one key, and none of their figures is paired; 0 means "
@@ -2720,9 +2742,13 @@ def publication_pairs(
              "where it prints no number, no row or more than one row, never a zero."),
             (f"{col_name(name)}_flag", "varchar", f"The publisher's flag ({f.name if f else 'none'}) beside it, exactly "
              "as written (a number keeps the flag printed beside it); empty where there is none."),
-            (f"{name}_trace", "varchar", f"The {name} table's rows for this key, by the publisher's row order "
-             "('<year> table row <order>'), joined with '; '; empty where it has none."),
         ]  # fmt: skip
+        if meaning:
+            out.append((f"{col_name(name)}_flag_meaning", "varchar", "What that flag means, in the codebook's words "
+                        "(the contract's flagCodes); empty where there is no flag."))  # fmt: skip
+        out.append((f"{name}_trace", "varchar", f"The {name} table's rows for this key ('<year> table row "
+                    "<order>'), ordered by the area as printed and then the publisher's row order, joined with '; '; "
+                    "empty where it has none."))  # fmt: skip
         return sql, out
 
     def col_name(name: str) -> str:
@@ -2735,42 +2761,51 @@ def publication_pairs(
         (f"later_table_last_{order_by}", typ[odim.column], f"The next {period}'s tables' last {order_by}, over "
          f"every condition: how far the copy of the later tables reaches; empty where it holds none."),
         (f"later_calendar_last_{order_by}", typ[odim.column], f"How many {order_by} values the next {period} has "
-         f"({cal_model})."),
+         f"({cal_model}); empty only for a {period} the calendar doesn't cover, and a data test warns."),
         ("condition_in_later_tables", "boolean", f"Whether the next {period}'s tables print any row under this "
-         "row's keys other than its place (its condition label)."),
+         "row's keys other than its place (its condition label), in any place."),
         ("pair_status", "varchar", "Why the two figures are or aren't paired: 'matched' (each table prints one "
          "row); 'ambiguous_key' (a table prints more than one row for the key); 'original_missing' or "
          "'later_missing' (one table has no row for it); 'label_not_printed' (the later tables print no row "
          f"under this condition); 'later_not_yet' (the copy of the later tables doesn't reach this {order_by}); "
          f"'no_later_week' (the next {period} has no such {order_by}); or 'no_later_table' (the copy holds no "
-         f"tables for the next {period})."),
-        ("snapshot_id", "varchar", PROVENANCE_DOCS["_snapshot_id"]),
-        ("raw_sha256", "varchar", PROVENANCE_DOCS["_raw_sha256"]),
+         f"tables for the next {period}). Read at one {order_by}, so it is finer than int_{ds.id}_by_{period}'s "
+         f"{restating}_kind, which reads each {period} once: its 'no_next_table' is 'no_later_table' here, and its "
+         "'no_matching_row' is 'later_missing' or 'label_not_printed'."),
+        ("snapshot_id", "varchar", "The snapshot of the reference table's rows for this key, else of the later "
+         "table's: one id per pair, not one per figure. " + PROVENANCE_DOCS["_snapshot_id"]),
+        ("raw_sha256", "varchar", "The raw fetch hash of the same rows as snapshot_id. " + PROVENANCE_DOCS["_raw_sha256"]),
     ]  # fmt: skip
-    cond_keys = [n for n, _ in keys if n.removesuffix("_key") not in places]
+    cond_keys = [(n, k) for n, k in keys if n.removesuffix("_key") not in places]
     on = " and ".join(f"{{a}}.{_q(n)} = k.{_q(n)}" for n in [*gnames, "p", "w"])
-    lab_on = " and ".join([*(f"lab.{_q(n)} = k.{_q(n)}" for n in cond_keys), "lab.p = k.p + 1"])
-    lab_group = ", ".join(f"{_q(src[n])} as {_q(n)}" for n in cond_keys)
+    lab_on = " and ".join([*(f"lab.{_q(n)} = k.{_q(n)}" for n, _ in cond_keys), "lab.p = k.p + 1"])
+    lab_group = ", ".join(f"{k} as {_q(n)}" for n, k in cond_keys)
     sql_parts = [
         "base as (" + _select("*", rows) + ")",
         "o as (" + o_sql + ")",
         "l as (" + l_sql + ")",
         "reach as (" + _select(f"{t} as p, max({ob}) as table_last", reach, " group by 1") + ")",
-        "cal as (" + _select("mmwr_year as p, max(mmwr_week) as weeks", calendar, " group by 1") + ")",
-        "lab as (" + _select(f"distinct {lab_group + ', ' if lab_group else ''}{t} as p", "base") + ")",
+        "cal as (" + _select(f"{_q(cal_period)} as p, max({_q(cal_order)}) as weeks", calendar, " group by 1") + ")",
+        "lab as (" + _select(f"distinct {lab_group + ', ' if lab_group else ''}{t} as p", printed or "base") + ")",
         "k as (" + _select(", ".join(_q(n) for n in [*gnames, "p", "w"]), "o")
         + " union " + _select(", ".join(_q(n) for n in [*gnames, "p", "w"]), "l") + ")",
     ]  # fmt: skip
+
+    def picked(n: str) -> str:
+        # The reference table's chosen row where it has one for the key, else the later table's: whole rows,
+        # never a column from each.
+        return f"case when o.n is null then struct_extract(l.r, {_lit(n)}) else struct_extract(o.r, {_lit(n)}) end"
+
     # Each output column by name, written in the order the schema lists them (cols), so dbt's enforced contract
     # and the read path see one order.
     expr = {n: f"k.{_q(n)}" for n in gnames}
-    expr.update({n: f"coalesce(o.{_q(n)}, l.{_q(n)})" for n in chosen if n not in gnames})
+    expr.update({n: picked(n) for n, _ in chosen})
     expr.update({
-        period: "k.p", order_by: "k.w", "is_total_row": "coalesce(o.is_total_row, l.is_total_row)",
+        period: "k.p", order_by: "k.w",
         "original_rows": "coalesce(o.n, 0)", measure: "o.v", f"{measure}_flag": "o.f",
-        "original_trace": "coalesce(o.trace, '')",
+        f"{measure}_flag_meaning": "o.fm", "original_trace": "coalesce(o.trace, '')",
         "later_rows": "coalesce(l.n, 0)", restating: "l.v", f"{restating}_flag": "l.f",
-        "later_trace": "coalesce(l.trace, '')",
+        f"{restating}_flag_meaning": "l.fm", "later_trace": "coalesce(l.trace, '')",
         f"later_table_last_{order_by}": "reach.table_last",
         f"later_calendar_last_{order_by}": "cal.weeks",
         "condition_in_later_tables": "lab.p is not null",
@@ -2784,7 +2819,7 @@ def publication_pairs(
         "raw_sha256": "coalesce(o.raw_sha256, l.raw_sha256)",
     })  # fmt: skip
     sel = [f"{expr[n]} as {_q(n)}" for n, _t, _d in cols]
-    sel += [f"coalesce(o.{_q(x)}, l.{_q(x)}) as {_q(x)}" for x in carry]
+    sel += [f"{picked(x)} as {_q(x)}" for x in carry]
     joins = (
         # Only reference periods whose own tables the copy holds: the first period's restated figures have no
         # table of their own to pair with here, so they are no reference period.
@@ -2802,7 +2837,7 @@ def publication_pairs(
 
 def pair_models(ds: Dataset) -> dict[Path, str]:
     """The publication-pairs model, int_<id>_publication_pairs, where a running count is printed again in the next
-    period's table: its SQL and its enforced schema, with the status and key tests."""
+    period's table: its SQL and its enforced schema, with the status, key and calendar tests."""
     spec = pair_spec(ds)
     if spec is None or ds.semantic is None:
         return {}
@@ -2811,9 +2846,9 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
     semantic = f"semantic/{ds.id}.yaml"
     text = (
         f"-- {HEADER.format(src=f'{ds.entry.contract} and {semantic}')}\n"
-        f"-- One row per group, reference {spec[0]} and {spec[1]}: the running total {spec[2]} in its own {spec[0]}'s "
-        f"table beside\n-- {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, and why they are or aren't "
-        "paired; nothing is added up.\n" + sql
+        f"-- One row per reporting key, reference {spec[0]} and {spec[1]}: the running total {spec[2]} in its own "
+        f"{spec[0]}'s table beside\n-- {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, and why they "
+        "are or aren't paired; nothing is added up.\n" + sql
     )
     out = {
         INTERMEDIATE_DIR / f"{name}.sql": (
@@ -2822,12 +2857,19 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
         )
     }  # fmt: skip
     keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0], spec[1]]
-    tested = {"pair_status": _accepted(f"{name}_pair_status_declared", list(PAIR_STATUSES), True, "error")}
+    cal_last = f"later_calendar_last_{spec[1]}"
+    tested: dict[str, list[dict[str, Any]]] = {
+        "pair_status": [_accepted(f"{name}_pair_status_declared", list(PAIR_STATUSES), True, "error")],
+        # A year past the calendar's range reads every week as one the later year has: say so in the build.
+        cal_last: [{"not_null": {"name": f"{name}_{cal_last}_in_calendar", "config": {"severity": "warn"}}}],
+    }
     entry = {
         "name": name,
-        "description": f"One row per group, reference {spec[0]} and {spec[1]} of int_{ds.id}: the running total "
-        f"{spec[2]} as its own {spec[0]}'s table printed it beside {spec[3]} in the next {spec[0]}'s table at the "
-        f"same {spec[1]}, with the pair's status. compare_publications reads this model's SQL.",
+        "description": f"One row per key of int_{ds.id}'s categorical dimensions (each "
+        f"<dimension>_key), reference {spec[0]} and {spec[1]}: the running total {spec[2]} as its own {spec[0]}'s "
+        f"table printed it beside {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, with the pair's "
+        f"status. Only {spec[0]}s whose own tables the copy holds are reference {spec[0]}s. compare_publications "
+        "reads this model's SQL.",
         "config": {"materialized": "view", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")},
         "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
         # A test, not a dedupe: the pairing is one row per key by construction, and this says so in the build.
@@ -2840,8 +2882,7 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
             }
         ],
         "columns": [
-            {"name": n, "data_type": t, "description": d}
-            | ({"data_tests": [tested[n]]} if n in tested else {})
+            {"name": n, "data_type": t, "description": d} | ({"data_tests": tested[n]} if n in tested else {})
             for n, t, d in cols
         ],
     }

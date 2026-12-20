@@ -11,6 +11,10 @@
 #    The 2025 rows are also a reference year of their own, with no 2026 table yet: no_later_table.
 # 2. 2025 has 53 MMWR weeks and 2026 has 52: 2025's week 53 is no_later_week (never paired with another week), and
 #    a 2026 week-5 row whose 2025 table has no row at week 5 is original_missing for 2025.
+# 3. The chosen row is taken whole (#986's review): Ohio's 2024 row has no heading before it and its 2025 row has
+#    one, and the pair keeps the 2024 row's empty heading, never the 2025 one. New York's partial-place note, heading
+#    and '-' flag meaning come from its 2024 row. Indiana printed twice in the 2025 table (two spellings, one key) is
+#    ambiguous on the later side, with both rows counted and no later figure, and ambiguous again as 2025's own pair.
 version: 2
 unit_tests:
 - name: int_cdc_nndss_weekly_publication_pairs_pairs_one_week_of_two_tables
@@ -66,3 +70,27 @@ unit_tests:
     - {reporting_area_key: OHIO, mmwr_year: 2025, mmwr_week: 53, original_rows: 1, cases_year_to_date: 70, later_rows: 0, cases_prior_year_to_date: null, later_table_last_mmwr_week: 5, later_calendar_last_mmwr_week: 52, pair_status: no_later_week}
     - {reporting_area_key: OHIO, mmwr_year: 2025, mmwr_week: 5, original_rows: 0, cases_year_to_date: null, later_rows: 1, cases_prior_year_to_date: 8, later_table_last_mmwr_week: 5, later_calendar_last_mmwr_week: 52, pair_status: original_missing}
     - {reporting_area_key: OHIO, mmwr_year: 2026, mmwr_week: 5, original_rows: 1, cases_year_to_date: 1, later_rows: 0, cases_prior_year_to_date: null, later_table_last_mmwr_week: null, later_calendar_last_mmwr_week: 52, pair_status: no_later_table}
+- name: int_cdc_nndss_weekly_publication_pairs_takes_the_chosen_row_whole
+  model: int_cdc_nndss_weekly_publication_pairs
+  given:
+  - input: ref('int_cdc_nndss_weekly')
+    rows:
+    - {states: OHIO, states_key: OHIO, states_label: OHIO, states_printed_under: null, label: Legionellosis, year: 2024, week: 10, m3: 5, m3_flag: null, m4: null, m4_flag: null, sort_order: "20241000004", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states: OHIO, states_key: OHIO, states_label: Ohio, states_printed_under: EAST NORTH CENTRAL, label: Legionellosis, year: 2025, week: 10, m3: 2, m3_flag: null, m4: 6, m4_flag: null, sort_order: "20251000004", is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {states: NEW YORK, states_key: NEW YORK, states_label: NEW YORK, states_partial_note: New York State excluding New York City, states_printed_under: MIDDLE ATLANTIC, label: Legionellosis, year: 2024, week: 10, m3: null, m3_flag: "-", m3_flag_meaning: no reported cases, m4: null, m4_flag: null, sort_order: "20241000002", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states: NEW YORK, states_key: NEW YORK, states_label: New York, states_partial_note: null, states_printed_under: null, label: Legionellosis, year: 2025, week: 10, m3: 1, m3_flag: null, m4: 4, m4_flag: null, sort_order: "20251000002", is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {states: INDIANA, states_key: INDIANA, states_label: INDIANA, label: Legionellosis, year: 2024, week: 10, m3: 8, m3_flag: null, m4: null, m4_flag: null, sort_order: "20241000005", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states: INDIANA, states_key: INDIANA, states_label: INDIANA, label: Legionellosis, year: 2025, week: 10, m3: 1, m3_flag: null, m4: 9, m4_flag: null, sort_order: "20251000005", is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {states: Indiana, states_key: INDIANA, states_label: Indiana, label: Legionellosis, year: 2025, week: 10, m3: 1, m3_flag: null, m4: 10, m4_flag: null, sort_order: "20251000006", is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2025, mmwr_week: 53}
+    - {mmwr_year: 2026, mmwr_week: 52}
+  expect:
+    rows:
+    - {reporting_area_key: OHIO, reporting_area: OHIO, reporting_area_printed_under: null, mmwr_year: 2024, original_rows: 1, cases_year_to_date: 5, later_rows: 1, cases_prior_year_to_date: 6, pair_status: matched}
+    - {reporting_area_key: NEW YORK, reporting_area: NEW YORK, reporting_area_partial_note: New York State excluding New York City, reporting_area_printed_under: MIDDLE ATLANTIC, mmwr_year: 2024, original_rows: 1, cases_year_to_date: null, cases_year_to_date_flag_meaning: no reported cases, later_rows: 1, cases_prior_year_to_date: 4, pair_status: matched}
+    - {reporting_area_key: INDIANA, reporting_area: INDIANA, reporting_area_partial_note: null, reporting_area_printed_under: null, mmwr_year: 2024, original_rows: 1, cases_year_to_date: 8, cases_year_to_date_flag_meaning: null, later_rows: 2, cases_prior_year_to_date: null, pair_status: ambiguous_key}
+    - {reporting_area_key: OHIO, reporting_area: Ohio, reporting_area_printed_under: EAST NORTH CENTRAL, mmwr_year: 2025, original_rows: 1, cases_year_to_date: 2, later_rows: 0, cases_prior_year_to_date: null, pair_status: no_later_table}
+    - {reporting_area_key: NEW YORK, reporting_area: New York, reporting_area_partial_note: null, reporting_area_printed_under: null, mmwr_year: 2025, original_rows: 1, cases_year_to_date: 1, cases_year_to_date_flag_meaning: null, later_rows: 0, cases_prior_year_to_date: null, pair_status: no_later_table}
+    - {reporting_area_key: INDIANA, reporting_area: INDIANA, reporting_area_partial_note: null, reporting_area_printed_under: null, mmwr_year: 2025, original_rows: 2, cases_year_to_date: null, cases_year_to_date_flag_meaning: null, later_rows: 0, cases_prior_year_to_date: null, pair_status: ambiguous_key}

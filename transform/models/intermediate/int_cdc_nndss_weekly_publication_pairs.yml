@@ -2,9 +2,11 @@
 version: 2
 models:
 - name: int_cdc_nndss_weekly_publication_pairs
-  description: 'One row per group, reference mmwr_year and mmwr_week of int_cdc_nndss_weekly: the running total
-    cases_year_to_date as its own mmwr_year''s table printed it beside cases_prior_year_to_date in the next mmwr_year''s
-    table at the same mmwr_week, with the pair''s status. compare_publications reads this model''s SQL.'
+  description: 'One row per key of int_cdc_nndss_weekly''s categorical dimensions (each <dimension>_key), reference
+    mmwr_year and mmwr_week: the running total cases_year_to_date as its own mmwr_year''s table printed it beside
+    cases_prior_year_to_date in the next mmwr_year''s table at the same mmwr_week, with the pair''s status. Only
+    mmwr_years whose own tables the copy holds are reference mmwr_years. compare_publications reads this model''s
+    SQL.'
   config:
     materialized: view
     contract:
@@ -31,30 +33,32 @@ models:
       one row per key, whatever spellings share it.'
   - name: reporting_area
     data_type: varchar
-    description: The reporting_area as the publisher wrote it (states_label), from the reference mmwr_year's table
-      where it has a row, else from the next mmwr_year's.
+    description: 'The reporting_area as the publisher wrote it (states_label), from the chosen row: the reference
+      mmwr_year''s table where it has a row for the key, else the next mmwr_year''s.'
   - name: reporting_area_as_printed
     data_type: varchar
-    description: The reporting_area exactly as printed in that row (states).
+    description: The reporting_area exactly as printed in the chosen row (states).
   - name: reporting_area_partial_note
     data_type: varchar
     description: Where the reporting_area covers only part of the place of the same name, what it covers (the contract's
-      partialPlaces); empty otherwise.
+      partialPlaces), in the chosen row; empty otherwise.
   - name: reporting_area_printed_under
     data_type: varchar
-    description: The heading row the publisher printed the reporting_area under in that row, as a key (the contract's
-      printedUnder); empty when none comes before it.
+    description: The heading row the publisher printed the reporting_area under in the chosen row, as a key (the
+      contract's printedUnder); empty when none comes before it.
   - name: condition_key
     data_type: varchar
     description: 'The condition as the key both tables are matched on (label of int_cdc_nndss_weekly): one row per
       key, whatever spellings share it.'
   - name: condition
     data_type: varchar
-    description: The condition as the publisher wrote it (label), from the reference mmwr_year's table where it
-      has a row, else from the next mmwr_year's.
+    description: 'The condition as the publisher wrote it (label), from the chosen row: the reference mmwr_year''s
+      table where it has a row for the key, else the next mmwr_year''s.'
   - name: mmwr_year
     data_type: bigint
-    description: 'The reference mmwr_year: the mmwr_year whose running total both tables print.'
+    description: 'The reference mmwr_year: the mmwr_year whose running total both tables print. Only mmwr_years
+      whose own tables the copy holds: the first loaded mmwr_year''s figures as the next table reprints them have
+      no table of their own to pair with.'
   - name: mmwr_week
     data_type: bigint
     description: 'The mmwr_week both figures are read at: the same in both tables, never another.'
@@ -74,10 +78,14 @@ models:
     data_type: varchar
     description: The publisher's flag (m3_flag) beside it, exactly as written (a number keeps the flag printed beside
       it); empty where there is none.
+  - name: cases_year_to_date_flag_meaning
+    data_type: varchar
+    description: What that flag means, in the codebook's words (the contract's flagCodes); empty where there is
+      no flag.
   - name: original_trace
     data_type: varchar
-    description: The original table's rows for this key, by the publisher's row order ('<year> table row <order>'),
-      joined with '; '; empty where it has none.
+    description: The original table's rows for this key ('<year> table row <order>'), ordered by the area as printed
+      and then the publisher's row order, joined with '; '; empty where it has none.
   - name: later_rows
     data_type: bigint
     description: 'How many rows the later table prints for this key at this mmwr_week: 1 pairs; more than 1 means
@@ -90,28 +98,41 @@ models:
     data_type: varchar
     description: The publisher's flag (m4_flag) beside it, exactly as written (a number keeps the flag printed beside
       it); empty where there is none.
+  - name: cases_prior_year_to_date_flag_meaning
+    data_type: varchar
+    description: What that flag means, in the codebook's words (the contract's flagCodes); empty where there is
+      no flag.
   - name: later_trace
     data_type: varchar
-    description: The later table's rows for this key, by the publisher's row order ('<year> table row <order>'),
-      joined with '; '; empty where it has none.
+    description: The later table's rows for this key ('<year> table row <order>'), ordered by the area as printed
+      and then the publisher's row order, joined with '; '; empty where it has none.
   - name: later_table_last_mmwr_week
     data_type: bigint
     description: 'The next mmwr_year''s tables'' last mmwr_week, over every condition: how far the copy of the later
       tables reaches; empty where it holds none.'
   - name: later_calendar_last_mmwr_week
     data_type: bigint
-    description: How many mmwr_week values the next mmwr_year has (mmwr_calendar).
+    description: How many mmwr_week values the next mmwr_year has (mmwr_calendar); empty only for a mmwr_year the
+      calendar doesn't cover, and a data test warns.
+    data_tests:
+    - not_null:
+        name: int_cdc_nndss_weekly_publication_pairs_later_calendar_last_mmwr_week_in_calendar
+        config:
+          severity: warn
   - name: condition_in_later_tables
     data_type: boolean
     description: Whether the next mmwr_year's tables print any row under this row's keys other than its place (its
-      condition label).
+      condition label), in any place.
   - name: pair_status
     data_type: varchar
     description: 'Why the two figures are or aren''t paired: ''matched'' (each table prints one row); ''ambiguous_key''
       (a table prints more than one row for the key); ''original_missing'' or ''later_missing'' (one table has no
       row for it); ''label_not_printed'' (the later tables print no row under this condition); ''later_not_yet''
       (the copy of the later tables doesn''t reach this mmwr_week); ''no_later_week'' (the next mmwr_year has no
-      such mmwr_week); or ''no_later_table'' (the copy holds no tables for the next mmwr_year).'
+      such mmwr_week); or ''no_later_table'' (the copy holds no tables for the next mmwr_year). Read at one mmwr_week,
+      so it is finer than int_cdc_nndss_weekly_by_mmwr_year''s cases_prior_year_to_date_kind, which reads each mmwr_year
+      once: its ''no_next_table'' is ''no_later_table'' here, and its ''no_matching_row'' is ''later_missing'' or
+      ''label_not_printed''.'
     data_tests:
     - accepted_values:
         name: int_cdc_nndss_weekly_publication_pairs_pair_status_declared
@@ -128,9 +149,10 @@ models:
           quote: true
   - name: snapshot_id
     data_type: varchar
-    description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
-      address, retrieval time and dataset version that go with every answer built on this row.
+    description: 'The snapshot of the reference table''s rows for this key, else of the later table''s: one id per
+      pair, not one per figure. The lake snapshot this row was read from (the dataset''s LATEST load). Its manifest
+      gives the source address, retrieval time and dataset version that go with every answer built on this row.'
   - name: raw_sha256
     data_type: varchar
-    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
-      the exact bytes the publisher sent.'
+    description: 'The raw fetch hash of the same rows as snapshot_id. The sha256 fingerprint of each raw file the
+      row was parsed from, space-separated in fetch order: the exact bytes the publisher sent.'

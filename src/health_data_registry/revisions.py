@@ -150,6 +150,12 @@ def roles(ds: Dataset, s: Series) -> Roles | None:
     m = sem.metric(s.metric)
     if m.aggregation != "cumulative_latest" or m.restated_by is None or m.order_by is None:
         return None
+    from health_data_registry.transform_gen import pair_spec
+
+    if (
+        pair_spec(ds) is None
+    ):  # no pair model for this source (no running count, or no calendar for its periods)
+        return None
     if not s.location_dimension or not m.exclude_total_rows:
         return (
             None  # the comparison is by reporting area; a metric pinned to the national row alone is not one
@@ -219,16 +225,27 @@ class Fetched(NamedTuple):
     rows: list[dict[str, Any]]
     level_ok: bool  # whether the weekly mart's place_level could be read here
     later_table_last: int | None  # the later year's tables' last week, over every condition
+    weeks: list[int]  # the reference year's weeks that print this condition, in any place
 
 
-def _fetch(registry: Registry, engine: Engine, ds: Dataset, r: Roles, label: str, year: int) -> Fetched:
+def _fetch(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    r: Roles,
+    label: str,
+    year: int,
+    places: Mapping[Any, str] | None = None,
+) -> Fetched:
     """The source's pairs for one condition label, reference year `year`, from the dbt pair model's own SQL
     (transform_gen.publication_pairs, the SQL of int_<id>_publication_pairs) run over the engine's rows: the
     pairing is defined once, in the model (#926). Its input is the intermediate model's own columns where the
     contract derives them (derived_columns), and the weekly mart's place_level is carried from the chosen row.
-    Trusted SQL: quoted contract identifiers, the contract's own declared expressions, whole numbers computed here
-    and bound values."""
-    from health_data_registry.transform_gen import derived_columns, publication_pairs
+    With `places`, only the rows printed under those labels are paired, as before the model (#986's review);
+    whether the later tables print the condition, how far they reach and which weeks the year has are read over
+    every place. Trusted SQL: quoted contract identifiers, the contract's own declared expressions, whole numbers
+    computed here and bound values."""
+    from health_data_registry.transform_gen import CALENDAR_COLUMNS, derived_columns, publication_pairs
 
     derived = derived_columns(ds.contract)
     names = {name for name, *_ in derived}
@@ -240,23 +257,40 @@ def _fetch(registry: Registry, engine: Engine, ds: Dataset, r: Roles, label: str
     prov = "".join(f", NULL AS {c}" for c in ("_snapshot_id", "_raw_sha256") if c not in have)
     weeks = [(y, weeks_in_mmwr_year(y)) for y in (year, year + 1)]
     calendar = ", ".join(f"({int(y)}, {int(w)})" for y, w in weeks)
+    cal_period, cal_order = CALENDAR_COLUMNS["mmwr_calendar"]
+    asked = list(places or {})
     # Trusted SQL from parts built here (tools._sql): quoted contract identifiers, the contract's own declared
     # expressions, whole numbers computed here, and bound values.
     prelude = [
         _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?))"),
         _sql("i AS (SELECT t.*,", exprs + prov, "FROM t)"),
         _sql("i2 AS (SELECT i.*,", level if level_ok and level else "NULL", "AS _level FROM i)"),
+        _sql("i3 AS (SELECT * FROM i2", ("WHERE " + _q(r.area) + " IN (" + ", ".join("?" for _ in asked) + "))")
+             if places is not None else ")"),
         _sql("rr AS (SELECT", _q(r.year) + ",", _q(r.week), "FROM", _q(ds.id), "WHERE", _q(r.year), "IN (?, ?))"),
-        _sql("cc AS (SELECT * FROM (VALUES", calendar, ") AS c(mmwr_year, mmwr_week))"),
+        _sql("cc AS (SELECT * FROM (VALUES", calendar, ") AS c(" + _q(cal_period) + ",", _q(cal_order) + "))"),
     ]  # fmt: skip
     _cols, sql = publication_pairs(
-        ds, rows="i2", reach="rr", calendar="cc", carry=["_level"], prelude=prelude, where=" where k.p = ?"
-    )
-    got_cols, got = engine.select(ds.id, sql, [label, year, year + 1, year, year + 1, year])
+        ds, rows="i3", reach="rr", calendar="cc", printed="i2", carry=["_level"], prelude=prelude,
+        where=" where k.p = ?",
+    )  # fmt: skip
+    got_cols, got = engine.select(ds.id, sql, [label, year, year + 1, *asked, year, year + 1, year])
     rows = [dict(zip(got_cols, row, strict=True)) for row in got]
-    spec = _spec(ds)
-    last = next((x[f"later_table_last_{spec.order_by}"] for x in rows), None)
-    return Fetched(rows, level_ok, int(last) if last is not None else None)
+    # How far the later tables reach (every condition) and which weeks the year prints this condition (every
+    # place): the default week and the answer's notes, whatever places were asked for.
+    sql = _sql(
+        "SELECT max(", _q(r.week), ") FILTER (WHERE", _q(r.year), "= ?), list(DISTINCT", _q(r.week),
+        ") FILTER (WHERE", _q(r.year), "= ? AND", _q(r.condition), "= ?) FROM", _q(ds.id), "WHERE", _q(r.year),
+        "IN (?, ?)",
+    )  # fmt: skip
+    _c, reach = engine.select(ds.id, sql, [year + 1, year, label, year, year + 1])
+    last, own = reach[0] if reach else (None, None)
+    return Fetched(
+        rows,
+        level_ok,
+        int(last) if last is not None else None,
+        sorted(int(w) for w in own or [] if w is not None),
+    )
 
 
 class _Spec(NamedTuple):
@@ -349,9 +383,7 @@ def _pairs(
     for x in rows:
         if int(x[spec.order_by]) != week:
             continue
-        raw = x[f"{area}_as_printed"]
-        if places is not None and raw not in places:
-            continue
+        raw = x[f"{area}_as_printed"]  # the places asked for are filtered before pairing (_fetch)
         key = str(x[f"{area}_key"])
         printed_under = x.get(f"{area}_printed_under")
         own_heading = printed_under is not None and str(printed_under) == key
@@ -841,16 +873,13 @@ def compare_publications(
                 if not places:
                     continue
             label = str(s.filters[r.label_key])
-            fetched = _fetch(registry, engine, ds, r, label, year)
-            got, level_ok, later_table_last = fetched
+            got, level_ok, later_table_last, own = _fetch(registry, engine, ds, r, label, year, places)
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise
         except QueryRefused as e:  # one source refusing must not hide another's pairs
             notes.append(_failure_note(ds, e))
             continue
-        spec = _spec(ds)
-        own = [int(x[spec.order_by]) for x in got if int(x["original_rows"]) > 0]
         if not own:
             notes.append(
                 f"{ds.id} has no rows for '{s.condition}' in {year}. Use get_series to see which years are loaded."

@@ -506,3 +506,32 @@ def test_a_bad_finalizes_declaration_is_refused_at_load(tmp_path: Path, change: 
     path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
     with pytest.raises((RegistryError, ValueError), match=match):
         load_registry(tmp_path)
+
+
+# ------------------------------------------------ #926: the pairs come from the dbt model's SQL (int_<id>_publication_pairs)
+def test_the_places_asked_for_are_filtered_before_pairing(tmp_path: Path) -> None:
+    """#986's review: a place asked for is matched on the rows printed under its own labels, before the pairing,
+    so a second spelling of the same key that wasn't asked for is neither counted nor chosen."""
+    reg, eng = _serve(tmp_path, [
+        *_table(2023, 52, {"OHIO": ("10", None), "MICHIGAN": ("20", None)}),
+        *_table(2024, 52, {"OHIO": (None, "11"), "MICHIGAN": (None, "21")}),
+        nndss("Michigan", LEGIO, 2024, 52, m4="99"),
+    ])  # fmt: skip
+    ((ds, s, r),) = revisions._matches(reg, LEGIO, None)
+    got = revisions._fetch(reg, eng, ds, r, LEGIO, 2023, {"Michigan": "Michigan"})
+    (mich,) = [x for x in got.rows if x["mmwr_week"] == 52]
+    assert (mich["original_rows"], mich["later_rows"], mich["cases_prior_year_to_date"]) == (0, 1, 99)
+    assert mich["pair_status"] == "original_missing" and mich["reporting_area_as_printed"] == "Michigan"
+    # Over every place: the weeks the year prints the condition and how far the later tables reach.
+    assert got.weeks == [52] and got.later_table_last == 52
+
+
+def test_a_source_with_no_pair_model_is_not_compared(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#986's review: a running total printed again whose source has no pair model (no running count, or no
+    calendar for its periods) is not offered for comparison, so the tool never fails on it."""
+    from health_data_registry import transform_gen
+
+    reg = load_registry(ROOT)
+    assert revisions._matches(reg, LEGIO, None)
+    monkeypatch.setattr(transform_gen, "pair_spec", lambda ds: None)
+    assert revisions._matches(reg, LEGIO, None) == []
