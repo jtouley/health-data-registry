@@ -126,7 +126,7 @@ published for classic chat Projects, so it is applied to both until one is.
 
 ## Owner steps
 
-Do these in order. Nothing here is automated yet.
+Do these in order. They are settings and accounts; the publishing itself is in the workflows.
 
 1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), then release `vX.Y.Z`
    ([Releasing](#releasing)). The
@@ -135,13 +135,22 @@ Do these in order. Nothing here is automated yet.
    The unscoped name `health-data-registry` and the scope `@jtouley/health-data-registry` were both free on
    24 Nov 2026 (`https://registry.npmjs.org/<name>` returned 404); we use the unscoped name so the command is
    `npx -y health-data-registry`.
-3. **First npm publish by hand.** npm can only attach a trusted publisher to a package that already exists. From
-   a clean checkout of the release tag: `cp LICENSE NOTICE npm/ && cd npm && npm publish --access public`.
-4. **Trusted publisher on npm.** npmjs.com → package → Settings → Trusted publishing → GitHub Actions:
-   organisation or user `jtouley`, repository `health-data-registry`, workflow `npm-publish.yml`, environment
-   `npm`. The new configuration must see a successful publish within 2 days or it expires. Then, under
-   Publishing access, require two-factor authentication and disallow tokens. Create the `npm` environment in
-   the GitHub repository settings (tags `v*` only, with a required reviewer if wanted).
+3. **First npm publish, through the workflow.** npm can only attach a trusted publisher to a package that already
+   exists, so the first release publishes with a token instead:
+   1. On npmjs.com → Access Tokens → Generate New Token → Granular Access Token: expiry 7 days, packages and
+      scopes "Read and write", for all packages (the package doesn't exist yet), and no other permissions.
+   2. In the GitHub repository settings → Environments → `npm` → Environment secrets, add it as
+      `NPM_FIRST_PUBLISH_TOKEN`. It's an environment secret, not a repository secret, so only the `npm` job,
+      on a `v*` tag, can read it.
+   3. Release (or re-run the failed **Publish to npm** job of the release's `npm-publish.yml` run). npm tries
+      trusted publishing first and falls back to the token. `--provenance` still applies. The run warns that the
+      token was there.
+4. **Trusted publisher on npm, then remove the token.** npmjs.com → package → Settings → Trusted publishing → GitHub
+   Actions: organisation or user `jtouley`, repository `health-data-registry`, workflow `npm-publish.yml`,
+   environment `npm`. The new configuration must see a successful publish within 2 days or it expires. Then, under
+   Publishing access, require two-factor authentication and disallow tokens. **Delete the `NPM_FIRST_PUBLISH_TOKEN`
+   secret and revoke the token on npmjs.com**: every run that still finds it prints a warning. The `npm`
+   environment allows only `v*` tags (a required reviewer can be added).
 5. **Later releases** go through `npm-publish.yml`: trusted publishing needs npm 11.5.1+ (Node 24 has it) and
    `id-token: write`, which only the `npm` job has. `--provenance` is explicit; npm adds it by default for
    trusted publishing from a public repository.

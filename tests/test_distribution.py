@@ -331,3 +331,17 @@ def test_install_steps_are_current_in_the_readme_and_setup_guide() -> None:
     assert distribution.with_block(
         "no markers", distribution.INSTALL_START, distribution.INSTALL_END, steps
     ) == ("no markers")
+
+
+def test_the_package_reports_the_version_it_is_released_as() -> None:
+    """The MCP server's version, the hosted server's info, the fetch User-Agent and private-store manifests all
+    report `__version__`; release.yml checks only pyproject.toml. A release whose two disagree would publish a
+    package that names another build, so the release PR stays red until both say the same (#984, #987)."""
+    import health_data_registry
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert health_data_registry.__version__ == project["version"], (
+        f"src/health_data_registry/__init__.py has {health_data_registry.__version__}, pyproject.toml has "
+        f"{project['version']}: bump __version__ in a PR of its own (the Trusted gate counts __init__.py among its "
+        "files), merge it, then merge main into the release PR"
+    )

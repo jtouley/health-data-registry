@@ -97,7 +97,10 @@ needs. Finished and inactive branches are archived (tagged, then deleted) by `br
 [ADR 0016](../adr/0016-crawler-factory.md) proposes how to move that into config. [access-audit.md](access-audit.md) is the access
 audit's data dictionary and reviewer worksheet: what a failed automated read tells us about whether a clinician can
 find and reuse a table. [study-manifest.md](study-manifest.md) describes the study manifest's schema and canonical
-form (#905).
+form (#905). [publication-revisions.md](publication-revisions.md) is the QA for `compare_publications`: a network
+check and a procedure that reconcile both weekly printings of a year with CDC's finalized annual table (#903).
+[research-connectors-test.md](research-connectors-test.md) is the manual test of the research workflow with the
+connectors a clinician has authorized (#907), and says what CI's synthetic checks don't cover.
 
 **Checking the crawl keys.** The `crawl` environment holds `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN` and
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule

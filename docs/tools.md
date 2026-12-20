@@ -21,13 +21,14 @@ Every tool only reads data. None of them can change anything, upload anything or
 | [`get_rate`](#get_rate) | How common is it here, per 100,000? |
 | [`get_provenance`](#get_provenance) | Where exactly did these numbers come from? |
 | [`list_caveats`](#list_caveats) | What can't this data tell me? |
-| [`find_prior_work`](#find_prior_work) | Has this been looked at before? (coming) |
+| [`find_prior_work`](#find_prior_work) | Has this been looked at before? |
 | [`get_publication_outlook`](#get_publication_outlook) | How often do abstracts at this conference become papers? |
 | [`choose_output_format`](#choose_output_format) | Which format should I aim for with this project? |
 | [`compare_rates`](#compare_rates) | Is it higher here than there, or now than then? |
 | [`get_trend`](#get_trend) | Is it rising? |
 | [`age_adjust`](#age_adjust) | Does age explain the difference? |
 | [`check_signal`](#check_signal) | Is this week unusual? |
+| [`compare_publications`](#compare_publications) | Did a year's figure change when CDC printed it again? |
 | [`query_sql`](#last-resort-query_sql) | Anything the others can't do |
 
 The same list, as the server itself describes each tool to Claude:
@@ -50,7 +51,7 @@ The same list, as the server itself describes each tool to Claude:
 | `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
 | `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
@@ -173,9 +174,22 @@ caveats, the open questions, how to cite it, its licence and review status.
 |---|---|---|
 | `source_id` | yes | The dataset, e.g. `cdc_nndss_weekly` |
 
-**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`).
+**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`). Where the
+dataset's contract says what a figure is and what it isn't, the description gives both, column by column.
 
-**Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?"
+**Before you compare two sources,** check that their figures count the same thing. Matching weeks and matching
+units don't make two figures comparable. CDC's ILINet publishes two percentages of outpatient visits for
+influenza-like illness: one weighted, for the nation, and one unweighted, for states and HHS regions. Both are a
+"% of outpatient visits", yet they are different figures. Other sources divide by something else: the NSSP
+percentage is of emergency department visits.
+
+The structured form names, for each figure, the column it reads, its unit, whether its rows are ever added up and
+the filters that pick its rows, including the figures read for one subgroup or for a comparison between groups. It
+describes what each figure is. It doesn't say which places and weeks the loaded copy covers; the description gives
+the copy's row counts and its first and last period.
+
+**Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?" Or, before a comparison:
+"Do ILINet's national and state percentages count the same thing?"
 
 ### `suggest_datasets`
 
@@ -351,12 +365,60 @@ the contract is still a draft, and the place traps that apply everywhere.
 
 **Try:** "What are the caveats for C. auris data?"
 
+### `compare_publications`
+
+**Did a year's figure change when CDC printed it again?** CDC's weekly NNDSS tables print each year's cases so far,
+and the next year's tables print a figure for the same year to the same week beside the new year. CDC doesn't say
+whether that later figure counts exactly what the first printing counted. This tool sets the two printings side by
+side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual figure where
+the registry holds it. Today that is clinical *C. auris* for 2023.
+
+| Parameter | Required | What it does |
+|---|---|---|
+| `condition` | yes | One condition, in the weekly tables' words (for example "Candida auris, clinical") |
+| `year` | yes | The year whose figure is compared: for 2023, the 2023 and 2024 tables |
+| `week` | no | The MMWR week to compare at (default: the latest week of that year in the registry's copy) |
+| `locations` | no | Only these places |
+| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, and the figures with each area left out in turn |
+| `drop_largest` | no | With the worksheet, the figures without the 1, 2 or more areas with the largest changes |
+
+**Returns:** for each area, both weekly figures (`original_value`, `later_value`), the difference, and what changed
+in plain words. When the comparison covers the whole year, CDC's finalized figure (`final_value`) is shown beside
+them, with its own source and date. `pairing_summary` counts the areas by what changed. The national row and the
+census-division rows are shown apart from the areas and never counted with them.
+
+All three are CDC's own figures. The tool shows them side by side and never picks one. A code such as `-` (CDC's "no
+reported cases": the jurisdiction sent no cases, read as not reported) or `N` (not reportable) is never turned into
+0. A change between printings isn't an error, an outbreak or a cause, and the tool gives no reason for one: CDC
+doesn't say why a later printing differs.
+
+**Example.** An infectious diseases fellow is writing up clinical *C. auris* in Michigan for 2023 and has the
+week-52 figure from the 2023 weekly table. They ask:
+
+> "Did Michigan's 2023 C. auris (clinical) count change when CDC printed it again, and what is CDC's final
+> number?"
+
+Claude calls `compare_publications` with `condition` "Candida auris, clinical", `year` 2023, `week` 52 and
+`locations` ["Michigan"] (2023 has 52 MMWR weeks, so week 52 covers the whole year), and answers along these
+lines. The figures here are invented to show the shape of the answer; they aren't CDC's:
+
+> In CDC's 2023 week-52 weekly table, Michigan had 40 clinical *C. auris* cases so far that year. The 2024
+> week-52 table printed 52 for 2023 to the same week, 12 more; CDC doesn't say whether the two count exactly the
+> same thing. CDC's finalized 2023 annual table (Table 2d)
+> gives 52, the same as the later printing and 12 more than the first. Both weekly figures are provisional; the
+> finalized table is CDC's count once it closed the year's data. Whichever figure you report, say which printing it
+> comes from. These figures count confirmed cases only: CDC stopped counting probable cases of clinical
+> *C. auris* in 2023, so a comparison with 2022 or earlier compares different case definitions.
+
+**Try:** "Did Michigan's 2023 C. auris (clinical) count change between CDC's 2023 and 2024 weekly tables?"
+
 ### `find_prior_work`
 
 **Conference abstracts already presented** at IDWeek, the SHEA Spring Conference, the APIC Annual Conference and
-ICID, from their journal supplements: title, conference, year, DOI link and our word-rule tags, one row per abstract, each
-with where its record came from. Ask "IDWeek abstracts from 2023 to 2025 that used GBD data", or "how many each
-year?".
+ICID, from their journal supplements, and at CROI, from CROI's own abstract pages: title, conference, year, link (the
+DOI, or the abstract's page on CROI's site) and our word-rule tags, one row per abstract, each with where its record
+came from. Ask "IDWeek abstracts from 2023 to 2025 that used GBD data", "CROI abstracts on doxycycline PEP", or "how
+many each year?".
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -364,7 +426,7 @@ year?".
 | `dataset` | no | A data set the abstract used, e.g. "GBD", "NHSN" or "NHANES" |
 | `geography` | no | A place named in the abstract, e.g. "Michigan" |
 | `years` | no | A year or a span, e.g. "2023-2025" |
-| `conference` | no | IDWeek, SHEA, APIC or ICID |
+| `conference` | no | IDWeek, SHEA, APIC, ICID or CROI |
 | `count_by` | no | Count instead of list: by conference, year or tag (or several) |
 | `with_text` | no | Add each abstract's text, with its authors, journal and licence, only where its licence (CC BY or CC0) allows; others are read at their link |
 
@@ -372,9 +434,19 @@ The filters you give are all applied. A term that names one of our word rules (e
 abstract's word-rule tags and the same rule read over its title and the text we hold; any other term matches as the
 words you typed. Word-rule tags come from fixed word rules, never a model, so a missing tag doesn't mean the topic
 is absent. A year the index holds with no match counts 0. If you ask for years the index doesn't hold, the answer
-says so and never counts them as zero. CROI isn't in the index yet. Each conference's abstracts sit in their own private store, because their
-terms don't allow a public copy. When a store can't be reached, the answer names it and gives that conference's
-own page.
+says so and never counts them as zero.
+
+Every answer says, for each conference, which years were searched in full, which only in part (a sample of the
+year's abstracts, not all of them) and which not at all. When nothing matches and a year you asked for isn't fully
+indexed, the answer says so instead of "no match", and points you to the conference's own site and PubMed.
+
+A CROI abstract comes with a short excerpt of its text beside its link: the opening words, cut to the excerpt limit
+(a few hundred characters; each answer gives the number), never the whole text. CROI Foundation owns that text, so
+read the abstract in full on CROI's site. The search index holds only CROI's titles, not its abstract text, so for
+CROI your words are matched in titles (and in word-rule tags, which our word rules set from each abstract's full
+text); the answer says so. Each conference's abstracts sit in their own private
+store, because their terms don't allow a public copy. When a store can't be reached, the answer names it and gives
+that conference's own page.
 
 ### `get_publication_outlook`
 
@@ -632,6 +704,8 @@ The common ones:
 | "The abstract index doesn't hold …'s abstracts" | `find_prior_work`: that conference isn't indexed; the answer lists the ones that are | Ask for a conference listed, or search PubMed |
 | "The abstract index holds no abstracts for …" or "… holds no abstracts yet" | `find_prior_work`: those years aren't indexed, or the conference's store is empty; the answer lists the years it holds | Ask for years listed, or search PubMed |
 | "'…' isn't a year or a span of years" | `find_prior_work` couldn't read `years` | Ask with a year (2024) or a span (2023-2025) |
+| "No abstract matched in the years the index holds in full. … not fully indexed for …, so this doesn't show that nothing was presented" | `find_prior_work`: nothing matched, and some years you asked for are held only in part or not at all | Search the conference's own abstract site for those years, or PubMed |
+| "…'s terms let this server quote its abstract text only briefly" | `query_sql` or a data tool on CROI's text store, which they never read | Use `find_prior_work`, which shows each abstract's link and a short excerpt |
 | "No conference abstracts could be read …" | `find_prior_work`: no conference's private store could be reached on this setup | Open the conference pages listed, or search PubMed |
 | "Prior work isn't searched here yet …" | This setup holds no conference abstract index | Search PubMed |
 | "The open data hub … could not be reached …" | The hub didn't answer just then (a passing outage or no internet) | Check the connection and try again in a few minutes |

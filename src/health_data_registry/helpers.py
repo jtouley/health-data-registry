@@ -278,9 +278,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
             ),
             Step(
                 "Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data "
-                "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID). "
+                "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI). "
                 "List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't "
-                "connected, or a conference or year isn't indexed, say so plainly instead of guessing. Say which "
+                "connected, or a conference or year isn't fully indexed, say so plainly instead of guessing. Say which "
                 "conferences and years find_prior_work searched, as its answer lists them. A search with no match "
                 "doesn't prove a question is new. If find_prior_work says part of the index wasn't searched, name "
                 "the conferences and years it didn't search, and don't call the question new.",
@@ -308,13 +308,16 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 "Where two of those studies, or one of them and the data you checked, seem to disagree, add a "
                 "second table that checks each of those points for both and says when they may draw on the same "
                 "underlying data (the same surveillance system or the same hospitals' reports). Label each pair "
-                "with one of three labels. Context only: one of them covers something broader or different, such "
-                "as a broader GBD cause or pathogen group than the question asks about, or a count from hospitals "
-                "or other facilities set against a count for a whole reporting area. Show it beside the observed "
-                "count, never as its equal, and never add one to the other or read one as the other. Unresolved: "
-                "otherwise, they differ on, or one doesn't state, its case definition, reporting period, population "
-                "or units. Comparable candidate: they match on all of those. Don't call either one wrong. Give any "
-                "reason for a difference as a possibility, citing the primary source, never as the answer.",
+                "with one of these three phrases, word for word, checking in this order. Write "
+                '"background only" when one of them covers something broader or different, such as a broader GBD '
+                "cause or pathogen group than the question "
+                "asks about, or a count from hospitals or other facilities set against a count for a whole "
+                "reporting area: show it beside the observed count, never as its equal, and never add one to the "
+                'other or read one as the other. Otherwise write "not yet known whether these measure the same '
+                "thing\" when they differ on, or one doesn't state, its case definition, reporting period, "
+                'population or units. Write "possibly comparable" only when they match on all of those. Don\'t '
+                "call either one wrong. Give any reason for a difference as a possibility, citing the primary "
+                "source, never as the answer.",
             ),
             Step(
                 "Beyond the differences in those tables, name the confounders and what the data can't say (case "
