@@ -160,6 +160,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.impact.outputs.routing == 'true'
         with:
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
@@ -241,6 +243,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
@@ -341,6 +345,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
