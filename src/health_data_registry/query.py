@@ -21,7 +21,6 @@ from sqlglot import exp
 
 from health_data_registry import deadline
 from health_data_registry.registry import (
-    DRAFT_NOTE,
     Column,
     Dataset,
     Dimension,
@@ -31,6 +30,7 @@ from health_data_registry.registry import (
     filter_pins,
     is_single_value,
     label_key,
+    standing_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -41,7 +41,6 @@ from health_data_registry.sql_guard import (
     guard_sql,
     harden,
     run_guarded,
-    weekly_sum_message,
 )
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
@@ -88,21 +87,35 @@ DEFAULT_NEXT_STEP = "Ask suggest_datasets with your whole question to see which 
 NEXT_STEPS: dict[str, str] = {
     "unknown_condition": "Open describe_dataset for a source search_datasets lists, pick one of its condition "
     "labels, and ask again with that label.",
-    "filter_matched_nothing": "Ask again with one of the values listed as available.",
+    "filter_matched_nothing": "Ask again with one of the values listed below.",
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
+    "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
+    "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "
+    "maintainer so they can fix the store's settings.",
+    "discovery_index_token_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and "
+    "tell the maintainer so they can fix the store's settings.",
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
+    "index_incomplete": "Search the conference's own abstract site for the years not fully indexed, or search PubMed.",
+    "excerpt_only": "Use find_prior_work to find these abstracts, each with its link and a short excerpt, and read "
+    "the full text at the link.",
+    "multi_valued_running_total": "Ask without grouping by that list, or filter it to the values you want.",
+    "no_excerpt": "Read each abstract at its link.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
     "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",
-    "no_rate": "Use get_rate to see which places and years have both a count and a population.",
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
-    "would_combine_rates": "Use describe_dataset to see the filters, and ask for one published group at a time.",
+    "no_publication_pairs": "Use get_series to read its figures by year.",
+    "bad_cutoff": "Ask again with drop_largest values of 1 or more (each leaves out that many of the largest changes), "
+    "or leave drop_largest out.",
+    "no_such_week": "Ask for a week from 1 to the MMWR year's last week (52 or 53), or leave week out for the latest "
+    "week in the registry's copy.",
     "publisher_unreachable": "Try again in a few minutes.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
@@ -150,10 +163,10 @@ NEXT_STEPS: dict[str, str] = {
     "link), and run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
     "(see the setup guide), which can load this source.",
-    "modelled_measure": "Run the outside_registry call with the IHME GBD connector. For observed counts here, ask "
+    "modelled_measure": "Run the IHME GBD connector call given below. For observed counts here, ask "
     "get_series for the condition without the modelled measure.",
     "served_as_other_measure": "Use get_series to read the figures as the publisher gives them.",
-    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed as available.",
+    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed below.",
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
@@ -209,6 +222,12 @@ def _q(ident: str) -> str:
     return '"' + ident.replace('"', '""') + '"'
 
 
+def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:
+    """One SELECT built here: every name in it is quoted with _q, and every value is a bound parameter."""
+    sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
+    return sql
+
+
 def within_period(sem: Any) -> str | None:
     """The column a source's running total is kept along within each period (NNDSS: week), or None.
 
@@ -233,6 +252,36 @@ class CompiledMetric:
     method: str
 
 
+def _multi_alias(name: str) -> str:
+    """The column a multi-valued dimension's one value is read into, for a metric grouped by it."""
+    return f"__one_{name}"
+
+
+def _values_sql(column_sql: str, separator: str) -> str:
+    """The values a multi-valued column holds on a row, as a list, each trimmed; an empty list for an empty cell."""
+    sep = separator.replace("'", "''")
+    return f"[trim(x) for x in string_split(coalesce({column_sql}, ''), '{sep}') if trim(x) <> '']"
+
+
+def multi_valued_from(table: str, multi: Sequence[tuple[str, str, str]]) -> str:
+    """``table`` read once per value of each multi-valued column (alias, column, separator) it is grouped by, the
+    value in alias; a row holding no value is read once, with an empty value, so it is never dropped (ADR 0018)."""
+    for alias, column, sep in multi:
+        values = _values_sql(_q(column), sep)
+        one = f"unnest(CASE WHEN len({values}) = 0 THEN [NULL::VARCHAR] ELSE {values} END) AS {_q(alias)}"
+        table = "(" + _select(["*", one], table) + ") AS " + _q(alias + "_rows")
+    return table
+
+
+def multi_valued_note(dims: Sequence[Dimension]) -> str:
+    """What a figure grouped by a multi-valued dimension is, in plain words (ADR 0018: qualified, not refused)."""
+    names = ", ".join(d.name.replace("_", " ") for d in dims)
+    return (
+        f"One record can hold several values of {names}, so it is counted once under each of them: these rows "
+        "overlap and are never added up to a total. A record holding none is counted under an empty value."
+    )
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -251,38 +300,43 @@ def compile_metric(
         ) from None
     measure = sem.measure(metric.measure)
     dims = {d.name: d for d in sem.dimensions}
+    within = within_period(sem)
+    on_within = [
+        d.name for d in sem.dimensions if d.column == within
+    ]  # every name the model gives that column
+
+    def held(d: str) -> bool:
+        return d in group_by or is_single_value((filters or {}).get(d))
+
+    # A sum across the weeks a running total is kept along (NNDSS: weekly counts into a year, or running totals
+    # across weeks) is worked out when asked, with a note and the running total beside it (ADR 0018).
+    across_within = (
+        metric.aggregation == "sum"
+        and measure.kind == "count"
+        and bool(on_within)
+        and not any(map(held, on_within))
+    )
+    running_across: list[str] = []  # dimensions a running total is added up across
     for d in metric.single_value_of:
         if measure.kind == "running_count":
-            if d in group_by or not is_single_value((filters or {}).get(d)):
-                raise QueryRefused(
-                    "needs_single_value",
-                    f"{metric.name} is a running total, so it is read at one {d}: filter {d} to a single value "
-                    f"(normally the latest) and don't group by it. Adding up the running totals of several {d}s "
-                    "would count the same cases many times.",
-                )
+            if not held(d):
+                running_across.append(d)
+                across_within = across_within or d in on_within
         # A count whose values of d overlap (Michigan includes Detroit) or are different things (conditions): each
         # answer row holds one value of d, by a filter to one value or by grouping by it; never added across them.
-        elif d not in group_by and not is_single_value((filters or {}).get(d)):
+        elif not held(d):
             raise QueryRefused(
                 "needs_single_value",
                 f"{metric.name} is never added up across {d}s: they overlap or count different things (for example "
                 f"a state's count already includes its cities). Filter {d} to one value, or group by {d} to get one "
                 "row each.",
             )
-    within = within_period(sem)
-    on_within = [
-        d.name for d in sem.dimensions if d.column == within
-    ]  # every name the model gives that column
-    if (
-        metric.aggregation == "sum"
-        and measure.kind == "count"
-        and on_within
-        and not any(d in group_by or is_single_value((filters or {}).get(d)) for d in on_within)
-    ):
-        raise QueryRefused("weekly_sum", weekly_sum_message(str(within)))
-    # The running-total column held under one of its names holds it under all of them.
-    held_within = any(d in group_by or is_single_value((filters or {}).get(d)) for d in on_within)
-    pinned_within = on_within if held_within else []
+    # Weeks and the running total's own dimensions are handled above, each with its note: the week is let through
+    # the non-additive check only when the query holds it or the sum across weeks above is worked out with its note.
+    pinned_within = [
+        *(on_within if across_within or any(map(held, on_within)) else []),
+        *running_across,
+    ]
 
     def dim(name: str) -> str:
         if name not in dims:
@@ -291,8 +345,15 @@ def compile_metric(
             )
         return dims[name].column
 
+    # A dimension holding several values a row (separator, e.g. an abstract's tags) is grouped by one value at a
+    # time: the rows are read once per value they hold (multi_valued_from), so each counts under each of its values.
+    multi_grouped = [g for g in group_by if g in dims and dims[g].separator is not None]
+
     def dim_sql(name: str) -> str:
-        """A dimension as SQL: its column, or the label of the declared group its value falls in (valueBands)."""
+        """A dimension as SQL: its column, the one value of a multi-valued dimension a row is read for, or the
+        label of the declared group its value falls in (valueBands)."""
+        if name in multi_grouped:
+            return _q(_multi_alias(name))
         column = ds.contract.column(dim(name))
         return value_band_sql(column) if column.value_bands else _q(column.name)
 
@@ -320,9 +381,20 @@ def compile_metric(
                     f"{name} is answered in groups, not single values. Ask for one or more of: {', '.join(labels)}.",
                 )
         to, to_params = (late, late_params) if name in across else (where, params)
-        if isinstance(value, list | tuple):
-            if not value:
-                raise QueryRefused("empty_filter", f"filter {name} has no values")
+        if isinstance(value, list | tuple) and not value:
+            raise QueryRefused("empty_filter", f"filter {name} has no values")
+        if dims[name].separator is not None:
+            # A row holds several values: it is read when any of them is one asked for, never by the whole text.
+            # Grouped by the same dimension, each row is read once per value it holds, so the filter applies to that
+            # one value: only the values asked for are counted, never the co-tags of a row that matched.
+            asked = list(value) if isinstance(value, list | tuple) else [value]
+            if name in multi_grouped:
+                to.append(f"{_q(_multi_alias(name))} IN ({', '.join('?' for _ in asked)})")
+                to_params.extend(str(v) for v in asked)
+            else:
+                to.append(f"list_has_any({_values_sql(_q(dim(name)), str(dims[name].separator))}, ?)")
+                to_params.append([str(v) for v in asked])
+        elif isinstance(value, list | tuple):
             to.append(f"{col} IN ({', '.join('?' for _ in value)})")
             to_params.extend(value)
         else:
@@ -361,7 +433,8 @@ def compile_metric(
             period_params.append(end)
 
     group_cols = [dim(g) for g in group_by]
-    # Hard rule 2: a sum never adds across a dimension whose values overlap or count different things.
+    # A sum never adds across a dimension the semantic model declares non-additive (its values overlap or count
+    # different things); weeks are the exception above, worked out with a note.
     loose = unpinned_non_additive(
         sem,
         metric,
@@ -384,14 +457,18 @@ def compile_metric(
             "to see each one on its own row.",
         )
     select_dims = [f"{dim_sql(g)} AS {_q(g)}" for g in group_by]
-    m_col = _q(measure.column)
+    # A record count keyed by several columns counts each distinct key once (the model's primary entity).
+    keyed = sem.primary_entity() if measure.entity is not None else None
+    m_col = "(" + ", ".join(_q(c) for c in keyed.columns) + ")" if keyed else _q(measure.column)
     bounds: list[tuple[str, str]] = []
     if isinstance(metric.uncertainty, Uncertainty):
         bounds = [
             ("lower", sem.measure(metric.uncertainty.lower).column),
             ("upper", sem.measure(metric.uncertainty.upper).column),
         ]
-    table = _q(ds.id)
+    table = multi_valued_from(
+        _q(ds.id), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
+    )
     flag = ds.contract.flag_column(measure.column)
     # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
     # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
@@ -402,6 +479,13 @@ def compile_metric(
     )
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
+        if multi_grouped:
+            # The running-total path reads raw columns; it can't read a row once per value it holds.
+            raise QueryRefused(
+                "multi_valued_running_total",
+                f"{metric.name} is a running total, which is read at one value a row, and {', '.join(multi_grouped)} "
+                "holds several values a row. Ask without grouping by it, or filter it to the values you want.",
+            )
         banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
         if banded:
             # The running-total path reads raw columns; grouping a banded one there would answer in single values.
@@ -442,20 +526,25 @@ def compile_metric(
     if newest:
         where_sql += newest_release_sql(metric, sem.dimensions, late)
     if metric.aggregation == "sum":
-        # A group with any empty value has no total: sum() would skip the empty rows and return a smaller number
-        # as if it were the whole count. suppressed_rows says how many were empty. An empty value is never read
-        # as 0, whatever its flag: the codebook's "no reported cases" code ('-') stays an empty value with its
-        # flag, never a number (issue #173).
+        # An empty value is never read as 0, whatever its flag: the codebook's "no reported cases" code ('-')
+        # stays an empty value with its flag, never a number (issue #173). sum() adds the reported values only, so
+        # a group with an empty value gets the sum of its reported values, and suppressed_rows says how many had
+        # no number (ADR 0018); a group with no reported value at all has no sum.
         zero = flag.no_cases_code if flag else None
-        is_empty = f"{m_col} IS NULL"
+        # A key of several columns is empty when any part of it is: DuckDB never reads a row value (a, b) as NULL,
+        # so each part is tested, and only a key with every part filled is counted (a partial key is one of the
+        # rows suppressed_rows counts, never an abstract of its own).
+        is_empty = " OR ".join(f"{_q(c)} IS NULL" for c in keyed.columns) if keyed else f"{m_col} IS NULL"
         empty = f"count(*) FILTER (WHERE {is_empty})"
         # A record count counts the records (one per distinct key value), never a number the publisher sent.
-        total = f"count(DISTINCT {m_col})" if measure.kind == "record_count" else f"sum({m_col})"
-        sel = [
-            *select_dims,
-            f"CASE WHEN {empty} = 0 THEN {total} END AS {_q(metric.name)}",
-            f"{empty} AS suppressed_rows",
-        ]
+        total = (
+            f"count(DISTINCT {m_col}) FILTER (WHERE NOT ({is_empty}))"
+            if keyed and measure.kind == "record_count"
+            else f"count(DISTINCT {m_col})"
+            if measure.kind == "record_count"
+            else f"sum({m_col})"
+        )
+        sel = [*select_dims, f"{total} AS {_q(metric.name)}", f"{empty} AS suppressed_rows"]
         shown = flag or note
         out_cols = [*group_by, metric.name, "suppressed_rows", *(["flag"] if shown else [])]
         if shown:
@@ -467,7 +556,7 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
-        sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
+        sql = _select(sel, table, where_sql)
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
         method = (
@@ -479,25 +568,51 @@ def compile_metric(
                 if metric.exclude_total_rows and ds.contract.total_rows
                 else ""
             )
-            + ". A group with any suppressed or missing value has no total (never a partial sum); "
-            "suppressed_rows gives how many of its values were empty."
+            + ". A value with no number (suppressed, missing or not reported) is never counted as 0: a group that "
+            "has one gives the sum of its reported values only, and suppressed_rows says how many had no number "
+            "(flag gives the publisher's reason)."
             + (
-                f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) has no number and is "
-                "never counted as 0: it is read as not reported (the maintainer's declaration in the contract), so a "
-                "group that has one has no total."
+                f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
+                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
                 if zero is not None
                 else ""
             )
         )
+        if multi_grouped:
+            method += " " + multi_valued_note([dims[g] for g in multi_grouped])
+        if across_within:
+            ytd = _running_total_beside(ds, measure.column if measure.kind == "running_count" else None)
+            method += " " + _across_weeks_note(ds, measure.kind == "running_count", ytd is not None)
+            if ytd is not None:
+                sql = _with_running_total(ds, ytd, where_sql, select_dims, group_by, group_cols, sel)
+                out_cols = [*out_cols, RUNNING_TOTAL_BESIDE, RUNNING_TOTAL_WEEK, RUNNING_TOTAL_EMPTY]
+        elif running_across:
+            method += (
+                f" This adds up running totals across {', '.join(running_across)}, so the same cases are counted "
+                f"again for each value (semantic model: {metric.name} is read at one {', '.join(running_across)})."
+            )
     else:
-        # Rates, percents and estimates are read as published, never added up. One row per group or refuse.
+        # Rates, percents and estimates are read as published, one row each; several for one group are all shown,
+        # each with the breakdown that tells it apart (the dimensions the question neither groups by nor fixes),
+        # after the columns callers read by position.
+        fixed = {dims[g].column for g in group_by if g in dims}
+        fixed |= {dims[d].column for d, v in (filters or {}).items() if d in dims and is_single_value(v)}
+        fixed |= {dims[d].column for d in filter_pins(metric.filters, sem.dimensions)}
+        if newest:
+            # The newest release is chosen per cell and comes back in the release column: never a breakdown.
+            fixed.add(dims[str(metric.newest_release)].column)
+        breakdown: list[tuple[str, str]] = []
+        for each_dim in sem.dimensions:
+            if each_dim.column not in fixed:
+                fixed.add(each_dim.column)
+                breakdown.append((each_dim.name, each_dim.column))
         sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
         if flag:
             sel.append(f"{_q(flag.name)} AS flag")
         elif note:
             sel.append(f"CASE WHEN {m_col} IS NULL THEN {_q(note.name)} END AS flag")
-        # An empty published cell is a gap, never a silent blank (hard rule 2): not_published says so per row,
-        # beside the publisher's flag where the contract has one.
+        # An empty published cell is a gap, never a silent blank (hard rule 2, ADR 0018): not_published says so per
+        # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
         if mark_sel:
@@ -519,11 +634,19 @@ def compile_metric(
             # The column is there whenever the metric picks its release across a dimension, gap rows or not.
             sel.append("false AS not_listed")
             out_cols = [*out_cols, "not_listed"]
-        sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
+        sel += [f"{_q(c)} AS {_q(BREAKDOWN_PREFIX + n)}" for n, c in breakdown]
+        out_cols = [*out_cols, *(BREAKDOWN_PREFIX + n for n, _ in breakdown)]
+        sql = _select(sel, table, where_sql)
         if gaps:
+            # Gap rows have no breakdown of their own: UNION BY NAME leaves those columns empty on them.
             sql += " UNION ALL BY NAME " + gaps
             params = [*params, *params[: len(params) - len(late_params)], *asked]
-        if group_cols:
+        if breakdown:
+            # Each group's rows together, then told apart by their breakdown.
+            sql += " ORDER BY " + ", ".join(
+                _q(c) for c in [*group_by, *(BREAKDOWN_PREFIX + n for n, _ in breakdown)]
+            )
+        elif group_cols:
             sql += " ORDER BY ALL"
         method = (
             (
@@ -564,6 +687,133 @@ def compile_metric(
     return CompiledMetric(sql=sql, params=params, columns=out_cols, method=method)
 
 
+# A published figure's breakdown columns (the dimensions a question neither groups by nor fixes to one value) are
+# named with this prefix, so two figures for one group are told apart (query_metric names them in its note).
+BREAKDOWN_PREFIX = "breakdown_"
+
+
+def breakdown_notes(rows: Sequence[Sequence[Any]], columns: Sequence[str], n_keys: int) -> list[str]:
+    """For each row of a metric's answer, the breakdown that tells it apart from another row with the same first
+    `n_keys` columns ("; age_group: 65+"), or '' when no other row shares them."""
+    told = [
+        (i, c.removeprefix(BREAKDOWN_PREFIX)) for i, c in enumerate(columns) if c.startswith(BREAKDOWN_PREFIX)
+    ]
+    keys = [tuple(r[:n_keys]) for r in rows]
+    seen: dict[tuple[Any, ...], int] = {}
+    for k in keys:
+        seen[k] = seen.get(k, 0) + 1
+    return [
+        "; " + ", ".join(f"{name}: {r[i]}" for i, name in told) if told and seen[k] > 1 else ""
+        for r, k in zip(rows, keys, strict=True)
+    ]
+
+
+RUNNING_TOTAL_BESIDE = "year_to_date_at_last_week"
+# Beside it: the week (or span of weeks, across series) it was read at, and how many series had no number at all.
+RUNNING_TOTAL_WEEK = "year_to_date_week_read"
+RUNNING_TOTAL_EMPTY = "year_to_date_series_with_no_number"
+
+
+def _running_total_beside(ds: Dataset, column: str | None) -> str | None:
+    """The running-total column to put beside a sum across weeks: the summed column itself when it is a running
+    total, else the measure the source's cumulative_latest metric reads (NNDSS: the year-to-date count)."""
+    if column is not None:
+        return column
+    sem = ds.semantic
+    within = within_period(sem)
+    cum = next(
+        (
+            m
+            for m in sem.metrics
+            if m.aggregation == "cumulative_latest"
+            and m.order_by
+            and sem.dimension(str(m.order_by)).column == within
+        ),
+        None,
+    )
+    return None if cum is None else sem.measure(cum.measure).column
+
+
+def _across_weeks_note(ds: Dataset, running: bool, beside: bool) -> str:
+    """The qualification on a sum across the weeks a running total is kept along, citing the semantic model."""
+    sem = ds.semantic
+    within = within_period(sem)
+    dim = next(d for d in sem.dimensions if d.column == within)
+    why = dim.non_additive_reason or "the model declares them so"
+    agency = ds.entry.agency
+    head = (
+        "This adds up running totals across weeks, so each case is counted again in every later week"
+        if running
+        else "This adds up weekly counts across weeks. Weekly counts undercount the year: reports that arrive late "
+        "are added to the year-to-date count, not to the week they belong to"
+    )
+    tail = (
+        f" Beside it, {RUNNING_TOTAL_BESIDE} is {agency}'s year-to-date count at the last week asked for that has "
+        "a number (it counts from the first week of the year), read for each place and condition in the row and "
+        f"added up; {RUNNING_TOTAL_WEEK} gives the week it was read at (a span when they differ), and "
+        f"{RUNNING_TOTAL_EMPTY} how many of them had no year-to-date number at any week asked for, which are not "
+        "in it (never counted as 0)."
+        if beside
+        else ""
+    )
+    return f"{head} (semantic model for {ds.id}: weeks are non-additive, because {why}).{tail}"
+
+
+def _with_running_total(
+    ds: Dataset,
+    ytd: str,
+    where_sql: str,
+    select_dims: list[str],
+    group_by: Sequence[str],
+    group_cols: Sequence[str],
+    sel: list[str],
+) -> str:
+    """Wrap a sum across weeks so each row also carries the running total at the last week with a number: read
+    per series (place, condition, year), then added up, with the week it was read at and how many series had no
+    number at all. A series is every categorical dimension plus the period, never another time column, so a
+    column that changes week by week can't split a series into one per week."""
+    sem = ds.semantic
+    within = within_period(sem)
+    period = next((d.column for d in sem.dimensions if d.type == "time" and d.column != within), None)
+    keys = list(
+        dict.fromkeys(
+            d.column
+            for d in sem.dimensions
+            if (d.type == "categorical" or d.column == period) and d.column not in group_cols
+        )
+    )
+    y, w = _q(ytd), _q(str(within))
+    inner = ", ".join(
+        [
+            *select_dims,
+            *(_q(k) for k in keys),
+            f"arg_max({y}, {w}) FILTER (WHERE {y} IS NOT NULL) AS v",
+            f"max({w}) FILTER (WHERE {y} IS NOT NULL) AS v_at",
+        ]
+    )
+    inner_sql = _select([inner], "base") + (" GROUP BY ALL" if select_dims or keys else "")
+    names = [_q(g) for g in group_by]
+    beside = _select(
+        [
+            *names,
+            f"sum(v) AS {_q(RUNNING_TOTAL_BESIDE)}",
+            "CASE WHEN min(v_at) = max(v_at) THEN CAST(min(v_at) AS VARCHAR) "
+            f"ELSE min(v_at) || '-' || max(v_at) END AS {_q(RUNNING_TOTAL_WEEK)}",
+            f"count(*) FILTER (WHERE v IS NULL) AS {_q(RUNNING_TOTAL_EMPTY)}",
+        ],
+        f"({inner_sql})",
+    )
+    if names:
+        beside += " GROUP BY ALL"
+    agg = _select(sel, "base") + (" GROUP BY ALL" if group_cols else "")
+    # NULL-safe, so a group whose key is empty still meets its own running total.
+    on = " AND ".join(f"agg.{n} IS NOT DISTINCT FROM beside.{n}" for n in names)
+    join = f"LEFT JOIN beside ON {on}" if names else "CROSS JOIN beside"
+    ctes = f"WITH base AS ({_select(['*'], _q(ds.id), where_sql)}), agg AS ({agg}), beside AS ({beside}) "
+    out = [f"beside.{_q(c)}" for c in (RUNNING_TOTAL_BESIDE, RUNNING_TOTAL_WEEK, RUNNING_TOTAL_EMPTY)]
+    return ctes + _select(["agg.*", *out], f"agg {join}") + " ORDER BY ALL"
+
+
 def non_additive_columns(ds: Dataset) -> frozenset[str]:
     """Columns a sum in query_sql must filter to one value or group by: the semantic model's non_additive
     dimensions, and every categorical dimension a model leaves undeclared (fail closed). The period a running
@@ -598,10 +848,11 @@ def additive_across(ds: Dataset) -> dict[str, frozenset[str]]:
 
 
 def sum_rules(ds: Dataset) -> SumRules:
-    """What a typed-SQL sum over this source must respect (sql_guard.SumRules), from its contract and model:
+    """What a typed-SQL sum over this source may mislead about (sql_guard.SumRules), from its contract and model:
     the contract's totalRows and the columns that name an area (series' place dimensions and the columns
-    totalRows reads), its measure columns (an empty one never counts as 0), and, where the model keeps a running
-    total within each period, the per-week counts and running totals never added up across weeks."""
+    totalRows reads), its measure columns (an empty one never counts as 0) and its no-cases code, and, where the
+    model keeps a running total within each period, the per-week counts and running totals that undercount or
+    double count when added up across weeks, with the running total that is the figure without that problem."""
     sem = ds.semantic
     places = [s.location_dimension for s in sem.series] + [g.location_dimension for g in sem.generic_series]
     areas = {sem.dimension(p).column for p in places if p}
@@ -609,6 +860,15 @@ def sum_rules(ds: Dataset) -> SumRules:
         tree = sqlglot.parse_one(ds.contract.total_rows, dialect="duckdb")
         areas |= {c.name for c in tree.find_all(sqlglot.exp.Column)}
     within = within_period(sem)
+    week = next((d for d in sem.dimensions if within and d.column == within), None)
+    zero = next(
+        (
+            (c.no_cases_code, dict(c.flag_codes).get(c.no_cases_code or ""))
+            for c in ds.contract.columns
+            if c.no_cases_code
+        ),
+        None,
+    )
     return SumRules(
         total_rows=ds.contract.total_rows,
         areas=frozenset(a.casefold() for a in areas),
@@ -617,6 +877,15 @@ def sum_rules(ds: Dataset) -> SumRules:
             m.column.casefold() for m in sem.measures if within and m.kind in ("count", "running_count")
         ),
         within=within.casefold() if within else None,
+        running=frozenset(m.column.casefold() for m in sem.measures if within and m.kind == "running_count"),
+        within_reason=(week.non_additive_reason or "") if week else "",
+        year_to_date=_running_total_beside(ds, None) if within else None,
+        empty_meaning=(
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
+            "maintainer's declaration in the contract (noCasesCode)."
+            if zero
+            else ""
+        ),
         lower_bound={
             m.column.casefold(): Suppressed(m.suppressed.low, m.suppressed.high, m.suppressed.flag.casefold())
             for m in sem.measures
@@ -830,18 +1099,17 @@ def _compile_cumulative(
     total = "cumulative rate" if is_rate else "running total"
     time_dims = [d.name for d in sem.dimensions if d.type == "time" and d.name != metric.order_by]
     tname = period_col or (time_dims[0] if time_dims else None)
-    if tname is None or tname not in group_by:
+    if tname is None:
         raise QueryRefused(
             "needs_period",
-            f"{metric.name} is a running total, so it is read once per {tname or 'period'}; "
-            f"group by {tname or 'the time dimension'}.",
+            f"{metric.name} is a running total read once per period, and this source has no period to read it by.",
         )
     if tname == metric.order_by:
         raise QueryRefused(
             "needs_period", f"{metric.name} can't be grouped by {tname}, the within-period order."
         )
-    # A running total is read once per group: with a place or condition neither grouped nor pinned, the last
-    # week would pick one group's total at random instead of adding them up.
+    # A running total is read once per group (place, condition, period). Asked for several at once, each group's
+    # figure is read on its own, then they are added up, with a note (ADR 0018).
     pinned = filter_pins(metric.filters, sem.dimensions)  # the metric's own reviewed filters fix these
     loose = [
         d.name
@@ -851,11 +1119,28 @@ def _compile_cumulative(
         and d.name not in pinned
         and not is_single_value(filters.get(d.name))
     ]
-    if loose:
-        raise QueryRefused(
-            "needs_grouping",
-            f"{metric.name} is a {total} kept separately for each {', '.join(loose)}, so it can't be read "
-            f"for several at once: group by {', '.join(loose)} or filter each to one value.",
+    if tname not in group_by or loose:
+        each = [*group_by, *([tname] if tname not in group_by else []), *loose]
+        inner = _compile_cumulative(
+            ds, metric, where, params, period_where, period_params, period_col, each, filters
+        )
+        if is_rate:
+            # A rate is never added up: each group's cumulative rate comes back on its own row, as published,
+            # with the breakdown that tells the rows apart after the columns callers read by position (ADR 0018).
+            extra = each[len(group_by) :]
+            lead = [c for c in inner.columns if c not in extra]
+            told = [BREAKDOWN_PREFIX + d for d in extra]
+            sel = [*(_q(c) for c in lead), *(f"{_q(d)} AS {_q(t)}" for d, t in zip(extra, told, strict=True))]
+            return CompiledMetric(
+                sql=_select(sel, f"({inner.sql})") + " ORDER BY ALL",
+                params=inner.params,
+                columns=[*lead, *told],
+                method=inner.method
+                + f" Each {', '.join(extra)} value's cumulative rate is on its own row, as published ({', '.join(told)}"
+                " say which is which): rates are never added up.",
+            )
+        return _added_across(
+            ds, metric, inner, group_by, [*([tname] if tname not in group_by else []), *loose]
         )
     order_by = str(metric.order_by)
     col = {d.name: d.column for d in sem.dimensions}
@@ -959,12 +1244,77 @@ def _compile_cumulative(
         )
         + ("; publisher total rows excluded" if metric.exclude_total_rows and ds.contract.total_rows else "")
         + (
-            f". Weekly rates are never added up into a {span} rate: the publisher's own cumulative rate is read."
+            f". It reads the publisher's own cumulative rate rather than adding up weekly rates into a {span} rate."
             if is_rate
-            else ". Weekly counts are never added up, because late reports land in the running total, not the week."
+            else ". It reads the running total rather than adding up weekly counts, because late reports land in "
+            "the running total, not the week."
         )
     )
     return CompiledMetric(sql=sql, params=[*params, *period_params], columns=columns, method=method)
+
+
+def _added_across(
+    ds: Dataset, metric: Metric, inner: CompiledMetric, group_by: Sequence[str], across: Sequence[str]
+) -> CompiledMetric:
+    """Add up the running total read for each value of `across`, one row per value of `group_by`, with a note
+    on what the sum is and, for a non-additive dimension, the semantic model's reason it may mislead."""
+    sem = ds.semantic
+    cols = [_q(g) for g in group_by]
+    v = _q(metric.name)
+    # Each row keeps what its parts say: a part that is not its period's total makes the sum incomplete, and the
+    # parts' own statuses and the publisher's flags come along, so a provisional figure or a '-' is never lost.
+    statuses = "string_agg(DISTINCT period_status, '; ' ORDER BY period_status DESC)"
+    status = (
+        f"CASE WHEN count({v}) = 0 THEN {statuses}"
+        " WHEN bool_or(starts_with(period_status, 'incomplete')) THEN 'incomplete: at least one figure added is "
+        f"not its period''s total; ' || {statuses} FILTER (WHERE {v} IS NOT NULL)"
+        f" ELSE {statuses} FILTER (WHERE {v} IS NOT NULL) END"
+    )
+    sel = [
+        *cols,
+        f"sum({v}) AS {v}",
+        f"count(*) FILTER (WHERE {v} IS NULL) AS suppressed_rows",
+        f"{status} AS period_status",
+        "string_agg(DISTINCT flag, ', ' ORDER BY flag) AS flag",
+    ]
+    sql = _select(sel, f"({inner.sql})")
+    if cols:
+        sql += " GROUP BY ALL ORDER BY ALL"
+
+    def misleads(d: str) -> bool:
+        # The same predicate as non_additive_columns: an undeclared categorical dimension fails closed.
+        dim = sem.dimension(d)
+        return bool(dim.non_additive) or (dim.non_additive is None and dim.type == "categorical")
+
+    warn = [
+        f"{d} ({sem.dimension(d).non_additive_reason or _undeclared(sem.dimension(d))})"
+        for d in across
+        if misleads(d)
+    ]
+    note = (
+        f" Then added up across {', '.join(across)}: each {', '.join(across)} value's own figure, read as above "
+        "(the next table's restated figure is not in the sum). A figure with no number is not counted as 0: "
+        "suppressed_rows says how many had none, and period_status and flag carry what each part's own status "
+        "and the publisher's flags say."
+        + (
+            f" This adds values the semantic model for {ds.id} declares non-additive: {'; '.join(warn)}, so the "
+            "total may count the same cases twice or mix different things."
+            if warn
+            else ""
+        )
+    )
+    return CompiledMetric(
+        sql=sql,
+        params=inner.params,
+        columns=[*group_by, metric.name, "suppressed_rows", "period_status", "flag"],
+        method=inner.method + note,
+    )
+
+
+def _undeclared(dim: Any) -> str:
+    if dim.non_additive is None:
+        return "the semantic model doesn't say whether these values can be added"
+    return "the semantic model declares it non-additive"
 
 
 def _live_enabled() -> bool:
@@ -1043,6 +1393,11 @@ class Engine:
         default_factory=dict
     )  # lake snapshots that failed their checks
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
+    # dataset id -> each partition of a private store of rows last read, and whether it was read in full
+    _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
+    # dataset id -> the manifest of an excerpt-only text store as last read (Engine.excerpts, Engine.source_manifest):
+    # its provenance only, never a table; the text itself is never kept
+    _text_manifests: dict[str, Manifest] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
@@ -1057,17 +1412,17 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
-    # The hosted server (hard rule 17): serve only datasets that passed the go-live gate, or that a maintainer kept
-    # live until they pass (golive.py); refuse every other one in plain words. The stdio server and the CLI read
-    # them all, and list_sources marks each one that isn't live. An engine at() builds for a later page inherits it.
-    require_live: bool = False
+    # The hosted server (hosted.build_hosted). ADR 0024 serves every `hosting: public` source whether or not it has
+    # passed the go-live checks; a restricted source (read live, or from a private store) that hasn't passed is still
+    # not read there, until the maintainer decides it (RESTRICTED_NOT_CHECKED). An engine at() builds inherits it.
+    hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
     # pairs), kept while the connection is (distinct_values).
-    _distinct: dict[tuple[str, str, str, str | None, tuple[tuple[str, str], ...]], tuple[Any, ...]] = field(
-        default_factory=dict
-    )
+    _distinct: dict[
+        tuple[str, str, str, str | None, tuple[tuple[str, str], ...], str | None], tuple[Any, ...]
+    ] = field(default_factory=dict)
     # Row profiles by (dataset, "", snapshot, release), kept while the connection is (row_profile).
     _profiles: dict[tuple[str, str, str, str | None], dict[str, Any]] = field(default_factory=dict)
 
@@ -1304,11 +1659,11 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.hub import HubError
 
-        if self.require_live and not ds.golive.served_hosted:
-            from health_data_registry.golive import not_live_message_for
-
-            raise QueryRefused("not_live", not_live_message_for(ds))
-
+        if ds.contract.excerpt_only:
+            # A table holding text that is only ever quoted briefly is never read whole (Engine.excerpts).
+            raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise restricted_not_checked(ds)
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1337,8 +1692,8 @@ class Engine:
         would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
-        if self.require_live and not ds.golive.served_hosted:
-            return False  # refused by _obtain without a read
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            return False  # refused by _obtain without a read (RESTRICTED_NOT_CHECKED)
         held = self._live.get(ds.id)
         return held is None or not held.fresh() or not self._live_covers(ds, held)
 
@@ -1491,9 +1846,22 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
+        self._private_complete[ds.id] = {
+            str(m.get("partition")): m.get("complete") is True for m in got.manifests
+        }
+        # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
+        # from the field its sourceField names, so hand each value on under that field (the same name, unless the
+        # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
+        # dbt raw source reads it from too (Contract.stored_columns).
+        fields = ds.contract.stored_columns
+        records = [{f: r.get(col) for f, col in fields.items()} for r in records]
         urls: list[str] = []
         shas: list[str] = []
-        cols = [("source_url", "raw_sha256")] + [
+        # Each row's bytes and the address they came from: source_url, or in a store that has none (CROI's text
+        # store) the page each row was read from, page_url (hard rule 8: its provenance is read like any other's).
+        names = ds.contract.column_names
+        own_url = "source_url" if "source_url" in names or "page_url" not in names else "page_url"
+        cols = [(own_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
         for r in got.rows:
@@ -1503,10 +1871,14 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
-        if not got.complete:
+        if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        for partition, why in reversed(
+            got.skipped
+        ):  # a partition of another kind than the store holds (#768)
+            notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
         m = Manifest(
             dataset=ds.id,
             snapshot_id=f"private-{got.version}",
@@ -1519,12 +1891,88 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete,
+            partial=not got.complete or bool(got.skipped),
             origin="private",
             release_ref=got.revision,
             notes=notes,
         )
         return records, m
+
+    def private_partitions(self, dataset_id: str) -> dict[str, bool]:
+        """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
+        (its manifest says complete); empty until the store is read."""
+        return dict(self._private_complete.get(dataset_id, {}))
+
+    def excerpts(
+        self, ds: Dataset, keys: Sequence[Sequence[Any]], columns: Sequence[str]
+    ) -> tuple[dict[tuple[str, ...], str], Manifest]:
+        """Short excerpts of a private store's text (its contract's excerpt-only column, cut to the limits the
+        contract declares, registry.Excerpt), keyed by ``columns`` (the store's own key columns, or the columns of
+        the entity it shares with the caller's source) as text, for the keys asked only;
+        with the store's manifest. The text is staged and checked in a connection of its own, closed before this
+        returns, so it never reaches the tables every other tool and query_sql read, and no whole text leaves here.
+        Refuses as reading the store would: on the hosted server a store that hasn't passed the go-live checks, a
+        store that can't be read, and one whose data checks did not all run."""
+        from health_data_registry.live import load_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        texts = ds.contract.excerpt_only
+        # The two no_excerpt refusals reach a clinician's note (find_prior_work), so they say what happened in plain
+        # words; the contract detail behind them (how many text columns, which key columns are missing) is
+        # validate's to report to a maintainer (registry._check_entities and the excerpt checks), not an answer's.
+        unmatched = f"{ds.entry.agency}'s abstract text could not be matched to these abstracts."
+        if len(texts) != 1:
+            raise QueryRefused("no_excerpt", unmatched)
+        text = texts[0]
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise restricted_not_checked(ds)
+        unknown = [c for c in columns if c not in ds.contract.column_names]
+        if unknown or not columns:
+            raise QueryRefused("no_excerpt", unmatched)
+        records, manifest = self._read_private(ds)
+        key = list(columns)
+        con = duckdb.connect(":memory:")
+        try:
+            staged = load_live(con, ds, records)
+            if why := unchecked_message(ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)):
+                raise QueryRefused("quality_not_run", why)
+            wanted = {tuple(str(k) for k in ks) for ks in keys}
+            read = exp.select(*(exp.column(c, quoted=True) for c in [*key, text.name])).from_(
+                exp.Table(this=exp.to_identifier(ds.id, quoted=True))
+            )
+            rows = con.execute(read.sql("duckdb")).fetchall()
+        finally:
+            con.close()
+        cut = text.excerpt
+        out: dict[tuple[str, ...], str] = {}
+        for *k, body in rows:
+            one = tuple(str(v) for v in k)
+            if one in wanted and body and cut is not None and (shown := cut.cut(str(body))):
+                out[one] = shown
+        notes = [*manifest.notes, *staged.notes()]
+        self._text_manifests[ds.id] = replace(manifest, notes=notes)
+        return out, self._text_manifests[ds.id]
+
+    def source_manifest(self, dataset_id: str) -> Manifest:
+        """A source's manifest for its provenance (get_provenance, hard rule 8): manifest() for every source but an
+        excerpt-only text store, which is never read as a table (_obtain refuses it). That store's manifest (its
+        URLs, retrieved_at, sha256s and row count) is read from its private store, the rows dropped at once and the
+        text never staged or kept; refused as reading it for excerpts would be on the hosted server."""
+        ds = self.registry.datasets.get(dataset_id)
+        if ds is None or not ds.contract.excerpt_only:
+            return self.manifest(dataset_id)
+        deadline.check()
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            raise restricted_not_checked(ds)
+        _, m = self._read_private(ds)
+        self._text_manifests[ds.id] = m
+        return m
+
+    def held_manifest(self, dataset_id: str) -> Manifest | None:
+        """The manifest of a copy already read this session, without reading anything: a table's (manifests), or an
+        excerpt-only text store's (source_manifest, excerpts); None when neither has been read."""
+        self.connect()
+        return self.manifests.get(dataset_id) or self._text_manifests.get(dataset_id)
 
     def _lacking_places(self, ds: Dataset) -> list[str]:
         """The current question's places whose pages the private store last read doesn't hold, in catalog order (none
@@ -1742,7 +2190,7 @@ class Engine:
             if hub is None and any(r for _, r in pins.values()):
                 return None
             alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
-                         getter=self.getter, isolation=self.isolation, require_live=self.require_live,
+                         getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
                 alt.close(release_hub=alt.hub is not self.hub)
@@ -1779,11 +2227,8 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
-        if self.require_live and not ds.golive.served_hosted:
-            from health_data_registry.hub import not_live_phrase
-
-            # what _obtain refuses with when its numbers are asked for
-            return not_live_phrase("; ".join(ds.golive.missing))
+        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
+            return RESTRICTED_NOT_CHECKED  # what _obtain refuses with when its numbers are asked for
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1798,6 +2243,8 @@ class Engine:
 
         try:
             why = self.hub.why_unreadable(ds)
+        except deadline.DeadlineExceeded:
+            raise  # out of time is not "servable" (DeadlineExceeded is an OSError)
         except (
             HubError,
             OSError,
@@ -1812,8 +2259,7 @@ class Engine:
         from health_data_registry.publish import HF_PREFIX, add_to_claude
 
         ds = self.registry.get(dataset_id)
-        self.connect()
-        m = self.manifests.get(dataset_id)
+        m = self.held_manifest(dataset_id)
         port = load_ports(self.registry.root).get(ds.contract.id)
         if m is not None:
             origin = {
@@ -1874,21 +2320,20 @@ class Engine:
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
         _note_read((ds.id,), len(rows))
         m = ds.semantic.metric(metric)
-        if m.aggregation == "none" and group_by:
-            keys = [tuple(r[: len(group_by)]) for r in rows]
-            if len(keys) != len(set(keys)):
-                raise QueryRefused(
-                    "would_combine_rates",
-                    "More than one published figure matches some of the groups asked for. Each published figure "
-                    "is read on its own and never added to another, so nothing is shown rather than one picked "
-                    "at random.",
-                )
-        elif m.aggregation == "none" and len(rows) > 1:
-            raise QueryRefused(
-                "would_combine_rates",
-                "This figure is published separately for each group and is never added up, so one figure "
-                "can't be given for all of them together.",
+        cm_method = cm.method
+        keys = [tuple(r[: len(group_by)]) for r in rows]
+        if m.aggregation == "none" and len(keys) != len(set(keys)):
+            # Every published figure is shown, each on its own row; none is added to, averaged with or picked over
+            # another (ADR 0018). The breakdown columns say which row is which.
+            told = [c for c in cm.columns if c.startswith(BREAKDOWN_PREFIX)]
+            cm_method += (
+                " More than one published figure matches some of the groups asked for: each is shown on its own row "
+                "as published, never added up or averaged, because they differ by a breakdown that wasn't chosen "
+                f"(the semantic model for {ds.id} reads this figure as published, never summed)."
+                + (" The columns whose names start with breakdown_ say which row is which." if told else "")
+                + " describe_dataset lists that breakdown's values."
             )
+        cm = replace(cm, method=cm_method)
         method = (
             f"{manifest.notes[0]} {cm.method}" if manifest.origin in ("publisher", "private") else cm.method
         )
@@ -1904,10 +2349,19 @@ class Engine:
         return cols, rows
 
     def distinct_values(
-        self, dataset_id: str, column: str, where: Mapping[str, str] | None = None
+        self,
+        dataset_id: str,
+        column: str,
+        where: Mapping[str, str] | None = None,
+        *,
+        metric: str | None = None,
     ) -> list[Any]:
         """Every value a dimension column takes in the snapshot (for matching place names and subgroups), only in
-        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows).
+        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows), and,
+        given a metric's name, only in that metric's own rows: its reviewed filters and its total-row exclusion,
+        looked up here from the semantic model (checked by check_predicate when the registry loads) and put in SQL
+        as compile_metric puts them, so a series' subgroup labels are read from its own rows only (#818). No caller
+        passes SQL text: only a metric name, which must be one of the dataset's own.
 
         Kept per snapshot for the life of the connection: one question reads the same place column once for each
         series it matches (a condition can match a dozen), and a large table makes each read slow under load."""
@@ -1917,14 +2371,22 @@ class Engine:
         for c in [column, *(c for c, _ in pinned)]:
             if c not in ds.contract.column_names:
                 raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
-        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned))
+        predicates: list[str] = []
+        if metric is not None:
+            met = ds.semantic.metric(metric)  # raises on a name the semantic model doesn't declare
+            predicates = [f"({f})" for f in met.filters]
+            if (
+                met.exclude_total_rows and ds.contract.total_rows
+            ):  # as compile_metric leaves the total rows out
+                predicates.append(f"NOT coalesce(({ds.contract.total_rows}), false)")
+        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned), metric)
         if key in self._distinct:
             return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
-        if pinned:  # quoted contract identifiers again, each value bound
-            sql = sql.replace(
-                " ORDER BY", " WHERE " + " AND ".join(f"{_q(c)} = ?" for c, _ in pinned) + " ORDER BY"
-            )
+        # Quoted contract identifiers again, each value bound; the metric's reviewed predicates as compiled.
+        conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
+        if conditions:
+            sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
         if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
@@ -1955,6 +2417,8 @@ class Engine:
         Read from the data, never downloaded, like loaded_values; one query for the rows and periods and one per
         flag column, kept per snapshot like distinct_values; a column the copy can't count is left out."""
         ds = self.registry.get(dataset_id)
+        if ds.contract.excerpt_only:
+            return self._text_profile(ds)
         m = self.manifests.get(dataset_id)
         key = (dataset_id, "", m.snapshot_id, m.release_ref) if m is not None else None
         if key is not None and key in self._profiles:
@@ -2012,6 +2476,25 @@ class Engine:
             self._profiles[(dataset_id, "", m.snapshot_id, m.release_ref)] = profile
         return profile
 
+    def _text_profile(self, ds: Dataset) -> dict[str, Any] | None:
+        """An excerpt-only text store counted from what its last read recorded, never from its text: the rows its
+        manifest counts, and its years from the partitions read (year=<year>); None until it has been read."""
+        from health_data_registry.private import partition_year
+
+        m = self._text_manifests.get(ds.id)
+        if m is None:
+            return None
+        years = sorted(
+            y for p in self._private_complete.get(ds.id, {}) if (y := partition_year(p)) is not None
+        )
+        dim = next((d.name for d in ds.semantic.dimensions if d.type == "time"), None)
+        periods = (
+            {dim: {"first": years[0], "last": years[-1], "count": len(years)}}
+            if years and dim is not None
+            else {}
+        )
+        return {"total_rows": m.row_count, "rows_by_flag": {}, "periods": periods}
+
     def _read_loaded(self, dataset_id: str, sql: str, timeout_s: float) -> list[tuple[Any, ...]] | None:
         """Rows of one read-only query over a copy already on this computer, or None when there is no copy or it
         can't be read in timeout_s. Never downloads or reads the publisher."""
@@ -2055,6 +2538,10 @@ class Engine:
             sum_rules=self.sum_rules(),
         )
         for t in sorted(q.tables):
+            if t in self.registry.datasets and (ds := self.registry.get(t)).contract.excerpt_only:
+                # Checked before any table is brought in: such a store is never read for query_sql at all.
+                raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
+        for t in sorted(q.tables):
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
@@ -2075,8 +2562,7 @@ class Engine:
             m = self.manifests[i]
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
-            if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-                caveats.append(f"{i}: {DRAFT_NOTE}")
+            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
         return {
             "columns": cols,
@@ -2090,6 +2576,45 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+EXCERPT_ONLY_NEXT_STEP = (
+    "Use find_prior_work to find these abstracts: it lists each one with its link and a short excerpt. Read the full "
+    "text at the link, on the publisher's own site."
+)  # the same next step as NEXT_STEPS["excerpt_only"], with where the text is read
+
+
+def excerpt_only_message(ds: Dataset) -> str:
+    """Why a table of text that may only be quoted briefly is not read, in plain words."""
+    names = ", ".join(c.name.replace("_", " ") for c in ds.contract.excerpt_only)
+    return (
+        f"{ds.entry.agency}'s terms let this server quote its {names} only briefly, so query_sql and the data tools "
+        f"never read it as a table. The full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
+    )
+
+
+RESTRICTED_NOT_CHECKED = (
+    "isn't read by this server yet (its publisher's terms keep it out of the open data release, and this server "
+    "reads such a source only once it has passed the registry's automated test questions)"
+)
+
+
+def restricted_not_checked_message(ds: Dataset) -> str:
+    """The clinician's refusal for a restricted source the hosted server doesn't read yet (its next step is
+    restricted_not_checked_step, printed under the decline's own heading)."""
+    return f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read."
+
+
+def restricted_not_checked_step(ds: Dataset) -> str:
+    """Where a restricted source the hosted server doesn't read yet has its figures: the publisher's own page."""
+    return f"The figures are on {ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
+
+
+def restricted_not_checked(ds: Dataset) -> QueryRefused:
+    """The decline for a restricted source the hosted server doesn't read yet, with its next step."""
+    return QueryRefused(
+        "not_checked_yet", restricted_not_checked_message(ds), restricted_not_checked_step(ds)
+    )
 
 
 # The key a row profile counts unflagged rows under (NULL and '' alike).
@@ -2149,8 +2674,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-        notes.insert(0, DRAFT_NOTE)
+    notes[:0] = standing_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

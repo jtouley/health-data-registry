@@ -1,4 +1,4 @@
-"""The private tier in dbt: the four abstract indexes (`private_store: true`) get staging, intermediate and mart
+"""The private tier in dbt: the four abstract indexes (`private_store: rows`) get staging, intermediate and mart
 models that read each source's own private store, through the build pin, only when a build turns the private tier
 on, and nothing of them reaches the public build, the release gate's expectations or export-public (hard rules 4
 and 10)."""
@@ -9,7 +9,7 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import duckdb
 import pytest
@@ -25,7 +25,9 @@ from health_data_registry.registry import load_registry
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
-ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}
+ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
+CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by abstract number and year (#300)
+PRIVATE_TIER = ABSTRACTS | CROI
 REGISTRY = load_registry(REPO)
 
 
@@ -54,7 +56,7 @@ def _source(identifier: str = "idweek_abstracts") -> SourceConfig:
         identifier=identifier,
         schema="private_raw",
         database=None,
-        meta={"source_fields": FIELDS, "private_store": True, "live_only": False},
+        meta={"source_fields": FIELDS, "private_store": "rows", "live_only": False},
         tags=[],
     )
 
@@ -62,17 +64,18 @@ def _source(identifier: str = "idweek_abstracts") -> SourceConfig:
 # ------------------------------------------------------------------------------------------------ generation
 
 
-def test_the_private_tier_sources_are_the_four_abstract_indexes_and_are_modelled() -> None:
-    assert {ds.id for ds in tg.private_tier(REGISTRY)} == ABSTRACTS
-    assert {ds.id for ds in tg.modelled(REGISTRY)} >= ABSTRACTS
-    assert not ABSTRACTS & {ds.id for ds in [*tg.stored(REGISTRY), *tg.live_only(REGISTRY)]}
+def test_the_private_tier_sources_are_the_abstract_indexes_and_croi_and_are_modelled() -> None:
+    assert {ds.id for ds in tg.private_tier(REGISTRY)} == PRIVATE_TIER
+    assert {ds.id for ds in tg.modelled(REGISTRY)} >= PRIVATE_TIER
+    assert not PRIVATE_TIER & {ds.id for ds in [*tg.stored(REGISTRY), *tg.live_only(REGISTRY)]}
 
 
 def test_every_private_model_is_off_unless_the_private_tier_is_on_and_in_its_own_schema() -> None:
     files = tg.generate(REGISTRY)
     names = tg.private_model_names(REGISTRY)
-    assert {f"{layer}_{i}" for i in ABSTRACTS for layer in ("stg", "int")} <= names
+    assert {f"{layer}_{i}" for i in PRIVATE_TIER for layer in ("stg", "int")} <= names
     assert {"fct_research_abstracts", "fct_research_abstract_tags"} <= names
+    assert {"fct_croi_abstracts", "fct_croi_abstract_tags", "fct_croi_abstract_texts"} <= names
     sql = {p.stem: text for p, text in files.items() if p.suffix == ".sql"}
     for name in names:
         assert tg.PRIVATE_CONFIG in sql[name].splitlines(), name
@@ -89,10 +92,10 @@ def test_every_private_model_is_off_unless_the_private_tier_is_on_and_in_its_own
 def test_the_private_sources_are_a_raw_source_of_their_own() -> None:
     doc = json.loads(json.dumps(__import__("yaml").safe_load(tg.raw_sources(REGISTRY))))
     by_name = {s["name"]: s for s in doc["sources"]}
-    assert {t["name"] for t in by_name[tg.PRIVATE_SOURCE]["tables"]} == ABSTRACTS
-    assert not ABSTRACTS & {t["name"] for t in by_name["raw"]["tables"]}
+    assert {t["name"] for t in by_name[tg.PRIVATE_SOURCE]["tables"]} == PRIVATE_TIER
+    assert not PRIVATE_TIER & {t["name"] for t in by_name["raw"]["tables"]}
     for t in by_name[tg.PRIVATE_SOURCE]["tables"]:
-        assert t["meta"]["private_store"] is True and t["meta"]["live_only"] is False
+        assert t["meta"]["private_store"] == "rows" and t["meta"]["live_only"] is False
 
 
 def test_the_abstract_fact_never_carries_the_text() -> None:
@@ -155,7 +158,7 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
 ) -> None:
     lake = _lake(tmp_path)
     shas = _shas(lake)
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
     assert warning is None
     rows = _rows(sql)
     version = "private-" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
@@ -171,20 +174,20 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
 
 
 def test_a_sample_is_left_out_and_a_missing_store_is_empty(tmp_path: Path) -> None:
-    sql, warning = dbt_raw.private_load_sql(tmp_path / "nowhere", "idweek_abstracts", FIELDS)
+    sql, warning = dbt_raw.private_load_sql(tmp_path / "nowhere", "idweek_abstracts", FIELDS, kind="rows")
     assert sql == empty_sql(FIELDS)
     assert warning is not None and "has no private store on this machine" in warning
     lake = _lake(tmp_path)
     manifest = _folder(lake) / "year=2025.manifest.json"
     manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "complete": False}))
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
     assert {r[1] for r in _rows(sql)} == {"2024"}
     assert warning == (
         "idweek_abstracts: partitions year=2025 were not read in full (a sample, or no manifest), so "
         "stg_idweek_abstracts leaves them out. Run the full harvest to include them."
     )
     (_folder(lake) / "year=2024.manifest.json").unlink()
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
     assert sql == empty_sql(FIELDS)
     assert warning is not None and "partitions year=2024, year=2025 were not read in full" in warning
 
@@ -194,7 +197,7 @@ def test_a_partition_that_no_longer_matches_its_manifest_stops_the_build(tmp_pat
     part = _folder(lake) / "year=2024.jsonl"
     part.write_text(part.read_text().replace("Synthetic abstract 1", "Edited abstract 1"))
     with pytest.raises(private.PrivateStoreChanged, match=r"year=2024\.jsonl in its private store no longer"):
-        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS)
+        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
     with pytest.raises(bm.BuildManifestError, match="its private store can't be pinned"):
         bm.private_inputs(REGISTRY, lake)
 
@@ -300,12 +303,12 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
     (store / "year=2025.manifest.json").write_text(json.dumps({"complete": True, "rows": 1, "sha256": sha}))
     private_ids = {p.name for p in (lake / "private").iterdir()}
     private_dois = {
-        json.loads(line)["doi"]
+        json.loads(line).get("doi") or json.loads(line)["page_url"]  # CROI's rows have a page, no DOI
         for f in (lake / "private").rglob("*.jsonl")
         for line in f.read_text().splitlines()
         if line.strip()
     }
-    assert private_ids > ABSTRACTS and len(private_dois) > 4
+    assert private_ids > PRIVATE_TIER and len(private_dois) > 4
 
     out = tmp_path / "hub"
     rel = export_public(reg, lake, str(out), run_date=RUN)
@@ -373,22 +376,103 @@ def test_an_unnests_key_the_contract_lacks_is_refused_in_plain_words() -> None:
         tg.unnested_sql(odd, "x", {fact.id: fact})
 
 
-def test_a_private_tier_source_cannot_rename_a_stored_column() -> None:
-    from dataclasses import replace
+def test_a_private_tier_source_reads_a_renamed_field_from_the_column_its_store_writes() -> None:
+    """The store writes each row under its contract's column names (private.write_rows); a column that reads a
+    printed field (CROI's "Abstract Number") is read from that column and handed to staging under the field's name,
+    so staging reads what the read path reads (query.Engine._read_private)."""
+    doc = __import__("yaml").safe_load(tg.raw_sources(REGISTRY))
+    tables = {t["name"]: t for s in doc["sources"] for t in s["tables"]}
+    croi = tables["croi_abstracts_index"]["meta"]["stored_as"]
+    assert croi["Abstract Number"] == "abstract_number" and croi["document_url"] == "page_url"
+    assert tables["idweek_abstracts"]["meta"]["stored_as"] == {}
+    lake = FIXTURES
+    fields = ["Abstract Number", "year", "document_url", "title"]
+    sql, warning = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, croi, kind="rows")
+    assert warning is None
+    got = _rows(f'SELECT "Abstract Number", year, document_url, title FROM ({sql})')
+    assert got[0][:2] == ("101", "2025") and got[0][2].endswith("-101-2025/")
+    # Without the map, a renamed field reads a name no stored row has: empty, never another column's value.
+    bare, _ = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, kind="rows")
+    assert {r[0] for r in _rows(f'SELECT "Abstract Number" FROM ({bare})')} == {None}
+    ds = REGISTRY.get("croi_abstracts_index")
+    renamed = [c for c in ds.contract.columns if c.source_field != c.name]
+    assert renamed and all(tg.stored_as(ds)[c.source_field] in ds.contract.column_names for c in renamed)
 
-    ds = REGISTRY.get("idweek_abstracts")
-    col = ds.contract.columns[0]
-    renamed = replace(
-        ds,
-        contract=replace(ds.contract, columns=[replace(col, source_field="DOI"), *ds.contract.columns[1:]]),
-    )
 
-    class One:
-        def __iter__(self) -> Any:
-            return iter([renamed])
+def test_a_field_two_columns_read_is_read_from_one_column_by_dbt_and_the_server_and_both_agree(
+    tmp_path: Path,
+) -> None:
+    """CROI's page_url and source_url both read document_url. dbt (stored_as) and the server
+    (Engine._read_private) read the field from the same stored column (Contract.stored_columns: the first in
+    contract order), and the fixture stores hold the same value in both columns on every row."""
+    from health_data_registry.query import Engine
 
-    with pytest.raises(ValueError, match="can't declare another sourceField"):
-        tg.raw_sources(cast(Any, One()))
+    ds = REGISTRY.get("croi_abstracts_index")
+    readers = [c.name for c in ds.contract.columns if c.source_field == "document_url"]
+    assert readers == ["page_url", "source_url"]
+    assert ds.contract.stored_columns["document_url"] == tg.stored_as(ds)["document_url"] == "page_url"
+    for src in tg.private_tier(REGISTRY):
+        shared: dict[str, list[str]] = {}
+        for c in src.contract.columns:
+            shared.setdefault(c.source_field, []).append(c.name)
+        twice = {f: cols for f, cols in shared.items() if len(cols) > 1}
+        assert all(f not in tg.stored_as(src) or tg.stored_as(src)[f] == src.contract.stored_columns[f]
+                   for f in shared)  # fmt: skip
+        for path in sorted((FIXTURES / "private" / src.id).glob("*.jsonl")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                for f, cols in twice.items():
+                    assert len({row.get(c) for c in cols}) == 1, (src.id, path.name, f, cols)
+    # The server hands staging the value from page_url, as dbt reads it, even where source_url differs.
+    lake = tmp_path / "lake"
+    shutil.copytree(FIXTURES / "private" / ds.id, lake / "private" / ds.id)
+    engine = Engine(registry=REGISTRY, lake=lake, hub=None, fetch_at_run_time=False)
+    data = lake / "private" / ds.id / "year=2026.jsonl"
+    rows = [{**json.loads(x), "source_url": "https://www.croiconference.org/elsewhere/"}
+            for x in data.read_text(encoding="utf-8").splitlines()]  # fmt: skip
+    data.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    meta = lake / "private" / ds.id / "year=2026.manifest.json"
+    doc = json.loads(meta.read_text(encoding="utf-8"))
+    doc["sha256"] = hashlib.sha256(data.read_bytes()).hexdigest()
+    meta.write_text(json.dumps(doc), encoding="utf-8")
+    records, _ = engine._read_private(ds)
+    assert {r["document_url"] for r in records if r["year"] == "2026"} == {
+        "https://www.croiconference.org/abstract/synthetic-abstract-101-2026/"
+    }
+
+
+def test_a_text_mart_warns_on_a_key_its_index_mart_lacks() -> None:
+    """The croi_abstract entity (semantic models) becomes a warn-severity test that every (abstract_number, year)
+    in fct_croi_abstract_texts exists in fct_croi_abstracts; no other mart gets one."""
+    files = tg.generate(REGISTRY)
+    texts = __import__("yaml").safe_load(files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"])
+    (found,) = [t["keys_exist_in"] for t in texts["models"][0]["data_tests"] if "keys_exist_in" in t]
+    assert found == {
+        "name": "fct_croi_abstract_texts_croi_abstract_in_fct_croi_abstracts",
+        "arguments": {"to": "ref('fct_croi_abstracts')", "columns": ["abstract_number", "year"],
+                      "to_columns": ["abstract_number", "year"]},
+        "config": {"severity": "warn"},
+    }  # fmt: skip
+    others = [p for p, text in files.items() if p.suffix == ".yml" and "keys_exist_in" in text]
+    assert others == [tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"]
+    macro = (REPO / "transform" / "macros" / "generic_tests.sql").read_text(encoding="utf-8")
+    assert "{% test keys_exist_in(model, to, columns, to_columns) %}" in macro
+
+
+def test_the_croi_facts_are_keyed_by_number_and_year_and_never_carry_the_text() -> None:
+    files = tg.generate(REGISTRY)
+    fact = files[tg.MODELS_DIR / "marts" / "fct_croi_abstracts.sql"]
+    texts = files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.sql"]
+    research = files[tg.MODELS_DIR / "marts" / "fct_research_abstracts.sql"]
+    assert "{{ ref('int_croi_abstracts_index') }}" in fact and "{{ ref('int_croi_abstracts_text') }}" in texts
+    for sql in (fact, texts, research, files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_tags.sql"]):
+        assert '"abstract_text"' not in sql and '"body"' not in sql
+    assert "croi" not in research  # a DOI-keyed stack: CROI has no DOI, so it sits beside it, never in it
+    for name in ("fct_croi_abstracts", "fct_croi_abstract_texts"):
+        schema = files[tg.MODELS_DIR / "marts" / f"{name}.yml"]
+        assert f"{name}_one_row_per_abstract_number_year" in schema
+    research_contract = _contract(_fact_text())
+    assert {d.id for d in tg.stacked_datasets(REGISTRY, research_contract)} == ABSTRACTS
 
 
 def test_a_manifest_with_no_sha256_says_so(tmp_path: Path) -> None:
@@ -398,14 +482,38 @@ def test_a_manifest_with_no_sha256_says_so(tmp_path: Path) -> None:
     del doc["sha256"]
     manifest.write_text(json.dumps(doc))
     with pytest.raises(private.PrivateStoreChanged, match="records no sha256"):
-        private.complete_partitions(lake, "idweek_abstracts")
+        private.complete_partitions(lake, "idweek_abstracts", kind="rows")
 
 
 def test_the_store_version_is_the_one_the_read_path_cites_when_every_partition_is_complete(
     tmp_path: Path,
 ) -> None:
     lake = _lake(tmp_path)
-    found = private.complete_partitions(lake, "idweek_abstracts")
+    found = private.complete_partitions(lake, "idweek_abstracts", kind="rows")
     _rows_read, manifests, _skipped = private._read_folder(_folder(lake))
     assert not found.left_out
     assert found.version == "private-" + private.PrivateRows([], "local", manifests).version
+
+
+def test_a_partition_of_the_other_kind_is_never_pinned_or_built(tmp_path: Path) -> None:
+    # #768: a store of rows (the abstract indexes) whose partition says it holds the publisher's records, e.g. left
+    # from before the store's declared kind changed, is left out of the pin and of an unpinned build alike.
+    lake = _lake(tmp_path)
+    manifest = _folder(lake) / "year=2024.manifest.json"
+    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "store": "records"}))
+    found = private.complete_partitions(lake, "idweek_abstracts", kind="rows")
+    assert [p["file"] for p in found.read] == ["year=2025.jsonl"]
+    assert found.left_out == ["year=2024"] and found.other_kind == ["year=2024"]
+    entry = bm.resolve_inputs(REGISTRY, lake, private_tier=True)["idweek_abstracts"]
+    assert entry["partial"] is True and entry["private_store"]["left_out"] == ["year=2024"]
+    assert [p["file"] for p in entry["private_store"]["partitions"]] == ["year=2025.jsonl"]
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    assert (
+        warning is not None and "year=2024 hold another kind than its private store holds (rows)" in warning
+    )
+    assert "year=2024.jsonl" not in sql and "year=2025.jsonl" in sql
+
+
+def test_a_private_raw_source_without_its_kind_is_not_read(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="is not a kind of private store"):
+        dbt_raw.private_load_sql(_lake(tmp_path), "idweek_abstracts", FIELDS, kind="None")

@@ -21,13 +21,14 @@ Every tool only reads data. None of them can change anything, upload anything or
 | [`get_rate`](#get_rate) | How common is it here, per 100,000? |
 | [`get_provenance`](#get_provenance) | Where exactly did these numbers come from? |
 | [`list_caveats`](#list_caveats) | What can't this data tell me? |
-| [`find_prior_work`](#find_prior_work) | Has this been looked at before? (coming) |
+| [`find_prior_work`](#find_prior_work) | Has this been looked at before? |
 | [`get_publication_outlook`](#get_publication_outlook) | How often do abstracts at this conference become papers? |
 | [`choose_output_format`](#choose_output_format) | Which format should I aim for with this project? |
 | [`compare_rates`](#compare_rates) | Is it higher here than there, or now than then? |
 | [`get_trend`](#get_trend) | Is it rising? |
 | [`age_adjust`](#age_adjust) | Does age explain the difference? |
 | [`check_signal`](#check_signal) | Is this week unusual? |
+| [`compare_publications`](#compare_publications) | Did a year's figure change when CDC printed it again? |
 | [`query_sql`](#last-resort-query_sql) | Anything the others can't do |
 
 The same list, as the server itself describes each tool to Claude:
@@ -41,15 +42,17 @@ The same list, as the server itself describes each tool to Claude:
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
+| `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -72,10 +75,9 @@ The same list, as the server itself describes each tool to Claude:
   and what it means: empty cells, suppressed cells, total rows, catchment areas, screening counts. A figure you ask
   for is worked out, and where the source's contract or a data check says it may mislead, a note says so in plain
   words, names its source and, where there is one, puts the figure without that problem beside it. A copy of the
-  data whose checks never ran is never used. Today some tools still refuse, or leave total rows out of a sum,
-  instead (see [When a tool says no](#when-a-tool-says-no)), and a copy that failed a serious data check is held
-  back too, so you get the copy before it. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide)
-  has the rule and where today differs.
+  data whose checks never ran is never used. Today a copy that failed a serious data check is held back too, so
+  you get the copy before it. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide) has the
+  rule and where today differs.
 - **Every number is labelled.** The `measure` column says whether it is a count, rate, percent or estimate, and
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
@@ -172,9 +174,22 @@ caveats, the open questions, how to cite it, its licence and review status.
 |---|---|---|
 | `source_id` | yes | The dataset, e.g. `cdc_nndss_weekly` |
 
-**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`).
+**Returns:** a short plain-text description (or the same as structured data with `fmt="json"`). Where the
+dataset's contract says what a figure is and what it isn't, the description gives both, column by column.
 
-**Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?"
+**Before you compare two sources,** check that their figures count the same thing. Matching weeks and matching
+units don't make two figures comparable. CDC's ILINet publishes two percentages of outpatient visits for
+influenza-like illness: one weighted, for the nation, and one unweighted, for states and HHS regions. Both are a
+"% of outpatient visits", yet they are different figures. Other sources divide by something else: the NSSP
+percentage is of emergency department visits.
+
+The structured form names, for each figure, the column it reads, its unit, whether its rows are ever added up and
+the filters that pick its rows, including the figures read for one subgroup or for a comparison between groups. It
+describes what each figure is. It doesn't say which places and weeks the loaded copy covers; the description gives
+the copy's row counts and its first and last period.
+
+**Try:** "Before we use it, describe the NNDSS weekly dataset: what can't it tell me?" Or, before a comparison:
+"Do ILINet's national and state percentages count the same thing?"
 
 ### `suggest_datasets`
 
@@ -184,10 +199,31 @@ caveats, the open questions, how to cite it, its licence and review status.
 |---|---|---|
 | `question` | yes | Your question, e.g. "Is congenital syphilis rising in Michigan since 2022?" |
 
-**Returns:** one row per source with `source_id`, `can_answer` (yes or no), `why` (for example "goes down to
-nation only, not state", or "covers 2011-2022 only") and `what_it_supports`. The notes say how your question was
-read (condition words, places, years), and repeat that public data shows what and where, while your hospital's own
-data, kept in approved systems, answers why.
+**Returns:** one row per source with `source_id`, `can_answer` (yes, unknown or no), `why` (for example "goes
+down to nation only, not state", or "covers 2011-2022 only"), `what_it_supports` and `role`, which says what the
+source adds to your question:
+
+- `direct`: it holds the figure you asked for, for the condition you asked about. Where it holds more than one
+  series for the condition (C. auris clinical cases and screening cases), `why` names the one you asked for.
+- `supporting`: read beside a direct answer, never on its own, so its `can_answer` stays no. A Census population
+  is the denominator of a rate you asked for, and `why` says whether the ages of the case counts are known. A
+  covariate (such as social vulnerability) is read beside the disease source it fits.
+- `context`: related, but not the figure asked. For example, the state's figure when you asked about one of its
+  counties, or case counts in people when you asked about lab isolates.
+- `unknown`: the source doesn't yet say enough (its places, for example) to tell.
+- `none`: it doesn't answer this question.
+
+A rate question names the population only when it uses the word "rate"; "per 100,000" alone doesn't yet.
+
+The notes say how your question was read (condition words, places, years), and repeat that public data shows what
+and where, while your hospital's own data, kept in approved systems, answers why.
+
+Right under how your question was read, the notes say in plain words how much of it public data here can
+answer: the best available answer and where to get it, then, where part of the question can't be answered, the
+one or two gaps that change how you'd read it. For example: "No public source here breaks C. auris (clinical cases)
+down by county; CDC NNDSS Weekly Data's figure for Michigan as a whole is the closest: use get_series for
+Michigan." A gap is never a count of zero cases. A program that reads the JSON answer also gets each part of the
+question with a short code (`feasibility`).
 
 **Try:** "Which public datasets could support a project on C. diff in older adults?"
 
@@ -211,7 +247,9 @@ fetch time and case definition.
 `measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`. Then notes: the method, the publisher's web
 address, the main caveats, whether how its figures are read is still a draft, and whether the local copy is a partial sample.
 `lower` and `upper` are filled only where the publisher gives bounds. Empty values are missing, suppressed or not
-reported (CDC's `-`, no reported cases), never zeros; `flag` says which.
+reported (CDC's `-`, no reported cases), never zeros; `flag` says which. A value the tool adds up from several of
+the source's rows, some of them empty, is the sum of the reported ones, and `period_status` says how many had no
+number.
 
 **Try:** "How many clinical C. auris cases did Michigan and Ohio report each year from 2022 to 2025?" The
 [README example](../README.md#example) charts CDC's figures for Michigan alone, each year-end count beside CDC's
@@ -220,7 +258,7 @@ later count for that year.
 ### `get_aligned_with_gbd`
 
 **The same observed rows, labelled with GBD's place and cause names,** plus the exact IHME GBD connector call to
-run next. This tool never calls GBD and never judges the two against each other.
+run where one fits. This tool never calls GBD and never judges the two against each other.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -230,13 +268,28 @@ run next. This tool never calls GBD and never judges the two against each other.
 
 **Returns:** `gbd_location_name`, `fips`, `location_as_published`, `year`, `condition`, `observed_value`, `lower`,
 `upper`, `observation_type`, `period_status`, `flag`, `measure`, `case_status`, `source_id`, `retrieved_at`,
-`gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. `lower` and `upper` are the publisher's own bounds, given only
-where the publisher's value is a modelled estimate (WHO); observed counts have none. The suggested call
-is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen), with years capped at 2023, the last
-GBD 2023 year. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+`gbd_cause`, `gbd_pathogen`, `gbd_relationship_note`, `suggested_gbd_call`, and, with `fmt="json"` only (for client
+code, never shown to a clinician), `gbd_relationship` and `gbd_reasons`.
+`lower` and `upper` are the publisher's own bounds, given only where the publisher's value is a modelled estimate
+(WHO); observed counts have none.
 
-**Try:** "Line up reported legionellosis in the Great Lakes states with GBD names, then run the GBD call it
-suggests."
+Each row's note says, in one sentence, how it relates to GBD, and why:
+
+| The note begins | What it means | GBD call on the row |
+|---|---|---|
+| "Possible GBD counterpart" | The GBD cause, measure, year and place match what was observed. Case definitions and ascertainment aren't checked: compare them first. | Yes |
+| "Background only, not this row's GBD counterpart" | Something is known to differ: a year after 2023, a GBD cause or pathogen that covers more or less than the condition (GBD's Candida spp. for C. auris), a measure GBD's lookup doesn't have, or part of a place. Read GBD as background, never as this row's counterpart. | No |
+| "Not yet known whether GBD has a counterpart" | Something the comparison needs isn't confirmed yet, such as whether GBD's cause counts the same infections. Show GBD's figure as unconfirmed and say what isn't known. | Only where the cause, measure and place are known |
+
+No GBD cause is yet declared to count the same infections as a condition here, so for now no note says "Possible
+GBD counterpart", and most say "Not yet known".
+
+The suggested call is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen, in the row's own
+year), only in a measure the connector has; no other measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
+cause) is listed once below the table, with why it isn't a counterpart. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+
+**Try:** "Line up reported syphilis in the Great Lakes states with GBD names, then tell me which rows GBD could
+be set beside and what isn't known."
 
 ### `get_rate`
 
@@ -253,8 +306,8 @@ with its own interval where it has one.
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients), `cases` (the
-count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
-from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
+count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, what a rate may mislead
+about, an unreliable-rate flag from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
 `computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
 For a source that publishes running totals (NNDSS), each year can have two rows: the year's own running total at
 year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
@@ -280,9 +333,18 @@ that list. A figure a source publishes for its whole area is used for the nation
 less (for example the Emerging Infections Program sites), never divided by the nation's population otherwise.
 
 The population is the Census Bureau's 1 July estimate (Vintage 2025) for states and the nation, 2020–2025. A count
-that is suppressed, has no number (CDC's `-`, read as not reported), covers only part of a place (for example New
-York State without New York City) or has no population gets no rate, and the `flags` column says why. Counts that
-are not new cases of disease (animal rabies; *C. auris* screening, which finds colonisation) get no rate either.
+that is suppressed, has no number (CDC's `-`, read as not reported) or has no population gets no rate, and the
+`flags` column says why: there is nothing to divide. Where a rate may mislead, it is worked out and `flags` says
+so, naming the contract rule behind it:
+
+- *C. auris* screening counts colonisation found on screening swabs: "screening detections, not incidence". The
+  clinical cases' rate comes back beside it, on its own row.
+- Animal rabies counts rabid animals: "not a rate of disease in people".
+- A count that covers only part of a place (New York State without New York City; a RESP-NET site's catchment
+  counties): "catchment area only", because the whole place's population overstates the denominator.
+- A count that the tool adds up from several of the source's rows, some of them empty: the rate is from the
+  reported ones only, so it may be too low. A population with a gap is named the same way: the rate may be too
+  high.
 
 **Try:** "What was the crude rate of reported legionellosis per 100,000 in Michigan in 2024?"
 
@@ -318,12 +380,60 @@ the contract is still a draft, and the place traps that apply everywhere.
 
 **Try:** "What are the caveats for C. auris data?"
 
+### `compare_publications`
+
+**Did a year's figure change when CDC printed it again?** CDC's weekly NNDSS tables print each year's cases so far,
+and the next year's tables print a figure for the same year to the same week beside the new year. CDC doesn't say
+whether that later figure counts exactly what the first printing counted. This tool sets the two printings side by
+side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual count where
+the registry holds it. Today that is clinical *C. auris* for 2023.
+
+| Parameter | Required | What it does |
+|---|---|---|
+| `condition` | yes | One condition, in the weekly tables' words (for example "Candida auris, clinical") |
+| `year` | yes | The year whose figure is compared: for 2023, the 2023 and 2024 tables |
+| `week` | no | The MMWR week to compare at (default: the latest week of that year in the registry's copy) |
+| `locations` | no | Only these places |
+| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, the figures with each area left out in turn, and, for a whole year, CDC's finalized annual count beside both printings |
+| `drop_largest` | no | With the worksheet, the figures without the 1, 2 or more areas with the largest changes |
+
+**Returns:** for each area, both weekly figures (`original_value`, `later_value`), the difference, and what changed
+in plain words. When the comparison covers the whole year, CDC's finalized annual count (`final_value`) is shown beside
+them, with its own source and date. The counts over the reporting areas say how many changed and how (`pairing_summary` in JSON). The national row and the
+census-division rows are shown apart from the areas and never counted with them.
+
+All three are CDC's own figures. The tool shows them side by side and never picks one. A code such as `-` (CDC's "no
+reported cases": the jurisdiction sent no cases, read as not reported) or `N` (not reportable) is never turned into
+0. A change between printings isn't an error, an outbreak or a cause, and the tool gives no reason for one: CDC
+doesn't say why a later printing differs.
+
+**Example.** An infectious diseases fellow is writing up clinical *C. auris* in Michigan for 2023 and has the
+week-52 figure from the 2023 weekly table. They ask:
+
+> "Did Michigan's 2023 C. auris (clinical) count change when CDC printed it again, and what is CDC's final
+> number?"
+
+Claude calls `compare_publications` with `condition` "Candida auris, clinical", `year` 2023, `week` 52 and
+`locations` ["Michigan"] (2023 has 52 MMWR weeks, so week 52 covers the whole year), and answers along these
+lines. The figures here are invented to show the shape of the answer; they aren't CDC's:
+
+> In CDC's 2023 week-52 weekly table, Michigan had 40 clinical *C. auris* cases so far that year. The 2024
+> week-52 table printed 52 for 2023 to the same week, 12 more; CDC doesn't say whether the two count exactly the
+> same thing. CDC's finalized 2023 annual table (Table 2d)
+> gives 52, the same as the later printing and 12 more than the first. Both weekly figures are provisional; the
+> finalized table is CDC's count once it closed the year's data. Whichever figure you report, say which printing it
+> comes from. These figures count confirmed cases only: CDC stopped counting probable cases of clinical
+> *C. auris* in 2023, so a comparison with 2022 or earlier compares different case definitions.
+
+**Try:** "Did Michigan's 2023 C. auris (clinical) count change between CDC's 2023 and 2024 weekly tables?"
+
 ### `find_prior_work`
 
 **Conference abstracts already presented** at IDWeek, the SHEA Spring Conference, the APIC Annual Conference and
-ICID, from their journal supplements: title, conference, year, DOI link and our word-rule tags, one row per abstract, each
-with where its record came from. Ask "IDWeek abstracts from 2023 to 2025 that used GBD data", or "how many each
-year?".
+ICID, from their journal supplements, and at CROI, from CROI's own abstract pages: title, conference, year, link (the
+DOI, or the abstract's page on CROI's site) and our word-rule tags, one row per abstract, each with where its record
+came from. Ask "IDWeek abstracts from 2023 to 2025 that used GBD data", "CROI abstracts on doxycycline PEP", or "how
+many each year?".
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -331,7 +441,7 @@ year?".
 | `dataset` | no | A data set the abstract used, e.g. "GBD", "NHSN" or "NHANES" |
 | `geography` | no | A place named in the abstract, e.g. "Michigan" |
 | `years` | no | A year or a span, e.g. "2023-2025" |
-| `conference` | no | IDWeek, SHEA, APIC or ICID |
+| `conference` | no | IDWeek, SHEA, APIC, ICID or CROI |
 | `count_by` | no | Count instead of list: by conference, year or tag (or several) |
 | `with_text` | no | Add each abstract's text, with its authors, journal and licence, only where its licence (CC BY or CC0) allows; others are read at their link |
 
@@ -339,9 +449,19 @@ The filters you give are all applied. A term that names one of our word rules (e
 abstract's word-rule tags and the same rule read over its title and the text we hold; any other term matches as the
 words you typed. Word-rule tags come from fixed word rules, never a model, so a missing tag doesn't mean the topic
 is absent. A year the index holds with no match counts 0. If you ask for years the index doesn't hold, the answer
-says so and never counts them as zero. CROI isn't in the index yet. Each conference's abstracts sit in their own private store, because their
-terms don't allow a public copy. When a store can't be reached, the answer names it and gives that conference's
-own page.
+says so and never counts them as zero.
+
+Every answer says, for each conference, which years were searched in full, which only in part (a sample of the
+year's abstracts, not all of them) and which not at all. When nothing matches and a year you asked for isn't fully
+indexed, the answer says so instead of "no match", and points you to the conference's own site and PubMed.
+
+A CROI abstract comes with a short excerpt of its text beside its link: the opening words, cut to the excerpt limit
+(a few hundred characters; each answer gives the number), never the whole text. CROI Foundation owns that text, so
+read the abstract in full on CROI's site. The search index holds only CROI's titles, not its abstract text, so for
+CROI your words are matched in titles (and in word-rule tags, which our word rules set from each abstract's full
+text); the answer says so. Each conference's abstracts sit in their own private
+store, because their terms don't allow a public copy. When a store can't be reached, the answer names it and gives
+that conference's own page.
 
 ### `get_publication_outlook`
 
@@ -413,12 +533,15 @@ difference and percent change of the two published figures.
 **Returns:** a row per rate, then the rate ratio and the rate difference (`what`, `estimate`, `lower_95`,
 `upper_95`, `cases`, `population`, `period_status`, `flags`, `computed`). With fewer than 5 cases in a group, the
 ratio uses an exact conditional interval and the difference has none. A note says if the case definition changed
-between the two years. When either side gets no rate (for the reasons under [`get_rate`](#get_rate)), it refuses
-and says which side and why; when both sides have a rate but of different kinds (a year-end running total on one
-side, next year's restatement on the other), it says so and compares neither. A note says when the two rates
-were divided by different populations (one by the population of the ages the count covers, one by the whole
-population, as under [`get_rate`](#get_rate)), and the same comparison with both counts over the whole population
-is given beside it, in rows marked "both on the whole population".
+between the two years. A rate that may mislead (see [`get_rate`](#get_rate)) is compared all the same, with the
+same notes; for *C. auris* screening the clinical cases' rates for both sides come back beside the comparison.
+When either side has no rate at all (no count, or no population), or both sides have a rate but of different kinds
+(a year-end running total on one side, next year's restatement on the other), there is nothing to divide: it gives
+no ratio, returns what each side holds (count, population and why there is no rate) and suggests the question to
+ask next.
+A note says when the two rates were divided by different populations (one by the population of the ages the count
+covers, one by the whole population, as under [`get_rate`](#get_rate)), and the same comparison with both counts over
+the whole population is given beside it, in rows marked "both on the whole population".
 
 **Returns, for a publisher's own figures:** `what` (each side, then the ratio, the difference and the percent
 change), `condition`, `figure` (which published figure: crude, age-adjusted, or the publisher's rate, percent or
@@ -442,7 +565,7 @@ its percents, weighted by the published intervals where they exist.
 | `year_start`, `year_end` | no | The years to fit; all years by default |
 | `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly or yearly figures: `true` also fits a period still in progress, which is left out by default |
 | `weeks` | no | For a weekly series: how many of the latest weeks to fit (default 8, at least 3) |
-| `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other |
+| `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other. A trend in rates that may mislead (screening counts, animal counts, part of a place) is fitted with a note, as in [`get_rate`](#get_rate) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `years`, `points_used`, `annual_percent_change`, `lower_95`, `upper_95`,
@@ -509,11 +632,15 @@ uses those and says how many; a year missing between them is a gap, and it refus
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `year`, `weeks`, `current_4_week_total`, `historical_mean`, `historical_sd`,
-`ratio`, `lower_limit`, `upper_limit`, `signal` (above, below or within limits), `source_id`, `computed`. A
-week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead and
-says how many of the weeks read carry that flag.
-For rare conditions and small places most 4-week windows include a `-` week, so it often refuses there. A signal
-means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
+`ratio`, `lower_limit`, `upper_limit`, `signal` (above, below or within limits), `periods_used`, `source_id`,
+`computed`. A week with no number, CDC's `-` (read as not reported) included, is never counted as zero: a 4-week
+total adds up the weeks that have a number, and a note names the weeks that don't. When the current total misses
+a week, `signal` says it may be too low; when a current week isn't in the data yet, `signal` gives no verdict.
+A historical period with no week in the data is left out of the baseline, and the method says how many totals
+the limits use. When the current 4 weeks are
+complete, a second row gives the same check on the historical totals that have a number for every week. When
+none of the current 4 weeks has a number, it gives no signal and returns the weekly counts held for those weeks,
+with the question to ask next; so it does when the data holds no year before the one asked. A signal means more or fewer reports than usual, not an outbreak. For a series of deaths or hospitalized patients, a note
 says the reports are deaths or hospitalized patients, not cases.
 
 **Returns, for a publisher's own weekly rate or percent:** `location`, `condition`, `year`, `weeks`,
@@ -539,29 +666,41 @@ Every row the query returns comes back, in pages when the answer is long (see [p
 come in a fixed order.
 
 It refuses anything but a careful read: more than one statement, anything that writes or reads files, functions
-not on its allowlist, joins between tables that aren't declared, and queries that run too long. A sum follows
-the contract's rules too: across places it leaves the publisher's total rows out of that sum (the method says
-so); it never adds weekly counts or year-to-date counts across weeks; an empty value (CDC's `-` included) stops
-it rather than counting as 0; and it refuses a filter on the count it adds up, which would drop the empty values
-unseen. These rules cover sums only, not other ways of combining values (an average, a product, a largest
-value). A sum that only counts matching rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no
-published number, so it is allowed wherever `count_if` is. It is still a sum, though: on a table with total
-rows it leaves them out and says so, while `count_if` counts them. Prefer the named tools: they apply every rule
-of the contract for you. This is changing, under the rule
-[show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide): these
-refusals and the dropped total rows will become sums with a note, and the figure without the problem beside
-them.
+not on its allowlist, joins between tables that aren't declared, and queries that run too long. A sum is worked
+out as written, and the method notes say what it may mislead about, naming the contract or semantic-model rule
+behind each note:
+
+- A sum across places that takes in the publisher's total rows says so, and a column beside it,
+  `…_without_total_rows`, gives the same sum without them.
+- A sum that meets a count with no number (CDC's `-` included) adds the reported values only, never counting the
+  empty ones as 0, and a column beside it, `…_values_with_no_number`, says how many there were. A filter on the
+  count it adds up, which can drop those values before the sum sees them, gets a note, and that column is left
+  empty rather than 0. A query that swaps an empty value for a number itself (`coalesce(m1, 0)`) is answered,
+  with a note that the query made that number.
+- A sum of weekly counts across weeks says that weekly counts undercount the year and names the year-to-date
+  column to read instead; a sum of year-to-date counts across weeks says that it counts each case again every
+  week.
+
+The columns beside a sum are named after the sum's own name (`AS n` gives `n_without_total_rows`), or, for an
+unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). They come only for a sum that is
+a whole item of the outer `SELECT`; for one inside an
+expression, a window or an inner query, the note says how to get the same figure. These notes cover sums only,
+not other ways of combining values (an average, a product, a largest value). A sum that only counts matching
+rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number, so it is allowed wherever
+`count_if` is. It is still a sum, though: on a table with total rows it takes them in, says so and puts the count
+without them beside it, while `count_if` counts them without a note. Prefer the named tools: they apply
+every rule of the contract for you.
 
 ## When a tool says no
 
 A tool never shows a stack trace or an error code to you. It says, in plain words, what happened and what to try.
 
 Under the rule [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide),
-a figure that may mislead comes back with a note instead of a refusal, and the only data problem that holds data
-back is a data check that never ran. Today some tools still refuse a sum, a running total asked the wrong way, or
-a rate for counts that are not new cases of disease: the rows marked "(today; this is changing)" below. Today a
-copy of the data that failed a serious data check is also held back. Neither case shows you a refusal: the tool
-answers from the copy before it, and the fetch time in the provenance line says how old that copy is. If the
+a figure that may mislead comes back with a note instead of a refusal. When the figure itself can't be worked out
+(nothing to divide, no week with a number), the tool returns the closest data it holds, says how it differs from
+what you asked, and suggests the next question. The only data problem that holds data back is a data check that
+never ran. Today a copy of the data that failed a serious data check is also held back. That case shows you no refusal: the tool answers from
+the copy before it, and the fetch time in the provenance line says how old that copy is. If the
 numbers look older than the publisher's page, run the [Something's wrong](helpers.md#somethings-wrong) helper.
 
 The common ones:
@@ -573,19 +712,15 @@ The common ones:
 | "No source that reports '…' publishes it for sex '…'" | The publisher gives no figures for that subgroup; the groups it does give are listed | Ask for a listed group, or without `sex` or `age_group` |
 | "'…' names N different conditions here, and the rows of each are below …" | A broad term ("hepatitis") matches several conditions; each one's rows are shown, labelled in the condition column | Read each condition on its own, or ask again with one of the names listed to see only that one |
 | "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
-| "Rates and estimates can't be added up …" | More than one published rate matches, and rates are never combined (today; this is changing) | Choose the breakdown it names |
-| "… is a running total, so it is read once per …" or "… is read at one …" | A running total asked for the wrong way (today; this is changing) | Ask by year, for one place at a time, or at one week |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |
-| "No rate per 100,000 people is given for '…'" | The counts are not new cases of disease in people (animal rabies; *C. auris* screening, which finds colonisation) (today; this is changing) | Use `get_series` for the counts, or, for *C. auris*, ask about the clinical cases |
-| "This would add up counts across several weeks …" | Adding up a year's weekly counts gives too few cases: late reports reach only the year-to-date count (today; this is changing) | Ask `get_series` for the year, or ask for one week |
-| "This sum includes a count that has no number …" or "This sum filters on the count it adds up …" | `query_sql` met a count with no number (CDC's `-`, unavailable or suppressed), which is never counted as 0 or left out unseen (today; this is changing) | Ask for the rows without adding them up, or use `get_series` |
-| "A rate for … can't be worked out …" | `compare_rates`: one side gets no rate (see [`get_rate`](#get_rate)) (today; this is changing) | Use `get_series` for the counts on that side |
 | "Population counts (Census) aren't loaded yet …" | `get_rate` has no denominator on this setup | Use `get_series`, or a published rate |
 | "… could not be reached to download …" | A restricted source (WHO) is fetched from the publisher, and the publisher's site didn't answer | Try again in a few minutes |
 | "The hub release … has no file …" or "… does not list …" | The hub release the server reads from is incomplete | Try again later, or [open an issue](https://github.com/jtouley/health-data-registry/issues) |
 | "The abstract index doesn't hold …'s abstracts" | `find_prior_work`: that conference isn't indexed; the answer lists the ones that are | Ask for a conference listed, or search PubMed |
 | "The abstract index holds no abstracts for …" or "… holds no abstracts yet" | `find_prior_work`: those years aren't indexed, or the conference's store is empty; the answer lists the years it holds | Ask for years listed, or search PubMed |
 | "'…' isn't a year or a span of years" | `find_prior_work` couldn't read `years` | Ask with a year (2024) or a span (2023-2025) |
+| "No abstract matched in the years the index holds in full. … not fully indexed for …, so this doesn't show that nothing was presented" | `find_prior_work`: nothing matched, and some years you asked for are held only in part or not at all | Search the conference's own abstract site for those years, or PubMed |
+| "…'s terms let this server quote its abstract text only briefly" | `query_sql` or a data tool on CROI's text store, which they never read | Use `find_prior_work`, which shows each abstract's link and a short excerpt |
 | "No conference abstracts could be read …" | `find_prior_work`: no conference's private store could be reached on this setup | Open the conference pages listed, or search PubMed |
 | "Prior work isn't searched here yet …" | This setup holds no conference abstract index | Search PubMed |
 | "The open data hub … could not be reached …" | The hub didn't answer just then (a passing outage or no internet) | Check the connection and try again in a few minutes |

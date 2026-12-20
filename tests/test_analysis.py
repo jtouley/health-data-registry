@@ -359,7 +359,9 @@ def test_rate_flags_unreliable_partial_and_suppressed_never_zero(env: tuple[Regi
     assert "unreliable by the source's own rule" in rows["Wyoming"]["flags"]
     assert rows["Wyoming"]["rate_per_100k"] is not None
     ny = rows["New York"]
-    assert ny["rate_per_100k"] is None and "excludes New York City" in ny["flags"]
+    # A count that covers part of the place: worked out, labelled, citing the contract (ADR 0018; was no rate).
+    assert ny["rate_per_100k"] is not None and "excludes New York City" in ny["flags"]
+    assert "catchment area only" in ny["flags"] and "partialPlaces" in ny["flags"]
     assert "unreliable" not in rows["Michigan"]["flags"]
 
 
@@ -462,7 +464,7 @@ def test_compare_refusals(env: tuple[Registry, Engine]) -> None:
     assert "Say what to compare with" in str(same)
     ny = analysis.compare_rates(reg, eng, condition="legionellosis", location="New York", year=2023,
                                 other_location="Ohio")  # fmt: skip
-    assert "can't be worked out" in str(ny) and "New York City" in str(ny)
+    assert "catchment area only" in str(ny) and "New York City" in str(ny)  # compared, with the note
     later = analysis.compare_rates(
         reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2024
     )
@@ -522,11 +524,11 @@ def test_trend_splits_at_definition_change_and_leaves_out_provisional(env: tuple
 
 def test_trend_never_falls_back_from_rates_to_counts(env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    refused = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
-    assert "needs a Census population for every year" in str(refused) and "only part of the place" in str(
-        refused
-    )
-    assert 'fit_on="counts"' in str(refused) and "2015-2023" in str(refused)
+    # New York's counts cover part of the state: the trend in rates is fitted on rates, never on counts in its
+    # place, and says the population overstates the denominator (partialPlaces, ADR 0018).
+    on_rates = analysis.get_trend(reg, eng, condition="legionellosis", location="New York", fmt="json")
+    assert fits(on_rates) and all(r["fit_on"].startswith("rates") for r in fits(on_rates))
+    assert any("catchment area only" in n and "partialPlaces" in n for n in on_rates["notes"])
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2020,
                              include_provisional=True, fit_on="counts", fmt="json")  # fmt: skip
     (row,) = fits(out)
@@ -556,7 +558,7 @@ def test_trend_refuses_too_few_points(env: tuple[Registry, Engine]) -> None:
     text = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2022)
     assert "at least 3 usable years" in str(text) and "A year still in progress is never fitted" in str(text)
     ny = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
-    assert "only part of the place" in str(ny)
+    assert "catchment area only" in str(ny) and "partialPlaces" in str(ny)  # fitted, with the note
     assert "as counts of cases, deaths or hospitalized patients" in str(
         analysis.get_trend(reg, eng, condition="mumps", location="Ohio")
     )
@@ -752,13 +754,15 @@ REFUSALS = [
                                          fmt="json"), "nothing_to_compare"),
     (lambda r, e: analysis.compare_rates(r, e, condition="mumps", location="Ohio", year=2023, other_year=2022,
                                          fmt="json"), "unknown_condition"),
-    (lambda r, e: analysis.compare_rates(r, e, condition="legionellosis", location="New York", year=2023,
-                                         other_location="Ohio", fmt="json"), "no_rate"),
+    (lambda r, e: analysis.compare_rates(r, e, condition="mumps", location="Ohio", year=2023,
+                                         other_location="Michigan", fmt="json"), "unknown_condition"),
     (lambda r, e: analysis.get_trend(r, e, condition="mumps", location="Ohio", fmt="json"), "unknown_condition"),
     (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Michigan", year_start=2022,
                                      fmt="json"), "too_few_points"),
-    (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="New York", fmt="json"),
-     "no_denominator"),
+    # New York's counts cover part of the state: its trend on rates is fitted with a note now (ADR 0018), so this
+    # case asks a comparison with nothing to compare instead.
+    (lambda r, e: analysis.compare_rates(r, e, condition="legionellosis", location="New York", year=2023,
+                                         fmt="json"), "nothing_to_compare"),
     (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Ohio", fit_on="x",
                                      fmt="json"), "bad_fit_on"),
     (lambda r, e: analysis.age_adjust(r, e, condition="legionellosis", location="Ohio", year=2023, fmt="json"),
@@ -771,8 +775,8 @@ REFUSALS = [
                                         fmt="json"), "no_weekly_series"),
     (lambda r, e: analysis.check_signal(r, e, condition="legionellosis", location="Ohio", year=2024, week=7,
                                         fmt="json"), "week_out_of_range"),
-    (lambda r, e: analysis.check_signal(r, e, condition="legionellosis", location="Ohio", year=2024, week=30,
-                                        fmt="json"), "incomplete_history"),
+    (lambda r, e: analysis.check_signal(r, e, condition="legionellosis", location="Ohio", year=2024, week=49,
+                                        fmt="json"), "week_out_of_range"),
 ]  # fmt: skip
 
 
@@ -931,11 +935,13 @@ def test_a_negative_count_is_never_turned_into_a_rate(
 
 
 def test_a_malformed_case_definition_is_a_plain_refusal(tmp_path: Path) -> None:
+    """Since #919 a malformed caseDefinitions entry is refused when the contract loads (validate and CI), in plain
+    words naming the field, so it never reaches an answer at all."""
+    from health_data_registry.registry import RegistryError
+
     rules = CASES_RULES.replace("effectiveYear: 2020", "effectiveYear: soon")
-    reg, eng = build(tmp_path, rules=rules)
-    out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2021,
-                                 other_year=2018, fmt="json")  # fmt: skip
-    assert out["refused"] == "bad_contract_rule" and "effectiveYear" in out["message"]
+    with pytest.raises(RegistryError, match="effectiveYear is a whole year"):
+        build(tmp_path, rules=rules)
 
 
 def test_nhsn_declares_the_publishers_suppression_rule() -> None:
@@ -1013,34 +1019,50 @@ def _animal(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_rates_refuse_counts_that_are_not_people(
     two_labels: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Counts that are not cases in people get a rate when asked (ADR 0018), labelled as not a rate of disease in
+    people and citing the catalog's declaration; a human count beside them is unchanged."""
     reg, eng = two_labels
     _animal(monkeypatch)
-    for out in (
-        analysis.get_rate(reg, eng, condition="Legionellosis, Total", year=2023, fmt="json"),
-        analysis.compare_rates(reg, eng, condition="Legionellosis, Total", location="Ohio", year=2023,
-                               other_location="Michigan", fmt="json"),
-        analysis.get_trend(reg, eng, condition="Legionellosis, Total", location="Michigan", fmt="json"),
-    ):  # fmt: skip
-        assert out["refused"] == "not_a_human_count", out
-        assert "'Legionellosis, Total' counts rabid animals, not people" in out["message"]
+    rate = analysis.get_rate(reg, eng, condition="Legionellosis, Total", year=2023, fmt="json")
+    cols = rate["columns"]
+    (row,) = [
+        r
+        for r in rate["rows"]
+        if r[cols.index("location")] == "Michigan" and r[cols.index("observation_type")] == "year_end_ytd"
+    ]
+    assert row[cols.index("rate_per_100k")] is not None
+    flags = row[cols.index("flags")]
+    assert flags.startswith(
+        "not a rate of disease in people: 'Legionellosis, Total' counts rabid animals, not people"
+    )
+    assert "the catalog's not_a_human_case_count" in flags
+    compare = analysis.compare_rates(reg, eng, condition="Legionellosis, Total", location="Ohio", year=2023,
+                                     other_location="Michigan", fmt="json")  # fmt: skip
+    assert "rows" in compare and any("not a rate of disease in people" in n for n in compare["notes"])
+    trend = analysis.get_trend(reg, eng, condition="Legionellosis, Total", location="Michigan", fmt="json")
+    assert "rows" in trend and any("not a rate of disease in people" in n for n in trend["notes"])
     counts = analysis.get_trend(reg, eng, condition="Legionellosis, Total", location="Michigan", fit_on="counts",
                                 fmt="json")  # fmt: skip
     assert "rows" in counts
-    # Mixed with a human count: its rows keep the count but get no rate, and the trend fits only the human one.
+    # Mixed with a human count: both rows get a rate, and only the animal one carries the note.
     mixed = analysis.get_rate(
         reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
     )
     cols = mixed["columns"]
-    by = {r[cols.index("condition")]: r for r in mixed["rows"]}
+    by = {
+        r[cols.index("condition")]: r
+        for r in mixed["rows"]
+        if r[cols.index("observation_type")] == "year_end_ytd"
+    }
     animal = by["Legionellosis, Total"]
-    assert animal[cols.index("rate_per_100k")] is None and animal[cols.index("cases")] == annual(
+    assert animal[cols.index("rate_per_100k")] is not None and animal[cols.index("cases")] == annual(
         "MICHIGAN", 2023
     )
-    assert "counts rabid animals, not people, so no rate per 100,000 people" in animal[cols.index("flags")]
+    assert "not a rate of disease in people" in animal[cols.index("flags")]
     assert by["Legionellosis"][cols.index("rate_per_100k")] is not None
+    assert "not a rate of disease" not in by["Legionellosis"][cols.index("flags")]
     trend = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", fmt="json")
-    assert {r[1] for r in trend["rows"]} == {"Legionellosis"}
-    assert "Not fitted on rates: 'Legionellosis, Total' counts rabid animals, not people." in trend["notes"]
+    assert {r[1] for r in trend["rows"]} == {"Legionellosis", "Legionellosis, Total"}
 
 
 # ---------------------------------------------------------------------------------- not a case rate (#753)
@@ -1164,3 +1186,100 @@ def test_counts_of_names_one_measure_or_all_three() -> None:
     assert analysis._counts_of(["cases"]) == "case counts"
     assert analysis._counts_of(["cases", "deaths"]) == "counts of cases, deaths or hospitalized patients"
     assert analysis._counts_of([]) == "counts of cases, deaths or hospitalized patients"
+
+
+# ---------------------------------------------------------------------------------- not a human case count (#645)
+
+
+@pytest.fixture(scope="module")
+def smoke_registry() -> Registry:
+    from tests.smoke.fixtures import ROOT
+
+    return load_registry(ROOT)
+
+
+def test_not_a_human_count_is_read_by_the_series_condition_as_well_as_its_label(
+    smoke_registry: Registry,
+) -> None:
+    """The catalog keys not_a_human_case_count by the publisher's condition label, and a series' label is often a
+    longer description: the declaration applies through the series' condition too, as notIncidence does (#645)."""
+    ds = smoke_registry.get("cdc_arln_cauris")
+    declared = ds.not_a_human_case_count("Candida auris")
+    assert declared and "isolates" in declared
+    s = ds.semantic.series[0]
+    assert s.condition == "Candida auris" and s.label != s.condition  # the label alone never matched
+    assert analysis.not_a_human_count(ds, s) == declared
+    # A label that is itself the declared condition label still matches, whatever the condition says.
+    by_label = s.model_copy(update={"condition": "something else", "label": "Candida auris"})
+    assert analysis.not_a_human_count(ds, by_label) == declared
+    # Neither declared: no reason, never a guess from the label's words.
+    other = s.model_copy(
+        update={"condition": "Candida auris, clinical", "label": "C. auris isolates, not cases"}
+    )
+    assert analysis.not_a_human_count(ds, other) is None
+    note = analysis.not_incidence_note(ds, s)
+    assert note and note.startswith("not a rate of disease in people:") and declared in note
+
+
+def test_not_a_human_count_reads_the_pinned_label_and_a_limit_by_its_figure(smoke_registry: Registry) -> None:
+    """CMS's series condition adds ' SIR' to the publisher's label, so the label its filter pins is the catalog's
+    key; a pin may be a list of labels; and a confidence-limit series (limit_of) carries its SIR's reason (#645)."""
+    cms = smoke_registry.get("cms_hai_state")
+    dim = cms.entry.conditions.dimension
+    assert dim is not None
+    mrsa = [x for x in cms.semantic.series if x.condition.startswith("MRSA")]
+    (sir,) = [x for x in mrsa if x.metric == "sir"]
+    assert cms.not_a_human_case_count(sir.condition) is None and cms.not_a_human_case_count(sir.label) is None
+    reason = analysis.not_a_human_count(cms, sir)
+    assert reason and "standardized infection ratio" in reason
+    pinned = sir.filters[dim]
+    as_list = sir.model_copy(update={"filters": {dim: ["not a label", pinned]}})
+    assert analysis.not_a_human_count(cms, as_list) == reason
+    limits = [x for x in mrsa if x.limit_of == "sir"]
+    assert len(limits) == 2 and all(cms.not_a_human_case_count(str(x.filters[dim])) is None for x in limits)
+    assert all(analysis.not_a_human_count(cms, x) == reason for x in limits)
+
+
+def test_a_series_with_both_declarations_gets_both_notes(
+    smoke_registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """not_a_human_case_count and notIncidence on one label: the answer carries both notes, never only the first."""
+    from health_data_registry.registry import Dataset
+
+    ds = smoke_registry.get("cdc_arln_cauris")
+    s = ds.semantic.series[0]
+    monkeypatch.setattr(
+        Dataset, "not_incidence", lambda self, label: "screening finds" if label == s.condition else None
+    )
+    monkeypatch.setattr(Dataset, "not_incidence_label", lambda self, label: "colonisation, not infection")
+    note = analysis.not_incidence_note(ds, s)
+    assert note and note.startswith("not a rate of disease in people:")
+    assert "colonisation, not infection" in note and "notIncidence" in note
+    notes = analysis._qualified_notes([(ds, s)])
+    assert len(notes) == 2 and "not_a_human_case_count" in notes[0] and "notIncidence" in notes[1]
+
+
+def test_rates_carry_the_not_a_human_note_for_a_series_matched_by_condition_only(
+    two_labels: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End to end: a declaration keyed by the series' condition (not its label) reaches get_rate's flags and
+    compare_rates' notes (#645)."""
+    from health_data_registry.registry import Dataset
+
+    reg, eng = two_labels
+    monkeypatch.setattr(
+        Dataset,
+        "not_a_human_case_count",
+        lambda self, label: "rabid animals, not people" if label == "legionellosis_total" else None,
+    )
+    rate = analysis.get_rate(reg, eng, condition="Legionellosis, Total", year=2023, fmt="json")
+    cols = rate["columns"]
+    (row,) = [
+        r
+        for r in rate["rows"]
+        if r[cols.index("location")] == "Michigan" and r[cols.index("observation_type")] == "year_end_ytd"
+    ]
+    assert row[cols.index("flags")].startswith("not a rate of disease in people: 'Legionellosis, Total'")
+    compare = analysis.compare_rates(reg, eng, condition="Legionellosis, Total", location="Ohio", year=2023,
+                                     other_location="Michigan", fmt="json")  # fmt: skip
+    assert any("not a rate of disease in people" in n for n in compare["notes"])

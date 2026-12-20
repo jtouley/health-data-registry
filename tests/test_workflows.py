@@ -150,3 +150,127 @@ def test_workflow_rejects_bad_records(kw: dict[str, object], msg: str) -> None:
     }
     with pytest.raises(ValueError, match=msg):
         helpers.Workflow(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def test_refine_hypothesis_keeps_a_portable_search_log() -> None:
+    # Issue #907: the client keeps the log (the server logs no query); every search is a row, a failed or
+    # unconnected one included, so a gap can't pass for "nothing found".
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("search log", "one row per search", "the date", "the exact search words and filters",
+                  "conferences and years it searched", "how many results", "tool isn't connected", "DOI or PMID",
+                  "conference, year and abstract number", "only once", "may be the same study", "isn't another study",
+                  "patient information", "passwords", "abstract text"):  # fmt: skip
+        assert words in body, words
+    assert "search log" in helpers.ARTIFACT_TEXT["hypothesis_card"]
+
+
+def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
+    # Issue #907: a matrix of the closest studies and a table of why two sources may disagree, with #902's three
+    # labels; facility and reporting-area counts stay apart, and a broader GBD cause is background only.
+    body = helpers.get("refine-hypothesis").skill_body()
+    for words in ("come closest to my question", "population", "case definition", "reporting period", "units",
+                  "how cases were found", "observed or modelled", "the same underlying data",
+                  '"background only"', '"not yet known whether these measure the same thing"',
+                  '"possibly comparable"', "hospitals or other facilities",
+                  "whole reporting area", "broader GBD cause or pathogen group", "never as its equal",
+                  "never add one to the other", "Don't call either one wrong", "a possibility", "primary source"):  # fmt: skip
+        assert words in body, words
+    # The card keeps both tables; the label rules say which wins ("background only" first, then "not yet known").
+    card = helpers.ARTIFACT_TEXT["hypothesis_card"]
+    assert "closest-studies table" in card and "disagreement table" in card
+    assert (
+        body.index('"background only"')
+        < body.index('"not yet known whether these measure the same thing"')
+        < body.index('"possibly comparable"')
+    )
+    # The labels a doctor reads are plain phrases, never code words.
+    for code in ("context only", "unresolved:", "comparable candidate"):
+        assert code not in body.casefold(), code
+    assert "word for word" in body
+    assert "Candida" not in body
+
+
+def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """cflite_pr.yml starts only for the modules fuzz/fuzz_*.py import and everything those import, however
+    indirectly. A list that misses one would let a change to fuzzed code merge unfuzzed; one that keeps a module no
+    harness reaches only wastes a run. So the list must equal the import graph's closure, exactly.
+
+    The graph sees static imports and module names written as literals. It can't follow a name built at run time,
+    so a reached module that calls importlib.import_module with anything but a literal fails this test until it is
+    named in DYNAMIC below, with why its targets are or aren't listed. A reached module outside src/ (other than
+    the two package markers the graph picks up from strings) fails it too, rather than being dropped."""
+    import importlib.util
+    import re as _re
+    import sys
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location("mutate_changed", ROOT / "scripts" / "mutate_changed.py")
+    assert spec and spec.loader
+    mc = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "mutate_changed", mc)
+    spec.loader.exec_module(mc)
+
+    files, deps = mc.import_graph(ROOT)
+    harnesses = sorted(n for n in files if n.startswith("fuzz.fuzz_"))
+    assert harnesses, "no harness found in fuzz/"
+    todo = [d for h in harnesses for d in deps[h]]
+    seen = set(todo)
+    while todo:
+        for d in deps.get(todo.pop(), ()):
+            if d not in seen:
+                seen.add(d)
+                todo.append(d)
+    paths_reached = {files[n].as_posix() for n in seen}
+    # golive.py and transform_gen.py name the eval/ and tests/ packages in strings; nothing in a harness runs them.
+    markers = {"eval/__init__.py", "tests/__init__.py"}
+    outside = sorted(p for p in paths_reached - markers if not p.startswith(("src/", "fuzz/")))
+    assert not outside, f"a harness reaches code outside src/: list it in cflite_pr.yml and here: {outside}"
+    reached = {p for p in paths_reached if p.startswith("src/")}
+
+    # Each reached module that imports by a name built at run time, and why the list is still complete.
+    dynamic = {
+        # _lazy() loads an adapter type by name for adapters.TYPES. No harness dispatches through TYPES (and the
+        # fuzz build can't bundle those modules either), so the lazily loaded adapters are rightly not listed.
+        "src/health_data_registry/adapters/_types.py",
+        # import_module(BROWSER_MODULE): a constant naming browser_fetch, which the graph reads and the list has.
+        "src/health_data_registry/sitemaps.py",
+    }
+    call = _re.compile(r"import_module\((?![\"'])")
+    found = {p for p in reached if call.search((ROOT / p).read_text(encoding="utf-8"))}
+    assert found == dynamic, (
+        f"fuzzed modules that import by a run-time name changed: new {sorted(found - dynamic)}, "
+        f"gone {sorted(dynamic - found)}. List what they can load in cflite_pr.yml, then update this test."
+    )
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "cflite_pr.yml").read_text(encoding="utf-8"))
+    paths = workflow[True]["pull_request"]["paths"]  # PyYAML reads the key `on` as True
+    listed = {p for p in paths if p.startswith("src/")}
+    assert all("*" not in p for p in listed), "list each fuzzed module by its file, not with a pattern"
+    assert listed == reached, (
+        f"cflite_pr.yml's paths and the harnesses' imports disagree. Add: {sorted(reached - listed)}. "
+        f"Remove: {sorted(listed - reached)}"
+    )
+    # The harnesses, the builder and the workflow itself still start a run.
+    assert {"fuzz/**", ".clusterfuzzlite/**", ".dockerignore", ".github/workflows/cflite_pr.yml"} <= set(
+        paths
+    )
+
+
+def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
+    """cflite_batch.yml: a failed run on main opens or comments on one issue (#1047), and only that job may write
+    issues; the fuzzing itself keeps its read-only token."""
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "cflite_batch.yml").read_text(encoding="utf-8")
+    )
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert "issues" not in jobs["fuzz"]["permissions"]
+    report = jobs["report"]
+    assert report["needs"] == "fuzz"
+    assert report["if"] == "${{ failure() && github.ref == 'refs/heads/main' }}"
+    assert report["permissions"] == {"actions": "read", "issues": "write"}
+    (step,) = report["steps"]
+    assert step["env"]["TITLE"] == "Weekly fuzzing failed"
+    assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]

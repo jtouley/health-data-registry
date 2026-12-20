@@ -18,12 +18,15 @@ import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from health_data_registry.adapters.errors import LayoutError
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import Strict
 from health_data_registry.store import RawFetch
+
+if TYPE_CHECKING:
+    from health_data_registry.access import RequestBudget
 
 Fetcher = Callable[[str], RawFetch]
 __all__ = ["LayoutError"]  # re-exported: every type's layout error subclasses it (adapters/errors.py)
@@ -68,6 +71,8 @@ class Read:
     # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
     # None reads every declared page. A type that declares no page parameters refuses any scope.
     scope: Mapping[str, frozenset[str]] | None = None
+    # The requests this run may send (access.RequestBudget), for a crawl read in slices (listing.py); None: no limit.
+    requests: RequestBudget | None = None
 
 
 @dataclass(frozen=True)
@@ -317,6 +322,7 @@ def pages(
     live: bool = False,
     lake: Path | None = None,
     scope: Mapping[str, frozenset[str]] | None = None,
+    requests: RequestBudget | None = None,
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -344,6 +350,7 @@ def pages(
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
         scope=scope,
+        requests=requests,
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):

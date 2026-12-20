@@ -81,7 +81,8 @@ def test_a_place_that_cant_be_read_is_unknown_never_a_fit(reg: Registry, questio
     out = _json(tools.suggest_datasets(reg, question, fmt="json"))
     assert not [r for r in out["rows"] if r[1] == "yes"]
     assert any(
-        n.startswith(f"Next step: '{place}' isn't a place this server can look up") for n in out["notes"]
+        n.startswith(f"'{place}' isn't a place this server can look up") and "What to do next:" in n
+        for n in out["notes"]
     )
     nndss = verdicts(reg, question)["cdc_nndss_weekly"]
     assert nndss[0] != "yes" and f"'{place}'" in nndss[1]
@@ -111,7 +112,7 @@ def test_two_unreadable_places_are_named_in_plain_words(reg: Registry) -> None:
     assert verdicts(reg, "Compare legionellosis in Lagos and Brazil")["cdc_nndss_weekly"][1].startswith(
         "'Lagos' and 'Brazil' aren't places this server can look up"
     )
-    steps = [n for n in out["notes"] if n.startswith("Next step:")]
+    steps = [n for n in out["notes"] if "What to do next:" in n]
     assert len(steps) == 1 and "US places only" in steps[0]
 
 
@@ -119,8 +120,8 @@ def test_a_question_that_names_no_condition_says_so(reg: Registry) -> None:
     out = _json(tools.suggest_datasets(reg, "How many cases in Michigan?", fmt="json"))
     assert out["notes"][0] == "Read as: condition words none, places Michigan, years any."
     assert not any(r[2].startswith("doesn't cover this condition") for r in out["rows"])
-    assert [n for n in out["notes"] if n.startswith("Next step:")] == [
-        "Next step: name the condition (a disease or pathogen) and ask again."
+    assert [n for n in out["notes"] if "What to do next:" in n] == [
+        "No condition was named. What to do next: Name the condition (a disease or pathogen) and ask again."
     ]
 
 
@@ -193,7 +194,7 @@ def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:
     for ds_id in ABSTRACTS:
         assert "years of life lost is a modelled GBD estimate" in rows[ds_id][2]
     # The IHME call is the first next step, then one line on what this registry holds (#185, 4 Dec baselines).
-    assert out["notes"][0].startswith("Next step: YLLs come from the Global Burden of Disease study")
+    assert out["notes"][0].startswith("YLLs come from the Global Burden of Disease study")
     assert out["notes"][1].startswith("This registry holds observed figures only")
     assert any("measure='ylls'" in c for c in out["outside_registry"])
 
@@ -280,7 +281,12 @@ def test_how_often_abstracts_became_papers_points_to_the_outlook(reg: Registry) 
 
 def test_the_hand_off_shows_in_csv_too(reg: Registry) -> None:
     out = tools.suggest_datasets(reg, "Prior work on C. auris", fmt="csv")
-    assert isinstance(out, str) and "hand_off_to: pubmed" in out and "hand_off_to: openalex" in out
+    assert (
+        isinstance(out, str)
+        and "# Literature connectors to search:\n#   PubMed\n" in out
+        and "hand_off_to" not in out
+    )
+    assert "#   OpenAlex\n" in out
 
 
 @pytest.mark.parametrize(
@@ -391,9 +397,10 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Texas",
     )
     assert "yes" not in {v[0] for v in got.values()}
+    # The next step, in plain words (#904): which source may have it, and how to find out for Texas.
     assert any(
-        n.startswith("Next step: no source is marked as fitting because none declares") for n in out["notes"]
-    )
+        "may have" in n and "get_series for Texas shows whether it has rows" in n for n in out["notes"]
+    ), out["notes"]
     # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
     # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]
@@ -640,11 +647,14 @@ def test_get_series_honours_source_id(reg: Registry, tmp_path: Path) -> None:
     # The whole catalog is checked first: the sources that do report it are named (served_elsewhere).
     assert (
         census["message"]
-        == "census_county_pop doesn't report 'Candida auris', but other sources here do (served_elsewhere)."
+        == "census_county_pop doesn't report 'Candida auris', but other sources here do, listed below."
     )
     assert any("cdc_nndss_weekly" in x for x in census["served_elsewhere"])
     assert not census.get("nearest_served")  # never another source's labels
-    assert census["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
+    assert (
+        census["next_step"]
+        == "Ask again without source_id to get the other sources that report it, listed below."
+    )
 
 
 def test_query_sql_on_a_private_source_offers_no_other_tool(reg: Registry, tmp_path: Path) -> None:

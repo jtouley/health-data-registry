@@ -1,0 +1,97 @@
+id: croi_abstracts_index
+title: CROI conference abstracts (metadata index)
+agency: CROI Foundation
+publisher: "Conference on Retroviruses and Opportunistic Infections (CROI Foundation; organised with IAS-USA)"
+level: international
+country: null
+research_areas: [infectious_disease, research_landscape]
+id_areas: [hiv, stis, hepatitis, tb]
+years: {start: 2022, end: 2026}  # the years the crawl indexes (source.html_table.listing.years); CROI's search goes back to 2014
+geography: [world]
+shape: registry
+grain: "One row is one CROI abstract in one conference year (abstract number plus year): its title, authors as published, session, links to its page and poster on CROI's site, and our own rule-based tags. No abstract text."
+refresh: annual
+licence:
+  id: croi-metadata-index
+  redistribution: false
+  terms_url: https://www.croiconference.org/
+hosting: private
+private_store: rows
+# Its rows are read by the tools themselves (find_prior_work), as the DOI conferences' are. Its dbt models run only
+# in a private-tier build: fct_croi_abstracts, beside the DOI-keyed fct_research_abstracts, keyed by abstract number
+# and year as its contract is.
+models: private_tier
+citation: "Conference on Retroviruses and Opportunistic Infections (CROI) <year>, abstract <abstract_number>: <title>. <page_url> (accessed <retrieved_at>)."
+apa:
+  author: "Conference on Retroviruses and Opportunistic Infections"
+  publisher: "CROI Foundation"
+source:
+  type: html_table
+  host: www.croiconference.org
+  dataset: search-abstracts
+  landing_url: https://www.croiconference.org/search-abstracts/
+  api_url: https://www.croiconference.org/search-abstracts/
+  conference_name: CROI (Conference on Retroviruses and Opportunistic Infections)
+  # CROI's robots.txt asks for 120 s between requests (read 24 Nov 2026). The crawl never goes faster: the pace is
+  # the slowest of this floor, robots.txt's delay and the core's own (access.pace_s), so config can only slow it.
+  min_interval_s: 120
+  # The only paths read: the search listing (api_url) and the abstract pages. Poster PDFs (/wp-content/...) are
+  # outside this scope, so they are linked (poster_url) and never fetched.
+  scope_paths: ["/abstract/[a-z0-9][a-z0-9-]*-[0-9]{4}(-[a-z]+)?/"]
+  # One crawl builds both private stores: croi_abstracts_index and croi_abstracts_text share this block exactly
+  # (private_listing.group). Structure read 24 Nov 2026: 10 results a listing page, "1277 Results" above them; on
+  # each abstract page the heading "<number> - <title>", the body in the article's entry-content, and a sidebar of
+  # labelled blocks.
+  html_table:
+    shape: listing
+    listing:
+      url_template: "https://{host}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1"
+      years: {first: 2022, last: 2026}  # the owner's rule: at least the five most recent conference years
+      page_size: 10
+      item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
+      item_path_pattern: "/abstract/[a-z0-9][a-z0-9-]*-([0-9]{4})(-[a-z]+)?/"
+      item_year_group: 1  # every listed abstract page is of the listing's own year
+      # The listing's link reads "<number> - <title>"; that number must be the page's own Abstract Number, and the
+      # number at the start of its heading.
+      item_number:
+        link_text_pattern: "(?s)\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+.+"
+        field: "Abstract Number"
+        field_pattern: "\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s*"
+        also: {heading_number: "([A-Za-z0-9][A-Za-z0-9.-]*)"}
+      results_count_selector: "p.abstract-search-results-count"
+      results_count_pattern: "(?i)\\s*([0-9,]+)\\s+results?\\s*"
+      fields: {heading: "h1.entry-title"}
+  extensions:
+    # The heading's number and title, each exactly as printed (the whole heading is kept as `heading` too).
+    - name: text_parts
+      hook: parse
+      args:
+        selector: "h1.entry-title"
+        pattern: "([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+(.+)"
+        into: [heading_number, title]
+    - {name: block_text, hook: parse, args: {fields: {body: "article.abstract div.entry-content"}}}
+    - name: sidebar_fields
+      hook: parse
+      args:
+        block_selector: "div.abstract-sidebar-content"
+        label_selector: "h4"
+        value_selector: "div.abstract-sidebar-text"
+        labels: ["Abstract Number", "Session Title", "Authors"]
+        required: ["Abstract Number"]
+    - name: page_attributes
+      hook: parse
+      args:
+        fields:
+          session_type: {selector: "article.abstract", kind: class_prefix, class_prefix: "abstract-session-type-", exactly_one: true}
+          category: {selector: "article.abstract", kind: class_prefix, class_prefix: "abstract-category-", exactly_one: true}
+          poster_url: {selector: "a[title]", where: {title: "Download Poster"}, kind: href, href_prefix: "https://www.croiconference.org/"}
+codebook_url: https://www.croiconference.org/search-abstracts/
+caveats:
+  - "Metadata index; abstract text © CROI Foundation, personal non-commercial use, linked not hosted. Read each abstract and poster on CROI's site through its link."
+  - "Kept in this source's private store only, until the maintainer confirms the metadata may be redistributed; never in a public release."
+  - "Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent."
+  - "An abstract is not a peer-reviewed paper; many are never published in full."
+  - "Crawled with `health-data-registry crawl-listing croi_abstracts_index` at CROI's own pace (one request per robots.txt crawl delay, 120 s), in slices, for the five most recent conference years. A year is stored only when every abstract CROI's listing counts has been read; until then the index doesn't hold that year, and find_prior_work says it was not searched rather than that nothing matched."
+contract: contracts/croi_abstracts_index.odcs.yaml
+semantic_model: semantic/croi_abstracts_index.yaml
+status: draft

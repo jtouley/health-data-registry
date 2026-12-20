@@ -891,18 +891,24 @@ def test_the_check_fails_a_change_without_a_bump(tmp_path: Path) -> None:
     assert contract_check.main(["--base", base, "--root", str(root)]) == 1
 
 
-def test_a_metadata_bump_is_noted_and_its_decision_lands_alone(
+def test_a_metadata_bump_needs_its_earlier_text_and_no_decision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Since the maintainer's decision of 20 Dec 2026 a metadata-only bump needs no decision (#986): the check asks
+    for the earlier text in contracts/_history instead, and prints no decide command. A decision is still accepted,
+    alone, as before."""
+    from health_data_registry import contract_history
+
     root, base = _repo(tmp_path)
     ds_id = HOSTED[0]
-    old, new = _bump(root, ds_id, _reword, "patch")
+    before = _contract(root, ds_id).read_bytes()
+    old, _new = _bump(root, ds_id, _reword, "patch")
     found, notes = contract_check.check(root, base)
-    assert (
-        found == []
-        and len(notes) == 1
-        and f"decide compatibility {ds_id} --from {old} --to {new}" in notes[0]
-    )
+    assert len(found) == 1 and "needs no decision" in found[0]
+    kept = root / contract_history.history_path(ds_id, old, hashlib.sha256(before).hexdigest())
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(before)
+    assert contract_check.check(root, base) == ([], [])
     merged = _commit(root, "bump")  # the contract change merges first
     args = [
         "compatibility",
@@ -1030,6 +1036,25 @@ def test_the_tag_rules_config_lands_alone(tmp_path: Path) -> None:
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert any("the research index's tag rules" in f and "pull request of its own" in f for f in found)
+
+
+def test_the_discovery_config_lands_alone(tmp_path: Path) -> None:
+    """Hard rule 16 (#911): control_plane/discovery.yaml changes only in a pull request that changes nothing
+    else."""
+    root, base = _repo(tmp_path)
+    path = root / contract_check.DISCOVERY_CONFIG
+    # Its own copy, never the repository's, so a config-only PR that changes the real file still passes this test.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("version: 1\ncurrency:\n  recent_days: 90\n")
+    base = _commit(root, "the discovery config")
+    path.write_text("version: 1\ncurrency:\n  recent_days: 60\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert not any("discovery config" in f for f in found)  # alone: fine
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any("the discovery config" in f and "pull request of its own" in f for f in found)
 
 
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:

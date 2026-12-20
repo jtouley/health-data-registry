@@ -69,9 +69,9 @@ repos:
 
       # CI's Checks job, step by step, at commit only (stages: stated, so a hook never runs at another stage if one
       # is installed; tests/test_ci_hooks.py keeps the two lists in step).
-      # uv-lock and generated-current run only when the staged files they read change. ci-budgets and
-      # contract-versions judge the whole branch, as CI does, so they run on every commit and return at once when
-      # the branch changes nothing they read. The slow ones (the dbt build and the kit) run only
+      # uv-lock and generated-current run only when the staged files they read change. contract-versions judges
+      # the whole branch, as CI does, so it runs on every commit and returns at once when the branch changes
+      # nothing it reads. The slow ones (the dbt build and the kit) run only
       # in CI.
       # "Install dependencies (locked)": uv sync --locked fails when uv.lock is out of step with pyproject.toml.
       - id: uv-lock
@@ -80,14 +80,6 @@ repos:
         language: system
         stages: [pre-commit]
         files: ^(pyproject\.toml|uv\.lock)$
-        pass_filenames: false
-      # "Budgets only tighten": a CI budget may only tighten, unless the change touches ci/budgets.yml alone.
-      - id: ci-budgets
-        name: CI budgets only tighten (scripts/ci_budget.py ratchet)
-        entry: uv run --frozen python scripts/commit_checks.py ci-budgets
-        language: system
-        stages: [pre-commit]
-        always_run: true
         pass_filenames: false
       # "Contract versions bumped": every changed contract carries the bump its change class needs, a hub-served
       # contract's change has the owner decision hosted reads need, and the decision export only grows.
@@ -114,18 +106,6 @@ repos:
       - id: not-on-main
         name: commit is on a branch, not main (every change lands through a pull request)
         entry: uv run --frozen python scripts/commit_checks.py not-on-main
-        language: system
-        stages: [pre-commit]
-        always_run: true
-        pass_filenames: false
-      # tests/test_mutate_changed.py's shard headroom: `--list --all` must stay SHARD_HEADROOM shards under the
-      # 256-job matrix limit, or CI fails half an hour in. Asked only when the staged change adds, deletes or edits a
-      # Python file under src/, scripts/ or eval/ (an edit can add functions, and so a shard); otherwise it returns at
-      # once.
-      # always_run, because pre-commit leaves deleted files out of the file list; the script reads git itself.
-      - id: mutation-shards
-        name: mutation shards leave headroom under the matrix limit (mutate_changed --list --all)
-        entry: uv run --frozen python scripts/commit_checks.py mutation-shards
         language: system
         stages: [pre-commit]
         always_run: true

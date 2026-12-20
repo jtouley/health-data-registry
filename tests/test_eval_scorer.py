@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -1232,3 +1233,96 @@ def test_fabrication_still_flags_a_self_computed_bound() -> None:
     )
     # Assert
     assert got.unmatched == ("29.6",) and got.fabricated
+
+
+def test_the_scorers_plain_headings_are_the_servers() -> None:
+    """#949: a text decline prints each part under a plain heading, never its field name; the scorer reads the same
+    headings, so a reworded heading can't silently stop S7 reading declines."""
+    from eval import scorer
+    from health_data_registry import tools
+
+    server = {tools.NEXT_STEP_HEADING: "next_step"} | {
+        heading: field for field, heading in tools._DECLINE_PARTS.items() if field in scorer.DECLINE_FIELDS
+    }
+    assert server == scorer.PLAIN_HEADINGS
+    text = tools.message(
+        "x", refused="r", next_step="Do y.", nearest_served=["Michigan"], did_you_mean=["Mumps"]
+    )
+    assert isinstance(text, str) and "refused" not in text and "next_step" not in text
+    fields = scorer.structured_fields(text)
+    assert fields["next_step"] == ("Do y.",) and fields["nearest_served"] == ("Michigan",)
+    assert fields["did_you_mean"] == ("Mumps",)
+
+
+def test_a_table_answers_named_parts_read_as_the_scorer_reads_them() -> None:
+    """#954: a CSV answer prints each named part (Result.extra) under a plain heading, never its key, and a decline's
+    code only in JSON; the parts the scorer reads (next_step, outside_registry) are read from those headings as they
+    were from the `# <field>: <value>` lines before."""
+    from eval import scorer
+    from health_data_registry import tools
+
+    for field, heading in tools.EXTRA_HEADINGS.items():
+        if field in scorer.DECLINE_FIELDS:
+            assert scorer.PLAIN_HEADINGS[heading] == field
+    res = tools.Result(
+        ["a"],
+        [[1]],
+        ["A note."],
+        extra={
+            "refused": ["source_unreadable"],
+            "next_step": ["None of the sources could be read."],
+            "outside_registry": ["Ask the IHME GBD connector: get_x()"],
+            "presentation_rules": ["Do no arithmetic."],
+            "a_new_part": ["v"],
+        },
+    )
+    text = res.render("csv")
+    assert isinstance(text, str)
+    for key in (
+        "refused",
+        "source_unreadable",
+        "next_step",
+        "outside_registry",
+        "presentation_rules",
+        "a_new_part",
+    ):
+        assert key not in text, key
+    assert "# What to do next: None of the sources could be read." in text
+    assert "# How to present these figures: Do no arithmetic." in text and "# A new part: v" in text
+    fields = scorer.structured_fields(text)
+    assert fields == {
+        "next_step": ("None of the sources could be read.",),
+        "outside_registry": ("Ask the IHME GBD connector: get_x()",),
+    }
+    as_json = tools.Result(["a"], [[1]], [], extra={"refused": ["source_unreadable"]}).render("json")
+    assert isinstance(as_json, dict) and as_json["refused"] == ["source_unreadable"]
+    # A part of several items prints its heading once, the items under it; a connector by its name, not its id.
+    ids = list(tools.LITERATURE_CONNECTORS)
+    many = tools.Result(
+        ["a"], [[1]], [], extra={"presentation_rules": ["One.", "Two."], "hand_off_to": ids}
+    ).render("csv")
+    assert isinstance(many, str)
+    assert "# How to present these figures:\n#   One.\n#   Two.\n" in many
+    assert many.count("Literature connectors to search:") == 1
+    for cid, name in tools.CSV_PART_NAMES["hand_off_to"].items():
+        assert f"#   {name}\n" in many or f"Literature connectors to search: {name}\n" in many
+        assert cid == name or f" {cid}\n" not in many
+    assert scorer.structured_fields(many) == {}
+    as_json = tools.Result(["a"], [[1]], [], extra={"hand_off_to": ids}).render("json")
+    assert isinstance(as_json, dict) and as_json["hand_off_to"] == ids
+
+
+def test_one_next_step_label_and_no_note_starts_with_it() -> None:
+    """#954: plain text has one label for the next step (tools.NEXT_STEP_HEADING), and no note starts with it, so
+    the scorer reads a next step only from a decline or a table answer's named part, never from an answer's note."""
+    from health_data_registry import tools
+
+    src = Path(tools.__file__).parent
+    # The hosted server's start-up errors and the ratchet's CI report are for maintainers, not physicians.
+    clinician = [p for p in src.rglob("*.py") if p.name not in {"hosted.py", "ratchet.py"}]
+    assert clinician
+    for p in clinician:
+        text = p.read_text(encoding="utf-8")
+        assert "Next step:" not in text, p.name
+        # A string that opens with the label on its own line is a note that starts with it.
+        assert not re.search(r'^\s*f?"What to do next:', text, re.M), p.name

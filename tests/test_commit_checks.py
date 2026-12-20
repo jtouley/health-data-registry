@@ -29,7 +29,7 @@ def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 def recorder(
     calls: list[dict[str, Any]],
     code: int = 0,
-    changed: tuple[str, ...] = ("contracts/x.odcs.yaml", "ci/budgets.yml"),
+    changed: tuple[str, ...] = ("contracts/x.odcs.yaml",),
     untracked: tuple[str, ...] = (),
 ) -> Any:
     """subprocess.run for the merge-base checks: the branch changes `changed` (tracked) and `untracked`."""
@@ -62,13 +62,6 @@ def test_contract_versions_compare_with_the_merge_base(
     assert calls[1]["cmd"][-2:] == ["--base", "c" * 40]
 
 
-def test_ci_budgets_compare_with_the_merge_base(cc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[dict[str, Any]] = []
-    monkeypatch.setattr(cc.subprocess, "run", recorder(calls))
-    assert cc.main(["ci-budgets"]) == 0
-    assert calls[1]["cmd"][1:] == ["scripts/ci_budget.py", "ratchet", "--base", "c" * 40]
-
-
 def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
     cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -82,11 +75,11 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
     assert cc.main(["contract-versions"]) == 1
     assert "git fetch origin main" in capsys.readouterr().err
     monkeypatch.setenv("GITHUB_ACTIONS", "true")  # a shell exporting it (act, a devcontainer) is not CI
-    assert cc.main(["ci-budgets"]) == 1
+    assert cc.main(["contract-versions"]) == 1
     capsys.readouterr()
     monkeypatch.setenv("GITHUB_RUN_ID", "1")
     monkeypatch.setenv("GITHUB_WORKFLOW", "CI")
-    assert cc.main(["ci-budgets"]) == 0
+    assert cc.main(["contract-versions"]) == 0
     assert "the job's own step checks this run" in capsys.readouterr().out
 
 
@@ -102,10 +95,7 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
         ),
         ("contract-versions", (), ("catalog/new.yaml",), True),
         ("contract-versions", ("contracts/_change_classes.yaml",), (), True),
-        ("ci-budgets", ("src/health_data_registry/tools.py",), (), False),
-        ("ci-budgets", ("ci/budgets.yml", "src/health_data_registry/tools.py"), (), True),
-        ("ci-budgets", ("scripts/ci_budget.py",), (), True),
-        ("ci-budgets", (".github/workflows/ci.yml",), (), False),
+        ("contract-versions", (".github/workflows/ci.yml",), (), False),
     ],
 )
 def test_the_merge_base_checks_judge_the_whole_branch_not_the_staged_files(
@@ -116,8 +106,8 @@ def test_the_merge_base_checks_judge_the_whole_branch_not_the_staged_files(
     untracked: tuple[str, ...],
     runs: bool,
 ) -> None:
-    # The hook runs on every commit (always_run): a commit of tools.py after a lone ci/budgets.yml change still
-    # runs the ratchet, which then sees the budget change is no longer alone. A branch that changes nothing the
+    # The hook runs on every commit (always_run): a commit of tools.py after a lone decision export still runs the
+    # check, which then sees the export is no longer alone. A branch that changes nothing the
     # check reads costs only the git calls.
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr(cc.subprocess, "run", recorder(calls, code=1, changed=changed, untracked=untracked))
@@ -292,76 +282,6 @@ def test_generated_refuses_untracked_files_its_checks_would_read(
 
 
 @pytest.mark.parametrize(
-    ("status", "runs"),
-    [
-        ("A\tsrc/health_data_registry/new.py\n", True),
-        ("D\tsrc/health_data_registry/old.py\n", True),
-        ("A\tscripts/new_tool.py\n", True),
-        ("A\teval/new.py\n", True),
-        ("M\tscripts/mutate_changed.py\n", True),
-        ("M\tsrc/health_data_registry/tools.py\n", True),  # an edit can add functions, and so a shard
-        ("M\teval/score.py\n", True),
-        ("A\ttests/test_new.py\n", False),
-        ("A\tsrc/health_data_registry/data.yaml\n", False),
-        ("A\tdocs/x.md\nM\tREADME.md\n", False),
-        ("", False),
-    ],
-)
-def test_mutation_shards_runs_only_when_a_mutated_python_file_changes(
-    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, status: str, runs: bool
-) -> None:
-    asked: list[list[str]] = []
-
-    def run(cmd: list[str], **kwargs: Any) -> Any:
-        asked.append(cmd)
-        return SimpleNamespace(returncode=0, stdout=status, stderr="")
-
-    monkeypatch.setattr(cc.subprocess, "run", run)
-    monkeypatch.setattr(cc, "untracked", lambda: [])
-    loaded: list[bool] = []
-    fake = SimpleNamespace(
-        all_modules=lambda: ["m"], list_shards=lambda mods: mods, headroom_failure=lambda s: None
-    )
-    monkeypatch.setattr(cc, "load_mutate_changed", lambda: loaded.append(True) or fake)
-    assert cc.main(["mutation-shards"]) == 0
-    assert loaded == ([True] if runs else [])
-    # Renames count as a delete and an add, and deleted files are seen: pre-commit's file list leaves them out.
-    assert asked == [["git", "diff", "--cached", "--name-status", "--no-renames"]]
-
-
-def _tightened(cc: ModuleType, monkeypatch: pytest.MonkeyPatch, **values: int) -> None:
-    """A staged new module, and the real mutate_changed with `values` set on it."""
-    monkeypatch.setattr(cc, "shard_inputs_changed", lambda: ["src/health_data_registry/new.py"])
-    monkeypatch.setattr(cc, "untracked", lambda: [])
-    monkeypatch.delitem(sys.modules, "mutate_changed", raising=False)
-    real = cc.load_mutate_changed()
-    monkeypatch.delitem(sys.modules, "mutate_changed", raising=False)
-    for k, v in values.items():
-        setattr(real, k, v)
-    monkeypatch.setattr(cc, "load_mutate_changed", lambda: real)
-
-
-def test_mutation_shards_asks_mutate_changed_s_own_headroom_check(
-    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _tightened(cc, monkeypatch, SHARD_HEADROOM=0)
-    assert cc.main(["mutation-shards"]) == 0
-    _tightened(cc, monkeypatch, SHARD_HEADROOM=255)
-    assert cc.main(["mutation-shards"]) == 1
-    err = capsys.readouterr().err
-    assert err.startswith("mutation shards: --list --all gives") and "Raise SHARD_TARGET" in err
-    assert "merge main into this branch and commit again" in err
-
-
-def test_mutation_shards_reports_a_split_past_the_matrix_limit(
-    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _tightened(cc, monkeypatch, MAX_SHARDS=1)
-    assert cc.main(["mutation-shards"]) == 1
-    assert "more than one CI matrix runs (1); raise SHARD_TARGET" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
     ("rc", "branch", "ci", "code"),
     [
         (0, "main\n", False, 1),
@@ -393,24 +313,6 @@ def test_not_on_main_refuses_a_commit_on_main_only(
     assert cc.main(["not-on-main"]) == code
     assert asked == ([] if ci else [["git", "symbolic-ref", "--quiet", "--short", "HEAD"]])
     assert ("every change lands through a pull request" in capsys.readouterr().err) is bool(code)
-
-
-def test_mutation_shards_refuses_untracked_python_it_would_count(
-    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # It counts the working tree's modules; pre-commit stashes unstaged edits but leaves untracked files in place.
-    monkeypatch.setattr(cc, "shard_inputs_changed", lambda: ["src/health_data_registry/tools.py"])
-    monkeypatch.setattr(cc, "untracked", lambda: ["src/health_data_registry/stray.py", "notes.txt"])
-    monkeypatch.setattr(cc, "load_mutate_changed", lambda: pytest.fail("counted with a stray module"))
-    assert cc.main(["mutation-shards"]) == 1
-    err = capsys.readouterr().err
-    assert "src/health_data_registry/stray.py" in err and "notes.txt" not in err
-    monkeypatch.setattr(cc, "untracked", lambda: ["notes.txt", "tests/test_x.py"])
-    fake = SimpleNamespace(
-        all_modules=lambda: ["m"], list_shards=lambda mods: mods, headroom_failure=lambda s: None
-    )
-    monkeypatch.setattr(cc, "load_mutate_changed", lambda: fake)
-    assert cc.main(["mutation-shards"]) == 0
 
 
 @pytest.mark.parametrize(

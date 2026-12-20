@@ -118,9 +118,13 @@ def test_group_by_and_period(lake: Path, registry: Registry) -> None:
 
 def test_rates_are_never_added_up(lake: Path, registry: Registry) -> None:
     eng = Engine(registry=registry, lake=lake)
-    with pytest.raises(QueryRefused) as e:
-        eng.query_metric("toy_cases", "case_rate", group_by=["year"], filters={"condition": "Legionellosis"})
-    assert e.value.code == "would_combine_rates"
+    # Several published rates for one year: each on its own row, with the note (was refused; ADR 0018).
+    many = eng.query_metric(
+        "toy_cases", "case_rate", group_by=["year"], filters={"condition": "Legionellosis"}
+    )
+    years = [r[0] for r in many["rows"]]
+    assert len(years) > len(set(years)) and "sum(" not in many["sql"].lower()
+    assert "each is shown on its own row as published, never added up or averaged" in many["method"]
     ok = eng.query_metric(
         "toy_cases",
         "case_rate",
@@ -221,7 +225,7 @@ def test_get_series_csv(lake: Path, registry: Registry) -> None:
         "Legionellosis,confirmed and probable"
     )
     assert lines[3].startswith(
-        "Michigan,2024,,,,as_published,no total: 1 value suppressed or missing in the source,,cases"
+        "Michigan,2024,,,,as_published,no total: its one value has no number in the source,,cases"
     )  # the publisher's 'N' stays empty, not 0
     assert lines[4].startswith(
         "Ohio,2023,400,,,as_published,the publisher marks no provisional or final status for this row,,cases"
@@ -241,12 +245,16 @@ def test_get_series_mixed_measures_warns(lake: Path, registry: Registry) -> None
 def test_get_series_refusals(lake: Path, registry: Registry) -> None:
     eng = Engine(registry=registry, lake=lake)
     assert tools.get_series(registry, eng, condition="mumps") == (
-        "No loaded source reports 'mumps'.\nrefused: unknown_condition\nnext_step: Open describe_dataset for a "
+        "No loaded source reports 'mumps'.\nWhat to do next: Open describe_dataset for a "
         "source search_datasets lists, pick one of its condition labels, and ask again with that label."
     )
     # A source that declares no breakdown by sex says so for its own series, never that no source has one.
     no_split = tools.get_series(registry, eng, condition="syphilis", sex="female")
-    assert "refused: no_breakdown" in no_split and "get_series can't read Syphilis by sex" in no_split
+    assert (
+        tools.declined(no_split) == "no_breakdown"
+        and "refused:" not in no_split
+        and "get_series can't read Syphilis by sex" in no_split
+    )
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
@@ -259,8 +267,12 @@ def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
         "Michigan", "26", "Michigan", 2022
     ]  # fmt: skip
     assert [row["gbd_cause"], row["gbd_pathogen"]] == ["Lower respiratory infections", "Legionella spp"]
-    call = row["suggested_gbd_call"]
-    assert call.startswith("get_etiology(pathogen_name='Legionella spp'") and "year=2023" in call
+    # GBD's pathogen lookup has no incidence measure: no call, and no other measure put in its place (#902).
+    assert row["suggested_gbd_call"] == "" and "get_etiology(" not in str(out)
+    assert (
+        row["gbd_relationship"] == "context_only"
+        and row["gbd_reasons"] == "scope_undeclared;measure_unsupported"
+    )
     syph = tools.get_aligned_with_gbd(registry, eng, condition="syphilis", locations=["Michigan"], fmt="json")
     assert syph["rows"][0][-1].startswith("get_multi_location_trend(cause_name='Syphilis'")
     assert any("never calls GBD" in n for n in out["notes"])
@@ -279,7 +291,8 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
     assert "CSTE 2005" in prov["notes"][0]
     cav = tools.list_caveats(registry, condition="syphilis", fmt="json")
     assert ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"] in cav["rows"]
-    assert "refused: index_not_built" in tools.find_prior_work(registry, eng, condition="C. auris")
+    not_built = tools.find_prior_work(registry, eng, condition="C. auris")
+    assert tools.declined(not_built) == "index_not_built" and "refused:" not in not_built
     assert "Use search_datasets" in tools.get_provenance(registry, eng, source_id="nope")
 
 

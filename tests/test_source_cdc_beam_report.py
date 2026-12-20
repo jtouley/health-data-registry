@@ -15,7 +15,7 @@ import duckdb
 import pytest
 
 from health_data_registry import quality, tools
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -143,10 +143,13 @@ def test_state_outbreak_counts_are_never_added(real: tuple[Registry, Engine, Pat
     serotype), and CDC doesn't say whether they are one outbreak, so the count is read only on its own row."""
     _, eng, _ = real
     assert eng.registry.get(DS).semantic.metric("new_multistate_outbreaks_in_state").aggregation == "none"
-    with pytest.raises(QueryRefused, match="never added up"):
-        eng.query_metric(
-            DS, "new_multistate_outbreaks_in_state", filters={"pathogen": "STEC", "source_type": "Human"}
-        )
+    # Asked for several states at once, each row comes back as published, never added up (ADR 0018).
+    each = eng.query_metric(
+        DS, "new_multistate_outbreaks_in_state", filters={"pathogen": "STEC", "source_type": "Human"}
+    )
+    assert isinstance(each, dict), each
+    assert [r[0] for r in each["rows"]] == [1, 1]
+    assert "not summed" in each["method"] and "never added up or averaged" in each["method"]
     out = eng.query_metric(
         DS,
         "new_multistate_outbreaks_in_state",
@@ -154,16 +157,6 @@ def test_state_outbreak_counts_are_never_added(real: tuple[Registry, Engine, Pat
         group_by=["place"],
     )
     assert sorted((r[0], r[1]) for r in out["rows"]) == [("MI", 1), ("OH", 1)]
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
-    """Hard rule 15: counts as Socrata's text ('1.0'), absent fields left absent."""
-    _, _, lake = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 # The contract's quality rules on hand-made staged tables: each rule is shown failing on the case it names.

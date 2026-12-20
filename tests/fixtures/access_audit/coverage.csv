@@ -1,0 +1,8 @@
+agency_id,geography_id,extent
+st_a,state_a,whole
+cty_1,county_1,whole
+cty_2,county_2,partial
+cty_2,city_x,excluded
+city_x,city_x,whole
+cty_3,county_3,whole
+cty_4,county_4,whole

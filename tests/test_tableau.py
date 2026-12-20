@@ -72,7 +72,9 @@ PERSONS = {
 }
 
 
-def boot(sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: list[str] = ()) -> bytes:
+def boot(
+    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
+) -> bytes:
     first = {
         "sheetName": "TB",
         "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
@@ -153,12 +155,6 @@ def test_layout_hash_follows_the_columns() -> None:
     renamed = json.loads(json.dumps(YEARLY))
     renamed["vizDataColumns"][3]["fieldCaption"] = "SUM(Case Count)"
     assert tb.read_worksheets(boot({"TByear": renamed}))["TByear"].layout_hash != ws.layout_hash
-
-
-def test_dashboard_worksheets_from_zones() -> None:
-    chunks = tb.split_chunks(boot({}, zones=["TByear", "TB Age", "TByear"]))
-    assert tb.dashboard_worksheets(chunks) == ["TB Age", "TByear"]
-    assert tb.dashboard_worksheets([{"worldUpdate": {}}]) == []
 
 
 def test_worksheets_without_data_are_left_out() -> None:

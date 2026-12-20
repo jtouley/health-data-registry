@@ -8,8 +8,11 @@
 # pages, saved before each request; one crawler per host on the runner). The upload step sends only the partitions
 # and their manifests (*.jsonl, *.manifest.json), never the raw pages, to the governed private name.
 #
-# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it with a token limited to the private datasets). It is set
-# only on the upload step, never while the fill reads the publisher.
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. It is set only on the upload
+# step, never while the fill reads the publisher. With neither secret the job fails with a note in its summary, so a
+# run never reports success when nothing could be kept.
+#
+# The DOI conference abstracts (IDWeek, SHEA, APIC, ICID) are not filled here: crawl-doi.yml harvests them.
 name: Private-store fill
 
 on:
@@ -53,16 +56,18 @@ jobs:
           HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
         run: |
           if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::notice::No HF_TOKEN secret: the fill could not be kept, so nothing is read for $SOURCE."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
+            msg="No HF_CRAWL_TOKEN or HF_TOKEN secret, so a fill of $SOURCE could not be kept and nothing was read. Add the HF_CRAWL_TOKEN repository secret (read and write on the private datasets, docs/dev/naming.md) and run this workflow again."
+            echo "::error::$msg"
+            echo "### $SOURCE: nothing filled" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.gate.outputs.go == 'true'
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
 
       - name: Install dependencies (locked)
@@ -93,7 +98,12 @@ jobs:
             exit 0
           fi
           # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
-          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          # A missing dataset the token can't create fails here, and the summary names it.
+          if ! uv run --no-sync python -m health_data_registry.naming assert-private "$repo" 2> assert.err; then
+            cat assert.err >&2
+            echo "**Not uploaded:** $(sed 's/^::error:://' assert.err | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           uv run --no-sync hf upload "$repo" "$folder" . --repo-type dataset --private \
             --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
             --commit-message "Private fill ${SOURCE}, run ${GITHUB_RUN_ID}"

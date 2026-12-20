@@ -46,7 +46,7 @@ live_only tag. The server runs them in memory on each live read instead (live.py
 src/health_data_registry/live_models.yml: each model's SQL compiled here, once, with its relations named for the
 in-memory read, so the hosted server never runs dbt.
 
-Private-tier sources (`private_store: true`, e.g. the conference abstract indexes) are stored only in their own
+Private-tier sources (`private_store: rows`, e.g. the conference abstract indexes) are stored only in their own
 private store (private.py), never in the lake or a release. They get the same staging and intermediate models, read
 from the `private_raw` source (dbt_raw.py), and their marts are generated from model contracts that declare
 `tier: private` with `stacks` or `unnests` (see STACKS). Each such model starts with PRIVATE_CONFIG: off unless the
@@ -65,7 +65,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -148,13 +148,13 @@ def stored(registry: Registry) -> list[Dataset]:
 
 def live_only(registry: Registry) -> list[Dataset]:
     """The sources whose models run in memory on each read (CatalogEntry.models_in_memory): those read live from the
-    publisher on each question and never stored (ADR 0009), and private-store sources with models, read from their
-    own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
+    publisher on each question and never stored (ADR 0009), and private stores of records (`private_store: records`),
+    read from their own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
     return [ds for ds in registry if ds.entry.models_in_memory]
 
 
 def private_tier(registry: Registry) -> list[Dataset]:
-    """The private-tier sources (`private_store: true`, e.g. the conference abstract indexes): stored only in their
+    """The private-tier sources (`private_store: rows`, e.g. the conference abstract indexes): stored only in their
     own private store (private.py), never in the lake or a release. Their models are built only when a build turns
     the private tier on (PRIVATE_VAR)."""
     return [ds for ds in registry if ds.entry.private_tier_models]
@@ -183,7 +183,7 @@ def live_model_names(registry: Registry) -> set[str]:
     return {
         path.stem
         for ds in live_only(registry)
-        for path in [*(p for p, _m in live_model_files(registry, ds)), *period_models(ds)]
+        for path in [*(p for p, _m in live_model_files(registry, ds)), *period_models(ds), *pair_models(ds)]
         if path.suffix == ".sql"
     }
 
@@ -226,6 +226,13 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
             return f"Publisher field {f}, as text: {what} ({ext.name}), into {column}"
     names = ", ".join(ext.name for ext, _a in _staging_steps(ds))
     return f"Publisher field {f}, as text; read by staging ({names}) and kept as it is"
+
+
+def stored_as(ds: Dataset) -> dict[str, str]:
+    """For a private-tier source: each field read from a column of another name, and that column (the rule every
+    reader follows, Contract.stored_columns: the column named as the field, else the first in contract order that
+    reads it). A field read from its own name is left out: the raw source reads it under that name."""
+    return {f: c for f, c in ds.contract.stored_columns.items() if f != c}
 
 
 def raw_sources(registry: Registry) -> str:
@@ -273,15 +280,11 @@ def raw_sources(registry: Registry) -> str:
             "live_only": is_live_only(ds),
         }
         if is_private(ds):
-            renamed = sorted(c.name for c in ds.contract.columns if c.source_field != c.name)
-            if renamed:
-                # The private store writes rows under the contract's column names (private.write_rows), so a
-                # sourceField would read a field no row has.
-                raise ValueError(
-                    f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
-                    "can't declare another sourceField"
-                )
-            meta["private_store"] = True
+            # The private store writes rows under the contract's column names (private.write_rows), so a field a
+            # column renames (CROI's printed "Abstract Number") is read from that column and handed on under the
+            # field's own name (dbt_raw.private_read_sql), as the read path does (query.Engine._read_private).
+            meta["stored_as"] = stored_as(ds)
+            meta["private_store"] = ds.entry.private_store  # what the store holds (#768), read by dbt_raw
         (private_tables if is_private(ds) else tables).append(
             {
                 "name": ds.id,
@@ -303,7 +306,7 @@ def raw_sources(registry: Registry) -> str:
         sources.append(
             {
                 "name": PRIVATE_SOURCE,
-                "description": "Rows of the private-tier sources (private_store: true) as their harvester stored "
+                "description": "Rows of the private-tier sources (private_store: rows) as their harvester stored "
                 "them, every value as text, read by the dbt_raw plugin from each source's own private store on this "
                 "machine (lake/private/<id>/<partition>.jsonl, complete partitions only, each checked against its "
                 "sha256), never from the lake or a release. Only models built with the private_tier var read it.",
@@ -519,8 +522,13 @@ def _columns(
             meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.code_list)
             description = f"{description} Values: {meanings}."
         if column.not_incidence:
-            reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.not_incidence)
-            description = f"{description} Not new cases of disease, so no rate per 100,000 people: {reasons}."
+            words = dict(column.not_incidence_label)
+            reasons = "; ".join(
+                f"'{label}' counts {why} (a rate per 100,000 people from them is labelled "
+                f"'{words.get(label, 'not incidence')}')"
+                for label, why in column.not_incidence
+            )
+            description = f"{description} Labels whose counts are not new cases of disease: {reasons}."
         col: dict[str, Any] = {
             "name": c.name,
             "data_type": DBT_TYPES[c.physical_type],
@@ -533,6 +541,16 @@ def _columns(
                 "codes": list(c.codes),
                 "missing_codes": list(c.missing_codes),
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
+                **(
+                    {"not_incidence_label": dict(column.not_incidence_label)}
+                    if column.not_incidence_label
+                    else {}
+                ),
+                **(
+                    {"incidence_counterpart": dict(column.incidence_counterpart)}
+                    if column.incidence_counterpart
+                    else {}
+                ),
             },
         }
         if derived.get(c.name) is not None:
@@ -1097,6 +1115,55 @@ def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
     return frozenset(out)
 
 
+def _pass_through(contract: Contract) -> str | None:
+    """The source a generated mart reads row for row (its intermediate model, renamed only), else None (a
+    hand-written, stacked, unnested, view or period model)."""
+    src = mart_source(contract)
+    props = _schema_props(contract)
+    if src is None or mart_view(contract) is not None or STACKS in props or UNNESTS in props:
+        return None
+    return src if mart_input(contract) == f"int_{src}" else None
+
+
+def entity_tests(
+    contract: Contract, registry: Registry, by_id: Mapping[str, Contract]
+) -> list[dict[str, Any]]:
+    """A warning for each key a generated mart shares with another source's mart: where its source's semantic
+    model declares a foreign entity naming the other source's primary entity (CROI's text store and its index,
+    croi_abstract), every key in this mart exists in the other's (keys_exist_in). Two stores may hold different
+    years, so a key with no partner is a warning that names it, never an error and never a row removed."""
+    src = _pass_through(contract)
+    if src is None:
+        return []
+
+    def columns_for(mart: Contract, read: Sequence[str]) -> list[str] | None:
+        found = [next((c.name for c in mart.columns if c.source_field == r), None) for r in read]
+        return None if None in found else [str(c) for c in found]
+
+    out: list[dict[str, Any]] = []
+    for entity in registry.get(src).semantic.entities:
+        if entity.type != "foreign":
+            continue
+        for other in registry:
+            own = other.semantic.primary_entity()
+            if own is None or own.name != entity.name:
+                continue
+            for target in sorted(by_id.values(), key=lambda c: c.id):
+                mine, theirs = columns_for(contract, entity.columns), columns_for(target, own.columns)
+                if _pass_through(target) != other.id or mine is None or theirs is None:
+                    continue
+                out.append(
+                    {
+                        "keys_exist_in": {
+                            "name": f"{contract.id}_{entity.name}_in_{target.id}",
+                            "arguments": {"to": f"ref('{target.id}')", "columns": mine, "to_columns": theirs},
+                            "config": {"severity": "warn"},
+                        }
+                    }
+                )
+    return out
+
+
 def mart_input(contract: Contract) -> str:
     """The model a generated mart reads: its declared sourceModel, else int_<source>."""
     schema = _custom_props((contract.raw.get("schema") or [{}])[0])
@@ -1602,8 +1669,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
             TOTAL_ROW,
             "boolean",
             f"coalesce(({total}), false)" if total else "false",
-            "True on the publisher's total and summary rows (the contract's totalRows), which are never added to "
-            "the rows they sum (hard rule 2)."
+            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
+            "adding one to the rows it totals counts those cases twice."
             if total
             else "Always false: the contract declares that this table has no total rows.",
         )
@@ -1991,6 +2058,7 @@ def _key_sql_src(col: str) -> str:
 
 DIM_CONDITION = MODELS_DIR / "marts" / "dim_condition.sql"
 DIM_CONDITION_LINK = MODELS_DIR / "marts" / "dim_condition_link.sql"
+DIM_GBD_SCOPE = MODELS_DIR / "marts" / "dim_gbd_scope.sql"
 # The keys dbt computes from a name, in SQL: the same reduction as registry.spelling_key (letters and digits, lower
 # case) and registry.norm_label (words joined by one space). tests/test_conditions.py checks they agree on every name.
 NAME_KEY_SQL = "regexp_replace(lower({col}), '[^a-z0-9]+', '', 'g')"
@@ -2092,6 +2160,22 @@ def dim_condition_link_sql(registry: Registry, contract: Contract | None = None)
     return f"-- {HEADER.format(src='contracts/ (labelCrosswalk)')}\n{_values_model(contract, rows, {})}\n"
 
 
+def dim_gbd_scope_sql(registry: Registry, contract: Contract | None = None) -> str:
+    """dim_gbd_scope: each source contract's gbdScope items as declared, one row per condition, with the GBD cause and
+    pathogen the declaration itself names (validate checks they are the catalog crosswalk's). The contract is the
+    only source; the catalog's gbd.causes is never read here, so a condition it lists twice can't add a row. The
+    server runs this same text in memory (gbd_scope.py)."""
+    contract = contract or _model_contract(registry, DIM_GBD_SCOPE)
+    rows: list[dict[str, str | None]] = [
+        {"dataset": ds.id, "condition": str(item["condition"]), "gbd_cause": str(item["gbdCause"]),
+         "gbd_pathogen": None if item.get("gbdPathogen") is None else str(item["gbdPathogen"]),
+         "scope": str(item["scope"])}
+        for ds in registry
+        for item in _custom_props(ds.contract.raw).get("gbdScope") or []
+    ]  # fmt: skip
+    return f"-- {HEADER.format(src='contracts/ (gbdScope)')}\n{_values_model(contract, rows, {})}\n"
+
+
 def intermediate_yml(ds: Dataset) -> str:
     schema = (ds.contract.raw.get("schema") or [{}])[0]
     columns = [
@@ -2134,6 +2218,8 @@ def intermediate_yml(ds: Dataset) -> str:
 # period's dates and its number of weeks, so the period is complete when the whole table reaches its last week.
 # Nothing is added up across groups or weeks; nothing about any source is written in this code.
 CALENDAR_BY_GRAIN = {("year", "week"): "mmwr_calendar"}
+# Each calendar model's period and order columns, as its contract names them.
+CALENDAR_COLUMNS = {"mmwr_calendar": ("mmwr_year", "mmwr_week")}
 # The kinds the period model writes, each tested with accepted_values so a change to the SQL that misspells or adds
 # one fails the build. value_kind's first is '<grain>_end' ('period_end' where the period declares no grain).
 VALUE_KINDS = ("running_total", "incomplete", "not_published")
@@ -2257,8 +2343,8 @@ def _period_columns(
         (
             "is_total_row",
             "boolean",
-            "True on the publisher's total and summary rows (the contract's totalRows): "
-            "never added to the rows they sum.",
+            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
+            "adding one to the rows it totals counts those cases twice.",
         ),
     ]
     if pdim.grain:
@@ -2555,6 +2641,326 @@ def period_models(ds: Dataset) -> dict[Path, str]:
     return out
 
 
+# ------------------------------------------- the publication-pairs model (#926): compare_publications reads it
+# One row per group, reference period and order_by value: a running total in its own period's table beside the same
+# period to the same order_by value in the next period's table (the restating measure), and the pair's status. The
+# same SQL is rendered for dbt (over int_<id> and the calendar model) and for the read path (revisions.py, over the
+# engine's own rows), so the pairing is defined once.
+PAIR_STATUSES = (
+    "matched",
+    "ambiguous_key",
+    "original_missing",
+    "later_missing",
+    "label_not_printed",
+    "later_not_yet",
+    "no_later_week",
+    "no_later_table",
+)
+
+
+def pair_model_name(ds: Dataset) -> str:
+    return f"int_{ds.id}_publication_pairs"
+
+
+def pair_spec(ds: Dataset) -> tuple[str, str, str, str] | None:
+    """(period dimension, order_by dimension, measure, restating measure) of the one running count the next
+    period's table prints again, when its periods have a calendar (how many order_by values a period has); None
+    when the source has none."""
+    specs = [
+        (p, o, m, r)
+        for p, o, m, r in _period_specs(ds)
+        if r is not None and ds.semantic is not None
+        and (ds.semantic.dimension(p).grain or "", ds.semantic.dimension(o).grain or "") in CALENDAR_BY_GRAIN
+    ]  # fmt: skip
+    if len(specs) > 1:
+        raise ValueError(f"{ds.id}: two running counts are printed again in the next period's table: {specs}")
+    return specs[0] if specs else None
+
+
+def _place_dimensions(ds: Dataset) -> set[str]:
+    sem = ds.semantic
+    if sem is None:
+        return set()
+    found = {s.location_dimension for s in sem.series if s.location_dimension}
+    return found | {g.location_dimension for g in sem.generic_series if g.location_dimension}
+
+
+def publication_pairs(
+    ds: Dataset,
+    *,
+    rows: str | None = None,
+    reach: str | None = None,
+    calendar: str | None = None,
+    printed: str | None = None,
+    carry: Sequence[str] = (),
+    prelude: Sequence[str] = (),
+    where: str = "",
+) -> tuple[list[tuple[str, str, str]], str]:
+    """The pair model's columns as (name, dbt type, description), and its SQL.
+
+    `rows` is the relation of int_<id>'s rows that are paired (default: its dbt ref). `reach` is the relation the
+    later tables' reach is read from, over every condition, so a later year whose tables don't print this condition
+    is told from one not yet loaded (default: the same ref). `printed` is the relation that says whether the later
+    tables print the condition at all, over every place (default: the rows paired; the read path pairs only the places
+    asked for). `calendar` is the calendar relation (CALENDAR_COLUMNS). `carry` names further columns of `rows` read
+    from the chosen row, as they are (the read path's place level); the dbt model carries none. `prelude` puts the
+    read path's own CTEs (the relations it names) first, and `where` narrows the final select (over k, the pairs'
+    keys)."""
+    spec = pair_spec(ds)
+    sem, contract = ds.semantic, ds.contract
+    if spec is None or sem is None:
+        raise ValueError(f"{ds.id}: no running count is printed again in the next period's table")
+    period, order_by, measure, restating = spec
+    pdim, odim = sem.dimension(period), sem.dimension(order_by)
+    cal_model = CALENDAR_BY_GRAIN[(pdim.grain or "", odim.grain or "")]
+    cal_period, cal_order = CALENDAR_COLUMNS[cal_model]
+    rows = rows or _ref(f"int_{ds.id}")
+    reach = reach or _ref(f"int_{ds.id}")
+    calendar = calendar or _ref(cal_model)
+    derived = {n for n, *_ in derived_columns(contract)}
+    typ = {c.name: DBT_TYPES[c.physical_type] for c in contract.columns}
+    t, ob = _q(pdim.column), _q(odim.column)
+    places = _place_dimensions(ds)
+    cats = [d for d in sem.dimensions if d.type == "categorical"]
+    headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
+    order_col = headings[0][1] if headings else None
+    # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
+    # order, so the chosen row never depends on how the engine breaks a tie.
+    order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
+    order_parts += [f"cast({_q(order_col)} as varchar)"] if order_col else []
+    by = "[" + ", ".join(order_parts or ["''"]) + "]"
+    cols: list[tuple[str, str, str]] = []
+    keys: list[tuple[str, str]] = []  # (output name, SQL over a row of `rows`)
+    chosen: list[tuple[str, str]] = []  # the chosen row's descriptive columns: (output name, SQL over a row)
+    for d in cats:
+        # The key int_<id> derives (renamed labels included). A place with none is matched on registry.label_key's
+        # own SQL, the read path's canonical_label for a column with no renamed labels; any other dimension on its
+        # value as written, as int_<id>_by_<period> keys it.
+        key = (
+            _q(f"{d.column}_key") if f"{d.column}_key" in derived
+            else _key_sql(d.column) if d.name in places else _q(d.column)
+        )  # fmt: skip
+        keys.append((f"{d.name}_key", key))
+        cols.append((f"{d.name}_key", typ[d.column], f"The {d.name} as the key both tables are matched on "
+                     f"({key.strip(chr(34))} of int_{ds.id}): one row per key, whatever spellings share it."))  # fmt: skip
+        if f"{d.column}_label" in derived:
+            label, label_doc = _q(f"{d.column}_label"), f"({d.column}_label)"
+        elif d.name in places:  # the read path shows the contract's display label (registry.display_label)
+            label, label_doc = "cast(NULL as varchar)", "(empty: the contract derives no display label)"
+        else:
+            label, label_doc = _q(d.column), f"({d.column})"
+        chosen.append((d.name, label))
+        cols.append((d.name, typ[d.column], f"The {d.name} as the publisher wrote it {label_doc}, from the chosen row: "
+                     f"the reference {period}'s table where it has a row for the key, else the next {period}'s."))  # fmt: skip
+        if d.name in places:
+            chosen.append((f"{d.name}_as_printed", _q(d.column)))
+            cols.append((f"{d.name}_as_printed", typ[d.column], f"The {d.name} exactly as printed in the chosen row "
+                         f"({d.column})."))  # fmt: skip
+        for extra, desc in (
+            ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
+             "(the contract's partialPlaces), in the chosen row; empty otherwise."),
+            ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
+             "(the contract's printedUnder); empty when none comes before it."),
+        ):  # fmt: skip
+            if f"{d.column}_{extra}" in derived:
+                chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))
+                cols.append((f"{d.name}_{extra}", "varchar", desc))
+    chosen.append(("is_total_row", "is_total_row"))
+    chosen += [(x, _q(x)) for x in carry]
+    gnames = [n for n, _ in keys]
+    group = ", ".join(f"{k} as {_q(n)}" for n, k in keys)
+    cols += [
+        (period, typ[pdim.column], f"The reference {period}: the {period} whose running total both tables print. "
+         f"Only {period}s whose own tables the copy holds: the first loaded {period}'s figures as the next table "
+         "reprints them have no table of their own to pair with."),
+        (order_by, typ[odim.column], f"The {order_by} both figures are read at: the same in both tables, never "
+         "another."),
+        ("is_total_row", "boolean", "True on the publisher's total and summary rows (the contract's totalRows), in "
+         "the chosen row. They are kept as rows; adding one to the rows it totals counts those cases twice."),
+    ]  # fmt: skip
+
+    def side(name: str, col: str, shift: str) -> tuple[str, list[tuple[str, str, str]]]:
+        c = _q(col)
+        f = contract.flag_column(col)
+        fq = _q(f.name) if f else "NULL"
+        meaning = f is not None and f"{f.name}_meaning" in derived
+        trace = (
+            f"cast({t} as varchar) || ' table row ' || "
+            + (f"coalesce(nullif(cast({_q(order_col)} as varchar), ''), '(no order key)')" if order_col
+               else "'(no order key)'")
+        )  # fmt: skip
+        # The chosen row whole, one struct per key: arg_min skips a NULL value, so each column taken on its own
+        # could come from a different row (#986's review).
+        pick = "struct_pack(" + ", ".join(f"{_q(n)} := {e}" for n, e in chosen) + ")"
+        sql = _select(
+            f"{group}, {t}{shift} as p, {ob} as w, count(*) as n, "
+            f"case when count(*) = 1 then any_value({c}) end as v, "
+            f"case when count(*) = 1 then any_value({fq}) end as f, "
+            + (f"case when count(*) = 1 then any_value({_q(f.name + '_meaning')}) end as fm, " if f and meaning
+               else "cast(NULL as varchar) as fm, ")
+            + f"string_agg({trace}, '; ' order by {by}) as trace, arg_min({pick}, {by}) as r, "
+            "max(_snapshot_id) as snapshot_id, max(_raw_sha256) as raw_sha256",
+            "base",
+            " group by ALL",
+        )  # fmt: skip
+        out = [
+            (f"{name}_rows", "bigint", f"How many rows the {name} table prints for this key at this {order_by}: 1 "
+             "pairs; more than 1 means two spellings share one key, and none of their figures is paired; 0 means "
+             "no row."),
+            (col_name(name), typ[col], f"The {name} table's figure ({col}) where it prints exactly one row; empty "
+             "where it prints no number, no row or more than one row, never a zero."),
+            (f"{col_name(name)}_flag", "varchar", f"The publisher's flag ({f.name if f else 'none'}) beside it, exactly "
+             "as written (a number keeps the flag printed beside it); empty where there is none."),
+        ]  # fmt: skip
+        if meaning:
+            out.append((f"{col_name(name)}_flag_meaning", "varchar", "What that flag means, in the codebook's words "
+                        "(the contract's flagCodes); empty where there is no flag."))  # fmt: skip
+        out.append((f"{name}_trace", "varchar", f"The {name} table's rows for this key ('<year> table row "
+                    "<order>'), ordered by the area as printed and then the publisher's row order, joined with '; '; "
+                    "empty where it has none."))  # fmt: skip
+        return sql, out
+
+    def col_name(name: str) -> str:
+        return measure if name == "original" else restating
+
+    o_sql, o_cols = side("original", sem.measure(measure).column, "")
+    l_sql, l_cols = side("later", sem.measure(restating).column, " - 1")
+    cols += o_cols + l_cols
+    cols += [
+        (f"later_table_last_{order_by}", typ[odim.column], f"The next {period}'s tables' last {order_by}, over "
+         f"every condition: how far the copy of the later tables reaches; empty where it holds none."),
+        (f"later_calendar_last_{order_by}", typ[odim.column], f"How many {order_by} values the next {period} has "
+         f"({cal_model}); empty only for a {period} the calendar doesn't cover, and a data test warns."),
+        ("condition_in_later_tables", "boolean", f"Whether the next {period}'s tables print any row under this "
+         "row's keys other than its place (its condition label), in any place."),
+        ("pair_status", "varchar", "Why the two figures are or aren't paired: 'matched' (each table prints one "
+         "row); 'ambiguous_key' (a table prints more than one row for the key); 'original_missing' or "
+         "'later_missing' (one table has no row for it); 'label_not_printed' (the later tables print no row "
+         f"under this condition); 'later_not_yet' (the copy of the later tables doesn't reach this {order_by}); "
+         f"'no_later_week' (the next {period} has no such {order_by}); or 'no_later_table' (the copy holds no "
+         f"tables for the next {period}). Read at one {order_by}, so it is finer than int_{ds.id}_by_{period}'s "
+         f"{restating}_kind, which reads each {period} once: its 'no_next_table' is 'no_later_table' here, and its "
+         "'no_matching_row' is 'later_missing' or 'label_not_printed'."),
+        ("snapshot_id", "varchar", "The snapshot of the reference table's rows for this key, else of the later "
+         "table's: one id per pair, not one per figure. " + PROVENANCE_DOCS["_snapshot_id"]),
+        ("raw_sha256", "varchar", "The raw fetch hash of the same rows as snapshot_id. " + PROVENANCE_DOCS["_raw_sha256"]),
+    ]  # fmt: skip
+    cond_keys = [(n, k) for n, k in keys if n.removesuffix("_key") not in places]
+    on = " and ".join(f"{{a}}.{_q(n)} = k.{_q(n)}" for n in [*gnames, "p", "w"])
+    lab_on = " and ".join([*(f"lab.{_q(n)} = k.{_q(n)}" for n, _ in cond_keys), "lab.p = k.p + 1"])
+    lab_group = ", ".join(f"{k} as {_q(n)}" for n, k in cond_keys)
+    sql_parts = [
+        "base as (" + _select("*", rows) + ")",
+        "o as (" + o_sql + ")",
+        "l as (" + l_sql + ")",
+        "reach as (" + _select(f"{t} as p, max({ob}) as table_last", reach, " group by 1") + ")",
+        "cal as (" + _select(f"{_q(cal_period)} as p, max({_q(cal_order)}) as weeks", calendar, " group by 1") + ")",
+        "lab as (" + _select(f"distinct {lab_group + ', ' if lab_group else ''}{t} as p", printed or "base") + ")",
+        "k as (" + _select(", ".join(_q(n) for n in [*gnames, "p", "w"]), "o")
+        + " union " + _select(", ".join(_q(n) for n in [*gnames, "p", "w"]), "l") + ")",
+    ]  # fmt: skip
+
+    def picked(n: str) -> str:
+        # The reference table's chosen row where it has one for the key, else the later table's: whole rows,
+        # never a column from each.
+        return f"case when o.n is null then struct_extract(l.r, {_lit(n)}) else struct_extract(o.r, {_lit(n)}) end"
+
+    # Each output column by name, written in the order the schema lists them (cols), so dbt's enforced contract
+    # and the read path see one order.
+    expr = {n: f"k.{_q(n)}" for n in gnames}
+    expr.update({n: picked(n) for n, _ in chosen})
+    expr.update({
+        period: "k.p", order_by: "k.w",
+        "original_rows": "coalesce(o.n, 0)", measure: "o.v", f"{measure}_flag": "o.f",
+        f"{measure}_flag_meaning": "o.fm", "original_trace": "coalesce(o.trace, '')",
+        "later_rows": "coalesce(l.n, 0)", restating: "l.v", f"{restating}_flag": "l.f",
+        f"{restating}_flag_meaning": "l.fm", "later_trace": "coalesce(l.trace, '')",
+        f"later_table_last_{order_by}": "reach.table_last",
+        f"later_calendar_last_{order_by}": "cal.weeks",
+        "condition_in_later_tables": "lab.p is not null",
+        "pair_status": "case when coalesce(o.n, 0) > 1 or coalesce(l.n, 0) > 1 then 'ambiguous_key'"
+        " when o.n is null then 'original_missing'"
+        " when l.n is null then case when reach.p is null then 'no_later_table'"
+        " when k.w > cal.weeks then 'no_later_week' when k.w > reach.table_last then 'later_not_yet'"
+        " when lab.p is null then 'label_not_printed' else 'later_missing' end"
+        " else 'matched' end",
+        "snapshot_id": "coalesce(o.snapshot_id, l.snapshot_id)",
+        "raw_sha256": "coalesce(o.raw_sha256, l.raw_sha256)",
+    })  # fmt: skip
+    sel = [f"{expr[n]} as {_q(n)}" for n, _t, _d in cols]
+    sel += [f"{picked(x)} as {_q(x)}" for x in carry]
+    joins = (
+        # Only reference periods whose own tables the copy holds: the first period's restated figures have no
+        # table of their own to pair with here, so they are no reference period.
+        " join reach as here on here.p = k.p"
+        " left join o on " + on.format(a="o") + " left join l on " + on.format(a="l")
+        + " left join reach on reach.p = k.p + 1 left join cal on cal.p = k.p + 1"
+        + " left join lab on " + lab_on
+    )  # fmt: skip
+    sql = (
+        "with " + ",\n".join([*prelude, *sql_parts]) + "\n" + _select(",\n  ".join(sel) + "\n", "k" + joins + where)
+        + "\n"
+    )  # fmt: skip
+    return cols, sql
+
+
+def pair_models(ds: Dataset) -> dict[Path, str]:
+    """The publication-pairs model, int_<id>_publication_pairs, where a running count is printed again in the next
+    period's table: its SQL and its enforced schema, with the status, key and calendar tests."""
+    spec = pair_spec(ds)
+    if spec is None or ds.semantic is None:
+        return {}
+    name = pair_model_name(ds)
+    cols, sql = publication_pairs(ds)
+    semantic = f"semantic/{ds.id}.yaml"
+    text = (
+        f"-- {HEADER.format(src=f'{ds.entry.contract} and {semantic}')}\n"
+        f"-- One row per reporting key, reference {spec[0]} and {spec[1]}: the running total {spec[2]} in its own "
+        f"{spec[0]}'s table beside\n-- {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, and why they "
+        "are or aren't paired; nothing is added up.\n" + sql
+    )
+    out = {
+        INTERMEDIATE_DIR / f"{name}.sql": (
+            _with_config(text, PRIVATE_CONFIG) if is_private(ds) else _with_live_config(text) if is_live_only(ds)
+            else text
+        )
+    }  # fmt: skip
+    keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0], spec[1]]
+    cal_last = f"later_calendar_last_{spec[1]}"
+    tested: dict[str, list[dict[str, Any]]] = {
+        "pair_status": [_accepted(f"{name}_pair_status_declared", list(PAIR_STATUSES), True, "error")],
+        # A year past the calendar's range reads every week as one the later year has: say so in the build.
+        cal_last: [{"not_null": {"name": f"{name}_{cal_last}_in_calendar", "config": {"severity": "warn"}}}],
+    }
+    entry = {
+        "name": name,
+        "description": f"One row per key of int_{ds.id}'s categorical dimensions (each "
+        f"<dimension>_key), reference {spec[0]} and {spec[1]}: the running total {spec[2]} as its own {spec[0]}'s "
+        f"table printed it beside {spec[3]} in the next {spec[0]}'s table at the same {spec[1]}, with the pair's "
+        f"status. Only {spec[0]}s whose own tables the copy holds are reference {spec[0]}s. compare_publications "
+        "reads this model's SQL.",
+        "config": {"materialized": "view", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")},
+        "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
+        # A test, not a dedupe: the pairing is one row per key by construction, and this says so in the build.
+        "data_tests": [
+            {
+                "one_row_per_key": {
+                    "name": f"{name}_one_row_per_{'_'.join(keys)}",
+                    "arguments": {"columns": keys},
+                }
+            }
+        ],
+        "columns": [
+            {"name": n, "data_type": t, "description": d} | ({"data_tests": tested[n]} if n in tested else {})
+            for n, t, d in cols
+        ],
+    }
+    out[INTERMEDIATE_DIR / f"{name}.yml"] = _dump(
+        HEADER.format(src=f"{ds.entry.contract} and {semantic}"), {"version": 2, "models": [entry]}
+    )
+    return out
+
+
 def _accepted(name: str, values: list[Any], quote: bool, severity: str) -> dict[str, Any]:
     test: dict[str, Any] = {"name": name, "arguments": {"values": values, "quote": quote}}
     if severity != "error":
@@ -2771,7 +3177,9 @@ _LiteralDumper.add_representer(str, _literal)
 
 # A model contract may declare its SQL from the registry, so no dataset id or list is written into a model by hand:
 #   stacks: {<key>: <value>, ...}   every catalogued dataset the selector matches (`tier` against its catalog tier,
-#                                   `domain` against its contract's domain, any other key against its contract's
+#                                   `domain` against its contract's domain, `primaryKey` against its contract's
+#                                   primary key columns, a list in key order, so sources keyed differently are never
+#                                   stacked into one grain; any other key against its contract's
 #                                   schema property of that name), each read from its int_<id>, stacked on the
 #                                   model's own columns. A column reads the source column its sourceField names (or
 #                                   its own name), _dataset_id for the dataset's id, with the same type (a type
@@ -2785,6 +3193,9 @@ _LiteralDumper.add_representer(str, _literal)
 # private tier is on, into the private schema.
 STACKS = "stacks"
 UNNESTS = "unnests"
+SELECT_PRIMARY_KEY = (
+    "primaryKey"  # a stacks selector key: the source contract's primary key columns, in order
+)
 MODEL_TIER = "tier"
 DATASET_ID_FIELD = "_dataset_id"
 
@@ -2804,6 +3215,10 @@ def is_private_model(contract: Contract) -> bool:
 def _matches(ds: Dataset, select: Mapping[str, Any]) -> bool:
     props = _custom_props((ds.contract.raw.get("schema") or [{}])[0])
     for key, want in select.items():
+        if key == SELECT_PRIMARY_KEY:
+            if not isinstance(want, list) or primary_key(ds.contract) != [str(w) for w in want]:
+                return False
+            continue
         have = (
             ds.entry.tier
             if key == "tier"
@@ -2932,7 +3347,10 @@ def private_model_names(registry: Registry) -> set[str]:
     period models, and every model contract that declares tier: private."""
     names = {f"{layer}_{ds.id}" for ds in private_tier(registry) for layer in ("stg", "int")}
     names |= {
-        path.stem for ds in private_tier(registry) for path in period_models(ds) if path.suffix == ".sql"
+        path.stem
+        for ds in private_tier(registry)
+        for path in [*period_models(ds), *pair_models(ds)]
+        if path.suffix == ".sql"
     }
     names |= {c.id for _p, c in model_contracts(registry.root) if is_private_model(c)}
     return names
@@ -2947,9 +3365,14 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
         out.update(period_models(ds))
+        out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     built = {c.id for _, c in model_contracts(registry.root)}
-    for path, dim_sql in ((DIM_CONDITION, dim_condition_sql), (DIM_CONDITION_LINK, dim_condition_link_sql)):
+    for path, dim_sql in (
+        (DIM_CONDITION, dim_condition_sql),
+        (DIM_CONDITION_LINK, dim_condition_link_sql),
+        (DIM_GBD_SCOPE, dim_gbd_scope_sql),
+    ):
         if path.stem in built:
             out[path] = dim_sql(registry)
     if control_plane_contracts(registry.root):
@@ -3021,6 +3444,10 @@ def generate(registry: Registry) -> dict[Path, str]:
         tests, column_tests = mart_tests(contract)
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
+        if (
+            not live
+        ):  # a live mart's tests are the live read's too (mart_checks), which runs no cross-mart test
+            tests += entity_tests(contract, registry, by_id)
         private = mart_source(contract) in private_ids
         if private != is_private_model(contract):
             raise ValueError(

@@ -165,9 +165,9 @@ def test_every_real_catalogued_label_compiles_with_its_aggregation_rule() -> Non
                 cm = compile_metric(ds, s.metric, filters=filters, group_by=group)
                 kind = ds.semantic.measure(metric.measure).kind
                 if metric.aggregation == "cumulative_latest":
-                    # A running count says weekly counts are never added up; a cumulative rate, weekly rates.
-                    words = "Weekly rates" if kind == "running_rate" else "Weekly counts"
-                    assert f"{words} are never added up" in cm.method and "sum(" not in cm.sql
+                    # A running count reads the running total; a cumulative rate, the publisher's own rate.
+                    words = "weekly rates" if kind == "running_rate" else "weekly counts"
+                    assert f"rather than adding up {words}" in cm.method and "sum(" not in cm.sql
                 elif kind in ("rate", "percent", "estimate"):
                     assert "not summed" in cm.method and "sum(" not in cm.sql
                 checked += 1
@@ -211,8 +211,8 @@ def test_generic_series_keeps_the_rules(vocab: tuple[Registry, Engine]) -> None:
     assert sorted(r[:3] for r in tul["rows"]) == [["Michigan", 2023, 7], ["Ohio", 2023, 5]]
     assert any("Provenance for toy_cases:" in n for n in tul["notes"])
     bru = _json(tools.get_series(reg, eng, condition="Brucellosis", fmt="json"))
-    assert bru["rows"][0][2] is None and "suppressed or missing" in bru["rows"][0][6]  # never a zero
-    # Subtypes of one condition (the publisher's "Q fever, Acute") are all shown, each labelled, never added
+    assert bru["rows"][0][2] is None and "has no number" in bru["rows"][0][6]  # never a zero
+    # Subtypes of one condition (the publisher's "Q fever, Acute") are all shown, each labelled
     # (ADR 0018: show everything, qualify).
     q = _json(tools.get_series(reg, eng, condition="q fever", fmt="json"))
     assert {r[9] for r in q["rows"]} == {"Q fever, Acute", "Q fever, Chronic"}
@@ -232,7 +232,7 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
     assert out == {
         "message": "'Tularemia' is served here, but no row matches 'Travis County, Texas', 'Lake County, Ohio'.",
         "refused": "filter_matched_nothing",
-        "next_step": "Ask again with one of the values listed as available.",
+        "next_step": "Ask again with one of the values listed below.",
         "nearest_served": ["Ohio: Toy notifiable condition cases by state and year reports by state, not by "
                            "county or city"],
         # Only the places this series has rows for (the US RESIDENTS total row is not one of its places).
@@ -247,9 +247,9 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
     ]
     text = tools.get_series(reg, eng, condition="Tularemia", year_start=2030)
     assert isinstance(text, str) and {
-        "next_step: Ask again with one of the values listed as available.",
-        "served_elsewhere: Centers for Disease Control and Prevention: https://data.cdc.gov/d/toy0-toy0 (this copy "
-        "covers 2022-2024 only)",
+        "What to do next: Ask again with one of the values listed below.",
+        "Where else to find it: Centers for Disease Control and Prevention: "
+        "https://data.cdc.gov/d/toy0-toy0 (this copy covers 2022-2024 only)",
     } <= set(text.splitlines())
     # A served year with no row for this label: still a decline, with no publisher link.
     assert "served_elsewhere" not in _json(tools.get_series(reg, eng, condition="Tularemia", year_start=2024,
@@ -302,9 +302,12 @@ def test_unknown_condition_declines_with_suggestions(vocab: tuple[Registry, Engi
         "measure='incidence', fmt='csv', language='en')"
     ]
     text = tools.get_aligned_with_gbd(reg, eng, condition="brucelosis")
-    # CSV declines carry each part as a `field: values` line, named as in JSON, after a plain-words line.
-    assert isinstance(text, str) and "did_you_mean: Brucellosis" in text.splitlines()
-    assert "Close spellings of what you asked; check one means what you meant before using it." in text
+    # CSV declines carry each part on its own line, after its plain heading, and never a field name or code.
+    assert (
+        isinstance(text, str)
+        and ("Close spellings (check one means what you meant): Brucellosis") in text.splitlines()
+    )
+    assert "did_you_mean" not in text and "refused:" not in text
     miss = _json(tools.search_datasets(reg, topic="cancer", fmt="json"))
     assert miss["refused"] == "no_dataset_matched" and "outside_registry" not in miss
 
@@ -314,11 +317,11 @@ def test_message_and_refusal_shapes() -> None:
         "message": "x", "refused": "no_such_code", "next_step": DEFAULT_NEXT_STEP,
     }  # fmt: skip
     assert tools.message("x", refused="r", next_step="Do y.", did_you_mean=[], available={"a": "1"}) == (
-        "x\nrefused: r\nnext_step: Do y.\nThe values that exist.\navailable: a: 1"
+        "x\nWhat to do next: Do y.\nValues that exist: a: 1"
     )
     assert tools.message("x", refused="r", outside_registry=["g"], served_elsewhere=("p",)) == (
-        f"x\nrefused: r\nnext_step: {DEFAULT_NEXT_STEP}\nWhere the publisher serves what this copy doesn't hold."
-        "\nserved_elsewhere: p\nOutside this registry: what to ask another connector.\noutside_registry: g"
+        f"x\nWhat to do next: {DEFAULT_NEXT_STEP}\nWhere else to find it: p"
+        "\nOutside this registry (ask another connector): g"
     )
     e = QueryRefused("too_many_rows", "Too many.")
     assert e.next_step == "Ask again for fewer places or a shorter span of years."
@@ -452,7 +455,10 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     )
     assert srow["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and sug["presentation_rules"]
     csv = tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng)
-    assert isinstance(csv, str) and f"# presentation_rules: {tools.PRESENTATION_RULES[0]}" in csv
+    assert (
+        isinstance(csv, str)
+        and f"# How to present these figures:\n#   {tools.PRESENTATION_RULES[0]}\n" in csv
+    )
     many = tools.provenance_fields(reg.get("toy_cases"), None)
     assert many["audit_contract_version"] == "0.1.0" and many["audit_snapshot_id"] == "not fetched yet"
 
@@ -693,12 +699,15 @@ def test_real_rates_refuse_animal_counts(tmp_path: Path) -> None:
 
     reg = load_registry(ROOT)
     eng = Engine(registry=reg, lake=tmp_path / "empty", hub=None, fetch_at_run_time=False)
+    # A rate from animal counts is no longer refused (ADR 0018): it is labelled, citing the catalog's declaration.
     rate = _json(analysis.get_rate(reg, eng, condition="Rabies, Animal", year=2024, fmt="json"))
-    assert rate["refused"] == "not_a_human_count"
-    assert rate["message"] == (
-        "No rate per 100,000 people is given for 'Rabies, Animal': 'Rabies, Animal' counts rabid animals, not people."
+    assert rate.get("refused") != "not_a_human_count"
+    nndss = reg.get("cdc_nndss_weekly")
+    (series,) = [s for ds, s in analysis.series_for(reg, "Rabies, Animal", "cases") if ds.id == nndss.id][:1]
+    assert analysis.not_incidence_note(nndss, series) == (
+        "not a rate of disease in people: 'Rabies, Animal' counts rabid animals, not people (the catalog's "
+        "not_a_human_case_count for cdc_nndss_weekly), so this is that count per 100,000 people"
     )
-    assert rate["next_step"] == next_step_for("not_a_human_count")
 
 
 def test_header_counts_only_the_rows_returned(tmp_path: Path) -> None:

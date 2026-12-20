@@ -85,7 +85,8 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     )
     assert [r[:7] + r[10:13] for r in empty["rows"]] == [
         ["Michigan", 2024, "Legionellosis", "cases", None, 10000000, None,
-         "1 value in this count suppressed or missing in the source, so no total and no rate (it is not zero)",
+         "1 value in this count suppressed or missing in the source, and none of them has a number, so no count and "
+         "no rate (it is not zero)",
          "toy_cases", "toy_cases"]
     ]  # fmt: skip
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
@@ -131,19 +132,18 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review",
-                    "live", "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
+                    "automated_checks", "source_url", "data_from", "audit_raw_sha256", "audit_snapshot_id",
                     "audit_contract_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
-                  "nation state", "weekly", "2026-11-24T12:00:00", "draft", "live", "https://data.cdc.gov/d/toy0-toy0",
-                  "the local lake (a maintainer's copy)",
+                  "nation state", "weekly", "2026-11-24T12:00:00", "draft", "passed",
+                  "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   _snapshot_id(lake), "0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
-                  "live says whether the source has passed the go-live checks (three runs of new physicians' "
-                  "questions): 'live', 'live, not yet passed' (served as it was until it passes), or 'not yet "
-                  "live' with, on the hosted server, where the publisher has its figures. The hosted server serves "
-                  "only the first two; list_caveats with a source_id says what a source still needs.",
+                  "automated_checks says whether the source has passed the registry's automated test questions for "
+                  "how its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy "
+                  "published on <date>)'. Whether it passed never decides whether its figures are given.",
                   "Licence of every source listed: public-domain-us-federal.",
                   "One row per source. get_provenance gives each of a source's files with its sha256, and how to "
                   "cite it; describe_dataset its conditions, columns and caveats."],
@@ -152,9 +152,8 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
     none = _json(tools.list_sources(registry, eng, condition="mumps", fmt="json"))
     assert none["rows"] == [] and none["notes"] == [
-        "No source matches; try without a condition or geography.",
-        "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
-        "and ask again with that label.",
+        "No source matches. What to do next: Try again without a condition or geography, or open describe_dataset "
+        "for a source search_datasets lists, pick one of its condition labels, and ask again with that label.",
         tools.NO_DATA_HERE,
     ]
     assert _json(tools.list_sources(registry, eng, geography_level="county", fmt="json"))["rows"] == []
@@ -198,9 +197,9 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         tools.suggest_datasets(registry, "Legionellosis in Michigan counties 2019 to 2021?", fmt="json")
     )
     assert out == {
-        "columns": ["source_id", "can_answer", "why", "what_it_supports", *tools.PROVENANCE_COLUMNS],
+        "columns": ["source_id", "can_answer", "why", "what_it_supports", "role", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "no", "goes down to nation, state only, not county; covers 2022-2024 only",
-                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)",
+                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)", "none",
                   "CDC, Toy notifiable condition cases by state and year",
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
@@ -209,17 +208,32 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "not fetched yet", "not fetched yet", "0.1.0"]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
+            # #904: plain sentences, the best answer first; the gaps, never a zero; no "no data here" for a
+            # condition the registry lists.
+            "CDC Toy notifiable condition cases by state and year tracks Legionellosis, but not quite as you asked:",
+            "No public source here breaks Legionellosis down by county.",
+            "CDC Toy notifiable condition cases by state and year covers 2022 to 2024, so there is no figure for "
+            "the other years you asked about, which isn't the same as zero cases.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
-            "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
-            "and ask again with that label.",
-            tools.NO_DATA_HERE,
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
             "locations=['Michigan'], year=2021, fmt='csv', language='en')"
+        ],
+        "feasibility": [
+            {"part": "condition", "status": "listed",
+             "detail": "toy_cases lists it; the parts below say what keeps it from answering"},
+            {"part": "place: Michigan", "status": "unknown",
+             "detail": "toy_cases doesn't declare whether Michigan is covered; get_series for Michigan says whether "
+                       "there are rows for it"},
+            {"part": "level: county", "status": "no_match",
+             "detail": "no source here reports legionellosis by county"},
+            {"part": "years", "status": "no_match",
+             "detail": "toy_cases covers 2022 to 2024, so nothing for 2019 to 2021: no figure here, which is not "
+                       "zero cases"},
         ],
     }  # fmt: skip
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))
@@ -350,7 +364,7 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
             "next_step": "Run the Something's wrong helper, which walks you through loading this source again.",
         }
         assert tools.refusal(e) == (
-            f"{msg}\nrefused: no_snapshot\nnext_step: Run the Something's wrong helper, which walks you through "
+            f"{msg}\nWhat to do next: Run the Something's wrong helper, which walks you through "
             "loading this source again."
         )
     assert tools.refusal(ValueError("x"), "json")["refused"] == "error"  # type: ignore[index]

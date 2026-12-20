@@ -1,0 +1,171 @@
+# Dataset discovery (ADR 0025): once a week, list the public datasets of the portals in control_plane/discovery.yaml,
+# mark the ones the catalog already holds, and send each one that is new or whose publisher's last-updated date
+# changed to the automated screen named there. The screen's answers are a suggestion for a reviewer (hard rule 9),
+# never a fact, and nothing is loaded: adding a dataset is still a reviewed catalog entry and contract.
+#
+# The run goes to the private ops dataset health-data-registry-ops-source-index (naming.ops_dataset), as
+# discovery/<date>/ and discovery/latest/ (the folder the next run reads its earlier answers from). The Michigan
+# source index in the same dataset (latest/sources.csv) is never touched.
+#
+# Secrets, in the `discovery` GitHub environment only (the maintainer creates it, allowing main alone). Their names
+# are used nowhere else, so no repository or organization secret can stand in for them: GitHub creates a missing
+# environment on a job's first run, with no rules, and the job would then read repository secrets of the same name.
+#   DISCOVERY_SCREEN_KEY  the screen's key, set (as GEMINI_API_KEY) only on the step that runs the screen, sent only
+#                         in its request header to the screen's host (through fetch.py's host check), never printed
+#                         or stored.
+#   DISCOVERY_HF_TOKEN    a write token for the private ops dataset, set only on the download and upload steps.
+# Without DISCOVERY_SCREEN_KEY the run still lists and uploads, and screens nothing; without DISCOVERY_HF_TOKEN it
+# stops at its first step. A refused key or a portal whose listing failed fails the run after its upload, and
+# report-failed opens (or comments on) the issue "Dataset discovery needs attention".
+name: Dataset discovery
+
+on:
+  schedule:
+    # Mondays 03:41 UTC (22:41 Eastern Sunday): off the hour, outside the hours clinicians use the hosted server.
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    name: Discover
+    # Only main's code is given the screen's key or writes the ops dataset: a run dispatched from another branch
+    # does nothing. The `discovery` environment should also allow only main (an owner step).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: discovery
+    # A full screen of data.cdc.gov (about 1,100 datasets) took about 20 minutes on the free tier's rate limit. The
+    # run stops screening by itself at screen.max_run_minutes (120), never waiting past it; this leaves room for
+    # setup, the listing, the last request and the upload, so GitHub never kills a run before it is kept
+    # (tests/test_discovery.py checks the margin against the config).
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the token
+        env:
+          HAS_TOKEN: ${{ secrets.DISCOVERY_HF_TOKEN && 'true' || 'false' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::No DISCOVERY_HF_TOKEN in the discovery environment: the run could not be kept, so nothing is listed."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: false
+
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+
+      # Only the governed private name is accepted, so a wrong owner can't point the run at another account or at
+      # the public dataset; it must be private before anything is read from it or sent to it.
+      # A download that matches no file succeeds with nothing written: that alone is "no earlier run". Any failure
+      # (the token, the Hub, the network) stops the job, so an outage never re-screens everything and overwrites
+      # latest/.
+      - name: Read the last run
+        id: repo
+        env:
+          HF_TOKEN: ${{ secrets.DISCOVERY_HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "discovery/latest/*" \
+            --local-dir previous
+          if [ -f previous/discovery/latest/scored.csv ]; then
+            echo "::notice::Earlier answers read from discovery/latest/."
+          else
+            echo "::notice::No earlier run: every dataset not in the catalog is screened."
+          fi
+
+      - name: Discover
+        env:
+          GEMINI_API_KEY: ${{ secrets.DISCOVERY_SCREEN_KEY }}
+        run: |
+          day=$(date -u +%F)
+          echo "DAY=$day" >> "$GITHUB_ENV"
+          uv run --no-sync health-data-registry discover --out "run/discovery/$day" --previous previous/discovery/latest
+
+      # --delete "latest/*" (relative to discovery/) removes a file of latest/ that this run didn't write, so
+      # latest/ always matches the run that wrote it; the files uploaded are kept.
+      - name: Upload to the ops dataset
+        env:
+          HF_TOKEN: ${{ secrets.DISCOVERY_HF_TOKEN }}
+          REPO: ${{ steps.repo.outputs.repo }}
+        run: |
+          mkdir -p run/discovery/latest
+          cp "run/discovery/$DAY"/* run/discovery/latest/
+          uv run --no-sync python -m health_data_registry.naming assert-private "$REPO"
+          uv run --no-sync hf upload "$REPO" run/discovery discovery --repo-type dataset --private \
+            --delete "latest/*" --commit-message "Discovery run ${DAY}, run ${GITHUB_RUN_ID}"
+
+      # After the upload, so what was screened is kept either way. A run that screened nothing, stopped early or
+      # cut a listing short shows a warning and a line in the summary; a refused key or a failed listing fails the
+      # run, so report-failed tells the maintainer instead of a green run every week.
+      - name: Say what the run couldn't do
+        run: |
+          report="run/discovery/$DAY/run.json"
+          fail=0
+          {
+            echo "### Dataset discovery, ${DAY}"
+            jq -r '"Listed \(.listed) datasets; screened \(.screened), kept \(.kept_from_last_run), not screened \(.not_screened), no usable answer \(.screen_errors)."' "$report"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            echo "::warning::$line"
+            echo "- $line" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '
+            (if .no_key then "No DISCOVERY_SCREEN_KEY: nothing was screened this run." else empty end),
+            (if .screen_stopped then "Screening stopped early: \(.screen_stopped)." else empty end),
+            (.listings_cut_short[] | "The listing of \(.) was cut short at catalog_api.max_pages."),
+            (.listings_failed | to_entries[] | "The listing of \(.key) failed: \(.value).")' "$report")
+          if jq -e '(.screen_stopped // "" | startswith("the screen refused the key")) or (.listings_failed | length > 0)' \
+              "$report" > /dev/null; then
+            echo "::error::The screen refused the key or a listing failed; see the warnings above."
+            fail=1
+          fi
+          exit "$fail"
+
+  report-failed:
+    name: Open or update the discovery issue
+    needs: discover
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open or comment on the discovery issue
+    steps:
+      - name: Open or comment on the dataset-discovery issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "Dataset discovery needs attention"
+        run: |
+          {
+            echo "This week's dataset discovery run failed or could not do everything: $RUN_URL"
+            echo
+            echo "The run's warnings and summary say why. A refused screen key is replaced in the discovery"
+            echo "environment (DISCOVERY_SCREEN_KEY); a failed listing is read again by next week's run, which"
+            echo "keeps that portal's earlier rows meanwhile."
+          } > body.md
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"$TITLE\" in:title" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md
+          fi

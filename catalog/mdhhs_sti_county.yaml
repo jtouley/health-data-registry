@@ -283,7 +283,7 @@ gbd:
 # The maintainer's decision of 11 Dec 2026 (#549): kept in this source's own private store (private.py), filled by
 # fill-private and .github/workflows/fill-private.yml, never public. Its models run in memory over the stored pages.
 hosting: private
-private_store: true
+private_store: records
 contract: contracts/mdhhs_sti_county.odcs.yaml
 semantic_model: semantic/mdhhs_sti_county.yaml
 status: draft

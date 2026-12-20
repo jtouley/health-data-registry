@@ -26,13 +26,16 @@ class _Manifest:
 class _FetchedEngine:
     """An engine that has fetched every source with three raw files: only what list_sources reads of one."""
 
-    require_live = False  # the stdio server's and CLI's engine: every source is read (not the hosted one)
+    hosted = False  # the stdio server's and CLI's engine (not the hosted one)
 
     def __init__(self, registry: Any, **manifest: Any) -> None:
         self.manifests = {ds.id: _Manifest(**manifest) for ds in registry}
 
     def connect(self) -> None:
         return None
+
+    def held_manifest(self, source_id: str) -> _Manifest | None:
+        return self.manifests.get(source_id)
 
     def provenance(self, source_id: str) -> dict[str, str]:
         return {"data_from": f"the local lake, {source_id}"}

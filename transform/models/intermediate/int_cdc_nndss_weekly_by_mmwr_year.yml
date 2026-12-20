@@ -45,8 +45,8 @@ models:
     description: The mmwr_year the running total is read for.
   - name: is_total_row
     data_type: boolean
-    description: 'True on the publisher''s total and summary rows (the contract''s totalRows): never added to the
-      rows they sum.'
+    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
+      adding one to the rows it totals counts those cases twice.
   - name: period_grain
     data_type: varchar
     description: What one mmwr_year is, as the semantic model declares it.

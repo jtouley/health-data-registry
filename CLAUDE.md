@@ -10,7 +10,7 @@ The users are doctors, not developers. Developer docs are in [docs/dev/](docs/de
 
 ## Commands
 
-Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/uv/). `make help` lists them all.
+Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv/). `make help` lists them all.
 
 | Command | What it does |
 |---|---|
@@ -40,7 +40,12 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 ## How changes land
 
 The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
-Findings that come later become follow-ups, so no PR gets stuck in review.
+Every finding is either fixed in the PR or noted in the PR as a nit, and nothing else: no follow-up issues (the
+maintainer's rule of 20 Dec 2026).
+
+One PR per workstream, one commit per section, squash-merged (the maintainer's decision of 20 Dec 2026). Split a
+workstream into more PRs only where a hard rule or the Trusted gate's gate-file rule requires it (a change to
+`trusted-gate.yml` or `ratchet.py` comes only with tests, the allowlist and `docs/`).
 
 A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
 9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
@@ -64,16 +69,16 @@ A change goes straight to its PR branch, and the PR's own CI is the gate (the ma
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
 agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
-checks that they were answered. Follow-ups get their own PRs on the same cycle.
+checks that they were answered.
 
-The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files), refuse a commit on main, and run the two quick tests that new modules and new
-sources most often failed in CI (the mutation shard headroom and model completeness). There is no push hook. The rest
+The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
+and generated files), refuse a commit on main, and run the quick test that new sources most often
+failed in CI (model completeness). There is no push hook. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
-machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL, the required check, and the narrowed
-CI runs that apply only while main has a merge queue.
+machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
+runs everything; main has no merge queue.
 
 ### Review round
 
@@ -96,7 +101,12 @@ A round is up to three reviews:
    workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
    github-actions-templates.
 
-A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. For data PRs, the
+A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a mechanical
+PR: a release PR, a Dependabot PR, an allowlist-only PR whose entries are not main-only, or a PR that changes one
+control-plane config value (the gate audit's G10, the maintainer's decision of 20 Dec 2026). A mechanical PR that
+touches `.github/workflows/`, the ruleset, a main-only allowlist entry (a loosened required check or a removed hook),
+or the fetch, SQL-sandbox or hosted-server code still gets one area review, the first that applies (sharp-edges or
+github-actions-templates), so nothing weakens the OpenSSF posture. For data PRs, the
 evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
 `/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
 (no scripts, installers, suites, builds or file edits).
@@ -105,10 +115,9 @@ evaluation's sealed question sets (`make eval`) are the functional review. An ag
 
 Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
 an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
-[the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it, file it as a follow-up issue, or say why it is
-not a defect, and reply on the PR to each. Its scope is the findings posted when it starts; anything posted later
-becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head has a green
-"CI result".
+[the fix-round skill](.claude/skills/fix-round/SKILL.md): every finding is either fixed in the PR or noted in the PR
+as a nit, and nothing else: no follow-up issues. A finding posted later is handled the same way, in the same PR; it
+never starts a second review round. The round ends when the PR's head has a green "CI result".
 
 ### Boundaries
 
@@ -123,31 +132,32 @@ These hold for every change:
 - **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
-  checks the PR can edit (a required check once [#138](https://github.com/jtouley/health-data-registry/issues/138)
-  is done). It fails a PR that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint
-  relaxation not in `.github/ratchet-allowlist.txt`, drops tests, loosens a required check or `ci/budgets.yml`,
-  weakens a mutation job, touches `eval/sealed/` or bypasses the hooks
-  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands first, in a PR that
-  changes nothing else.
+  checks the PR can edit. It is advisory, never a required check
+  ([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned). It fails a PR that lowers a coverage
+  or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in
+  `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
+  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands in the same PR as the change
+  that needs it, and the gate lists every entry a PR adds for the review round. Whoever merges compares that list at
+  the head with the list at the commit the review round read: an entry first added after it (in the fix round) is
+  unreviewed, so it goes back for review or out of the PR. The exception: an entry for a loosened required check or
+  a removed hook counts only from main's copy, so it lands first, in a PR that changes nothing else.
 - **Owner decisions are the maintainer's alone** (hard rule 3): agents never run `decide`, and a change to
   `control_plane/owner_decisions/` lands in a PR that changes nothing else.
 - **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.
 - **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
   PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
-  delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
-  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list. The `pre-pr/` rules
-  only clean up the branches left from the pre-PR step the maintainer dropped on 9 Dec 2026, and stay in the sweep
-  until those branches are gone
-  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
-  [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
+  delete) CI probe branches, `wip/*` branches whose PRs are all closed, and a branch with no push for 7 days, but
+  never an open PR's branch, `dependabot/*` or the keep list
+  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md)).
 
 ## Architecture map
 
 ```text
 src/health_data_registry/
-  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
-                  publication-outlook, choose-output-format, caps-report, and one command per data and analysis tool
+  cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
+                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer
+                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
+                  and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
@@ -156,6 +166,12 @@ src/health_data_registry/
                   guarded SQL; CSV by default, fmt="json"
   analysis.py     the analysis tools: rates, comparisons, trends, age adjustment, signals, with the source's
                   own flags carried through
+  revisions.py    compare_publications: one year's running total as two weekly tables printed it (NNDSS m3 in year
+                  Y's table, m4 in Y+1's), paired by reporting area at one MMWR week, from declared roles only; the
+                  pairs are the dbt model int_<id>_publication_pairs, whose SQL (transform_gen.publication_pairs)
+                  the tool runs over the engine's rows
+  worksheet.py    compare_publications(worksheet=true): the opt-in review worksheet over the reconciled pairs (#909):
+                  describes changes, ranks and leave-out views for a person; concludes nothing
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
@@ -209,23 +225,42 @@ src/health_data_registry/
                   hourly counters (tool, outcome, latency; per source read: rows and size buckets) and caps-report
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
-                  text only by a maintainer's decision), bounded cache
+                  text only by a maintainer's decision, or with no decision when every change since is metadata,
+                  ADR 0026), bounded cache
   decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by the
                   maintainer's `decide`, one read-only file per event, latest per subject wins, each naming exact
                   contract texts by sha256; its export control_plane/owner_decisions/ (ODCS contract, sha256) is
                   what the registry, hub, release gate, validate and dbt read, with the same checks. Kinds:
                   contract compatibility and contract review (hard rule 3)
   contract_changes.py  classifies a contract change by contracts/_change_classes.yaml (config, not code)
+  contract_history.py  the earlier contract texts in contracts/_history a contract reads with no decision, because
+                  every change since is metadata (ADR 0026): checked and classified at load, failing closed
   contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  discovery.py    `discover`, the weekly discovery job (ADR 0025): lists the portals in control_plane/discovery.yaml
+                  through each portal's own catalog API, marks what the catalog holds, asks an automated screen
+                  about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
+                  dataset
+  discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
+                  from a local copy or the private ops dataset (private only), with the person-level mark, currency
+                  and the screen's suggestion labelled as such
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
-  golive.py       the go-live gate (hard rule 17): readiness per dataset and exact contract text, from
+  golive.py       the go-live checks (hard rule 17): readiness per dataset and exact contract text, from
                   control_plane/golive.yaml and the append-only run log exported to control_plane/readiness_runs/
   context_pack.py `context-pack <dataset>`: all a go-live question writer is given (declarations and lake stats)
+  access_audit.py `access-audit <folder>`: the offline access audit (#908, docs/dev/access-audit.md): agencies,
+                  coverage, resources, tasks and dated attempts from a reviewer's tables, the fetch log and snapshot
+                  manifests; lists policy conflicts for the maintainer; no fetch, not on the MCP server
+  study_manifest.py the study manifest (#905, docs/dev/study-manifest.md): a versioned record a client composes
+                  in its own workspace (protocol, allowlisted steps, inputs with replay status, the result in key
+                  order and its hash); never stored by the server
+  evidence.py     the evidence table for one structured abstract (#906, docs/dev/evidence-table.md): each
+                  number in a sentence linked to its result, recomputed before rounding and checked for the
+                  wrong row, dropped qualifiers and missing citations; a person's sign-off is never inferred
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
@@ -236,8 +271,9 @@ catalog/          one reviewed YAML per dataset: infectious-disease sources, Cen
                   covariates that explain their rates (hard rule 11); contracts all draft
 contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
-                  and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
-                  bump each needs
+                  _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
+                  bump each needs, and _history/: earlier contract texts, byte for byte, that a metadata-only change
+                  keeps readable (ADR 0026)
 contracts/products/  one ODPS file per topic data product (e.g. sti.odps.yaml): its output ports are data product
                   views (transform_gen.VIEW), each generated over one mart from its contract in contracts/models/
 control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
@@ -270,15 +306,17 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
+| `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set used, place or years, or counted, each with its DOI link and where its record came from. |
+| `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -333,6 +371,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
    `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
    For going live, hard rule 17's passing runs are the review: `decide review` is available but not required.
+   A metadata-only contract change needs no owner compatibility decision (the maintainer's decision of 20 Dec 2026,
+   relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr;
+   [ADR 0026](docs/adr/0026-metadata-changes-need-no-decision.md)): a release built with the earlier text is read
+   when every changed path is metadata, computed at load from the earlier text kept in `contracts/_history`, never
+   from a label, and failing closed on anything else. Rules, terms and schema changes still need a rebuilt release.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).
@@ -341,7 +384,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 6. **Fetches.** Only to catalogued publisher hosts, only over HTTPS. Primary sources only; news and aggregator
    sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md)). No telemetry.
    - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
-     allowed: tool, outcome and latency only (the maintainer's decision of 9 Dec 2026).
+     allowed: tool, outcome, latency, the catalogued source id, and row-count and answer-size bands only, never a
+     question's text or a parameter's value (the maintainer's decisions of 9 and 12 Dec 2026; #804).
 7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
    observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version
@@ -387,13 +431,19 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
-    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
-    writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
-    fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
-    live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,
-    score at least the config's threshold (80%) with every question answered. This replaces human contract review:
-    the eval is the review.
+17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
+    [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
+    `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
+    contract gets 3 newly written question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
+    through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
+    by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score at
+    least the config's threshold (80%) with every question answered. This replaces human contract review: the eval
+    is the review.
+    - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
+      hub release and served by the hosted server (rule 10 still keeps restricted licences out). An answer from a
+      dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
+      (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
+      gate's dbt build) qualify answers as before.
     - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
       nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
       (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.

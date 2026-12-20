@@ -1,0 +1,68 @@
+dataset: croi_abstracts_index
+version: 0.2.0
+entities:
+- name: croi_abstract
+  type: primary
+  columns: [abstract_number, year]
+  description: One CROI abstract in one meeting, its number and the meeting year (the contract's key). croi_abstracts_text points at it, and find_prior_work reads each abstract's excerpt through it.
+dimensions:
+- name: abstract_number
+  column: abstract_number
+  type: categorical
+  description: The number CROI gives the abstract or electronic poster (e.g. 957); numbers restart each meeting, so read it with the year.
+  non_additive: false
+- name: conference
+  column: conference
+  type: categorical
+  description: The conference the abstract was presented at.
+  non_additive: false
+- name: year
+  column: year
+  type: time
+  description: The year of the CROI meeting.
+  grain: year
+  non_additive: false
+- name: session_type
+  column: session_type
+  type: categorical
+  description: How the work was presented, e.g. a poster or an oral abstract session.
+  non_additive: false
+- name: condition
+  column: condition_tags
+  type: categorical
+  description: Conditions named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
+  non_additive: false
+  separator: '; '
+- name: design
+  column: design_tags
+  type: categorical
+  description: Study designs named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
+  non_additive: false
+  separator: '; '
+- name: data_source
+  column: data_source_tags
+  type: categorical
+  description: Kinds of data named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
+  non_additive: false
+  separator: '; '
+- name: geography
+  column: geography_tags
+  type: categorical
+  description: Countries and regions named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
+  non_additive: false
+  separator: '; '
+measures:
+- name: abstracts
+  column: abstract_number
+  entity: croi_abstract
+  kind: record_count
+  unit: abstracts
+  description: Abstracts in the index, each abstract number and meeting year counted once.
+  added_up: "abstracts, each abstract number and year counted once; a year the index doesn't hold is missing, never 0"
+metrics:
+- name: abstract_count
+  description: Abstracts in the index by year, session type or tag; each abstract number and year counted once.
+  measure: abstracts
+  aggregation: sum
+  exclude_total_rows: false
+series: []

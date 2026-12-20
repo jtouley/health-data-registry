@@ -7,15 +7,15 @@ Usage:
   python scripts/ci_time.py nightly --repo OWNER/NAME [--dry-run]
 
 It reads ci.yml's green runs on main (push, nightly or by hand; each runs everything) from the Actions API. The
-newest one is judged; the BASELINE_RUNS before it are its history. Two things flag a job:
-- a regression against history: its work time (its steps without the runner's own steps, the checkout, the setup
-  and the locked install, so queue time and a slow download don't count) is over both BASELINE_P90_FACTOR times
-  the history's p90 and the history's median plus BASELINE_MIN_EXTRA_S seconds, with at least BASELINE_MIN_RUNS
-  runs of history;
-- the budgets: a job, or the run's critical path, over its budget in ci/budgets.yml (profile "full"; the
-  arithmetic is scripts/ci_budget.py's over_budget).
+newest one is judged; the BASELINE_RUNS before it are its history, and history is the only yardstick (there are
+no fixed budgets; the gate audit, 20 Dec 2026). A job is flagged as a regression when its work time (its steps
+without the runner's own steps, the checkout, the setup and the locked install, so queue time and a slow download
+don't count) is over both BASELINE_P90_FACTOR times the history's p90 and the history's median plus
+BASELINE_MIN_EXTRA_S seconds, with at least BASELINE_MIN_RUNS runs of history. The run's own span (RUN_ROW: the
+first job's start to the last job's end, every job passed) is judged the same way, so a slower chain of jobs shows
+even when no job's work grew.
 A flag opens the one open issue titled ISSUE_TITLE with the label LABEL, or comments on it, once per judged run.
-A flag never fails this run: it exits 0. Only a real error (the API unreadable, a bad budgets file) fails it, so a
+A flag never fails this run: it exits 0. Only a real error (the API unreadable, no green run to judge) fails it, so a
 broken check is red rather than silent. The step summary always has the whole table.
 
 Standard library only.
@@ -35,17 +35,14 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-# Sibling scripts: the shared GitHub client (https only, the token never redirected) and the budgets.
+# Sibling script: the shared GitHub client (https only, the token never redirected).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 _github_api = import_module("_github_api")
-ci_budget = import_module("ci_budget")
 
 GetJson = Callable[[str], Any]
 SendJson = Callable[[str, str, dict[str, Any]], Any]
 
-ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_FILE = "ci.yml"
-BUDGET_PROFILE = "full"
 BASELINE_RUNS = 20
 BASELINE_MIN_RUNS = 5
 BASELINE_P90_FACTOR = 1.25
@@ -93,6 +90,31 @@ def work_times(jobs: list[dict[str, Any]]) -> dict[str, float]:
         took = work_time(job)
         if name and took is not None:
             out[name] = took
+    return out
+
+
+# The run's critical path as one more row: from the first job's start to the last job's end, so a regression in how
+# the jobs are chained (a new needs: that serialises two jobs) shows even when no job's own work got slower (#1054).
+RUN_ROW = "Run (first job start to last job end)"
+
+
+def run_span(jobs: list[dict[str, Any]]) -> float | None:
+    """Seconds from the first job's start to the last job's end; None unless every job passed and has both times."""
+    if not jobs or any(j.get("status") != "completed" or j.get("conclusion") != "success" for j in jobs):
+        return None
+    starts = [j.get("started_at") for j in jobs]
+    ends = [j.get("completed_at") for j in jobs]
+    if not all(isinstance(t, str) and t for t in starts + ends):
+        return None
+    return _seconds(min(starts), max(ends))
+
+
+def timings(jobs: list[dict[str, Any]]) -> dict[str, float]:
+    """Each passed job's work time, and the run's span under RUN_ROW when every job passed."""
+    out = work_times(jobs)
+    span = run_span(jobs)
+    if span is not None:
+        out[RUN_ROW] = span
     return out
 
 
@@ -154,7 +176,7 @@ def history(repo: str, runs: list[dict[str, Any]], get: GetJson) -> tuple[dict[s
         except Exception:  # one unreadable run leaves the history, not the whole check
             unread += 1
             continue
-        for name, took in work_times(jobs).items():
+        for name, took in timings(jobs).items():
             out.setdefault(name, []).append(took)
     return out, unread
 
@@ -164,18 +186,17 @@ def _s(value: Any) -> str:
 
 
 def findings(
-    jobs: list[dict[str, Any]], base: dict[str, list[float]], budgets: dict[str, Any]
+    jobs: list[dict[str, Any]], base: dict[str, list[float]]
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """Each job's verdict against its history, and one plain line per flag (history or budget)."""
-    verdicts = {name: judge(now, base.get(name, [])) for name, now in sorted(work_times(jobs).items())}
+    """Each job's verdict against its history, and one plain line per flagged job."""
+    verdicts = {name: judge(now, base.get(name, [])) for name, now in sorted(timings(jobs).items())}
     flags = [
-        f"{clean(name)}: {_s(v['seconds'])} of work against a median of {_s(v['median'])} and a p90 of"
+        f"{clean(name)}: {_s(v['seconds'])} {'on the clock' if name == RUN_ROW else 'of work'} against a median of"
+        f" {_s(v['median'])} and a p90 of"
         f" {_s(v['p90'])} in the {v['runs']} green runs on main before it."
         for name, v in verdicts.items()
         if v["flagged"]
     ]
-    slow, _ = ci_budget.over_budget(jobs, budgets["jobs"], set(), budgets["run"])
-    flags += [f"{clean(line)} (ci/budgets.yml, profile {BUDGET_PROFILE})." for line in slow]
     return verdicts, flags
 
 
@@ -183,8 +204,8 @@ def summary(run_url: str, verdicts: dict[str, dict[str, Any]], flags: list[str],
     lines = [
         "## CI time",
         "",
-        f"Main's newest green CI run ({run_url}) against the {BASELINE_RUNS} green runs before it and"
-        f" ci/budgets.yml. A job is a regression when its work time (its steps without setup and install) is over"
+        f"Main's newest green CI run ({run_url}) against the {BASELINE_RUNS} green runs before it."
+        f" A job is a regression when its work time (its steps without setup and install) is over"
         f" {BASELINE_P90_FACTOR:g} x the p90 and over the median + {BASELINE_MIN_EXTRA_S:.0f} s.",
         "",
         "| Job | This run | Median | p90 | Runs | Verdict |",
@@ -212,7 +233,9 @@ def issue_body(summary_text: str) -> str:
         "The nightly CI time run (scripts/ci_time.py, .github/workflows/ci-time.yml) flagged this:\n\n"
         f"{summary_text}\n"
         "Find what made these jobs slower and fix it; close this issue when the times are back. Time never fails"
-        " a CI run: this issue is how a regression gets fixed.\n\n"
+        " a CI run: this issue is how a regression gets fixed. The history is the last"
+        f" {BASELINE_RUNS} green runs, so a regression left alone becomes the baseline after that many and stops"
+        " being flagged: that is not a fix.\n\n"
         "---\n_Opened by the nightly CI time run._"
     )
 
@@ -241,18 +264,8 @@ def sync_issue(get: GetJson, send: SendJson, repo: str, run_url: str, summary_te
     return f"commented on #{number}"
 
 
-def nightly(
-    repo: str,
-    get: GetJson,
-    send: SendJson | None,
-    env: dict[str, str],
-    budgets_text: str | None = None,
-) -> int:
+def nightly(repo: str, get: GetJson, send: SendJson | None, env: dict[str, str]) -> int:
     """Judge main's newest green CI run. Exits 0 whatever it flags; an error propagates and fails the run."""
-    text = (
-        budgets_text if budgets_text is not None else (ROOT / ci_budget.BUDGETS).read_text(encoding="utf-8")
-    )
-    budgets = ci_budget.parse_budgets(text)[BUDGET_PROFILE]
     runs = green_runs(repo, get)
     if not runs:
         raise RuntimeError(f"no green {WORKFLOW_FILE} run on main to judge: the check can't work")
@@ -260,7 +273,7 @@ def nightly(
     run_url = str(newest.get("html_url") or f"run {newest['id']}")
     jobs = get_jobs(repo, int(newest["id"]), get)
     base, unread = history(repo, runs[1:], get)
-    verdicts, flags = findings(jobs, base, budgets)
+    verdicts, flags = findings(jobs, base)
     out = summary(run_url, verdicts, flags, unread)
     print(out)
     if env.get("GITHUB_STEP_SUMMARY"):

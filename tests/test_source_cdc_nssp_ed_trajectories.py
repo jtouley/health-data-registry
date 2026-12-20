@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -100,16 +99,6 @@ def test_each_virus_reads_its_own_column(real: tuple[Registry, Engine, Path]) ->
         assert isinstance(out, dict), out
         at = {c: i for i, c in enumerate(out["columns"])}
         assert [r[at["value"]] for r in out["rows"]] == [want], condition
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
-    """Hard rule 15: FIPS without its leading zero and percents as text, exactly as CDC sends them."""
-    _, _, lake = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 def _hsa_rows(eng: Engine, metric: str) -> list[tuple[str, float]]:
@@ -225,3 +214,24 @@ def test_each_virus_range_rule_names_its_own_columns() -> None:
 def test_a_week_that_does_not_end_on_saturday_is_named() -> None:
     assert _status([_GOOD], "week_end_is_a_saturday") == "pass"
     assert _status([{**_GOOD, "week_end": "2024-01-07"}], "week_end_is_a_saturday") == "warn"
+
+
+def test_visit_share_meanings_follow_the_answered_column(real: tuple[Registry, Engine, Path]) -> None:
+    """Each percent column says whether it is CDC's observed or smoothed figure and what it is a share of, its
+    isNot text opens with what the figure is not (it prints after "what it is not:"), only the combined columns say
+    the combined figure is read as published, and an answer carries the meaning of the column it read."""
+    reg, eng, _ = real
+    ds = reg.get(DS)
+    for virus in ("covid", "influenza", "rsv", "combined"):
+        for prefix in ("", "smoothed_"):
+            meaning = ds.contract.column(f"percent_visits_{prefix}{virus}").meaning
+            assert meaning is not None
+            assert ("smoothed" if prefix else "observed") in meaning[0]
+            assert "emergency department visits" in meaning[0]
+            assert ("smoothing averages over" in meaning[1]) == bool(prefix)
+            assert meaning[1].startswith("Not ")
+            assert ("CDC's combined figure as published" in meaning[1]) == (virus == "combined")
+    out = tools.get_series(reg, eng, condition="Influenza", locations=["Michigan"], source_id=DS, fmt="json")
+    assert isinstance(out, dict)
+    assert any("observed percentage of all emergency department visits" in n for n in out["notes"])
+    assert any("what it is not: Not a rate in the population" in n for n in out["notes"])

@@ -42,14 +42,13 @@ from health_data_registry.store import Manifest
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform" / "raw_records"
 # Which sources run their models in memory comes from the catalog alone: a licence that forbids redistribution, and
-# either no private store (read live) or a private store with all its models (no dbt_models declared). No dataset id
-# is written here.
+# either no private store (read live) or a private store of records (private_store: records, CatalogEntry
+# .models_in_memory). No dataset id is written here.
 LIVE = tuple(
     sorted(
         ds.id
         for ds in load_registry(REPO)
-        if not ds.entry.licence.redistribution
-        and (not ds.entry.private_store or (ds.entry.dbt_models is None and ds.entry.models is None))
+        if not ds.entry.licence.redistribution and ds.entry.models_in_memory
     )
 )
 

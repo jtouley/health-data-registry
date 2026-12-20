@@ -2,16 +2,16 @@
 # by the conditions, study designs, kinds of data and places its title and held text name, the named data sets a
 # prior-work search can ask for, and the catalog research area that selects the abstract sources. Control-plane
 # config (hard rule 16, #723): lists that change a search's result belong here, not in code, and change only in a
-# pull request that changes nothing else, for the maintainer to approve. This file lands first, on its own; the code
-# that reads it (research_tags.py and tools.py) and the contract_check.isolation group that keeps it in pull requests
-# of its own land after it. Until then the code still uses the same rules written in research_tags.py and tools.py.
+# pull request that changes nothing else (contract_check.isolation), for the maintainer to approve. research_tags.py
+# reads it strictly and holds no rule of its own; `health-data-registry validate` reports a file it can't use, and a
+# running server picks up a change when it restarts.
 #
 # A tag is a hint for finding prior work, not a fact about the study: a missing tag doesn't mean the topic is
 # absent. A rule change re-tags stored abstracts at their next harvest.
 version: 1
 
 # The catalog research area of every abstract source in the research index: find_prior_work reads the sources
-# whose catalog entry lists it (tools.PRIOR_WORK_AREA today).
+# whose catalog entry lists it.
 prior_work_area: research_landscape
 
 # The stored tag columns, each filled by its own word rules: tag -> the patterns, any of which tags an abstract.

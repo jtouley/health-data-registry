@@ -132,12 +132,21 @@ def test_years_the_index_lacks_are_said_not_counted_as_zero(reg: Registry, eng: 
 
 
 def test_plain_refusals_with_a_next_step(reg: Registry, eng: Engine) -> None:
-    croi = _json(tools.find_prior_work(reg, eng, conference="CROI", fmt="json"))
+    other = _json(tools.find_prior_work(reg, eng, conference="ESCMID", fmt="json"))
     assert (
-        croi["refused"] == "conference_not_indexed"
-        and "IDWeek: catalogued for 2014-2025" in croi["available"]
+        other["refused"] == "conference_not_indexed"
+        and "IDWeek: catalogued for 2014-2025" in other["available"]
+        and any(
+            a.startswith("CROI (Conference on Retroviruses") and "2022-2026" in a for a in other["available"]
+        )
     )
-    assert croi["next_step"].count("PubMed") == 1
+    assert other["next_step"].count("PubMed") == 1
+    # CROI is catalogued, read from its own private store; with none here the answer says so and links CROI's site.
+    croi = _json(tools.find_prior_work(reg, eng, conference="CROI", fmt="json"))
+    assert croi["refused"] == "private_store_unavailable"
+    assert croi["served_elsewhere"] == [
+        "CROI (Conference on Retroviruses and Opportunistic Infections): https://www.croiconference.org/search-abstracts/"
+    ]
     part = _json(tools.find_prior_work(reg, eng, conference="ID", fmt="json"))  # never part of a name
     assert part["refused"] == "conference_not_indexed"
     assert _dois(tools.find_prior_work(reg, eng, conference="IDWeek", condition="hiv", fmt="json")) == {C}
@@ -195,3 +204,98 @@ def test_an_empty_store_with_no_years_asked_never_says_none(reg: Registry, tmp_p
     o = _json(tools.find_prior_work(reg, eng, conference="IDWeek", fmt="json"))
     assert o["refused"] == "years_not_indexed" and "None" not in o["message"]
     assert o["served_elsewhere"] == ["IDWeek: https://academic.oup.com/ofid"]
+
+
+# Issue #907: every answer says what was searched and what was found, so a failed or partial search can never pass
+# for "nothing has been studied". The codes are for a client's search log, in JSON only; every reader gets plain words.
+
+
+def test_a_known_positive_says_found_and_what_was_searched(reg: Registry, eng: Engine) -> None:
+    o = _json(
+        tools.find_prior_work(
+            reg, eng, condition="C. auris", conference="IDWeek", years="2023-2025", fmt="json"
+        )
+    )
+    assert o["search_outcome"] == ["found"]
+    assert o["search_coverage"] == ["IDWeek: 1 matching abstract in 2023-2025."]
+    assert "IDWeek: 1 matching abstract in 2023-2025." in o["notes"]
+
+
+def test_zero_matches_over_full_coverage_is_not_a_novelty_claim(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, condition="sepsis", geography="Michigan", conference="IDWeek",
+                                    years="2023-2025", fmt="json"))  # fmt: skip
+    assert o["rows"] == [] and o["search_outcome"] == ["none_matched"]
+    assert o["search_coverage"] == ["IDWeek: 0 matching abstracts in 2023-2025."]
+    assert any("doesn't show the topic is unstudied" in n for n in o["notes"])
+
+
+def test_an_uncovered_year_makes_the_coverage_partial(reg: Registry, eng: Engine) -> None:
+    o = _json(tools.find_prior_work(reg, eng, condition="sepsis", geography="Michigan", conference="IDWeek",
+                                    years="2024-2026", fmt="json"))  # fmt: skip
+    assert o["search_outcome"] == ["none_matched_coverage_partial"]
+    assert o["search_coverage"] == ["IDWeek: 0 matching abstracts in 2024-2025; 2026 is not in the index."]
+    assert any("may still exist" in n for n in o["notes"])
+    found = _json(tools.find_prior_work(reg, eng, conference="IDWeek", years="2025-2026", fmt="json"))
+    assert found["search_outcome"] == ["found_coverage_partial"]
+
+
+def test_with_no_years_asked_coverage_is_judged_against_the_catalog(reg: Registry, eng: Engine) -> None:
+    # The catalog lists IDWeek for 2014-2025 and the store holds 2023-2025: the years it lacks make it partial.
+    o = _json(tools.find_prior_work(reg, eng, condition="hiv", conference="IDWeek", fmt="json"))
+    assert o["search_outcome"] == ["found_coverage_partial"]
+    assert o["search_coverage"] == [
+        "IDWeek: 1 matching abstract in 2023-2025; 2014-2022 are not in the index."
+    ]
+
+
+def test_a_conference_whose_store_cannot_be_read_is_named_not_searched(reg: Registry, eng: Engine) -> None:
+    # Only IDWeek's store exists in this lake: every other indexed conference was not searched, and says so once.
+    o = _json(tools.find_prior_work(reg, eng, condition="C. auris", years="2023-2025", fmt="json"))
+    assert o["search_outcome"] == ["found_coverage_partial"]
+    assert "IDWeek: 1 matching abstract in 2023-2025." in o["search_coverage"]
+    croi = [c for c in o["search_coverage"] if c.startswith("CROI")]
+    assert croi == ["CROI (Conference on Retroviruses and Opportunistic Infections): not searched, because its store "
+                    "could not be read now."]  # fmt: skip
+
+
+def scope(**kw: Any) -> dict[str, Any]:
+    return {"read": True, "asked": set(), "held": set(), "searched": set(), "hit": set(), **kw}
+
+
+def test_search_coverage_in_plain_words() -> None:
+    lines, partial = tools._search_coverage({
+        # An empty store, asked about no year: not searched, never "0 matching".
+        "APIC": scope(asked={2024}),
+        # A gap inside the years held, from the catalog's list.
+        "IDWeek": scope(asked={2019, 2020, 2021}, held={2019, 2021}, searched={2019, 2021}, hit={"a", "b"}),
+    })  # fmt: skip
+    assert lines == [
+        "APIC: not searched; 2024 is not in the index.",
+        "IDWeek: 2 matching abstracts in 2019, 2021; 2020 is not in the index.",
+    ]
+    assert partial
+    lines, partial = tools._search_coverage({"SHEA": scope()})
+    assert lines == ["SHEA: not searched; the index holds no abstracts for it yet."] and partial
+    lines, partial = tools._search_coverage({"ICID": scope(asked={2024}, held={2024}, searched={2024})})
+    assert lines == ["ICID: 0 matching abstracts in 2024."] and not partial
+
+
+def test_a_conference_with_two_sources_gets_one_line(reg: Registry, tmp_path: Path) -> None:
+    # CROI has two sources (the index and the text store) under one name: one coverage line, never two that disagree.
+    ds = reg.get("idweek_abstracts")
+    private.write_rows(tmp_path, ds, "year=2024", [a_row(B, year=2024, title="x", condition_tags="hiv")],
+                       complete=True)  # fmt: skip
+    eng2 = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    o = _json(tools.find_prior_work(reg, eng2, condition="hiv", years="2024", fmt="json"))
+    names = [c.split(":")[0] for c in o["search_coverage"]]
+    assert len(names) == len(set(names))  # one line per conference, whatever its number of sources
+
+
+def test_text_answers_carry_plain_words_never_codes(reg: Registry, eng: Engine) -> None:
+    text = tools.find_prior_work(reg, eng, condition="sepsis", geography="Michigan", conference="IDWeek",
+                                 years="2023-2025")  # fmt: skip
+    assert isinstance(text, str)
+    assert "# IDWeek: 0 matching abstracts in 2023-2025." in text
+    assert "search_outcome" not in text and "none_matched" not in text and "search_coverage" not in text
+    counted = tools.find_prior_work(reg, eng, condition="hiv", conference="IDWeek", count_by=["year"])
+    assert isinstance(counted, str) and "_coverage_partial" not in counted and "may still exist" in counted
