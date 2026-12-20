@@ -42,6 +42,8 @@ caveats:
 gbd:
   location_column: state_abbreviation
   causes:
+    # How GBD's Candida spp. relates to C. auris (broader; reclassified as Candidozyma auris) is declared, with its
+    # sources, in the contract's gbdScope, which validate checks against these rows (#913).
     - {condition: "Candida auris", cause: "Other infectious diseases", pathogen: "Candida spp."}
 conditions:
   dimension: null
