@@ -453,7 +453,7 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
   the Claude Projects kit.
 - **dbt build**, on a runner of its own beside Checks: `make transform` on the fixtures when dbt inputs or the
   Python dbt imports changed (otherwise it says so and passes). Its two bad-fixture scenarios run side by side.
-- **Tests**: `pytest -n auto` (one worker per core), in 10 shards on Python 3.13, on runners of their own
+- **Tests**: `pytest -n auto` (one worker per core), in 6 shards on Python 3.13, on runners of their own
   (`tests/sharding.py`: `--shard K/N` collects and runs only the test files of the Kth of N shares, so the shards
   run each test once and none spends time collecting the others' files). Shares are whole files:
   `tests/shard_weights.json` records each test file's seconds, each file goes to the shard with the least time so
@@ -466,7 +466,7 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
   as does any run that selects nothing. Named test files (the narrowed run) are split the same way, after
   collection; a test file `tests/sharding.py` doesn't find is run by every shard rather than by none.
   To run one shard locally:
-  `uv run pytest -m "not network" -n auto --shard 1/10`.
+  `uv run pytest -m "not network" -n auto --shard 1/6`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
   every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
   and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on Python 3.13, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
