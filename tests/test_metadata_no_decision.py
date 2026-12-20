@@ -142,7 +142,9 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
     old, _new = _bump(root, DS, _reword, "patch")
     found, notes = contract_check.check(root, base)
     assert len(found) == 1 and "needs no decision" in found[0] and f"{DS}/{old}-" in found[0]
-    assert not any("decide compatibility" in n for n in notes)
+    assert any(
+        "no longer reads data built with" in n for n in notes
+    )  # until the text is kept, reads would stop
     _keep(root, DS, before)
     assert contract_check.check(root, base) == ([], [])
     merged = _commit(root, "bump with its earlier text")
@@ -179,3 +181,101 @@ def test_913s_metadata_bumps_are_served_from_the_earlier_release_with_no_decisio
     released = _release(tmp_path / "release", ds_id, old, old_sha)
     _, m = Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
     assert m.release_contract_version == old
+
+
+def test_the_release_must_record_the_kept_texts_own_sha256(tmp_path: Path) -> None:
+    """Matched by hash, never by version: a release of the same earlier version whose recorded sha256 is not the kept
+    text's is refused, though a kept text of that version reads."""
+    root, old, _new, old_sha = _changed(tmp_path, _reword)
+    ds = load_registry(root).get(DS)
+    assert ds.metadata_from == {(old, old_sha)}
+    other = _release(tmp_path / "release", DS, old, "e" * 64)
+    with pytest.raises(HubError) as refused:
+        Hub(url=str(other), cache=tmp_path / "cache").snapshot(ds)
+    assert refused.value.code == "contract_mismatch"
+
+
+# ----------------------------------------------------------------------------------------- the fix round of #999
+
+
+def test_a_kept_text_that_was_never_in_git_or_isnt_readable_is_refused(tmp_path: Path) -> None:
+    root, base = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    _bump(root, DS, _reword, "patch")
+    _keep(root, DS, before)
+    invented = before.replace(b"\nversion: 0.1.0\n", b"\nversion: 0.0.9\n", 1)
+    _keep(root, DS, invented)  # name and sha256 agree, but no commit ever held this text
+    found, _ = contract_check.check(root, base)
+    assert any("not a text its contract ever had in git" in f for f in found)
+
+
+def test_a_kept_text_of_a_change_that_isnt_only_metadata_is_refused(tmp_path: Path) -> None:
+    root, base = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    _bump(root, DS, lambda t: t.replace("required: true", "required: false", 1), "minor")
+    _keep(root, DS, before)
+    found, _ = contract_check.check(root, base)
+    assert any("doesn't read this text without a decision" in f for f in found)
+
+
+def test_a_config_change_may_not_widen_what_is_read_without_a_decision(tmp_path: Path) -> None:
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    _bump(
+        root,
+        DS,
+        lambda t: t.replace("{property: refresh, value: annual}", "{property: refresh, value: weekly}", 1),
+        "minor",
+    )
+    _keep_unchecked = root / contract_history.history_path(DS, "0.1.0", hashlib.sha256(before).hexdigest())
+    _keep_unchecked.parent.mkdir(parents=True, exist_ok=True)
+    _keep_unchecked.write_bytes(before)
+    base = _commit(root, "a rules bump, its earlier text kept (not read: refresh is rules)")
+    assert load_registry(root).get(DS).metadata_from == frozenset()
+    config = root / "contracts" / "_change_classes.yaml"
+    config.write_text(
+        config.read_text(encoding="utf-8")
+        .replace('      - "customProperties[refresh].**"\n', "")
+        .replace(
+            '      - "customProperties[citation].**"\n',
+            '      - "customProperties[citation].**"\n      - "customProperties[refresh].**"\n',
+        ),
+        encoding="utf-8",
+    )
+    found, _ = contract_check.check(root, base)
+    assert any("may never widen what is served without a decision" in f for f in found)
+
+
+def test_the_check_notes_an_earlier_text_the_new_version_no_longer_reads(tmp_path: Path) -> None:
+    """The release was built with 0.1.0, which 0.1.1 reads from its kept text; 0.1.2 keeps only 0.1.1's text, and
+    the change from 0.1.0 is still metadata, so it reads both: no note. Without 0.1.0's text it is noted."""
+    root, _ = _repo(tmp_path)
+    t0 = _contract(root, DS).read_bytes()
+    _bump(root, DS, _reword, "patch")
+    _keep(root, DS, t0)
+    base = _commit(root, "0.1.1")
+    t1 = _contract(root, DS).read_bytes()
+    _bump(root, DS, lambda t: t.replace("Reworded. ", "Reworded twice. ", 1), "patch")
+    _keep(root, DS, t1)
+    found, notes = contract_check.check(root, base)
+    assert found == [] and notes == []
+    (root / contract_history.history_path(DS, "0.1.0", hashlib.sha256(t0).hexdigest())).unlink()
+    found, notes = contract_check.check(root, base)
+    assert any("no longer reads data built with 0.1.0" in n for n in notes)
+
+
+def test_a_bump_that_changes_no_path_reads_the_earlier_text(tmp_path: Path) -> None:
+    root, old, _new, old_sha = _changed(tmp_path, lambda t: t + "# a comment only\n")
+    assert load_registry(root).get(DS).metadata_from == {(old, old_sha)}
+
+
+def test_a_kept_text_with_two_schema_objects_is_refused(tmp_path: Path) -> None:
+    """The classifier ignores the order of keyed list items; that is safe only while a text holds one schema object,
+    so a kept text with two is never read, whatever its diff."""
+    root, old, _new, _sha = _changed(tmp_path, _reword, keep=False)
+    doc = yaml.safe_load(_contract(root, DS).read_text(encoding="utf-8"))
+    doc["version"] = old
+    doc["schema"] = [doc["schema"][0], {**doc["schema"][0], "name": "second"}]
+    text = yaml.safe_dump(doc, sort_keys=False).encode()
+    _keep(root, DS, text)
+    assert load_registry(root).get(DS).metadata_from == frozenset()

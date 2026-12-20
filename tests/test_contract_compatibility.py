@@ -904,7 +904,7 @@ def test_a_metadata_bump_needs_its_earlier_text_and_no_decision(
     before = _contract(root, ds_id).read_bytes()
     old, _new = _bump(root, ds_id, _reword, "patch")
     found, notes = contract_check.check(root, base)
-    assert len(found) == 1 and "needs no decision" in found[0] and notes == []
+    assert len(found) == 1 and "needs no decision" in found[0]
     kept = root / contract_history.history_path(ds_id, old, hashlib.sha256(before).hexdigest())
     kept.parent.mkdir(parents=True)
     kept.write_bytes(before)
