@@ -145,7 +145,7 @@ def test_the_child_sets_its_limits_where_the_platform_has_them(monkeypatch: pyte
     calls: list[tuple[str, tuple[int, int]]] = []
 
     class Resource:
-        RLIMIT_AS, RLIMIT_FSIZE, RLIMIT_CORE = "as", "fsize", "core"
+        RLIMIT_AS, RLIMIT_DATA, RLIMIT_FSIZE, RLIMIT_CORE = "as", "data", "fsize", "core"
 
         @staticmethod
         def setrlimit(which: str, value: tuple[int, int]) -> None:
@@ -157,7 +157,7 @@ def test_the_child_sets_its_limits_where_the_platform_has_them(monkeypatch: pyte
 
     monkeypatch.setitem(sys.modules, "resource", Resource)
     assert isolation.limit_child(1234) is LINUX
-    assert calls == [("fsize", (0, 0)), ("core", (0, 0)), ("as", (1234, 1234))]
+    assert calls == [("fsize", (0, 0)), ("core", (0, 0)), ("as", (1234, 1234)), ("data", (1234, 1234))]
     calls.clear()
     assert isolation.limit_child(None) is False and [c[0] for c in calls] == ["fsize", "core"]
 
@@ -176,6 +176,17 @@ def test_the_child_sets_its_limits_where_the_platform_has_them(monkeypatch: pyte
 
     monkeypatch.setitem(sys.modules, "resource", Refuses)
     assert isolation.limit_child(1234) is False
+
+    class DataRefused(Resource):  # RLIMIT_AS took but RLIMIT_DATA didn't: not enforced as asked
+        @staticmethod
+        def setrlimit(which: str, value: tuple[int, int]) -> None:
+            if which == "data":
+                raise OSError("over the container's hard limit")
+            calls.append((which, value))
+
+    calls.clear()
+    monkeypatch.setitem(sys.modules, "resource", DataRefused)
+    assert isolation.limit_child(1234) is False and ("as", (1234, 1234)) in calls
     monkeypatch.setitem(sys.modules, "resource", None)  # Windows: no resource module
     assert isolation.limit_child(1234) is False
 
@@ -198,10 +209,72 @@ def test_limits_come_from_the_environment_and_bad_ones_refuse_to_start(
     assert isolation.start_method() == ("forkserver" if LINUX or sys.platform == "darwin" else "spawn")
     status = iso.status()
     assert status == {"poisoned": False, "memory_limit_mb": 4096, "memory_limit_enforced": None,
-                      "start_method": isolation.start_method()}  # fmt: skip
+                      "start_method": isolation.start_method(),
+                      "runs_as_root": isolation.running_as_root()}  # fmt: skip
     # Measured by a child, not assumed from the platform: the warm start runs one tiny query, once.
     assert iso.measure() is LINUX and iso.status()["memory_limit_enforced"] is LINUX
     assert iso.measure() is LINUX
+
+
+def test_the_child_reports_its_address_space_and_data_limit(lake: Path) -> None:
+    """Issue #93 item 2: a probe from the child, not an assumption from the host's core count."""
+    iso = Isolation()
+    assert iso.last_probe is None
+    iso.run(Job(sources(lake), sql="SELECT count(*) AS n FROM toy_cases"))
+    probe = iso.last_probe
+    assert probe is not None and set(probe) == {"vm_size_kb", "vm_peak_kb", "data_limit_bytes"}
+    limit = iso.memory_mb * isolation.MIB
+    measured = probe["vm_size_kb"] or 0, probe["vm_peak_kb"] or 0
+    # On Linux the child read /proc/self/status and set RLIMIT_DATA to the same bound as RLIMIT_AS; elsewhere the
+    # probe reports nothing it couldn't read.
+    assert (0 < measured[0] <= measured[1] and measured[1] * 1024 <= limit) is LINUX
+    assert (probe["data_limit_bytes"] == limit) is LINUX
+
+
+def test_the_probe_reads_proc_status_and_says_nothing_where_there_is_none(tmp_path: Path) -> None:
+    status = tmp_path / "status"
+    status.write_text(
+        "Name:\tpython\nVmPeak:\t  2048 kB\nVmSize:\t  1024 kB\nVmRSS:\t 10 kB\n", encoding="ascii"
+    )
+    got = isolation.probe_child(str(status))
+    assert (got["vm_size_kb"], got["vm_peak_kb"]) == (1024, 2048)
+    missing = isolation.probe_child(str(tmp_path / "no-proc"))  # macOS, Windows: no /proc
+    assert (missing["vm_size_kb"], missing["vm_peak_kb"]) == (None, None)
+    status.write_text("VmSize:\n", encoding="ascii")  # a line it can't read is left out, never an error
+    assert isolation.probe_child(str(status))["vm_size_kb"] is None
+
+
+def test_a_probe_travels_with_the_reply_and_a_bad_one_is_refused() -> None:
+    probe = {"vm_size_kb": 5, "vm_peak_kb": 6, "data_limit_bytes": None}
+    reply, enforced, got = isolation.decode_full(encode(("ok", ["c"], [[1]]), None, probe))
+    assert (reply, enforced, got) == (("ok", ["c"], [[1]]), None, probe)
+    assert isolation.decode_full(encode(("ok", [], []), True)) == (("ok", [], []), True, None)
+    for bad in (
+        b'["ok",[],[],true,{"vm_size_kb":"big"}]',
+        b'["ok",[],[],true,[1]]',
+        b'["ok",[],[],true,{"a":true}]',
+    ):
+        with pytest.raises(ValueError, match="probe"):
+            isolation.decode_full(bad)
+
+
+def test_running_as_root_is_logged_once_without_request_content(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Issue #93 item 3: root ignores the hub cache's 0444, and DuckDB opens files by path, so say so."""
+    caplog.set_level("WARNING", logger="health_data_registry.isolation")
+    monkeypatch.setattr(isolation.os, "geteuid", lambda: 0, raising=False)
+    iso = Isolation()
+    iso.context()
+    iso.context()  # once per Isolation, not per query
+    warned = [r for r in caplog.records if "running as root" in r.getMessage()]
+    assert len(warned) == 1 and iso.status()["runs_as_root"] is True
+    caplog.clear()
+    monkeypatch.setattr(isolation.os, "geteuid", lambda: 1000, raising=False)
+    Isolation().context()
+    assert not caplog.records and isolation.running_as_root() is False
+    monkeypatch.delattr(isolation.os, "geteuid")  # Windows: no effective user id
+    assert isolation.running_as_root() is False
 
 
 # ------------------------------------------------------------------------------- the child process

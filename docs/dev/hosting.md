@@ -73,12 +73,16 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
   its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
-  `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0
-  and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON reply (never pickle) over a pipe, with
-  every row: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
+  `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` and `RLIMIT_DATA` to the same bound
+  (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0 and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON
+  reply (never pickle) over a pipe, with every row and two content-free numbers it read from `/proc/self/status`
+  after the query, its `VmSize` and `VmPeak` (logged at debug level; issue #93), so the address space a query
+  took on a many-core host is measured, not assumed: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
   `HDR_QUERY_MEMORY_MB`, and the server reads at most that much (a reply over it is an engine fault, never a cut
   answer). `RLIMIT_FSIZE` 0 stops a file growing, not
-  being opened, so verified hub files are also made read-only in the cache. At the deadline the child is
+  being opened, so verified hub files are also made read-only in the cache. Root ignores those modes, and the
+  child can't be handed read-only descriptors instead (DuckDB opens each file by its path), so a server running
+  as root logs one warning and `/healthz` shows `query_isolation.runs_as_root`; the Space image runs as uid 1000. At the deadline the child is
   SIGKILLed (through a pidfd on Linux), whatever it is doing: one long `lpad` or `repeat` call that
   `con.interrupt()` can't stop is killed too. A wait that runs out is reported as too slow; a SIGKILL or SIGABRT
   the server didn't send as needing more memory than one question may use; any other death (a crash) as the
@@ -92,8 +96,26 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   clears itself when the stuck work ends. Work that never ends (a thread stuck for good, a child in the kernel)
   only a restart clears: after `HDR_POISONED_EXIT_S` (900 s) still poisoned the server exits (code 70), so a
   platform that restarts exited containers starts a fresh one. Whether a Hugging Face Space does that on its own
-  isn't verified yet; until it is, an operator who sees `poisoned_for_s` growing on `/healthz` restarts the
-  Space from its Settings page.
+  isn't verified yet (issue #93, item 1; only the maintainer can check it, on the live Space). Until it is, an
+  operator who sees `poisoned_for_s` growing on `/healthz` restarts the Space from its Settings page.
+  - **The check.** On a test copy of the Space (never the live one while clinicians use it), set the Space
+    variable `HDR_POISONED_EXIT_S` to a short time, such as `60`, and poison the engine with a query that
+    outlives its call (or stop the process with `kill -s KILL` on the server's PID from the Space's dev mode,
+    which exits it the same way from the platform's point of view). Watch the Space's status and its container
+    logs for the next 10 minutes, and note which happens: the status goes back to "Running" with a new
+    container's start-up lines in the logs (the Space restarts exited containers), or it stays at "Runtime
+    error" until someone presses Restart. Then set `HDR_POISONED_EXIT_S` back (unset it for the 900 s default)
+    and write the result here, with the date.
+  - **If it restarts on its own,** replace this paragraph with that fact; nothing else changes.
+  - **If it doesn't,** the exit leaves the Space down until a person restarts it, which is worse than staying
+    up and refusing. Two fixes, in the order to try: first, check whether the Space acts on the image's
+    `HEALTHCHECK` at all (an unhealthy container restarted while it is still running): `/healthz` already
+    answers 503 while poisoned, so if it does, keep the exit and nothing else changes. If it ignores the
+    `HEALTHCHECK` too, make the process restart itself inside the container: change the image's `CMD` to a
+    loop that starts the server again when it exits with code 70 (for example
+    `CMD ["sh", "-c", "while health-data-registry serve --http --host 0.0.0.0 --port 7860; [ $? -eq 70 ]; do :; done"]`),
+    so a fresh server starts in the same container and any other exit still stops it. Either way, test it on
+    the test copy first, and add a check of the new `CMD` to `tests/test_space_image.py`.
 - **Platforms.** Linux (the Space) gets all of the above. macOS doesn't enforce `RLIMIT_AS`, and Windows has no
   `resource` module and spawns each child (slower); there the kill and the reply cap still hold, but memory is
   bounded only by DuckDB's `memory_limit` (`query_isolation.memory_limit_enforced` is false on `/healthz`: each
