@@ -301,7 +301,7 @@ outputPorts:
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}
