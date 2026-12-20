@@ -2058,6 +2058,7 @@ def _key_sql_src(col: str) -> str:
 
 DIM_CONDITION = MODELS_DIR / "marts" / "dim_condition.sql"
 DIM_CONDITION_LINK = MODELS_DIR / "marts" / "dim_condition_link.sql"
+DIM_GBD_SCOPE = MODELS_DIR / "marts" / "dim_gbd_scope.sql"
 # The keys dbt computes from a name, in SQL: the same reduction as registry.spelling_key (letters and digits, lower
 # case) and registry.norm_label (words joined by one space). tests/test_conditions.py checks they agree on every name.
 NAME_KEY_SQL = "regexp_replace(lower({col}), '[^a-z0-9]+', '', 'g')"
@@ -2157,6 +2158,21 @@ def dim_condition_link_sql(registry: Registry, contract: Contract | None = None)
                     for later in link.later
                 ]  # fmt: skip
     return f"-- {HEADER.format(src='contracts/ (labelCrosswalk)')}\n{_values_model(contract, rows, {})}\n"
+
+
+def dim_gbd_scope_sql(registry: Registry, contract: Contract | None = None) -> str:
+    """dim_gbd_scope: each source contract's gbdScope, one row per condition whose catalog crosswalk's scope it
+    declares, with the GBD cause and pathogen that crosswalk names (validate checks the two agree). The server runs
+    this same text in memory (gbd_scope.py)."""
+    contract = contract or _model_contract(registry, DIM_GBD_SCOPE)
+    rows: list[dict[str, str | None]] = [
+        {"dataset": ds.id, "condition": x.condition, "gbd_cause": x.cause, "gbd_pathogen": x.pathogen,
+         "scope": ds.contract.gbd_scope[x.condition]}
+        for ds in registry
+        for x in ds.entry.gbd.causes
+        if x.condition in ds.contract.gbd_scope
+    ]  # fmt: skip
+    return f"-- {HEADER.format(src='contracts/ (gbdScope) and catalog/ (gbd)')}\n{_values_model(contract, rows, {})}\n"
 
 
 def intermediate_yml(ds: Dataset) -> str:
@@ -3025,7 +3041,11 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(period_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     built = {c.id for _, c in model_contracts(registry.root)}
-    for path, dim_sql in ((DIM_CONDITION, dim_condition_sql), (DIM_CONDITION_LINK, dim_condition_link_sql)):
+    for path, dim_sql in (
+        (DIM_CONDITION, dim_condition_sql),
+        (DIM_CONDITION_LINK, dim_condition_link_sql),
+        (DIM_GBD_SCOPE, dim_gbd_scope_sql),
+    ):
         if path.stem in built:
             out[path] = dim_sql(registry)
     if control_plane_contracts(registry.root):

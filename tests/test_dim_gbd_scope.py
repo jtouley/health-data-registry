@@ -78,3 +78,35 @@ def test_tools_read_scope_only_from_the_mart() -> None:
     assert not re.search(r"contract\.gbd_scope", src), (
         "tools.py reads gbdScope directly; read ScopeDim instead"
     )
+
+
+def test_the_mart_gives_every_crosswalk_the_scope_the_two_direct_reads_gave(registry: Registry) -> None:
+    # Before #983, tools.py read `ds.contract.gbd_scope.get(condition)` for each crosswalk, at the row facts and at
+    # the no-call crosswalks. The mart must give the same answer for every crosswalk, declared or not, so answers
+    # stay byte-identical.
+    pairs = [(ds, x.condition) for ds in registry for x in ds.entry.gbd.causes]
+    assert pairs
+    for ds, condition in pairs:
+        assert registry.gbd_scopes.scope(ds.id, condition) == ds.contract.gbd_scope.get(condition), (
+            ds.id,
+            condition,
+        )
+
+
+def test_a_missing_model_contract_stops_the_server_at_start_and_fails_validate(
+    registry: Registry,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from health_data_registry import cli, gbd_scope
+    from health_data_registry.server import build_server
+
+    def missing(*_a: object) -> None:
+        raise FileNotFoundError("contracts/models/dim_gbd_scope.odcs.yaml")
+
+    monkeypatch.setattr(gbd_scope, "model_contract", missing)
+    with pytest.raises(FileNotFoundError):
+        build_server(load_registry(ROOT))
+    assert cli.validate(load_registry(ROOT), tmp_path) == 1
+    assert "FAIL dim_gbd_scope" in capsys.readouterr().err
