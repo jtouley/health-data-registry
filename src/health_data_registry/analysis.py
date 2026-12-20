@@ -586,7 +586,7 @@ def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]])
             out.append(
                 f"{ds.id} publishes this condition under other labels in other years: "
                 + "; ".join(f"'{x}'" for x in others)
-                + ". Next step: ask again with one of them; each is its own series."
+                + ". What to do next: ask again with one of them; each is its own series."
             )
             out += link_notes(registry, ds, [*asked, *others])
     return out
@@ -2075,9 +2075,10 @@ def _counts_by_age(
         "Method for the all-ages row: crude rate = count / Census July 1 population x 100,000, with the exact "
         "Poisson (Garwood) 95% interval for the count divided by the population.",
         *_not_cases_notes([(r.label, r.measure) for r in rows]),
-        *([f"Next step: {why.next_step}"] if why.next_step else []),
-        "Next step: compare crude rates only between places or years with similar age structures, and say in your "
-        "write-up that they are not age-adjusted. The IHME GBD connector has age-standardised estimates.",
+        "The rates shown are crude, not age-adjusted. What to do next: "
+        + (f"{why.next_step} Otherwise, compare" if why.next_step else "Compare")
+        + " crude rates only between places or years with similar age structures, and say in your write-up that "
+        "they are not age-adjusted. The IHME GBD connector has age-standardised estimates.",
         *unread.notes(),
     ]
     return _computed(

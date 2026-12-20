@@ -707,8 +707,8 @@ def test_the_hosted_engine_still_holds_back_a_restricted_source_that_hasnt_passe
     eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
     with pytest.raises(QueryRefused) as e:
         eng._obtain(ds)
-    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in str(e.value)
-    assert "Next step" in str(e.value) and "No numbers were read" in str(e.value)
+    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in e.value.next_step
+    assert "No numbers were read" in str(e.value) and ds.entry.source.landing_url not in str(e.value)
     assert eng.not_served_reason(ds.id) == query.RESTRICTED_NOT_CHECKED
     local = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
     assert local.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED

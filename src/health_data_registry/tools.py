@@ -167,7 +167,11 @@ class Result:
                 "notes": self.notes,
                 **self.extra,
             }
-        self.notes += [f"{k}: {v}" for k, vs in self.extra.items() for v in vs]
+        # Each named part under its plain heading (EXTRA_HEADINGS), never its key (#954); a decline's code stays in
+        # fmt="json" only.
+        self.notes += [
+            f"{extra_heading(k)} {v}" for k, vs in self.extra.items() if k not in JSON_ONLY_EXTRA for v in vs
+        ]
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(self.columns)
@@ -207,6 +211,29 @@ _DECLINE_PARTS = {
     "available": "Values that exist:",
     "available_columns": "Columns in each source the query reads:",
 }
+
+
+# The plain heading each named part of a table answer (Result.extra) is printed under in CSV (#954: a physician never
+# sees a field name; fmt="json" keeps the keys). A decline's parts carried in a table answer (get_series when no
+# source could be read) read under the decline's own headings, which eval/scorer.py reads (PLAIN_HEADINGS). A note
+# never starts with NEXT_STEP_HEADING: the scorer reads a line that does as a decline's next step.
+EXTRA_HEADINGS: dict[str, str] = {
+    "next_step": NEXT_STEP_HEADING,
+    **_DECLINE_PARTS,
+    "presentation_rules": "How to present these figures:",
+    "hand_off_to": "Literature connectors to search:",
+    "suggested_gbd_call": "IHME GBD connector call to run next:",
+    "gbd_context": "Background:",
+    "pairing_summary": "Counts over the reporting areas:",
+    "review_worksheet": "Review worksheet:",
+}
+# Named parts a table answer carries for programs only: a decline's code.
+JSON_ONLY_EXTRA = frozenset({"refused"})
+
+
+def extra_heading(key: str) -> str:
+    """The plain heading a named part prints under in CSV; a part with none of its own reads as plain words."""
+    return EXTRA_HEADINGS.get(key) or key.replace("_", " ").capitalize() + ":"
 
 
 def _part_text(value: Any) -> str:
@@ -370,6 +397,8 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
     }
 
 
+# The lead of the generic next step when no source fits (suggest_datasets drops it when its own sentences say more).
+NO_SOURCE_FITS = "No source here fits what was asked. What to do next: "
 # The plain line a "nothing here" answer carries: an answer once filled the gap from news reports and memory.
 NO_DATA_HERE = (
     "If no tool here finds a source for this topic, tell the doctor this registry has no data for it, name the "
@@ -563,17 +592,18 @@ def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
         said = " or ".join(f"'{n}'" for n in dict.fromkeys(n for n, _ in cases))
         sources = list(dict.fromkeys(f"{d.entry.title} ({d.id})" for _, d in cases))
         return (
-            f"Next step: {ds.id} counts no cases. For counts of cases, ask get_series for {said} without "
+            f"{ds.id} counts no cases. What to do next: for counts of cases, ask get_series for {said} without "
             "source_id, or with one of these sources: " + "; ".join(sources[:8]) + "."
         )
     other = list(dict.fromkeys(f"{s.label} ({d.id}, {s.measure})" for _, d, s in elsewhere))
     if other:
         return (
-            f"Next step: no source here counts {condition.strip()} cases. These report it as another measure, "
-            "named for what each is: " + "; ".join(other[:6]) + "."
+            f"No source here counts {condition.strip()} cases. What to do next: ask for one of these, which report "
+            "it as another measure, named for what each is: " + "; ".join(other[:6]) + "."
         )
     return (
-        f"Next step: no other source here reports {condition.strip()}; describe_dataset on {ds.id} says more."
+        f"No other source here reports {condition.strip()}. What to do next: open describe_dataset on {ds.id} for "
+        "more about what it holds."
     )
 
 
@@ -1118,7 +1148,7 @@ def list_sources(
         if rows
         else [
             "No source matches; try without a condition or geography.",
-            "Next step: " + next_step_for("unknown_condition"),
+            NO_SOURCE_FITS + next_step_for("unknown_condition"),
             NO_DATA_HERE,
         ]
     )
@@ -2591,20 +2621,22 @@ def suggest_datasets(
         pass
     elif unplaced:
         notes.append(
-            f"Next step: {_not_places(unplaced)} (it looks up US places only), so no source is marked as fitting "
-            f"there. Name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask again "
-            "without the place."
+            f"{_not_places(unplaced)} (it looks up US places only), so no source is marked as fitting there. What "
+            f"to do next: name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask "
+            "again without the place."
         )
     elif not specific and not asks_population:
-        notes.append("Next step: name the condition (a disease or pathogen) and ask again.")
+        notes.append(
+            "No condition was named. What to do next: name the condition (a disease or pathogen) and ask again."
+        )
     elif any(r[1].endswith("unknown") for r in rows):
         notes.append(
-            "Next step: no source is marked as fitting because none declares all of what was asked yet. Use "
+            "No source is marked as fitting because none declares all of what was asked yet. What to do next: use "
             "describe_dataset on a source marked unknown to see its places, conditions and years, then use "
             "get_series."
         )
     else:
-        notes.append("Next step: " + next_step_for("unknown_condition"))
+        notes.append(NO_SOURCE_FITS + next_step_for("unknown_condition"))
         notes.append(NO_DATA_HERE)
     if coarser and "direct" not in roles.values():
         # The finer level asked is missing coverage, said as such; the figures for the named place as a whole stay
@@ -2658,7 +2690,8 @@ def suggest_datasets(
         what = f"{measure[:-1].upper()}s" if measure != "deaths" else "Modelled deaths"
         notes.insert(
             0,
-            f"Next step: {what} come from the Global Burden of Disease study, which this server never fetches: "
+            f"{what} come from the Global Burden of Disease study, which this server never fetches. What to do "
+            "next: "
             + (
                 "run the IHME GBD connector call given below."
                 if not no_gbd_cause(registry, topic)
@@ -2710,11 +2743,11 @@ def suggest_datasets(
             hits={r[0]: hits_by_source[r[0]] for r in rows if hits_by_source[r[0]]},  # in the table's order
         )
         # Never two next steps for one gap: the plain sentences replace the generic ones they contradict.
-        stale = [*_COARSER_LEADS, "Next step: no source is marked as fitting"]
+        stale = [*_COARSER_LEADS, "No source is marked as fitting"]
         if names_condition:  # the condition is listed here, so "no data for it" would be false
-            stale += ["Next step: " + next_step_for("unknown_condition"), NO_DATA_HERE]
+            stale += [NO_SOURCE_FITS, NO_DATA_HERE]
         if unplaced and coarser:  # "Wayne County, Michigan": the county sentence says what to do
-            stale.append(f"Next step: {_not_places(unplaced)}")
+            stale.append(f"{_not_places(unplaced)} (it looks up US places only)")
         notes[:] = [n for n in notes if not n.startswith(tuple(stale))]
         notes[1:1] = plain
     if summary and fmt == "json":
@@ -3594,7 +3627,7 @@ def _failure_note(ds: Dataset, e: Exception) -> str:
     """One source that couldn't be read, in plain words, with its own next step, never a bare error."""
     step = getattr(e, "next_step", None) or (next_step_for(e.code) if isinstance(e, QueryRefused) else None)
     text = plain(e)
-    tail = f" Next step: {step}" if step and step != DEFAULT_NEXT_STEP and step not in text else ""
+    tail = f" {NEXT_STEP_HEADING} {step}" if step and step != DEFAULT_NEXT_STEP and step not in text else ""
     return f"{ds.id}: {ds.entry.title} also reports this, but couldn't be read: {text}{tail}"
 
 
@@ -3740,14 +3773,14 @@ def with_breakdowns(
                         unmatched.add((ds.id, kind, ""))
                         notes.append(
                             f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by "
-                            f"{said}, read side by side, not through {kind}, so they aren't shown here. Next step: "
-                            f"to see every group side by side, ask again without {kind}, with '{said}' in the "
+                            f"{said}, read side by side, not through {kind}, so they aren't shown here. What to do "
+                            f"next: to see every group side by side, ask again without {kind}, with '{said}' in the "
                             "question."
                         )
                 else:
                     notes.append(
-                        f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. Next step: ask again "
-                        f"without {kind} to see it for everyone."
+                        f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. What to do next: "
+                        f"ask again without {kind} to see it for everyone."
                     )
                 bound = []
                 break
@@ -3769,7 +3802,7 @@ def with_breakdowns(
                 # breakdown reads yet, so the note never says it hasn't.
                 notes.append(
                     f"{ds.id}: get_series can't read {s.label} by {breakdown_words(clash)} and by {said} together "
-                    "yet, so it isn't shown. Next step: ask for one of them at a time, or open describe_dataset "
+                    "yet, so it isn't shown. What to do next: ask for one of them at a time, or open describe_dataset "
                     "for the other groups this source publishes."
                 )
                 bound = []
@@ -3810,11 +3843,11 @@ def with_breakdowns(
                     notes.append(
                         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
                         f"({_listed_labels(shown)}). None of them names the same group as '{text}', so its rows "
-                        f"for {s.label} aren't shown. Next step: to see them, ask again with one of these labels "
+                        f"for {s.label} aren't shown. What to do next: to see them, ask again with one of these labels "
                         "as written."
                         if values
                         else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
-                        f"none of its rows is shown for '{text}'. Next step: ask again without {kind} to see its "
+                        f"none of its rows is shown for '{text}'. What to do next: ask again without {kind} to see its "
                         "rows for everyone."
                     )
                 bound = []
@@ -3886,8 +3919,8 @@ def _conditions_named(
     named = "; ".join(f"{c} ({', '.join(dict.fromkeys(v))})" for c, v in list(by_condition.items())[:20])
     return [
         f"'{condition}' names {len(by_condition)} different conditions here, and the rows of each are below, "
-        f"labelled in the condition column; they are different conditions, so read them apart. {named}. "
-        "Next step: to see one condition only, ask again with its name as written here.",
+        f"labelled in the condition column; they are different conditions, so read them apart. {named}. What "
+        "to do next: to see one condition only, ask again with its name as written here.",
         *also,
     ]
 
@@ -4501,16 +4534,15 @@ def get_aligned_with_gbd(
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
-                "No observed rows could be read here, so suggested_gbd_call is given for the places you asked: it "
-                "shows GBD's own estimates with the IHME GBD connector, not observed data from these sources."
+                "No observed rows could be read here, so the IHME GBD connector call below is for the places you "
+                "asked: it shows GBD's own estimates, not observed data from these sources."
                 if nothing
-                else "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you "
-                "asked: run it with the IHME GBD connector, and read it beside these observed rows with the "
-                "cautions above."
+                else "No row here is keyed to a GBD location, so the IHME GBD connector call below is for the places "
+                "you asked: run it, and read it beside these observed rows with the cautions above."
             )
             if unmatched_measures:
                 notes.append(
-                    f"suggested_gbd_call matches only the rows whose measure is {_listed(mapped, 'or')}; the rows "
+                    f"That call matches only the rows whose measure is {_listed(mapped, 'or')}; the rows "
                     f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
                     "says why)."
                 )
@@ -4532,14 +4564,14 @@ def get_aligned_with_gbd(
             undeclared = sorted({s.measure for _, s in matches if not s.why_no_gbd_measure(declared_none)})
             if undeclared:
                 notes.append(
-                    f"No suggested_gbd_call: the figures here are {_listed(undeclared)} figures, and which GBD "
-                    f"measure matches them isn't declared. Ask the IHME GBD connector about {_listed(topic)} in the "
-                    "measure that counts what these figures count."
+                    f"No IHME GBD connector call is given: the figures here are {_listed(undeclared)} figures, and "
+                    f"which GBD measure matches them isn't declared. Ask the IHME GBD connector about "
+                    f"{_listed(topic)} in the measure that counts what these figures count."
                 )
             else:
                 notes.append(
-                    "No suggested_gbd_call: no GBD measure counts what these figures count (the note above says "
-                    f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
+                    "No IHME GBD connector call is given: no GBD measure counts what these figures count (the note "
+                    f"above says why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
     if context:
@@ -4557,9 +4589,6 @@ def get_aligned_with_gbd(
         keep = [i for i, c in enumerate(columns) if c not in JSON_ONLY_COLUMNS]
         columns = [columns[i] for i in keep]
         rows = [[r[i] for i in keep] for r in rows]
-        # The background lookups print under a plain lead-in; fmt="json" keeps the gbd_context key for client code.
-        if "gbd_context" in extra:
-            extra = {("Background" if k == "gbd_context" else k): v for k, v in extra.items()}
     return Result(columns, rows, notes, extra=extra)
 
 

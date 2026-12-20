@@ -162,7 +162,7 @@ def worksheet(
         "novel, or whether it is publishable. A printing can change because of late reports, corrections, cases "
         "moved between areas, or a change in what is counted; none of these is checked here. The publisher's "
         "notes and caveats follow below.",
-        'Next step: check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
+        'What to do next: check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
         "the trace column), and look for prior work with find_prior_work. Asking the same question again of the "
         "registry's same copy gives the same worksheet.",
     ]

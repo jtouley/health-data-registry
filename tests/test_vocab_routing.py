@@ -455,7 +455,7 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     )
     assert srow["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and sug["presentation_rules"]
     csv = tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng)
-    assert isinstance(csv, str) and f"# presentation_rules: {tools.PRESENTATION_RULES[0]}" in csv
+    assert isinstance(csv, str) and f"# How to present these figures: {tools.PRESENTATION_RULES[0]}" in csv
     many = tools.provenance_fields(reg.get("toy_cases"), None)
     assert many["audit_contract_version"] == "0.1.0" and many["audit_snapshot_id"] == "not fetched yet"
 

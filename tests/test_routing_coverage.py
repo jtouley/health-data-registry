@@ -81,7 +81,8 @@ def test_a_place_that_cant_be_read_is_unknown_never_a_fit(reg: Registry, questio
     out = _json(tools.suggest_datasets(reg, question, fmt="json"))
     assert not [r for r in out["rows"] if r[1] == "yes"]
     assert any(
-        n.startswith(f"Next step: '{place}' isn't a place this server can look up") for n in out["notes"]
+        n.startswith(f"'{place}' isn't a place this server can look up") and "What to do next:" in n
+        for n in out["notes"]
     )
     nndss = verdicts(reg, question)["cdc_nndss_weekly"]
     assert nndss[0] != "yes" and f"'{place}'" in nndss[1]
@@ -111,7 +112,7 @@ def test_two_unreadable_places_are_named_in_plain_words(reg: Registry) -> None:
     assert verdicts(reg, "Compare legionellosis in Lagos and Brazil")["cdc_nndss_weekly"][1].startswith(
         "'Lagos' and 'Brazil' aren't places this server can look up"
     )
-    steps = [n for n in out["notes"] if n.startswith("Next step:")]
+    steps = [n for n in out["notes"] if "What to do next:" in n]
     assert len(steps) == 1 and "US places only" in steps[0]
 
 
@@ -119,8 +120,8 @@ def test_a_question_that_names_no_condition_says_so(reg: Registry) -> None:
     out = _json(tools.suggest_datasets(reg, "How many cases in Michigan?", fmt="json"))
     assert out["notes"][0] == "Read as: condition words none, places Michigan, years any."
     assert not any(r[2].startswith("doesn't cover this condition") for r in out["rows"])
-    assert [n for n in out["notes"] if n.startswith("Next step:")] == [
-        "Next step: name the condition (a disease or pathogen) and ask again."
+    assert [n for n in out["notes"] if "What to do next:" in n] == [
+        "No condition was named. What to do next: name the condition (a disease or pathogen) and ask again."
     ]
 
 
@@ -193,7 +194,7 @@ def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:
     for ds_id in ABSTRACTS:
         assert "years of life lost is a modelled GBD estimate" in rows[ds_id][2]
     # The IHME call is the first next step, then one line on what this registry holds (#185, 4 Dec baselines).
-    assert out["notes"][0].startswith("Next step: YLLs come from the Global Burden of Disease study")
+    assert out["notes"][0].startswith("YLLs come from the Global Burden of Disease study")
     assert out["notes"][1].startswith("This registry holds observed figures only")
     assert any("measure='ylls'" in c for c in out["outside_registry"])
 
@@ -280,7 +281,12 @@ def test_how_often_abstracts_became_papers_points_to_the_outlook(reg: Registry) 
 
 def test_the_hand_off_shows_in_csv_too(reg: Registry) -> None:
     out = tools.suggest_datasets(reg, "Prior work on C. auris", fmt="csv")
-    assert isinstance(out, str) and "hand_off_to: pubmed" in out and "hand_off_to: openalex" in out
+    assert (
+        isinstance(out, str)
+        and "# Literature connectors to search: pubmed" in out
+        and "hand_off_to" not in out
+    )
+    assert "# Literature connectors to search: openalex" in out
 
 
 @pytest.mark.parametrize(
