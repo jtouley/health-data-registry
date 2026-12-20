@@ -216,13 +216,16 @@ src/health_data_registry/
                   hourly counters (tool, outcome, latency; per source read: rows and size buckets) and caps-report
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
-                  text only by a maintainer's decision), bounded cache
+                  text only by a maintainer's decision, or with no decision when every change since is metadata,
+                  ADR 0026), bounded cache
   decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by the
                   maintainer's `decide`, one read-only file per event, latest per subject wins, each naming exact
                   contract texts by sha256; its export control_plane/owner_decisions/ (ODCS contract, sha256) is
                   what the registry, hub, release gate, validate and dbt read, with the same checks. Kinds:
                   contract compatibility and contract review (hard rule 3)
   contract_changes.py  classifies a contract change by contracts/_change_classes.yaml (config, not code)
+  contract_history.py  the earlier contract texts in contracts/_history a contract reads with no decision, because
+                  every change since is metadata (ADR 0026): checked and classified at load, failing closed
   contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
@@ -259,8 +262,9 @@ catalog/          one reviewed YAML per dataset: infectious-disease sources, Cen
                   covariates that explain their rates (hard rule 11); contracts all draft
 contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
-                  and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
-                  bump each needs
+                  _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
+                  bump each needs, and _history/: earlier contract texts, byte for byte, that a metadata-only change
+                  keeps readable (ADR 0026)
 contracts/products/  one ODPS file per topic data product (e.g. sti.odps.yaml): its output ports are data product
                   views (transform_gen.VIEW), each generated over one mart from its contract in contracts/models/
 control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
@@ -358,6 +362,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
    `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
    For going live, hard rule 17's passing runs are the review: `decide review` is available but not required.
+   A metadata-only contract change needs no owner compatibility decision (the maintainer's decision of 20 Dec 2026,
+   relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr;
+   [ADR 0026](docs/adr/0026-metadata-changes-need-no-decision.md)): a release built with the earlier text is read
+   when every changed path is metadata, computed at load from the earlier text kept in `contracts/_history`, never
+   from a label, and failing closed on anything else. Rules, terms and schema changes still need a rebuilt release.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).
