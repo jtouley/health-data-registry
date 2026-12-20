@@ -1,0 +1,80 @@
+"""dim_gbd_scope (#983): each contract's gbdScope as a dbt mart, and the one place get_aligned_with_gbd reads a
+crosswalk's scope from.
+
+Red first: these tests describe the design in #983's pull request and fail until it is built. The server never
+reads the mart from a hub release or lake build: it runs the same generated SQL over the installed contracts, as
+conditions.ConditionDim does for dim_condition, so stdio and hosted read the same rows and a release built with an
+earlier contract text (ADR 0026) is read with the installed text's scope.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from health_data_registry.registry import GBD_SCOPES, Registry, load_registry
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def registry() -> Registry:
+    return load_registry(ROOT)
+
+
+def test_the_mart_has_an_odcs_contract_whose_scope_code_list_is_the_declared_scopes() -> None:
+    from health_data_registry.conditions import model_contract
+
+    contract = model_contract(ROOT, "dim_gbd_scope")
+    assert [c.name for c in contract.columns] == [
+        "dataset",
+        "condition",
+        "gbd_cause",
+        "gbd_pathogen",
+        "scope",
+    ]
+    assert sorted(dict(contract.column("scope").code_list)) == sorted(GBD_SCOPES)
+
+
+def test_make_contracts_writes_the_mart_and_its_committed_sql_is_the_generated_text(
+    registry: Registry,
+) -> None:
+    from health_data_registry import transform_gen as tg
+
+    assert tg.DIM_GBD_SCOPE.read_text(encoding="utf-8") == tg.dim_gbd_scope_sql(registry)
+
+
+def test_one_row_per_declared_scope_and_nothing_else(registry: Registry) -> None:
+    from health_data_registry.gbd_scope import ScopeDim
+
+    dim = ScopeDim(registry)
+    declared = {
+        (ds.id, x.condition, x.cause, x.pathogen, ds.contract.gbd_scope[x.condition])
+        for ds in registry.datasets.values()
+        for x in ds.entry.gbd.causes
+        if x.condition in ds.contract.gbd_scope
+    }
+    assert set(dim.rows) == declared
+    assert len(dim.rows) == len(declared)
+
+
+def test_a_missing_model_contract_refuses_rather_than_falling_back(
+    registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import gbd_scope
+
+    def missing(*_a: object) -> None:
+        raise FileNotFoundError("contracts/models/dim_gbd_scope.odcs.yaml")
+
+    monkeypatch.setattr(gbd_scope, "model_contract", missing)
+    with pytest.raises(FileNotFoundError):
+        gbd_scope.ScopeDim(registry)
+
+
+def test_tools_read_scope_only_from_the_mart() -> None:
+    src = (ROOT / "src" / "health_data_registry" / "tools.py").read_text(encoding="utf-8")
+    assert not re.search(r"contract\.gbd_scope", src), (
+        "tools.py reads gbdScope directly; read ScopeDim instead"
+    )
