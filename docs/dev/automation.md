@@ -16,7 +16,7 @@ our own.
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
 | [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; archives a closed PR's leftover `pre-pr/` twin from the retired pre-pr step ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR closes | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
-| [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, about 5 minutes per harness | On pull requests that touch `src/`, `fuzz/` or `.clusterfuzzlite/` | Run artifacts only |
+| [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
 | [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; one comment per run on the issue "Sealed TEST use log" |
@@ -251,6 +251,13 @@ nothing is loaded.
 - **Limits:** the run stops screening at the config's `screen.max_run_minutes` and never waits past it; the job's
   timeout is 30 minutes longer, so a slow week is kept, not killed. A download error from the Hub stops the job
   before anything is screened; only an empty `latest/` means "no earlier run".
+- **Busy listings:** a catalog page that answers 429 or 503 is asked for again only when the config's `catalog_api`
+  names both `max_retries` and `max_wait_seconds` (the config is refused if it names only one). It waits as the
+  page's Retry-After asks, or 5 s doubling to at most 60 s when the page gives none, at most `max_retries` times per
+  page. A wait longer than `max_wait_seconds`, or one that would end after `screen.max_run_minutes`, fails that
+  portal's listing instead, as a busy page does today, so it fails the run and opens the issue below. The listings'
+  waits come out of the same `screen.max_run_minutes` as the screen; `run.json`'s `listing_wait_seconds` and a log
+  line say how long they took. With neither key, a busy page fails the listing at once.
 - **Failures:** a portal whose listing fails keeps its rows from the last run, and the others go on. A run with no
   key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs

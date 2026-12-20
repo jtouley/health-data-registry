@@ -2067,6 +2067,7 @@ def _key_sql_src(col: str) -> str:
 
 DIM_CONDITION = MODELS_DIR / "marts" / "dim_condition.sql"
 DIM_CONDITION_LINK = MODELS_DIR / "marts" / "dim_condition_link.sql"
+DIM_GBD_SCOPE = MODELS_DIR / "marts" / "dim_gbd_scope.sql"
 # The keys dbt computes from a name, in SQL: the same reduction as registry.spelling_key (letters and digits, lower
 # case) and registry.norm_label (words joined by one space). tests/test_conditions.py checks they agree on every name.
 NAME_KEY_SQL = "regexp_replace(lower({col}), '[^a-z0-9]+', '', 'g')"
@@ -2166,6 +2167,22 @@ def dim_condition_link_sql(registry: Registry, contract: Contract | None = None)
                     for later in link.later
                 ]  # fmt: skip
     return f"-- {HEADER.format(src='contracts/ (labelCrosswalk)')}\n{_values_model(contract, rows, {})}\n"
+
+
+def dim_gbd_scope_sql(registry: Registry, contract: Contract | None = None) -> str:
+    """dim_gbd_scope: each source contract's gbdScope items as declared, one row per condition, with the GBD cause and
+    pathogen the declaration itself names (validate checks they are the catalog crosswalk's). The contract is the
+    only source; the catalog's gbd.causes is never read here, so a condition it lists twice can't add a row. The
+    server runs this same text in memory (gbd_scope.py)."""
+    contract = contract or _model_contract(registry, DIM_GBD_SCOPE)
+    rows: list[dict[str, str | None]] = [
+        {"dataset": ds.id, "condition": str(item["condition"]), "gbd_cause": str(item["gbdCause"]),
+         "gbd_pathogen": None if item.get("gbdPathogen") is None else str(item["gbdPathogen"]),
+         "scope": str(item["scope"])}
+        for ds in registry
+        for item in _custom_props(ds.contract.raw).get("gbdScope") or []
+    ]  # fmt: skip
+    return f"-- {HEADER.format(src='contracts/ (gbdScope)')}\n{_values_model(contract, rows, {})}\n"
 
 
 def intermediate_yml(ds: Dataset) -> str:
@@ -3360,7 +3377,11 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     built = {c.id for _, c in model_contracts(registry.root)}
-    for path, dim_sql in ((DIM_CONDITION, dim_condition_sql), (DIM_CONDITION_LINK, dim_condition_link_sql)):
+    for path, dim_sql in (
+        (DIM_CONDITION, dim_condition_sql),
+        (DIM_CONDITION_LINK, dim_condition_link_sql),
+        (DIM_GBD_SCOPE, dim_gbd_scope_sql),
+    ):
         if path.stem in built:
             out[path] = dim_sql(registry)
     if control_plane_contracts(registry.root):

@@ -1,4 +1,4 @@
-"""The one GitHub REST client the CI scripts share (ci_budget.py, ci_time.py, merge_queue.py,
+"""The one GitHub REST client the CI scripts share (ci_time.py, live_checks_nightly.py,
 mutation_nightly.py).
 
 https only, and the token never leaves api.github.com's host: it is sent as an unredirected header, and any

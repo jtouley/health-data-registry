@@ -891,18 +891,24 @@ def test_the_check_fails_a_change_without_a_bump(tmp_path: Path) -> None:
     assert contract_check.main(["--base", base, "--root", str(root)]) == 1
 
 
-def test_a_metadata_bump_is_noted_and_its_decision_lands_alone(
+def test_a_metadata_bump_needs_its_earlier_text_and_no_decision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Since the maintainer's decision of 20 Dec 2026 a metadata-only bump needs no decision (#986): the check asks
+    for the earlier text in contracts/_history instead, and prints no decide command. A decision is still accepted,
+    alone, as before."""
+    from health_data_registry import contract_history
+
     root, base = _repo(tmp_path)
     ds_id = HOSTED[0]
-    old, new = _bump(root, ds_id, _reword, "patch")
+    before = _contract(root, ds_id).read_bytes()
+    old, _new = _bump(root, ds_id, _reword, "patch")
     found, notes = contract_check.check(root, base)
-    assert (
-        found == []
-        and len(notes) == 1
-        and f"decide compatibility {ds_id} --from {old} --to {new}" in notes[0]
-    )
+    assert len(found) == 1 and "needs no decision" in found[0]
+    kept = root / contract_history.history_path(ds_id, old, hashlib.sha256(before).hexdigest())
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(before)
+    assert contract_check.check(root, base) == ([], [])
     merged = _commit(root, "bump")  # the contract change merges first
     args = [
         "compatibility",

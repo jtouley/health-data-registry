@@ -28,6 +28,7 @@ from health_data_registry.golive import NOT_ASSESSED, GoLive
 
 if TYPE_CHECKING:
     from health_data_registry.conditions import ConditionDim
+    from health_data_registry.gbd_scope import ScopeDim
 from health_data_registry.source_config import (
     ALSO_FOR,
     BLOCK_REQUIRED,
@@ -3327,6 +3328,10 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # The earlier (version, sha256) texts this contract reads with no owner decision, because every path that
+    # changed since is metadata (the maintainer's decision of 20 Dec 2026; contract_history.py): computed at load from
+    # the texts kept in contracts/_history, never trusted from a label. Empty: none, or any doubt.
+    metadata_from: frozenset[tuple[str, str]] = frozenset()
     # How words are matched to condition labels (config/condition_matching.yaml), shared by every dataset.
     matching: ConditionMatching = field(default_factory=ConditionMatching)
     # Whether it passed the go-live checks for this contract text, and what it lacks (golive.py, hard rule 17): the
@@ -3462,6 +3467,13 @@ class Registry:
         from health_data_registry.conditions import ConditionDim
 
         return ConditionDim(self)
+
+    @functools.cached_property
+    def gbd_scopes(self) -> ScopeDim:
+        """dim_gbd_scope for this registry (gbd_scope.py): each crosswalk's declared scope, built once on first use."""
+        from health_data_registry.gbd_scope import ScopeDim
+
+        return ScopeDim(self)
 
     @property
     def hosts(self) -> frozenset[str]:
@@ -3636,8 +3648,15 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     _cross_check(entry, contract, semantic)
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+    from health_data_registry.contract_history import readable_without_decision
+
     return Dataset(
-        entry=entry, contract=contract, semantic=semantic, contract_sha256=sha, matching=load_matching(root)
+        entry=entry,
+        contract=contract,
+        semantic=semantic,
+        contract_sha256=sha,
+        matching=load_matching(root),
+        metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )
 
 
