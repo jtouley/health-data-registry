@@ -89,8 +89,6 @@ def worksheet(
     national_scope: str | None,
     drop_largest: Sequence[int] = (),
     final_table: str | None = None,
-    prior_work: str = "",
-    ask_again: str = "",
 ) -> list[str]:
     """The worksheet's lines, each a plain sentence, in a fixed order: the same pairs always give the same lines."""
     later = year + 1
@@ -101,13 +99,14 @@ def worksheet(
         "are never paired."
     ]
     lines.append(
-        "What is counted: reported cases, as counts; there is no population denominator, so no rate is worked out."
+        "What the figures are: reported cases, as counts; there is no population denominator, so no rate is worked "
+        "out."
     )
-    lines.append(
-        f"How final each printing is: the {year} and {later} weekly tables are both provisional"
-        + (f"; {agency}'s finalized annual count for {year} is a separate, later publication" if final_table else "")
-        + "."
-    )  # fmt: skip
+    if final_table:
+        lines.append(
+            f"How final each printing is: the {year} and {later} weekly tables are both provisional; {agency}'s "
+            f"finalized annual table for {year} is a separate, later publication."
+        )  # fmt: skip
     if statuses[0] or statuses[1]:
         first, last = "; ".join(statuses[0]), "; ".join(statuses[1])
         lines.append(f"What each printing counts: {first} in the {year} table; {last} in the {later} table.")
@@ -141,7 +140,8 @@ def worksheet(
             + ("it" if len(apart) == 1 else "them")
             + ": a figure with no number is never counted as zero."
         )
-    unpaired = [a for a in areas if not a.paired]
+    # An area only one table prints is named once, in the coverage line below; the rest of the unpaired here.
+    unpaired = [a for a in areas if not a.paired and not a.only_in]
     if unpaired:
         lines.append("Not paired: " + "; ".join(f"{a.name} ({a.status})" for a in unpaired) + ".")
     first_only = [a.name for a in sorted(areas, key=lambda a: a.key) if a.only_in == "first"]
@@ -192,54 +192,64 @@ def worksheet(
         "moved between areas, or a change in what is counted; none of these is checked here. The publisher's "
         "notes and caveats follow below.",
         'Next step: check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
-        "the trace column). Asking the same question again of the registry's same copy gives the same worksheet.",
+        "the trace column).",
     ]
-    lines += [x for x in (prior_work, ask_again) if x]
     return lines
+
+
+def _final_words(state: str) -> str:
+    """What the finalized table holds where it prints no number, in words: its code as the publisher's notes give
+    it, or why it is not compared."""
+    if state.startswith("no number"):
+        return state.removeprefix("no number ")
+    if state.startswith("not matched: "):
+        return f"not matched ({state.removeprefix('not matched: ')})"
+    return f"not compared ({state})"
 
 
 def _finalized(
     areas: Sequence[Area], national: Area | None, *, agency: str, year: int, later: int
 ) -> list[str]:
-    """The finalized annual count beside both printings: the national row, then how many areas it equals the later
-    printing, the first, both or neither, among those with a number in all three. It is described, never chosen."""
+    """The finalized annual count beside both printings: the national row, then for the areas with a number in all
+    three, whether the finalized count equals both printings, the later only, the first only, or neither. It is
+    described, never chosen."""
     out: list[str] = []
+    name = f"{agency}'s finalized annual count for {year}"
     if national is not None and national.final_state is not None:
-        fig = _n(national.final) if national.final is not None else national.final_state
-        out.append(f"{agency}'s national row: {fig} in {agency}'s finalized annual count for {year}.")
+        fig = _n(national.final) if national.final is not None else _final_words(national.final_state)
+        out.append(f"{name}, national row: {fig}.")
     three = [a for a in areas if a.change is not None and a.final is not None]
     if three:
         both = sum(float(a.final) == float(a.first) == float(a.later) for a in three)
         to_later = sum(float(a.final) == float(a.later) != float(a.first) for a in three)
         to_first = sum(float(a.final) == float(a.first) != float(a.later) for a in three)
         neither = len(three) - both - to_later - to_first
-
-        def n(k: int, what: str) -> str:
-            return f"{k} {'equals' if k == 1 else 'equal'} {what}"
-
         out.append(
-            f"Of the {len(three)} {'area' if len(three) == 1 else 'areas'} with a number in both weekly tables and in "
-            f"the finalized count, " + (f"{n(both, 'both printings')}, " if both else "")
-            + f"{n(to_later, f'the {later} printing')}, {n(to_first, f'the {year} printing')} and {neither} "
-            f"{'differs' if neither == 1 else 'differ'} from both. The three are separate publications, shown side "
-            "by side; the worksheet doesn't choose between them."
-        )  # fmt: skip
-    unmatched = [
-        a.name for a in sorted(areas, key=lambda a: a.key) if (a.final_state or "").startswith("not matched")
-    ]
+            f"For the {len(three)} {'area' if len(three) == 1 else 'areas'} with a number in both weekly tables and "
+            f"in the finalized annual count, the finalized annual count equals both printings for {both}, the "
+            f"{later} printing only for {to_later}, the {year} printing only for {to_first}, and neither for "
+            f"{neither}. The three are separate publications, shown side by side; the worksheet doesn't choose "
+            "between them."
+        )
+    ordered = sorted(areas, key=lambda a: a.key)
+    unmatched = [a.name for a in ordered if (a.final_state or "").startswith("not matched")]
     if unmatched:
         out.append(
-            f"Not matched to {agency}'s finalized annual count (its table names them differently, and the registry "
-            f"has no reviewed link): {', '.join(unmatched)}."
+            f"Not matched to {agency}'s finalized annual table (it names them differently, and the registry has no "
+            f"reviewed link): {', '.join(unmatched)}."
         )
-    coded = [a for a in sorted(areas, key=lambda a: a.key)
-             if a.final is None and a.final_state and not a.final_state.startswith(("not matched", "not shown"))
-             and a.final_state != "a number"]  # fmt: skip
+    twice = [a.name for a in ordered if (a.final_state or "").startswith("the area appears more than once")]
+    if twice:
+        out.append(
+            f"Not compared with {agency}'s finalized annual count, because its table prints these areas more than "
+            f"once: {', '.join(twice)}."
+        )
+    coded = [a for a in ordered if a.final is None and (a.final_state or "").startswith("no number")]
     if coded:
         out.append(
-            "No number in the finalized count for: "
-            + "; ".join(f"{a.name} ({a.final_state})" for a in coded)
-            + ". It is never counted as zero."
+            "The finalized annual count prints no number for: "
+            + "; ".join(f"{a.name} {_final_words(a.final_state or '')}" for a in coded)
+            + ". None of these is counted as zero."
         )
     return out
 

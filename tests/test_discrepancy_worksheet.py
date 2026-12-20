@@ -140,7 +140,7 @@ def test_limits_and_next_steps_are_said_and_nothing_is_concluded(tmp_path: Path)
     for word in ("reporting error", "transmission", "caus", "publishab", "novel"):
         assert word in text  # each named as something the data cannot establish
     assert "next step" in text.lower()
-    assert "find_prior_work" in text or "conference abstract index can't be searched" in text  # #909 slice 2
+    assert "find_prior_work" in text or "conference abstract index isn't available" in text  # #909 slice 2
 
 
 def test_the_scope_is_stated(tmp_path: Path) -> None:
@@ -262,7 +262,9 @@ def test_the_header_says_what_is_counted_and_how_final_each_printing_is(tmp_path
     assert (
         "reported cases, as counts" in text and "no population denominator, so no rate is worked out" in text
     )
-    assert "How final each printing is: the 2023 and 2024 weekly tables are both provisional" in text
+    assert (
+        "Both are provisional weekly figures" in text and "How final each printing is" not in text
+    )  # said once
 
 
 def test_areas_only_one_table_prints_are_named_as_a_coverage_change(tmp_path: Path) -> None:
@@ -286,10 +288,15 @@ def test_the_finalized_count_is_described_beside_both_printings_never_as_the_rig
     ])  # fmt: skip
     text = _text(_json(served, CLIN)["review_worksheet"])
     assert "finalized annual count for 2023" in text
-    assert "national row: 3200 in CDC's finalized annual count" in text
+    assert ("How final each printing is: the 2023 and 2024 weekly tables are both provisional; CDC's finalized annual "
+            "table for 2023 is a separate, later publication.") in text  # fmt: skip
+    assert "CDC's finalized annual count for 2023, national row: 3200." in text
     # California: the later printing (551); New York: the first (50); Nevada: neither (2, 607, 600).
-    assert "1 equals the 2024 printing, 1 equals the 2023 printing and 1 differs from both" in text
-    assert "NEW YORK CITY" in text.split("finalized annual count")[1]  # unmatched, named
+    assert ("the finalized annual count equals both printings for 0, the 2024 printing only for 1, the 2023 printing "
+            "only for 1, and neither for 1") in text  # fmt: skip
+    assert (
+        "Not matched to CDC's finalized annual table" in text and "NEW YORK CITY" in text
+    )  # unmatched, named
     for word in ("correct figure", "right one", "safer", "true figure", "more accurate"):
         assert word not in text.lower()
 
@@ -349,7 +356,7 @@ def test_the_csv_worksheet_says_how_to_ask_again_with_no_codes_or_ids(tmp_path: 
     reg, eng = _offsetting(tmp_path)
     out = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True)
     text = str(out)
-    assert "To ask the same question again in a new session" in text
+    assert "To ask the same question again, in this or a new session" in text
     for code in ("matched", "ambiguous_key", "cdc_nndss_weekly", "sha256", "snapshot"):
         assert code not in _text(_sheet((reg, eng)))
 
@@ -380,5 +387,87 @@ def test_changing_one_outlier_changes_only_that_candidates_own_figures(tmp_path:
 
 def test_the_prior_work_hand_off_says_plainly_when_no_index_can_be_searched(tmp_path: Path) -> None:
     text = _text(_sheet(_offsetting(tmp_path)))
-    assert "find_prior_work" not in text.split("Next step")[-1] or "can't be searched" in text
-    assert "conference abstract index can't be searched here for Legionellosis" in text
+    assert (
+        "conference abstract index isn't available here, so no abstracts on Legionellosis are listed" in text
+    )
+
+
+# ------------------------------------------------------------------- #1008's review round, answered in its fix round
+def test_an_area_the_finalized_table_prints_twice_is_said_never_as_no_number(tmp_path: Path) -> None:
+    served = _cauris_2023(tmp_path, [_annual("California", "551"), _annual("California", "560"),
+                                     _annual("Nevada", "U")])  # fmt: skip
+    text = _text(_json(served, CLIN)["review_worksheet"])
+    assert "because its table prints these areas more than once: CALIFORNIA" in text
+    assert "prints no number for: NEVADA ('U'" in text and "None of these is counted as zero" in text
+    assert "no number (" not in text.split("prints no number for:")[1].split("\n")[0]  # said once
+
+
+def test_a_national_row_with_no_finalized_number_says_why(tmp_path: Path) -> None:
+    served = _cauris_2023(tmp_path, [_annual("California", "551")])  # no national row in the finalized table
+    text = _text(_json(served, CLIN)["review_worksheet"])
+    assert (
+        "CDC's finalized annual count for 2023, national row: not matched (the finalized table names" in text
+    )
+
+
+def test_the_replay_names_the_finalized_table_it_compares_with(tmp_path: Path) -> None:
+    served = _cauris_2023(tmp_path, [_annual("California", "551"),
+                                     _annual("U.S. Residents, excluding U.S. Territories", "3200")])  # fmt: skip
+    inputs = _json(served, CLIN)["review_replay"]["inputs"]
+    assert [i["source_id"] for i in inputs] == ["cdc_nndss_weekly", "cdc_nndss_annual_tables"]
+    assert all(i["retrieved_at"] for i in inputs)
+
+
+def test_the_ask_again_line_names_the_source_when_one_was_asked_for(tmp_path: Path) -> None:
+    reg, eng = _offsetting(tmp_path)
+    out = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True,
+                                         source_id="cdc_nndss_weekly", locations=["Ohio", "Michigan"], fmt="json")  # fmt: skip
+    assert isinstance(out, dict)
+    line = next(x for x in out["review_worksheet"] if x.startswith("To ask the same question again"))
+    assert "for Ohio and Michigan, from NNDSS Weekly Data, with the worksheet" in line
+
+
+@pytest.mark.parametrize(
+    ("answer", "says"),
+    [
+        (
+            {"rows": [["a"], ["b"]], "columns": ["doi"]},
+            "find_prior_work lists 2 conference abstracts on Legionellosis",
+        ),
+        (
+            {"rows": [], "columns": ["doi"]},
+            "found no conference abstracts on Legionellosis in the conference years",
+        ),
+        ({"message": "x", "refused": "index_incomplete"}, "some years are only partly indexed"),
+        ({"message": "x", "refused": "index_not_built"}, "conference abstract index isn't available here"),
+    ],
+)
+def test_the_prior_work_line_words_each_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any], says: str
+) -> None:
+    from health_data_registry import tools
+
+    monkeypatch.setattr(tools, "find_prior_work", lambda *a, **k: answer)
+    assert says in _text(_sheet(_offsetting(tmp_path)))
+
+
+def test_find_prior_works_found_answer_is_a_dict_with_rows() -> None:
+    """code-review 1 said a found answer is a Result; the paged tool renders it, so the worksheet reads its rows."""
+    import inspect
+
+    from health_data_registry import tools
+
+    assert "paged" in inspect.getsource(tools).split("def find_prior_work(")[0].rsplit("\n", 3)[-2]
+
+
+def test_a_prior_work_failure_drops_only_its_own_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import tools
+
+    def broken(*a: Any, **k: Any) -> Any:
+        raise OSError("the private store can't be read")
+
+    monkeypatch.setattr(tools, "find_prior_work", broken)
+    text = _text(_sheet(_offsetting(tmp_path)))
+    assert "conference abstract index isn't available here" in text and "Changes by size" in text
