@@ -256,12 +256,20 @@ jobs:
           dbt_status=0
           uv run --no-sync --directory transform dbt build --profiles-dir . --project-dir . || dbt_status=$?
           echo "dbt build exited ${dbt_status}; the release gate decides from its run record."
+      # A content digest of every table the build wrote (equal for equal data): the gate records it in build.json
+      # and checks it again at confirm, so one build id can't name two different sets of tables (#538). A failure
+      # here leaves no digest, and the gate holds the release.
+      - name: Digest the build's tables
+        env:
+          HDR_TRANSFORM_DB: ${{ runner.temp }}/transform.duckdb
+        run: uv run --no-sync health-data-registry digest-build --out transform/target/build-outputs.json || true
       - name: Keep dbt's run record for the release gate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: transform-run
           path: |
             transform/target/build-pin.json
+            transform/target/build-outputs.json
             transform/target/run_results.json
             transform/target/manifest.json
           if-no-files-found: warn
@@ -306,7 +314,7 @@ jobs:
           pattern: lake-*
           path: lake/
           merge-multiple: true
-      # Data only (three JSON files the gate parses); no code from the transform job runs here.
+      # Data only (four JSON files the gate parses); no code from the transform job runs here.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true # a missing run record is judged by the gate, which holds the release
         with:
@@ -374,6 +382,8 @@ jobs:
       # the build id is a hash of the transform job's pin (snapshots and raw hashes, contracts, $GITHUB_SHA,
       # uv.lock, engines, dbt vars), which must match this job's own checkout, lake and installed engines, so a
       # rerun on the same inputs gives the same id; the run record must name that id and be a plain `dbt build`.
+      # The pin's raw files are re-hashed when the gate makes its own pin, and a missing or unreadable digest of
+      # the build's tables (build-outputs.json) holds the build; a pass records that digest in build.json.
       # On a pass the gate writes $HDR_LAKE/builds/<build id>/build.json and points builds/LATEST at it;
       # export-public puts that file in the release. A hold writes no build manifest. --run-date ties the pass to
       # this run's release tag.

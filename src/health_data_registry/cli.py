@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
-caps-report, and the analysis tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, digest-build, gate,
+decide, caps-report, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -307,6 +307,20 @@ def pin_build(a: Any) -> int:
     return 0
 
 
+def digest_build(a: Any) -> int:
+    """After dbt runs: write the content digest of every table the build wrote (build_manifest.output_digest), which
+    the gate records in build.json and checks again at confirm (#538)."""
+    from health_data_registry import build_manifest as bm
+
+    try:
+        digest = bm.write_outputs(a.out, bm.output_digest(a.db))
+    except (OSError, bm.BuildManifestError) as e:
+        print(f"The build's tables were not digested: {e}.", file=sys.stderr)
+        return 1
+    print(f"Digested the build's tables in {a.out} (sha256 {digest}).")
+    return 0
+
+
 def gate(a: Any) -> int:
     """The release gate: the expected models and tests come from the contracts; the build id from the pin made
     before dbt ran, which must match the pin made here from this checkout and lake. Anything unreadable holds the
@@ -356,9 +370,21 @@ def gate(a: Any) -> int:
     ]
     if pinned["code"]["uncommitted_sha256"]:
         problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
+    outputs = None
+    try:
+        outputs = bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
+    except bm.BuildManifestError as e:
+        problems.append(str(e))
     if a.confirm:
         ok, message = run_confirm(
-            a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
+            a.target,
+            ops,
+            a.confirm,
+            expected=expected,
+            inputs=pinned,
+            problems=problems,
+            lake=lake,
+            outputs=outputs,
         )
     else:
         from health_data_registry.release_gate import golive_summary
@@ -372,6 +398,7 @@ def gate(a: Any) -> int:
             problems=problems,
             lake=lake,
             golive=golive_summary(registry),
+            outputs=outputs,
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
@@ -1115,6 +1142,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="the pin `pin-build` wrote before dbt ran (default: <target>/build-pin.json)",
     )
+    g.add_argument(
+        "--outputs",
+        type=Path,
+        default=None,
+        help="the digest `digest-build` wrote after dbt ran (default: <target>/build-outputs.json)",
+    )
+    db = sub.add_parser(
+        "digest-build",
+        help="after dbt runs: write a content digest of every table the build wrote, for the release gate",
+    )
+    db.add_argument(
+        "--db",
+        type=Path,
+        default=Path(os.environ.get("HDR_TRANSFORM_DB", "transform/target/transform.duckdb")),
+        help="the build's DuckDB file (default: $HDR_TRANSFORM_DB, else transform/target/transform.duckdb)",
+    )
+    db.add_argument(
+        "--out",
+        type=Path,
+        default=Path("transform/target") / "build-outputs.json",
+        help="where to write the digest",
+    )
     pb = sub.add_parser(
         "pin-build",
         help="before dbt runs: pin each source's LATEST load, the contracts, the code and the engines for one build",
@@ -1253,6 +1302,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return gate(a)
     if a.cmd == "pin-build":
         return pin_build(a)
+    if a.cmd == "digest-build":
+        return digest_build(a)
 
     if (
         a.cmd == "access-audit"

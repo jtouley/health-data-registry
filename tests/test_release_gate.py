@@ -553,13 +553,37 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
         run["metadata"]["env"] = {bm.BUILD_ID_ENV: build_id}
         (t / "run_results.json").write_text(json.dumps(run))
 
-    # The same inputs, run again with the pin: the earlier hold wrote nothing, so this run passes.
     ran_with_pin(good)
+    # No digest of the tables the build wrote: what it built is unknown, so it is held (#538).
+    assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 1
+    assert "the digest of the build's tables" in capsys.readouterr().err and not manifest_path.exists()
+    import duckdb
+
+    built = tmp_path / "built.duckdb"
+    with duckdb.connect(str(built)) as con:
+        con.execute("CREATE TABLE fct_toy AS SELECT 1 AS n")
+    assert cli.main(["digest-build", "--db", str(built), "--out", str(good / bm.OUTPUTS_FILE)]) == 0
+    assert "Digested the build's tables" in capsys.readouterr().out
+    # The same inputs, run again with the pin and its digest: the earlier holds wrote nothing, so this run passes.
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 0
     out = capsys.readouterr().out
     assert f"Build {build_id} passed the gate, with 1 warning(s); it is served once" in out
     manifest = bm.read_manifest(manifest_path)
     assert manifest["verdict"]["status"] == "pass" and bm.latest_build(lake) is not None
+    assert manifest["outputs"] == bm.read_outputs(good / bm.OUTPUTS_FILE)
+    # A digest of other tables than the ones the pass recorded can't be confirmed as that build.
+    other = tmp_path / "other"
+    other.mkdir()
+    for name in ("run_results.json", "manifest.json", bm.PIN_FILE):
+        (other / name).write_bytes((good / name).read_bytes())
+    with duckdb.connect(str(built)) as con:
+        con.execute("INSERT INTO fct_toy VALUES (2)")
+    assert cli.main(["digest-build", "--db", str(built), "--out", str(other / bm.OUTPUTS_FILE)]) == 0
+    capsys.readouterr()
+    assert (
+        cli.main(["gate", "--target", str(other), "--ops", str(ops), "--confirm", "release-2026-11-25"]) == 1
+    )
+    assert "are not the ones build" in capsys.readouterr().err and rg.serving(ops) is None
     kept = manifest_path.read_bytes()
     assert rg.read_log(ops, rg.BUILDS)[-1]["build_manifest_sha256"] == bm.sha256_file(manifest_path)
     assert (
@@ -568,6 +592,7 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert f"release-2026-11-25 is served (build {build_id}; before it: none)." in capsys.readouterr().out
     held = target(tmp_path, [*GOOD, ("test.p.z.1", "fail", "error")], invocation="inv-3")
     (held / bm.PIN_FILE).write_bytes((good / bm.PIN_FILE).read_bytes())
+    (held / bm.OUTPUTS_FILE).write_bytes((good / bm.OUTPUTS_FILE).read_bytes())
     ran_with_pin(held)
     # The same inputs, a hold: no build manifest is written for it, the kept one is untouched, and builds/LATEST
     # is removed, so export-public can't publish the earlier pass.

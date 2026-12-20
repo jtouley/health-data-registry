@@ -669,8 +669,10 @@ def run(
     problems: Sequence[str] = (),
     lake: Path | None = None,
     golive: Mapping[str, Any] | None = None,
+    outputs: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
+    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release. `outputs` is the
+    digest of the tables the build wrote (build_manifest.output_digest), recorded in its build manifest.
 
     With `inputs` (the pin) and `lake`, a build that passed is written to builds/<build_id>/build.json and
     builds/LATEST points at it. A hold writes no build manifest (the run log records it), so a hold for a passing
@@ -687,7 +689,7 @@ def run(
     sha = None
     if inputs is not None and lake is not None and build.servable:
         try:
-            written = bm.write_manifest(lake, bm.manifest_of(inputs, build))
+            written = bm.write_manifest(lake, bm.manifest_of(inputs, build, outputs))
             sha = bm.sha256_file(written)
         except bm.BuildManifestError as e:
             build = replace(build, input_problems=[*build.input_problems, str(e)])
@@ -733,15 +735,22 @@ def run_confirm(
     inputs: Mapping[str, Any] | None = None,
     problems: Sequence[str] = (),
     lake: Path | None = None,
+    outputs: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's confirm, after the upload: (recorded, plain-words message). With `lake`, the build's manifest must
-    be on disk with a passing verdict."""
+    be on disk with a passing verdict and, with `outputs`, the same digest of the tables the build wrote."""
     try:
         build = read_build(target, expected=expected, inputs=inputs, problems=problems)
         if lake is not None and build.servable:
             recorded = bm.read_manifest(bm.build_dir(lake, build.build_id) / bm.MANIFEST_FILE)
             if recorded["verdict"]["status"] != "pass":
                 raise ValueError(f"build {build.build_id}'s build manifest records a hold, not a pass")
+            if outputs is not None and recorded.get("outputs") != dict(outputs):
+                raise ValueError(
+                    f"the tables this run's digest describes are not the ones build {build.build_id}'s manifest "
+                    "records, so the build that passed is not the one being confirmed; run the transform and the "
+                    "gate again"
+                )
         row = confirm(ops, build, release_ref)
     except (GateInputMissing, GateStateUnreadable, ValueError) as e:
         return False, f"{release_ref} was not recorded as served: {e}."

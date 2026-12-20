@@ -94,6 +94,7 @@ transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; sk
 	HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/build-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID="$$build_id" \
 		HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir . --vars '{live_only_models: true, private_tier: true}'
+	$(UV) run health-data-registry digest-build --db transform/target/ci.duckdb --out transform/target/build-outputs.json
 	$(UV) run python -m health_data_registry.transform_gen --check-compiled transform/target
 	$(UV) run python scripts/dq_bad_fixtures.py
 
