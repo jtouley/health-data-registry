@@ -2086,3 +2086,48 @@ def test_a_skip_after_a_form_feed_is_reported_on_its_own_line() -> None:
     code = f"import pytest\n\f\n{SKIP}\ndef test_a() -> None:\n    pass\n"
     f = one(check({"tests/test_a.py": ""}, {"tests/test_a.py": code}))
     assert f.text == SKIP and f.line == 3
+
+
+# Rule 2: collection hooks (#1045) ----------------------------------------------------------------------------
+
+HOOK = "def pytest_ignore_collect(collection_path, config):\n    return None\n"
+
+
+def test_a_new_collection_hook_in_a_conftest_is_an_escape_hatch() -> None:
+    f = one(check({}, {"tests/conftest.py": HOOK}))
+    assert (f.rule, f.line, f.allowlistable) == ("escape hatch", 1, True)
+    assert (
+        f.text.startswith("collection hook pytest_ignore_collect ")
+        and "adds the collection hook" in f.message
+    )
+
+
+def test_a_changed_collection_hook_is_one_too_but_not_a_reformatted_one() -> None:
+    changed = HOOK.replace("return None", 'return "skip" in str(collection_path)')
+    f = one(check({"tests/conftest.py": HOOK}, {"tests/conftest.py": changed}))
+    assert "changes the collection hook pytest_ignore_collect" in f.message
+    # Comments and blank lines are not in the syntax tree, so they change nothing the gate judges.
+    reformatted = "# why it exists\n\n" + HOOK.replace(
+        "    return None", "    # nothing to ignore\n    return None"
+    )
+    assert check({"tests/conftest.py": HOOK}, {"tests/conftest.py": reformatted}) == []
+
+
+def test_a_hook_entry_allows_that_version_only() -> None:
+    text = one(check({}, {"tests/conftest.py": HOOK})).text
+    assert check({}, {"tests/conftest.py": HOOK}, allow=f"tests/conftest.py :: {text}") == []
+    changed = HOOK.replace("return None", "return True")
+    f = one(check({}, {"tests/conftest.py": changed}, allow=f"tests/conftest.py :: {text}"))
+    assert f.text != text  # a new version needs an entry of its own
+
+
+def test_only_conftest_hooks_and_only_collection_hooks_count() -> None:
+    assert check({}, {"tests/test_x.py": HOOK}) == []
+    assert check({}, {"tests/conftest.py": "def pytest_configure(config):\n    pass\n"}) == []
+    every = "".join(f"def {name}(*a):\n    return None\n" for name in sorted(r.COLLECTION_HOOKS))
+    assert {f.text.split()[2] for f in check({}, {"tests/sub/conftest.py": every})} == r.COLLECTION_HOOKS
+
+
+def test_an_unparsable_conftest_fails_closed() -> None:
+    f = one(check({}, {"tests/conftest.py": "def pytest_ignore_collect(:\n"}))
+    assert f.rule == "escape hatch" and "could not be parsed" in f.message and not f.allowlistable
