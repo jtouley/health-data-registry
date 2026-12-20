@@ -3258,6 +3258,8 @@ class QuestionWords(_Strict):
     not_people_words: list[str] = Field(default_factory=list)
     # Words that ask for a percent of tests positive, which counts without the number tested can't give.
     positivity_words: list[str] = Field(default_factory=list)
+    # Words that ask for positivity only beside a percent word (measures.percent); alone they ask for a count.
+    positive_words: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:

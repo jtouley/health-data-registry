@@ -84,10 +84,13 @@ subgroup_words:
 not_people_words: [isolates, susceptibility, susceptible, resistance, resistant]
 
 # Words that ask for a percent of tests positive: positives over the people tested. suggest_datasets never offers a
-# source that holds no percent figure as the answer to one, since its counts (cases, screening detections) come
-# without the number tested. "Tested positive" is not here: "how many people tested positive" asks for a count.
-positivity_words: [positivity, "percent positive", "per cent positive", "percentage positive", "proportion positive",
-                   "tests positive", "tests were positive", "tests that were positive", "tests came back positive"]
+# source as the answer to one unless it declares a percent of tests positive (a metric measure named with these
+# words, such as NREVSS's test_positivity): counts (cases, screening detections) come without the number tested,
+# and a percent of visits, deaths or people vaccinated is a percent of something else.
+positivity_words: [positivity, "percent positive", "per cent positive", "percentage positive", "proportion positive"]
+# Words that ask for positivity only beside a percent word above ("what percent of tests were positive"): alone they
+# ask for a count ("how many people tested positive", "how many tests were positive").
+positive_words: [positive]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.
