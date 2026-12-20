@@ -167,6 +167,12 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you control. Local use
   (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and warns. The Space
   sets no proxy.
+- **TLS.** Every fetch verifies the publisher's certificate chain and host name, needs TLS 1.2 or newer, and
+  applies OpenSSL's strict X.509 checks (`VERIFY_X509_STRICT`, RFC 5280): Python 3.13's default, set explicitly
+  too (`fetch._tls_context`; `tests/test_fetch.py` pins each setting). A certificate that fails them ends the fetch
+  as `tls_error` and nothing is fetched. That is the right outcome: report it to the publisher, or, for a
+  re-terminating proxy you control, set `HDR_EXTRA_CA_FILE`. Never clear the flag or lower the checks to get a
+  fetch through.
 
 ## Privacy
 
