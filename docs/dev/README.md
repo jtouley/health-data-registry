@@ -460,7 +460,9 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
   imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
   runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
-  (fewer test files than shards, on a narrowed run) passes.
+  (fewer test files than shards, on a narrowed run) passes; one whose files hold no test the run selects fails,
+  as does any run that selects nothing. Named test files (the narrowed run) are split the same way, after
+  collection; a test file `tests/sharding.py` doesn't find is run by every shard rather than by none.
   To run one shard locally:
   `uv run pytest -m "not network" -n auto --shard 1/10`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and

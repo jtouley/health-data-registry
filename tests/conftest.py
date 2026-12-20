@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import hashlib
 import json
 import textwrap
@@ -44,8 +43,8 @@ def _no_inherited_pytest_addopts() -> Iterator[None]:
 
 
 # This shard's share, worked out once per process (the controller and each xdist worker find the same files and
-# read the same weights, so every one keeps the same share): (the files it runs, how many files there were).
-SHARD_FILES = pytest.StashKey[tuple[frozenset[str], int]]()
+# read the same weights, so every one keeps the same share): (the files it runs, the files every shard was given).
+SHARD_FILES = pytest.StashKey[tuple[frozenset[str], frozenset[str]]]()
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -63,33 +62,61 @@ def pytest_configure(config: pytest.Config) -> None:
     files = sharding.find_test_files(roots, config.getini("python_files"), root)
     weights = sharding.load_weights(Path(__file__).with_name("shard_weights.json"))
     keep, _ = sharding.split(files, shard, of, weights)
-    config.stash[SHARD_FILES] = (frozenset(keep), len(files))
+    config.stash[SHARD_FILES] = (frozenset(keep), frozenset(files))
+
+
+def _repo_path(path: Path, config: pytest.Config) -> str | None:
+    try:
+        return path.resolve().relative_to(config.rootpath.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def _other_shards(path: Path, config: pytest.Config) -> bool:
+    """True only for a test file the split gave to another shard. A file the split never saw (one pytest finds that
+    tests/sharding.py does not) belongs to no shard, so every shard runs it: a gap in the split runs a file twice,
+    never not at all."""
+    share = config.stash.get(SHARD_FILES, None)
+    if share is None:
+        return False
+    keep, every = share
+    name = _repo_path(path, config)
+    return name is not None and name in every and name not in keep
 
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
     """With --shard, a test file of another shard's share is never collected (its module is never imported), so
     each shard collects only its own files. Directories, conftest.py and anything that isn't a test file are left to
-    pytest. -m and -k still select within the files a shard collects."""
-    share = config.stash.get(SHARD_FILES, None)
-    if share is None or not collection_path.is_file():
-        return None
-    try:
-        name = collection_path.resolve().relative_to(config.rootpath.resolve()).as_posix()
-    except ValueError:
-        return None
-    patterns = config.getini("python_files")
-    if not any(fnmatch.fnmatch(collection_path.name, p) for p in patterns):
-        return None
-    return True if name not in share[0] else None
+    pytest. pytest asks this only about files it finds in a folder, not files named on the command line; those are
+    deselected below instead."""
+    if collection_path.is_file() and _other_shards(collection_path, config):
+        return True
+    return None
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """With --shard, the tests of a file named on the command line (CI's narrowed run) that another shard owns are
+    deselected, after -m and -k."""
+    if config.stash.get(SHARD_FILES, None) is None:
+        return
+    rest = [item for item in items if _other_shards(Path(str(item.path)), config)]
+    if rest:
+        drop = set(map(id, rest))
+        config.hook.pytest_deselected(items=rest)
+        items[:] = [item for item in items if id(item) not in drop]
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """A shard whose share is empty passed: there were fewer test files than shards, and the other shards ran them
-    all. A run that found no test file at all still ends with pytest's "no tests collected"."""
+    all. A run that found no test file at all still ends with pytest's "no tests collected", and so does a shard
+    whose files hold no test that -m or -k selects (it fails closed; CI's shards each hold dozens of files with
+    offline tests, so -m "not network" never empties one)."""
     share = session.config.stash.get(SHARD_FILES, None)
     if share is None:
         return
-    keep, total = share
+    keep, every = share
+    total = len(every)
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:
         reporter.ensure_newline()
