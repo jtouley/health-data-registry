@@ -1663,7 +1663,7 @@ class Engine:
             # A table holding text that is only ever quoted briefly is never read whole (Engine.excerpts).
             raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
         if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
+            raise restricted_not_checked(ds)
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1925,7 +1925,7 @@ class Engine:
             raise QueryRefused("no_excerpt", unmatched)
         text = texts[0]
         if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
+            raise restricted_not_checked(ds)
         unknown = [c for c in columns if c not in ds.contract.column_names]
         if unknown or not columns:
             raise QueryRefused("no_excerpt", unmatched)
@@ -1963,7 +1963,7 @@ class Engine:
             return self.manifest(dataset_id)
         deadline.check()
         if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise QueryRefused("not_checked_yet", restricted_not_checked_message(ds))
+            raise restricted_not_checked(ds)
         _, m = self._read_private(ds)
         self._text_manifests[ds.id] = m
         return m
@@ -2600,10 +2600,20 @@ RESTRICTED_NOT_CHECKED = (
 
 
 def restricted_not_checked_message(ds: Dataset) -> str:
-    """The clinician's refusal for a restricted source the hosted server doesn't read yet, with a next step."""
-    return (
-        f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read. Next step: the figures are on "
-        f"{ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
+    """The clinician's refusal for a restricted source the hosted server doesn't read yet (its next step is
+    restricted_not_checked_step, printed under the decline's own heading)."""
+    return f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read."
+
+
+def restricted_not_checked_step(ds: Dataset) -> str:
+    """Where a restricted source the hosted server doesn't read yet has its figures: the publisher's own page."""
+    return f"The figures are on {ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
+
+
+def restricted_not_checked(ds: Dataset) -> QueryRefused:
+    """The decline for a restricted source the hosted server doesn't read yet, with its next step."""
+    return QueryRefused(
+        "not_checked_yet", restricted_not_checked_message(ds), restricted_not_checked_step(ds)
     )
 
 
