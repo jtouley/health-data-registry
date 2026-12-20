@@ -3,10 +3,12 @@ everything on every run."""
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -19,14 +21,27 @@ pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="reads
 
 
 @pytest.fixture(scope="module")
-def ci() -> ModuleType:
+def ci() -> Iterator[ModuleType]:
     sys.path.insert(0, str(ROOT / "scripts"))
     spec = importlib.util.spec_from_file_location("ci_impact", ROOT / "scripts" / "ci_impact.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     sys.modules["ci_impact"] = mod  # dataclasses look their module up by name
     spec.loader.exec_module(mod)
-    return mod
+    # The checkout's import graph is read once for the module, not once per impact() call (about 2 s each, #1001):
+    # nothing here changes the checkout's files. Each call still gets its own copy.
+    real = mod.mc.import_graph
+    graphs: dict[Path, tuple[dict[str, Path], dict[str, set[str]]]] = {}
+
+    def import_graph(root: Path) -> tuple[dict[str, Path], dict[str, set[str]]]:
+        key = root.resolve()
+        if key not in graphs:
+            graphs[key] = real(root)
+        return copy.deepcopy(graphs[key])
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(mod.mc, "import_graph", import_graph)
+        yield mod
 
 
 def run(ci: ModuleType, *paths: str) -> dict[str, object]:
