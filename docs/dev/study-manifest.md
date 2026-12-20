@@ -86,3 +86,6 @@ optional `revision_of`, so a 0.1.0 manifest still loads. A later slice of #905 a
 major versions, before the first one changes.
 
 Tests: `tests/test_study_manifest.py`, on one hand-written synthetic study (hard rule 5).
+
+The evidence table ([evidence-table.md](evidence-table.md), #906) builds on this: it traces each number in a
+structured abstract to its source rows and calculation.

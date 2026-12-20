@@ -244,6 +244,9 @@ src/health_data_registry/
   study_manifest.py the study manifest (#905, docs/dev/study-manifest.md): a versioned record a client composes
                   in its own workspace (protocol, allowlisted steps, inputs with replay status, the result in key
                   order and its hash); never stored by the server
+  evidence_table.py the evidence table (#906, docs/dev/evidence-table.md): each number in a structured abstract
+                  traced to its source rows and calculation, recomputed from unrounded inputs; a review checklist
+                  and which claims a changed source touches; composed by the client, never stored by the server
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
