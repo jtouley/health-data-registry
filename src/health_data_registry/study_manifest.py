@@ -751,3 +751,45 @@ def new_revision(original: Mapping[str, Any], replayed: Mapping[str, Any]) -> di
     revised["schema_version"] = SCHEMA_VERSION
     revised["revision_of"] = digest(original)
     return load(revised)
+
+
+# How an older manifest is brought to SCHEMA_VERSION: each (major, minor) version names the next and the step that
+# gets there; a patch version migrates as its minor version does. A step never changes the study (protocol, steps,
+# inputs, result): it only fills in what the newer version adds. A new minor version adds its step here in the same
+# change; a new major version adds a step from the previous major's last version (for 1.0.0, from the last 0.x).
+def _to_0_2_0(doc: dict[str, Any]) -> dict[str, Any]:
+    return doc  # 0.2.0 only added the optional revision_of: nothing to fill in
+
+
+_MIGRATIONS: dict[tuple[int, int], tuple[str, Any]] = {(0, 1): ("0.2.0", _to_0_2_0)}
+
+
+def _parts(version: str) -> tuple[int, int, int]:
+    major, minor, patch = (int(x) for x in version.split("."))
+    return major, minor, patch
+
+
+def migrate(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """A checked copy of a manifest at SCHEMA_VERSION, brought there one step at a time without changing the study;
+    the manifest given is never changed. A manifest newer than this server reads, or older than it can bring up to
+    date, is refused in plain words with what to do."""
+    if not isinstance(doc, Mapping):
+        raise StudyManifestError("the manifest must be an object: a study manifest is a JSON object")
+    out = copy.deepcopy(dict(doc))
+    _check_version(out)
+    version = out["schema_version"]
+    if _parts(version) > _parts(SCHEMA_VERSION):
+        raise StudyManifestError(
+            f"this manifest uses schema version {version}, newer than this server reads ({SCHEMA_VERSION}); "
+            "read it with a newer version of the server"
+        )
+    while _parts(version)[:2] != _parts(SCHEMA_VERSION)[:2]:
+        if _parts(version)[:2] not in _MIGRATIONS:
+            raise StudyManifestError(
+                f"schema version {version} is older than this server can bring up to date ({SCHEMA_VERSION}); "
+                "read the manifest with an earlier version of the server"
+            )
+        version, step = _MIGRATIONS[_parts(version)[:2]]
+        out = step(out)
+    out["schema_version"] = SCHEMA_VERSION
+    return load(out)

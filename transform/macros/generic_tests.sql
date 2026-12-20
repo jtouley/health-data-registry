@@ -39,3 +39,19 @@ where {{ adapter.quote(place) }} is not null
 group by 1
 having count(distinct {{ lvl }}) > 1
 {% endtest %}
+
+{#
+  keys_exist_in: every key of a mart (its columns) exists in another mart (to, its to_columns, in the same order).
+  Generated from the semantic models' shared entities (a foreign entity naming another source's primary entity,
+  transform_gen.entity_tests), as a warning: two private stores may hold different years, so a key with no partner
+  is a finding for a maintainer, never a row removed. Returns each such key.
+#}
+{% test keys_exist_in(model, to, columns, to_columns) %}
+select {% for c in columns %}m.{{ adapter.quote(c) }}{% if not loop.last %}, {% endif %}{% endfor %}
+from {{ model }} as m
+where not exists (
+  select 1
+  from {{ to }} as t
+  where {% for c in columns %}t.{{ adapter.quote(to_columns[loop.index0]) }} = m.{{ adapter.quote(c) }}{% if not loop.last %} and {% endif %}{% endfor %}
+)
+{% endtest %}

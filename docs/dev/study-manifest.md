@@ -1,9 +1,9 @@
 # Study manifest
 
 A study manifest lets a second researcher recreate a study's table in a fresh session and check that every input is
-the same, without SQL or the original conversation (#905). This page covers the first slice: the schema, its
-canonical form and its checks, in `src/health_data_registry/study_manifest.py`. How a client builds a manifest, the
-replay that verifies one and the physician-readable replay result come in later slices of #905.
+the same, without SQL or the original conversation (#905). This page covers the schema, its canonical form and
+checks, replay and verification, migration, test vectors and a worked example of how a client builds a manifest, all
+in `src/health_data_registry/study_manifest.py`. The physician-facing helper is still to come (#968).
 
 ## Where it lives
 
@@ -78,12 +78,135 @@ is never used in its place.
 `new_revision(original, replayed)` records a refresh as a new revision: the replay with `revision_of` set to the
 original's digest. The original is never changed, so both stay citable.
 
+## Worked example
+
+How a client builds a study, replays it and saves a refresh, on synthetic figures. In a client, the rows come from
+a tool's answer pages (`fmt="json"`). Each input's source, fetch, hash, version and licence fields come from
+`get_provenance` for the same source. `app_revision` and `dependency_ref` name the server's code and lock file;
+no tool reports them yet (#972), so a client takes them from the server's release. The manifest is kept in the
+client's own workspace, never on the server. The file is `docs/dev/study_manifest_example.py`, and
+`tests/test_study_vectors.py` runs it and checks that this page shows it as it is.
+
+```python
+# A study recorded, replayed from a newer copy, checked, and saved as a new revision: synthetic figures only.
+from health_data_registry import study_manifest as sm
+
+columns = [
+    {"name": "place", "type": "text"},
+    {"name": "year", "type": "integer"},
+    {"name": "cases", "type": "integer", "nullable": True},
+]
+
+
+def study(rows, snapshot_id, retrieved_at):
+    """A manifest for one get_series call. In a client, the rows come from the answer's pages (fmt="json"), and the
+    input's source, fetch, hash, version and licence fields from get_provenance for the same source."""
+    return {
+        "schema": sm.SCHEMA,
+        "schema_version": sm.SCHEMA_VERSION,
+        "protocol": {
+            "title": "Clinical C. auris cases by state and year (synthetic example)",
+            "version": "1",
+            "population": "Reported clinical cases, all ages",
+            "inclusion": ["States: Michigan, Ohio", "Years: 2022 to 2023"],
+        },
+        "steps": [
+            {
+                "tool": "get_series",
+                "arguments": {
+                    "condition": "Candida auris, clinical",
+                    "locations": ["Michigan", "Ohio"],
+                    "year_start": 2022,
+                    "year_end": 2023,
+                },
+            }
+        ],
+        "inputs": [
+            {
+                "source_id": "cdc_nndss_weekly",
+                "publisher": "Centers for Disease Control and Prevention",
+                "retrieved_at": retrieved_at,
+                "snapshot_id": snapshot_id,
+                "release_ref": None,
+                "release_commit": None,
+                "raw_sha256": ["0" * 64],
+                "contract_version": "1.0.0",
+                "semantic_version": "1.0.0",
+                "app_revision": "0" * 40,
+                "dependency_ref": "uv.lock:" + "0" * 64,
+                "replay": "exact_replay",
+                "redistribution": True,
+                "licence": "public-domain-us-federal",
+            }
+        ],
+        # Two pages of the answer, in any order: the result is the same.
+        "result": sm.assemble_result(
+            columns=columns, row_keys=["place", "year"], pages=[rows[2:], rows[:2]], row_count=len(rows)
+        ),
+    }
+
+
+recorded = study(
+    [["Michigan", 2022, 12], ["Michigan", 2023, 30], ["Ohio", 2022, None], ["Ohio", 2023, 7]],
+    "cdc_nndss_weekly-20261201",
+    "2026-12-01T00:00:00+00:00",
+)
+replayed = study(
+    [["Michigan", 2022, 12], ["Michigan", 2023, 31], ["Ohio", 2022, None], ["Ohio", 2023, 7]],
+    "cdc_nndss_weekly-20261210",
+    "2026-12-10T00:00:00+00:00",
+)
+
+report = sm.verify(recorded, replayed, names={"cdc_nndss_weekly": "CDC NNDSS Weekly Data"})
+print(report["verdict"])  # different
+for sentence in report["said"]:  # what the physician reads
+    print(sentence)
+revision = sm.new_revision(recorded, replayed)  # the recorded study is kept as it was
+print(revision["revision_of"] == sm.digest(recorded))  # True
+```
+
+It prints:
+
+```text
+different
+CDC NNDSS Weekly Data was read from a newer copy (fetched 2026-12-10 instead of 2026-12-01).
+The numbers changed: 1 row changed (for example Michigan, 2023: cases 30 → 31).
+True
+```
+
+## Test vectors
+
+`tests/fixtures/study_manifest/` holds tiny synthetic manifests, and `expected.json` the digest each one's canonical
+bytes must give after `migrate`:
+
+| File | What it is |
+|---|---|
+| `v0_1_0_study.json` | A study written at schema 0.1.0 |
+| `v0_2_0_study.json` | The same study at 0.2.0: after migration, the same digest as `v0_1_0_study.json` |
+| `v0_2_0_revision.json` | A revision of it, read from a newer copy, with `revision_of` set to the study's digest |
+
+A reader in another language can check its own canonical form against these digests. A change to the canonical
+form, or to a vector, fails `tests/test_study_vectors.py`.
+
 ## Versions
 
 The version is major.minor.patch. Within one major version, a reader accepts any manifest whose fields it knows. A
 newer minor version can add optional fields: an older reader refuses a manifest that uses one, names the field and
 asks for a newer server. A reader refuses a manifest with a newer major version outright. Version 0.2.0 added the
-optional `revision_of`, so a 0.1.0 manifest still loads. A later slice of #905 adds the migration steps between
-major versions, before the first one changes.
+optional `revision_of`, so a 0.1.0 manifest still loads.
+
+`migrate(doc)` brings an older manifest to the current version, one step at a time (`_MIGRATIONS` in
+`study_manifest.py`). The policy:
+
+- A step never changes the study (protocol, steps, inputs, result). It only fills in what the newer version adds.
+  So `verify` finds the migrated manifest the same as the original.
+- `migrate` returns a new copy, and the manifest given is never changed. The migrated copy's digest differs, because
+  its version differs, so cite the original's digest.
+- Every new minor version adds its step in the same change that adds the version. A patch version migrates as its
+  minor version does.
+- A new major version adds, in the same change, a step from the previous major's last version (for 1.0.0, a step
+  from the last 0.x version).
+- A manifest newer than the server reads is refused with "read it with a newer version of the server". One older
+  than it can bring up to date is refused with "read the manifest with an earlier version of the server".
 
 Tests: `tests/test_study_manifest.py`, on one hand-written synthetic study (hard rule 5).
