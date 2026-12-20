@@ -287,7 +287,7 @@ jobs:
             --include "golive/readiness/*" > /dev/null
           mkdir -p lake/ops
           if [ -d "$RUNNER_TEMP/ops-copy/golive/readiness" ]; then
-            cp -r "$RUNNER_TEMP/ops-copy/golive/readiness" lake/ops/
+            cp -R "$RUNNER_TEMP/ops-copy/golive/readiness" lake/ops/
           fi
           # Registrations of every set sealed in this run: main's lines first, in main's order, then each new line
           # once, so the file only grows.
