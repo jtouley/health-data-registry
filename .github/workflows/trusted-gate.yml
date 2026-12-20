@@ -17,9 +17,8 @@ name: Trusted gate
 # The event policy this needs. Since 2 Dec 2026 GitHub blocks pull_request_target by default in public
 # repositories unless an Actions event policy allows it; from 4 Dec every run of this file here ended in
 # startup_failure with no job (#421). The maintainer allows it in Settings → Actions → Policies, with an active
-# event policy that targets this one workflow file and allows the events in its `on:` block (pull_request_target
-# and merge_group: event rules are an allowlist for the workflows they target), so no other workflow gets the
-# event. That scope rests on the setting alone: a change to this file keeps it. docs/dev/README.md#the-trusted-gate
+# event policy that targets this one workflow file and allows the event in its `on:` block (pull_request_target;
+# event rules are an allowlist for the workflows they target), so no other workflow gets the event. That scope rests on the setting alone: a change to this file keeps it. docs/dev/README.md#the-trusted-gate
 # has the steps and how to check the policy and its scope.
 #
 # The sharp edge, and how this file stays off it. pull_request_target runs with the base repository's context,
@@ -29,7 +28,7 @@ name: Trusted gate
 #   and no secret is referenced anywhere;
 # - the only checkout is main's own commit, with credentials dropped: on pull_request_target, github.sha, which
 #   GitHub sets to main's tip when the run starts (so a required-check or hook entry merged since the pull request
-#   was opened counts on the next run), or the queue's base_sha on merge_group. If a required-workflows rule ever runs this on
+#   was opened counts on the next run). If a required-workflows rule ever runs this on
 #   pull_request, github.sha is the pull request's merge commit there: that event needs its own expression first;
 # - the pull request's commit is fetched as git objects by its SHA from the event payload, and the ratchet reads
 #   it with `git cat-file` and `git diff --no-ext-diff --no-textconv`: nothing from it is checked out, imported,
@@ -37,10 +36,8 @@ name: Trusted gate
 # - no title, branch name, body or other text a contributor writes reaches a `run:` block; the ratchet strips
 #   control characters from every path and line it prints, so it cannot forge a workflow command.
 #
-# In the merge queue (merge_group) GitHub runs the queued commit's copy of this file, which includes the pull
-# request's changes. The check that let the pull request into the queue is the pull_request_target run above,
-# from main's copy; the queue run repeats it against main's code for the merged result, but with the queued
-# commit's YAML, so for a pull request that changes this file the queue's result is self-reported.
+# Main has no merge queue, so there is no merge_group trigger (the gate audit, 20 Dec 2026): in a queue GitHub would
+# run the queued commit's copy of this file, so a pull request that changed it would report its own result.
 on:
   pull_request_target:
     # edited fires on every title, body or base-branch edit, and cancels the run in flight (concurrency below):
@@ -49,12 +46,11 @@ on:
     # passing, so never filter these events with a job condition.
     types: [opened, synchronize, reopened, edited]
     branches: [main]
-  merge_group:
 
 permissions: {}
 
 concurrency:
-  group: trusted-gate-${{ github.event.pull_request.number || github.event.merge_group.head_sha }}
+  group: trusted-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 jobs:
@@ -69,7 +65,7 @@ jobs:
       - name: Check out main (never the pull request)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up uv (no cache)
@@ -82,8 +78,8 @@ jobs:
       # SHAs from the event payload only; refused unless they are 40 hex characters.
       - name: Fetch the pull request's commit as data
         env:
-          BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          BASE_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           for sha in "${BASE_SHA}" "${HEAD_SHA}"; do
             if ! [[ "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
