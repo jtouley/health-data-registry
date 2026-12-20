@@ -536,6 +536,13 @@ def test_the_deadline_still_applies_to_an_engine_free_call(
 
     out = guard("choose_output_format", bounded, "csv")
     assert isinstance(out, str) and "more time than the hosted server allows" in out
+    # The overrun body keeps its one slot until its thread ends (just after the answer); wait for it, or the next
+    # call races it for the slot on a slow runner.
+    for _ in range(100):
+        if not guard._free_owners:
+            break
+        time.sleep(0.05)
+    assert not guard._free_owners
 
     stuck = guard("choose_output_format", lambda: (finish.wait(5), "late")[1], "csv")  # ignores its deadline
     try:
