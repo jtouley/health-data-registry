@@ -213,44 +213,68 @@ def _q(ident: str) -> str:
     return '"' + ident.replace('"', '""') + '"'
 
 
-def _fetch(
-    registry: Registry, engine: Engine, ds: Dataset, r: Roles, label: str, years: tuple[int, int]
-) -> tuple[list[dict[str, Any]], bool]:
-    """The source's rows for one condition label in two years, with the contract's derived columns (total rows,
-    printed-under heading, partial places) and the weekly mart's place_level. Trusted SQL: quoted contract
-    identifiers, the contract's own declared expressions, and bound values."""
-    from health_data_registry.transform_gen import TOTAL_ROW, derived_columns
+class Fetched(NamedTuple):
+    """The pair model's rows for one condition label and reference year, as compare_publications reads them."""
+
+    rows: list[dict[str, Any]]
+    level_ok: bool  # whether the weekly mart's place_level could be read here
+    later_table_last: int | None  # the later year's tables' last week, over every condition
+
+
+def _fetch(registry: Registry, engine: Engine, ds: Dataset, r: Roles, label: str, year: int) -> Fetched:
+    """The source's pairs for one condition label, reference year `year`, from the dbt pair model's own SQL
+    (transform_gen.publication_pairs, the SQL of int_<id>_publication_pairs) run over the engine's rows: the
+    pairing is defined once, in the model (#926). Its input is the intermediate model's own columns where the
+    contract derives them (derived_columns), and the weekly mart's place_level is carried from the chosen row.
+    Trusted SQL: quoted contract identifiers, the contract's own declared expressions, whole numbers computed here
+    and bound values."""
+    from health_data_registry.transform_gen import derived_columns, publication_pairs
 
     derived = derived_columns(ds.contract)
     names = {name for name, *_ in derived}
+    have = names | ds.contract.column_names
     level = _place_level_sql(registry.root, ds.id)
-    level_ok = level is not None and _reads_only(level, names | ds.contract.column_names)
-    cols = [r.area, r.year, r.week, r.original, r.later, r.original_flag, r.later_flag]
-    picked = ", ".join(dict.fromkeys(_q(c) for c in cols if c))
-    # The intermediate model's own key, display label and printed-under heading where the contract derives them,
-    # so the pairs join on the column the dbt models join on (#932's review), not a second implementation of it.
-    own = {n: f"{r.area}_{n}" for n in ("key", "label", "printed_under")}
-    extra = ", ".join(f"{_q(c) if c in names else 'NULL'} AS _{n}" for n, c in own.items())
-    trace = f"cast({_q(r.order)} as varchar)" if r.order else "NULL"
+    level_ok = level is not None and _reads_only(level, have)
     exprs = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived)
+    # The provenance columns int_<id> carries; the engine's rows don't, and the answer reads its own provenance.
+    prov = "".join(f", NULL AS {c}" for c in ("_snapshot_id", "_raw_sha256") if c not in have)
+    weeks = [(y, weeks_in_mmwr_year(y)) for y in (year, year + 1)]
+    calendar = ", ".join(f"({int(y)}, {int(w)})" for y, w in weeks)
     # Trusted SQL from parts built here (tools._sql): quoted contract identifiers, the contract's own declared
-    # expressions, and bound values.
-    sql = _sql(
-        "WITH t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?)),",
-        "i AS (SELECT t.*,", exprs, "FROM t)",
-        "SELECT", picked + ",", extra + ",", _q(TOTAL_ROW), "AS _total,", level if level_ok and level else "NULL",
-        "AS _level,", trace, "AS _trace FROM i ORDER BY ALL",
-    )  # fmt: skip
-    got_cols, rows = engine.select(ds.id, sql, [label, *years])
-    return [dict(zip(got_cols, row, strict=True)) for row in rows], level_ok
+    # expressions, whole numbers computed here, and bound values.
+    prelude = [
+        _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?))"),
+        _sql("i AS (SELECT t.*,", exprs + prov, "FROM t)"),
+        _sql("i2 AS (SELECT i.*,", level if level_ok and level else "NULL", "AS _level FROM i)"),
+        _sql("rr AS (SELECT", _q(r.year) + ",", _q(r.week), "FROM", _q(ds.id), "WHERE", _q(r.year), "IN (?, ?))"),
+        _sql("cc AS (SELECT * FROM (VALUES", calendar, ") AS c(mmwr_year, mmwr_week))"),
+    ]  # fmt: skip
+    _cols, sql = publication_pairs(
+        ds, rows="i2", reach="rr", calendar="cc", carry=["_level"], prelude=prelude, where=" where k.p = ?"
+    )
+    got_cols, got = engine.select(ds.id, sql, [label, year, year + 1, year, year + 1, year])
+    rows = [dict(zip(got_cols, row, strict=True)) for row in got]
+    spec = _spec(ds)
+    last = next((x[f"later_table_last_{spec.order_by}"] for x in rows), None)
+    return Fetched(rows, level_ok, int(last) if last is not None else None)
 
 
-def _last_week_any_label(engine: Engine, ds: Dataset, r: Roles, year: int) -> int | None:
-    """The last week of the year's tables in the registry's copy, whatever the condition label: tells a later table
-    that isn't in the copy from one that prints the condition under another label (#932's review)."""
-    sql = _sql("SELECT max(", _q(r.week), ") FROM", _q(ds.id), "WHERE", _q(r.year), "= ?")
-    _cols, rows = engine.select(ds.id, sql, [year])
-    return int(rows[0][0]) if rows and rows[0][0] is not None else None
+class _Spec(NamedTuple):
+    """The pair model's own column names for one source (its semantic model's dimensions and measures)."""
+
+    period: str
+    order_by: str
+    original: str
+    later: str
+
+
+def _spec(ds: Dataset) -> _Spec:
+    from health_data_registry.transform_gen import pair_spec
+
+    spec = pair_spec(ds)
+    if spec is None:  # roles() returns a series only where the source has a pair model
+        raise ValueError(f"{ds.id}: no pair model")
+    return _Spec(*spec)
 
 
 def _reads_only(sql: str, columns: set[str] | frozenset[str]) -> bool:
@@ -308,67 +332,37 @@ def _pairs(
     week: int,
     places: Mapping[Any, str] | None,
     retrieved_at: str,
-    later_table_last: int | None,
 ) -> list[Pair]:
+    """One Pair per row of the pair model at `week` (one per reporting area key): its status from the model,
+    its words and figures from here."""
     col = ds.contract.column(r.area)
+    spec = _spec(ds)
+    area = s.location_dimension or ""
     nation = {label_key(p.label) for p in ds.contract.conformed_places if p.level == "nation" and p.label}
-    weeks_ref, weeks_next = weeks_in_mmwr_year(year), weeks_in_mmwr_year(year + 1)
-    label_in_later = any(x[r.year] == year + 1 for x in rows)
-    by: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
-    meta: dict[str, dict[str, Any]] = {}
-    for x in rows:
-        if int(x[r.week]) != week:
-            continue
-        raw = x[r.area]
-        if places is not None and raw not in places:
-            continue
-        key = str(x["_key"]) if x.get("_key") is not None else col.canonical_label(str(raw))
-        by[(key, int(x[r.year]))].append(x)
-        if key not in meta or (x[r.year] == year and meta[key][r.year] != year):
-            meta[key] = (
-                x  # the reference year's row decides the area's role and name, so it never depends on order
-            )
+    weeks_ref = weeks_in_mmwr_year(year)
+    statuses_by_code = {code: text for text, code in STATUS_CODES.items()}
     ocodes, lcodes = _codes(ds, r.original_flag), _codes(ds, r.later_flag)
     agency = ds.entry.agency
     original_table = f"{agency}'s {year} weekly table, week {week}: cases so far in {year}"
     later_table = f"{agency}'s {year + 1} weekly table, week {week}: cases in {year} to the same week"
     out: list[Pair] = []
-    for key, x in meta.items():
-        o_rows, l_rows = by.get((key, year), []), by.get((key, year + 1), [])
-        own_heading = x.get("_printed_under") is not None and str(x["_printed_under"]) == key
-        role = NATIONAL if key in nation else SUMMARY if x["_total"] else GROUP if own_heading else AREA
+    for x in rows:
+        if int(x[spec.order_by]) != week:
+            continue
+        raw = x[f"{area}_as_printed"]
+        if places is not None and raw not in places:
+            continue
+        key = str(x[f"{area}_key"])
+        printed_under = x.get(f"{area}_printed_under")
+        own_heading = printed_under is not None and str(printed_under) == key
+        role = NATIONAL if key in nation else SUMMARY if x["is_total_row"] else GROUP if own_heading else AREA
         level = str(x["_level"] or "")
-        name = (places or {}).get(x[r.area]) or (
-            str(x["_label"]) if x.get("_label") is not None else col.display_label(str(x[r.area]))
-        )
-        o = (
-            Side(o_rows[0][r.original], o_rows[0].get(r.original_flag or ""), str(o_rows[0]["_trace"] or ""))
-            if len(o_rows) == 1
-            else None
-        )
-        lt = (
-            Side(l_rows[0][r.later], l_rows[0].get(r.later_flag or ""), str(l_rows[0]["_trace"] or ""))
-            if len(l_rows) == 1
-            else None
-        )
-        if len(o_rows) > 1 or len(l_rows) > 1:
-            status = AMBIGUOUS
-        elif o is None:
-            status = ORIGINAL_MISSING
-        elif lt is None:
-            status = (
-                NO_LATER_TABLE
-                if later_table_last is None
-                else NO_LATER_WEEK
-                if week > weeks_next
-                else LATER_NOT_YET
-                if week > later_table_last
-                else LABEL_NOT_PRINTED
-                if not label_in_later
-                else LATER_MISSING
-            )
-        else:
-            status = MATCHED
+        shown = x.get(area)
+        name = (places or {}).get(raw) or (str(shown) if shown is not None else col.display_label(str(raw)))
+        n_o, n_l = int(x["original_rows"]), int(x["later_rows"])
+        o = Side(x[spec.original], x[f"{spec.original}_flag"], "") if n_o == 1 else None
+        lt = Side(x[spec.later], x[f"{spec.later}_flag"], "") if n_l == 1 else None
+        status = statuses_by_code[str(x["pair_status"])]
         o_state, l_state = _state(o, ocodes), _state(lt, lcodes)
         transition = f"{o_state}, then {l_state}" if status == MATCHED else ""
         diff = (
@@ -376,10 +370,7 @@ def _pairs(
             if status == MATCHED and o is not None and lt is not None and o_state == l_state == NUMBER
             else None
         )
-        trace = "; ".join(
-            [f"{year} table row {t['_trace'] or '(no order key)'}" for t in o_rows]
-            + [f"{year + 1} table row {t['_trace'] or '(no order key)'}" for t in l_rows]
-        )
+        trace = "; ".join(t for t in (x["original_trace"], x["later_trace"]) if t)
         statuses = (
             row_case_status(ds, s, SeriesRow(name, year, None, "", None, None)),
             row_case_status(ds, s, SeriesRow(name, year, None, "", None, None, observation_type="subsequent_year_restatement")),
@@ -387,14 +378,14 @@ def _pairs(
         out.append(
             Pair(
                 [name, role, level, s.condition, year, week, weeks_ref, covers(week, weeks_ref), original_table,
-                 o.value if o else None, o.flag if o else None, o_state if len(o_rows) <= 1 else f"{len(o_rows)} rows",
+                 o.value if o else None, o.flag if o else None, o_state if n_o <= 1 else f"{n_o} rows",
                  statuses[0], later_table, lt.value if lt else None, lt.flag if lt else None,
-                 l_state if len(l_rows) <= 1 else f"{len(l_rows)} rows", statuses[1], status, transition,
+                 l_state if n_l <= 1 else f"{n_l} rows", statuses[1], status, transition,
                  _num(diff), _num(abs(diff)) if diff is not None else None,
                  ("up" if diff > 0 else "down" if diff < 0 else "unchanged") if diff is not None else "",
                  *([None] * len(_FINAL_COLS)),
                  ds.id, retrieved_at, STATUS_CODES[status], r.original, r.later, trace],
-                role, level, status, transition, diff, str(x[r.area]),
+                role, level, status, transition, diff, str(raw),
             )
         )  # fmt: skip
     out.sort(key=lambda p: (_ROLE_ORDER[p.role], p.level, str(p.row[0])))
@@ -850,23 +841,23 @@ def compare_publications(
                 if not places:
                     continue
             label = str(s.filters[r.label_key])
-            got, level_ok = _fetch(registry, engine, ds, r, label, (year, year + 1))
-            later_table_last = _last_week_any_label(engine, ds, r, year + 1)
+            fetched = _fetch(registry, engine, ds, r, label, year)
+            got, level_ok, later_table_last = fetched
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise
         except QueryRefused as e:  # one source refusing must not hide another's pairs
             notes.append(_failure_note(ds, e))
             continue
-        own = [int(x[r.week]) for x in got if x[r.year] == year]
+        spec = _spec(ds)
+        own = [int(x[spec.order_by]) for x in got if int(x["original_rows"]) > 0]
         if not own:
             notes.append(
                 f"{ds.id} has no rows for '{s.condition}' in {year}. Use get_series to see which years are loaded."
             )
             continue
         w = week if week is not None else max(own)
-        pairs = _pairs(ds, s, r, got, year=year, week=w, places=places, retrieved_at=str(m.retrieved_at)[:19],
-                       later_table_last=later_table_last)  # fmt: skip
+        pairs = _pairs(ds, s, r, got, year=year, week=w, places=places, retrieved_at=str(m.retrieved_at)[:19])
         final_note = _with_final(
             registry, engine, ds, r, label, pairs, year=year, week=w, default_week=week is None
         )

@@ -158,7 +158,9 @@ src/health_data_registry/
   analysis.py     the analysis tools: rates, comparisons, trends, age adjustment, signals, with the source's
                   own flags carried through
   revisions.py    compare_publications: one year's running total as two weekly tables printed it (NNDSS m3 in year
-                  Y's table, m4 in Y+1's), paired by reporting area at one MMWR week, from declared roles only
+                  Y's table, m4 in Y+1's), paired by reporting area at one MMWR week, from declared roles only; the
+                  pairs are the dbt model int_<id>_publication_pairs, whose SQL (transform_gen.publication_pairs)
+                  the tool runs over the engine's rows
   worksheet.py    compare_publications(worksheet=true): the opt-in review worksheet over the reconciled pairs (#909):
                   describes changes, ranks and leave-out views for a person; concludes nothing
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
