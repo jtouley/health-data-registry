@@ -167,11 +167,11 @@ def test_the_stored_columns(config: Config) -> None:
         ({"screen__questions__usefulness__criteria": ["only one"]}, "two or more"),
         ({"screen__questions__infectious__criteria": {"a": "b"}}, "takes no criteria"),
         ({"surprise": 1}, "exactly"),
-        ({"catalog_api__max_retries": 3}, "both or neither"),
-        ({"catalog_api__max_wait_seconds": 120}, "both or neither"),
+        ({"catalog_api__max_retries": 3}, "or neither"),
+        ({"catalog_api__max_wait_seconds": 120}, "or neither"),
         (
             {"catalog_api__max_retries": 3, "catalog_api__max_wait_seconds": 120, "catalog_api__other": 1},
-            "exactly",
+            "may have only",
         ),
         ({"catalog_api__max_retries": -1, "catalog_api__max_wait_seconds": 120}, "whole number"),
         ({"catalog_api__max_retries": 21, "catalog_api__max_wait_seconds": 120}, "whole number"),
@@ -193,7 +193,9 @@ def test_a_config_it_cant_use_is_refused_with_the_reason(
 
 def test_the_listing_reads_every_page_with_the_publishers_metadata(config: Config) -> None:
     results = [_result(f"aaaa-{i:04d}") for i in range(250)]
-    found, cut = discovery.list_portal("data.cdc.gov", config, get=_listing(results, config.page_size))
+    found, cut = discovery.list_portal(
+        "data.cdc.gov", config, get=_listing(results, config.page_size), deadline=None
+    )
     assert len(found) == 250 and not cut
     c = found[0]
     assert (c.domain, c.name, c.columns, c.category, c.license) == (
@@ -214,7 +216,7 @@ def test_only_the_portals_own_official_datasets_are_kept(config: Config) -> None
         urls.append(url)
         return _listing(results, config.page_size)(url)
 
-    found, _ = discovery.list_portal("data.cdc.gov", config, get=get)
+    found, _ = discovery.list_portal("data.cdc.gov", config, get=get, deadline=None)
     assert [c.id for c in found] == ["llll-0001"]
     assert urls[0].startswith("https://data.cdc.gov/api/catalog/v1?") and "provenance=official" in urls[0]
     assert found[0].updated == "2026-12-01T00:00:00.000Z"  # data_updated_at, not updatedAt
@@ -223,13 +225,15 @@ def test_only_the_portals_own_official_datasets_are_kept(config: Config) -> None
 def test_a_listing_that_reaches_max_pages_says_it_was_cut(config: Config) -> None:
     small = Config(**{**config.__dict__, "max_pages": 2})
     results = [_result(f"bbbb-{i:04d}") for i in range(5 * config.page_size)]
-    found, cut = discovery.list_portal("data.cdc.gov", small, get=_listing(results, config.page_size))
+    found, cut = discovery.list_portal(
+        "data.cdc.gov", small, get=_listing(results, config.page_size), deadline=None
+    )
     assert cut and len(found) == 2 * config.page_size
 
 
 def test_a_listing_that_is_not_json_stops_the_run(config: Config) -> None:
     with pytest.raises(DiscoveryError, match="not JSON"):
-        discovery.list_portal("data.cdc.gov", config, get=lambda _url: b"<html>")
+        discovery.list_portal("data.cdc.gov", config, get=lambda _url: b"<html>", deadline=None)
 
 
 # A busy catalog page is retried only when the config names catalog_api.max_retries and max_wait_seconds (#946).
@@ -271,7 +275,7 @@ def test_without_the_retry_keys_a_busy_page_fails_the_listing_at_once(config: Co
     waits: list[float] = []
     get, urls = _busy_then([_busy()], [_result("rrrr-0001")], config.page_size)
     with pytest.raises(fetch.FetchRefused):
-        discovery.list_portal("data.cdc.gov", config, get=get, sleep=waits.append)
+        discovery.list_portal("data.cdc.gov", config, get=get, sleep=waits.append, deadline=None)
     assert waits == [] and len(urls) == 1
 
 
@@ -290,7 +294,7 @@ def test_a_busy_page_is_asked_for_again_as_retry_after_asks(retrying: Config, st
             raise replies.pop(0)
         return listing(url)
 
-    found, cut = discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+    found, cut = discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert len(found) == 150 and not cut
     assert waits == [7.0, 11.0] and len(urls) == 4 and urls[1] == urls[2] == urls[3]
 
@@ -298,7 +302,7 @@ def test_a_busy_page_is_asked_for_again_as_retry_after_asks(retrying: Config, st
 def test_a_busy_page_without_retry_after_waits_as_the_screen_does(retrying: Config) -> None:
     waits: list[float] = []
     get, _ = _busy_then([_busy(503, None), _busy(503, None)], [_result("rrrr-0001")], retrying.page_size)
-    found, _ = discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+    found, _ = discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert [c.id for c in found] == ["rrrr-0001"] and waits == [5.0, 10.0]
 
 
@@ -316,7 +320,7 @@ def test_each_page_has_its_own_retries(retrying: Config) -> None:
             raise _busy(retry_after=1.0)
         return listing(url)
 
-    found, _ = discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+    found, _ = discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert len(found) == 250 and len(waits) == 3 * retrying.listing_retries
 
 
@@ -328,8 +332,10 @@ def test_a_page_still_busy_after_every_retry_fails_the_listing(retrying: Config)
         [_result("rrrr-0001")],
         retrying.page_size,
     )
-    with pytest.raises(DiscoveryError, match=r"still busy \(status 429\) after 3 retries"):
-        discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+    with pytest.raises(
+        DiscoveryError, match=r"page 1 of the catalog listing was still busy \(status 429\) after 3 retries"
+    ):
+        discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert len(waits) == retrying.listing_retries and len(urls) == retrying.listing_retries + 1
 
 
@@ -341,8 +347,10 @@ def test_a_page_that_asks_too_long_a_wait_fails_the_listing(retrying: Config) ->
         [_result("rrrr-0001")],
         retrying.page_size,
     )
-    with pytest.raises(DiscoveryError, match="asked to wait 121 s"):
-        discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+    with pytest.raises(
+        DiscoveryError, match=r"asked to wait 121 s, longer than catalog_api.max_wait_seconds \(120\)"
+    ):
+        discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert waits == [] and len(urls) == 1
     # The longest wait itself is allowed.
     get, _ = _busy_then(
@@ -350,14 +358,27 @@ def test_a_page_that_asks_too_long_a_wait_fails_the_listing(retrying: Config) ->
         [_result("rrrr-0001")],
         retrying.page_size,
     )
-    discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+    discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert waits == [120.0]
+
+
+def test_the_listings_refusals_name_the_limit_reached(tmp_path: Path) -> None:
+    once = discovery.load_config(_write_config(tmp_path, **(RETRYING | {"catalog_api__max_retries": 1})))
+    get, _ = _busy_then(
+        [_busy(retry_after=1.0), _busy(retry_after=1.0)], [_result("rrrr-0001")], once.page_size
+    )
+    with pytest.raises(DiscoveryError, match=r"after 1 retry \(catalog_api\.max_retries\)"):
+        discovery.list_portal("data.cdc.gov", once, get=get, sleep=lambda _s: None, deadline=None)
+    # A wait just over the limit is printed as asked, never rounded down to the limit itself.
+    get, _ = _busy_then([_busy(retry_after=120.4)], [_result("rrrr-0001")], once.page_size)
+    with pytest.raises(DiscoveryError, match=r"asked to wait 120\.4 s, longer than"):
+        discovery.list_portal("data.cdc.gov", once, get=get, sleep=lambda _s: None, deadline=None)
 
 
 def test_a_listing_wait_never_runs_past_the_runs_deadline(retrying: Config) -> None:
     waits: list[float] = []
     get, _ = _busy_then([_busy(retry_after=60.0)], [_result("rrrr-0001")], retrying.page_size)
-    with pytest.raises(DiscoveryError, match="minutes"):
+    with pytest.raises(DiscoveryError, match="waiting 60 s would pass the run's"):
         discovery.list_portal(
             "data.cdc.gov", retrying, get=get, sleep=waits.append, clock=lambda: 100.0, deadline=130.0
         )
@@ -373,7 +394,7 @@ def test_other_refusals_are_never_retried(retrying: Config) -> None:
     waits: list[float] = []
     get, urls = _busy_then([_busy(status=500)], [_result("rrrr-0001")], retrying.page_size)
     with pytest.raises(fetch.FetchRefused):
-        discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append)
+        discovery.list_portal("data.cdc.gov", retrying, get=get, sleep=waits.append, deadline=None)
     assert waits == [] and len(urls) == 1
 
 
@@ -384,6 +405,7 @@ def test_the_run_retries_a_busy_listing_within_its_deadline(retrying: Config) ->
         retrying, set(), {}, KEY, get=get, post=FakeScreen(), sleep=waits.append, now=NOW, clock=lambda: 0.0
     )
     assert waits == [9.0] and report.listings_failed == {} and report.portals == {"data.cdc.gov": 1}
+    assert report.listing_wait_seconds == 9.0  # the run records the time its listings spent waiting
     # The run's deadline (max_run_minutes from its start) also bounds the listing's waits.
     late = iter([0.0, *[retrying.max_run_minutes * 60.0] * 10])
     get, _ = _busy_then([_busy(retry_after=9.0)], [_result("rrrr-0001")], retrying.page_size)

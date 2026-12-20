@@ -230,6 +230,12 @@ def _question(name: object, raw: object) -> Question:
     return Question(name, kind, text, criteria)
 
 
+def _and(keys: Iterable[str]) -> str:
+    """Key names in a sentence: "a, b and c"."""
+    names = sorted(keys)
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def load_config(root: Path) -> Config:
     """The discovery config, read strictly: a file it can't use stops the run with the reason."""
     try:
@@ -252,14 +258,14 @@ def load_config(root: Path) -> Config:
             f"{CONFIG_PATH}: portals must list one or more portal domains, such as data.cdc.gov."
         )
     cat, scr, cur = doc["catalog_api"], doc["screen"], doc["currency"]
-    if (
-        not isinstance(cat, Mapping)
-        or not set(cat) >= _CATALOG_KEYS
-        or set(cat) - _CATALOG_KEYS not in (set(), _CATALOG_RETRY_KEYS)
-    ):
+    if not isinstance(cat, Mapping) or not _CATALOG_KEYS <= set(cat) <= _CATALOG_KEYS | _CATALOG_RETRY_KEYS:
         raise DiscoveryError(
-            f"{CONFIG_PATH}: catalog_api must have exactly {', '.join(sorted(_CATALOG_KEYS))}, and may add "
-            f"{' and '.join(sorted(_CATALOG_RETRY_KEYS))} together (both or neither)."
+            f"{CONFIG_PATH}: catalog_api must have {_and(_CATALOG_KEYS)}, and may have only those and the optional "
+            f"{_and(_CATALOG_RETRY_KEYS)}."
+        )
+    if set(cat) & _CATALOG_RETRY_KEYS not in (set(), _CATALOG_RETRY_KEYS):
+        raise DiscoveryError(
+            f"{CONFIG_PATH}: catalog_api must have either both {_and(_CATALOG_RETRY_KEYS)} or neither."
         )
     retry = set(cat) >= _CATALOG_RETRY_KEYS
     if not isinstance(scr, Mapping) or set(scr) != _SCREEN_KEYS:
@@ -436,16 +442,23 @@ def _get_page(
                 or e.status not in fetch.RETRY_AFTER_STATUSES
             ):
                 raise
-            where = f"the catalog listing of {domain} (page {page + 1})"
+            where = f"page {page + 1} of the catalog listing"
             if attempt >= config.listing_retries:
+                tries = "1 retry" if attempt == 1 else f"{attempt} retries"
                 raise DiscoveryError(
-                    f"{where} was still busy (status {e.status}) after {attempt} retries"
+                    f"{where} was still busy (status {e.status}) after {tries} (catalog_api.max_retries)"
                 ) from None
             wait = e.retry_after if e.retry_after is not None else _backoff(attempt)
             if wait > config.listing_max_wait_seconds:
-                raise DiscoveryError(f"{where} asked to wait {wait:.0f} s") from None
+                raise DiscoveryError(
+                    f"{where} asked to wait {wait:g} s, longer than catalog_api.max_wait_seconds "
+                    f"({config.listing_max_wait_seconds})"
+                ) from None
             if deadline is not None and clock() + wait > deadline:
-                raise DiscoveryError(f"{where} was busy, and {run_minutes_reached(config)}") from None
+                raise DiscoveryError(
+                    f"{where} was busy, and waiting {wait:g} s would pass the run's {config.max_run_minutes} "
+                    "minutes (screen.max_run_minutes)"
+                ) from None
             sleep(wait)
             attempt += 1
 
@@ -457,10 +470,11 @@ def list_portal(
     get: Getter | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
-    deadline: float | None = None,
+    deadline: float | None,
 ) -> tuple[list[Candidate], bool]:
     """Every dataset the publisher catalog lists for one portal, and whether the listing stopped at max_pages. A busy
-    page is retried as the config allows (_get_page)."""
+    page is retried as the config allows (_get_page). deadline has no default: a caller passes the run's deadline,
+    or None on purpose for no bound but the config's retries and longest wait."""
     get = get or _get(domain)
     found: dict[str, Candidate] = {}
     total: int | None = None
@@ -716,6 +730,9 @@ class RunReport:
     tokens: int = 0
     screen_stopped: str | None = None
     no_key: bool = False
+    # Seconds the listings spent waiting on busy catalog pages: that time comes out of the run's minutes, before any
+    # dataset is screened.
+    listing_wait_seconds: float = 0.0
 
 
 def read_previous(folder: Path | None) -> dict[tuple[str, str], dict[str, str]]:
@@ -757,9 +774,16 @@ def run(
     report = RunReport(started_at=started, model=config.model, no_key=not key)
     candidates: list[Candidate] = []
     carried: list[dict[str, Any]] = []
+
+    def listing_sleep(seconds: float) -> None:
+        report.listing_wait_seconds += seconds
+        sleep(seconds)
+
     for domain in config.portals:
         try:
-            listed, cut = list_portal(domain, config, get=get, sleep=sleep, clock=clock, deadline=deadline)
+            listed, cut = list_portal(
+                domain, config, get=get, sleep=listing_sleep, clock=clock, deadline=deadline
+            )
         except (fetch.FetchRefused, DiscoveryError) as e:
             # One portal's outage doesn't cost the others' results, and its last answers are kept for next week.
             report.listings_failed[domain] = str(e)

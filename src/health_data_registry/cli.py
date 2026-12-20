@@ -78,6 +78,12 @@ def discover(registry: Registry, root: Path, out: Path, previous: Path | None) -
         print("No GEMINI_API_KEY: nothing was screened this run.", file=sys.stderr)
     if report.screen_stopped:
         print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
+    if report.listing_wait_seconds:
+        print(
+            f"The listings waited {report.listing_wait_seconds:g} s for busy catalog pages, out of the run's "
+            f"{config.max_run_minutes} minutes.",
+            file=sys.stderr,
+        )
     for domain in report.listings_cut_short:
         print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
     for domain, why in report.listings_failed.items():
