@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_index
 name: CROI conference abstracts (metadata index)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
@@ -11,7 +11,7 @@ description:
     Spring, APIC, ICID). It covers the five most recent CROI meetings (2022-2026); earlier years, back to 2014 (the
     first CROI's search offers), can be added in the catalog.
   usage: Built by `health-data-registry crawl-listing croi_abstracts_index` (private_listing.py), in slices, at
-    CROI's own crawl delay. find_prior_work reads it. Each row gives the title, year, session and links; the abstract
+    CROI's own crawl delay. find_prior_work reads it, and fct_croi_abstracts models it in the private tier. Each row gives the title, year, session and links; the abstract
     and its poster are read on CROI's site.
   limitations: Metadata only; the text is kept apart (croi_abstracts_text). Tags are from fixed word rules over the
     title and text. A year is held only once every abstract CROI's listing counts for it has been read.
@@ -132,7 +132,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The abstract's page on CROI's site, where its text and poster are read.
+    description: The abstract's page on CROI's site, where its text and poster are read. Read from the page's own
+      address (document_url), as source_url is; the two hold the same link, under the names the research index
+      gives an abstract's page and the request its row came from.
     customProperties:
     - property: role
       value: attribute
@@ -184,8 +186,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The page this row was read from (the abstract's page, as page_url), named as every conference in the
-      research index names the request its row came from.
+    description: The page this row was read from (the abstract's page; the same link as page_url, both read from
+      document_url), named as every conference in the research index names the request its row came from.
     customProperties:
     - property: role
       value: attribute

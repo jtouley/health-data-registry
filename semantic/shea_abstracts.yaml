@@ -1,5 +1,5 @@
 dataset: shea_abstracts
-version: 0.2.0
+version: 0.3.0
 dimensions:
 - name: doi
   column: doi
@@ -25,23 +25,27 @@ dimensions:
 - name: condition
   column: condition_tags
   type: categorical
-  description: Conditions named, by our word rules; one value lists all of an abstract's tags, so find_prior_work counts by single tag.
+  description: Conditions named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
   non_additive: false
+  separator: '; '
 - name: design
   column: design_tags
   type: categorical
-  description: Study designs named, by our word rules; one value lists all of an abstract's tags.
+  description: Study designs named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
   non_additive: false
+  separator: '; '
 - name: data_source
   column: data_source_tags
   type: categorical
-  description: Kinds of data named, by our word rules; one value lists all of an abstract's tags.
+  description: Kinds of data named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
   non_additive: false
+  separator: '; '
 - name: geography
   column: geography_tags
   type: categorical
-  description: Countries and regions named, by our word rules; one value lists all of an abstract's tags.
+  description: Countries and regions named, by our word rules; one abstract can hold several, joined with '; ', so a count by it counts each abstract once under each of its tags and those counts overlap.
   non_additive: false
+  separator: '; '
 measures:
 - name: abstracts
   column: doi
