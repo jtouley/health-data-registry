@@ -70,9 +70,7 @@ def test_a_deaths_question_hands_off_first_and_says_which_sources_hold_no_deaths
     got = _rows(out)
     assert got["nchs_resp_deaths_pct"][0] != "no", got["nchs_resp_deaths_pct"]  # "died" asks for deaths
     assert "not deaths" in got["cdc_respnet"][1]  # RSV hospitalisation rates, never deaths
-    assert out["notes"][0].startswith(
-        "Next step: Modelled deaths come from the Global Burden of Disease study"
-    )
+    assert out["notes"][0].startswith("Modelled deaths come from the Global Burden of Disease study")
     assert out["notes"][1].startswith("This registry holds observed figures only; for this condition:")
     assert "nchs_resp_deaths_pct" in out["notes"][1]
     assert out["outside_registry"] and "get_" in out["outside_registry"][0]
@@ -80,7 +78,7 @@ def test_a_deaths_question_hands_off_first_and_says_which_sources_hold_no_deaths
 
 def test_a_burden_question_with_no_gbd_cause_says_so_and_makes_up_no_call(real: Registry) -> None:
     out = _json(tools.suggest_datasets(real, "DALYs from Lyme disease in Connecticut", fmt="json"))
-    assert out["notes"][0].startswith("Next step: DALYs come from the Global Burden of Disease study")
+    assert out["notes"][0].startswith("DALYs come from the Global Burden of Disease study")
     assert "there is no IHME call to run" in out["notes"][0]
     [why] = out["outside_registry"]
     assert "GBD 2023 has no Lyme disease cause" in why and "get_cause_burden" not in why
