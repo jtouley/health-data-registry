@@ -703,9 +703,9 @@ def test_describe_lists_the_group_and_subgroup_metrics_a_series_is_answered_thro
     assert row["group_metric"] == "candidemia_incidence_by_group"
 
 
-def test_a_number_with_thousands_separators_is_one_word() -> None:
+def test_a_rate_unit_is_no_topic_word_and_a_number_is_one_word() -> None:
     """'per 100,000' is one number: a question's rate unit doesn't match every source that prints a rate on the
     words '100' and '000' (the #1072 routing check)."""
     words = tools._tokens("Lyme incidence per 100,000 in 2022, 1,250 cases")
-    assert {"100000", "1250", "2022"} <= words
-    assert not {"100", "000", "250"} & words
+    assert {"lyme", "incidence", "1250", "2022"} <= words
+    assert not {"per", "100", "000", "100000", "250"} & words  # the rate's unit matches no source (#858)

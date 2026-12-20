@@ -325,9 +325,12 @@ def refusal(e: Exception, fmt: Fmt = "csv") -> Out:
 
 
 def _tokens(text: str) -> set[str]:
-    # A number written with thousands separators ("per 100,000") is one number, not the words "100" and "000".
+    # A rate's unit ("per 100,000", "per 1,000 live births") says how a figure is scaled, not what it is about, so it
+    # matches no source; a number written with thousands separators is one number, never the words "100" and "000"
+    # (#858). Years and other bare numbers are kept.
+    text = re.sub(r"\bper\s+\d{1,3}(?:,\d{3})+\b|\bper\s+\d+\b", " ", text.lower())
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
-    words = re.findall(r"[a-z0-9][a-z0-9\-]*", text.lower().replace(".", ""))
+    words = re.findall(r"[a-z0-9][a-z0-9\-]*", text.replace(".", ""))
     return {w for w in words if w not in _STOP and len(w) > 1}
 
 
