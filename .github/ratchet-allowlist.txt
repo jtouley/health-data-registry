@@ -70,3 +70,8 @@ src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE
 # one CI matrix. Mutation tests gate nothing (hard rule 13), so the hand-raised SHARD_TARGET and the hook that forced
 # each raise are no longer needed. If that follow-up does not land, remove these entries in a PR of their own.
 .pre-commit-config.yaml :: hook mutation-shards
+
+# The gate audit's G6 (the maintainer's decision of 20 Dec 2026): ci/budgets.yml goes, with its CI step, its tests
+# and the commit hook that kept budgets from loosening (PR B of the audit). A removed hook's entry counts only from
+# main's copy, so it lands first, alone; PR B removes it once the hook is gone.
+.pre-commit-config.yaml :: hook ci-budgets
