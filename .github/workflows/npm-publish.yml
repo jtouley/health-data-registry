@@ -101,18 +101,19 @@ jobs:
           registry-url: "https://registry.npmjs.org"
 
       # The launcher runs `uvx --from health-data-registry==X.Y.Z`; publishing before PyPI has it would ship a
-      # package that cannot start. release.yml publishes to PyPI from the same tag.
+      # package that cannot start. release.yml publishes to PyPI from the same tag. It asks every 10 seconds (one
+      # small JSON request each, about a dozen on a usual release), for 40 minutes at most.
       - name: Wait for the PyPI release
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          for _ in $(seq 1 80); do
+          for _ in $(seq 1 240); do
             if curl -fsS -o /dev/null "https://pypi.org/pypi/health-data-registry/${version}/json"; then
               echo "health-data-registry ${version} is on PyPI"
               exit 0
             fi
-            sleep 30
+            sleep 10
           done
           echo "::error::health-data-registry ${version} did not appear on PyPI within 40 minutes"
           exit 1
