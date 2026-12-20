@@ -89,7 +89,7 @@ def test_age_adjust_without_population_by_age_gives_counts_by_age_and_the_crude_
     )
     assert all("not age-adjusted" in r["flags"] and float(r["rate_per_100k"]) > 0 for r in crude)
     text = str(out)
-    assert "No age-adjusted rate" in text and "Next step" in text
+    assert "No age-adjusted rate" in text and "What to do next:" in text and "Next step" not in text
 
 
 def test_no_source_with_population_by_age_still_shows_the_counts_and_the_crude_rate(

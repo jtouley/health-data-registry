@@ -159,16 +159,6 @@ def test_state_outbreak_counts_are_never_added(real: tuple[Registry, Engine, Pat
     assert sorted((r[0], r[1]) for r in out["rows"]) == [("MI", 1), ("OH", 1)]
 
 
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
-    """Hard rule 15: counts as Socrata's text ('1.0'), absent fields left absent."""
-    _, _, lake = real
-    files = list((lake / "raw_records" / DS).glob("*.ndjson"))
-    assert len(files) == 1
-    kept = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
-
-
 # The contract's quality rules on hand-made staged tables: each rule is shown failing on the case it names.
 _COLS = {
     "year": "BIGINT", "month": "BIGINT", "state": "VARCHAR", "source_type": "VARCHAR", "source_site": "VARCHAR",

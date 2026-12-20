@@ -127,7 +127,7 @@ def test_no_status_code_or_source_id_reaches_the_text(reg: Registry, question: s
     for code in CODES:
         assert code not in text, (question, code)
     assert "{'part'" not in text and "feasibility:" not in text.lower()
-    if js["notes"][0].startswith("Next step:") and "Global Burden of Disease" in js["notes"][0]:
+    if "What to do next:" in js["notes"][0] and "Global Burden of Disease" in js["notes"][0]:
         return  # a GBD hand-off is the answer: no plain sentences are added beside it
     lead = js["notes"][1]
     assert not any(d.id in lead for d in reg), (question, lead)
