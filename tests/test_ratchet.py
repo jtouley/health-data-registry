@@ -1069,7 +1069,11 @@ def test_read_required() -> None:
 def test_the_workflow_runs_mains_copy_read_only_with_no_secret() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     wf = yaml.safe_load(text)
-    assert set(wf[True]) == {"pull_request_target", "merge_group"}
+    assert set(wf[True]) == {"pull_request_target"}  # no merge_group: main has no merge queue
+    assert wf["concurrency"] == {
+        "group": "trusted-gate-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": True,
+    }
     assert wf[True]["pull_request_target"]["branches"] == ["main"]
     assert wf["permissions"] == {}
     (job,) = wf["jobs"].values()
@@ -1082,19 +1086,21 @@ def test_the_workflow_runs_mains_copy_read_only_with_no_secret() -> None:
         ".title",
         ".body",
         "head.repo",
-        "github.event.pull_request.head.sha }}\n",
     ):
         assert unsafe not in text, unsafe
+    # The pull request's head SHA appears once: as the fetch step's HEAD_SHA, which the step checks is 40 hex
+    # characters and fetches as git objects. Never as a checkout ref (below) or anywhere else.
+    assert text.count("github.event.pull_request.head.sha") == 1
     checkouts = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
     assert len(checkouts) == 1
     assert checkouts[0]["with"]["persist-credentials"] is False
     assert "head" not in checkouts[0]["with"]["ref"]
-    # main's tip when the run starts on pull_request_target (github.sha), the queue's base on merge_group.
-    assert checkouts[0]["with"]["ref"] == (
-        "${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.sha }}"
-    )
+    # main's tip when the run starts on pull_request_target (github.sha).
+    assert checkouts[0]["with"]["ref"] == "${{ github.sha }}"
     fetch = next(s for s in job["steps"] if s.get("name") == "Fetch the pull request's commit as data")
     assert fetch["env"]["BASE_SHA"] == checkouts[0]["with"]["ref"]
+    assert fetch["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert '[[ "${sha}" =~ ^[0-9a-f]{40}$ ]]' in fetch["run"]
     assert "if" not in job
     lookup = next(s for s in job["steps"] if s.get("name") == "Read the required checks from main's ruleset")
     assert '[ -s "${RUNNER_TEMP}/required-checks.txt" ]' in lookup["run"]

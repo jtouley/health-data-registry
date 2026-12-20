@@ -242,9 +242,11 @@ checks out `main`'s commit (main's tip when the run starts), never the pull requ
 request's commit as git objects and reads it as text (`git cat-file`, `git diff`), parsing Python with `ast`,
 workflows with `yaml.safe_load` and TOML with `tomllib`: nothing from the pull request is imported, installed or
 run. The token is `contents: read`, no secret is used, the uv cache is off, and only SHAs from the event payload
-reach a shell. One exception: in the merge queue (`merge_group`), GitHub runs the queued commit's copy of the
-workflow, so for a pull request that changes `trusted-gate.yml` the queue's result comes from that pull request's
-own YAML (the workflow's header comment says the same).
+reach a shell. It has no `merge_group` trigger: main has no merge queue, and in one GitHub would run the queued
+commit's copy of the workflow, so a pull request that changed `trusted-gate.yml` would report its own result. The
+gate is not a required check (#138, closed as not planned), so a merge queue turned on later would not wait for it;
+it would wait for "CI result", which needs `merge_group` back in `ci.yml` and `codeql.yml` first
+([CI](#ci)). Adding `merge_group` back here as well would bring the self-reported run back.
 
 **The event policy it needs.** Since 2 Dec 2026, GitHub blocks `pull_request_target` by default in public
 repositories, unless an Actions event policy allows it
@@ -254,10 +256,11 @@ annotation. Every gate run from 4 Dec 2026 ended that way, and the workflow was 
 ([#421](https://github.com/jtouley/health-data-registry/issues/421)). Only the maintainer can allow the event:
 
 1. Settings → Actions → Policies: add an event policy targeted at the workflow file
-   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow the events in the
-   file's `on:` block, `pull_request_target` and `merge_group`: event rules are an allowlist for the workflows
-   they target, so a policy that names only `pull_request_target` could block the merge queue's runs once `main`
-   has one. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
+   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow only the event in the
+   file's `on:` block, `pull_request_target` (event rules are an allowlist for the workflows they target). A policy
+   set up before 20 Dec 2026 also allows `merge_group`: narrow it to `pull_request_target` alone, so that a
+   `merge_group` trigger added back to the file later ends in `startup_failure` instead of running the queued
+   commit's own copy of the gate. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
    contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
    run is still blocked.
 2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
@@ -327,8 +330,8 @@ merges, the next pull request is judged by the changed gate; the gate only makes
 weakened by logic (a test that asserts nothing, a step whose command is changed to `true`, a comparison flipped
 inside a script), and an allowlist entry needs no person, only a review round that reads the gate's list of new
 entries; one entry allows its line any number of times in that file
-([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the `main` it ran against: it doesn't
-run again when `main` moves, and the merge queue's run of a gate-changing pull request is self-reported (above).
+([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the
+`main` it ran against: it doesn't run again when `main` moves.
 It runs only after the pull request is open, not in `make precheck`
 ([#140](https://github.com/jtouley/health-data-registry/issues/140)).
 
