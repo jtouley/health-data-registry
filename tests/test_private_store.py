@@ -230,15 +230,16 @@ def test_a_degraded_rerun_keeps_what_the_missing_api_gave_before(reg: Registry, 
 
 def test_keep_stored_rules(reg: Registry) -> None:
     sup = reg.get("idweek_abstracts").entry.source.supplements[-1]
+    cols = doi_harvest.columns(reg.get("idweek_abstracts"))
     new = a_row(DOI_A, title="Antiseptic bathing", abstract_text=None, pubmed_pmid="9")
     old = a_row(
         DOI_A, abstract_text="kenya sepsis", abstract_tier="public", abstract_licence="cc-by", pubmed_pmid="1",
         pmcid="PMC1", metadata_sources="crossref; europepmc", europepmc_source_url="https://www.ebi.ac.uk/x",
         europepmc_raw_sha256="1" * 64, europepmc_retrieved_at="t",
     )  # fmt: skip
-    assert doi_harvest.keep_stored(new, None, sup=sup, missed={"europepmc"}) is new
-    assert doi_harvest.keep_stored(new, old, sup=sup, missed=set()) is new
-    out = doi_harvest.keep_stored(new, old, sup=sup, missed={"europepmc"})
+    assert doi_harvest.keep_stored(new, None, sup=sup, missed={"europepmc"}, cols=cols) is new
+    assert doi_harvest.keep_stored(new, old, sup=sup, missed=set(), cols=cols) is new
+    out = doi_harvest.keep_stored(new, old, sup=sup, missed={"europepmc"}, cols=cols)
     assert out["pubmed_pmid"] == "9" and out["pmcid"] == "PMC1"  # a value the new row has wins
     assert (out["abstract_text"], out["abstract_tier"], out["abstract_licence"]) == (
         "kenya sepsis",
@@ -251,13 +252,19 @@ def test_keep_stored_rules(reg: Registry) -> None:
         and out["metadata_sources"] == "crossref; europepmc"
     )
     # OpenAlex missed but it gave the old row nothing: not listed as a source.
-    only_oa = doi_harvest.keep_stored(new, old, sup=sup, missed={"openalex"})
+    only_oa = doi_harvest.keep_stored(new, old, sup=sup, missed={"openalex"}, cols=cols)
     assert only_oa["metadata_sources"] == "crossref" and only_oa.get("openalex_source_url") is None
     # A link-only year, or a stored row whose text was link only, never brings text back.
     link_only = sup.model_copy(update={"text_policy": "link_only"})
-    assert doi_harvest.keep_stored(new, old, sup=link_only, missed={"europepmc"})["abstract_text"] is None
+    assert (
+        doi_harvest.keep_stored(new, old, sup=link_only, missed={"europepmc"}, cols=cols)["abstract_text"]
+        is None
+    )
     old_lo = {**old, "abstract_tier": "link_only"}
-    assert doi_harvest.keep_stored(new, old_lo, sup=sup, missed={"europepmc"})["abstract_text"] is None
+    assert (
+        doi_harvest.keep_stored(new, old_lo, sup=sup, missed={"europepmc"}, cols=cols)["abstract_text"]
+        is None
+    )
 
 
 def test_a_complete_run_replaces_the_year_and_a_sample_only_upserts(reg: Registry, tmp_path: Path) -> None:

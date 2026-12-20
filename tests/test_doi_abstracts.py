@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from datetime import UTC, datetime
@@ -193,7 +194,10 @@ def test_abstract_tier_follows_the_licence_and_needs_text() -> None:
 # ------------------------------------------------------------------------------------------------ licence policy
 
 CC0 = "https://creativecommons.org/publicdomain/zero/1.0/"
-ROW_COLS = doi_harvest.ROW_ATTRIBUTION
+# The conference's declared column roles (its catalog entry's research_columns, #1066).
+IDWEEK_COLS = doi_harvest.columns(load_registry(Path(__file__).resolve().parents[1]).get("idweek_abstracts"))
+assert IDWEEK_COLS.attribution is not None
+ROW_COLS = IDWEEK_COLS.attribution
 
 
 def attributed(**over: Any) -> dict[str, Any]:
@@ -280,7 +284,7 @@ def test_rows_are_public_only_for_attributed_cc_by_and_cc0() -> None:
     )
 
     def tier(a: doi.Abstract) -> tuple[str, str | None]:
-        r = doi_harvest.row(a, sup=SUP, prov=prov, conference_name="IDWeek")
+        r = doi_harvest.row(a, sup=SUP, prov=prov, conference_name="IDWeek", cols=IDWEEK_COLS)
         return r["abstract_tier"], r["abstract_text"]
 
     text = "We studied MRSA."
@@ -885,7 +889,10 @@ def test_conferences_and_supplements_come_from_the_catalog(registry: Any) -> Non
         ds.entry.source.supplements[:] = saved
     for ds in confs.values():
         cols = ds.contract.column_names
-        assert set(doi_harvest.RESEARCH_INDEX_COLUMNS) <= cols, ds.id
+        declared = doi_harvest.columns(ds)  # every role a harvest writes and reads, declared in the catalog
+        # Every conference's rows share one research index, and its own contract holds each column it names.
+        assert declared.index == doi_harvest.columns(next(iter(confs.values()))).index, ds.id
+        assert declared.index and set(declared.named()) <= cols, ds.id
         assert private.primary_key(ds) == ("doi",)
         assert set(ds.entry.source.enrich_hosts) == {doi.OPENALEX_HOST, doi.EUROPEPMC_HOST}
         assert ds.entry.source.host == doi.CROSSREF_HOST
@@ -921,6 +928,12 @@ def test_the_catalog_checks_doi_sources(tmp_path: Path) -> None:
             load_registry(tmp_path)
 
     broken(lambda c: c["source"].update(conference=None))
+    # Column roles name only the contract's columns (#1066).
+    broken(lambda c: c["research_columns"].update(text="abstract_body"))
+    broken(lambda c: c["research_columns"]["provenance"]["openalex"].update(source_url="openalex_url"))
+    broken(
+        lambda c: c["research_columns"].update(role="text")
+    )  # an undeclared role is refused, never ignored
     broken(lambda c: c["source"].update(conference="IDWeek"))
     broken(lambda c: c["source"].update(conference_name=None))
     broken(lambda c: c["source"].update(supplements=[]))
@@ -1044,3 +1057,30 @@ def test_every_abstract_contract_checks_its_retrieval_times(dataset: str) -> Non
 def test_retrieval_time_rules(rows: list[tuple[str | None, ...]], failing: set[str]) -> None:
     for dataset in ABSTRACT_CONTRACTS:
         assert _failing(_when_rules(dataset), rows) == failing
+
+
+def test_a_harvest_needs_every_column_role_declared() -> None:
+    """#1066: which column holds the text, its tier and licence, the attribution and each enriching API's
+    provenance is the catalog's declaration; a conference that leaves one out is refused before anything is
+    fetched, in plain words."""
+    ds = load_registry().get("idweek_abstracts")
+    cols = doi_harvest.columns(ds)
+    assert set(cols.provenance) == set(doi_harvest.ENRICHERS)
+    for change, gap in (
+        ({"text_tier": None}, "text_tier"),
+        ({"attribution": None}, "attribution"),
+        ({"provenance": {"openalex": cols.provenance["openalex"]}}, "provenance.europepmc"),
+    ):
+        entry = ds.entry.model_copy(update={"research_columns": cols.model_copy(update=change)})
+        with pytest.raises(doi_harvest.HarvestRefused, match=gap):
+            doi_harvest.columns(dataclasses.replace(ds, entry=entry))
+
+
+def test_every_private_text_store_declares_its_text_column() -> None:
+    """#1066: the publish leak check searches the text column a private store declares, so a private store whose
+    contract keeps abstract text must declare it, or its text would never be checked."""
+    for ds in load_registry():
+        if ds.entry.tier == "private" and "abstract_text" in ds.contract.column_names:
+            assert (
+                ds.entry.research_columns is not None and ds.entry.research_columns.text == "abstract_text"
+            ), ds.id
