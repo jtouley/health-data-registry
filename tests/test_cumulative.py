@@ -318,7 +318,17 @@ def test_cumulative_refusals(tmp_path: Path, group_by: list[str], period: Any, m
     if msg is None:
         cm = compile_metric(reg.get("toy_cases"), "annual", group_by=group_by, period=period)
         assert (
-            cm.columns == ["state", "annual", "suppressed_rows", "period_status", "flag"]
+            # #545: the restated figures' own sum and its no-number count beside the sum.
+            cm.columns
+            == [
+                "state",
+                "annual",
+                "suppressed_rows",
+                "period_status",
+                "flag",
+                "restated_added_up",
+                "restated_parts_with_no_number",
+            ]
             and "Then added up across year" in cm.method
         )
         return

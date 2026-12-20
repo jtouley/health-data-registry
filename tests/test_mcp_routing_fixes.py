@@ -610,10 +610,11 @@ def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series
 
 
 def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:
-    # WHO's HIV incidence holds a sex dimension but declares no breakdown, so get_series can't split it by sex.
-    can, why = _why(reg, "new HIV infections in Kenya, women and men")["who_gho_hiv_incidence"]
-    assert can == "unknown"
+    # The Census age file holds a sex dimension but declares no breakdown, so get_series can't split it by sex.
+    why, _ = tools._subgroup_reason(reg, reg.get("census_state_pop_age"), "sex")
     assert "get_series can't split them by sex yet" in why
+    # WHO's HIV incidence now declares its sex breakdown (#495), so a question by sex is no longer held back by it.
+    assert tools._subgroup_reason(reg, reg.get("who_gho_hiv_incidence"), "sex")[0] == ""
 
 
 def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:
