@@ -129,8 +129,7 @@ These hold for every change:
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
   checks the PR can edit. It is advisory, never a required check
-  ([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned), so nothing waits for
-  it: the go-live bot's readiness PR merges on a green "CI result" alone (G17). It fails a PR that lowers a coverage
+  ([#138](https://github.com/jtouley/health-data-registry/issues/138), closed as not planned). It fails a PR that lowers a coverage
   or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in `.github/ratchet-allowlist.txt`, loosens a required check, touches `eval/sealed/`, bypasses or
   removes a hook, or changes the gate's own files with anything but tests, the allowlist and docs
   ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands in the same PR as the change
