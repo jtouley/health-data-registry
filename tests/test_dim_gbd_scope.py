@@ -47,17 +47,49 @@ def test_make_contracts_writes_the_mart_and_its_committed_sql_is_the_generated_t
 
 
 def test_one_row_per_declared_scope_and_nothing_else(registry: Registry) -> None:
+    # Expected rows straight from each contract's raw gbdScope items, not from the generator's own logic.
     from health_data_registry.gbd_scope import ScopeDim
 
     dim = ScopeDim(registry)
     declared = {
-        (ds.id, x.condition, x.cause, x.pathogen, ds.contract.gbd_scope[x.condition])
-        for ds in registry.datasets.values()
-        for x in ds.entry.gbd.causes
-        if x.condition in ds.contract.gbd_scope
+        (ds.id, i["condition"], i["gbdCause"], i.get("gbdPathogen"), i["scope"])
+        for ds in registry
+        for p in ds.contract.raw.get("customProperties") or []
+        if p.get("property") == "gbdScope"
+        for i in p["value"]
     }
+    assert declared
     assert set(dim.rows) == declared
     assert len(dim.rows) == len(declared)
+
+
+def test_a_condition_the_catalog_lists_twice_adds_no_row(registry: Registry) -> None:
+    import dataclasses
+
+    from health_data_registry import transform_gen as tg
+
+    ds = registry.get("cdc_arln_cauris")
+    x = next(x for x in ds.entry.gbd.causes if x.condition in ds.contract.gbd_scope)
+    twice = ds.entry.model_copy(deep=True)
+    twice.gbd.causes.append(x.model_copy(update={"cause": "Some other cause", "pathogen": None}))
+    reg = dataclasses.replace(
+        registry, datasets={**registry.datasets, ds.id: dataclasses.replace(ds, entry=twice)}
+    )
+    assert tg.dim_gbd_scope_sql(reg) == tg.dim_gbd_scope_sql(registry)
+
+
+def test_a_repeated_key_is_refused(registry: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+    from health_data_registry import gbd_scope
+    from health_data_registry import transform_gen as tg
+
+    once = tg.dim_gbd_scope_sql(registry)
+    monkeypatch.setattr(
+        tg,
+        "dim_gbd_scope_sql",
+        lambda *_a: once.replace("from declared", "from declared union all select * from declared"),
+    )
+    with pytest.raises(ValueError, match="twice"):
+        gbd_scope.ScopeDim(registry)
 
 
 def test_a_missing_model_contract_refuses_rather_than_falling_back(

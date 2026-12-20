@@ -2161,18 +2161,19 @@ def dim_condition_link_sql(registry: Registry, contract: Contract | None = None)
 
 
 def dim_gbd_scope_sql(registry: Registry, contract: Contract | None = None) -> str:
-    """dim_gbd_scope: each source contract's gbdScope, one row per condition whose catalog crosswalk's scope it
-    declares, with the GBD cause and pathogen that crosswalk names (validate checks the two agree). The server runs
-    this same text in memory (gbd_scope.py)."""
+    """dim_gbd_scope: each source contract's gbdScope items as declared, one row per condition, with the GBD cause and
+    pathogen the declaration itself names (validate checks they are the catalog crosswalk's). The contract is the
+    only source; the catalog's gbd.causes is never read here, so a condition it lists twice can't add a row. The
+    server runs this same text in memory (gbd_scope.py)."""
     contract = contract or _model_contract(registry, DIM_GBD_SCOPE)
     rows: list[dict[str, str | None]] = [
-        {"dataset": ds.id, "condition": x.condition, "gbd_cause": x.cause, "gbd_pathogen": x.pathogen,
-         "scope": ds.contract.gbd_scope[x.condition]}
+        {"dataset": ds.id, "condition": str(item["condition"]), "gbd_cause": str(item["gbdCause"]),
+         "gbd_pathogen": None if item.get("gbdPathogen") is None else str(item["gbdPathogen"]),
+         "scope": str(item["scope"])}
         for ds in registry
-        for x in ds.entry.gbd.causes
-        if x.condition in ds.contract.gbd_scope
+        for item in _custom_props(ds.contract.raw).get("gbdScope") or []
     ]  # fmt: skip
-    return f"-- {HEADER.format(src='contracts/ (gbdScope) and catalog/ (gbd)')}\n{_values_model(contract, rows, {})}\n"
+    return f"-- {HEADER.format(src='contracts/ (gbdScope)')}\n{_values_model(contract, rows, {})}\n"
 
 
 def intermediate_yml(ds: Dataset) -> str:

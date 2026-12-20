@@ -45,7 +45,11 @@ class ScopeDim:
         if bad:
             raise ValueError(f"dim_gbd_scope: scope {', '.join(bad)} is not in its contract's code list")
         self.rows: list[Row] = [cast(Row, tuple(r)) for r in got]
-        self._by_key: dict[tuple[str, str], Scope] = {(r[0], r[1]): r[4] for r in self.rows}
+        self._by_key: dict[tuple[str, str], Scope] = {}
+        for r in self.rows:
+            if (r[0], r[1]) in self._by_key:
+                raise ValueError(f"dim_gbd_scope: {r[0]} declares the scope of {r[1]!r} twice")
+            self._by_key[(r[0], r[1])] = r[4]
 
     def scope(self, dataset: str, condition: str) -> Scope | None:
         """The declared scope of one source's crosswalk for a condition, or None where its contract declares none."""
