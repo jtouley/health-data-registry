@@ -4,7 +4,12 @@
 #   - the contract-version check (`make contract-versions`, CI's Checks job): every changed contract file needs a
 #     version bump of a size one of its classes allows;
 #   - the maintainer's compatibility decisions (`health-data-registry decide compatibility`): a decision may only
-#     name a class marked compatible, and is refused across any change in a class that isn't.
+#     name a class marked compatible, and is refused across any change in a class that isn't;
+#   - the server, at load (contract_history.py, ADR 0026): a release or lake snapshot built with an earlier contract
+#     text kept in contracts/_history is read with NO decision when every path changed since is in a compatible
+#     class (the maintainer's decision of 20 Dec 2026). So `compatible: true` directly decides what the hosted server
+#     serves: marking a class compatible, or moving a pattern into one, widens what is read without anyone deciding
+#     it. The contract-version check refuses a change to this file that would make any kept text newly readable.
 #
 # Only `metadata` is compatible (the maintainer's ruling on #311): quality rules run when a hub release is built, so a
 # release built under old rules carries no result for new ones (hard rule 2: a check that never ran blocks), and
@@ -34,8 +39,8 @@ classes:
       qualifier read only when a question is answered, never by the dbt build, a data check or a hub release, that
       changes no number (gbdScope: how a GBD crosswalk's cause relates to a condition, which sets a row's note and
       whether it carries a GBD call; the maintainer's decision of 20 Dec 2026, #950). The stored rows and every
-      number read from them are unchanged, so a reader of the new version can read a release built with the old
-      one once the maintainer decides so.
+      number read from them are unchanged, so a reader of the new version reads a release built with the old one
+      with no decision, when the old text is kept in contracts/_history (ADR 0026).
   - name: rules
     bumps: [minor, major]
     compatible: false
