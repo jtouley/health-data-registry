@@ -9,6 +9,8 @@
 #              written here (hard rule 16), and fails when the config has no ci block. On the release pull request it
 #              only reports which datasets the release would serve and which it would leave out.
 #   check-env  (no secrets) the eval environment allows main only: its secrets are never read from another branch.
+#   models     the config's writer, answerer and judge model ids each exist, looked up with the eval key before any
+#              dataset job starts (#721).
 #   run        one job per dataset (fail-fast off, ci.max_parallel at a time) in the environment `eval`: a fresh lake
 #              copy of the dataset, its context pack, three writer calls (one per focus), each set registered by its
 #              sha256, the answerer (eval/drive.py through the real server), one judge call per set, and the
@@ -86,6 +88,7 @@ jobs:
       datasets: ${{ steps.plan.outputs.datasets }}
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
       sets: ${{ steps.plan.outputs.sets }}
+      writer_model: ${{ steps.plan.outputs.writer_model }}
       answerer_model: ${{ steps.plan.outputs.answerer_model }}
       judge_model: ${{ steps.plan.outputs.judge_model }}
     steps:
@@ -122,7 +125,7 @@ jobs:
           uv run --no-sync python -m eval.golive_ci plan "${pending[@]}" > "$RUNNER_TEMP/plan.json"
           # The config's models are checked as single tokens (golive.Ci), so none can add a line here.
           jq -r '"datasets=\(.datasets | tojson)", "sets=\(.sets | tojson)", "max_parallel=\(.max_parallel)",
-                 "answerer_model=\(.answerer_model)", "judge_model=\(.judge_model)"' \
+                 "writer_model=\(.writer_model)", "answerer_model=\(.answerer_model)", "judge_model=\(.judge_model)"' \
             "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           {
             echo "## Go-live plan"
@@ -157,9 +160,45 @@ jobs:
             || { echo "::error::The eval environment's deployment branches can't be read. $owner_step"; exit 1; }
           [ "$policies" = "branch:main" ] || { echo "::error::The eval environment's deployment branches are not main alone. $owner_step"; exit 1; }
 
+  models:
+    name: The configured models exist
+    needs: [plan, check-env]
+    # Before any dataset job spends anything (#721): each of the config's three model ids is looked up once with
+    # the eval environment's key, so a wrong id fails here with its name, not in every set at `write`. Only on main,
+    # like every job that reads the key.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: eval
+    permissions: {}
+    steps:
+      - name: Look up each model id (fails closed)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WRITER_MODEL: ${{ needs.plan.outputs.writer_model }}
+          ANSWERER_MODEL: ${{ needs.plan.outputs.answerer_model }}
+          JUDGE_MODEL: ${{ needs.plan.outputs.judge_model }}
+        run: |
+          set -euo pipefail
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "::error::The eval environment has no secret ANTHROPIC_API_KEY. Add it in Settings > Environments > eval. Nothing was run."; exit 1; }
+          bad=0
+          for role in writer answerer judge; do
+            var="${role^^}_MODEL"
+            id="${!var}"
+            # The key goes to curl on stdin as a header, never on its command line. The id is one token
+            # (golive.Ci checks it), so it can't change the URL's path.
+            code=$(printf 'x-api-key: %s\n' "$ANTHROPIC_API_KEY" | curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+              -H @- -H "anthropic-version: 2023-06-01" "https://api.anthropic.com/v1/models/$id") || code=000
+            case "$code" in
+              200) echo "ci.${role}_model $id: found." ;;
+              404) echo "::error::ci.${role}_model in control_plane/golive.yaml is $id, which the Claude API doesn't know. Fix the id there; nothing was run."; bad=1 ;;
+              *) echo "::error::ci.${role}_model $id could not be checked (the Claude API answered $code). Nothing was run; try again, or check the key."; bad=1 ;;
+            esac
+          done
+          exit "$bad"
+
   run:
     name: Run one dataset
-    needs: [plan, check-env]
+    needs: [plan, check-env, models]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     environment: eval
@@ -171,6 +210,9 @@ jobs:
     env:
       DATASET: ${{ matrix.dataset }}
       HDR_LAKE: ${{ github.workspace }}/lake
+      # Each job's lake is its own, so the jobs running side by side can't share a host's pace; each waits
+      # max_parallel times the usual pace instead, so a host sees no more than one job would send (#832).
+      HDR_PACE_SCALE: ${{ needs.plan.outputs.max_parallel }}
     steps:
       - name: Both secrets are set (fails closed)
         env:
@@ -303,6 +345,8 @@ jobs:
               --fixes "$d/out/fix_items.json" "${kept[@]}" --out "$OUT/fixes-$i.json" > "$d/redact.log" 2>&1 \
               || { fail "its fix items could not be redacted"; continue; }
             cp "$d/out/record.json" "$OUT/record-$i.json"
+            # The registrations after every set, so a job that times out still exports the sets it finished (#831).
+            cp control_plane/readiness_runs/sets.jsonl "$OUT/sets.jsonl"
             # Recorded: the set's plaintext, the answers and the full fix items are no longer needed here.
             rm -rf "$d"
             echo "Set $i recorded."
@@ -314,7 +358,9 @@ jobs:
             exit 1
           fi
       - name: Keep the records, registrations and redacted fix items (no question, key or answer)
-        if: ${{ !cancelled() }}
+        # always(): a job that hits its timeout is cancelled, and the sets it finished still count (#831). $OUT
+        # holds no plaintext.
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golive-${{ matrix.dataset }}
@@ -327,8 +373,8 @@ jobs:
 
   export:
     name: Record the runs in the ops log
-    needs: [plan, check-env, run]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.check-env.result == 'success' && needs.plan.outputs.datasets != '[]' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [plan, check-env, models, run]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.check-env.result == 'success' && needs.models.result == 'success' && needs.plan.outputs.datasets != '[]' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: eval

@@ -93,6 +93,7 @@ SERVER_SETTINGS = frozenset(
         "HDR_REGISTRY",
         "HDR_CONTROL_PLANE",
         "HDR_FETCH_AT_RUN_TIME",
+        "HDR_PACE_SCALE",
         "HDR_CACHE",
         "HDR_CACHE_DIR",
         "HDR_CACHE_MAX_GB",
