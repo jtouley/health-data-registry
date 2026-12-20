@@ -1,5 +1,8 @@
 dataset: mdhhs_measles_county
-version: 0.1.0
+# 0.2.0 (#288, #541): both counts can be empty (the contract doesn't require them), so a sum over counties where one
+# has no number adds the counties that have one, and suppressed_rows says how many had none; it used to give no
+# total. An empty count is never counted as 0.
+version: 0.2.0
 # Counties and the map's key add up: one row per county and no total row (the contract's grain check and totalRows).
 dimensions:
   - {name: county, column: county, type: categorical, non_additive: false, description: "Michigan county the cases are assigned to."}
