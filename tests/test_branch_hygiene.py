@@ -1138,7 +1138,11 @@ def test_q_quotes_everything_but_slashes() -> None:
     assert bh.q("a/b c#d") == "a/b%20c%23d"
 
 
-def test_main_run_writes_the_report_and_changes(gh: FakeGitHub, tmp_path: Path, capsys: Any) -> None:
+def test_main_run_writes_the_report_and_changes(
+    gh: FakeGitHub, tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # main's read-back waits run on a fake sleep
+    monkeypatch.setattr(bh.time, "sleep", [].append)
     gh.tag_points_elsewhere = True
     report, changes = tmp_path / "r.md", tmp_path / "c.md"
     argv = ["run", "--repo", REPO, "--report", str(report), "--changes", str(changes), "--run-url", "u"]
@@ -1151,8 +1155,9 @@ def test_main_run_writes_the_report_and_changes(gh: FakeGitHub, tmp_path: Path, 
 
 
 def test_main_run_that_stops_early_still_reports_what_it_deleted(
-    gh: FakeGitHub, tmp_path: Path, capsys: Any
+    gh: FakeGitHub, tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(bh.time, "sleep", [].append)  # main's read-back waits run on a fake sleep
     real = gh.request
 
     def broken(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
