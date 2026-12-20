@@ -190,18 +190,26 @@ def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
     assert "Candida" not in body
 
 
-def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run() -> None:
+def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """cflite_pr.yml starts only for the modules fuzz/fuzz_*.py import and everything those import, however
     indirectly. A list that misses one would let a change to fuzzed code merge unfuzzed; one that keeps a module no
-    harness reaches only wastes a run. So the list must equal the import graph's closure, exactly."""
+    harness reaches only wastes a run. So the list must equal the import graph's closure, exactly.
+
+    The graph sees static imports and module names written as literals. It can't follow a name built at run time,
+    so a reached module that calls importlib.import_module with anything but a literal fails this test until it is
+    named in DYNAMIC below, with why its targets are or aren't listed. A reached module outside src/ (other than
+    the two package markers the graph picks up from strings) fails it too, rather than being dropped."""
     import importlib.util
+    import re as _re
     import sys
 
-    sys.path.insert(0, str(ROOT / "scripts"))
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     spec = importlib.util.spec_from_file_location("mutate_changed", ROOT / "scripts" / "mutate_changed.py")
     assert spec and spec.loader
     mc = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("mutate_changed", mc)
+    monkeypatch.setitem(sys.modules, "mutate_changed", mc)
     spec.loader.exec_module(mc)
 
     files, deps = mc.import_graph(ROOT)
@@ -214,7 +222,27 @@ def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run() -> Non
             if d not in seen:
                 seen.add(d)
                 todo.append(d)
-    reached = {files[n].as_posix() for n in seen if files[n].as_posix().startswith("src/")}
+    paths_reached = {files[n].as_posix() for n in seen}
+    # golive.py and transform_gen.py name the eval/ and tests/ packages in strings; nothing in a harness runs them.
+    markers = {"eval/__init__.py", "tests/__init__.py"}
+    outside = sorted(p for p in paths_reached - markers if not p.startswith(("src/", "fuzz/")))
+    assert not outside, f"a harness reaches code outside src/: list it in cflite_pr.yml and here: {outside}"
+    reached = {p for p in paths_reached if p.startswith("src/")}
+
+    # Each reached module that imports by a name built at run time, and why the list is still complete.
+    dynamic = {
+        # _lazy() loads an adapter type by name for adapters.TYPES. No harness dispatches through TYPES (and the
+        # fuzz build can't bundle those modules either), so the lazily loaded adapters are rightly not listed.
+        "src/health_data_registry/adapters/_types.py",
+        # import_module(BROWSER_MODULE): a constant naming browser_fetch, which the graph reads and the list has.
+        "src/health_data_registry/sitemaps.py",
+    }
+    call = _re.compile(r"import_module\((?![\"'])")
+    found = {p for p in reached if call.search((ROOT / p).read_text(encoding="utf-8"))}
+    assert found == dynamic, (
+        f"fuzzed modules that import by a run-time name changed: new {sorted(found - dynamic)}, "
+        f"gone {sorted(dynamic - found)}. List what they can load in cflite_pr.yml, then update this test."
+    )
 
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "cflite_pr.yml").read_text(encoding="utf-8"))
     paths = workflow[True]["pull_request"]["paths"]  # PyYAML reads the key `on` as True

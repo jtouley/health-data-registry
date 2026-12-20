@@ -8,7 +8,9 @@ on:
     # Only the code a harness can run: the modules fuzz/fuzz_*.py import and everything those import,
     # however indirectly (scripts/mutate_changed.py's import graph), plus the harnesses, the builder and this file.
     # A pull request that changes other modules (the tools, the server, analysis) starts no fuzzing run;
-    # tests/test_workflows.py fails when this list and the import graph disagree.
+    # tests/test_workflows.py fails when this list and the import graph disagree. GitHub matches `paths` against a
+    # pull request's first 300 changed files only, so a larger one whose fuzzed change lies past them starts no run;
+    # the Thursday batch run (cflite_batch.yml) fuzzes every harness whatever changed.
     paths:
       - "src/health_data_registry/__init__.py"
       - "src/health_data_registry/access.py"
