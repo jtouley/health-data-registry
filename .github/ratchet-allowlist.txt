@@ -169,3 +169,10 @@ tests/test_commit_checks.py :: def test_mutation_shards_asks_mutate_changed_s_ow
 tests/test_commit_checks.py :: def test_mutation_shards_reports_a_split_past_the_matrix_limit
 tests/test_commit_checks.py :: def test_mutation_shards_refuses_untracked_python_it_would_count
 tests/test_mutate_changed.py :: def test_headroom_failure_counts_from_max_shards
+
+# #997: Python 3.13's test shards move to a job of their own, test_313, so that a run that tests on 3.12 alone
+# (every pull request, since #996) starts none of them; before, ten 3.13 jobs started on every pull request only to
+# exit, each taking a runner slot. The job runs exactly when the changes job selected tests and its list of Pythons
+# names 3.13 (push to main, the merge queue, nightly, by hand), and CI result fails a run whose 3.13 shards ran
+# when the list leaves 3.13 out, or did not pass when it names it.
+.github/workflows/ci.yml :: if: needs.changes.outputs.tests != 'none' && contains(fromJSON(needs.changes.outputs.pythons), '3.13')
