@@ -23,7 +23,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--shard",
         default=None,
         metavar="K/N",
-        help="run every Nth collected test, starting at the Kth (CI's test shards; tests/sharding.py)",
+        help="run the Kth of N time-balanced shares of the collected tests (CI's test shards; tests/sharding.py)",
     )
 
 
@@ -59,7 +59,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     workeroutput = getattr(config, "workeroutput", None)
     if workeroutput is not None:
         workeroutput["shard_total"] = len(items)
-    keep, rest = sharding.split(items, shard, of)
+    weights = sharding.load_weights(Path(__file__).with_name("shard_weights.json"))
+    keep, rest = sharding.split(items, shard, of, lambda item: weights(getattr(item, "nodeid", str(item))))
     if rest:
         config.hook.pytest_deselected(items=rest)
     items[:] = keep

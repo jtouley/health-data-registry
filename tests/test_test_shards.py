@@ -35,6 +35,51 @@ def test_round_robin_spreads_a_run_of_slow_tests() -> None:
     assert keep == [1, 4, 7]
 
 
+@pytest.mark.parametrize("of", [1, 2, 3, 10])
+@pytest.mark.parametrize("n", [0, 1, 5, 13, 100])
+def test_the_weighted_shards_run_each_item_exactly_once(n: int, of: int) -> None:
+    items = [f"t{i}" for i in range(n)]
+    weight = {f"t{i}": float(i % 7) for i in range(n)}.__getitem__
+    runs: list[str] = []
+    for shard in range(1, of + 1):
+        keep, rest = sharding.split(items, shard, of, weight)
+        assert sorted(keep + rest) == sorted(items) and not set(keep) & set(rest)
+        assert keep == [i for i in items if i in set(keep)]  # each shard keeps the collection order
+        runs += keep
+    assert sorted(runs) == sorted(items)
+
+
+def test_the_weighted_shards_spread_the_slow_tests_and_balance_the_time() -> None:
+    # Three slow tests next to each other in the collection: round robin by count could put two on one shard of
+    # three; by time each gets its own, and the quick ones fill around them.
+    items = ["slow_a", "slow_b", "slow_c", *(f"q{i}" for i in range(30))]
+    weight = {"slow_a": 50.0, "slow_b": 40.0, "slow_c": 30.0}
+    shards = [sharding.split(items, k, 3, lambda i: weight.get(i, 1.0))[0] for k in (1, 2, 3)]
+    assert [sum(i.startswith("slow") for i in keep) for keep in shards] == [1, 1, 1]
+    loads = [sum(weight.get(i, 1.0) for i in keep) for keep in shards]
+    assert max(loads) - min(loads) <= 1.0
+
+
+def test_the_weighted_split_is_the_same_on_every_call() -> None:
+    items = [f"t{i}" for i in range(50)]
+    weight = {f"t{i}": 1.0 for i in range(50)}.__getitem__  # all ties: placed in collection order
+    assert sharding.split(items, 2, 4, weight) == sharding.split(items, 2, 4, weight)
+    assert sharding.split(items, 1, 4, weight)[0][:3] == ["t0", "t4", "t8"]
+
+
+def test_the_recorded_weights_load_and_default_the_rest(tmp_path: Path) -> None:
+    weights = sharding.load_weights(ROOT / "tests" / "shard_weights.json")
+    assert weights("tests/not_a_test.py::nothing") > 0  # a test not listed weighs the default
+    path = tmp_path / "w.json"
+    path.write_text('{"default_s": 0.5, "tests": {"a::b": 9}}', encoding="utf-8")
+    weights = sharding.load_weights(path)
+    assert (weights("a::b"), weights("c::d")) == (9.0, 0.5)
+    for bad in ('{"default_s": 0, "tests": {}}', '{"default_s": 1, "tests": {"a": -1}}', '{"tests": {}}'):
+        path.write_text(bad, encoding="utf-8")
+        with pytest.raises((ValueError, KeyError)):
+            sharding.load_weights(path)
+
+
 @pytest.mark.parametrize("spec", ["", "0/2", "3/2", "1/0", "a/b", "1", "1/2/3", "-1/2", " 2 / 2"])
 def test_a_bad_shard_is_refused(spec: str) -> None:
     with pytest.raises(ValueError, match="K/N"):
@@ -190,6 +235,9 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert 'PYTEST_ADDOPTS="${PYTEST_ADDOPTS} --cov --cov-report="' in tests_step["run"]
     # The gated pytest line is the one main has (the Trusted gate refuses any change to it).
     assert 'uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"' in tests_step["run"]
+    # A shard that runs nothing (3.13 on a pull request) saves no uv cache, which must not fail its job.
+    setup_uv = next(s for s in test["steps"] if "setup-uv" in str(s.get("uses")))
+    assert setup_uv["with"]["ignore-nothing-to-cache"] is True
     upload = next(s for s in test["steps"] if "upload-artifact" in str(s.get("uses")))
     assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the

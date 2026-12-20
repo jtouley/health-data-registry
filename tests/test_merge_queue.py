@@ -125,11 +125,13 @@ def test_only_a_pr_run_with_a_queue_is_narrowed(
     out, uv_args = _run_impact_step(tmp_path, event, ref, queue)
     if narrowed:
         assert f"--base {'a' * 40}" in uv_args and "--full" not in uv_args
-        assert 'pythons=["3.12"]\n' in out
     else:
         assert "--full" in uv_args and "--base" not in uv_args
-        assert 'pythons=["3.12","3.13"]\n' in out
+    # Every pull request tests on 3.12 alone (the maintainer's decision of 20 Dec 2026); every other run on both,
+    # so main's push run, the merge queue and nightly still test each Python.
     is_pr = event == "pull_request"
+    assert ('pythons=["3.12"]\n' if is_pr else 'pythons=["3.12","3.13"]\n') in out
+    assert out.count("pythons=") == 1
     # The ratchet and the contract-version check still compare; the merge queue compares with the main it merges
     # into, so they run on the merged tree before it lands.
     compares = is_pr or event == "merge_group"
