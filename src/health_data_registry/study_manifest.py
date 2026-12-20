@@ -467,6 +467,7 @@ REPLAY_FINDINGS = (
     "source_added",  # a source the replay read that the recorded study didn't
     "source_changed",  # a source was read from another copy than the one recorded
     "definitions_changed",  # how a source's figures are read changed (contract or semantic version)
+    "population_changed",  # the study population changed: the protocol's population or inclusion, or the places or subgroup
     "analysis_changed",  # the steps, the app or its dependencies changed
     "formatting_only",  # the table's layout or notes changed, its numbers didn't
     "values_changed",  # the numbers changed, with one of the reasons above
@@ -551,6 +552,48 @@ def _row_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str],
         f"{', '.join(str(x) for x in k)} (removed)" for k in removed[: max(0, _EXAMPLES - len(examples))]
     ]
     return counts, examples
+
+
+# What sets the population a study's figures describe, by name, in the words a physician reads: the protocol's own
+# fields, and the step arguments that pick the places or the subgroup. A period (years, weeks) is not a population.
+_POPULATION_PROTOCOL = {"population": "the study population", "inclusion": "the inclusion criteria"}
+_POPULATION_ARGUMENTS = {
+    "locations": "the places",
+    "location": "the place",
+    "other_location": "the place compared",
+    "sex": "the sex",
+    "age_group": "the age group",
+    "race_ethnicity": "the race and ethnicity group",
+    "group_by": "the groups compared",
+    "group": "the group",
+    "other_group": "the group compared",
+}
+
+
+def _population_changes(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[str], list[str], bool]:
+    """What changed the study population, as (names, words), and whether the steps changed in any other way. Steps
+    are compared one by one when they call the same tools in the same order; otherwise they changed as a whole."""
+    names = [k for k in _POPULATION_PROTOCOL if a["protocol"].get(k) != b["protocol"].get(k)]
+    words = [_POPULATION_PROTOCOL[k] for k in names]
+    sa, sb = a["steps"], b["steps"]
+    if [x["tool"] for x in sa] != [y["tool"] for y in sb]:
+        return names, words, True
+    other = False
+    for x, y in zip(sa, sb, strict=True):
+        for k in dict.fromkeys([*x["arguments"], *y["arguments"]]):
+            if x["arguments"].get(k) == y["arguments"].get(k):
+                continue
+            if k in _POPULATION_ARGUMENTS:
+                if k not in names:
+                    names.append(k)
+                    words.append(_POPULATION_ARGUMENTS[k])
+            else:
+                other = True
+    return names, words, other
+
+
+def _and(words: Sequence[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def _namer(inputs: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> dict[str, str]:
@@ -641,7 +684,13 @@ def verify(
                 f"Since the study was recorded, {called[sid]}'s definitions (how its figures are read) were updated, "
                 "so a difference can come from that."
             )
-    steps_changed = a["steps"] != b["steps"]
+    changed, words, steps_changed = _population_changes(a, b)
+    if changed:
+        findings.append(_finding("population_changed", "; ".join(changed)))
+        said.append(
+            f"The replay asked about a different population than the recorded study ({_and(words)} changed), so "
+            "a difference can come from that."
+        )
     software = {(x["app_revision"], x["dependency_ref"]) for x in a["inputs"]} != {
         (y["app_revision"], y["dependency_ref"]) for y in b["inputs"]
     }

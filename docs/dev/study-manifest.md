@@ -64,6 +64,7 @@ compared.
 | `source_added` | The replay read a source the recorded study didn't | "The replay also read US Census Bureau, which the recorded study didn't." |
 | `source_changed` | A source was read from another copy | "CDC NNDSS Weekly Data was read from a newer copy (fetched 2026-12-10 instead of 2026-12-01)." |
 | `definitions_changed` | A contract or semantic version changed | "Since the study was recorded, CDC NNDSS Weekly Data's definitions (how its figures are read) were updated, so a difference can come from that." |
+| `population_changed` | The protocol's population or inclusion criteria, or a step's places or subgroup (sex, age group, race and ethnicity, the groups compared), changed; a period is not a population | "The replay asked about a different population than the recorded study (the places and the age group changed), so a difference can come from that." |
 | `analysis_changed` | The steps, the app revision or its dependencies changed | "The replay ran a different version of the analysis (its steps or the software changed), so a difference can come from that." |
 | `formatting_only` | The layout or notes changed, the rows didn't (rows are matched by column name, so a reorder is no change) | "Only the layout or notes of the table changed; the numbers are the same." |
 | `values_changed` | The rows changed, with one of the reasons above | "The numbers changed: 1 row changed (for example Michigan, 2024: cases 41 → 44; rate per 100k 0.41 → 0.44)." |
