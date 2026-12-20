@@ -4426,7 +4426,7 @@ def get_aligned_with_gbd(
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
                         pathogen=xw.pathogen if xw else None,
-                        scope=ds.contract.gbd_scope.get(xw.condition) if xw else None,
+                        scope=registry.gbd_scopes.scope(ds.id, xw.condition) if xw else None,
                         gbd_measure=gbd_measure,
                         no_gbd_measure=no_gbd,
                         pathogen_measures=ETIOLOGY_MEASURES,
@@ -4506,7 +4506,7 @@ def get_aligned_with_gbd(
         # No row carries a call (none matched, the place basis is unresolved, or none is supported): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
         crosswalks = [
-            (x, s, ds.contract.gbd_scope.get(x.condition))
+            (x, s, registry.gbd_scopes.scope(ds.id, x.condition))
             for ds, s in matches
             for x in ds.entry.gbd.causes
             if x.condition == s.condition

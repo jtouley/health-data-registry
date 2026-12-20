@@ -8,13 +8,13 @@ Usage (from .github/workflows/branch-hygiene.yml; GH_TOKEN in the environment):
 
 Never touched: the default branch; a branch that is protected, by branch protection or by a ruleset that
 restricts deletion (checked through the API for each branch, never assumed); the head or base of an open pull
-request from this repository, and the pre-pr/<head> twin of an open pull request's head; dependabot/*; the
+request from this repository; dependabot/*; the
 `keep` list in config/branch_keep.yaml; a name outside [A-Za-z0-9._/-]; and any branch pushed to or committed to
 in the last 24 hours. A branch that is the base of an open pull request from a fork is not deleted either: it is
 reported for a maintainer, so an outsider's pull request can't keep a branch silently. Open pull requests are
 checked again right before each delete.
 
-Archived (in this order): a CI probe branch (the `probes` patterns); a pre-pr/* or wip/* branch whose head
+Archived (in this order): a CI probe branch (the `probes` patterns); a wip/* branch whose head
 commit belongs only to closed pull requests (merged or abandoned); any branch with no push and no commit for
 7 days. Purged: the `purge` list, deleted with no tag because its content must not stay in the repo (the
 protections and the 24-hour rule still apply). One run deletes at most MAX_DELETES branches, purges first;
@@ -28,10 +28,7 @@ only then delete it. A branch whose tag can't be verified, or that moved, became
 request, is reported and never deleted. Every step is idempotent.
 
 `pr-closed` runs when a pull request closes: when it merged, it tags the head (the repository auto-deletes the
-branch); either way it archives the pull request's pre-pr/<branch> twin, if the twin's head is the pull
-request's head or an ancestor of it, and no other open pull request holds it. Every protection above applies,
-the 24-hour rule included: a twin pushed to or committed to in the last 24 hours is left for the daily sweep,
-which archives it once it is older (its pull request is closed).
+branch). A pull request closed without merging leaves its branch to the daily sweep.
 
 Reports are Markdown (the tracking issue, the job summary): branch names are limited to [A-Za-z0-9._/-] and
 free text loses backticks, @ and angle brackets, so a report can't format the issue or mention anyone.
@@ -61,7 +58,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "config" / "branch_keep.yaml"
 INACTIVE = timedelta(days=7)
 FRESH = timedelta(hours=24)
-TWIN = "pre-pr/"
 # Branch names this tool will act on: plain characters only, so a name is safe in a tag name, a URL path and
 # a report. Any other name is kept and reported.
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
@@ -81,7 +77,7 @@ PAUSE = 2.0  # seconds between deletes in a live run (content-creating requests 
 READ_BACK_WAITS = (1.0, 2.0, 4.0, 8.0)
 BODY_PEEK = 2048  # bytes of a refusal's body read to tell a secondary rate limit from a permission error
 # A probe pattern with a glob must not match any of these ordinary names.
-ORDINARY = ("main", "a", "x/y", "feat/x", "fix/x", "wip/x", "claude/x", "pre-pr/x", "pre-pr/feat/x", "ci/x")
+ORDINARY = ("main", "a", "x/y", "feat/x", "fix/x", "wip/x", "claude/x", "ci/x")
 GLOB = re.compile(r"[*?\[]")
 
 
@@ -321,8 +317,6 @@ def exclusion(name: str, protected: bool, state: RepoState, cfg: Config) -> str 
         return "has an open pull request"
     if name in state.open_bases:
         return "base of an open pull request"
-    if name.startswith(TWIN) and name[len(TWIN) :] in state.open_heads:
-        return "pre-pr twin of an open pull request"
     if name.startswith("dependabot/"):
         return "dependabot branch"
     kept = cfg.kept_by(name)
@@ -345,12 +339,10 @@ def deletion_rules(api: Api, repo: str, branch: str) -> str | None:
 
 
 def open_pull(api: Api, repo: str, branch: str) -> str | None:
-    """Why an open pull request now uses the branch (as head, as base, or its pre-pr/ twin's head), or None."""
+    """Why an open pull request now uses the branch (as head or as base), or None."""
     owner = repo.split("/")[0]
-    heads = [branch] + ([branch[len(TWIN) :]] if branch.startswith(TWIN) else [])
-    for h in heads:
-        if api.request("GET", f"/repos/{repo}/pulls?state=open&head={q(owner)}:{q(h)}&per_page=1"):
-            return "an open pull request uses it now" if h == branch else "its pull request is open again"
+    if api.request("GET", f"/repos/{repo}/pulls?state=open&head={q(owner)}:{q(branch)}&per_page=1"):
+        return "an open pull request uses it now"
     if api.request("GET", f"/repos/{repo}/pulls?state=open&base={q(branch)}&per_page=1"):
         return "it is now the base of an open pull request"
     return None
@@ -407,14 +399,13 @@ def closed_pr(api: Api, repo: str, branch: str, sha: str) -> tuple[int, bool] | 
     """(number, merged) of the latest pull request this commit belongs to, if it belongs to no open one.
 
     GET /commits/{sha}/pulls lists open and merged pull requests only, for a commit not on the default branch,
-    so pull requests closed without merging are found by head branch: the branch itself and, for a pre-pr/
-    twin, the branch it shadows, where the pull request's last head is this commit."""
+    so pull requests closed without merging are found by head branch, where the pull request's last head is this
+    commit."""
     pulls = {int(p["number"]): p for p in api.request("GET", f"/repos/{repo}/commits/{sha}/pulls")}
     owner = repo.split("/")[0]
-    for h in [branch] + ([branch[len(TWIN) :]] if branch.startswith(TWIN) else []):
-        for p in get_all(api, f"/repos/{repo}/pulls?state=closed&head={q(owner)}:{q(h)}"):
-            if str(p["head"]["sha"]) == sha:
-                pulls[int(p["number"])] = p
+    for p in get_all(api, f"/repos/{repo}/pulls?state=closed&head={q(owner)}:{q(branch)}"):
+        if str(p["head"]["sha"]) == sha:
+            pulls[int(p["number"])] = p
     if not pulls or any(p.get("state") != "closed" for p in pulls.values()):
         return None
     last = pulls[max(pulls)]
@@ -451,7 +442,7 @@ def classify(
     probe = cfg.probe(name)
     if probe is not None:
         return Decision(name, sha, "archive", f"CI probe branch ({probe})", **info)
-    if name.startswith((TWIN, "wip/")):
+    if name.startswith("wip/"):
         try:
             pr = closed_pr(api, repo, name, sha)
         except ApiError as e:
@@ -686,7 +677,7 @@ def with_commit(api: Api, repo: str, branch: str, sha: str, reason: str) -> Deci
 def pr_closed(
     api: Api, repo: str, branch: str, sha: str, pr: int, merged: bool, cfg: Config, now: datetime
 ) -> list[Outcome]:
-    """A pull request closed: tag its head if it merged, and archive its pre-pr/<branch> twin."""
+    """A pull request closed: tag its head if it merged."""
     day = now.date().isoformat()
     if not safe_name(branch) or SHA.fullmatch(sha) is None:
         return [Outcome(shown(branch), "failed", "unusual branch name or commit id: nothing done")]
@@ -695,49 +686,7 @@ def pr_closed(
         d = with_commit(api, repo, branch, sha, f"merged in pull request #{pr}")
         tag, err = tag_and_check(api, repo, branch, sha, day, tag_message(d))
         out.append(Outcome(branch, "failed" if err else "tagged", err or d.reason, tag))
-    if branch.startswith(TWIN):
-        return out
-    twin = TWIN + branch
-    try:
-        head = api.request("GET", f"/repos/{repo}/branches/{q(twin)}")
-    except ApiError as e:
-        if e.status == 404:
-            return out
-        return [*out, Outcome(twin, "failed", f"could not read the twin branch ({e})")]
-    try:
-        state = read_state(api, repo)
-    except ApiError as e:
-        return [*out, Outcome(twin, "failed", f"could not read the open pull requests ({e})")]
-    twin_sha = str(head["commit"]["sha"])
-    reason = exclusion(twin, bool(head.get("protected")), state, cfg)
-    if reason is not None:
-        return [*out, Outcome(twin, "kept", reason)]
-    try:
-        # The twin holds only this pull request's commits when its head is the pull request's head or an
-        # ancestor of it, whether the pull request merged or not.
-        ours = twin_sha == sha or api.request("GET", f"/repos/{repo}/compare/{twin_sha}...{sha}").get(
-            "status"
-        ) in ("identical", "ahead")
-        others = sorted(
-            int(p["number"])
-            for p in api.request("GET", f"/repos/{repo}/commits/{twin_sha}/pulls")
-            if p.get("state") == "open" and int(p["number"]) != pr
-        )
-    except ApiError as e:
-        return [*out, Outcome(twin, "failed", f"could not read the twin's pull requests ({e})")]
-    if not ours:
-        return [*out, Outcome(twin, "kept", f"its head is not a commit of pull request #{pr}")]
-    if others:
-        return [*out, Outcome(twin, "kept", f"its head is also in open pull request #{others[0]}")]
-    try:
-        info, active = activity(api, repo, twin, twin_sha)
-    except ApiError as e:
-        return [*out, Outcome(twin, "failed", f"could not read the twin's last commit or push ({e})")]
-    if active > now - FRESH:
-        return [*out, Outcome(twin, "kept", "active in the last 24 hours; the daily sweep archives it later")]
-    how = "merged" if merged else "closed without merging"
-    d = Decision(twin, twin_sha, "archive", f"pre-pr twin of pull request #{pr}, {how}", **info)
-    return [*out, archive(api, repo, d, day)]
+    return out
 
 
 def restore_command(branch: str, tag: str) -> str:
@@ -862,7 +811,7 @@ def main(argv: list[str] | None = None, api_factory: Callable[[], Api] | None = 
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--changes", type=Path, required=True, help="write what changed here (empty if nothing)")
     run.add_argument("--run-url", default="")
-    pc = sub.add_parser("pr-closed", help="a pull request closed: tag a merged head, archive its pre-pr twin")
+    pc = sub.add_parser("pr-closed", help="a pull request closed: tag a merged head")
     pc.add_argument("--pr", type=int, required=True)
     pc.add_argument("--merged", action="store_true")
     pc.add_argument("--branch", required=True)

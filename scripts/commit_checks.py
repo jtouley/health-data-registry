@@ -1,17 +1,15 @@
 """Commit-time checks that need a little set-up before they run (pre-commit hooks in .pre-commit-config.yaml).
 
   python scripts/commit_checks.py contract-versions    # CI's "Contract versions bumped" step, at commit
-  python scripts/commit_checks.py ci-budgets           # CI's "Budgets only tighten" step, at commit
-  python scripts/commit_checks.py generated FILE...    # CI's "Generated files are current" step, and validate
+  python scripts/commit_checks.py generated FILE...    # what CI's Checks job runs as this same hook, and validate
   python scripts/commit_checks.py model-completeness   # tests/test_model_completeness.py
   python scripts/commit_checks.py not-on-main          # every change lands through a pull request
 
-contract-versions and ci-budgets run on every commit, because the CI steps they mirror judge the whole branch
-against its merge base: a commit of unrelated files after a lone ci/budgets.yml change, or after a decision export,
-can break them. Each first asks which paths the branch changes (the working tree and untracked files against the
+contract-versions runs on every commit, because the CI step it mirrors judges the whole branch against its merge
+base: a commit of unrelated files after a decision export can break it. It first asks which paths the branch changes (the working tree and untracked files against the
 merge base of origin/main and HEAD, or, while a merge is being committed, of origin/main and the merge
 of HEAD and every MERGE_HEAD) and returns at once when none is a path it reads (BRANCH_PATHS); otherwise it
-runs its check against that merge base, as `make contract-versions` does, and contract-versions also looks for
+runs its check against that merge base, as `make contract-versions` does, and also looks for
 decided contract texts in the history of each MERGE_HEAD. Only a true merge (`git merge`, with or without
 --no-commit) is recognised: `git merge --squash` leaves no MERGE_HEAD, so its commit is judged against the old fork
 point and main's own changes count as the branch's. Merge main with `git merge`, as CLAUDE.md says. At commit time pre-commit has set the
@@ -49,7 +47,6 @@ PACKAGE = "src/health_data_registry/"
 # The paths each merge-base check reads: when the branch changes none of them, the check has nothing to judge.
 BRANCH_PATHS: dict[str, re.Pattern[str]] = {
     "contract versions": re.compile(r"^(contracts/|catalog/|control_plane/)"),
-    "CI budgets": re.compile(r"^(ci/budgets\.yml|scripts/ci_budget\.py)$"),
 }
 # model-completeness: what tests/test_model_completeness.py reads (the registry loads through the whole package).
 MODEL_INPUTS = re.compile(
@@ -163,10 +160,6 @@ def contract_versions() -> int:
     return against_merge_base("contract versions", cmd)
 
 
-def ci_budgets() -> int:
-    return against_merge_base("CI budgets", [sys.executable, "scripts/ci_budget.py", "ratchet"])
-
-
 def checks_for(files: list[str]) -> list[str]:
     """The GENERATED checks the files can affect, in GENERATED's order."""
     return [name for name, (pattern, _) in GENERATED.items() if any(pattern.search(f) for f in files)]
@@ -258,7 +251,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "check",
         choices=[
-            "ci-budgets",
             "contract-versions",
             "generated",
             "model-completeness",
@@ -273,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         return model_completeness()
     if a.check == "not-on-main":
         return not_on_main()
-    return contract_versions() if a.check == "contract-versions" else ci_budgets()
+    return contract_versions()
 
 
 if __name__ == "__main__":
