@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_variants
 name: SARS-CoV-2 Variant Proportions
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -127,7 +127,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
+        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. 34 Nowcast rows carry the label NA, kept exactly as CDC writes it; CDC doesn't say what it means (open question 'NA variant'). A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
         examples: ["XFG", "JN.1", "PJ.2.1", "Other"]
         customProperties:
           - {property: role, value: dimension}
@@ -288,7 +288,7 @@ customProperties:
       - "Missing intervals: 3,279,613 rows have no interval; 3,277,259 of them are weighted estimates CDC flags (count_lt10 1 or 1.0), the rest 2 unflagged weighted rows, 2,341 weighted rows flagged NULL and 11 Nowcast rows (read 2026-12-11). Whether CDC withholds the interval of a flagged estimate on purpose is not stated; until CDC says so, the series say 'the publisher gives no uncertainty interval for this row' and nothing is inferred."
       - "Releases: each release publishes earlier periods again (the latest, 20 November 2026, covers periods from May 2021). A series reads each period from the newest release that has that place and period, whichever variants it lists (the semantic model's newest_release and newest_release_across); is that the reading CDC intends for past periods, or should a period be read from the first release that published it (as a clinician saw it at the time)? Both are in the table."
       - "Kinds of estimate across CDC's 2025 change: weighted estimates (2-week periods; 1-week periods to the release of 5 May 2023) end with the release of 20 June 2025, unweighted empiric 4-week estimates begin with the release of 29 August 2025 (and are published back to May 2021), and Nowcasts end with the release of 10 April 2026. Whether the empiric and weighted shares may be read as one series across the change is for CDC to say; they are kept as separate series."
-      - "NA variant: 34 Nowcast rows (releases of 27 September 2024 to 13 February 2026; 2-week periods in 2024 and 4-week periods for the USA from November 2025) carry the variant label NA, each with a share of 0 and an interval of 0 to 0 (read 2026-12-11). CDC doesn't say whether NA is a lineage name or 'not available'. The rows are kept as published; the catalog doesn't offer NA as a variant, so the unmapped-labels queue holds them until a maintainer confirms with CDC."
+      - "NA variant: 34 Nowcast rows (releases of 27 September 2024 to 13 February 2026; 2-week periods in 2024 and 4-week periods for the USA from November 2025) carry the variant label NA, each with a share of 0 and an interval of 0 to 0 (read 2026-12-11). CDC doesn't say whether NA is a lineage name or 'not available': neither the variant column's description nor the dataset description (https://data.cdc.gov/api/views/jr58-6ysp.json, read 2026-12-20, still 34 rows) nor CDC's variants page defines it. The rows are kept as published and the catalog lists NA exactly as CDC writes it, a label seen in the data whose meaning is not yet confirmed (one of the catalog's caveats says so); it is never renamed, read as a named lineage or as Other. A maintainer confirms its meaning with CDC (respvirus@cdc.gov, the dataset's contact)."
       - "Place basis: the dataset doesn't say whether a specimen is placed by the patient's residence or by where it was collected or tested."
       - "Interval ends: three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0. Kept as published."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the cadence, not CDC's latest release. release_date in the data gives CDC's latest release."
