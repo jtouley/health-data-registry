@@ -147,7 +147,7 @@ outputPorts:
   - name: cdc_arln_cauris
     description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_arln_cauris
     customProperties:
       - {property: hosted, value: true}
@@ -301,7 +301,7 @@ outputPorts:
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}

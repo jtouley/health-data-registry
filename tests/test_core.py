@@ -267,8 +267,12 @@ def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
         "Michigan", "26", "Michigan", 2022
     ]  # fmt: skip
     assert [row["gbd_cause"], row["gbd_pathogen"]] == ["Lower respiratory infections", "Legionella spp"]
-    call = row["suggested_gbd_call"]
-    assert call.startswith("get_etiology(pathogen_name='Legionella spp'") and "year=2023" in call
+    # GBD's pathogen lookup has no incidence measure: no call, and no other measure put in its place (#902).
+    assert row["suggested_gbd_call"] == "" and "get_etiology(" not in str(out)
+    assert (
+        row["gbd_relationship"] == "context_only"
+        and row["gbd_reasons"] == "scope_undeclared;measure_unsupported"
+    )
     syph = tools.get_aligned_with_gbd(registry, eng, condition="syphilis", locations=["Michigan"], fmt="json")
     assert syph["rows"][0][-1].startswith("get_multi_location_trend(cause_name='Syphilis'")
     assert any("never calls GBD" in n for n in out["notes"])
