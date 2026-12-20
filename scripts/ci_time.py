@@ -101,7 +101,9 @@ RUN_ROW = "Run (first job start to last job end)"
 
 
 def run_span(jobs: list[dict[str, Any]]) -> float | None:
-    """Seconds from the first job's start to the last job's end; None unless every job passed and has both times."""
+    """Seconds from the first job's start to the last job's end; None unless every job that ran passed and has both
+    times. A skipped job (ci.yml's red-main report, on a green run) did no work and is left out."""
+    jobs = [j for j in jobs if not (j.get("status") == "completed" and j.get("conclusion") == "skipped")]
     if not jobs or any(j.get("status") != "completed" or j.get("conclusion") != "success" for j in jobs):
         return None
     starts = [j.get("started_at") for j in jobs]
