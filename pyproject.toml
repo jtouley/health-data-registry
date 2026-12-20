@@ -43,6 +43,9 @@ Repository = "https://github.com/jtouley/health-data-registry"
 health-data-registry = "health_data_registry.cli:main"
 
 [dependency-groups]
+# Branch hygiene (.github/workflows/branch-hygiene.yml) installs this group alone, from the lock: its script's only
+# third-party import is yaml, and its jobs hold contents: write (#134).
+hygiene = ["pyyaml>=6"]
 dev = [
     "actionlint-py==1.7.12.25",
     "hypothesis>=6.100",

@@ -70,7 +70,7 @@ jobs:
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --only-group hygiene --no-install-project
       - name: Tag, verify, then delete
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,7 +110,7 @@ jobs:
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --only-group hygiene --no-install-project
       - name: List what a live run would do
         env:
           GH_TOKEN: ${{ github.token }}
@@ -202,7 +202,7 @@ jobs:
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --only-group hygiene --no-install-project
       - name: Tag the merged head
         env:
           GH_TOKEN: ${{ github.token }}

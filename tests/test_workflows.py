@@ -274,3 +274,24 @@ def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
     (step,) = report["steps"]
     assert step["env"]["TITLE"] == "Weekly fuzzing failed"
     assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
+
+
+def test_branch_hygiene_installs_only_pyyaml_from_the_lock() -> None:
+    """branch-hygiene.yml's jobs hold contents: write, so each installs the locked hygiene group alone, never the
+    whole project (#134)."""
+    import tomllib
+
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "branch-hygiene.yml").read_text(encoding="utf-8")
+    )
+    installs = [
+        step["run"]
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if "uv sync" in str(step.get("run", ""))
+    ]
+    assert installs and all(
+        run == "uv sync --locked --only-group hygiene --no-install-project" for run in installs
+    ), installs
+    groups = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]
+    assert groups["hygiene"] == ["pyyaml>=6"]
