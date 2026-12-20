@@ -108,8 +108,8 @@ can't mean.
 source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
 → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON) or suggested_gbd_call; name only a GBD cause \
-a response names, never one of your own.
+listed under "Outside this registry" (outside_registry in JSON), in the suggested_gbd_call column or under "IHME \
+GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
 then ask for it by that name. Rows of a chosen series are never hidden.
@@ -638,14 +638,14 @@ def build_server(
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
         For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
         condition and year, is shown beside both (final_value, with its own source), never in place of either.
-        worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
+        worksheet=true adds a review worksheet (on page 1 of a long answer): the national row apart, the areas'
         changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
         cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
         largest changes. For a whole year it sets the publisher's finalized annual count beside both printings.
         fmt="json" adds review_candidates (each area's change, ranks, a summary without it, and its publisher rows in trace) and
         review_replay (the step and sources to ask again in a new session). It describes; it concludes nothing.
-        The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
-        by what changed.
+        The national row and the summary rows are shown separately from the areas, and the counts over the reporting
+        areas say how many changed and how.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
