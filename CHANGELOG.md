@@ -37,6 +37,13 @@ through the release workflow from its own tag, including npm's first publish.
   `pairing_summary` counts the areas by pairing status, place kind and transition, and shows the national row
   separately. A week the later year doesn't have (week 53) is reported as unpaired, never matched to another week.
   Neither figure is called final, and no reason for a change is given (#903).
+- An optional network check (`tests/integration/test_live_nndss_table2d_reconcile.py`, marker `network`) reconciles
+  CDC's three printings of 2023 clinical *C. auris*: the 2023 and 2024 week-52 weekly tables and the finalized annual
+  Table 2d. It reconciles them area by area, with the registry's own matching rules, and checks structure only,
+  never that the printings agree. [docs/dev/publication-revisions.md](docs/dev/publication-revisions.md) is the QA
+  procedure that compares `compare_publications`' answer with the check's output (#903).
+- [docs/tools.md](docs/tools.md#compare_publications) describes `compare_publications`, with a worked example
+  for physicians (#903).
 - CROI's abstracts join the conference abstract index. `health-data-registry crawl-listing croi_abstracts_index`
   crawls CROI's own abstract search at its robots.txt pace (one request every 120 s), in slices of a set number of
   requests that resume where the last one stopped, into two private stores: titles, authors, sessions, links and
@@ -62,10 +69,11 @@ through the release workflow from its own tag, including npm's first publish.
   has one row per study, with its population, place and setting, case definition, reporting period, units, how
   cases were found, whether its figures are observed or modelled, and its primary source. Where two of them, or
   one and the registry data, seem to disagree, a second table checks those points for both and notes when they may
-  draw on the same underlying data. Each pair is labelled context only, unresolved or comparable candidate. A
-  broader GBD cause or pathogen group, or a count from hospitals set against a count for a whole reporting area, is
-  context only and never an equal number. A reason for a difference is given as a possibility, never as the
-  answer. Both tables are saved with the hypothesis card.
+  draw on the same underlying data. Each pair is labelled in plain words: "background only", "not yet known
+  whether these measure the same thing" or "possibly comparable". A broader GBD cause or pathogen group, or a count
+  from hospitals set against a count for a whole reporting area, is background only and never an equal number. A
+  reason for a difference is given as a possibility, never as the answer. Both tables are saved with the
+  hypothesis card.
 - The "Refine my hypothesis" helper now keeps a search log while checking that a question is new (#907), as a
   table in the same artifact as the hypothesis card. It has one row per search, including searches that failed or
   whose tool isn't connected. Each row gives the tool, date, exact search words and filters, which conferences and
