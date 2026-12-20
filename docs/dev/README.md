@@ -244,6 +244,20 @@ reach a shell. One exception: in the merge queue (`merge_group`), GitHub runs th
 workflow, so for a pull request that changes `trusted-gate.yml` the queue's result comes from that pull request's
 own YAML (the workflow's header comment says the same).
 
+**The event policy it needs.** Since 2 Dec 2026, GitHub blocks `pull_request_target` by default in public
+repositories, unless an Actions event policy allows it
+([changelog](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)). A
+blocked run ends in `startup_failure`, with no job and no annotation. That is why every gate run failed from
+2 Dec 2026 and the workflow was turned off on 9 Dec
+([#421](https://github.com/jtouley/health-data-registry/issues/421)). Only the maintainer can allow the event:
+
+1. Settings → Actions → Policies: add an event policy that allows `pull_request_target`, targeted at the workflow
+   file `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Set its enforcement
+   to active.
+2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
+3. Check that it works: edit the title of an open pull request into `main`. A `Trusted gate` run then starts, its
+   job runs, and the run ends in success or failure, not `startup_failure`.
+
 The preferred enforcement is a ruleset "required workflows" rule that pins `trusted-gate.yml` to
 `refs/heads/main`: GitHub then runs main's copy on every pull request, whatever the pull request changes, and no
 other job can stand in for it. `ci.yml` is not pinned, so a pull request that changes CI is tested with its own
@@ -310,7 +324,8 @@ It runs only after the pull request is open, not in `make precheck`
 
 The gate fails closed, and every pull request, a fix to the gate included, is judged by `main`'s copy. So a false
 positive on most diffs, a change in the ruleset API's answer, a broken action pin or a `uv sync --locked` failure
-on main's lock blocks every pull request. Only the maintainer can lift it:
+on main's lock blocks every pull request. When every run ends in `startup_failure` with no job, check the event
+policy first ([above](#the-trusted-gate)). Only the maintainer can lift it:
 
 1. Open an issue recording what broke and the failing run.
 2. Stop requiring the check: Settings → Rules → Rulesets → `main`, remove `Trusted gate` from the required status

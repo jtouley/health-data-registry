@@ -12,6 +12,12 @@ name: Trusted gate
 # belongs to an organisation, `pull_request_target` gives the same property: GitHub uses this file as it is on
 # main, and the job checks out main's code. Either way the triggers below are the ones that run it.
 #
+# The event policy this needs. Since 2 Dec 2026 GitHub blocks pull_request_target by default in public
+# repositories unless an Actions event policy allows it, and a blocked run ends in startup_failure with no job and
+# no annotation (#421). The maintainer allows it in Settings → Actions → Policies, with an event policy that
+# allows pull_request_target and targets this one workflow file, so no other workflow gets the event.
+# docs/dev/README.md#the-trusted-gate has the steps and how to check the policy works.
+#
 # The sharp edge, and how this file stays off it. pull_request_target runs with the base repository's context,
 # so a workflow that checks out the pull request and runs it (make, pip install, pytest, a script from the PR)
 # hands that code whatever the job holds. Here:
