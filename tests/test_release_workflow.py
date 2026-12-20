@@ -193,37 +193,17 @@ def test_every_dispatched_workflow_refuses_a_ref_that_is_not_a_release_tag() -> 
     assert "if" not in release["check-ref"] and release["verify"]["with"]["tag"] is True
 
 
-def test_npm_first_publish_token_is_optional_scoped_and_announced() -> None:
-    """npm attaches a trusted publisher only to a package that exists, so the very first publish may use a short-lived
-    token from the `npm` environment; without the secret, nothing changes, and with it every run says so."""
+def test_npm_publishes_by_trusted_publishing_alone() -> None:
+    """v0.1.2 published by OIDC (npm's trusted publisher), so no workflow reads a publish token any more (#1036)."""
     jobs = _load("npm-publish.yml")["jobs"]
-    users = {name for name, job in jobs.items() if "NPM_FIRST_PUBLISH_TOKEN" in yaml.safe_dump(job)}
-    assert users == {"npm"}  # read only in the job behind the tags-only npm environment
+    text = (WF / "npm-publish.yml").read_text(encoding="utf-8")
+    assert "NPM_FIRST_PUBLISH_TOKEN" not in text and "NODE_AUTH_TOKEN" not in text
     npm = jobs["npm"]
     assert npm["environment"]["name"] == "npm"
-    assert npm["permissions"]["id-token"] == "write"  # OIDC stays the first path, and provenance needs it
-    steps = npm["steps"]
-    [first] = [s for s in steps if s.get("id") == "first-publish"]
-    assert first["env"] == {"FIRST_PUBLISH_TOKEN": "${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}"}
-    assert '[ -n "$FIRST_PUBLISH_TOKEN" ]' in first["run"] and "::warning::" in first["run"]
-    # The value is never printed: no echo expands the variable.
-    for job in jobs.values():
-        for run in _runs(job):
-            assert not [
-                line for line in run.splitlines() if "echo" in line and "$FIRST_PUBLISH_TOKEN" in line
-            ]
-    [publish] = [s for s in steps if s.get("name") == "Publish"]
-    assert "npm publish --provenance --access public" in publish["run"]
-    # The token reaches npm only when the secret is set; unset, NODE_AUTH_TOKEN is left as setup-node made it.
-    assert publish["env"] == first["env"]
-    assert (
-        'if [ -n "$FIRST_PUBLISH_TOKEN" ]; then export NODE_AUTH_TOKEN="$FIRST_PUBLISH_TOKEN"; fi'
-        in publish["run"]
-    )
-    [reminder] = [s for s in steps if "steps.first-publish.outputs.used" in str(s.get("if", ""))]
-    assert reminder["if"] == "always() && steps.first-publish.outputs.used == 'true'"
-    assert "::warning::" in reminder["run"]
-    assert steps.index(first) < steps.index(publish) < steps.index(reminder)
+    assert npm["permissions"]["id-token"] == "write"  # OIDC publishes, and provenance needs it
+    [publish] = [s for s in npm["steps"] if s.get("name") == "Publish"]
+    assert publish["run"].strip() == "npm publish --provenance --access public"
+    assert "env" not in publish
 
 
 def test_the_slsa_generator_tag_is_checked_against_the_reviewed_commit(release: dict[Any, Any]) -> None:
