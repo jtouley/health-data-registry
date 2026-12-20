@@ -50,6 +50,18 @@ def test_every_other_label_stays_a_count_of_cases(reg: Registry, source_id: str)
         assert "deaths" not in {s.measure for s in ds.condition_series(label)}, label
 
 
-@pytest.mark.parametrize("source_id", ["cdc_nndss_annual_tables", "cdc_nndss_weekly"])
-def test_a_death_question_can_be_answered_from_nndss(reg: Registry, source_id: str) -> None:
-    assert tools._holds_measure(reg, reg.get(source_id), "deaths")
+def test_a_death_question_can_be_answered_from_nndss(reg: Registry) -> None:
+    out = tools.suggest_datasets(
+        reg, "How many influenza-associated pediatric deaths in Michigan in 2023?", fmt="json"
+    )
+    assert isinstance(out, dict)
+    parts = {p["part"]: p for p in out["feasibility"]}
+    assert parts["condition"]["status"] == "answerable" and "cdc_nndss_weekly" in parts["condition"]["detail"]
+    assert "cdc_nndss_weekly" not in parts.get("measure", {}).get("detail", "")
+
+
+def test_a_death_question_about_a_condition_counted_as_cases_still_names_the_gap(reg: Registry) -> None:
+    out = tools.suggest_datasets(reg, "How many deaths from C. auris in Michigan in 2023?", fmt="json")
+    assert isinstance(out, dict)
+    parts = {p["part"]: p for p in out["feasibility"]}
+    assert parts["condition"]["status"] == "listed" and "not deaths" in parts["measure"]["detail"]

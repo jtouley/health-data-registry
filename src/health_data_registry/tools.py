@@ -2445,6 +2445,9 @@ def suggest_datasets(
             and hits
             and not gbd_measure
             and not _holds_measure(registry, ds, "deaths")
+            # A label the question names that counts deaths (countsDeaths, #471), though the source's series count
+            # cases ("pediatric influenza deaths" in NNDSS).
+            and not any(ds.counts_deaths(x) for x in ds.condition_labels if coverage.words(x) & specific)
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
             measure_why[e.id] = why_not[-1]

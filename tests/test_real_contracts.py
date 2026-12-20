@@ -228,10 +228,10 @@ def _at_0_1_3(text: str) -> str:
     label crosswalk (0.3.0 on main, a schema change of its own that no decision can make compatible), #226's schema
     properties (0.3.0 on its branch; the two together were 0.4.0) and #223's coverage declaration (0.4.0 on main, a
     schema change too; all three together are 0.5.0) and #299's caseStatusByCondition, caseDefinitions, licence
-    description and geographyBasis (0.6.0: schema, terms and rules changes) taken out, so this test still checks the
-    metadata changes from 0.1.0 to 0.1.3 alone."""
+    description and geographyBasis (0.6.0: schema, terms and rules changes) and #471's countsDeaths with its open
+    question (0.7.0) taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.6.0"
+    assert doc["version"] == "0.7.0"
     top = [
         p
         for p in doc["customProperties"]
@@ -253,13 +253,15 @@ def _at_0_1_3(text: str) -> str:
     # #226's schema changes (notIncidenceLabel, incidenceCounterpart and the notIncidence value) and the label
     # crosswalk undone; #226's descriptions are kept (metadata only).
     (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
-    later = ("notIncidenceLabel", "incidenceCounterpart", "labelCrosswalk")
+    later = ("notIncidenceLabel", "incidenceCounterpart", "countsDeaths", "labelCrosswalk")
     kept = [p for p in label["customProperties"] if p["property"] not in later]
     assert len(kept) == len(label["customProperties"]) - len(later)
     label["customProperties"] = kept
     (ni,) = [p for p in label["customProperties"] if p["property"] == "notIncidence"]
     ni["value"] = {"Candida auris, screening": PRE_226_NOT_INCIDENCE}
     doc["customProperties"] = [p for p in doc["customProperties"] if p["property"] != "coverage"]
+    (questions,) = [p for p in doc["customProperties"] if p["property"] == "openQuestions"]
+    questions["value"] = [q for q in questions["value"] if not q.startswith("countsDeaths ")]
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 
