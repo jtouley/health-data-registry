@@ -23,9 +23,11 @@ measures:
 # Phrasings that ask for a rate without the word "rate" (#925): suggest_datasets names a Census population as the
 # denominator of the rate for them, as it does for "rate". Kept apart from measures.rate, which also ranks the sources
 # that declare a rate series first, so these phrasings never change which source ranks where. "incidence" alone is
-# not here: it asks for cases (measures.cases).
-rate_phrases: ["per 100,000", "per 100 000", "per 100000", "per 100k", "per 100,000 people", "how common",
-               "how frequent", "incidence rate", "incidence rates"]
+# not here: it asks for cases (measures.cases); "incidence rate" needs no entry, as "rate" is in measures.rate. Their
+# words ("common", "100k") are read as asking for a rate, never as a condition's words. "\u202F" is the narrow
+# no-break space some writers put between thousands.
+rate_phrases: ["per 100,000", "per 100 000", "per 100\u202F000", "per 100000", "per 100k", "per 10,000", "per 10000",
+               "per 1,000", "per 1000", "per million", "per capita", "how common", "how frequent"]
 
 # Measures only a model estimates (GBD), never observed by a surveillance source. A question that uses these words
 # is handed to the IHME GBD connector with the connector's own measure name (get_cause_burden's `measure`), and no

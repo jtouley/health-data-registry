@@ -213,15 +213,19 @@ source adds to your question:
 - `unknown`: the source doesn't yet say enough (its places, for example) to tell.
 - `none`: it doesn't answer this question.
 
-A rate question names the population whether it says "rate" or puts it another way, such as "per 100,000" or
-"how common".
-
-A place the server can't look up doesn't stop the places it can from being answered. If you name Michigan and
-"Wayne County", Michigan is answered, and the notes say that Wayne County isn't a place the server can look up and
-how to write it ("Wayne County, Michigan"). With two states named, they show both spellings and don't choose one.
+For a rate question, the answer names the Census population as the denominator, whether the question says "rate"
+or puts it another way, such as "per 100,000" or "how common". Those words ask for a rate; they are never read as
+the name of a condition.
 
 The notes say how your question was read (condition words, places, years), and repeat that public data shows what
 and where, while your hospital's own data, kept in approved systems, answers why.
+
+A place the server can't look up doesn't stop the places it can from being answered. If you name Michigan and
+"Wayne County", Michigan is answered. The notes say that Wayne County isn't a place the server can look up, and
+that if you mean the county in Michigan you can write "Wayne County, Michigan". Written that way, the question asks
+about a county of Michigan, and the answer says which sources report by county: for C. auris, none here does, so
+Michigan's figure as a whole is the closest. With two states named, the notes show both spellings and don't choose
+one.
 
 Right under how your question was read, the notes say in plain words how much of it public data here can
 answer: the best available answer and where to get it, then, where part of the question can't be answered, the

@@ -2286,64 +2286,116 @@ class Unread(NamedTuple):
     county: bool  # written as a county ("Wayne County") without its state
 
 
+# A county's or a group of counties' names, as written before "County" or "counties": capitalised words joined by
+# commas, "and" or "or" ("Wayne County", "Wayne and Oakland counties", "Wayne, Oakland or Macomb counties").
+_COUNTY_NAMES = r"[A-Z][\w.'-]*(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)[A-Z][\w.'-]*)*"
+
+
+def _state_written() -> str:
+    """Any US state as a question may write it after a county: its name or an alias in any case, or its postal code
+    as written ("Michigan", "MI"), from dim_place's contract (geo)."""
+    states = [p for p in geo.places() if p.level == "state"]
+    names = sorted({n for p in states for n in geo.names_of(p)}, key=len, reverse=True)
+    return (
+        rf"(?:(?i:{'|'.join(re.escape(n) for n in names)})|{'|'.join(re.escape(p.postal) for p in states)})"
+    )
+
+
 def _set_aside(
     question: str, rest: str, named: Sequence[tuple[str, str]], unplaced: Sequence[str]
 ) -> tuple[list[Unread], str]:
     """The names set aside, and the question's remaining text without them. Only when the question also names a
     place this server can read: then a name it can't ("Lagos", a bare "Wayne County") never turns the places it can
-    into unknowns (#904). A county written with its state ("Wayne County, Michigan") is not set aside: it asks for a
-    finer level of that state (#681). A bare county is taken out of the text, so "County" asks no county level of
-    the places read; its own part says what is known of it."""
+    into unknowns (#904). A county written with its state ("Wayne County, Michigan", "Wayne County MI", "Wayne and
+    Oakland counties, Michigan") is not set aside: it asks for a finer level of that state (#681). A bare county is
+    taken out of the text, so "County" asks no county level of the places read; its own part says what is known of
+    it. Counties named together ("Wayne and Oakland counties") are read together."""
     if not named:
         return [], rest
-    names = [re.escape(n) for n, _ in named]
-    out: list[Unread] = []
-    for w in unplaced:
-        if any(
-            re.search(rf"\b{re.escape(w)}\s+count(?:y|ies)\s*(?:,|in)\s*{n}\b", question, re.I) for n in names
-        ):
-            continue
-        m = re.search(rf"\b{re.escape(w)}\s+(count(?:y|ies))\b", rest, re.I)
-        if m:
-            out.append(Unread(w, f"{w} {m.group(1)[0].upper()}{m.group(1)[1:].lower()}", True))
+    state = _state_written()
+    qualified = {
+        w
+        for m in re.finditer(
+            rf"({_COUNTY_NAMES})\s+(?i:count(?:y|ies))\b\s*(?:,\s*|in\s+)?{state}\b", question
+        )
+        for w in re.findall(r"[A-Z][\w.'-]*", m.group(1))
+    }
+    counties: dict[str, str] = {}
+    for m in list(re.finditer(rf"({_COUNTY_NAMES})\s+(?i:count(?:y|ies))\b", rest))[::-1]:
+        members = [
+            w for w in re.findall(r"[A-Z][\w.'-]*", m.group(1)) if w in unplaced and w not in qualified
+        ]
+        if members:
+            counties.update({w: f"{w} County" for w in members})
             rest = rest[: m.start()] + " " + rest[m.end() :]
-        else:
-            out.append(Unread(w, w, False))
+    out = [
+        Unread(w, counties[w], True) if w in counties else Unread(w, w, False)
+        for w in unplaced
+        if w not in qualified
+    ]
     return out, rest
 
 
-def _unread_part(
+def _unread_detail(
     registry: Registry,
-    u: Unread,
+    unread: Sequence[Unread],
     named: Sequence[tuple[str, str]],
+    rows: Sequence[Sequence[Any]],
+    roles: Mapping[str, str],
     hits: Mapping[str, set[str]],
     picked: Mapping[str, list[str]],
-) -> dict[str, str]:
-    """A name set aside, as a feasibility part (status unknown, never a zero) with the exact spelling to ask with.
-    A bare county is read as a county of the one state named only where the place resolver lists that county; it
-    lists none yet, so the clinician is shown the spelling, and with two or more states named no state is picked."""
-    lead = f"'{u.label}' isn't a place this server can look up"
-    if not u.county:
-        return _part(f"place: {u.label}", "unknown", f"{lead} (it looks up US places only); the other places are "
-                     "answered without it")  # fmt: skip
-    states = [n for n, k in named if _level(k) == "state"]
-    listing = [sid for sid, h in hits.items() if h]
-    by_county = [sid for sid in listing if "county" in registry.get(sid).entry.geography]
-    names = [n for sid in listing for n in _series_names(registry.get(sid), picked.get(sid, []))]
-    what = _listed(list(dict.fromkeys(names))[:1]) or "it"
-    if len(states) == 1:
-        detail = f"{lead}; to ask about the county in {states[0]}, write '{u.label}, {states[0]}'"
-        detail += (
-            f"; {_they(by_county, 'reports', 'report')} by county"
-            if by_county
-            else f"; no source here reports {what} by county, so {states[0]}'s figure as a whole is the closest"
+) -> str:
+    """What is known of names set aside, all bare counties or all other names, in plain words with the exact
+    spelling to ask with (status unknown, never a zero). A bare county is read as a county of the one state named
+    only where the place resolver lists that county; it lists none yet, so the clinician is shown the spelling, and
+    with two or more states named no state is picked. A source is named as reporting by county, or as holding the
+    state's figure, only from the rows judged here: one that fits or may fit, for the condition and that state."""
+    labels = [u.label for u in unread]
+    them = "it" if len(labels) == 1 else "them"
+    rest = f"the other places are answered without {them}"
+    if not unread[0].county:
+        return f"{_not_places(labels)} (it looks up US places only); {rest}"
+    states = [(n, k) for n, k in named if _level(k) == "state"]
+    if len(states) > 1:
+        spelled = " or ".join(f"'{lb}, {st}'" for lb in labels for st, _ in states)
+        could = "could be" if len(labels) == 1 else "could each be"
+        return (
+            f"{_quoted(labels)} {could} in {_listed([st for st, _ in states], 'or')}, and this server doesn't "
+            f"choose: write {spelled}; {rest}"
         )
-    elif states:
-        spelled = " or ".join(f"'{u.label}, {st}'" for st in states)
-        detail = f"'{u.label}' could be in {_listed(states, 'or')}, and this server doesn't choose: write {spelled}"
-    else:
-        detail = f"{lead}; write it with its state after a comma"
-    return _part(f"place: {u.label}", "unknown", detail)
+    if not states:
+        each = "it" if len(labels) == 1 else "each"
+        return (
+            f"{_not_places(labels)}; write {each} with its state after a comma ('{labels[0]}, ' and then the "
+            f"state's name); {rest}"
+        )
+    st, key = states[0]
+    detail = (
+        f"{_not_places(labels)}; if you mean {'the county' if len(labels) == 1 else 'the counties'} in {st}, write "
+        f"{_listed([f"'{lb}, {st}'" for lb in labels])}, and for another state put that state after the comma"
+    )
+    judged = {r[0] for r in rows if r[1] in ("yes", "unknown") and hits.get(r[0])}
+    # A condition is named and some source fits or may fit it: what it reports, and at which levels.
+    if judged:
+        direct = [r[0] for r in rows if r[1] == "yes" and roles.get(r[0]) == "direct" and r[0] in judged]
+        ds = registry.get(direct[0]) if direct else None
+        what = _listed(_series_names(ds, picked.get(ds.id, []))[:1]) if ds else ""
+        what = what or "it"
+        by_county = [
+            sid
+            for sid in judged
+            if "county" in registry.get(sid).entry.geography
+            and coverage.declared_coverage(registry.get(sid)).holds(key) is not False
+        ]
+        if by_county:
+            plain = [_plain_name(registry.get(s)) for s in sorted(by_county)]
+            detail += f"; {_listed(plain)} {'reports' if len(plain) == 1 else 'report'} {what} by county"
+        elif ds is not None:
+            detail += (
+                f"; no source here reports {what} by county, so {_plain_name(ds)}'s figure for {st} as a whole is "
+                f"the closest: use get_series for {st}"
+            )
+    return f"{detail}; {rest}"
 
 
 def suggest_datasets(
@@ -2375,7 +2427,14 @@ def suggest_datasets(
         levels.add("who_region")
     years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
     y0, y1 = (min(years), max(years)) if years else (None, None)
-    not_topic = set(_GEO_WORDS) | {w.lower() for w in not_places}
+    # A rate asked in other words ("how common", "per 100k"): its words ask for a rate, never name a condition (#925).
+    rate_phrased = (
+        coverage.phrase_pattern(registry.words.rate_phrases) if registry.words.rate_phrases else None
+    )
+    phrase_words = {
+        w for m in (rate_phrased.finditer(low) if rate_phrased else ()) for w in coverage.words(m[0])
+    }
+    not_topic = set(_GEO_WORDS) | {w.lower() for w in not_places} | phrase_words
     topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
     specific = (
         coverage.question_words(low)
@@ -2635,13 +2694,19 @@ def suggest_datasets(
             r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
     # A county set aside beside a place read ("Detroit and Wayne County"): a source that answers for the place read
     # but has no counties keeps its verdict, and says which level it lacks (#725, #904).
-    if any(u.county for u in unread):
+    # The denominator's and context rows say what they add, never this: it describes an answer (#1032 review).
+    if bare := [u.label for u in unread if u.county]:
         for r in rows:
             geography = registry.get(r[0]).entry.geography
-            if r[1] in ("yes", "unknown") and "county" not in geography:
+            if (
+                r[1] in ("yes", "unknown")
+                and roles.get(r[0]) in ("direct", "unknown")
+                and "county" not in geography
+            ):
+                may = "answers" if r[1] == "yes" else "may answer"
                 r[2] = (
-                    f"{r[2]}; goes down to {_geography_words(geography)} only, not county, so it may answer for "
-                    "some of the places asked and not others"
+                    f"{r[2]}; goes down to {_geography_words(geography)} only, not county, so it {may} for "
+                    f"{_listed(place_names)} and not for {_listed(bare)}"
                 )
     rank = {"yes": 0, "unknown": 1, "no": 2}
 
@@ -2803,12 +2868,21 @@ def suggest_datasets(
         notes[1:1] = plain
     if summary and unread:
         # Each name set aside, after the places read: its own part (JSON), and the same in plain words (#904).
-        set_aside = [_unread_part(registry, u, named, hits_by_source, picked_by_source) for u in unread]
-        last = max((i for i, p in enumerate(summary) if p["part"].startswith("place: ")), default=0)
-        summary[last + 1 : last + 1] = set_aside
-        notes.insert(
-            min(len(notes), 2), " ".join(f"{p['detail'][0].upper()}{p['detail'][1:]}." for p in set_aside)
+        said_of = functools.partial(
+            _unread_detail,
+            registry,
+            named=named,
+            rows=rows,
+            roles=roles,
+            hits=hits_by_source,
+            picked=picked_by_source,
         )
+        last = max((i for i, p in enumerate(summary) if p["part"].startswith("place: ")), default=0)
+        summary[last + 1 : last + 1] = [_part(f"place: {u.label}", "unknown", said_of([u])) for u in unread]
+        # In the notes, the bare counties in one sentence and the other names in another: never one gap said twice.
+        groups = [g for g in ([u for u in unread if u.county], [u for u in unread if not u.county]) if g]
+        sentences = [said_of(g) for g in groups]
+        notes.insert(min(len(notes), 2), " ".join(f"{t[0].upper()}{t[1:]}." for t in sentences))
     if summary and fmt == "json":
         extra["feasibility"] = summary
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
