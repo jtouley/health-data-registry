@@ -188,3 +188,43 @@ def test_refine_hypothesis_lays_out_studies_and_disagreements() -> None:
         assert code not in body.casefold(), code
     assert "word for word" in body
     assert "Candida" not in body
+
+
+def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run() -> None:
+    """cflite_pr.yml starts only for the modules fuzz/fuzz_*.py import and everything those import, however
+    indirectly. A list that misses one would let a change to fuzzed code merge unfuzzed; one that keeps a module no
+    harness reaches only wastes a run. So the list must equal the import graph's closure, exactly."""
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location("mutate_changed", ROOT / "scripts" / "mutate_changed.py")
+    assert spec and spec.loader
+    mc = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("mutate_changed", mc)
+    spec.loader.exec_module(mc)
+
+    files, deps = mc.import_graph(ROOT)
+    harnesses = sorted(n for n in files if n.startswith("fuzz.fuzz_"))
+    assert harnesses, "no harness found in fuzz/"
+    todo = [d for h in harnesses for d in deps[h]]
+    seen = set(todo)
+    while todo:
+        for d in deps.get(todo.pop(), ()):
+            if d not in seen:
+                seen.add(d)
+                todo.append(d)
+    reached = {files[n].as_posix() for n in seen if files[n].as_posix().startswith("src/")}
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "cflite_pr.yml").read_text(encoding="utf-8"))
+    paths = workflow[True]["pull_request"]["paths"]  # PyYAML reads the key `on` as True
+    listed = {p for p in paths if p.startswith("src/")}
+    assert all("*" not in p for p in listed), "list each fuzzed module by its file, not with a pattern"
+    assert listed == reached, (
+        f"cflite_pr.yml's paths and the harnesses' imports disagree. Add: {sorted(reached - listed)}. "
+        f"Remove: {sorted(listed - reached)}"
+    )
+    # The harnesses, the builder and the workflow itself still start a run.
+    assert {"fuzz/**", ".clusterfuzzlite/**", ".dockerignore", ".github/workflows/cflite_pr.yml"} <= set(
+        paths
+    )
