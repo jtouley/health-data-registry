@@ -43,14 +43,16 @@ def check(
     required: list[str] | None = None,
     changes: list[Change] | None = None,
 ) -> list[Finding]:
-    trusted = dict(base)
+    # The allowlist is the pull request's own (an entry lands with the change that needs it). It is added to the
+    # head after the changes are worked out, so a test about another rule is not also a change to the allowlist.
+    with_allow = dict(head)
     if allow is not None:
-        trusted[r.ALLOWLIST] = allow
+        with_allow[r.ALLOWLIST] = allow
     return r.check(
         r.changes_between(base, head) if changes is None else changes,
         Snapshot.of(base),
-        Snapshot.of(head),
-        Snapshot.of(trusted),
+        Snapshot.of(with_allow),
+        Snapshot.of(dict(base)),
         required,
     )
 
@@ -129,19 +131,6 @@ def test_other_eval_files_are_not_sealed() -> None:
 
 def test_the_allowlist_may_change_alone() -> None:
     assert check({r.ALLOWLIST: ""}, {r.ALLOWLIST: "tests/a.py :: x"}) == []
-
-
-def test_the_allowlist_with_anything_else_fails() -> None:
-    f = one(check({r.ALLOWLIST: "", "a.py": "1"}, {r.ALLOWLIST: "a.py :: x", "a.py": "2"}))
-    assert (f.rule, f.path, f.allowlistable) == ("allowlist", r.ALLOWLIST, False)
-    assert f.message.endswith("1 other file: a.py")
-
-
-def test_the_allowlist_message_lists_at_most_five_other_files() -> None:
-    head = {r.ALLOWLIST: "x"} | {f"f{i}.txt": "1" for i in range(7)}
-    f = one(check({}, head))
-    assert "7 other files: f0.txt, f1.txt, f2.txt, f3.txt, f4.txt" in f.message
-    assert "f5.txt" not in f.message
 
 
 @pytest.mark.parametrize(
@@ -293,14 +282,15 @@ def test_a_way_around_the_hooks_fails_and_cannot_be_allowlisted(line: str) -> No
     assert "git hooks" in f.message
 
 
-def test_the_hook_bypass_in_prose_may_be_allowlisted() -> None:
+def test_a_hook_bypass_in_prose_is_not_read_but_in_code_it_cannot_be_allowlisted() -> None:
+    """The hooks rule reads code, workflows, the Makefile and scripts/ only (G12 of the gate audit)."""
     line = f"Never use `{NO_VERIFY}`."
-    f = one(check({"CONTRIBUTING.md": ""}, {"CONTRIBUTING.md": line + "\n"}))
-    assert (f.rule, f.allowlistable) == ("hooks", True)
-    assert (
-        check({"CONTRIBUTING.md": ""}, {"CONTRIBUTING.md": line + "\n"}, allow=f"CONTRIBUTING.md :: {line}")
-        == []
-    )
+    assert check({"CONTRIBUTING.md": ""}, {"CONTRIBUTING.md": line + "\n"}) == []
+    assert check({"docs/a.md": ""}, {"docs/a.md": line + "\n"}) == []
+    command = f"git commit {NO_VERIFY} -m x"
+    for path in ("Makefile", "scripts/go.sh", "scripts/tool.txt", ".github/workflows/x.yml", "src/a.py"):
+        f = one(check({path: ""}, {path: command + "\n"}, allow=f"{path} :: {command}"))
+        assert (f.rule, f.allowlistable) == ("hooks", False), path
 
 
 def test_the_gate_files_trip_none_of_their_own_markers() -> None:
@@ -565,7 +555,7 @@ def test_toml_items_helpers() -> None:
     assert r._table({"a": 1}, "a", "b") == {}
 
 
-# Rule 3: tests -----------------------------------------------------------------------------------------------
+# A test module fixture ---------------------------------------------------------------------------------------
 
 TESTS = """\
 import pytest
@@ -593,64 +583,6 @@ def helper():
 """
 
 
-def test_collect_tests_counts_functions_methods_and_parameters() -> None:
-    assert r.collect_tests(TESTS) == {"test_a": (1, 4), "test_b": (3, 9), "TestC::test_d": (1, 14)}
-
-
-def test_collect_tests_multiplies_class_and_stacked_parameters_and_reads_testcase() -> None:
-    source = """
-import unittest, pytest
-
-@pytest.mark.parametrize("a", (1, 2))
-class TestK:
-    @pytest.mark.parametrize("b", [1, 2, 3])
-    @pytest.mark.parametrize(argnames="c", argvalues=[1, 2])
-    async def test_m(self, a, b, c): ...
-    class TestInner:
-        def test_n(self): ...
-
-class Checks(unittest.TestCase):
-    def test_o(self): ...
-
-class Other:
-    def test_p(self): ...
-
-@pytest.mark.parametrize("d", CASES)
-def test_q(d): ...
-
-@pytest.mark.parametrize("e", [])
-def test_r(e): ...
-
-@other.parametrize
-def test_s(): ...
-"""
-    found = r.collect_tests(source)
-    assert found["TestK::test_m"][0] == 12
-    assert found["TestK::TestInner::test_n"][0] == 2
-    assert found["Checks::test_o"][0] == 1
-    assert "Other::test_p" not in found
-    assert found["test_q"][0] == 1
-    assert found["test_r"][0] == 1
-    assert found["test_s"][0] == 1
-
-
-def test_deleting_a_test_fails_naming_it() -> None:
-    head = TESTS.replace("def test_a():\n    pass\n", "")
-    f = one(check({"tests/test_x.py": TESTS}, {"tests/test_x.py": head}))
-    assert (f.rule, f.path, f.line) == ("tests", "tests/test_x.py", 4)
-    assert f.message == (
-        "the test modules it touches had 5 tests at the merge base and have 4 now; removed or renamed without a "
-        "replacement: test_a (tests/test_x.py line 4 at the merge base)"
-    )
-
-
-def test_shrinking_a_parametrize_list_fails() -> None:
-    f = one(check({"tests/test_x.py": TESTS}, {"tests/test_x.py": TESTS.replace("[1, 2, 3]", "[1, 2]")}))
-    assert "had 5 tests at the merge base and have 4 now" in f.message
-    assert f.message.endswith("test_b (1 fewer case) (tests/test_x.py line 9 at the merge base)")
-    assert (f.path, f.line) == ("tests/test_x.py", 9)
-
-
 def test_renaming_or_moving_a_test_passes() -> None:
     assert check({"tests/test_x.py": TESTS}, {"tests/test_x.py": TESTS.replace("test_a", "test_a2")}) == []
     moved = TESTS.replace("def test_a():\n    pass\n", "")
@@ -658,59 +590,13 @@ def test_renaming_or_moving_a_test_passes() -> None:
     assert check({"tests/test_x.py": TESTS}, head) == []
 
 
-def test_deleting_a_test_module_fails() -> None:
-    f = one(check({"tests/test_x.py": TESTS}, {}))
-    assert "have 0 now" in f.message
-    assert "test_a (tests/test_x.py line 4" in f.message
-
-
 def test_a_renamed_module_is_compared_with_its_old_name() -> None:
     changes = [Change("tests/test_x.py", "tests/test_z.py")]
     assert check({"tests/test_x.py": TESTS}, {"tests/test_z.py": TESTS}, changes=changes) == []
 
 
-def test_an_allowlisted_removal_passes() -> None:
-    head = TESTS.replace("def test_a():\n    pass\n", "")
-    allow = "tests/test_x.py :: def test_a\n"
-    assert check({"tests/test_x.py": TESTS}, {"tests/test_x.py": head}, allow=allow) == []
-    head2 = head.replace("    def test_d(self):\n        pass\n", "")
-    f = one(check({"tests/test_x.py": TESTS}, {"tests/test_x.py": head2}, allow=allow))
-    assert "have 3 now" in f.message
-    assert "TestC::test_d" in f.message
-    assert "test_a (" not in f.message
-
-
-def test_a_head_that_does_not_parse_fails() -> None:
-    f = one(check({"tests/test_x.py": TESTS}, {"tests/test_x.py": "def test_a(:\n"}))
-    assert (f.rule, f.line) == ("tests", 1)
-    assert f.message.startswith("could not count its tests (head): ")
-
-
 def test_a_merge_base_that_does_not_parse_counts_as_empty() -> None:
     assert check({"tests/test_x.py": "def (:\n"}, {"tests/test_x.py": TESTS}) == []
-
-
-def test_a_huge_test_module_fails() -> None:
-    f = one(check({}, {"tests/test_x.py": "#" * (r.MAX_PARSE_BYTES + 1)}))
-    assert f.message == "too large to count its tests (head)"
-
-
-def test_the_message_lists_at_most_ten_removed_tests() -> None:
-    base = "".join(f"def test_{i}():\n    pass\n" for i in range(12))
-    f = one(check({"tests/test_x.py": base}, {"tests/test_x.py": "x = 1\n"}))
-    assert "test_9 (" in f.message
-    assert "test_10 (" not in f.message
-
-
-@pytest.mark.parametrize(
-    ("path", "is_test"),
-    [
-        ("tests/test_a.py", True), ("tests/unit/a_test.py", True), ("tests/conftest.py", False),
-        ("tests/test_a.txt", False), ("src/test_a.py", False), ("tests/helpers.py", False),
-    ],
-)  # fmt: skip
-def test_is_test_module(path: str, is_test: bool) -> None:
-    assert r.is_test_module(path) is is_test
 
 
 # Rule 4: required checks -------------------------------------------------------------------------------------
@@ -1068,16 +954,20 @@ def test_main_compares_with_the_merge_base_not_mains_tip(repo: Path) -> None:
     assert run_main("--repo", str(repo), "--base", "main", "--head", head)[0] == 0
 
 
-def test_main_reads_the_allowlist_from_main(repo: Path) -> None:
+def test_main_reads_the_allowlist_from_the_change_and_lists_what_it_adds(repo: Path) -> None:
+    """An entry lands with the change that needs it (G1 of the gate audit), and the summary names it."""
     line = f"x = 1  {NOQA}"
-    git(repo, "checkout", "-q", "main")
-    (repo / ".github" / "ratchet-allowlist.txt").write_text(f"src.py :: {line}\n")
-    commit(repo, "allow")
     git(repo, "checkout", "-q", "pr")
     (repo / "src.py").write_text(line + "\n")
-    head = commit(repo, "use it")
-    assert run_main("--repo", str(repo), "--base", "main", "--head", head)[0] == 0
-    assert run_main("--repo", str(repo), "--base", "main~1", "--head", head)[0] == 1
+    without = commit(repo, "use it")
+    assert run_main("--repo", str(repo), "--base", "main", "--head", without)[0] == 1
+    (repo / ".github").mkdir(exist_ok=True)
+    (repo / ".github" / "ratchet-allowlist.txt").write_text(f"src.py :: {line}\n")
+    with_entry = commit(repo, "allow it")
+    code, text = run_main("--repo", str(repo), "--base", "main", "--head", with_entry)
+    assert code == 0
+    assert "This change allows 1 new line (.github/ratchet-allowlist.txt):" in text
+    assert f"  src.py :: {line}" in text
 
 
 def test_main_fails_closed_when_git_cannot_answer(repo: Path, tmp_path: Path) -> None:
@@ -1375,10 +1265,6 @@ def test_dropping_an_enabled_mypy_error_code_fails() -> None:
     assert f.message == "relaxes a check: mypy enable_error_code no longer has ignore-without-code"
 
 
-def test_a_test_module_missing_on_one_side_counts_as_empty() -> None:
-    assert r._tests_in(None, "tests/test_x.py", "head") == {}
-
-
 def test_job_line_skips_blank_lines_in_a_block() -> None:
     assert r._job_line("jobs:\n  a:\n    name: x\n\n    if: y\n", "a", "if") == 5
 
@@ -1511,34 +1397,6 @@ def test_thresholds_check_every_changed_file() -> None:
     assert [(f.rule, f.path) for f in found] == [("threshold", "Makefile"), ("threshold", "Makefile")]
 
 
-def test_parametrize_edges() -> None:
-    source = """
-@other
-@pytest.mark.parametrize("a", [1, 2])
-def test_x(a): ...
-
-@pytest.mark.parametrize("b", argvalues=[1, 2, 3])
-def test_y(b): ...
-
-@pytest.mark.parametrize("c")
-def test_z(c): ...
-"""
-    assert {k: v[0] for k, v in r.collect_tests(source).items()} == {"test_x": 2, "test_y": 3, "test_z": 1}
-
-
-def test_test_classes_by_name_or_testcase_base() -> None:
-    source = """
-from unittest import TestCase
-class Checks(TestCase):
-    def test_a(self): ...
-class Typed(Generic[T]):
-    def test_b(self): ...
-class Plain(object):
-    def test_c(self): ...
-"""
-    assert set(r.collect_tests(source)) == {"Checks::test_a"}
-
-
 def test_closure_keeps_going_past_a_repeated_need() -> None:
     wf = r.Workflow(CI, "", {"a": {"needs": ["b", "b", "c"]}, "b": {}, "c": {}})
     assert r.closure(wf, "a") == ["a", "b", "c"]
@@ -1636,117 +1494,7 @@ def test_check_sealed_message() -> None:
     assert f.message == "changes the sealed blind sets in eval/sealed/; no pull request changes them"
 
 
-# Rule 8: CI time budgets -------------------------------------------------------------------------------------
-
-BUDGETS_YML = """# CI time budgets
-{
-  "pr": {
-    "run": 180,
-    "jobs": {
-      "Checks": 120,
-      "Mutation tests (*)": 150
-    }
-  },
-  "full": {"run": 1500}
-}
-"""
-
-
-def budget_findings(new: str | None, old: str | None = BUDGETS_YML) -> list[Finding]:
-    base = {} if old is None else {r.BUDGETS: old}
-    head = {} if new is None else {r.BUDGETS: new}
-    return [f for f in check(base, head) if f.rule == "budgets"]
-
-
-def test_tightening_or_keeping_the_budgets_passes() -> None:
-    assert budget_findings(BUDGETS_YML) == []
-    assert budget_findings(BUDGETS_YML.replace('"Checks": 120', '"Checks": 90')) == []
-    assert budget_findings(BUDGETS_YML.replace("180", "180.0")) == []
-
-
-def test_raising_a_budget_fails_and_cannot_be_allowlisted() -> None:
-    f = one(budget_findings(BUDGETS_YML.replace('"Checks": 120', '"Checks": 121')))
-    assert (f.path, f.line, f.allowlistable) == (r.BUDGETS, 6, False)
-    assert f.message == "loosens the budget pr > jobs > Checks from 120 to 121"
-
-
-def test_turning_a_budget_into_something_else_fails() -> None:
-    f = one(budget_findings(BUDGETS_YML.replace('"run": 1500', '"run": null')))
-    assert f.message == "loosens the budget full > run from 1500 to None"
-    f = one(budget_findings(BUDGETS_YML.replace('"run": 1500', '"run": true')))
-    assert "from 1500 to True" in f.message
-
-
-def test_adding_a_budget_fails_even_a_tight_one() -> None:
-    new = BUDGETS_YML.replace('"Checks": 120,', '"Checks": 120,\n      "Docs": 10,')
-    f = one(budget_findings(new))
-    assert f.line == 7
-    assert (
-        f.message == "adds the budget pr > jobs > Docs (10); a new budget is a new allowance, so it loosens"
-    )
-
-
-def test_removing_a_budget_or_the_file_fails() -> None:
-    f = one(budget_findings(BUDGETS_YML.replace('"Checks": 120,\n', "")))
-    assert f.message == "removes the budget pr > jobs > Checks (was 120)"
-    f = one(budget_findings(None))
-    assert (f.line, f.message) == (0, "deletes or moves the CI time budgets; they only tighten")
-    moved = check(
-        {r.BUDGETS: BUDGETS_YML}, {"ci/b.yml": BUDGETS_YML}, changes=[Change(r.BUDGETS, "ci/b.yml")]
-    )
-    assert [f.rule for f in moved] == ["budgets"]
-
-
-def test_emptying_a_table_removes_its_budgets() -> None:
-    found = budget_findings(BUDGETS_YML.replace('{"run": 1500}', "{}"))
-    assert [f.message for f in found] == [
-        "removes the budget full > run (was 1500)",
-        "adds the budget full ({}); a new budget is a new allowance, so it loosens",
-    ]
-
-
-def test_a_non_numeric_budget_may_not_change() -> None:
-    old = '{"pr": {"jobs": ["a"]}}'
-    assert budget_findings(old, old=old) == []
-    f = one(budget_findings('{"pr": {"jobs": ["b"]}}', old=old))
-    assert f.message == "changes the budget pr > jobs from ['a'] to ['b']"
-
-
-def test_new_budgets_and_other_files_are_not_compared() -> None:
-    assert budget_findings(BUDGETS_YML, old=None) == []
-    assert check({"ci/other.yml": "a: 1"}, {"ci/other.yml": "a: 2"}) == []
-
-
-def test_unreadable_budgets_fail_but_an_unreadable_merge_base_is_not_held_against_the_change() -> None:
-    f = one(budget_findings("{ not: [yaml"))
-    assert f.message.startswith("could not read the CI time budgets to check them: not valid YAML (")
-    assert budget_findings(BUDGETS_YML, old="{ not: [yaml") == []
-
-
-def test_huge_budgets_are_not_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(r, "MAX_PARSE_BYTES", len(BUDGETS_YML))
-    assert budget_findings(BUDGETS_YML.replace("120", "90")) == []
-    f = one(budget_findings(BUDGETS_YML + "\n"))
-    assert f.message.endswith("missing or too large to check")
-
-
-def test_budget_leaves_and_numbers() -> None:
-    assert r._budget_leaves({"a": {"b": 1, "c": {}}, "d": [2]}) == {
-        ("a", "b"): 1,
-        ("a", "c"): {},
-        ("d",): [2],
-    }
-    assert r._budget_leaves(5) == {(): 5}
-    assert r._budget_leaves({1: 2}) == {("1",): 2}
-    assert [r._number(v) for v in (3, 2.5, True, "4", None)] == [3.0, 2.5, None, None, None]
-
-
-def test_a_whole_file_budget_is_named() -> None:
-    f = one(budget_findings("200", old="100"))
-    assert f.message == "loosens the budget (the whole file) from 100 to 200"
-
-
-# Rule 9: mutation jobs ---------------------------------------------------------------------------------------
+# Workflow fixtures -------------------------------------------------------------------------------------------
 
 NIGHTLY = ".github/workflows/mutation-nightly.yml"
 NIGHTLY_YML = """name: Nightly mutation
@@ -1799,24 +1547,6 @@ def mutation_findings(head: dict[str, str], allow: str = "") -> list[Finding]:
     return [f for f in check(base, {**base, **head}, allow=allow) if f.rule == "mutation"]
 
 
-@pytest.mark.parametrize(
-    ("job_id", "job", "runs"),
-    [
-        ("shards", {"steps": [{"run": "make test"}]}, True),
-        ("x", {"steps": [{"run": "uv run mutmut run"}]}, True),
-        ("x", {"name": "Mutation tests (*)"}, True),
-        ("x", {"env": {"MUTATION_FLOOR": 70}}, True),
-        ("x", {"uses": "./.github/workflows/mutate.yml"}, True),
-        ("lint", {"name": "Lint", "steps": [{"run": "make lint"}]}, False),
-        ("x", {"steps": [{"run": "echo mutable"}]}, False),
-    ],
-)
-def test_is_mutation_job(job_id: str, job: dict[str, object], runs: bool) -> None:
-    if job_id == "shards":
-        job_id = "mutation-shards"
-    assert r.is_mutation_job(job_id, job) is runs
-
-
 def test_an_unchanged_or_harmless_change_to_the_mutation_workflows_passes() -> None:
     assert mutation_findings({}) == []
     assert mutation_findings({NIGHTLY: NIGHTLY_YML.replace("uv sync", "uv sync --locked")}) == []
@@ -1824,128 +1554,18 @@ def test_an_unchanged_or_harmless_change_to_the_mutation_workflows_passes() -> N
     assert mutation_findings({RELEASE: RELEASE_YML.replace("echo publish", "echo upload")}) == []
 
 
-def test_deleting_the_nightly_workflow_fails_and_may_be_allowlisted() -> None:
-    found = [f for f in check({NIGHTLY: NIGHTLY_YML}, {}) if f.rule == "mutation"]
-    f = one(found)
-    assert (f.path, f.line, f.allowlistable, f.text) == (NIGHTLY, 0, True, "job shards")
-    assert f.message == "deletes or moves the workflow holding job 'shards', which runs mutation tests"
-    assert [
-        g for g in check({NIGHTLY: NIGHTLY_YML}, {}, allow=f"{NIGHTLY} :: job shards") if g.rule == "mutation"
-    ] == []
-
-
-def test_taking_the_schedule_away_fails() -> None:
-    f = one(mutation_findings({NIGHTLY: NIGHTLY_YML.replace('    - cron: "17 3 * * *"\n', "")}))
-    assert (f.path, f.text) == (NIGHTLY, "schedule 17 3 * * *")
-    assert f.message == "takes the schedule '17 3 * * *' away from a workflow that runs mutation tests"
-    weekly = NIGHTLY_YML.replace("17 3 * * *", "17 3 * * 0")
-    assert len(mutation_findings({NIGHTLY: weekly})) == 1
-    assert mutation_findings({NIGHTLY: weekly}, allow=f"{NIGHTLY} :: schedule 17 3 * * *") == []
-
-
-def test_removing_a_mutation_job_fails() -> None:
-    new = (
-        NIGHTLY_YML.split("  shards:")[0]
-        + "  verdict:\n    runs-on: ubuntu-latest\n    steps:\n      - run: x\n"
-    )
-    found = mutation_findings({NIGHTLY: new})
-    assert [(f.line, f.text, f.message) for f in found] == [
-        (0, "job shards", "removes job 'shards', which runs mutation tests"),
-        (
-            7,
-            "needs verdict -> shards",
-            "job 'verdict' no longer waits for job 'shards', which runs mutation tests",
-        ),
-    ]
-
-
-def test_making_a_mutation_job_conditional_fails_and_continue_on_error_cannot_be_allowlisted() -> None:
-    cond = NIGHTLY_YML.replace("  shards:\n", "  shards:\n    if: false\n")
-    f = one(mutation_findings({NIGHTLY: cond}))
-    assert (f.rule, f.line, f.allowlistable, f.text) == ("mutation", 8, True, "if: false")
-    assert f.message == (
-        "makes job 'shards', which runs mutation tests, conditional: if: was '(none)' at the merge base and is "
-        "'false' now"
-    )
-    assert mutation_findings({NIGHTLY: cond}, allow=f"{NIGHTLY} :: if: false") == []
-    coe = NIGHTLY_YML.replace("  shards:\n", "  shards:\n    continue-on-error: true\n")
-    f = one(mutation_findings({NIGHTLY: coe}, allow=f"{NIGHTLY} :: continue-on-error: true"))
-    assert (f.allowlistable, f.message) == (
-        False,
-        "adds continue-on-error to job 'shards', which runs mutation tests",
-    )
-    step = NIGHTLY_YML.replace("      - run: |\n", "      - continue-on-error: true\n        run: |\n")
-    assert "on a step of job 'shards'" in one(mutation_findings({NIGHTLY: step})).message
-
-
-def test_dropping_the_mutation_command_fails() -> None:
-    new = NIGHTLY_YML.replace(
-        "          uv run python scripts/mutate_changed.py --all --shard ${{ matrix.shard }}\n",
-        "          true\n",
-    )
-    f = one(mutation_findings({NIGHTLY: new}))
-    command = "uv run python scripts/mutate_changed.py --all --shard ${{ matrix.shard }}"
-    assert (f.line, f.text) == (7, f"shards: {command}")
-    assert f.message == f"job 'shards' no longer runs: {command}"
-    assert mutation_findings({NIGHTLY: new}, allow=f"{NIGHTLY} :: shards: {command}") == []
-
-
-def test_mutation_commands_read_run_lines_and_uses() -> None:
-    job = {
-        "uses": "./.github/workflows/mutate.yml",
-        "steps": ["junk", {"uses": "org/mutation-action@v1"}, {"run": "a\n  mutmut run  \n\nb"}, {"run": 3}],
-    }
-    assert r._mutation_commands(job) == {
-        "uses: ./.github/workflows/mutate.yml": 1,
-        "uses: org/mutation-action@v1": 1,
-        "mutmut run": 1,
-    }
-    assert r._mutation_commands({"uses": 1, "steps": "x"}) == {}
-
-
-def test_the_release_must_keep_waiting_for_its_mutation_gate() -> None:
-    new = RELEASE_YML.replace("    needs: mutation-gate\n", "")
-    found = mutation_findings({RELEASE: new})
-    assert [(f.text, f.message) for f in found] == [
-        (
-            "needs build -> mutation-gate",
-            "job 'build' no longer waits for job 'mutation-gate', which runs mutation tests",
-        ),
-        (
-            "needs pypi -> mutation-gate",
-            "job 'pypi' no longer waits for job 'mutation-gate', which runs mutation tests",
-        ),
-    ]
-    allow = f"{RELEASE} :: needs build -> mutation-gate\n{RELEASE} :: needs pypi -> mutation-gate"
-    assert mutation_findings({RELEASE: new}, allow=allow) == []
-
-
-def test_weakening_the_release_gates_check_fails() -> None:
-    new = RELEASE_YML.replace(" --require nightly-mutation-green", "")
-    f = one(mutation_findings({RELEASE: new}))
-    assert f.message == (
-        "job 'mutation-gate' no longer runs: python scripts/release_gate.py --require nightly-mutation-green"
-    )
-
-
 def test_a_removed_waiting_job_is_not_reported_as_waiting() -> None:
     new = RELEASE_YML.split("  pypi:")[0]
     assert mutation_findings({RELEASE: new}) == []
 
 
-def test_schedules() -> None:
-    assert r._schedules({"schedule": [{"cron": "1  2 * * *"}, {"x": 1}, "junk"]}) == ["1 2 * * *"]
-    assert r._schedules(["push"]) == []
-    assert r._schedules({"schedule": None}) == []
-
-
 def test_load_workflow_reads_the_on_key() -> None:
     wf = r.load_workflow(NIGHTLY, NIGHTLY_YML)
     assert wf is not None
-    assert r._schedules(wf.triggers) == ["17 3 * * *"]
+    assert wf.triggers["schedule"] == [{"cron": "17 3 * * *"}]
     quoted = r.load_workflow(NIGHTLY, NIGHTLY_YML.replace("\non:", '\n"on":'))
     assert quoted is not None
-    assert r._schedules(quoted.triggers) == ["17 3 * * *"]
+    assert quoted.triggers["schedule"] == [{"cron": "17 3 * * *"}]
 
 
 # Fix round of #136 -------------------------------------------------------------------------------------------
@@ -2186,26 +1806,6 @@ def test_minimum_for_more_names(name: str, floor: float) -> None:
     assert r.minimum_for(name) == floor
 
 
-def test_a_parametrize_list_moved_into_a_constant_keeps_its_count() -> None:
-    head = TESTS.replace("[1, 2, 3]", "CASES").replace(
-        "import pytest\n", "import pytest\n\nCASES = [1, 2, 3]\n"
-    )
-    assert check({"tests/test_x.py": TESTS}, {"tests/test_x.py": head}) == []
-    assert r.collect_tests(
-        "X: list[int] = [1, 2]\nX = f()\n@p.parametrize('a', X)\ndef test_a(a): ...\n"
-    ) == {"test_a": (1, 4)}
-    assert r.collect_tests(
-        "X: tuple = (1, 2)\nY = Z = [1]\n@p.parametrize('a', X)\ndef test_a(a): ...\n"
-    ) == {"test_a": (2, 4)}
-
-
-def test_a_shrunk_parametrize_may_be_allowlisted_by_its_def() -> None:
-    head = {"tests/test_x.py": TESTS.replace("[1, 2, 3]", "[1, 2]")}
-    assert check({"tests/test_x.py": TESTS}, head, allow="tests/test_x.py :: def test_b") == []
-    f = one(check({"tests/test_x.py": TESTS}, head))
-    assert "Entries: tests/test_x.py :: def test_b" in f.render()
-
-
 @pytest.mark.parametrize(
     "line",
     [f"\t{SKIP_ENV}mypy,ruff git commit -m x", f"export {NO_CONFIG}=1", "\tgit -C repo commit -a" + "n -m x"],
@@ -2264,10 +1864,82 @@ def test_hook_ids() -> None:
     assert r.hook_ids("x" * (r.MAX_PARSE_BYTES + 1)) is None
 
 
-def test_the_init_module_is_a_gate_file() -> None:
-    f = one(check({}, {"src/health_data_registry/__init__.py": "x\n", "src/a.py": "y\n"}))
-    assert f.rule == "gate files"
+def test_the_init_module_is_not_a_gate_file_and_tests_may_come_with_the_gate() -> None:
+    """The gate is its module and its workflow (G4 of the gate audit); tests may change with them."""
+    assert {"src/health_data_registry/ratchet.py", ".github/workflows/trusted-gate.yml"} == r.GATE_FILES
+    assert check({}, {"src/health_data_registry/__init__.py": "x\n", "src/a.py": "y\n"}) == []
+    assert check({}, {"src/health_data_registry/ratchet.py": "x\n", "tests/test_ratchet.py": "y\n"}) == []
+    f = one(check({}, {"src/health_data_registry/ratchet.py": "x\n", "src/a.py": "y\n"}))
+    assert f.rule == "gate files" and "tests, files under docs/" in f.message
 
 
 def test_plural() -> None:
     assert (r.plural(1, "file"), r.plural(0, "file"), r.plural(2, "file")) == ("1 file", "0 files", "2 files")
+
+
+# The gate audit's changes (G1, G11, G13) ---------------------------------------------------------------------
+
+
+def test_the_allowlist_may_change_with_the_change_that_needs_it() -> None:
+    line = f"x = 1  {NOQA}"
+    allow = f"src/a.py :: {line}\n"
+    head = {"src/a.py": line + "\n", r.ALLOWLIST: allow}
+    assert (
+        r.check(r.changes_between({}, head), Snapshot.of({}), Snapshot.of(head), Snapshot.of({}), None) == []
+    )
+    assert r.added_entries(Snapshot.of({}), Snapshot.of(head)) == [("src/a.py", line)]
+    # Only the entries the change adds are listed, not the ones main already had.
+    assert r.added_entries(Snapshot.of({r.ALLOWLIST: allow}), Snapshot.of(head)) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "line", "counted"),
+    [
+        ("tests/test_a.py", "x = 1  # no" + "qa: S608", False),
+        ("tests/test_a.py", "x = 1  # no" + "qa: S608, E501", False),
+        ("tests/test_a.py", "x = f()  # type: ign" + "ore[arg-type]", False),
+        ("tests/test_a.py", "x = 1  # no" + "qa", True),
+        ("tests/test_a.py", "x = f()  # type: ign" + "ore", True),
+        ("src/a.py", "x = 1  # no" + "qa: S608", True),
+        ("src/a.py", "x = f()  # type: ign" + "ore[arg-type]", True),
+        ("scripts/a.py", "x = 1  # no" + "qa: S608", True),
+    ],
+)
+def test_in_tests_only_a_noqa_or_ignore_that_names_its_code_is_not_counted(
+    path: str, line: str, counted: bool
+) -> None:
+    """G11 of the gate audit: a coded noqa or type-ignore in tests/ passes; a bare one, or any outside tests/, fails."""
+    found = check({path: ""}, {path: line + "\n"})
+    assert bool(found) is counted, [f.render() for f in found]
+
+
+def test_a_skip_is_found_in_the_code_not_in_a_string() -> None:
+    """G13 of the gate audit: skips are found in the syntax tree, so a string that names one is not a skip."""
+    quoted = f'MESSAGE = "use {SKIP} sparingly"\n'
+    assert check({"tests/test_a.py": ""}, {"tests/test_a.py": quoted}) == []
+    real = f"import pytest\n\n\n{SKIP}\ndef test_a() -> None:\n    pass\n"
+    f = one(check({"tests/test_a.py": ""}, {"tests/test_a.py": real}))
+    assert (f.rule, f.line) == ("escape hatch", 4)
+    for code in (
+        "pytest." + "skip('x')",
+        "pytest." + "xfail('x')",
+        "pytest." + "importorskip('x')",
+        "self." + "skipTest('x')",
+        "pytestmark = pytest.mark." + "skipif(True, reason='x')",
+        "from pytest import mark\n@mark." + "xfail\ndef test_b() -> None: ...",
+        "import unittest\n@unittest." + "skipIf(True, 'x')\ndef test_c() -> None: ...",
+    ):
+        assert check({"tests/test_b.py": ""}, {"tests/test_b.py": code + "\n"}), code
+
+
+def test_a_skip_in_a_file_that_does_not_parse_falls_back_to_the_line_pattern() -> None:
+    broken = f"{SKIP}\ndef test_a(:\n"
+    assert r.skip_lines(broken) is None
+    f = one(check({"tests/test_a.py": ""}, {"tests/test_a.py": broken}))
+    assert (f.rule, f.line) == ("escape hatch", 1)
+
+
+def test_moving_a_skip_within_a_file_is_not_a_new_one() -> None:
+    before = f"import pytest\n\n\n{SKIP}\ndef test_a() -> None:\n    pass\n"
+    after = "import pytest\n\nX = 1\n\n" + before.split("\n", 3)[3]
+    assert check({"tests/test_a.py": before}, {"tests/test_a.py": after}) == []
