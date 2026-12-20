@@ -101,6 +101,8 @@ form (#905). [publication-revisions.md](publication-revisions.md) is the QA for 
 check and a procedure that reconcile both weekly printings of a year with CDC's finalized annual table (#903).
 [research-connectors-test.md](research-connectors-test.md) is the manual test of the research workflow with the
 connectors a clinician has authorized (#907), and says what CI's synthetic checks don't cover.
+[evidence-table.md](evidence-table.md) describes the evidence table that links each number in one structured
+abstract to its result and checks it (#906).
 
 **Checking the crawl keys.** The `crawl` environment holds `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN` and
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
