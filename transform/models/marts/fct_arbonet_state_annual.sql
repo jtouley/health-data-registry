@@ -26,8 +26,8 @@ select
   -- The contract's place_level derivedBy, written exactly as transform_gen compiles it (tests/test_transform_gen.py
   -- fails if this differs from the contract): the code is compared as CDC writes it, untrimmed.
   case
-    when regexp_full_match(cast("place" as varchar), 'PR') then 'territory'
-    when regexp_full_match(cast("place" as varchar), 'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY') then 'state'
+    when regexp_full_match(trim(cast("place" as varchar)), 'PR') then 'territory'
+    when regexp_full_match(trim(cast("place" as varchar)), 'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY') then 'state'
     else 'not stated'
   end as place_level,
   reported_cases,

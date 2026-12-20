@@ -17,7 +17,7 @@ select
   "travel_associated" as "travel_associated",
   "is_total_row" as "is_total_row",
   case when trim(cast("summary_table" as varchar)) = 'PathogenBySite' then 'one FoodNet site: that state''s FoodNet surveillance catchment, not the whole state' else 'all FoodNet surveillance sites together: not a state or the United States' end as "place_scope",
-  case when (regexp_full_match(cast("pathogen" as varchar), '(<i>)?Campylobacter(</i>)?') and "year" < 2024) then 'not comparable with 2024 onward: before 2024 FoodNet counted Campylobacter infections diagnosed by culture or a culture-independent test, and from 2024 only by culture (CDC''s footnote)' when regexp_full_match(cast("pathogen" as varchar), '(<i>)?Campylobacter(</i>)?') then 'not comparable with years before 2024: as of 2024 FoodNet counts only Campylobacter infections diagnosed by culture (CDC''s footnote)' else 'as published' end as "comparability_note",
+  case when (regexp_full_match(trim(cast("pathogen" as varchar)), '(<i>)?Campylobacter(</i>)?') and "year" < 2024) then 'not comparable with 2024 onward: before 2024 FoodNet counted Campylobacter infections diagnosed by culture or a culture-independent test, and from 2024 only by culture (CDC''s footnote)' when regexp_full_match(trim(cast("pathogen" as varchar)), '(<i>)?Campylobacter(</i>)?') then 'not comparable with years before 2024: as of 2024 FoodNet counts only Campylobacter infections diagnosed by culture (CDC''s footnote)' else 'as published' end as "comparability_note",
   'year' as "period_grain",
   'CDC gives no confidence interval for FoodNet Fast''s annual summary figures' as "interval_note",
   "document_url" as "document_url",

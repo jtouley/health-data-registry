@@ -883,7 +883,7 @@ def test_all_and_matches_conditions(tmp_path: Path) -> None:
         tg.MODELS_DIR / "marts" / "fct_toy.sql"
     ]
     assert (
-        "when (\"cases\" is null and regexp_full_match(cast(\"condition\" as varchar), '[A-Z]{2}')) then 'no condition'"
+        "when (\"cases\" is null and regexp_full_match(trim(cast(\"condition\" as varchar)), '[A-Z]{2}')) then 'no condition'"
     ) in sql
     lone = TOY_MART.replace(
         "{when: {column: condition, blank: true}, then: no condition}",
@@ -1581,3 +1581,16 @@ def test_the_variants_mart_marks_each_periods_newest_release() -> None:
         '"release_date" = max("release_date") over (partition by "region", "week_ending", "model_type", '
         '"time_interval") as "is_newest_release_for_period"'
     ) in sql
+
+
+def test_a_matches_label_is_compared_trimmed_as_equals_is() -> None:
+    """A label with a stray space matches both tests or neither, so two columns derived from it agree (#566)."""
+    from health_data_registry.transform_gen import _condition_sql
+
+    ds = load_registry().get("cdc_lyme_county")
+    con = duckdb.connect()
+    for label, want in (("Chlamydia", True), (" Chlamydia ", True), ("Chlamydia\t", False)):
+        equals = _condition_sql({"column": "c", "equals": "Chlamydia"}, ds)
+        matches = _condition_sql({"column": "c", "matches": "Chlam[a-z]+"}, ds)
+        got = con.execute(f'SELECT {equals}, {matches} FROM (SELECT ? AS "c")', [label]).fetchone()
+        assert got == (want, want), label

@@ -15,7 +15,7 @@ select
   "ci_95" as "interval_as_published",
   "population_sample_size" as "teens_sampled",
   "is_total_row" as "is_total_row",
-  case when regexp_full_match(cast("year_season" as varchar), '[0-9]{4}') then 'year' else 'pooled_years' end as "period_grain",
+  case when regexp_full_match(trim(cast("year_season" as varchar)), '[0-9]{4}') then 'year' else 'pooled_years' end as "period_grain",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_nis_teen_coverage') }}
