@@ -12,13 +12,13 @@ import io
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pytest
 
 from health_data_registry import tools
 from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
+from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import series_for
 from tests.conftest import raw_fetch
@@ -131,7 +131,7 @@ def test_a_symbol_is_kept_as_published(real: tuple[Registry, Engine, Path, Any])
 
 def test_an_undeclared_symbol_refuses_the_load(tmp_path: Path) -> None:
     """Fail closed (#188): a symbol the contract doesn't declare is never guessed at or read as a number."""
-    with pytest.raises(duckdb.ConversionException, match=r"'N/A' to DOUBLE"):
+    with pytest.raises(PublisherDataRefused, match=r"has 'N/A' in \w+, which is neither a double value"):
         _build(tmp_path, [*RECORDS, rec("Tetanus", "Ohio", "2022", "N/A", dose="Tdap", age=">=18 Years")])
 
 
