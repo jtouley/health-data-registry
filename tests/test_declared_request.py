@@ -186,12 +186,13 @@ def test_no_get_catalog_entry_writes_out_a_request() -> None:
     posts = set()
     for ds in reg:
         dumped = ds.entry.source.config().model_dump(mode="json")
+        dumped = dumped.get("atlasplus", dumped)  # dashboard_export keeps its request in the flavour's block
         if getattr(ds.entry.source.config(), "request", None) is None:
             assert "request" not in dumped, ds.id
         else:
             assert "request" in dumped, ds.id
             posts.add(ds.id)
-    assert posts == {"cdc_fluview_ilinet"}
+    assert posts == {"cdc_fluview_ilinet", "cdc_atlasplus_sti"}
 
 
 def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -> None:

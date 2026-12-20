@@ -1,0 +1,243 @@
+dataset: cdc_atlasplus_sti
+# 0.1.0: first draft. Every figure is read from its one published cell, never added: each plain series pins every
+# grouping column to AtlasPlus's all-groups category ('All age groups', 'All races/ethnicities', 'Both sexes', 'All
+# transmission categories'), and the breakdowns read one race/ethnicity group, sex or age group from CDC's own rows,
+# under CDC's own labels. Rates are CDC's own (per 100,000 population; per 100,000 live births for congenital
+# syphilis), never recomputed. Each metric pins its STI by the codebook's label.
+version: 0.1.0
+dimensions:
+  - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator is a different STI or stage of syphilis", description: "The STI, as AtlasPlus's codebook labels it."}
+  - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States sits beside the states, and its figures include non-U.S. residents and exclude the territories", description: "The United States, a state, DC or a territory, as AtlasPlus's codebook names it."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The year of diagnosis, 2000 to 2024; 2024 provisional and national only."}
+  - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "'All age groups' and 'Ages 13 years and older' sit beside the groups, the groups overlap (0-14, 13-24, 15-24, 55+, 65+ beside 5- and 10-year groups), and CDC says strata need not add up to the total", description: "CDC's age group."}
+  - {name: race, column: race_ethnicity, type: categorical, non_additive: true, non_additive_reason: "'All races/ethnicities' sits beside the groups, and CDC says strata need not add up to the total (missing race)", description: "CDC's race/ethnicity group: All races/ethnicities, Hispanic/Latino (any race), a race group (each non-Hispanic) or Unknown."}
+  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "'Both sexes' sits beside Male and Female, and CDC says strata need not add up to the total (missing sex)", description: "CDC's sex: Both sexes, Male or Female."}
+  - {name: transmission, column: transmission_category, type: categorical, non_additive: true, non_additive_reason: "AtlasPlus gives only 'All transmission categories' for STIs", description: "CDC's transmission category ('All transmission categories' on every STI row)."}
+measures:
+  - {name: cases, column: cases, kind: count, unit: "cases", description: "CDC's count of reported cases."}
+  - {name: rate, column: rate, kind: rate, unit: "per 100,000 population", description: "CDC's own rate of reported cases per 100,000 population."}
+  - {name: birth_rate, column: rate, kind: rate, unit: "per 100,000 live births", description: "CDC's own rate of congenital syphilis per 100,000 live births (NCHS natality)."}
+metrics:
+  - name: chlamydia_cases
+    description: "Chlamydia cases reported in the year in one place and group, as published; never added across groups or years."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Chlamydia'"]
+  - name: chlamydia_rate
+    description: "CDC's rate of chlamydia per 100,000 population in one place, group and year, as published."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Chlamydia'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: gonorrhea_cases
+    description: "Gonorrhea cases reported in the year in one place and group, as published; never added across groups or years."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Gonorrhea'"]
+  - name: gonorrhea_rate
+    description: "CDC's rate of gonorrhea per 100,000 population in one place, group and year, as published."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Gonorrhea'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: ps_syphilis_cases
+    description: "Primary and secondary (P&S) syphilis cases reported in the year in one place and group, as published; never added across groups or years."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Primary and Secondary Syphilis'"]
+  - name: ps_syphilis_rate
+    description: "CDC's rate of primary and secondary (P&S) syphilis per 100,000 population in one place, group and year, as published."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Primary and Secondary Syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: early_non_ps_syphilis_cases
+    description: "Early non-primary, non-secondary syphilis cases reported in the year in one place and group, as published; never added across groups or years."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Early Non-Primary, Non-Secondary Syphilis'"]
+  - name: early_non_ps_syphilis_rate
+    description: "CDC's rate of early non-primary, non-secondary syphilis per 100,000 population in one place, group and year, as published."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Early Non-Primary, Non-Secondary Syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: late_syphilis_cases
+    description: "Unknown duration or late syphilis cases reported in the year in one place and group, as published; never added across groups or years."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Unknown Duration or Late Syphilis'"]
+  - name: late_syphilis_rate
+    description: "CDC's rate of unknown duration or late syphilis per 100,000 population in one place, group and year, as published."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Unknown Duration or Late Syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: congenital_syphilis_cases
+    description: "Congenital syphilis cases reported in the year in one place and group, as published; never added across groups or years."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Congenital Syphilis'"]
+  - name: congenital_syphilis_rate
+    description: "CDC's rate of congenital syphilis per 100,000 live births in one place, group and year, as published."
+    measure: birth_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator = 'Congenital Syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+  - name: sti_cases
+    description: "Cases of the STI the question names reported in the year in one place and group, as published; the condition is pinned to one of CDC's labels when asked."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+  - name: sti_rate
+    description: "CDC's rate per 100,000 population of the STI the question names, in one place, group and year, as published (congenital syphilis, per live births, has its own metric)."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator <> 'Congenital Syphilis'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its STI surveillance rates (AtlasPlus's interval fields are empty on every STI row)."
+series:
+  - condition: "Chlamydia"
+    label: "Chlamydia cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
+    metric: chlamydia_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Chlamydia"
+    label: "Chlamydia rate per 100,000 population, by state (CDC's own rate; CDC AtlasPlus, 2000-2024)"
+    metric: chlamydia_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Gonorrhea"
+    label: "Gonorrhea cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
+    metric: gonorrhea_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Gonorrhea"
+    label: "Gonorrhea rate per 100,000 population, by state (CDC's own rate; CDC AtlasPlus, 2000-2024)"
+    metric: gonorrhea_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Primary and Secondary Syphilis"
+    label: "Primary and secondary (P&S) syphilis cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
+    metric: ps_syphilis_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Primary and Secondary Syphilis"
+    label: "Primary and secondary (P&S) syphilis rate per 100,000 population, by state (CDC's own rate; CDC AtlasPlus, 2000-2024)"
+    metric: ps_syphilis_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Early Non-Primary, Non-Secondary Syphilis"
+    label: "Early non-primary, non-secondary syphilis cases, by state (CDC AtlasPlus, 2003-2024; 2024 provisional, national only)"
+    metric: early_non_ps_syphilis_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Early Non-Primary, Non-Secondary Syphilis"
+    label: "Early non-primary, non-secondary syphilis rate per 100,000 population, by state (CDC's own rate; CDC AtlasPlus, 2003-2024)"
+    metric: early_non_ps_syphilis_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Unknown Duration or Late Syphilis"
+    label: "Unknown duration or late syphilis cases, by state (CDC AtlasPlus, 2018-2024; 2024 provisional, national only)"
+    metric: late_syphilis_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Unknown Duration or Late Syphilis"
+    label: "Unknown duration or late syphilis rate per 100,000 population, by state (CDC's own rate; CDC AtlasPlus, 2018-2024)"
+    metric: late_syphilis_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Congenital Syphilis"
+    label: "Congenital syphilis cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
+    metric: congenital_syphilis_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Congenital Syphilis"
+    label: "Congenital syphilis rate per 100,000 live births, by state (CDC's own rate; CDC AtlasPlus, 2000-2024)"
+    metric: congenital_syphilis_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+# A question that names one of CDC's STI labels (or an alias) binds these to it.
+generic_series:
+  - metric: sti_cases
+    measure: cases
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+    label_template: "{label} cases (CDC AtlasPlus)"
+  - metric: sti_rate
+    measure: rate
+    filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
+    location_dimension: place
+    time_dimension: year
+    label_template: "{label} rate per 100,000 population (CDC's own rate; CDC AtlasPlus)"
+# CDC publishes every STI again by race/ethnicity, sex and age group, and their crossings (e.g. Black/African
+# American women aged 20-24): the breakdowns read one group from CDC's own rows; the crossings are in the mart and
+# query_sql.
+breakdowns:
+  - by: sex
+    dimension: sex
+    label: "{label}, sex: {value}"
+    source: "the contract's sex column, CDC's own categories (Both sexes, Male, Female) as reported in STI case notifications"
+  - by: age_group
+    dimension: age
+    label: "{label}, ages {value}"
+    source: "the contract's age_group column (CDC's age groups, which overlap)"
+  - by: race_ethnicity
+    dimension: race
+    label: "{label}, race/ethnicity: {value} (CDC's group; each race group is non-Hispanic and Hispanic/Latino people may be of any race)"
+    source: "the contract's race_ethnicity column, CDC's own groups as CDC labels them (American Indian/Alaska Native, Asian, Black/African American, Hispanic/Latino, Multiracial, Native Hawaiian/Other Pacific Islander, White, Unknown), each race non-Hispanic per AtlasPlus's technical notes; never re-grouped"
+    # AtlasPlus's STI notes: "Cases reported as Hispanic are classified as Hispanic, regardless of their race ...
+    # Cases reported as non-Hispanic or of unknown Hispanic ethnicity are considered non-Hispanic and categorized
+    # based on race." So each race label is the non-Hispanic group, matched by that group's words.
+    label_groups:
+      "American Indian/Alaska Native": "non-hispanic american indian or alaska native"
+      "Asian": "non-hispanic asian"
+      "Black/African American": "non-hispanic black"
+      "Hispanic/Latino": "hispanic"
+      "Multiracial": "non-hispanic multiracial"
+      "Native Hawaiian/Other Pacific Islander": "non-hispanic native hawaiian or other pacific islander"
+      "White": "non-hispanic white"
