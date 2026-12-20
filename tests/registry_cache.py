@@ -3,11 +3,11 @@
 Loading the real registry reads and cross-checks every catalog entry, contract and semantic model: about a second.
 The suite did it about 2,600 times, two thirds of its run time, and generated the transform files from it about 100
 times, six seconds each. transform_gen also parses contracts/models (about 0.7 s) for every live mart and model
-schema it writes. This plugin does each once per worker and hands every caller its own copy.
+schema it writes. This plugin reads each once per worker and hands every caller its own copy.
 
 - **A fresh copy each time.** The cache keeps the loaded registry and hands every caller a deep copy of it, so a
   test that changes what it was given changes only its own copy. The generated files come back as a new dict each
-  time. The kept registry's digest (its pickled bytes) is taken when it is loaded, and the run fails at the end if a
+  time, and the model contracts as a new deep copy. The kept registry's digest (its pickled bytes) is taken when it is loaded, and the run fails at the end if a
   test changed the kept registry through an object its copy shares with it. Under pytest-xdist each worker reports
   its result to the controller, which fails the run.
 - **Only the checkout, only unpatched.** A call is cached only for the checkout's own root, read with the same

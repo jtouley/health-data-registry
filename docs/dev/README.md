@@ -421,9 +421,10 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   shard, or left no report, or if only some shards of a module were expected. A module with no mutable
   function, or a shard none of whose names matches a mutant, has nothing to mutate and passes, locally and in
   CI.
-- **The real registry is loaded once per worker.** `tests/registry_cache.py` caches the checkout's own registry,
-  the transform files generated from it and its model contracts (`contracts/models`), and hands every caller its
-  own copy (#1001). Before it, these loads took about two thirds of the suite's run time. A load is cached only for the checkout's root, read with the same
+- **The real registry, its generated files and its model contracts are read once per worker.**
+  `tests/registry_cache.py` caches the checkout's own registry, the transform files generated from it and its model
+  contracts (`contracts/models`), and hands every caller its own copy (#1001). Before it, loading the registry alone
+  took about two thirds of the suite's run time. A load is cached only for the checkout's root, read with the same
   `HDR_REGISTRY` and `HDR_CONTROL_PLANE` (the only environment variables a load reads), and only while nothing in
   the package has been replaced since the test started, beyond conftest's autouse patches. That holds however the
   test patches: pytest's `monkeypatch`, another `MonkeyPatch`, `unittest.mock` or a plain assignment. A test that
