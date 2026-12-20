@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_state_rates
 name: STI Surveillance 2023 - Rates by State and Territory
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:

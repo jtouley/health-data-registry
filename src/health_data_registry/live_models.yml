@@ -6,7 +6,7 @@ provenance_columns:
 datasets:
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -334,7 +334,7 @@ datasets:
         column: raw_sha256
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - count
     - count_lower_confidence_bound

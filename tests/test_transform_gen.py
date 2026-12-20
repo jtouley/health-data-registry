@@ -1581,3 +1581,24 @@ def test_the_variants_mart_marks_each_periods_newest_release() -> None:
         '"release_date" = max("release_date") over (partition by "region", "week_ending", "model_type", '
         '"time_interval") as "is_newest_release_for_period"'
     ) in sql
+
+
+def test_raw_sources_list_the_xlsx_adapters_number_format_fields() -> None:
+    """#517: the https_file adapter writes '<column> (number format)' beside every sheet column of an xlsx source, so
+    the raw source contract lists each of them (hard rule 15: every field the load hands on), exactly the ones the
+    adapter writes in each xlsx source's synthetic load."""
+    from health_data_registry.registry import load_registry
+    from health_data_registry.transform_gen import number_format_fields, raw_sources
+
+    root = Path(__file__).resolve().parents[1]
+    reg = load_registry(root)
+    xlsx = [ds for ds in reg if number_format_fields(ds)]
+    assert xlsx, "no xlsx source declared"
+    listed = yaml.safe_load(raw_sources(reg))
+    columns = {t["name"]: {c["name"] for c in t["columns"]} for s in listed["sources"] for t in s["tables"]}
+    for ds in xlsx:
+        loads = sorted((root / "tests" / "fixtures" / "transform" / "raw_records" / ds.id).glob("*.ndjson"))
+        written = {k for f in loads for line in f.read_text().splitlines() for k in json.loads(line)}
+        made = set(number_format_fields(ds))
+        assert made == {k for k in written if k.endswith(" (number format)")}, ds.id
+        assert made <= columns[ds.id], ds.id

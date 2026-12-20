@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_annual
 name: "STI Surveillance, 2024 (Provisional): STI cases by year, rates by sex and syphilis cases by stage and sex, United States, 2015-2024"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:

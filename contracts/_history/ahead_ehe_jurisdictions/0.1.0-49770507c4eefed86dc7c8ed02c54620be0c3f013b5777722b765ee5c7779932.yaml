@@ -1,0 +1,451 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ahead_ehe_jurisdictions
+name: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "The six Ending the HIV Epidemic (EHE) indicators as AHEAD publishes them for each of the EHE counties and jurisdictions (48 counties, the District of Columbia and San Juan Municipio), by year: HIV diagnoses, estimated incidence, knowledge of status, linkage to care, viral suppression and PrEP coverage, each with its denominator and, where published, its 95% interval and relative standard error."
+  usage: "Read one indicator for one county or jurisdiction and one year as published; a county is part of its state, so counties are never added to make a state. Pin the indicator; counts, rates and percentages are never added across places, years or indicators."
+  limitations: "EHE county and jurisdiction totals only (no age, sex, race or transmission strata; states and the nation are on other sheets). 2025 and 2026 are preliminary and 2026 is a part year. Empty cells are incomplete, not reported or suppressed, never zero. PrEP numerators are estimated from IQVIA pharmacy data, and CDC advises against citing specific PrEP coverage points until updated estimates are published (note XIV.a)."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://ahead.hiv.gov/", description: "AHEAD dashboard; its 'Download All Data (XLSX/Excel)' button serves the workbook"}
+    - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx", description: "The workbook; AHEAD's technical notes (I-XIV) are printed under the data on each sheet and are the codebook cited here"}
+    - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods", description: "AHEAD data methods pages"}
+servers:
+  - id: ahead_files_hiv_gov
+    server: ahead-files.hiv.gov
+    type: https
+    location: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+    description: "One xlsx workbook, replaced in place; this source reads its 'Jurisdiction totals' sheet (header on row 2, 58 rows of notes after the data)."
+schema:
+  - name: ahead_ehe_jurisdictions
+    physicalName: ahead_ehe_jurisdictions
+    physicalType: table
+    logicalType: object
+    description: "One row per county x year x indicator: 50 places (48 counties, the District of Columbia and San Juan Municipio, each with its state) for every indicator and year AHEAD publishes (2,350 rows on 2026-12-11). Each row holds one indicator's figures; AHEAD's technical notes after the data are not rows."
+    dataGranularityDescription: "state x county x year x indicator"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No row is a total of other rows on this sheet: each row is one county or jurisdiction. Its state and the nation are on other sheets, and are not totals of the counties here (most of a state lies outside its EHE counties)."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: indicator
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The condition is HIV throughout; indicator names which EHE measure the row holds. Period is the calendar year (2026: part year, see openQuestions). No provisional column: AHEAD's note I marks 2025 and 2026 preliminary."
+    quality:
+      - id: one_row_per_county_year_and_indicator
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "Grain: one row per state, county, year and indicator, unique over the whole sheet (2,350 rows, 2026-12-11). An observation, not a key AHEAD states (hard rule 1), so a repeat is a warning to review."
+        query: "SELECT COUNT(*) FROM (SELECT state, county, year, indicator FROM {object} GROUP BY state, county, year, indicator HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: every_indicator_year_has_every_place
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place is a state and county together, and the rule counts distinct places per indicator-year, not rows, so a repeated place can't hide a missing one. The sheet's data end where AHEAD's notes begin, read by a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that."
+        query: "SELECT COUNT(*) FROM (SELECT year, indicator FROM (SELECT DISTINCT year, indicator, state, county FROM {object}) GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(*) FROM (SELECT DISTINCT state, county FROM {object})))"
+        mustBe: 0
+      - id: county_names_one_place
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "Each county name is in one state only: the semantic series are keyed by the county name alone, so a name in two states would put two places' rows under one label. AHEAD brackets the state where a name repeats ('Orange County (CA)', 'Orange County (FL)'), and every name was unique on 2026-12-11; that is an observation, not a key AHEAD states (hard rule 1), so a repeat is a warning to review."
+        query: "SELECT COUNT(*) FROM (SELECT county FROM {object} GROUP BY county HAVING COUNT(DISTINCT state) > 1)"
+        mustBe: 0
+    properties:
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The state the county or jurisdiction is in, by name as AHEAD writes it (District of Columbia for DC; Puerto Rico for San Juan Municipio). Not the row's own place: the county column is."
+        examples: ["Michigan", "District of Columbia", "Puerto Rico"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: state}
+      - name: county
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The EHE county or jurisdiction, as AHEAD names it: a county ('Wayne County'), with the state in brackets where the name repeats in other states ('Orange County (CA)'), the District of Columbia, or San Juan Municipio. The 50 names on the sheet on 2026-12-11 are listed below, each in one state (county_names_one_place). Whether AHEAD's Wayne County includes the City of Detroit is not stated (openQuestions)."
+        examples: ["Wayne County", "Orange County (CA)", "District of Columbia", "San Juan Municipio"]
+        enum:
+          - {value: Maricopa County}
+          - {value: Alameda County}
+          - {value: Los Angeles County}
+          - {value: Orange County (CA)}
+          - {value: Riverside County}
+          - {value: Sacramento County}
+          - {value: San Bernardino County}
+          - {value: San Diego County}
+          - {value: San Francisco County}
+          - {value: District of Columbia}
+          - {value: Broward County}
+          - {value: Duval County}
+          - {value: Hillsborough County}
+          - {value: Miami-Dade County}
+          - {value: Orange County (FL)}
+          - {value: Palm Beach County}
+          - {value: Pinellas County}
+          - {value: Cobb County}
+          - {value: DeKalb County}
+          - {value: Fulton County}
+          - {value: Gwinnett County}
+          - {value: Cook County}
+          - {value: Marion County}
+          - {value: East Baton Rouge Parish}
+          - {value: Orleans Parish}
+          - {value: Baltimore City}
+          - {value: Montgomery County}
+          - {value: "Prince George's County"}
+          - {value: Suffolk County}
+          - {value: Wayne County}
+          - {value: Clark County}
+          - {value: Essex County}
+          - {value: Hudson County}
+          - {value: Bronx County}
+          - {value: Kings County}
+          - {value: New York County}
+          - {value: Queens County}
+          - {value: Mecklenburg County}
+          - {value: Cuyahoga County}
+          - {value: Franklin County}
+          - {value: Hamilton County}
+          - {value: Philadelphia County}
+          - {value: San Juan Municipio}
+          - {value: Shelby County}
+          - {value: Bexar County}
+          - {value: Dallas County}
+          - {value: Harris County}
+          - {value: Tarrant County}
+          - {value: Travis County}
+          - {value: King County}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: county}
+        quality:
+          - id: county_is_one_of_the_fifty
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row names one of the 50 EHE counties and jurisdictions this contract declares, exactly as AHEAD wrote them on 2026-12-11 (the enum above). The enum decides which questions read this source live (a question about a place not on it, such as a state, never fetches the workbook here), and the mart's place_level reads the District of Columbia and San Juan Municipio by name. So a new, renamed or misspelt place (or one with stray spaces) refuses the load rather than going unread or being labelled a county by default, until a reviewed contract change declares it."
+            query: "SELECT COUNT(*) FROM {object} WHERE county NOT IN ('Maricopa County', 'Alameda County', 'Los Angeles County', 'Orange County (CA)', 'Riverside County', 'Sacramento County', 'San Bernardino County', 'San Diego County', 'San Francisco County', 'District of Columbia', 'Broward County', 'Duval County', 'Hillsborough County', 'Miami-Dade County', 'Orange County (FL)', 'Palm Beach County', 'Pinellas County', 'Cobb County', 'DeKalb County', 'Fulton County', 'Gwinnett County', 'Cook County', 'Marion County', 'East Baton Rouge Parish', 'Orleans Parish', 'Baltimore City', 'Montgomery County', 'Prince George''s County', 'Suffolk County', 'Wayne County', 'Clark County', 'Essex County', 'Hudson County', 'Bronx County', 'Kings County', 'New York County', 'Queens County', 'Mecklenburg County', 'Cuyahoga County', 'Franklin County', 'Hamilton County', 'Philadelphia County', 'San Juan Municipio', 'Shelby County', 'Bexar County', 'Dallas County', 'Harris County', 'Tarrant County', 'Travis County', 'King County')"
+            mustBe: 0
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Calendar year of the figures, 2017 on. 2025 and 2026 are preliminary; 2026 runs through June 2026 for diagnoses and through March 2026 for linkage to care, and PrEP coverage data run through June 2023 (note I.a)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: indicator
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which EHE indicator the row holds: new HIV diagnoses, estimated new infections (incidence), the share of people with HIV who know their status, the share linked to care within a month of diagnosis, the share with a suppressed viral load, or the share of people with PrEP indications prescribed PrEP."
+        enum:
+          - {value: Diagnoses}
+          - {value: Incidence}
+          - {value: Knowledge of status}
+          - {value: Linkage to care}
+          - {value: Viral suppression}
+          - {value: PrEP coverage}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: indicator}
+        quality:
+          - id: indicator_is_one_of_the_six
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row names one of the six indicators this contract declares, exactly as AHEAD wrote them on 2026-12-11 (the enum above). The metrics, the error rules and the mart's statuses read these exact labels, so a renamed or new indicator (or one with stray spaces) refuses the load rather than falling silently outside every metric and rule, until a reviewed contract change declares it."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator NOT IN ('Diagnoses', 'Incidence', 'Knowledge of status', 'Linkage to care', 'Viral suppression', 'PrEP coverage')"
+            mustBe: 0
+      - name: counted
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the count column counts for this indicator, in AHEAD's words: new diagnoses; estimated incidence; people living with diagnosed HIV; people with at least one CD4 or viral load test within a month of diagnosis (note III.a); people with a viral load below 200 copies/mL (note XI.b); people prescribed PrEP. One label per indicator (2026-12-11)."
+        enum:
+          - {value: New diagnoses}
+          - {value: Estimated incidence}
+          - {value: Living diagnosed}
+          - {value: At least one CD4 or VL test}
+          - {value: VL below 200 copies per milliliter}
+          - {value: Number prescribed PrEP}
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: metric}
+        quality:
+          - id: counted_is_one_of_the_six
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row's count label is one of the six this contract declares, exactly as AHEAD wrote them on 2026-12-11 (the enum above): a new label means the count column counts something this contract hasn't described, so the load is refused until a reviewed contract change declares it."
+            query: "SELECT COUNT(*) FROM {object} WHERE counted NOT IN ('New diagnoses', 'Estimated incidence', 'Living diagnosed', 'At least one CD4 or VL test', 'VL below 200 copies per milliliter', 'Number prescribed PrEP')"
+            mustBe: 0
+      - name: count
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of people the row counts (see counted). For diagnoses, linkage and viral suppression a count from case surveillance; for incidence and knowledge of status a modelled estimate (incidence rounded to the nearest 10 or 100, note XII.b); for PrEP an estimate from IQVIA pharmacy data (note XIV.b). Empty when incomplete, not reported or suppressed (note IX.a), never zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: count}
+          - {property: unit, value: "persons"}
+          - property: measureMeaning
+            value:
+              is: "The number of people aged 13 and over (16 and over for PrEP) in one county or jurisdiction and year that the row's indicator counts, as AHEAD published it: new HIV diagnoses, estimated new infections, people living with diagnosed HIV, people linked to care, people virally suppressed, or people prescribed PrEP (the counted column says which)."
+              isNot: "Not one quantity across indicators: a diagnosis count, a modelled incidence estimate and a PrEP prescription estimate are different things. Not a count of clinic or Ryan White clients. Never added across places, years or indicators; an empty cell is not zero."
+        quality:
+          - id: incidence_rounded_to_ten
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Note XII.b: incidence estimates are rounded to the nearest 100 above 1,000 and to the nearest 10 at or below 1,000."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Incidence' AND count IS NOT NULL AND ((count <= 1000 AND count % 10 <> 0) OR (count > 1000 AND count % 100 <> 0))"
+            mustBe: 0
+          - id: diagnoses_count_filled
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: the diagnoses count was published for every county row on 2026-12-11 (500 of 500), and an all-empty column would otherwise pass every value check. The rule fails only when no Diagnoses row has a count. One empty cell is note IX.a's empty cell (incomplete, not reported or suppressed): it is kept, and count_status in the mart says so, without holding back the rest (hard rule 2)."
+            query: "SELECT CASE WHEN COUNT(*) FILTER (WHERE indicator = 'Diagnoses') > 0 AND COUNT(count) FILTER (WHERE indicator = 'Diagnoses') = 0 THEN 1 ELSE 0 END FROM {object}"
+            mustBe: 0
+          - id: counts_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Counts of people and their bounds, and the denominator, are never negative (an exact structural fact)."
+            query: "SELECT COUNT(*) FROM {object} WHERE count < 0 OR count_lower_95 < 0 OR count_upper_95 < 0 OR denominator < 0"
+            mustBe: 0
+      - name: count_lower_95
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Lower bound of the 95% interval around the count. Published only for estimated incidence (2026-12-11)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: count_lower_confidence_bound}
+          - {property: unit, value: "persons"}
+          - property: measureMeaning
+            value:
+              is: "The lower end of AHEAD's 95% interval for the estimated number of new HIV infections in one county or jurisdiction and year."
+              isNot: "Not a count of diagnoses and not a lower bound for any other indicator; never added across places or years."
+      - name: count_upper_95
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Upper bound of the 95% interval around the count. Published only for estimated incidence (2026-12-11)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: count_upper_confidence_bound}
+          - {property: unit, value: "persons"}
+          - property: measureMeaning
+            value:
+              is: "The upper end of AHEAD's 95% interval for the estimated number of new HIV infections in one county or jurisdiction and year."
+              isNot: "Not a count of diagnoses and not an upper bound for any other indicator; never added across places or years."
+      - name: rate_per_100000
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "New diagnoses or estimated new infections per 100,000 people in the denominator column (the population aged 13 and over, which AHEAD labels 'Total persons alive'). Published for diagnoses and incidence only; empty for 2025 and 2026 diagnoses (2026-12-11). Kept as stored, so some values carry float noise (e.g. 69.40000000000001)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: rate_per_100000}
+          - {property: unit, value: "per 100,000"}
+          - property: measureMeaning
+            value:
+              is: "New HIV diagnoses, or estimated new HIV infections, per 100,000 people aged 13 and over in one county or jurisdiction and year, as AHEAD published it (crude, not age-adjusted)."
+              isNot: "Not a prevalence and not per 100,000 of all ages. Not age-adjusted. Never added or averaged across states or years."
+        quality:
+          - id: diagnosis_rate_matches_counts
+            dimension: accuracy
+            severity: warn
+            type: sql
+            description: "A rate per 100,000 is count / population x 100,000 (an exact structural fact of the unit); for diagnoses it held in every row with a rate on 2026-12-11. Tolerance 0.06 allows rounding to one decimal place. A rate published beside an empty or zero count or denominator can't be checked, so it counts as a mismatch too. Not asserted for incidence, whose count is rounded (note XII.b) while its rate is not."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Diagnoses' AND rate_per_100000 IS NOT NULL AND (count IS NULL OR denominator IS NULL OR denominator = 0 OR abs(rate_per_100000 - 100000.0 * count / denominator) > 0.06)"
+            mustBe: 0
+      - name: percentage
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The indicator as a percentage of its denominator: knowledge of status, linkage to care, viral suppression or PrEP coverage. PrEP coverage is people prescribed PrEP divided by the estimated number with PrEP indications (note XIV.d). Kept as stored, so some values carry float noise (e.g. 73.90000000000001 for 73.9)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: percentage}
+          - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "The share, in percent, of the indicator's denominator in one county or jurisdiction and year, as AHEAD published it: people with HIV who know their status (an estimate), people newly diagnosed linked to care within a month, people living with diagnosed HIV virally suppressed (under 200 copies/mL), or people with PrEP indications prescribed PrEP (an IQVIA-based estimate)."
+              isNot: "Not the EHE target, and not a share of the whole population. Viral suppression is among people with diagnosed HIV, not all people with HIV. Never added or averaged across states, years or indicators. CDC advises against citing a specific PrEP coverage figure until updated estimates are published (note XIV.a)."
+        quality:
+          - id: share_matches_counts
+            dimension: accuracy
+            severity: warn
+            type: sql
+            description: "Note XIV.d states PrEP coverage as the number prescribed divided by the number with indications; linkage to care and viral suppression matched 100 x count / denominator in every row on 2026-12-11 too. Tolerance 0.06 allows rounding to one decimal place; a percentage published beside an empty or zero count or denominator can't be checked, so it counts as a mismatch too. A warning: the notes state the formula only for PrEP. Knowledge of status is a modelled estimate and is not checked."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator IN ('PrEP coverage', 'Linkage to care', 'Viral suppression') AND percentage IS NOT NULL AND (count IS NULL OR denominator IS NULL OR denominator = 0 OR abs(percentage - 100.0 * count / denominator) > 0.06)"
+            mustBe: 0
+          - id: percentage_only_for_share_indicators
+            dimension: consistency
+            severity: error
+            type: sql
+            description: "Diagnoses and incidence are counts and rates; a percentage on those rows would mean the columns have moved."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator IN ('Diagnoses', 'Incidence') AND percentage IS NOT NULL"
+            mustBe: 0
+          - id: percentage_in_range
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A share of people counted inside its own denominator lies from 0 to 100: knowledge of status, linkage to care and viral suppression count people who are part of the denominator. PrEP coverage is not checked against 100: its numerator (people prescribed PrEP, an IQVIA estimate) and denominator (people with PrEP indications, the 2018 estimate for 2018-2023, note XIV.c) are separate estimates, and New York County's was 102%, 116.7% and 101.1% for 2021-2023 (2026-12-11), as AHEAD published it. A negative share is never right."
+            query: "SELECT COUNT(*) FROM {object} WHERE percentage < 0 OR (percentage > 100 AND indicator <> 'PrEP coverage')"
+            mustBe: 0
+      - name: percentage_lower_95
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: percentage_lower_confidence_bound}
+          - {property: unit, value: "% or per 100,000 (incidence rows)"}
+          - property: measureMeaning
+            value:
+              is: "The lower end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, of the incidence rate per 100,000."
+              isNot: "Not a bound for linkage, viral suppression or PrEP, which have none. Its unit depends on the row's indicator, so never compared across indicators."
+        quality:
+          - id: incidence_interval_holds_the_rate
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "On incidence rows the percentage bounds bracketed rate_per_100000 in all 253 rows with a rate on 2026-12-11, which is why they are read as the rate's interval (an open question until a maintainer confirms it)."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Incidence' AND rate_per_100000 IS NOT NULL AND (percentage_lower_95 > rate_per_100000 OR percentage_upper_95 < rate_per_100000)"
+            mustBe: 0
+      - name: percentage_upper_95
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: percentage_upper_confidence_bound}
+          - {property: unit, value: "% or per 100,000 (incidence rows)"}
+          - property: measureMeaning
+            value:
+              is: "The upper end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, of the incidence rate per 100,000."
+              isNot: "Not a bound for linkage, viral suppression or PrEP, which have none. Its unit depends on the row's indicator, so never compared across indicators."
+      - name: relative_standard_error
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Relative standard error of the estimate, in percent, for incidence and knowledge of status. Under 30% meets the standard of reliability; 30-50% should be used with caution; over 50% is not shown (note X.a)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: relative_standard_error}
+          - {property: unit, value: "%"}
+        quality:
+          - id: nothing_shown_above_rse_50
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Note X.a: estimates with a relative standard error over 50% are statistically unreliable and not displayed."
+            query: "SELECT COUNT(*) FROM {object} WHERE relative_standard_error > 50 AND (count IS NOT NULL OR percentage IS NOT NULL OR rate_per_100000 IS NOT NULL)"
+            mustBe: 0
+      - name: denominator
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of people the rate or percentage is out of, as named in denominator_description: the population aged 13 and over (diagnoses and incidence), people living with diagnosed or undiagnosed HIV (knowledge of status, an estimate), people newly diagnosed (linkage), people living with diagnosed HIV (viral suppression), or people with PrEP indications (PrEP, an estimate rounded to the nearest 10, note XIV.c). Empty for 2025 and 2026 diagnoses."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: population}
+          - {property: unit, value: "persons"}
+          - property: measureMeaning
+            value:
+              is: "The number of people AHEAD divided by for one indicator, county and year (denominator_description names them), as published."
+              isNot: "Not one population across indicators, and not a Census denominator this server uses for its own rates. Never added across places, years or indicators."
+      - name: denominator_description
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "AHEAD's own label for the denominator: 'Total persons alive', 'Living diagnosed or undiagnosed', 'Total diagnoses', 'Living diagnosed' or 'Number with PrEP indications'."
+        enum:
+          - {value: Total persons alive}
+          - {value: Living diagnosed or undiagnosed}
+          - {value: Total diagnoses}
+          - {value: Living diagnosed}
+          - {value: Number with PrEP indications}
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: population_description}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by AHEAD: the address of the workbook this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook's raw bytes, held in memory only for a live read."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by AHEAD: when the workbook was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+customProperties:
+  - {property: licence, value: cc0-iqvia-terms-pending}
+  - {property: redistribution, value: false}
+  - {property: citation, value: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, Jurisdiction totals. https://ahead.hiv.gov/"}
+  - {property: refresh, value: annual}
+  - {property: geographyBasis, value: "residence at diagnosis for diagnoses and linkage to care (notes VII.a, VII.b) and most recent known address at the end of the year for viral suppression (notes VII.c, XI.a); AHEAD does not say for incidence, knowledge of status or PrEP coverage"}
+  - {property: rateDenominator, value: "Diagnoses and incidence rates are per 100,000 of the population AHEAD labels 'Total persons alive', given in the denominator column (all indicators count people aged 13 and over, except PrEP at 16 and over, note V.a)."}
+  - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 50, description: "AHEAD: estimates with a relative standard error over 50% are statistically unreliable and not displayed; 30-50% are displayed but should be interpreted with caution (note X.a). Empty cells are 'data incomplete, not reported, or suppressed due to high level of uncertainty' (note IX.a)."}}
+  - property: openQuestions
+    value:
+      - "Wayne County and Detroit: does AHEAD's Wayne County include the City of Detroit? The workbook and its notes don't say. Michigan's own county figures elsewhere report Detroit apart from the rest of Wayne County, so a side-by-side comparison needs this answered."
+      - "PrEP coverage above 100%: New York County's was 102%, 116.7% and 101.1% for 2021-2023 (prescribed 15,856, 18,133 and 15,712 against 15,540 with indications, the 2018 estimate, note XIV.c; 2026-12-11). Kept as published. Is the numerator placed by the pharmacy's or prescriber's county while the denominator is by residence? AHEAD doesn't say; a maintainer to ask."
+      - "Place keys: the workbook names counties but carries no FIPS code (AHEAD's API does, e.g. 26163 for Wayne County). The mart keys place by name with its state; a FIPS key waits for a reviewed crosswalk."
+      - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
+      - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
+      - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (253 on 2026-12-11). The workbook doesn't say so; maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
+      - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a), but no column marks a row as a part year. Should the series end at the last full year, or carry a part-year flag? No filter is applied until a maintainer decides; the read path's support for such a status is issue #594."
+      - "Viral suppression denominator: 'Living diagnosed' on viral suppression rows (Wayne County 2017: 6,122) is not the knowledge-of-status count of people living with diagnosed HIV, though both carry the same label. Which people does the viral suppression denominator include? Not stated in notes XI."
+      - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
+      - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 423 percentages and 10 rates on 2026-12-11). Kept as stored (hard rule 15)."
+      - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
+      - "EHE targets: AHEAD's 'Target Values for EHE indicators' methods page gives the national 2025 and 2030 goals; they are not in the workbook. Reading them needs a maintainer's reviewed declaration (hard rule 1), a follow-up."
+      - "Footer length: the sheet's data end 58 rows before its last row (two blank rows and notes I to XIV, 2026-12-11). AHEAD could change the notes; the every_indicator_year_has_every_place rule fails if data rows are cut, and a note row read as data has no year, which refuses the load. One shrink is not caught (exactly the size of the last indicator-year group); checking the skipped rows themselves is issue #599."
+      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). Of that, 98% is the State strata and Jurisdiction strata sheets this entry never reads; the Jurisdiction totals sheet is 772,551 bytes. A larger release would be refused, never half read. ahead_ehe_indicators reads another sheet of the same file and shares this headroom: one larger release stops both entries, and a question that reads both downloads and expands the workbook once for each (sharing one fetch is issue #687). The fix is not raising the shared 500,000,000-byte ceiling, which guards every https_file source against zip bombs: it is to cap only the parts a read actually opens (issue #600), after which this entry can go back to the default cap."
+      - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-11"
+        url: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+        raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577
+        settles: "The Jurisdiction totals sheet's layout (header on row 2, 2,350 data rows, 58 footer rows), its 14 columns, the indicator, metric and denominator labels, and AHEAD's technical notes I to XIV, which are the codebook cited here."
+      - retrieved_at: "2026-12-11"
+        url: https://ahead.hiv.gov/
+        settles: "The schema.org Dataset record declares license https://creativecommons.org/publicdomain/zero/1.0/, creator U.S. Department of Health and Human Services."
