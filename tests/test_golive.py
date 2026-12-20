@@ -707,8 +707,17 @@ def test_the_hosted_engine_still_holds_back_a_restricted_source_that_hasnt_passe
     eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
     with pytest.raises(QueryRefused) as e:
         eng._obtain(ds)
-    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in str(e.value)
-    assert "Next step" in str(e.value) and "No numbers were read" in str(e.value)
+    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in e.value.next_step
+    assert "No numbers were read" in str(e.value) and ds.entry.source.landing_url not in str(e.value)
+    # The rate tools leave such a source out beside one they can read (analysis.Unread): the note keeps its step.
+    from health_data_registry.analysis import Unread
+    from health_data_registry.tools import NEXT_STEP_HEADING
+
+    unread = Unread()
+    unread.add(ds, e.value)
+    for note in (*unread.notes(), unread.sentences()):
+        assert f"{NEXT_STEP_HEADING} {e.value.next_step}" in note, note
+        assert note.count(ds.entry.source.landing_url) == 1, note
     assert eng.not_served_reason(ds.id) == query.RESTRICTED_NOT_CHECKED
     local = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
     assert local.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED

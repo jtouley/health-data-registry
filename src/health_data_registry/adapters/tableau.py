@@ -132,18 +132,6 @@ def _get(d: Any, *path: str) -> Any:
     return d
 
 
-def dashboard_worksheets(chunks: Sequence[Mapping[str, Any]]) -> list[str]:
-    """The worksheet names shown on the dashboard (its zones), in a stable order."""
-    zones = _get(
-        chunks[0], "worldUpdate", "applicationPresModel", "workbookPresModel", "dashboardPresModel", "zones"
-    )
-    if not isinstance(zones, Mapping):
-        return []
-    return sorted(
-        {str(z["worksheet"]) for z in zones.values() if isinstance(z, Mapping) and z.get("worksheet")}
-    )
-
-
 def _data_dictionary(chunks: Sequence[Mapping[str, Any]]) -> dict[str, list[Any]]:
     """Every data segment's typed value lists, concatenated per data type in segment order."""
     full: dict[str, list[Any]] = {}

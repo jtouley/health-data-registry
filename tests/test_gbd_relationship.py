@@ -200,7 +200,7 @@ def test_the_csv_a_clinician_reads_shows_the_plain_note_and_no_codes(real: tuple
         "gbd_relationship_note says",
     ):
         assert code not in text, code
-    assert "\n# Background: Background only, not a counterpart to the observed rows. " in text
+    assert "\n# GBD lookups: Background only, not a counterpart to the observed rows. " in text
     as_json = _json(_cauris(real, 2022, 2025))
     assert {"gbd_relationship", "gbd_reasons", "gbd_relationship_note"} <= set(as_json["columns"])
     assert as_json["gbd_context"]  # the key client code reads
