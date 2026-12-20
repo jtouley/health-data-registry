@@ -63,7 +63,7 @@ def test_release_starts_by_hand_with_a_version_or_on_a_pushed_tag(release: dict[
     version = on["workflow_dispatch"]["inputs"]["version"]
     assert version["required"] is True and version["type"] == "string"
     assert release["permissions"] == {"contents": "read"}
-    assert set(release["jobs"]) == {"check-ref"} | CUT_JOBS | RELEASE_JOBS
+    assert set(release["jobs"]) == {"check-ref", "report-failure"} | CUT_JOBS | RELEASE_JOBS
 
 
 def test_a_manual_run_on_the_wrong_ref_fails_loudly(release: dict[Any, Any]) -> None:
@@ -164,7 +164,7 @@ def test_npm_publish_checks_main_and_ci_first_however_it_starts() -> None:
     assert VERSION_RE in run and '"$GITHUB_REF_TYPE" = "tag"' in run
 
 
-@pytest.mark.parametrize("name", ["release.yml", "npm-publish.yml"])
+@pytest.mark.parametrize("name", ["release.yml", "npm-publish.yml", "deploy-space.yml"])
 def test_no_expression_reaches_a_shell_and_every_action_is_pinned(name: str) -> None:
     data = _load(name)
     for job_id, job in data["jobs"].items():
@@ -191,6 +191,40 @@ def test_every_dispatched_workflow_refuses_a_ref_that_is_not_a_release_tag() -> 
     )  # verify-main-ci fails a non-tag ref
     release = _load("release.yml")["jobs"]
     assert "if" not in release["check-ref"] and release["verify"]["with"]["tag"] is True
+
+
+@pytest.mark.parametrize(
+    ("name", "title", "watched", "ref"),
+    [
+        (
+            "release.yml",
+            "Release failed",
+            {"check-ref"} | CUT_JOBS | RELEASE_JOBS,
+            "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))",
+        ),
+        ("deploy-space.yml", "Space deploy failed", {"verify", "deploy"}, TAG_REF),
+    ],
+)
+def test_a_failed_release_or_deploy_opens_or_updates_one_issue(
+    name: str, title: str, watched: set[str], ref: str
+) -> None:
+    """#530: a refused tag or a failed build, upload or deploy opens one issue, or comments on the open one. Only the
+    report job may write issues, and it waits for every job but deploy-space's refuse (a wrong ref, already loud)."""
+    data = _load(name)
+    assert data["permissions"] == {"contents": "read"}
+    jobs = data["jobs"]
+    report = jobs["report-failure"]
+    assert set(_needs(report)) == watched
+    assert report["if"] == "${{ failure() && " + ref + " }}"
+    assert report["permissions"] == {"issues": "write"}
+    writers = {j for j, job in jobs.items() if "issues" in job.get("permissions", {})}
+    assert writers == {"report-failure"}
+    (step,) = report["steps"]
+    assert step["env"]["TITLE"] == title and "github.token" in step["env"]["GH_TOKEN"]
+    run = step["run"]
+    assert "${{" not in run
+    assert "gh issue comment" in run and 'gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE"' in run
+    assert "map(select(.title == " in run  # the exact title, not a search hit
 
 
 def test_npm_publishes_by_trusted_publishing_alone() -> None:
