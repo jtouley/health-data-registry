@@ -2828,7 +2828,7 @@ class Breakdown(_Strict):
         fields["label"] = (
             self.label.replace("{label}", s.label)
             .replace("{condition}", s.condition)
-            .replace("{group}", self.label_groups.get(value, value))
+            .replace("{group}", self.label_groups.get(value) or self.said(value))
             .replace("{value}", self.said(value))
         )
         if s.count_of_group is not None:  # a group's count, bound to another group, counts in that one

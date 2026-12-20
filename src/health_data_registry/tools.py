@@ -3865,7 +3865,9 @@ def with_breakdowns(
                         f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
                         "rows for everyone."
                     )
-                    if b.note:  # what the groups leave out is said here too, e.g. where an all-ages row sits
+                    # What the groups leave out is said here too (e.g. where an all-ages row sits), once per source
+                    # however many of its series it applies to.
+                    if b.note and f"{ds.id}: {b.note}" not in notes:
                         notes.append(f"{ds.id}: {b.note}")
                 bound = []
                 break

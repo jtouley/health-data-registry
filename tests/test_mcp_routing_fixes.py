@@ -625,6 +625,11 @@ def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:
     # source fits; it stays "unknown" only for its undeclared place coverage.
     can, why = _why(reg, "COVID-19 vaccination coverage by age group")["cdc_covid_adult_coverage"]
     assert (can, why) == ("unknown", "this source doesn't declare which places it covers yet")
+    # The structural rule itself, which the declared breakdown now answers ahead of: its two series differ in two
+    # filters (all adults vs 65+, and the survey's own grouping), so they are not a split by age group.
+    covid = reg.get("cdc_covid_adult_coverage")
+    assert len({repr(sorted(s.filters.items())) for s in covid.semantic.series}) > 1
+    assert tools._series_split(reg, covid, "age_group") == []
 
 
 def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -> None:

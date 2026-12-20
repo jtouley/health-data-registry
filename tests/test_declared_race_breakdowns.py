@@ -129,6 +129,34 @@ def test_isa_reads_cdcs_own_race_row(tmp_path: Path) -> None:
                            fmt="json")  # fmt: skip
     assert [(r["year"], r["value"]) for r in _rows(out)] == [(2020, 40.0)]
     assert any("no Race rows for 2021" in n for n in out["notes"])
+    # Qualified as the ABCs race labels are: the contract doesn't say whether CDC's race groups count Hispanic
+    # patients (#1068), and the note names no count that a refresh would make wrong.
+    assert all("the data don't say whether it counts Hispanic patients" in r["condition"] for r in _rows(out))
+    assert not any("16 race rows" in n or "stop at 2020" in n for n in out["notes"])
+
+
+def test_a_breakdowns_note_is_said_once_per_source(tmp_path: Path) -> None:
+    # COVID-19 coverage has two series; asking by an age label it doesn't publish gives its breakdown's note (where
+    # the all-adults row sits) once (#1068), not once per series, so it never crowds out other sources' notes.
+    eng = _engine(tmp_path, covid.DS, covid.RECORDS)
+    out = tools.get_series(REG, eng, condition="COVID-19 vaccination", source_id=covid.DS, age_group="18+",
+                           fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+    said = out["nearest_served"]
+    note = [n for n in said if "Overall row" in n]
+    assert len(note) == 1, said
+    assert len(said) == len(set(said)), said
+
+
+def test_a_group_label_falls_back_to_the_labels_declared_words() -> None:
+    # {group} and {value} fall back the same way (#1068): to the label's declared words, else the label as printed.
+    from health_data_registry.registry import Breakdown
+
+    b = Breakdown(by="sex", dimension="sex", label="{label}, {group} ({value})", source="test",
+                  value_labels={"F": "female"}, label_groups={"M": "male"})  # fmt: skip
+    series = next(s for d in REG for s in d.semantic.series)
+    assert b.bind(series, "F").label == f"{series.label}, female (female)"
+    assert b.bind(series, "M").label == f"{series.label}, male (M)"
 
 
 def test_nchs_reads_its_race_row_by_a_declared_spelling(tmp_path: Path) -> None:
