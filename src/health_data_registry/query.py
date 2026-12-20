@@ -2563,6 +2563,7 @@ class Engine:
                 ds, self.manifests[ids[0]], cols, rows, sql=q.sql, params=[],
                 method=" ".join(["Read-only SQL.", *guard_notes]),
             )  # fmt: skip
+            out["caveats"] += not_incidence_caveats(ds, q.sql)
             return out
         caveats: list[str] = []
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
@@ -2572,6 +2573,7 @@ class Engine:
             caveats += [f"{i}: {n}" for n in printed]
             caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
+            caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
             "columns": cols,
             "rows": [list(r) for r in rows],
@@ -2584,6 +2586,80 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+def not_incidence_caveats(ds: Dataset, sql: str) -> list[str]:
+    """For a query_sql answer that may read rows of a label the contract declares notIncidence (NNDSS: C. auris
+    screening), that declaration's reason, so it travels with any SQL figure from those rows, a rate over a Census
+    population included (issue #217). A query is taken to read them unless every SELECT that reads the table keeps
+    its condition column to other labels (= or IN with quoted labels); the reason is never guessed, only read from
+    the contract (registry.Dataset.not_incidence)."""
+    dim = ds.entry.conditions.dimension
+    if dim is None:
+        return []
+    column = ds.semantic.dimension(dim).column
+    declared = [label for label in ds.entry.conditions.labels if ds.not_incidence(label)]
+    if not declared or not _may_read_labels(sql, ds.id, column, {label_key(x) for x in declared}):
+        return []
+    out: list[str] = []
+    for label in declared:
+        beside = ds.incidence_counterpart(label)
+        also = f" The incidence figure is '{beside}'; ask for it beside this one." if beside else ""
+        out.append(
+            f"'{label}' counts {ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} contract's "
+            "notIncidence), so a figure worked out from these rows, such as a rate per 100,000 people, is not new "
+            f"cases of disease.{also}"
+        )
+    return out
+
+
+def _may_read_labels(sql: str, table: str, column: str, labels: set[str]) -> bool:
+    """Whether some SELECT that reads `table` may take in rows whose `column` holds one of `labels` (label keys)."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return True
+    for select in tree.find_all(exp.Select):
+        reads = [
+            t
+            for t in select.find_all(exp.Table)
+            if t.name.casefold() == table.casefold() and t.find_ancestor(exp.Select) is select
+        ]
+        if not reads:
+            continue
+        where = select.args.get("where")
+        kept = _kept_labels(where.this if where is not None else None, column)
+        if kept is None or kept & labels:
+            return True
+    return False
+
+
+def _kept_labels(condition: exp.Expr | None, column: str) -> set[str] | None:
+    """The label keys an AND of conditions keeps `column` to (column = 'x', or column IN ('x', 'y')), or None."""
+    if condition is None:
+        return None
+    kept: set[str] | None = None
+    parts = [condition]
+    while parts:
+        c = parts.pop().unnest()
+        if isinstance(c, exp.And):
+            parts += [c.left, c.right]
+            continue
+        values: list[exp.Expr] = []
+        col: exp.Expr | None = None
+        if isinstance(c, exp.EQ):
+            col, values = (c.left, [c.right]) if isinstance(c.left, exp.Column) else (c.right, [c.left])
+        elif isinstance(c, exp.In) and not c.args.get("query"):
+            col, values = c.this, list(c.expressions)
+        if (
+            isinstance(col, exp.Column)
+            and col.name.casefold() == column.casefold()
+            and values
+            and all(isinstance(v, exp.Literal) and v.is_string for v in values)
+        ):
+            these = {label_key(v.name) for v in values}
+            kept = these if kept is None else kept & these
+    return kept
 
 
 EXCERPT_ONLY_NEXT_STEP = (

@@ -704,6 +704,9 @@ Other ways of combining rows are worked out as written and qualified the same wa
   that weekly counts undercount the year, as a sum's note does.
 - One over an inner query or `WITH` table built from such a table says that it can't be told there whether total
   rows, weeks or counts with no number are in it.
+- An answer that may read rows of a label the contract declares is not incidence (*C. auris* screening
+  detections) carries that declaration's reason in its caveats, unless the query keeps the condition to other
+  labels (`label = '...'` or `label IN (...)`).
 
 A sum that only counts matching rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number,
 so it is allowed wherever `count_if` is. On a table with total rows both take them in, say so and put the count
