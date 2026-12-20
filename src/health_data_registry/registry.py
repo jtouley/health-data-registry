@@ -28,6 +28,7 @@ from health_data_registry.golive import NOT_ASSESSED, GoLive
 
 if TYPE_CHECKING:
     from health_data_registry.conditions import ConditionDim
+    from health_data_registry.gbd_scope import ScopeDim
 from health_data_registry.source_config import (
     ALSO_FOR,
     BLOCK_REQUIRED,
@@ -3416,6 +3417,13 @@ class Registry:
         from health_data_registry.conditions import ConditionDim
 
         return ConditionDim(self)
+
+    @functools.cached_property
+    def gbd_scopes(self) -> ScopeDim:
+        """dim_gbd_scope for this registry (gbd_scope.py): each crosswalk's declared scope, built once on first use."""
+        from health_data_registry.gbd_scope import ScopeDim
+
+        return ScopeDim(self)
 
     @property
     def hosts(self) -> frozenset[str]:

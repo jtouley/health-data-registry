@@ -202,7 +202,7 @@ def test_a_vaccine_named_like_a_disease_pinned_to_coverage_says_it_is_not_the_di
     assert notes[:2] == [f"{sid}: what this figure is: {is_}", f"{sid}: what it is not: {is_not}"]
     assert "Not a count or rate of the disease" in is_not
     counted = {ds.id for ds, s in series_for(reg, "hepatitis B") if s.measure == "cases"}
-    assert counted and notes[2].startswith("Next step:")
+    assert counted and "What to do next:" in notes[2]
     assert all(f"({c})" in notes[2] for c in counted), notes[2]
 
 
@@ -211,7 +211,7 @@ def test_a_question_that_uses_the_gate_word_gets_no_case_pointer() -> None:
     asked = [(ds, s) for ds, s in series_for(reg, "SARS-CoV-2 wastewater") if s.asked_with]
     assert asked
     notes = meaning_notes(reg, "SARS-CoV-2 wastewater", asked)
-    assert notes and not any(n.startswith("Next step:") for n in notes)
+    assert notes and not any("What to do next:" in n for n in notes)
 
 
 def test_listing_sources_for_a_bare_disease_leaves_out_gated_sources() -> None:

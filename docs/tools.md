@@ -385,7 +385,7 @@ the contract is still a draft, and the place traps that apply everywhere.
 **Did a year's figure change when CDC printed it again?** CDC's weekly NNDSS tables print each year's cases so far,
 and the next year's tables print a figure for the same year to the same week beside the new year. CDC doesn't say
 whether that later figure counts exactly what the first printing counted. This tool sets the two printings side by
-side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual figure where
+side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual count where
 the registry holds it. Today that is clinical *C. auris* for 2023.
 
 | Parameter | Required | What it does |
@@ -394,12 +394,12 @@ the registry holds it. Today that is clinical *C. auris* for 2023.
 | `year` | yes | The year whose figure is compared: for 2023, the 2023 and 2024 tables |
 | `week` | no | The MMWR week to compare at (default: the latest week of that year in the registry's copy) |
 | `locations` | no | Only these places |
-| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, and the figures with each area left out in turn |
+| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, the figures with each area left out in turn, and, for a whole year, CDC's finalized annual count beside both printings |
 | `drop_largest` | no | With the worksheet, the figures without the 1, 2 or more areas with the largest changes |
 
 **Returns:** for each area, both weekly figures (`original_value`, `later_value`), the difference, and what changed
-in plain words. When the comparison covers the whole year, CDC's finalized figure (`final_value`) is shown beside
-them, with its own source and date. `pairing_summary` counts the areas by what changed. The national row and the
+in plain words. When the comparison covers the whole year, CDC's finalized annual count (`final_value`) is shown beside
+them, with its own source and date. The counts over the reporting areas say how many changed and how (`pairing_summary` in JSON). The national row and the
 census-division rows are shown apart from the areas and never counted with them.
 
 All three are CDC's own figures. The tool shows them side by side and never picks one. A code such as `-` (CDC's "no

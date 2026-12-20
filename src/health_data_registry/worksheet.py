@@ -1,4 +1,4 @@
-"""The review worksheet (#909, first slice): an opt-in description of one condition's revision pattern between two
+"""The review worksheet (#909): an opt-in description of one condition's revision pattern between two
 weekly printings (compare_publications' reconciled pairs, #903), for a reviewer.
 
 It describes; it never decides. Nothing here scores a pattern, calls it an error, or concludes anything about
@@ -9,6 +9,11 @@ out. Every area is left out once, one at a time; any other cutoff is the reader'
 chosen here (hard rule 16). No percentage is ever worked out, so a figure that was a dash can never become an
 increase "from zero". Plain sentences only; codes stay in fmt="json" (the user's standing rule for #932 and after).
 Areas are told apart by the publisher's own row label (key), never by the name shown, which can repeat.
+
+The second slice: the worksheet says what is counted and how final each printing is, names the areas only one table
+prints, and for a whole year sets the publisher's finalized annual count beside both printings, described by what it
+is and never as the right one (ADR 0004, ADR 0018). candidates() is the same worksheet per area for fmt="json" (each
+area's change, ranks, the figures without it, and its rows), so a reviewer in a fresh client can trace and replay it.
 """
 
 from __future__ import annotations
@@ -31,6 +36,10 @@ class Area(NamedTuple):
     paired: bool  # both tables have one row for it
     status: str  # the pairing status in words
     part_of: str | None  # the contract's note when the area covers only part of a place
+    only_in: str | None = None  # "first" or "later": the one table that prints the area, where only one does
+    final: Any = None  # the finalized annual count, or None
+    final_state: str | None = None  # what the finalized table holds for it, in words; None when not compared
+    trace: str = ""  # the publisher's rows behind both printings
 
 
 def _n(v: float) -> str:
@@ -79,6 +88,7 @@ def worksheet(
     national: Area | None,
     national_scope: str | None,
     drop_largest: Sequence[int] = (),
+    final_table: str | None = None,
 ) -> list[str]:
     """The worksheet's lines, each a plain sentence, in a fixed order: the same pairs always give the same lines."""
     later = year + 1
@@ -88,6 +98,15 @@ def worksheet(
         "weekly figures. Each pair is one area at one week: nothing is added across weeks, and two different weeks "
         "are never paired."
     ]
+    lines.append(
+        "What the figures are: reported cases, as counts; there is no population denominator, so no rate is worked "
+        "out."
+    )
+    if final_table:
+        lines.append(
+            f"How final each printing is: the {year} and {later} weekly tables are both provisional; {agency}'s "
+            f"finalized annual table for {year} is a separate, later publication."
+        )  # fmt: skip
     if statuses[0] or statuses[1]:
         first, last = "; ".join(statuses[0]), "; ".join(statuses[1])
         lines.append(f"What each printing counts: {first} in the {year} table; {last} in the {later} table.")
@@ -121,9 +140,19 @@ def worksheet(
             + ("it" if len(apart) == 1 else "them")
             + ": a figure with no number is never counted as zero."
         )
-    unpaired = [a for a in areas if not a.paired]
+    # An area only one table prints is named once, in the coverage line below; the rest of the unpaired here.
+    unpaired = [a for a in areas if not a.paired and not a.only_in]
     if unpaired:
         lines.append("Not paired: " + "; ".join(f"{a.name} ({a.status})" for a in unpaired) + ".")
+    first_only = [a.name for a in sorted(areas, key=lambda a: a.key) if a.only_in == "first"]
+    later_only = [a.name for a in sorted(areas, key=lambda a: a.key) if a.only_in == "later"]
+    if first_only or later_only:
+        parts = ([f"only the {year} table prints {', '.join(first_only)}"] if first_only else []) + (
+            [f"only the {later} table prints {', '.join(later_only)}"] if later_only else []
+        )
+        lines.append("The two tables don't print the same areas: " + "; ".join(parts) + ".")
+    if final_table:
+        lines += _finalized(areas, national, agency=agency, year=year, later=later)
     for a in sorted((a for a in areas if a.part_of), key=lambda a: a.key):
         lines.append(f"{a.name} covers part of a place: {a.part_of}.")
     r0, r1 = ranks(areas, "first"), ranks(areas, "later")
@@ -162,8 +191,94 @@ def worksheet(
         "novel, or whether it is publishable. A printing can change because of late reports, corrections, cases "
         "moved between areas, or a change in what is counted; none of these is checked here. The publisher's "
         "notes and caveats follow below.",
-        'Next step: check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
-        "the trace column), and look for prior work with find_prior_work. Asking the same question again of the "
-        "registry's same copy gives the same worksheet.",
+        'Check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
+        "the trace column).",
     ]
     return lines
+
+
+def _final_words(state: str) -> str:
+    """What the finalized table holds where it prints no number, in words: its code as the publisher's notes give
+    it, or why it is not compared."""
+    if state.startswith("no number"):
+        return state.removeprefix("no number ")
+    if state.startswith("not matched: "):
+        return f"not matched ({state.removeprefix('not matched: ')})"
+    return f"not compared ({state})"
+
+
+def _finalized(
+    areas: Sequence[Area], national: Area | None, *, agency: str, year: int, later: int
+) -> list[str]:
+    """The finalized annual count beside both printings: the national row, then for the areas with a number in all
+    three, whether the finalized count equals both printings, the later only, the first only, or neither. It is
+    described, never chosen."""
+    out: list[str] = []
+    name = f"{agency}'s finalized annual count for {year}"
+    if national is not None and national.final_state is not None:
+        fig = _n(national.final) if national.final is not None else _final_words(national.final_state)
+        out.append(f"{name}, national row: {fig}.")
+    three = [a for a in areas if a.change is not None and a.final is not None]
+    if three:
+        both = sum(float(a.final) == float(a.first) == float(a.later) for a in three)
+        to_later = sum(float(a.final) == float(a.later) != float(a.first) for a in three)
+        to_first = sum(float(a.final) == float(a.first) != float(a.later) for a in three)
+        neither = len(three) - both - to_later - to_first
+        out.append(
+            f"For the {len(three)} {'area' if len(three) == 1 else 'areas'} with a number in both weekly tables and "
+            f"in the finalized annual count, the finalized annual count equals both printings for {both}, the "
+            f"{later} printing only for {to_later}, the {year} printing only for {to_first}, and neither for "
+            f"{neither}. The three are separate publications, shown side by side; the worksheet doesn't choose "
+            "between them."
+        )
+    ordered = sorted(areas, key=lambda a: a.key)
+    unmatched = [a.name for a in ordered if (a.final_state or "").startswith("not matched")]
+    if unmatched:
+        out.append(
+            f"Not matched to {agency}'s finalized annual table (it names them differently, and the registry has no "
+            f"reviewed link): {', '.join(unmatched)}."
+        )
+    twice = [a.name for a in ordered if (a.final_state or "").startswith("the area appears more than once")]
+    if twice:
+        out.append(
+            f"Not compared with {agency}'s finalized annual count, because its table prints these areas more than "
+            f"once: {', '.join(twice)}."
+        )
+    coded = [a for a in ordered if a.final is None and (a.final_state or "").startswith("no number")]
+    if coded:
+        out.append(
+            "The finalized annual count prints no number for: "
+            + "; ".join(f"{a.name} {_final_words(a.final_state or '')}" for a in coded)
+            + ". None of these is counted as zero."
+        )
+    return out
+
+
+def _whole(v: float | None) -> float | int | None:
+    return int(v) if v is not None and float(v).is_integer() else v
+
+
+def candidates(areas: Sequence[Area], *, year: int) -> list[dict[str, Any]]:
+    """The worksheet per area, for fmt="json": the same figures the lines give, one entry per area in key order, so
+    a reviewer can follow one candidate to the publisher's rows (trace) and see what leaving it out does."""
+    r0, r1 = ranks(areas, "first"), ranks(areas, "later")
+    numeric = sum(a.change is not None for a in areas)
+    out = []
+    for a in sorted(areas, key=lambda a: a.key):
+        rest = [x for x in areas if x.key != a.key]
+        out.append({
+            "area": a.name,
+            "area_as_printed": a.key,
+            "reference_year": year,
+            "original_value": a.first,
+            "later_value": a.later,
+            "change": _whole(a.change),
+            "pairing": a.status,
+            "rank_original": r0.get(a.key),
+            "rank_later": r1.get(a.key),
+            "without_this_area": _describe(rest) if a.change is not None and numeric > 1 else None,
+            "final_value": a.final,
+            "final_state": a.final_state,
+            "trace": a.trace,
+        })  # fmt: skip
+    return out

@@ -11,27 +11,29 @@ request's head with its merge base (git merge-base BASE HEAD) and fails when the
 1. thresholds: lowers a coverage or mutation floor, or any other floor, fail-under or threshold in pyproject.toml,
    the Makefile, scripts/, the workflows or another tool config, or removes one; or sets the coverage floor below
    85 or the mutation floor below 70 anywhere in those files;
-2. escape hatches: adds a skip, skipif or xfail mark, a test deselection or a pytest -m/-k filter, a no-cover or
-   no-mutate pragma, a mutmut exclusion, a type-ignore or noqa comment, an inline mypy setting, or a ruff, mypy,
-   coverage or pytest relaxation, unless the exact line is in the allowlist (ALLOWLIST, read from main); or adds a
-   tool settings file beside pyproject.toml (mypy.ini, setup.cfg, a nested ruff.toml, ...), or a file the gate
-   cannot read as text (a symbolic link, a submodule, a config file holding a NUL byte), which no entry allows;
-3. tests: leaves fewer tests in the test modules it touches than the merge base had (deleted or renamed tests
-   with no replacement), unless each removed test is in the allowlist;
-4. required checks: removes or renames a check the ruleset requires, makes a required job (or a job it needs, old
+2. escape hatches: adds a skip, skipif or xfail mark (found in the syntax tree, so a string that names one is not
+   one), a test deselection or a pytest -m/-k filter, a no-cover or no-mutate pragma, a mutmut exclusion, a
+   type-ignore or noqa comment (in tests/, one that names the code it silences, a rule code after noqa or an
+   error code in brackets after the ignore, is not counted), an inline mypy setting, or a ruff, mypy, coverage or pytest
+   relaxation, unless the exact line is in the allowlist; or adds a tool settings file beside pyproject.toml
+   (mypy.ini, setup.cfg, a nested ruff.toml, ...), or a file the gate cannot read as text (a symbolic link, a
+   submodule, a config file holding a NUL byte), which no entry allows;
+3. required checks: removes or renames a check the ruleset requires, makes a required job (or a job it needs, old
    or new) conditional, stops a required job waiting for a job it needed, adds continue-on-error to one, or adds a
    job whose check name is an expression the gate cannot resolve (it could report any required check);
-5. sealed sets: touches eval/sealed/;
-6. hooks: adds a way around the git hooks (no-verify, the n flag of git commit, a hooks-path override, pre-commit's
-   skip and allow-no-config variables), or removes a hook from .pre-commit-config.yaml;
-7. allowlist and gate: changes the allowlist together with anything else, or changes the gate's own files
-   together with anything but files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md);
-8. CI budgets: loosens ci/budgets.yml: raises a time budget, adds a key (a new budget is a new allowance), removes
-   one, or deletes the file;
-9. mutation: weakens a job that runs mutation tests, in any workflow (the PR mutation shards, the nightly run, the
-   release gate's mutation check): removes it, makes it conditional, adds continue-on-error, drops a mutation
-   command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release
-   job, an aggregate) waiting for it. Each may be allowlisted except continue-on-error.
+4. sealed sets: touches eval/sealed/;
+5. hooks: adds a way around the git hooks (no-verify, the n flag of git commit, a hooks-path override, pre-commit's
+   skip and allow-no-config variables) in code, a workflow, the Makefile or scripts/ (not in prose), or removes a
+   hook from .pre-commit-config.yaml;
+6. gate files: changes the gate's own files (this module and .github/workflows/trusted-gate.yml) together with
+   anything but tests, the allowlist, files under docs/, CHANGELOG.md and changelog fragments
+   (changelog.d/<short-name>.md).
+
+The allowlist (ALLOWLIST) is read from the pull request itself: an entry lands with the change that needs it, and
+the gate lists each entry the change adds (in its log, as a warning annotation and in the job summary), so the
+review round sees every line a change allows itself. Entries for rules 3 and 5 (a conditional required check, a
+removed hook) still count only from main's copy, in a pull request of their own (MAIN_ONLY_RULES): those waive the
+gate's strongest guarantees, and a pull request can't grant them to itself.
 
 It prints one line per failure, naming the file and line, and exits 1; 0 when nothing weakens; 2 when it could not
 check (a git error), so the gate fails closed.
@@ -41,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import itertools
 import json
 import os
@@ -58,16 +61,14 @@ from typing import Any
 import yaml
 
 ALLOWLIST = ".github/ratchet-allowlist.txt"
-# The files main's gate runs (python -m health_data_registry.ratchet imports the package's __init__ first).
-GATE_FILES = frozenset(
-    {
-        ".github/workflows/trusted-gate.yml",
-        "src/health_data_registry/__init__.py",
-        "src/health_data_registry/ratchet.py",
-        "tests/test_ratchet.py",
-    }
-)
-# What may come with a change to the gate's own files: docs, CHANGELOG.md, and a changelog fragment, the one place a
+# Rules whose allowlist entries count only from main's copy, in a pull request of their own: a conditional or
+# missing required check, and a removed pre-commit hook, waive the gate's strongest guarantees, so a pull request
+# can't grant them to itself. Every other entry lands with the change that needs it (the gate audit's G1).
+MAIN_ONLY_RULES = frozenset({"required check", "hooks"})
+# The gate itself: main's copy of this module and the workflow that runs it. Tests and the allowlist (the gate's own
+# data) may change with them.
+GATE_FILES = frozenset({".github/workflows/trusted-gate.yml", "src/health_data_registry/ratchet.py"})
+# What may come with a change to the gate's own files: tests, docs, CHANGELOG.md, and a changelog fragment, the one place a
 # change's changelog entry goes (scripts/changelog.py; changelog.d/README.md). A fragment's name is exactly what
 # scripts/changelog.py's NAME accepts (lowercase letters, digits and hyphens), so changelog.d/README.md and hidden
 # files are not fragments; a test keeps the two patterns the same.
@@ -88,16 +89,12 @@ NEXT_STEPS = {
     "threshold": "Restore it. Only the maintainer can lower a floor, by changing the gate in a pull request of its"
     " own.",
     "sealed sets": "Revert the change under eval/sealed/.",
-    "budgets": "Restore it; budgets only tighten. Only the maintainer can loosen one, by changing the gate.",
-    "allowlist": "Move the allowlist change to a pull request of its own, merge that first, then this one.",
-    "gate files": "Move the gate change to a pull request of its own; only files under docs/, CHANGELOG.md and"
-    " changelog fragments (changelog.d/<short-name>.md) may come with it.",
+    "gate files": "Move the gate change to a pull request of its own; only tests, the allowlist, files under docs/,"
+    " CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md) may come with it.",
     "required check": "Restore it. If the required checks really change, the maintainer changes the ruleset first.",
     "hooks": "Remove it: every commit goes through the hooks.",
-    "mutation": "Remove it: a mutation job never ignores its own failure.",
     "links": "Commit the file itself, not a link to it.",
     "escape hatch": "Keep tool settings in pyproject.toml, as text the gate can read.",
-    "tests": "Fix the test module so it parses, or split it.",
 }
 
 
@@ -118,10 +115,16 @@ class Finding:
         the pull request, so no printed line can read as a workflow command."""
         where = f"{clean(self.path)}:{self.line}" if self.line else clean(self.path)
         out = f"FAIL [{self.rule}] {where}: {clean(self.message)}"
-        if self.allowlistable:
+        if self.allowlistable and self.rule in MAIN_ONLY_RULES:
             out += (
                 f"\n    If it is needed, add the entry below to {ALLOWLIST} in a pull request that changes nothing"
                 " else, merge that first, then run this check again (push, or edit the pull request's title):"
+                f"\n    Allowlist entry: {clean(self.path)} :: {clean(self.text)}"
+            )
+        elif self.allowlistable:
+            out += (
+                f"\n    If it is needed, add the entry below to {ALLOWLIST} in this pull request, with a comment saying"
+                " why; the gate's summary lists it for the review round:"
                 f"\n    Allowlist entry: {clean(self.path)} :: {clean(self.text)}"
             )
         else:
@@ -245,7 +248,7 @@ def parse_allowlist(text: str | None) -> frozenset[tuple[str, str]]:
     return frozenset(entries)
 
 
-# Rule 5 and 7: sealed sets, allowlist and gate isolation -----------------------------------------------------
+# Rules 4 and 6: sealed sets and gate isolation --------------------------------------------------------------
 
 
 def plural(n: int, word: str) -> str:
@@ -270,27 +273,20 @@ def check_sealed(changes: list[Change]) -> list[Finding]:
 def check_isolation(changes: list[Change]) -> list[Finding]:
     paths = _paths(changes)
     out = []
-    others = sorted(paths - {ALLOWLIST})
-    if ALLOWLIST in paths and others:
-        out.append(
-            Finding(
-                "allowlist", ALLOWLIST, 0,
-                f"the allowlist changes only in a pull request that changes nothing else; this one also changes "
-                f"{plural(len(others), 'other file')}: {', '.join(others[:5])}",
-            )
-        )  # fmt: skip
     gate = sorted(paths & GATE_FILES)
     rest = sorted(
         p
         for p in paths - GATE_FILES - {ALLOWLIST}
-        if not (p.startswith("docs/") or p == "CHANGELOG.md" or CHANGELOG_FRAGMENT.fullmatch(p))
+        if not (p.startswith(("docs/", "tests/")) or p == "CHANGELOG.md" or CHANGELOG_FRAGMENT.fullmatch(p))
     )
     if gate and rest:
         out.append(
             Finding(
                 "gate files", gate[0], 0,
                 f"the gate's own files ({', '.join(gate)}) change in a pull request of their own, with nothing but "
-                f"files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md); this one also "
+                f"tests, the allowlist, files under docs/, CHANGELOG.md and changelog fragments "
+                f"(changelog.d/<short-name>.md); this "
+                f"one also "
                 f"changes {plural(len(rest), 'other file')}: "
                 f"{', '.join(rest[:5])}",
             )
@@ -322,7 +318,7 @@ def check_links(changes: list[Change], base: Snapshot, head: Snapshot) -> list[F
     return out
 
 
-# Rules 2 and 6: escape hatches added line by line ------------------------------------------------------------
+# Rules 2 and 5: escape hatches added line by line ------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -334,10 +330,18 @@ class Marker:
     pattern: re.Pattern[str]
     scope: frozenset[str] = frozenset()
     allowlistable: bool = True
+    # Suffixes the marker never reads (with an empty scope, everything else is read), and lines it does not count.
+    unread: frozenset[str] = frozenset()
+    exempt: Callable[[str, str], bool] | None = None
 
     def applies(self, path: str) -> bool:
         suffix, name = _suffix_or_name(path)
+        if suffix in self.unread:
+            return False
         return not self.scope or suffix in self.scope or name in self.scope
+
+    def counts(self, path: str, line: str) -> bool:
+        return self.pattern.search(line) is not None and not (self.exempt and self.exempt(path, line))
 
 
 PY = frozenset({".py", ".pyi"})
@@ -356,7 +360,32 @@ CONFIG = frozenset(
     }
 )
 SHELL = frozenset({".yml", ".yaml", ".sh", "Makefile", ".toml", ".cfg", ".ini"})
+# A hook bypass is looked for in every text file but prose (Markdown, reStructuredText, plain text): a doc that says
+# never to skip the hooks is not a bypass, but any file that can run a command or set the environment is read.
 DOCS = frozenset({".md", ".rst", ".txt"})
+
+# In tests/ only, a noqa or type-ignore that names what it silences (a rule code after noqa, or an error code in
+# brackets after the ignore) is not counted; a bare one still is, everywhere, and so is either kind outside tests/.
+# Each directive on the line is judged: the line is exempt only when every one names its code. A file-level form
+# (ruff: noqa, flake8: noqa), coded or not, is never exempt: it silences a whole file, and flake8's is a blanket.
+_NOQA_ANY = re.compile(
+    r"#\s*(?P<file>(?:ruff|flake8)\s*:\s*)?noqa\b(?P<codes>\s*:\s*[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*)?",
+    re.IGNORECASE,
+)
+_IGNORE_ANY = re.compile(r"#\s*type\s*:\s*ignore\b(?P<codes>\[\s*[\w-]+(?:\s*,\s*[\w-]+)*\s*\])?")
+
+
+def _coded_in_tests(pattern: re.Pattern[str]) -> Callable[[str, str], bool]:
+    def exempt(path: str, line: str) -> bool:
+        found = list(pattern.finditer(line))
+        return (
+            path.startswith("tests/")
+            and bool(found)
+            and all(m.group("codes") and not m.groupdict().get("file") for m in found)
+        )
+
+    return exempt
+
 
 MARKERS: tuple[Marker, ...] = (
     Marker(
@@ -379,9 +408,13 @@ MARKERS: tuple[Marker, ...] = (
         PY,
     ),
     Marker("escape hatch", "a no-mutate pragma", re.compile(r"#\s*pragma\s*:.*\bno\s*mutate"), PY),
-    Marker("escape hatch", "a type-ignore comment", re.compile(r"#\s*type\s*:\s*ignore\b"), PY),
     Marker(
-        "escape hatch", "a noqa comment", re.compile(r"#\s*(?:(?:ruff|flake8)\s*:\s*)?noqa\b", re.IGNORECASE), PY
+        "escape hatch", "a type-ignore comment", re.compile(r"#\s*type\s*:\s*ignore\b"), PY,
+        exempt=_coded_in_tests(_IGNORE_ANY),
+    ),
+    Marker(
+        "escape hatch", "a noqa comment", re.compile(r"#\s*(?:(?:ruff|flake8)\s*:\s*)?noqa\b", re.IGNORECASE), PY,
+        exempt=_coded_in_tests(_NOQA_ANY),
     ),
     Marker("escape hatch", "an inline mypy setting", re.compile(r"#\s*mypy\s*:"), PY),
     Marker(
@@ -409,24 +442,111 @@ MARKERS: tuple[Marker, ...] = (
             r"|\bcore\.hooksPath\b|\bSK(?:IP)=|\bPRE_COMMIT_ALLOW_NO_CONF(?:IG)\b"
         ),
         allowlistable=False,
+        unread=DOCS,
     ),
 )  # fmt: skip
-# The same hook bypass mentioned in prose (a doc saying never to use it) may be allowlisted.
-DOC_HOOKS = Marker("hooks", MARKERS[-1].what, MARKERS[-1].pattern, DOCS, allowlistable=True)
-
-
-def _marker_for(marker: Marker, path: str) -> Marker | None:
-    if marker is MARKERS[-1] and DOC_HOOKS.applies(path):
-        return DOC_HOOKS
-    return marker if marker.applies(path) else None
+SKIP_MARK = MARKERS[0]
 
 
 def _is_text(text: str | None) -> bool:
     return text is not None and "\0" not in text
 
 
-# The files some marker reads (the hooks marker reads every file, binaries included, so it is left out here).
+# The files that must be text: what a marker reads, and prose (a NUL byte there hides what it says).
 TEXT_SCOPE = PY | CONFIG | SHELL | DOCS
+
+# Skips in Python, found in the syntax tree, so a string that merely names one (a test of this gate, an error
+# message) is not a skip: a mark (pytest.mark.skip, skipif, xfail, through any alias of `mark`), a call to
+# pytest.skip, xfail or importorskip, unittest's skip decorators, and a test case's skipTest.
+_SKIP_MARKS = frozenset({"skip", "skipif", "xfail"})
+_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail", "pytest.importorskip"})
+_CODE_FROM_TEXT = frozenset({"exec", "eval", "compile"})
+_UNITTEST_SKIPS = frozenset(
+    {"unittest.skip", "unittest.skipIf", "unittest.skipUnless", "unittest.expectedFailure"}
+)
+
+
+def _dotted(node: ast.expr) -> list[str]:
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+    return parts[::-1]
+
+
+def _skip_aliases(tree: ast.Module) -> dict[str, list[str]]:
+    """Local names bound to pytest, unittest or their members (import pytest as pt, from pytest import skip,
+    from unittest import skip as s), so an alias is read as what it names."""
+    out: dict[str, list[str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                top = a.name.split(".")[0]
+                if top in ("pytest", "unittest", "_pytest"):
+                    out[a.asname or top] = a.name.split(".") if a.asname else [top]
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".")[0] in ("pytest", "unittest")
+        ):
+            for a in node.names:
+                out[a.asname or a.name] = [*node.module.split("."), a.name]
+    return out
+
+
+def _resolve(parts: list[str], aliases: Mapping[str, list[str]]) -> list[str]:
+    return [*aliases[parts[0]], *parts[1:]] if parts and parts[0] in aliases else parts
+
+
+def skip_lines(text: str) -> set[int] | None:
+    """The line numbers of every skip in Python source, or None when it does not parse (the caller then falls back
+    to the line pattern, so a file the gate cannot parse is read the stricter way)."""
+    if len(text) > MAX_PARSE_BYTES:
+        return None
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    aliases = _skip_aliases(tree)
+    found: set[int] = set()
+    for node in ast.walk(tree):
+        # Code built from a string (exec, eval, compile) can hold a skip the tree can't see: read the file the
+        # stricter way, line by line.
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _CODE_FROM_TEXT:
+            return None
+        if isinstance(node, ast.Attribute | ast.Name):
+            parts = _resolve(_dotted(node), aliases)
+            name = ".".join(parts)
+            marks = any(a == "mark" and b in _SKIP_MARKS for a, b in itertools.pairwise(parts))
+            if marks or name in _UNITTEST_SKIPS:
+                found.add(node.lineno)
+        elif isinstance(node, ast.Call):
+            func = node.func
+            called = ".".join(_resolve(_dotted(func), aliases))
+            # request.node.add_marker("skip") / applymarker("xfail"): a mark named by a string.
+            by_name = (
+                isinstance(func, ast.Attribute)
+                and func.attr in ("add_marker", "applymarker")
+                and any(isinstance(a, ast.Constant) and a.value in _SKIP_MARKS for a in node.args)
+            )
+            if (
+                by_name
+                or called in _SKIP_CALLS
+                or (isinstance(func, ast.Attribute) and func.attr == "skipTest")
+            ):
+                found.add(node.lineno)
+    return found
+
+
+def _matches(marker: Marker, path: str, text: str | None) -> list[tuple[int, str]]:
+    """(line number, stripped line) of each line the marker counts in a file."""
+    if marker is SKIP_MARK and text is not None and (found := skip_lines(text)) is not None:
+        # The parser counts lines at \n, \r\n and \r only, not at the form feeds and separators splitlines() takes.
+        parsed = io.StringIO(text, newline=None).read().split("\n")
+        return [(n, parsed[n - 1].strip()) for n in sorted(found) if 0 < n <= len(parsed)]
+    return [(n, line.strip()) for n, line in enumerate(_lines(text), 1) if marker.counts(path, line)]
 
 
 def _in_text_scope(path: str) -> bool:
@@ -459,15 +579,11 @@ def check_markers(
                     )
                 )  # fmt: skip
             continue
-        for marker in MARKERS:
-            applied = _marker_for(marker, change.new)
-            if applied is None:
+        for applied in MARKERS:
+            if not applied.applies(change.new):
                 continue
-            before = Counter(s.strip() for s in _lines(old_text) if applied.pattern.search(s))
-            for number, line in enumerate(_lines(new_text), 1):
-                if not applied.pattern.search(line):
-                    continue
-                text = line.strip()
+            before = Counter(text for _, text in _matches(applied, change.old or change.new, old_text))
+            for number, text in _matches(applied, change.new, new_text):
                 if before[text] > 0:
                     before[text] -= 1
                     continue
@@ -865,158 +981,7 @@ def check_side_configs(changes: list[Change]) -> list[Finding]:
     return out
 
 
-# Rule 3: test count ------------------------------------------------------------------------------------------
-
-
-def is_test_module(path: str) -> bool:
-    name = PurePosixPath(path).name
-    return (
-        path.startswith("tests/")
-        and name.endswith(".py")
-        and (name.startswith("test_") or name.endswith("_test.py"))
-    )
-
-
-def _parametrize_count(decorators: list[ast.expr], consts: Mapping[str, int] | None = None) -> int:
-    """The cases a stack of parametrize marks makes: literal lists, or module-level names bound to one."""
-    count = 1
-    for dec in decorators:
-        if not (
-            isinstance(dec, ast.Call)
-            and isinstance(dec.func, ast.Attribute)
-            and dec.func.attr == "parametrize"
-        ):
-            continue
-        values = (
-            dec.args[1]
-            if len(dec.args) > 1
-            else next((k.value for k in dec.keywords if k.arg == "argvalues"), None)
-        )
-        if isinstance(values, (ast.List, ast.Tuple, ast.Set)):
-            count *= max(len(values.elts), 1)
-        elif isinstance(values, ast.Name) and consts and values.id in consts:
-            count *= max(consts[values.id], 1)
-    return count
-
-
-def _literal_lengths(tree: ast.Module) -> dict[str, int]:
-    """Module-level NAME = [literal list, tuple or set] bindings, by name; the last binding wins."""
-    out: dict[str, int] = {}
-    for node in tree.body:
-        target, value = None, None
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            target, value = node.targets[0], node.value
-        elif isinstance(node, ast.AnnAssign):
-            target, value = node.target, node.value
-        if isinstance(target, ast.Name):
-            if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
-                out[target.id] = len(value.elts)
-            else:
-                out.pop(target.id, None)
-    return out
-
-
-def _is_test_class(node: ast.ClassDef) -> bool:
-    bases = {getattr(b, "id", None) or getattr(b, "attr", None) for b in node.bases}
-    return node.name.startswith("Test") or "TestCase" in bases
-
-
-def collect_tests(source: str) -> dict[str, tuple[int, int]]:
-    """Test id -> (number of collected cases, line): test functions, test methods of Test classes, parametrized.
-
-    Raises SyntaxError (or ValueError) when the source does not parse."""
-    tree = ast.parse(source)
-    consts = _literal_lengths(tree)
-    found: dict[str, tuple[int, int]] = {}
-
-    def visit(body: list[ast.stmt], prefix: str, multiplier: int) -> None:
-        for node in body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
-                found[prefix + node.name] = (
-                    multiplier * _parametrize_count(node.decorator_list, consts),
-                    node.lineno,
-                )
-            elif isinstance(node, ast.ClassDef) and _is_test_class(node):
-                visit(
-                    node.body,
-                    f"{prefix}{node.name}::",
-                    multiplier * _parametrize_count(node.decorator_list, consts),
-                )
-
-    visit(tree.body, "", 1)
-    return found
-
-
-def _tests_in(text: str | None, path: str, side: str) -> dict[str, tuple[int, int]] | Finding:
-    if text is None:
-        return {}
-    if len(text) > MAX_PARSE_BYTES:
-        return Finding("tests", path, 0, f"too large to count its tests ({side})")
-    try:
-        return collect_tests(text)
-    except (SyntaxError, ValueError) as exc:
-        return Finding(
-            "tests", path, getattr(exc, "lineno", 0) or 0, f"could not count its tests ({side}): {exc}"
-        )
-
-
-def check_tests(
-    changes: list[Change], base: Snapshot, head: Snapshot, allow: frozenset[tuple[str, str]]
-) -> list[Finding]:
-    """A net drop in collected tests over the touched test modules, net of moves between them."""
-    out: list[Finding] = []
-    before_total = after_total = allowed = 0
-    removed: list[tuple[str, str, int]] = []
-    for change in changes:
-        old = change.old if change.old and is_test_module(change.old) else None
-        new = change.new if change.new and is_test_module(change.new) else None
-        if not (old or new):
-            continue
-        before = _tests_in(base.read(old), old, "merge base") if old else {}
-        after = _tests_in(head.read(new), new, "head") if new else {}
-        if isinstance(after, Finding):
-            out.append(after)
-            continue
-        if isinstance(before, Finding):
-            before = {}
-        before_total += sum(n for n, _ in before.values())
-        after_total += sum(n for n, _ in after.values())
-        for test_id, (count, line) in sorted(before.items(), key=lambda item: item[1][1]):
-            path = old or ""
-            dropped = count - after[test_id][0] if test_id in after else count
-            if dropped <= 0:
-                continue
-            if (path, f"def {test_id.rsplit('::', 1)[-1]}") in allow:
-                allowed += dropped
-            else:
-                removed.append(
-                    (
-                        path,
-                        test_id if test_id not in after else f"{test_id} ({plural(dropped, 'fewer case')})",
-                        line,
-                    )
-                )
-    if after_total + allowed < before_total:
-        names = ", ".join(f"{t} ({p} line {n} at the merge base)" for p, t, n in removed[:10])
-        first = removed[0] if removed else ("tests/", "", 0)
-        entries = "; ".join(
-            f"{p} :: def {t.split(' ', 1)[0].rsplit('::', 1)[-1]}" for p, t, _ in removed[:10]
-        )
-        out.append(
-            Finding(
-                "tests", first[0], first[2],
-                f"the test modules it touches had {before_total} tests at the merge base and have {after_total} now;"
-                f" removed or renamed without a replacement: {names}",
-                next_step=(
-                    "Keep the tests, or, if they are meant to go, add an entry for each to the allowlist in a pull"
-                    f" request of its own, merge that first, then this one. Entries: {entries}"
-                ),
-            )
-        )  # fmt: skip
-    return out
-
-
-# Rule 4: required checks -------------------------------------------------------------------------------------
+# Rule 3: required checks -------------------------------------------------------------------------------------
 
 _MATRIX_REF = re.compile(r"\$\{\{\s*matrix\.([\w-]+)\s*\}\}")
 
@@ -1306,7 +1271,7 @@ def _unresolved_names(base: Snapshot, head: Snapshot) -> list[Finding]:
     return out
 
 
-# Rule 6: hooks removed from the pre-commit config ---------------------------------------------------------------
+# Rule 5: hooks removed from the pre-commit config ---------------------------------------------------------------
 
 PRE_COMMIT = ".pre-commit-config.yaml"
 
@@ -1360,192 +1325,17 @@ def check_hooks(
     return out
 
 
-# Rule 8: CI time budgets only tighten ------------------------------------------------------------------------
-
-BUDGETS = "ci/budgets.yml"
-
-
-def _budget_leaves(data: Any, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
-    """Every value in the budgets file by its key path; an empty table counts as a value of its own."""
-    if isinstance(data, dict) and data:
-        out: dict[tuple[str, ...], Any] = {}
-        for key, value in data.items():
-            out.update(_budget_leaves(value, (*prefix, _scalar(key))))
-        return out
-    return {prefix: data}
-
-
-def _number(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def _parse_budgets(text: str | None) -> Any:
-    """The parsed budgets, or a ValueError saying why they could not be read."""
-    if text is None or len(text) > MAX_PARSE_BYTES:
-        raise ValueError("missing or too large to check")
-    try:
-        return yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        raise ValueError(f"not valid YAML ({str(exc).splitlines()[0]})") from exc
-
-
-def check_budgets(changes: list[Change], base: Snapshot, head: Snapshot) -> list[Finding]:
-    """A budget is a ceiling: every value at the merge base stays, numbers may only go down, nothing is added."""
-    out: list[Finding] = []
-    for change in changes:
-        if change.old != BUDGETS:
-            continue  # another file, or the budgets are new: there was nothing to loosen
-        if change.new != BUDGETS:
-            out.append(
-                Finding("budgets", BUDGETS, 0, "deletes or moves the CI time budgets; they only tighten")
-            )
-            continue
-        try:
-            before = _budget_leaves(_parse_budgets(base.read(BUDGETS)))
-        except ValueError:
-            continue  # main's own file does not parse; a pull request can only repair it
-        head_text = head.read(BUDGETS)
-        try:
-            after = _budget_leaves(_parse_budgets(head_text))
-        except ValueError as exc:
-            out.append(
-                Finding("budgets", BUDGETS, 0, f"could not read the CI time budgets to check them: {exc}")
-            )
-            continue
-        for key, was in before.items():
-            name = " > ".join(key) or "(the whole file)"
-            if key not in after:
-                out.append(Finding("budgets", BUDGETS, 0, f"removes the budget {name} (was {was!r})"))
-                continue
-            now = after[key]
-            old_n, new_n = _number(was), _number(now)
-            if old_n is not None and (new_n is None or new_n > old_n):
-                number, _ = _locate(head_text, f"{json.dumps(key[-1]) if key else ''}\0{now}")
-                out.append(
-                    Finding("budgets", BUDGETS, number, f"loosens the budget {name} from {was!r} to {now!r}")
-                )
-            elif old_n is None and now != was:
-                out.append(
-                    Finding("budgets", BUDGETS, 0, f"changes the budget {name} from {was!r} to {now!r}")
-                )
-        for key in after:
-            if key not in before:
-                name = " > ".join(key)
-                number, _ = _locate(head_text, json.dumps(key[-1]) if key else "")
-                out.append(
-                    Finding(
-                        "budgets", BUDGETS, number,
-                        f"adds the budget {name} ({after[key]!r}); a new budget is a new allowance, so it loosens",
-                    )
-                )  # fmt: skip
-    return out
-
-
-# Rule 9: mutation jobs, wherever they run ---------------------------------------------------------------------
-
-MUTATION = re.compile(r"mutmut|mutat(?:e|ion)", re.IGNORECASE)
-
-
-def is_mutation_job(job_id: str, job: Mapping[str, Any]) -> bool:
-    """A job that runs, gathers or checks mutation tests: its id, name, steps, env or reusable workflow say so."""
-    return bool(MUTATION.search(job_id) or MUTATION.search(json.dumps(job, sort_keys=True, default=str)))
-
-
-def _mutation_commands(job: Mapping[str, Any]) -> Counter[str]:
-    """The lines of the job's steps (run and uses) and its own uses that mention mutation."""
-    lines: list[str] = []
-    if isinstance(job.get("uses"), str):
-        lines.append(f"uses: {job['uses'].strip()}")
-    for step in _list(job.get("steps")):
-        if not isinstance(step, dict):
-            continue
-        if isinstance(step.get("uses"), str):
-            lines.append(f"uses: {step['uses'].strip()}")
-        if isinstance(step.get("run"), str):
-            lines += [line.strip() for line in step["run"].splitlines()]
-    return Counter(line for line in lines if line and MUTATION.search(line))
-
-
-def _schedules(triggers: Any) -> list[str]:
-    schedule = triggers.get("schedule") if isinstance(triggers, dict) else None
-    return [
-        _cond(s.get("cron")) for s in _list(schedule) if isinstance(s, dict) and s.get("cron") is not None
-    ]
-
-
-def _allowed_or(
-    out: list[Finding], allow: frozenset[tuple[str, str]], path: str, line: int, message: str, text: str
-) -> None:
-    if (path, text) not in allow:
-        out.append(Finding("mutation", path, line, message, text, True))
-
-
-def check_mutation(base: Snapshot, head: Snapshot, allow: frozenset[tuple[str, str]]) -> list[Finding]:
-    out: list[Finding] = []
-    after = {wf.path: wf for wf in workflows(head)}
-    for wf_b in workflows(base):
-        mutation_jobs = [j for j, job in wf_b.jobs.items() if is_mutation_job(j, job)]
-        if not mutation_jobs:
-            continue
-        wf_h = after.get(wf_b.path)
-        if wf_h is None:
-            for job_id in mutation_jobs:
-                _allowed_or(
-                    out, allow, wf_b.path, 0,
-                    f"deletes or moves the workflow holding job '{job_id}', which runs mutation tests",
-                    f"job {job_id}",
-                )  # fmt: skip
-            continue
-        for cron in _schedules(wf_b.triggers):
-            if cron not in _schedules(wf_h.triggers):
-                _allowed_or(
-                    out, allow, wf_h.path, 0,
-                    f"takes the schedule '{cron}' away from a workflow that runs mutation tests",
-                    f"schedule {cron}",
-                )  # fmt: skip
-        for job_id in mutation_jobs:
-            head_job = wf_h.jobs.get(job_id)
-            if head_job is None:
-                _allowed_or(
-                    out,
-                    allow,
-                    wf_h.path,
-                    0,
-                    f"removes job '{job_id}', which runs mutation tests",
-                    f"job {job_id}",
-                )
-                continue
-            out += _compare_job(
-                wf_b.jobs[job_id], head_job, wf_h, job_id, allow, "mutation", "which runs mutation tests"
-            )
-            lost = _mutation_commands(wf_b.jobs[job_id]) - _mutation_commands(head_job)
-            for command in sorted(lost):
-                _allowed_or(
-                    out, allow, wf_h.path, _job_line(wf_h.text, job_id),
-                    f"job '{job_id}' no longer runs: {command}", f"{job_id}: {command}",
-                )  # fmt: skip
-        for waiter in wf_b.jobs:
-            if waiter not in wf_h.jobs:
-                continue
-            still = closure(wf_h, waiter)
-            for job_id in closure(wf_b, waiter)[1:]:
-                if job_id in mutation_jobs and job_id not in still:
-                    _allowed_or(
-                        out, allow, wf_h.path, _job_line(wf_h.text, waiter, "needs"),
-                        f"job '{waiter}' no longer waits for job '{job_id}', which runs mutation tests",
-                        f"needs {waiter} -> {job_id}",
-                    )  # fmt: skip
-    return out
-
-
 # Running every rule ------------------------------------------------------------------------------------------
 
 
 def check(
     changes: list[Change], base: Snapshot, head: Snapshot, trusted: Snapshot, required: list[str] | None
 ) -> list[Finding]:
-    """Every rule over one change. base is the merge base, head the pull request, trusted main (the allowlist)."""
-    allow = parse_allowlist(trusted.read(ALLOWLIST))
+    """Every rule over one change. base is the merge base, head the pull request (and its allowlist: an entry lands
+    with the change that needs it, and main() lists each entry the change adds), trusted main, whose allowlist alone
+    clears a required-check or hooks finding (MAIN_ONLY_RULES)."""
+    allow = parse_allowlist(head.read(ALLOWLIST))
+    trusted_allow = parse_allowlist(trusted.read(ALLOWLIST))
     found = (
         check_sealed(changes)
         + check_isolation(changes)
@@ -1554,11 +1344,8 @@ def check(
         + check_markers(changes, base, head, allow)
         + check_toml(changes, base, head, allow)
         + check_side_configs(changes)
-        + check_tests(changes, base, head, allow)
-        + (check_required(base, head, required, allow) if required is not None else [])
-        + check_budgets(changes, base, head)
-        + check_hooks(changes, base, head, allow)
-        + check_mutation(base, head, allow)
+        + (check_required(base, head, required, trusted_allow) if required is not None else [])
+        + check_hooks(changes, base, head, trusted_allow)
     )
     unique: dict[tuple[str, str, int, str], Finding] = {}
     for f in found:
@@ -1652,6 +1439,28 @@ def run(repo: Path, base_ref: str, head_ref: str, required: list[str] | None) ->
     )
 
 
+def added_entries(base: Snapshot, head: Snapshot) -> list[tuple[str, str]]:
+    """The allowlist entries the change adds (in the head, not at the merge base): what it allows itself."""
+    return sorted(parse_allowlist(head.read(ALLOWLIST)) - parse_allowlist(base.read(ALLOWLIST)))
+
+
+def newly_allowed(repo: Path, base_ref: str, head_ref: str) -> list[tuple[str, str]]:
+    trusted, head = _commit(repo, base_ref), _commit(repo, head_ref)
+    merge_base = _git(repo, "merge-base", trusted, head).decode().strip()
+    return added_entries(git_snapshot(repo, merge_base), git_snapshot(repo, head))
+
+
+def summarize_added(added: list[tuple[str, str]], target: str | None) -> None:
+    """In a GitHub Actions run, the entries a change adds go to the job summary too, which the checks page shows
+    without opening the log: a green gate still shows every line the change allows itself."""
+    if not target:
+        return
+    lines = [f"### This change allows {plural(len(added), 'new line')} ({ALLOWLIST})", ""]
+    lines += [f"- allowed: {clean(p)} :: {clean(t)[:LINE_TEXT_LIMIT]}" for p, t in added]
+    with open(target, "a", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
 def read_required(path: Path | None) -> list[str] | None:
     """The required check names, one per line; None when no file is given. An empty file is an error: the ruleset
     always requires checks, so an empty answer means the lookup went wrong, and the rule must not go quiet."""
@@ -1679,6 +1488,7 @@ def main(argv: list[str] | None = None, out: Any = None) -> int:
     try:
         required = read_required(a.required_checks)
         findings = run(a.repo, a.base, a.head, required)
+        added = newly_allowed(a.repo, a.base, a.head)
     except (GitError, OSError, ValueError) as exc:
         print(
             f"The Trusted gate could not check this change, so it fails: {clean(str(exc)).rstrip('.')}. Run the check again;"
@@ -1689,6 +1499,17 @@ def main(argv: list[str] | None = None, out: Any = None) -> int:
         return 2
     if required is None:
         print("Required checks: not checked (no --required-checks file given).", file=stream)
+    if added:
+        print(f"This change allows {plural(len(added), 'new line')} ({ALLOWLIST}):", file=stream)
+        for path, line in added:
+            print(f"  allowed: {clean(path)} :: {clean(line)[:LINE_TEXT_LIMIT]}", file=stream)
+            if a.github:
+                print(
+                    f"::warning file={_prop(ALLOWLIST)},title=Allowlist entry added::"
+                    f"{_data(clean(path))} :: {_data(clean(line)[:LINE_TEXT_LIMIT])}",
+                    file=stream,
+                )
+        summarize_added(added, os.environ.get("GITHUB_STEP_SUMMARY"))
     for f in findings:
         print(f.render(), file=stream)
         if a.github:

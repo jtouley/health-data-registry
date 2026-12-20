@@ -17,7 +17,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const PACKAGE = 'health-data-registry';
-const PYTHON = '3.12';
+const PYTHON = '3.13';
 const PYPI_INDEX = 'https://pypi.org/simple';
 const INSTALLER = {
   posix: 'https://astral.sh/uv/install.sh',

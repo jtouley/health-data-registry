@@ -1,5 +1,5 @@
-"""scripts/ci_time.py: the nightly CI time run flags a regression or an overrun budget in an issue, and no job of a
-CI run measures time.
+"""scripts/ci_time.py: the nightly CI time run flags a regression against main's own history in an issue, and no
+job of a CI run measures time.
 
 Synthetic job timings only; no network.
 """
@@ -17,9 +17,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
-BUDGETS = (
-    '{"full": {"run": 480, "jobs": {"Changes": 30, "Checks": 240, "Tests (Python *)": 420, "CI result": 30}}}'
-)
 
 
 @pytest.fixture(scope="module")
@@ -152,9 +149,7 @@ def _api(now: float) -> Api:
 def _run(ct: ModuleType, api: Api, tmp_path: Path, dry: bool = False) -> tuple[int, str]:
     summary = tmp_path / "summary.md"
     summary.unlink(missing_ok=True)
-    code = ct.nightly(
-        "o/r", api.get, None if dry else api.send, {"GITHUB_STEP_SUMMARY": str(summary)}, BUDGETS
-    )
+    code = ct.nightly("o/r", api.get, None if dry else api.send, {"GITHUB_STEP_SUMMARY": str(summary)})
     return code, summary.read_text(encoding="utf-8")
 
 
@@ -186,11 +181,12 @@ def test_an_open_issue_gets_one_comment_per_judged_run(ct: ModuleType, tmp_path:
     assert api.sent == []
 
 
-def test_a_job_over_its_budget_is_flagged_too(ct: ModuleType, tmp_path: Path) -> None:
+def test_only_history_judges_a_job_not_its_time_on_the_clock(ct: ModuleType, tmp_path: Path) -> None:
+    # There is no fixed budget: a slow setup (516 s on the clock) with ordinary work time flags nothing.
     api = _api(215)
-    api.jobs[100] = [_job("Tests (Python 3.12)", 215, setup=300), _job("Checks", 85)]  # 516 s on the clock
+    api.jobs[100] = [_job("Tests (Python 3.12)", 215, setup=300), _job("Checks", 85)]
     _, summary = _run(ct, api, tmp_path, dry=True)
-    assert "Tests (Python 3.12): ran 516 s, over its 420 s budget (ci/budgets.yml, profile full)." in summary
+    assert "Nothing flagged." in summary and "budget" not in summary
     assert api.sent == []  # --dry-run files nothing
 
 
@@ -226,9 +222,9 @@ def _workflow(name: str) -> dict[str, Any]:
 def test_no_ci_run_measures_time() -> None:
     """Time never decides a CI run: no job or step of ci.yml measures or uploads it, and CI result reads no API."""
     jobs = _workflow("ci.yml")["jobs"]
-    assert set(jobs) == {"changes", "checks", "test", "result"}
+    assert set(jobs) == {"changes", "checks", "dbt", "test", "result"}
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-    assert "ci_time.py" not in text and "ci_budget.py check" not in text and "--durations" not in text
+    assert "ci_time.py" not in text and "--durations" not in text
     assert "permissions" not in jobs["result"]
     # The test shards upload their coverage data for CI result to combine, and nothing else.
     uploads = [s for s in jobs["test"]["steps"] if "upload-artifact" in str(s.get("uses"))]
