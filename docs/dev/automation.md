@@ -125,8 +125,10 @@ under a 330-minute step timeout and a 360-minute job timeout. Four slices a day 
 
 Each run:
 
-1. Checks the token and the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**, with an
-   error in the log and a line in the job summary, since the state can't be kept between slices.
+1. Ends at once, crawling nothing, unless it runs from main: only main's runs keep the crawl's pace and
+   checkpoints, so a slice from another branch would cut CROI's 120 s delay short for the next main run.
+   Then it checks the token and the inputs. With no `HF_CRAWL_TOKEN` or `HF_TOKEN` secret the run **fails**,
+   with an error in the log and a line in the job summary, since the state can't be kept between slices.
 2. Restores the state from the private Hugging Face datasets (never the Actions cache, which evicts entries unused
    for 7 days): the crawl's own state from the ops dataset, and each store's rows and manifests from its own
    dataset. If a dataset is missing or unreadable, the run fails and crawls nothing, so a fresh checkpoint can
