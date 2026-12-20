@@ -12,11 +12,11 @@ import functools
 import io
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, tools
 from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
@@ -197,6 +197,38 @@ def test_get_series_reads_each_published_percent_and_never_adds(
     assert {r[at["measure"]] for r in out["rows"]} == {"percent"}
 
 
+def test_each_row_says_whether_nchs_marks_it_provisional(real: tuple[Registry, Engine, Path, Any]) -> None:
+    """MCP test resp Q15: NCHS marks its 2025-26 rows '(provisional)' in the column 'Is this data provisional', and
+    the contract names that column (idDimensions.provisionalFlag), so each row carries the mark, never "the
+    publisher marks no provisional or final status"."""
+    reg, eng, _, _ = real
+    out = tools.get_series(
+        reg,
+        eng,
+        condition="COVID-19 percent of all deaths, ages 65 and older (NCHS, national, weekly, provisional)",
+        fmt="json",
+    )
+    assert isinstance(out, dict), out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    status = {str(r[at["year"]]): r[at["period_status"]] for r in out["rows"]}
+    assert status["2026-01-03"] == 'provisional: the publisher marks this row "(provisional)"'
+    # An unmarked row is not called final: NCHS doesn't say so (the contract's open question).
+    assert status["2025-12-27"].startswith("not marked provisional:")
+    assert "doesn't say an unmarked row is final" in status["2025-12-27"]
+    young = tools.get_series(
+        reg, eng, condition="COVID-19 percent of all deaths, ages 0 to 17 (NCHS, national, weekly, provisional)",
+        year_start=2026, fmt="json",
+    )  # fmt: skip
+    assert isinstance(young, dict), young
+    (row,) = young["rows"]
+    y_at = {c: i for i, c in enumerate(young["columns"])}
+    # A suppressed cell still says it is empty, and keeps the provisional mark beside that.
+    assert "suppressed or not published" in row[y_at["period_status"]]
+    assert '"(provisional)"' in row[y_at["period_status"]]
+    assert all("marks no provisional or final status" not in r[at["period_status"]] for r in out["rows"])
+    assert all("marks no provisional or final status" not in r[y_at["period_status"]] for r in young["rows"])
+
+
 def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry, Engine, Path, Any]) -> None:
     reg, eng, _, _ = real
     out = tools.get_series(
@@ -276,3 +308,24 @@ def test_a_percent_over_100_blocks_the_copy(tmp_path: Path) -> None:
     bad = [*RECORDS, rec("RSV", "Sex", "Male", "2026-01-03", "100.0", deaths="100.0", percent_deaths="100.5")]
     with pytest.raises(QualityBlocked, match="percent_between_0_and_100"):
         _build(tmp_path, bad)
+
+
+class _OneRowEngine:
+    """Answers query_metric with one as-published row that carries period_status, as compile_metric's does."""
+
+    def query_metric(self, *_a: Any, **_k: Any) -> dict[str, Any]:
+        status = 'provisional: the publisher marks this row "(provisional)"'
+        return {
+            "columns": ["week_ending", "percent", "not_published", "period_status"],
+            "rows": [[2026, 1.5, False, status]],
+        }
+
+
+def test_a_marked_weekly_percent_is_read_as_published_not_as_a_running_total() -> None:
+    """Code review #2: rows that aren't running totals carry period_status too, so analysis tells a running total by
+    its metric's aggregation, never by that column: a weekly percent stays as_published, its status kept."""
+    ds = _registry().datasets[DS]
+    s = next(x for x in ds.semantic.series if x.label.startswith("COVID-19 percent of all deaths, ages 65"))
+    obs, _ = analysis.read_series(cast(Engine, _OneRowEngine()), ds, s, [], None, None)
+    assert [o.observation for o in obs] == ["as_published"]
+    assert obs[0].status.startswith("provisional: the publisher marks this row")

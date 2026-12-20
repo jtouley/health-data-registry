@@ -1693,6 +1693,65 @@ def _overlap(a: CaseStatusSpan, b: CaseStatusSpan) -> bool:
     return lo <= hi
 
 
+DATASET_STATUSES = ("provisional",)
+
+
+@dataclass(frozen=True)
+class DatasetStatus:
+    """A status the publisher states for its whole dataset (idDimensions.datasetStatus), quoted with its source."""
+
+    status: str
+    statement: str
+    source: str
+
+
+def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str | None, DatasetStatus | None]:
+    """The provisional column and the dataset-wide status an idDimensions declaration names, checked: the column
+    is a text column of the contract, and a dataset-wide status quotes the publisher with an https source."""
+    if value is None:
+        return None, None
+    if not isinstance(value, Mapping):
+        raise RegistryError(f"{where}: idDimensions value must be a mapping")
+    flag = value.get("provisionalFlag")
+    if flag is not None:
+        # Named by the contract's column name or, as idDimensions' other entries may be, by its publisher field.
+        col = next((c for c in cols if c.name == str(flag)), None) or next(
+            (c for c in cols if c.source_field == str(flag)), None
+        )
+        if col is None or col.physical_type != "VARCHAR":
+            raise RegistryError(
+                f"{where}: idDimensions.provisionalFlag must name a VARCHAR column of the contract, the column in "
+                f"which the publisher marks provisional rows (got {flag!r})"
+            )
+        # A mark written into the period itself ('2024*') is read from that column's periodMarks, which quote what
+        # the mark means; the column is not a provisional-mark column of its own.
+        flag = None if col.period_marks else col.name
+    raw = value.get("datasetStatus")
+    status: DatasetStatus | None = None
+    if raw is not None:
+        if not isinstance(raw, Mapping):
+            raise RegistryError(f"{where}: idDimensions.datasetStatus must be a mapping")
+        st, said, src = (str(raw.get(k) or "").strip() for k in ("status", "statement", "source"))
+        if st not in DATASET_STATUSES or not said or not src.startswith("https://"):
+            raise RegistryError(
+                f"{where}: idDimensions.datasetStatus needs status ({' or '.join(DATASET_STATUSES)}), the "
+                "publisher's own statement quoted, and the https source it was read from (hard rule 1)"
+            )
+        if flag is not None:
+            raise RegistryError(
+                f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the "
+                "publisher's per-row mark is the one to read, so declare one of them"
+            )
+        marked = next((c.name for c in cols if c.period_marks), None)
+        if marked is not None:
+            raise RegistryError(
+                f"{where}: idDimensions declares a dataset-wide status, but column {marked} has periodMarks; the "
+                "publisher's mark on each period is the one to read, so declare one of them"
+            )
+        status = DatasetStatus(st, said, src)
+    return (None if flag is None else str(flag)), status
+
+
 @dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
@@ -1747,6 +1806,13 @@ class Contract:
     def conformed_places(self) -> tuple[ConformedPlace, ...]:
         """The places conformedDimensions names (fixed, or per publisher label)."""
         return self.conformed.places if self.conformed else ()
+
+    # idDimensions.provisionalFlag: the column in which the publisher marks a row provisional (not empty on exactly
+    # those rows, its mark kept as published), so every answer row says how final the publisher says it is.
+    provisional_column: str | None = None
+    # idDimensions.datasetStatus: the publisher's own statement of a status that holds for every row, where it
+    # marks none per row (issue #191).
+    dataset_status: DatasetStatus | None = None
 
     @property
     def unreliable_rule(self) -> str:
@@ -2131,6 +2197,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         else None
     )
     total_s = str(total).strip()
+    provisional_column, dataset_status = _id_dimensions(obj_custom.get("idDimensions"), expected_id, cols)
     return Contract(
         id=expected_id,
         version=version,
@@ -2156,6 +2223,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
+        provisional_column=provisional_column,
+        dataset_status=dataset_status,
     )
 
 
@@ -3858,6 +3927,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 "overlap or count different things; filter each to one value"
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
+    _check_period_status_readable(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
@@ -3942,6 +4012,19 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
                 f"{entry.id}: coverage of {p.place_key} from {p.valid_from} to {p.valid_to or 'now'} lies outside "
                 f"the catalog's years ({first} to {last or 'now'})"
             )
+
+
+def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
+    """A running total says how final it is from the week it is read at (query._compile_cumulative), which does not
+    read idDimensions yet: refuse the pair rather than let a declared status go unread."""
+    if not (contract.provisional_column or contract.dataset_status):
+        return
+    running = [m.name for m in semantic.metrics if m.aggregation == "cumulative_latest"]
+    if running:
+        raise RegistryError(
+            f"{dataset}: idDimensions declares a provisional status, but metric {running[0]} is a running total "
+            "(cumulative_latest), whose answers don't read that declaration yet; drop one of them"
+        )
 
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
