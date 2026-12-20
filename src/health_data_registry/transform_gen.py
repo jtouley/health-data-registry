@@ -441,7 +441,7 @@ def staging_sql(ds: Dataset) -> str:
     sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
     checked = (
-        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
+        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_compiled).\n"
         if is_live_only(ds)
         else " The load checks the\n-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
     )

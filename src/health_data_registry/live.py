@@ -35,7 +35,7 @@ import duckdb
 from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_rules
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
-from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
+from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_compiled
 from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
@@ -540,8 +540,8 @@ def run_models(
     try:
         _insert(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
         present = {k for r in records for k in r} or None
-        report = stage_entry(
-            con, ds.entry, ds.contract, raw, table=stg["name"], temp=True, present=present, query=stg["sql"]
+        report = stage_compiled(
+            con, ds.entry, ds.contract, raw, stg["sql"], table=stg["name"], temp=True, present=present
         )
         con.execute(f"CREATE TEMP VIEW {_q(inter['name'])} AS {inter['sql']}")
         quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them

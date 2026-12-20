@@ -1156,7 +1156,7 @@ datasets:
         -- intermediate models.
         -- Staging steps: wide_to_long (one raw row makes 24 rows).
         -- They reshape or add a declared field; they never change a published value or filter a row. The live read checks
-        -- the pages' layout and this row count before it answers (staging.stage_entry).
+        -- the pages' layout and this row count before it answers (staging.stage_compiled).
         -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
         select
           "area_type" AS "area_type",
