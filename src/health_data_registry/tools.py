@@ -2278,6 +2278,74 @@ def _age_words(direct: Sequence[Dataset], picked: Mapping[str, list[str]]) -> st
     return " ".join(out)
 
 
+class Unread(NamedTuple):
+    """A name a question gives as a place that this server can't look up, set aside beside places it can (#904)."""
+
+    word: str  # the word _unplaced read ("Wayne")
+    label: str  # as the clinician wrote it ("Wayne County")
+    county: bool  # written as a county ("Wayne County") without its state
+
+
+def _set_aside(
+    question: str, rest: str, named: Sequence[tuple[str, str]], unplaced: Sequence[str]
+) -> tuple[list[Unread], str]:
+    """The names set aside, and the question's remaining text without them. Only when the question also names a
+    place this server can read: then a name it can't ("Lagos", a bare "Wayne County") never turns the places it can
+    into unknowns (#904). A county written with its state ("Wayne County, Michigan") is not set aside: it asks for a
+    finer level of that state (#681). A bare county is taken out of the text, so "County" asks no county level of
+    the places read; its own part says what is known of it."""
+    if not named:
+        return [], rest
+    names = [re.escape(n) for n, _ in named]
+    out: list[Unread] = []
+    for w in unplaced:
+        if any(
+            re.search(rf"\b{re.escape(w)}\s+count(?:y|ies)\s*(?:,|in)\s*{n}\b", question, re.I) for n in names
+        ):
+            continue
+        m = re.search(rf"\b{re.escape(w)}\s+(count(?:y|ies))\b", rest, re.I)
+        if m:
+            out.append(Unread(w, f"{w} {m.group(1)[0].upper()}{m.group(1)[1:].lower()}", True))
+            rest = rest[: m.start()] + " " + rest[m.end() :]
+        else:
+            out.append(Unread(w, w, False))
+    return out, rest
+
+
+def _unread_part(
+    registry: Registry,
+    u: Unread,
+    named: Sequence[tuple[str, str]],
+    hits: Mapping[str, set[str]],
+    picked: Mapping[str, list[str]],
+) -> dict[str, str]:
+    """A name set aside, as a feasibility part (status unknown, never a zero) with the exact spelling to ask with.
+    A bare county is read as a county of the one state named only where the place resolver lists that county; it
+    lists none yet, so the clinician is shown the spelling, and with two or more states named no state is picked."""
+    lead = f"'{u.label}' isn't a place this server can look up"
+    if not u.county:
+        return _part(f"place: {u.label}", "unknown", f"{lead} (it looks up US places only); the other places are "
+                     "answered without it")  # fmt: skip
+    states = [n for n, k in named if _level(k) == "state"]
+    listing = [sid for sid, h in hits.items() if h]
+    by_county = [sid for sid in listing if "county" in registry.get(sid).entry.geography]
+    names = [n for sid in listing for n in _series_names(registry.get(sid), picked.get(sid, []))]
+    what = _listed(list(dict.fromkeys(names))[:1]) or "it"
+    if len(states) == 1:
+        detail = f"{lead}; to ask about the county in {states[0]}, write '{u.label}, {states[0]}'"
+        detail += (
+            f"; {_they(by_county, 'reports', 'report')} by county"
+            if by_county
+            else f"; no source here reports {what} by county, so {states[0]}'s figure as a whole is the closest"
+        )
+    elif states:
+        spelled = " or ".join(f"'{u.label}, {st}'" for st in states)
+        detail = f"'{u.label}' could be in {_listed(states, 'or')}, and this server doesn't choose: write {spelled}"
+    else:
+        detail = f"{lead}; write it with its state after a comma"
+    return _part(f"place: {u.label}", "unknown", detail)
+
+
 def suggest_datasets(
     registry: Registry, question: str, *, engine: Engine | None = None, fmt: Fmt = "csv"
 ) -> Out:
@@ -2294,6 +2362,10 @@ def suggest_datasets(
     named, rest = geo.places_named(question)
     place_names = [n for n, _ in named]
     unplaced = _unplaced(registry, rest)
+    not_places = list(unplaced)  # every name read as a place it can't look up: never a condition word
+    unread, rest = _set_aside(question, rest, named, unplaced)
+    if unread:  # judged as the places that can be read; each name set aside gets a part of its own (#904)
+        unplaced = [w for w in unplaced if w not in {u.word for u in unread}]
     low = rest.lower()
     levels = {lvl for w, lvl in _GEO_WORDS.items() if re.search(rf"\b{w}\b", low)} | {
         _level(k) for _, k in named
@@ -2303,7 +2375,7 @@ def suggest_datasets(
         levels.add("who_region")
     years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
     y0, y1 = (min(years), max(years)) if years else (None, None)
-    not_topic = set(_GEO_WORDS) | {w.lower() for w in unplaced}
+    not_topic = set(_GEO_WORDS) | {w.lower() for w in not_places}
     topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
     specific = (
         coverage.question_words(low)
@@ -2349,7 +2421,9 @@ def suggest_datasets(
     names_condition = any(hits_by_source.values())
     # What the question asks about that is not cases in people (isolates), from the sources' own declarations.
     asked_other = _asked_not_in_people(registry, asked, hits_by_source) if specific else []
-    asks_rate = coverage.phrase_pattern(registry.words.measures.get("rate", [])).search(low) is not None
+    # "rate", or a rate asked in other words ("per 100,000", "how common"; their own key, which ranks nothing, #925).
+    rate_words = [*registry.words.measures.get("rate", []), *registry.words.rate_phrases]
+    asks_rate = coverage.phrase_pattern(rate_words).search(low) is not None
     picked_by_source: dict[str, list[str]] = {}
     roles: dict[str, str] = {}
     not_served: set[str] = set()  # sources this server can't read here
@@ -2717,6 +2791,14 @@ def suggest_datasets(
             stale.append(f"Next step: {_not_places(unplaced)}")
         notes[:] = [n for n in notes if not n.startswith(tuple(stale))]
         notes[1:1] = plain
+    if summary and unread:
+        # Each name set aside, after the places read: its own part (JSON), and the same in plain words (#904).
+        set_aside = [_unread_part(registry, u, named, hits_by_source, picked_by_source) for u in unread]
+        last = max((i for i, p in enumerate(summary) if p["part"].startswith("place: ")), default=0)
+        summary[last + 1 : last + 1] = set_aside
+        notes.insert(
+            min(len(notes), 2), " ".join(f"{p['detail'][0].upper()}{p['detail'][1:]}." for p in set_aside)
+        )
     if summary and fmt == "json":
         extra["feasibility"] = summary
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):

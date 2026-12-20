@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import geo, tools
+from health_data_registry import registry as registry_module
 from health_data_registry.registry import Registry, load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,12 +104,26 @@ def test_a_rate_question_without_the_word_rate_names_the_denominator(reg: Regist
     assert rows["cdc_nndss_weekly"]["role"] == "direct"
 
 
-def test_the_rate_phrasings_are_their_own_key_and_move_no_ranking(reg: Registry) -> None:
+def test_the_rate_phrasings_are_their_own_key_and_move_no_ranking(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
     assert reg.words.measures["rate"] == ["rate", "rates"]
     assert "per 100,000" in reg.words.rate_phrases
-    plain = list(_ask(reg, "Clinical C. auris rate in Michigan in 2024")[1])
-    worded = list(_ask(reg, "Clinical C. auris per 100,000 in Michigan in 2024")[1])
-    assert plain == worded  # the same sources, in the same order
+    questions = [
+        "How common were clinical C. auris cases per 100,000 people in Michigan in 2024?",
+        "Syphilis incidence rate in Ohio, 2023",
+        "How frequent is legionellosis in Michigan per 100,000?",
+    ]
+    with_key = [list(_ask(reg, q)[1]) for q in questions]
+    read = registry_module.load_question_words
+    monkeypatch.setattr(
+        registry_module,
+        "load_question_words",
+        lambda root: read(root).model_copy(update={"rate_phrases": []}),
+    )
+    assert reg.words.rate_phrases == []
+    without = [list(_ask(reg, q)[1]) for q in questions]
+    assert with_key == without  # the same sources, in the same order: the phrasings only name the denominator
 
 
 def test_the_readme_prompt_is_unchanged(reg: Registry) -> None:
