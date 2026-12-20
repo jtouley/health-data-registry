@@ -32,6 +32,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     standing_notes,
+    unconfirmed_notes,
 )
 from health_data_registry.tools import (
     Fmt,
@@ -432,6 +433,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds)]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")

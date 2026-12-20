@@ -8,7 +8,6 @@ each of that source's open questions, in plain words, beside the rows: no contra
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,9 @@ def _notes(out: Any) -> list[str]:
 
 
 def _carries(notes: list[str], dataset: str, question: str) -> bool:
-    return any(n == f"{dataset}: {UNCONFIRMED.format(question=question)}" for n in notes)
+    # A one-source answer may print its notes bare; one that joins sources names each note's source.
+    note = UNCONFIRMED.format(question=question)
+    return any(n in (note, f"{dataset}: {note}") for n in notes)
 
 
 def test_the_note_is_plain_words_with_no_field_name(setup: tuple[Registry, Engine]) -> None:
@@ -55,20 +56,14 @@ def test_get_series_and_aligned_carry_the_sources_open_questions(setup: tuple[Re
 
 def test_query_sql_carries_the_sources_open_questions(setup: tuple[Registry, Engine]) -> None:
     reg, eng = setup
-    out = tools.query_sql(reg, eng, sql="SELECT * FROM toy_cases LIMIT 3", fmt="json")
+    out = tools.query_sql(eng, sql="SELECT * FROM toy_cases LIMIT 3", fmt="json")
     assert _carries(_notes(out), "toy_cases", TOY_QUESTION), _notes(out)
 
 
 @pytest.fixture
-def weekly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Registry, Engine]:
-    asked = test_analysis.CASES_CONTRACT.replace(
-        test_analysis.NONE_RULE,
-        test_analysis.NONE_RULE + f'  - {{property: openQuestions, value: ["{WEEKLY_QUESTION}"]}}\n',
-        1,
-    )
-    assert asked != test_analysis.CASES_CONTRACT
-    monkeypatch.setattr(sys.modules["tests.test_analysis"], "CASES_CONTRACT", asked)
-    return test_analysis.build(tmp_path)
+def weekly(tmp_path: Path) -> tuple[Registry, Engine]:
+    asked = test_analysis.CASES_RULES + f'  - {{property: openQuestions, value: ["{WEEKLY_QUESTION}"]}}\n'
+    return test_analysis.build(tmp_path, rules=asked)
 
 
 def test_the_analysis_tools_carry_the_sources_open_questions(weekly: tuple[Registry, Engine]) -> None:
@@ -90,3 +85,19 @@ def test_every_open_question_is_carried_not_the_first_few(setup: tuple[Registry,
     many = [f"Question {i}?" for i in range(12)]
     object.__setattr__(ds.contract, "open_questions", tuple(many))
     assert unconfirmed_notes(ds) == [UNCONFIRMED.format(question=q) for q in many]
+
+
+def test_published_figure_answers_carry_every_general_caveat_not_the_first_three(
+    setup: tuple[Registry, Engine],
+) -> None:
+    import dataclasses
+
+    from health_data_registry import published
+
+    reg, eng = setup
+    ds = reg.get("toy_cases")
+    many = [f"Toy caveat {i}." for i in range(6)]
+    wide = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"caveats": many}))
+    notes = published._source_notes(eng, [wide])
+    assert [n for n in notes if n.startswith("toy_cases: Toy caveat")] == [f"toy_cases: {c}" for c in many]
+    assert f"toy_cases: {UNCONFIRMED.format(question=TOY_QUESTION)}" in notes

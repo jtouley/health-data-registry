@@ -26,7 +26,14 @@ from typing import Any
 
 from health_data_registry import geo, stats
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty, standing_notes
+from health_data_registry.registry import (
+    Dataset,
+    Registry,
+    Series,
+    Uncertainty,
+    standing_notes,
+    unconfirmed_notes,
+)
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -306,11 +313,11 @@ def _source_notes(
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
-        general = ds.entry.caveats[:3]
-        notes += [f"{ds.id}: {c}" for c in general]
-        # Every caveat about the conditions this source answered for, beside its figures (#763).
+        # Every general caveat, never the first few (#289), and every caveat about the conditions this source
+        # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
-        notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of(own, said=general)]
+        notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(own)]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds)]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")

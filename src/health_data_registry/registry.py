@@ -89,6 +89,17 @@ def standing_notes(ds: Dataset) -> list[str]:
     ]
 
 
+# What an answer says for each of a source's open questions (the contract's openQuestions), beside the figures they
+# qualify (#289, hard rule 2): in a physician's words, never the field's name.
+UNCONFIRMED = "Not yet confirmed with the publisher: {question}"
+
+
+def unconfirmed_notes(ds: Dataset) -> list[str]:
+    """Every open question of this source, one note each, for every answer that returns its figures (#289). Each
+    may change how a figure reads, and none is declared to leave some figures untouched, so all of them travel."""
+    return [UNCONFIRMED.format(question=" ".join(q.split())) for q in ds.contract.open_questions]
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
