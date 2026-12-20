@@ -455,9 +455,11 @@ jobs:
           if ! number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="golive: record go-live runs (run ${GITHUB_RUN_ID})" \
             -f head="$branch" -f base=main -f body="$body" --jq .number 2> "$RUNNER_TEMP/pr.err"); then
             # Leave no branch without a pull request; the runs stay in the ops log and the next run exports them again.
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            if ! GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
               GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic" \
-              git push -q --delete "https://github.com/${GITHUB_REPOSITORY}.git" "$branch" || true
+              git push -q --delete "https://github.com/${GITHUB_REPOSITORY}.git" "$branch"; then
+              echo "::warning::The branch $branch could not be deleted; branch-hygiene.yml sweeps it after 7 days."
+            fi
             echo "::error::GitHub refused to open the pull request with the workflow's token. Turn on Settings > Actions > General > Workflow permissions > \"Allow GitHub Actions to create and approve pull requests\" (docs/dev/automation.md). The branch was deleted; the runs are in the ops log and the next run opens the pull request."
             exit 1
           fi
