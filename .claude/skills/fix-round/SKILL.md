@@ -11,17 +11,15 @@ reviewer posted it, on the PR, and judge it against the code as it is, not as yo
 
 ## Done means
 
-- Every finding posted before you started has a reply on the PR: fixed (name the commit), filed as a follow-up
-  issue (link it), or not a defect (say why).
-- Each follow-up issue carries a `type: ...`, an `area: ...` and a `priority: ...` label, and a phase label when
-  it belongs to the current plan (CONTRIBUTING.md), and links the finding.
+- Every finding is either fixed in the PR (name the commit) or noted in the PR as a nit, and nothing else: no
+  follow-up issues (the maintainer's rule of 20 Dec 2026).
 - The PR's head commit has a green "CI result" on the PR (CLAUDE.md, "How changes land").
 
 ## Scope
 
-The findings posted when you start, from `/code-review` and every area review, are the whole scope. A review or
-comment posted later becomes a follow-up issue, not more of this round. There is no second review round, so don't
-review your own fixes as one.
+The findings from `/code-review` and every area review are the scope. A review or comment posted later is handled
+the same way, fixed in the PR or noted in the PR as a nit, without a second review round, so don't review your own
+fixes as one.
 
 ## While fixing
 
@@ -33,7 +31,7 @@ review your own fixes as one.
 - Push each fix straight to the PR branch and wait for the PR's CI; a red run is fixed with the next commit.
 
 The round ends at green. Don't approve or merge the PR yourself: whoever ran the fix round never does (CLAUDE.md). If someone asked you for a report, give the PR
-number, the final head SHA, the CI status and the follow-up issue numbers.
+number, the final head SHA and the CI status.
 
 GitHub comments end with:
 

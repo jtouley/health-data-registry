@@ -256,3 +256,21 @@ def test_pull_request_fuzzing_starts_for_every_module_a_harness_can_run(
     assert {"fuzz/**", ".clusterfuzzlite/**", ".dockerignore", ".github/workflows/cflite_pr.yml"} <= set(
         paths
     )
+
+
+def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
+    """cflite_batch.yml: a failed run on main opens or comments on one issue (#1047), and only that job may write
+    issues; the fuzzing itself keeps its read-only token."""
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "cflite_batch.yml").read_text(encoding="utf-8")
+    )
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert "issues" not in jobs["fuzz"]["permissions"]
+    report = jobs["report"]
+    assert report["needs"] == "fuzz"
+    assert report["if"] == "${{ failure() && github.ref == 'refs/heads/main' }}"
+    assert report["permissions"] == {"actions": "read", "issues": "write"}
+    (step,) = report["steps"]
+    assert step["env"]["TITLE"] == "Weekly fuzzing failed"
+    assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]

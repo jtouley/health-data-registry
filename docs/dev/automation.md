@@ -15,7 +15,7 @@ our own.
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp` |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
-| [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; archives a closed PR's leftover `pre-pr/` twin from the retired pre-pr step ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR closes | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
+| [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; tags a merged PR's head ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR merges | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
@@ -296,33 +296,57 @@ re-enable it once in the Actions tab.
 Hard rule 17's question-set runs, unattended (eval/README.md, "Go-live runs"). On a push to main that changes a
 catalog entry or contract and nightly at 03:29 UTC, never by hand (the maintainer's decision of 9 Dec 2026), it plans
 the unready `hosting: public` datasets with complete dbt models, then per dataset, in the environment `eval`
-(main only): a fresh lake copy, its context pack, three writer calls, three sealed sets stored encrypted in
-`<owner>/health-data-registry-ops-eval`, the answerer (`eval/drive.py`), the judge, and the readiness records. A
-dataset's job fails when any of its sets failed, after trying them all. A last job runs only when the plan and the
-environment check passed and the run was not cancelled: it appends the runs to the ops log once `validate` passes on
-the export, opens a bot pull request that changes `control_plane/readiness_runs/` and nothing else, writes the job
-summary, and files the fix items as issues. On a `release/*` pull request it only reports the plan.
+(main only): a fresh lake copy, its context pack, three writer calls, three sets registered by their sha256, the
+answerer (`eval/drive.py`), the judge, and the readiness records. A dataset's job fails when any of its sets failed,
+after trying them all. When the plan and the environment check passed and the run was not cancelled, an export job
+appends the runs to the ops log once `validate` passes on the export, writes the job summary and files the fix items
+as issues; then a pull-request job opens a bot pull request that changes `control_plane/readiness_runs/` and nothing
+else. On a `release/*` pull request it only reports the plan.
 
 The writer, answerer and judge models, the caps and the focuses are in `control_plane/golive.yaml` (`ci`), which
 changes only in a pull request of its own; a run counts toward going live only when its models are the ones named
 there. Without a `ci` block the plan fails and nothing runs.
 
-The judge's fix items can quote a sealed question, so their words stay in the private ops dataset
-(`golive/<dataset>/fix_items/<set sha256>.json`). The job summary and the issues carry only where, a repository
-path and a key; issues are de-duplicated by that key against every earlier fix issue, open or closed, and capped at
-`ci.max_issues_per_run` a run.
+**Age sealing is optional.** A set's plaintext (questions and answer key) and the judge's fix items (written after
+it read the key, so they can quote a question) exist only in the run job's temporary directory, which the job
+deletes. With the `eval` variable `EVAL_AGE_RECIPIENT` set to the maintainer's age public key, each set and its full
+fix items are also encrypted to that key and stored in the private ops dataset (`golive/<dataset>/<set
+sha256>.age` and `golive/<dataset>/fix_items/<set sha256>.json.age`). That copy is for the maintainer alone: to
+audit a judge's verdict, check a disputed answer key, or read a fix item's words. Without the variable nothing of a
+set outlives the job but its sha256 (`control_plane/readiness_runs/sets.jsonl`, with `ciphertext_sha256` null) and
+its scored record, and the fix items survive only as their redacted form. Either way no agent, and nothing in git or
+on Hugging Face, holds a question in plaintext (hard rule 14). The job summary, the artifact and the issues carry
+only where, a file the repository holds, and a key; issues are de-duplicated by that key against every earlier fix
+issue, open or closed, and capped at `ci.max_issues_per_run` a run.
 
-The bot's pull request turns on auto-merge only while main's ruleset requires "CI result" and "Trusted gate"
-([#138](https://github.com/jtouley/health-data-registry/issues/138)); until then the workflow opens it without
-auto-merge and the maintainer merges it. CODEOWNERS asks for a code-owner review on every path, so for the bot's
-pull request to merge itself the maintainer also has to decide how its review is met; nothing here changes that
-setting. The bot's commit carries no agent trailers and runs no pre-commit hooks: it changes only the export, which
-the pull request's full CI checks.
+**The bot's pull request** is opened with `GITHUB_TOKEN`, by a job with no environment and no secret whose token
+alone has `contents`, `pull-requests` and `actions` write. Before it pushes, it refuses an export that changes
+anything outside `control_plane/readiness_runs/`, and runs `contract_check` against main (the isolation and
+append-only checks). A pull request opened with `GITHUB_TOKEN` starts no `pull_request` or `pull_request_target`
+workflow, so the job then starts `ci.yml` on the bot's branch by `workflow_dispatch`. Any dispatch on a branch other
+than main reads main's merge base, so the contract-version and isolation checks run as on a pull request,
+and everything else runs too; the branch is tested as it stands, not merged with main (whoever merges runs the local
+check of the merged tree, CLAUDE.md step 7). Its "CI result" check run is on the branch's head commit, which is the
+pull request's head; main's ruleset requires "CI result" from GitHub Actions (not strict), so that run satisfies it.
+The export comes from the whole ops log, so each new bot pull request holds every earlier one's runs: the job closes
+the earlier open ones, with a comment naming the new one. The Trusted gate does not start by itself on this pull
+request; editing its title starts it, and the body says so
+([#1017](https://github.com/jtouley/health-data-registry/issues/1017)). Nothing turns on auto-merge: the maintainer
+approves and merges the pull request. The bot's commit carries no agent trailers and runs no pre-commit hooks: it
+changes only the export, which the dispatched CI checks.
 
-The environment `eval` needs, besides what the sealed TEST run uses: `EVAL_HF_TOKEN` with write access to the ops
-eval dataset, `EVAL_BOT_TOKEN` (a GitHub App, preferably, limited to pushing `bot/**` branches and opening pull
-requests, so the bot's pull request runs CI; auto-merge must be allowed on the repository), and the variable
-`EVAL_AGE_RECIPIENT` (the maintainer's age public key). Each job fails closed when one it needs is missing.
+The environment `eval` needs two secrets: `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN` (write access to the ops eval
+dataset). The run fails closed at its first step, naming each one missing. `EVAL_AGE_RECIPIENT` (a variable, not a
+secret) is optional; set but not an age public key (`age1...`), it fails the run too. Each dataset's job summary says
+which sealing it used.
+
+One repository setting: **Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and
+approve pull requests"** must be on, or GitHub refuses the pull request; the job then deletes the branch it pushed and
+fails with that step named, and the next run tries again. GitHub offers no create-only form of the setting: it also
+lets any workflow's `GITHUB_TOKEN` with `pull-requests: write` approve a pull request as `github-actions[bot]`. Main's
+ruleset requires no approval today; if it ever does, an approval by `github-actions[bot]` must not count toward it
+(CLAUDE.md: the builder or fix-round agent never approves its own work, and a workflow is neither the maintainer nor
+Claude's reviewer).
 
 ### Nightly live checks (`live-checks.yml`)
 
