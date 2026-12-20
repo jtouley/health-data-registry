@@ -394,7 +394,7 @@ the registry holds it. Today that is clinical *C. auris* for 2023.
 | `year` | yes | The year whose figure is compared: for 2023, the 2023 and 2024 tables |
 | `week` | no | The MMWR week to compare at (default: the latest week of that year in the registry's copy) |
 | `locations` | no | Only these places |
-| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, and the figures with each area left out in turn |
+| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, the figures with each area left out in turn, and, for a whole year, CDC's finalized annual count beside both printings |
 | `drop_largest` | no | With the worksheet, the figures without the 1, 2 or more areas with the largest changes |
 
 **Returns:** for each area, both weekly figures (`original_value`, `later_value`), the difference, and what changed

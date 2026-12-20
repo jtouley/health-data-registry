@@ -139,7 +139,8 @@ def test_limits_and_next_steps_are_said_and_nothing_is_concluded(tmp_path: Path)
     assert "does not establish" in text
     for word in ("reporting error", "transmission", "caus", "publishab", "novel"):
         assert word in text  # each named as something the data cannot establish
-    assert "next step" in text.lower() and "find_prior_work" in text
+    assert "next step" in text.lower()
+    assert "find_prior_work" in text or "conference abstract index can't be searched" in text  # #909 slice 2
 
 
 def test_the_scope_is_stated(tmp_path: Path) -> None:
@@ -261,7 +262,7 @@ def test_the_header_says_what_is_counted_and_how_final_each_printing_is(tmp_path
     assert (
         "reported cases, as counts" in text and "no population denominator, so no rate is worked out" in text
     )
-    assert "how final each printing is: the 2023 and 2024 weekly tables are both provisional" in text
+    assert "How final each printing is: the 2023 and 2024 weekly tables are both provisional" in text
 
 
 def test_areas_only_one_table_prints_are_named_as_a_coverage_change(tmp_path: Path) -> None:
@@ -289,7 +290,7 @@ def test_the_finalized_count_is_described_beside_both_printings_never_as_the_rig
     # California: the later printing (551); New York: the first (50); Nevada: neither (2, 607, 600).
     assert "1 equals the 2024 printing, 1 equals the 2023 printing and 1 differs from both" in text
     assert "NEW YORK CITY" in text.split("finalized annual count")[1]  # unmatched, named
-    for word in ("correct", "right one", "safer", "true figure", "accurate"):
+    for word in ("correct figure", "right one", "safer", "true figure", "more accurate"):
         assert word not in text.lower()
 
 

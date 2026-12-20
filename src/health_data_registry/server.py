@@ -639,7 +639,9 @@ def build_server(
         worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
         changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
         cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
-        largest changes. It describes; it concludes nothing.
+        largest changes. For a whole year it sets the publisher's finalized annual count beside both printings.
+        fmt="json" adds review_candidates (each area's change, ranks, the figures without it and its rows) and
+        review_replay (the step and sources to ask again in a new session). It describes; it concludes nothing.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
