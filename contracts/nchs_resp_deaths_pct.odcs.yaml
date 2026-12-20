@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -264,6 +264,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: provisional}
+        quality:
+          - id: provisional_mark_is_provisional_or_empty
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE provisional IS NOT NULL AND trim(provisional) <> '(provisional)'"
+            mustBe: 0
+            description: "idDimensions.provisionalFlag reads every filled value of this column as the publisher's provisional mark, so it may hold only '(provisional)' or nothing (the column 'Is this data provisional', as this column's description records). Any other value, such as 'Final' or 'No', would be read as provisional: the load fails instead (#535)."
       - name: suppressed
         physicalType: VARCHAR
         logicalType: string

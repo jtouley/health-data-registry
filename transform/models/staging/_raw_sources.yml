@@ -8815,7 +8815,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/nchs_resp_deaths_pct.odcs.yaml
       load: snapshot
       load_key: []
