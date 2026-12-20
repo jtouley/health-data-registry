@@ -96,9 +96,12 @@ A round is up to three reviews:
    workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
    github-actions-templates.
 
-A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a release
-PR, a Dependabot PR, an allowlist-only PR and a PR that changes one config value, whatever paths they touch (the
-gate audit's G10, the maintainer's decision of 20 Dec 2026). For data PRs, the
+A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a mechanical
+PR: a release PR, a Dependabot PR, an allowlist-only PR, or a PR that changes one control-plane config value (the
+gate audit's G10, the maintainer's decision of 20 Dec 2026). A mechanical PR that touches `.github/workflows/`, the
+ruleset, a main-only allowlist entry (a loosened required check or a removed hook), or the fetch, SQL-sandbox or
+hosted-server code still gets one area review, the first that applies (sharp-edges or github-actions-templates),
+so nothing weakens the OpenSSF posture. For data PRs, the
 evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
 `/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
 (no scripts, installers, suites, builds or file edits).
