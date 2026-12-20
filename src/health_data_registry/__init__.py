@@ -8,6 +8,10 @@ from importlib import metadata as _metadata
 # CI and `uv run`. Only an import straight from src/ with nothing installed (the Trusted gate, the fuzz build) has no
 # metadata; it gets "0+unknown", and none of those report a version. tests/test_distribution.py checks that an
 # installed package never reports it.
+#
+# The metadata is the installed distribution's, not a check on the files being imported: a run that skips `uv run`
+# after pyproject.toml changes (a stale editable install), or puts src/ on PYTHONPATH beside another installed
+# wheel, reports that install's version. CI syncs first, and the same test compares it with pyproject.toml.
 try:
     __version__ = _metadata.version("health-data-registry")
 except _metadata.PackageNotFoundError:
