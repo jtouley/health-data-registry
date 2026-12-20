@@ -19,11 +19,13 @@
 #              secret it needs. The job fails when any set failed, after trying every set.
 #   export     only when plan and check-env passed and the run was not cancelled: appends the runs to the ops log
 #              (private ops dataset) after validate passes on the export, writes control_plane/readiness_runs/, and
-#              opens a bot pull request that changes that folder and nothing else. It turns on auto-merge (no human
-#              review: the runs are the review, hard rule 17) for the commit it pushed, only while main's
-#              ruleset requires "CI result" and only when the API lists every file of the pull request under
-#              control_plane/readiness_runs/; otherwise the maintainer merges it. The Trusted gate is not waited
-#              for: it is advisory, never a required check (the gate audit's G17, #1017).
+#              opens a bot pull request that changes that folder and nothing else. It merges that pull request
+#              itself (no human review: the runs are the review, hard rule 17) only while main's ruleset requires
+#              "CI result", only when the API lists every file of the pull request (and every file it renames) under
+#              control_plane/readiness_runs/, and only once GitHub Actions' "CI result" passed on the very commit it
+#              pushed: the merge names that commit, so GitHub refuses it if the head has moved. Otherwise the
+#              maintainer merges it. The Trusted gate is not waited for: it is advisory, never a required check
+#              (the gate audit's G17, #1017).
 #              Then the job summary, and the redacted fix items as
 #              issues, de-duplicated against every earlier one (open or closed) and capped by ci.max_issues_per_run.
 #
@@ -247,7 +249,8 @@ jobs:
     needs: [plan, check-env, run]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.check-env.result == 'success' && needs.plan.outputs.datasets != '[]' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # A backstop for a hang; the bot pull request step waits at most 20 minutes for CI result.
+    timeout-minutes: 50
     environment: eval
     permissions:
       contents: read
@@ -310,7 +313,6 @@ jobs:
       - name: Open the bot pull request (this folder only)
         env:
           GH_TOKEN: ${{ secrets.EVAL_BOT_TOKEN }}
-          AUTO_MERGE: "mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $oid}) { clientMutationId } }"
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain --untracked-files=all -- control_plane/readiness_runs)" ]; then
@@ -335,33 +337,47 @@ jobs:
           number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="golive: record go-live runs (run ${GITHUB_RUN_ID})" \
             -f head="$branch" -f base=main -f body="The go-live eval's runs, exported by the eval bot. This changes control_plane/readiness_runs/ and nothing else; the runs are the review (hard rule 17)." \
             --jq .number)
-          # Auto-merge only while main's ruleset requires "CI result", the check that makes green mean something, and
-          # only when the pull request, as GitHub lists it, changes the export folder and nothing else.
-          # expectedHeadOid makes GitHub refuse to turn auto-merge on if the head is no longer the commit pushed
-          # above; it is checked then, not at merge time, so a later push by someone with write access would still
-          # merge on green. Such a person could as well open and merge a pull request of their own (main requires no
-          # approval), so this adds no exposure. The Trusted gate is not waited for: it is advisory, never a
-          # required check (G17, #1017). Any doubt (an API error, an empty or partial file list, a
-          # refused auto-merge) leaves the pull request for the maintainer.
+          # The bot merges only while main's ruleset requires "CI result", the check that makes green mean
+          # something, and only when the pull request, as GitHub lists it, changes the export folder and nothing
+          # else. It waits for GitHub Actions' "CI result" on the commit it pushed, then merges naming that commit
+          # (sha=), which GitHub checks at merge time: if anyone pushed to the branch meanwhile, the merge is
+          # refused. No auto-merge is left on, so a later push never merges by itself. The Trusted gate is not
+          # waited for: it is advisory, never a required check (G17, #1017). Any doubt (an API error, an empty or
+          # partial file list, a red or missing check after the wait, a refused merge) leaves the pull request for
+          # the maintainer, with a warning.
           pushed=$(git rev-parse HEAD)
+          leave() { echo "::warning::Opened #$number without merging it: $1, so the maintainer merges it."; exit 0; }
           required=$(gh api --paginate "repos/$GITHUB_REPOSITORY/rules/branches/main" \
             --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' || true)
-          # A listing that fails partway counts as no listing, never as the pages read before it failed.
-          if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" --jq '.[].filename'); then
+          grep -qxF "CI result" <<<"$required" || leave "main's ruleset doesn't require CI result"
+          # A listing that fails partway counts as no listing, never as the pages read before it failed. A rename
+          # lists its old path too, so a file moved into the folder from elsewhere counts as outside it.
+          if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)'); then
             files=""
           fi
-          others=$(grep -v '^control_plane/readiness_runs/' <<<"$files" || true)
-          if ! grep -qxF "CI result" <<<"$required"; then
-            echo "::warning::Opened #$number without auto-merge: main's ruleset doesn't require CI result, so the maintainer merges it."
-          elif [ -z "$files" ] || [ -n "$others" ]; then
-            echo "::warning::Opened #$number without auto-merge: GitHub lists files outside control_plane/readiness_runs/ (or none), so the maintainer merges it."
+          [ -n "$files" ] || leave "GitHub listed no files for it"
+          if grep -qv '^control_plane/readiness_runs/' <<<"$files"; then
+            leave "GitHub lists files outside control_plane/readiness_runs/"
+          fi
+          # GitHub Actions' own "CI result" on the pushed commit; a check of that name from another app never counts.
+          deadline=$(( $(date +%s) + 20 * 60 ))
+          result=""
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$pushed/check-runs?check_name=CI%20result&per_page=100" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last | if . == null then "" else (.status + " " + (.conclusion // "")) end' \
+              || echo "unreadable")
+            case "$result" in
+              "completed success") break ;;
+              completed*) leave "CI result ended '${result#completed }' on $pushed" ;;
+            esac
+            sleep 30
+          done
+          [ "$result" = "completed success" ] || leave "CI result had not passed on $pushed after 20 minutes ('${result:-no run}')"
+          if gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" -f sha="$pushed" -f merge_method=squash > /dev/null; then
+            echo "Merged #$number at $pushed after CI result passed."
           else
-            node_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .node_id)
-            if gh api graphql -f query="$AUTO_MERGE" -f id="$node_id" -f oid="$pushed" > /dev/null; then
-              echo "Opened #$number, set to merge once CI result is green on $pushed."
-            else
-              echo "::warning::Opened #$number without auto-merge: GitHub refused it (the head may no longer be $pushed), so the maintainer merges it."
-            fi
+            leave "GitHub refused the merge (the head may have moved from $pushed, or a review is required)"
           fi
       - name: Job summary and fix items as issues
         if: ${{ !cancelled() }}
