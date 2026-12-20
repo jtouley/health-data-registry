@@ -2,7 +2,7 @@
 
   python scripts/commit_checks.py contract-versions    # CI's "Contract versions bumped" step, at commit
   python scripts/commit_checks.py ci-budgets           # CI's "Budgets only tighten" step, at commit
-  python scripts/commit_checks.py generated FILE...    # CI's "Generated files are current" step, and validate
+  python scripts/commit_checks.py generated FILE...    # what CI's Checks job runs as this same hook, and validate
   python scripts/commit_checks.py model-completeness   # tests/test_model_completeness.py
   python scripts/commit_checks.py not-on-main          # every change lands through a pull request
 

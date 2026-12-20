@@ -21,14 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent if ROOT.name == "mutants" else ROOT
 
 # CI's Checks step -> the local checks that stop the same failure. "all hooks" is every pre-commit hook, which runs
-# at commit. The dbt build and the Projects kit in that last step have no local hook: they take too long for a
+# at commit. The Projects kit in that last step, and the dbt job, have no local hook: they take too long for a
 # commit, and there is no push gate (the maintainer's decision, 9 Dec 2026), so they run only in CI.
 LOCAL: dict[str, list[str]] = {
     "Install dependencies (locked)": ["uv-lock"],
     "Budgets only tighten": ["ci-budgets"],
     "Contract versions bumped": ["contract-versions"],
-    "Generated files are current": ["generated-current"],
-    "Hooks, kit and dbt (in parallel)": ["all hooks"],
+    "Hooks and kit (in parallel)": ["all hooks"],
 }
 # Steps that check nothing in the change, so no hook could stop a failure of theirs.
 NOT_A_CHECK: dict[str, str] = {
