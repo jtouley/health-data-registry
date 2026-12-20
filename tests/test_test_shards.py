@@ -258,6 +258,9 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert every["env"]["TEST_313"] == "${{ needs.test_313.result }}"
     assert every["env"]["PYTHONS"] == "${{ needs.changes.outputs.pythons }}"
     assert "*'\"3.13\"'*)" in every["run"] and '[ "${TEST_313}" = "skipped" ]' in every["run"]
+    # Only a pull request may leave 3.13 out.
+    assert every["env"]["EVENT"] == "${{ github.event_name }}"
+    assert '[ "${EVENT}" = "pull_request" ] || fail' in every["run"]
     names = [s.get("name") for s in result["steps"]]
     assert names.index("Every selected job passed, every other one was skipped") < names.index(
         coverage_step["name"]
