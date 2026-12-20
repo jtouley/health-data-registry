@@ -1,20 +1,20 @@
 # The Trusted gate's allowlist (src/health_data_registry/ratchet.py; docs/dev/README.md#the-trusted-gate).
 #
 # A pull request that adds a skip, skipif or xfail mark, a test deselection or pytest -m/-k filter, a no-cover or
-# no-mutate pragma, a mutmut exclusion, a type-ignore or noqa comment, an inline mypy setting, a ruff, mypy,
-# coverage or pytest relaxation, a relaxing command-line flag or a command whose failure is ignored, a new condition
-# on a required job or step, a weakened mutation job, a removed pre-commit hook, or that removes a test, fails the
-# Trusted gate unless its entry is listed here first. The gate's failure message prints the exact entry after
-# "Allowlist entry:"; copy what follows it.
+# no-mutate pragma, a mutmut exclusion, a type-ignore or noqa comment (in tests/, one that names its code passes
+# without an entry), an inline mypy setting, a ruff, mypy, coverage or pytest relaxation, a relaxing command-line
+# flag or a command whose failure is ignored, a new condition on a required job or step, or a removed pre-commit
+# hook fails the Trusted gate unless its entry is listed here. The gate's failure message prints the exact entry
+# after "Allowlist entry:"; copy what follows it.
 #
-# This file changes only in a pull request that changes nothing else, and the gate reads it from main: an entry
-# counts only once its own pull request has been through the review round and merged.
+# An entry lands in the same pull request as the change that needs it (the gate audit's G1, the maintainer's
+# decision of 20 Dec 2026). The gate reads this file from the pull request and lists every entry the pull request
+# adds (log, warning annotation, job summary), so the review round sees each line a change allows itself. The
+# exceptions: an entry for a new condition on a required job or step, or for a removed pre-commit hook, counts only
+# from main's copy, so it lands first in a pull request that changes nothing else.
 #
 # One entry per line: <path> :: <the line, stripped of leading and trailing spaces>
-# A removed test is listed as: <path at the merge base> :: def <test name>
-# A test with fewer parametrized cases is listed the same way: <path at the merge base> :: def <test name>
 # A new condition on a required job or step is listed as: <workflow path> :: if: <condition, spaces collapsed>
-# A mutation job: <workflow> :: job <id> | needs <job> -> <mutation job> | schedule <cron> | <job>: <command>
 # A removed pre-commit hook: .pre-commit-config.yaml :: hook <id>
 # Say why in a comment above each entry.
 # An entry clears every identical line in its file, any number of times, in every pull request, until it is removed.
@@ -35,60 +35,6 @@ src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE
 # conditions ci.yml loses with it (the merge-queue step runs on pull requests only; the checks and test jobs drop
 # the reused-verdict condition, and only the queue's narrowing condition stays on test).
 .pre-commit-config.yaml :: hook pre-push-gate
-tests/test_pre_push_gate.py :: def test_kind
-tests/test_pre_push_gate.py :: def test_repo_from_url
-tests/test_pre_push_gate.py :: def test_repo_from_url_refuses_what_it_cannot_read
-tests/test_pre_push_gate.py :: def test_a_green_pre_pr_run_is_found
-tests/test_pre_push_gate.py :: def test_anything_but_a_green_pre_pr_run_on_this_sha_does_not_count
-tests/test_pre_push_gate.py :: def test_a_later_green_run_counts_after_a_red_one
-tests/test_pre_push_gate.py :: def test_a_short_sha_is_refused
-tests/test_pre_push_gate.py :: def test_runs_are_read_page_by_page_until_a_short_page
-tests/test_pre_push_gate.py :: def test_paging_stops_at_the_page_limit
-tests/test_pre_push_gate.py :: def test_a_run_of_another_repository_does_not_count
-tests/test_pre_push_gate.py :: def test_a_pr_push_of_a_green_commit_passes
-tests/test_pre_push_gate.py :: def test_a_pr_push_without_a_green_run_is_refused
-tests/test_pre_push_gate.py :: def test_a_pr_push_fails_closed_when_github_does_not_answer
-tests/test_pre_push_gate.py :: def test_the_repo_comes_from_the_remote_url
-tests/test_pre_push_gate.py :: def test_deletions_exempt_branches_and_tags_pass
-tests/test_pre_push_gate.py :: def test_a_run_without_a_destination_is_refused
-tests/test_pre_push_gate.py :: def test_a_pre_pr_push_runs_the_fast_checks_on_the_changed_modules
-tests/test_pre_push_gate.py :: def test_dbt_and_the_kit_run_when_ci_would_run_them
-tests/test_pre_push_gate.py :: def test_without_changed_tests_there_is_no_test_run
-tests/test_pre_push_gate.py :: def test_ci_impact_decides_dbt_and_the_kit
-tests/test_pre_push_gate.py :: def test_a_new_pre_pr_branch_compares_with_origin_main
-tests/test_pre_push_gate.py :: def test_a_failing_fast_check_refuses_the_push
-tests/test_pre_push_gate.py :: def test_git_errors_refuse_a_pre_pr_push
-tests/test_pre_push_gate.py :: def test_affected_tests
-tests/test_pre_push_gate.py :: def test_the_hook_is_registered_for_pre_push_only
-tests/test_verdict_reuse.py :: def test_a_green_pre_pr_verdict_for_the_same_sha_is_reused
-tests/test_verdict_reuse.py :: def test_only_a_completed_successful_aggregate_job_counts
-tests/test_verdict_reuse.py :: def test_only_a_push_run_of_this_workflow_on_a_pre_pr_branch_here_counts
-tests/test_verdict_reuse.py :: def test_a_later_green_run_is_found_past_a_red_one
-tests/test_verdict_reuse.py :: def test_runs_and_jobs_are_paged
-tests/test_verdict_reuse.py :: def test_paging_stops_at_the_cap
-tests/test_verdict_reuse.py :: def test_no_runs_means_no_reuse
-tests/test_verdict_reuse.py :: def test_a_pr_not_based_on_main_never_reuses_and_never_asks
-tests/test_verdict_reuse.py :: def test_bad_repo_or_sha_is_refused
-tests/test_verdict_reuse.py :: def test_main_prints_the_run_id_only_when_found
-tests/test_verdict_reuse.py :: def test_an_api_error_means_no_reuse
-tests/test_verdict_reuse.py :: def test_a_missing_token_means_no_reuse
-tests/test_verdict_reuse.py :: def test_an_old_command_line_is_an_argument_error
-tests/test_verdict_reuse.py :: def test_the_api_url_must_be_https
-tests/test_verdict_reuse.py :: def test_the_token_never_follows_a_redirect
-tests/test_verdict_reuse.py :: def test_a_different_tested_tree_never_reuses_and_never_asks
-tests/test_verdict_reuse.py :: def test_main_passes_the_tested_commit_to_the_tree_check
-tests/test_verdict_reuse.py :: def test_a_failing_tree_check_means_no_reuse
-tests/test_verdict_reuse.py :: def test_a_bad_tested_commit_is_refused
-tests/test_verdict_reuse.py :: def test_names_with_dots_that_are_not_dot_segments_are_accepted
-tests/test_verdict_reuse.py :: def test_a_run_path_with_a_ref_suffix_still_matches
-tests/test_verdict_reuse.py :: def test_an_unexpected_workflow_is_an_error
-tests/test_verdict_reuse.py :: def test_git_same_tree_compares_the_tested_merge_with_the_head
-tests/test_verdict_reuse.py :: def test_when_main_moved_the_verdict_is_refused_end_to_end
-tests/test_verdict_reuse.py :: def test_the_workflow_wires_the_lookup_safely
-tests/test_verdict_reuse.py :: def test_the_reuse_step_runs_mains_copy_and_falls_back_to_running_everything
-tests/test_verdict_reuse.py :: def test_with_no_copy_on_main_nothing_is_reused_and_the_lookup_never_runs
-tests/test_verdict_reuse.py :: def test_outside_a_checkout_nothing_is_reused
-tests/test_verdict_reuse.py :: def test_every_action_is_pinned_by_sha
 .github/workflows/ci.yml :: if: github.event_name == 'pull_request'
 .github/workflows/ci.yml :: if:
 .github/workflows/ci.yml :: if: needs.changes.outputs.tests != 'none'
@@ -118,54 +64,9 @@ tests/test_verdict_reuse.py :: def test_every_action_is_pinned_by_sha
 # run, no schedule." mutation.yml loses its nightly schedule (workflow_dispatch only), and mutation_nightly.py its
 # gate report, whose tests go with it (the follow-up PR #851 rewords hard rule 13 to match).
 .github/workflows/mutation.yml :: schedule 41 2 * * *
-tests/test_mutation_nightly.py :: def test_the_release_gate
-tests/test_mutation_nightly.py :: def test_the_gate_fails_closed_on_any_error
-# The maintainer's decisions of 12 Dec 2026 ("Why are we adding limits and thresholds unless they're in data quality
-# checks? Expedite this work." and "I'd prefer the tool, through our validation always give an answer versus all
-# these hard limits"): the hosted rate limits, their session ids and buckets, control_plane/limits.yaml's reader,
-# the queue cap, the result backstop, the one-row-too-long refusal, the query reply cap and the suggest_datasets
-# question-length cap go, and with them the tests of each. Each has a replacement test of the new behaviour.
-tests/test_hosted.py :: def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429
-tests/test_hosted.py :: def test_rate_limiter_per_session_and_overall
-tests/test_hosted.py :: def test_result_cap_replaces_a_long_answer_with_a_plain_message
-tests/test_hosted.py :: def test_pages_must_fit_under_the_result_cap
-tests/test_hosted_units.py :: def test_tool_calls_are_rate_limited_with_429_retry_after_and_a_counter
-tests/test_hosted_units.py :: def test_the_overall_limit_covers_calls_without_a_session
-tests/test_hosted_units.py :: def test_initialize_without_a_session_gets_a_fresh_opaque_id
-tests/test_hosted_units.py :: def test_only_session_ids_this_server_signed_count
-tests/test_hosted_units.py :: def test_token_buckets_refill_at_the_rate_and_cap_at_the_burst
-tests/test_hosted_units.py :: def test_calls_without_a_session_have_their_own_rate
-tests/test_hosted_units.py :: def test_rate_limit_buckets_stay_bounded
-tests/test_hosted_units.py :: def test_the_shared_buckets_are_never_trimmed
-tests/test_hosted_units.py :: def test_the_new_limits_come_from_the_environment
-tests/test_hosted_units.py :: def test_one_callers_rate_must_stay_below_the_overall_one
-tests/test_hosted_units.py :: def test_a_rate_that_is_not_positive_is_refused
-tests/test_hosted_units.py :: def test_too_few_keys_is_refused
-tests/test_hosted_units.py :: def test_limit_words
-tests/test_hosted_units.py :: def test_a_refused_call_spends_no_token_and_writes_no_bucket
-tests/test_hosted_units.py :: def test_buckets_stay_bounded_while_everyone_is_limited
-tests/test_hosted_units.py :: def test_calls_without_a_signed_session_share_one_bucket
-tests/test_hosted_units.py :: def test_sessionless_calls_are_limited_at_their_own_rate_and_told_so
-tests/test_hosted_units.py :: def test_only_a_few_calls_queue_for_the_engine
-tests/test_isolation.py :: def test_a_reply_over_the_cap_is_never_read
-tests/test_limits.py :: def test_the_repos_config_reads_and_keeps_each_caller_below_the_overall_rate
-tests/test_limits.py :: def test_a_good_file_is_read
-tests/test_limits.py :: def test_a_bad_value_is_refused_in_plain_words
-tests/test_limits.py :: def test_a_file_that_is_not_yaml_is_refused_in_plain_words
-tests/test_limits.py :: def test_a_missing_or_other_file_is_refused
-tests/test_limits.py :: def test_the_server_takes_its_defaults_from_the_config
-tests/test_routing_coverage.py :: def test_a_long_question_is_refused_at_once
-tests/test_paging.py :: def test_a_single_row_too_wide_for_any_page_is_refused_in_plain_words
-tests/test_paging.py :: def test_a_one_row_answer_too_long_for_a_page_is_refused_never_sent
 
 # The mutation-shards commit hook goes (#918, #929), with its tests and the headroom test it mirrored, once the
 # follow-up PR makes scripts/mutate_changed.py size its shards from the mutant counts so `--list --all` always fits
 # one CI matrix. Mutation tests gate nothing (hard rule 13), so the hand-raised SHARD_TARGET and the hook that forced
 # each raise are no longer needed. If that follow-up does not land, remove these entries in a PR of their own.
 .pre-commit-config.yaml :: hook mutation-shards
-tests/test_ci_hooks.py :: def test_the_git_reading_hooks_run_on_every_commit
-tests/test_commit_checks.py :: def test_mutation_shards_runs_only_when_a_mutated_python_file_changes
-tests/test_commit_checks.py :: def test_mutation_shards_asks_mutate_changed_s_own_headroom_check
-tests/test_commit_checks.py :: def test_mutation_shards_reports_a_split_past_the_matrix_limit
-tests/test_commit_checks.py :: def test_mutation_shards_refuses_untracked_python_it_would_count
-tests/test_mutate_changed.py :: def test_headroom_failure_counts_from_max_shards
