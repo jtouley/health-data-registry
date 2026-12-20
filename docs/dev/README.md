@@ -242,9 +242,11 @@ checks out `main`'s commit (main's tip when the run starts), never the pull requ
 request's commit as git objects and reads it as text (`git cat-file`, `git diff`), parsing Python with `ast`,
 workflows with `yaml.safe_load` and TOML with `tomllib`: nothing from the pull request is imported, installed or
 run. The token is `contents: read`, no secret is used, the uv cache is off, and only SHAs from the event payload
-reach a shell. One exception: in the merge queue (`merge_group`), GitHub runs the queued commit's copy of the
-workflow, so for a pull request that changes `trusted-gate.yml` the queue's result comes from that pull request's
-own YAML (the workflow's header comment says the same).
+reach a shell. It has no `merge_group` trigger: main has no merge queue, and in one GitHub would run the queued
+commit's copy of the workflow, so a pull request that changed `trusted-gate.yml` would report its own result. The
+gate is not a required check (#138, closed as not planned), so a merge queue turned on later would not wait for it;
+it would wait for "CI result", which needs `merge_group` back in `ci.yml` and `codeql.yml` first
+([CI](#ci)). Adding `merge_group` back here as well would bring the self-reported run back.
 
 **The event policy it needs.** Since 2 Dec 2026, GitHub blocks `pull_request_target` by default in public
 repositories, unless an Actions event policy allows it
@@ -254,10 +256,11 @@ annotation. Every gate run from 4 Dec 2026 ended that way, and the workflow was 
 ([#421](https://github.com/jtouley/health-data-registry/issues/421)). Only the maintainer can allow the event:
 
 1. Settings → Actions → Policies: add an event policy targeted at the workflow file
-   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow the events in the
-   file's `on:` block, `pull_request_target` and `merge_group`: event rules are an allowlist for the workflows
-   they target, so a policy that names only `pull_request_target` could block the merge queue's runs once `main`
-   has one. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
+   `.github/workflows/trusted-gate.yml` only, so that no other workflow gets the event. Allow only the event in the
+   file's `on:` block, `pull_request_target` (event rules are an allowlist for the workflows they target). A policy
+   set up before 20 Dec 2026 also allows `merge_group`: narrow it to `pull_request_target` alone, so that a
+   `merge_group` trigger added back to the file later ends in `startup_failure` instead of running the queued
+   commit's own copy of the gate. Leave "Restrict actors" and "Require lockfile" unset, so that pull requests from Dependabot and outside
    contributors still get the gate. Set its enforcement to active: in Evaluate mode the policy only reports, and the
    run is still blocked.
 2. Turn the workflow back on (Actions → Trusted gate → Enable workflow).
@@ -286,6 +289,7 @@ when the change:
 |---|---|---|
 | threshold | lowers or removes a floor, fail-under or threshold in `pyproject.toml`, the Makefile, `scripts/`, the workflows or another tool config, or sets the coverage floor under 85 or the mutation floor under 70 anywhere there | no |
 | escape hatch | adds a skip, skipif or xfail mark (found in the syntax tree, aliases included, so a string that names one is not one), a test deselection or a pytest `-m`/`-k` filter, a no-cover or no-mutate pragma, a type-ignore or noqa comment (in `tests/`, one that names the code it silences passes without an entry), an inline mypy setting, a ruff, mypy, coverage, pytest or mutmut relaxation in `pyproject.toml`, a relaxing ruff or mypy flag, or a command whose failure is ignored | yes |
+| escape hatch (collection hooks) | adds or changes a collection hook in a `conftest.py` (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_collect_file`, `pytest_pycollect_makeitem`, `pytest_collection`, `pytest_generate_tests`), judged by its syntax tree, so a comment or a blank line is no change; an unparsable conftest fails | yes, per version: the entry names the hook and a digest, so the next change needs a new entry |
 | escape hatch (unreadable) | adds or changes a settings file beside `pyproject.toml` (`mypy.ini`, `setup.cfg`, `pytest.ini`, `tox.ini`, `.coveragerc`, a nested `ruff.toml` or `pyproject.toml`), puts a NUL byte in a script or config, or removes a TOML setting outright | no |
 | links | adds a symbolic link or a submodule, which the gate can't read through | no |
 | required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only, from `main`'s copy |
@@ -327,8 +331,8 @@ merges, the next pull request is judged by the changed gate; the gate only makes
 weakened by logic (a test that asserts nothing, a step whose command is changed to `true`, a comparison flipped
 inside a script), and an allowlist entry needs no person, only a review round that reads the gate's list of new
 entries; one entry allows its line any number of times in that file
-([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the `main` it ran against: it doesn't
-run again when `main` moves, and the merge queue's run of a gate-changing pull request is self-reported (above).
+([#142](https://github.com/jtouley/health-data-registry/issues/142)). Its verdict on a pull request is from the
+`main` it ran against: it doesn't run again when `main` moves.
 It runs only after the pull request is open, not in `make precheck`
 ([#140](https://github.com/jtouley/health-data-registry/issues/140)).
 
