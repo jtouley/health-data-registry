@@ -413,8 +413,10 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
 - **Tests**: `pytest -n auto` (one worker per core), in 10 shards per Python on runners of their own
-  (`tests/sharding.py`: `--shard K/N` runs every Nth collected test, starting at the Kth, so the shards of one
-  Python run each test once). A README-only change runs no test; a change to a module runs every test file that
+  (`tests/sharding.py`: `--shard K/N` runs the Kth of N shares balanced by time, so the shards of one Python run
+  each test once). `tests/shard_weights.json` records the slowest tests' seconds; each test goes to the shard with
+  the least time so far, heaviest first, and every other test weighs its `default_s`. Refresh it with the command
+  its `about` names when the shards' times drift apart. A README-only change runs no test; a change to a module runs every test file that
   imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
   runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
   `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
