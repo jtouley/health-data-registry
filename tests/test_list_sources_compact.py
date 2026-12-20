@@ -34,6 +34,9 @@ class _FetchedEngine:
     def connect(self) -> None:
         return None
 
+    def held_manifest(self, source_id: str) -> _Manifest | None:
+        return self.manifests.get(source_id)
+
     def provenance(self, source_id: str) -> dict[str, str]:
         return {"data_from": f"the local lake, {source_id}"}
 

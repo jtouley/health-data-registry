@@ -54,6 +54,15 @@ MANIFEST_SUFFIX = ".manifest.json"
 _log = logging.getLogger(__name__)
 _SOURCE_ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _PARTITION = re.compile(r"^[a-z0-9][a-z0-9_=.-]{0,63}$")
+# A partition of one conference year, as the DOI harvest (doi_harvest.py) and the listing crawl (private_listing.py)
+# both name it: year=<year>.
+_YEAR_PARTITION = re.compile(r"^year=(\d{4})$")
+
+
+def partition_year(partition: str) -> int | None:
+    """The year a partition named year=<year> holds, or None for a partition named any other way."""
+    found = _YEAR_PARTITION.match(partition)
+    return int(found.group(1)) if found else None
 
 
 class PrivateRefused(ValueError):
@@ -583,9 +592,17 @@ _hub_revision: dict[str, str | None] = {}
 
 def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloader) -> None:
     """Download into a fresh folder and swap it in whole, so a file removed upstream is gone here too."""
-    cache = hub_cache(lake, ds.id)
-    _private_dir(private_root(lake))
-    _private_dir(cache.parent)
+    _hub_revision[repo] = swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
+
+
+def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
+    """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
+    upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
+    readable by its owner only. Returns the revision read. Callers that may run at the same time hold their own
+    lock: the fresh folder's name is fixed."""
+    for folder in reversed([cache.parent, *cache.parent.parents]):
+        if folder == owner_only_from or owner_only_from in folder.parents:
+            _private_dir(folder)
     fresh = cache.with_name(f".{cache.name}.new")
     if fresh.exists():
         shutil.rmtree(fresh)
@@ -600,7 +617,7 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     if cache.exists():
         shutil.rmtree(cache)
     fresh.rename(cache)
-    _hub_revision[repo] = revision
+    return revision
 
 
 # HTTP statuses at which the hub refuses the token itself (wrong, expired, or without permission). huggingface_hub

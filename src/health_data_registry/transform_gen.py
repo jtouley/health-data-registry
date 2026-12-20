@@ -65,7 +65,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -228,6 +228,13 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
     return f"Publisher field {f}, as text; read by staging ({names}) and kept as it is"
 
 
+def stored_as(ds: Dataset) -> dict[str, str]:
+    """For a private-tier source: each field read from a column of another name, and that column (the rule every
+    reader follows, Contract.stored_columns: the column named as the field, else the first in contract order that
+    reads it). A field read from its own name is left out: the raw source reads it under that name."""
+    return {f: c for f, c in ds.contract.stored_columns.items() if f != c}
+
+
 def raw_sources(registry: Registry) -> str:
     tables: list[dict[str, Any]] = []
     private_tables: list[dict[str, Any]] = []
@@ -273,14 +280,10 @@ def raw_sources(registry: Registry) -> str:
             "live_only": is_live_only(ds),
         }
         if is_private(ds):
-            renamed = sorted(c.name for c in ds.contract.columns if c.source_field != c.name)
-            if renamed:
-                # The private store writes rows under the contract's column names (private.write_rows), so a
-                # sourceField would read a field no row has.
-                raise ValueError(
-                    f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
-                    "can't declare another sourceField"
-                )
+            # The private store writes rows under the contract's column names (private.write_rows), so a field a
+            # column renames (CROI's printed "Abstract Number") is read from that column and handed on under the
+            # field's own name (dbt_raw.private_read_sql), as the read path does (query.Engine._read_private).
+            meta["stored_as"] = stored_as(ds)
             meta["private_store"] = ds.entry.private_store  # what the store holds (#768), read by dbt_raw
         (private_tables if is_private(ds) else tables).append(
             {
@@ -1110,6 +1113,55 @@ def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
         if DERIVED_BY not in custom and str(custom.get("sourceField") or name) == name and name in declared:
             out.add(name)
     return frozenset(out)
+
+
+def _pass_through(contract: Contract) -> str | None:
+    """The source a generated mart reads row for row (its intermediate model, renamed only), else None (a
+    hand-written, stacked, unnested, view or period model)."""
+    src = mart_source(contract)
+    props = _schema_props(contract)
+    if src is None or mart_view(contract) is not None or STACKS in props or UNNESTS in props:
+        return None
+    return src if mart_input(contract) == f"int_{src}" else None
+
+
+def entity_tests(
+    contract: Contract, registry: Registry, by_id: Mapping[str, Contract]
+) -> list[dict[str, Any]]:
+    """A warning for each key a generated mart shares with another source's mart: where its source's semantic
+    model declares a foreign entity naming the other source's primary entity (CROI's text store and its index,
+    croi_abstract), every key in this mart exists in the other's (keys_exist_in). Two stores may hold different
+    years, so a key with no partner is a warning that names it, never an error and never a row removed."""
+    src = _pass_through(contract)
+    if src is None:
+        return []
+
+    def columns_for(mart: Contract, read: Sequence[str]) -> list[str] | None:
+        found = [next((c.name for c in mart.columns if c.source_field == r), None) for r in read]
+        return None if None in found else [str(c) for c in found]
+
+    out: list[dict[str, Any]] = []
+    for entity in registry.get(src).semantic.entities:
+        if entity.type != "foreign":
+            continue
+        for other in registry:
+            own = other.semantic.primary_entity()
+            if own is None or own.name != entity.name:
+                continue
+            for target in sorted(by_id.values(), key=lambda c: c.id):
+                mine, theirs = columns_for(contract, entity.columns), columns_for(target, own.columns)
+                if _pass_through(target) != other.id or mine is None or theirs is None:
+                    continue
+                out.append(
+                    {
+                        "keys_exist_in": {
+                            "name": f"{contract.id}_{entity.name}_in_{target.id}",
+                            "arguments": {"to": f"ref('{target.id}')", "columns": mine, "to_columns": theirs},
+                            "config": {"severity": "warn"},
+                        }
+                    }
+                )
+    return out
 
 
 def mart_input(contract: Contract) -> str:
@@ -2786,7 +2838,9 @@ _LiteralDumper.add_representer(str, _literal)
 
 # A model contract may declare its SQL from the registry, so no dataset id or list is written into a model by hand:
 #   stacks: {<key>: <value>, ...}   every catalogued dataset the selector matches (`tier` against its catalog tier,
-#                                   `domain` against its contract's domain, any other key against its contract's
+#                                   `domain` against its contract's domain, `primaryKey` against its contract's
+#                                   primary key columns, a list in key order, so sources keyed differently are never
+#                                   stacked into one grain; any other key against its contract's
 #                                   schema property of that name), each read from its int_<id>, stacked on the
 #                                   model's own columns. A column reads the source column its sourceField names (or
 #                                   its own name), _dataset_id for the dataset's id, with the same type (a type
@@ -2800,6 +2854,9 @@ _LiteralDumper.add_representer(str, _literal)
 # private tier is on, into the private schema.
 STACKS = "stacks"
 UNNESTS = "unnests"
+SELECT_PRIMARY_KEY = (
+    "primaryKey"  # a stacks selector key: the source contract's primary key columns, in order
+)
 MODEL_TIER = "tier"
 DATASET_ID_FIELD = "_dataset_id"
 
@@ -2819,6 +2876,10 @@ def is_private_model(contract: Contract) -> bool:
 def _matches(ds: Dataset, select: Mapping[str, Any]) -> bool:
     props = _custom_props((ds.contract.raw.get("schema") or [{}])[0])
     for key, want in select.items():
+        if key == SELECT_PRIMARY_KEY:
+            if not isinstance(want, list) or primary_key(ds.contract) != [str(w) for w in want]:
+                return False
+            continue
         have = (
             ds.entry.tier
             if key == "tier"
@@ -3036,6 +3097,10 @@ def generate(registry: Registry) -> dict[Path, str]:
         tests, column_tests = mart_tests(contract)
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
+        if (
+            not live
+        ):  # a live mart's tests are the live read's too (mart_checks), which runs no cross-mart test
+            tests += entity_tests(contract, registry, by_id)
         private = mart_source(contract) in private_ids
         if private != is_private_model(contract):
             raise ValueError(
