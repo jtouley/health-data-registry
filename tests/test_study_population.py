@@ -45,8 +45,8 @@ def _inclusion(doc: dict[str, Any]) -> None:
         (_places, "places"),
         (_age, "age group"),
         (_sex, "sex"),
-        (_protocol_population, "study population"),
-        (_inclusion, "inclusion criteria"),
+        (_protocol_population, "its population"),
+        (_inclusion, "its inclusion criteria"),
     ],
 )
 def test_a_changed_population_is_named_and_never_same(
@@ -74,5 +74,38 @@ def test_population_and_other_step_changes_are_both_named() -> None:
     replay = _doc()
     replay["steps"][0]["arguments"]["locations"] = ["Michigan"]
     replay["steps"][0]["arguments"]["year_end"] = 2023
+    codes = [f["code"] for f in sm.verify(_doc(), replay)["findings"]]
+    assert codes == ["population_changed", "analysis_changed"]
+
+
+def test_the_same_places_in_another_order_or_case_are_the_same_population() -> None:
+    replay = _doc()
+    replay["steps"][0]["arguments"]["locations"] = ["ohio", "Michigan"]
+    replay["protocol"]["inclusion"] = ["Years: 2022 to 2024", "States: Michigan, Ohio"]
+    assert sm.verify(_doc(), replay)["verdict"] == "same"
+
+
+def _two_steps() -> dict[str, Any]:
+    doc = _doc()
+    first = doc["steps"][0]
+    doc["steps"] = [
+        {"tool": first["tool"], "arguments": dict(first["arguments"], locations=["Michigan"])},
+        {"tool": first["tool"], "arguments": dict(first["arguments"], locations=["Ohio"])},
+    ]
+    return doc
+
+
+def test_swapped_steps_are_a_change_of_steps_not_of_population() -> None:
+    replay = _two_steps()
+    replay["steps"].reverse()
+    assert [f["code"] for f in sm.verify(_two_steps(), replay)["findings"]] == ["analysis_changed"]
+
+
+def test_a_changed_place_is_named_even_when_a_step_is_added() -> None:
+    replay = _doc()
+    replay["steps"][0]["arguments"]["locations"] = ["Michigan", "Indiana"]
+    replay["steps"].append(
+        {"tool": "get_rate", "arguments": {"condition": "Candida auris, clinical", "year": 2024}}
+    )
     codes = [f["code"] for f in sm.verify(_doc(), replay)["findings"]]
     assert codes == ["population_changed", "analysis_changed"]
