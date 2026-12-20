@@ -80,7 +80,7 @@ test('the command pins the PyPI release, PyPI index and Python, and defaults to 
     '--default-index',
     'https://pypi.org/simple',
     '--python',
-    '3.12',
+    '3.13',
     '--from',
     'health-data-registry==1.2.3',
     'health-data-registry',
