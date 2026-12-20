@@ -158,13 +158,37 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
 
 
 def contract_compatible(ds: Dataset, release_version: str, release_sha256: str | None) -> bool:
-    """The installed contract can read data built with `release_version`: the same version, or the exact earlier
-    text (version and sha256) a maintainer's decision in force allows (decisions.py, through the registry:
-    Dataset.compatible_from). There is no list in code; with no decision, or a release that doesn't record its
-    contract's sha256, any other version fails closed."""
+    """The installed contract can read data built with `release_version`: the same version; the exact earlier text
+    (version and sha256) a maintainer's decision in force allows (decisions.py, through the registry:
+    Dataset.compatible_from); or an exact earlier text from which every change is metadata, which needs no decision
+    (the maintainer's decision of 20 Dec 2026; contract_history.py, Dataset.metadata_from, computed at load). There is
+    no list in code; a release that doesn't record its contract's sha256 fails closed, as does any other version."""
     if release_version == ds.contract.version:
         return True
-    return release_sha256 is not None and (release_version, release_sha256) in ds.compatible_from
+    if release_sha256 is None:
+        return False
+    if (release_version, release_sha256) in ds.compatible_from:
+        return True
+    if (release_version, release_sha256) in ds.metadata_from:
+        _log_metadata_read(ds, release_version, release_sha256)
+        return True
+    return False
+
+
+_METADATA_READS_LOGGED: set[tuple[str, str, str]] = set()
+
+
+def _log_metadata_read(ds: Dataset, release_version: str, release_sha256: str) -> None:
+    """Say once per process, in the server log, that a release or snapshot built with an earlier text was read
+    because every change since is metadata: the dataset id and both versions only, never a request's content."""
+    key = (ds.id, release_version, ds.contract.version)
+    if key not in _METADATA_READS_LOGGED:
+        _METADATA_READS_LOGGED.add(key)
+        logger.info(
+            "%s: reading data built with contract %s (sha256 %s...) under %s without a decision: every change "
+            "since is metadata",
+            ds.id, release_version, release_sha256[:12], ds.contract.version,
+        )  # fmt: skip
 
 
 def _semver_key(version: str) -> tuple[int, ...] | None:

@@ -694,12 +694,24 @@ compares each changed contract with the merge base. It classifies with the stric
 - the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
 - `contracts/_change_classes.yaml` changed in a pull request that changes anything else.
 
-It prints a note, without failing, when a hub-served contract changes with no decision that lets it read the
-release built with the text it replaces: from the tag that carries the change, hosted reads of that dataset stop
-until the decision lands or a rebuilt release passes the release gate. With no merge base it fails, rather than
+It also fails a metadata-only bump that doesn't keep the merge base's exact text in
+`contracts/_history/<contract id>/<version>-<sha256>.yaml` (the message gives the `git show` that writes it), and
+any edit or removal of a file there.
+
+**Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
+[ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
+release or lake snapshot was built with and the installed text is metadata, the server reads it with no decision.
+This is computed at load, never trusted from a label (`contract_history.py`): the kept text's sha256, id and version
+must match its file name, and the diff is classified path by path with the same config as this check. Anything
+else, including an unclassified path or a missing kept text, fails closed. The server logs each such read once,
+with the dataset and both versions only.
+
+It prints a note, without failing, when a hub-served contract changes in a class that isn't metadata: from the tag
+that carries the change, hosted reads of that dataset stop until a rebuilt release passes the release gate. With no merge base it fails, rather than
 pass a check that never ran; CI on main and nightly passes `--allow-no-base`.
 
-A compatibility decision lands after the contract change it names is on main, in a pull request that changes
+A compatibility decision is no longer needed for a metadata-only change (above), but is still accepted. It lands
+after the contract change it names is on main, in a pull request that changes
 nothing but the export, and only the maintainer approves that pull request. On a full checkout of main, with the
 contract committed, the maintainer runs (the versions are examples; use your own name and reason):
 

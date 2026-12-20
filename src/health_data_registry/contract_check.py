@@ -44,6 +44,7 @@ from typing import Any
 
 import yaml
 
+from health_data_registry import contract_history
 from health_data_registry.contract_changes import (
     CONFIG,
     CONTRACTS,
@@ -314,6 +315,15 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
         found.append(str(e))
     found += recheck_decisions(root, log.events[len(before) :], rules, revs=revs)
     hosted = hub_served(root) | hub_served(root, commit)
+    # The earlier contract texts kept so metadata-only changes need no decision (contract_history.py) are never
+    # edited or removed: a release built with one would stop being read, or be read against another text.
+    history_dir = contract_history.HISTORY.as_posix() + "/"
+    for status, path in changed:
+        if path.startswith(history_dir) and status != "A":
+            found.append(
+                f"{path}: an earlier contract text was changed or removed; these files are only ever added, byte for "
+                "byte as the contract was, so that releases built with it stay readable"
+            )
     pairs, deleted = _pair(root, commit, changed)
     for cid in deleted:
         if cid in hosted:
@@ -332,7 +342,22 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             for line in problems(change, config, decided_to_new=log.decided_to(cid, change.new_version)):
                 if line not in found:
                     found.append(line)
-            reads_old = (change.old_version, sha256_bytes(old_bytes or b"")) in reads
+            old_sha = sha256_bytes(old_bytes or b"")
+            reads_old = (change.old_version, old_sha) in reads
+            bumped = change.old_version != change.new_version  # an unbumped change is already a problem above
+            if old_bytes and bumped and contract_history.metadata_only(old, new, config):
+                # Metadata only: no decision is needed (the maintainer's decision of 20 Dec 2026), but the earlier
+                # text must ship with the package so releases built with it are still read (contract_history.py).
+                kept = root / contract_history.history_path(cid, change.old_version, old_sha)
+                if not kept.is_file() or kept.read_bytes() != old_bytes:
+                    line = (
+                        f"{cid}: this metadata-only change needs no decision, but releases built with "
+                        f"{change.old_version} are read only if that exact text is kept: add it, unchanged, as "
+                        f"{kept.relative_to(root).as_posix()} (git show {commit}:{old_path} > that file)"
+                    )
+                    if line not in found:
+                        found.append(line)
+                reads_old = True
             for line in notices(change, config, hub_served=cid in hosted, reads_old=reads_old):
                 if line not in notes:
                     notes.append(line)
