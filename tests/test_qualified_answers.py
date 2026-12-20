@@ -17,6 +17,8 @@ from health_data_registry.registry import Registry, load_registry
 from tests.smoke.fixtures import NNDSS, ROOT, nndss
 from tests.test_release_blockers import CLIN, LEGIO, NNDSS_ROWS, _lake, rows, weeks
 
+SCREENING = "Candida auris, screening"
+
 BESIDE = ("year_to_date_at_last_week", "year_to_date_week_read", "year_to_date_series_with_no_number")
 
 
@@ -272,8 +274,15 @@ def test_validate_refuses_a_counterpart_with_no_series(tmp_path: Path) -> None:
         shutil.copytree(ROOT / d, tmp_path / d)
     path = tmp_path / "semantic" / "cdc_nndss_weekly.yaml"
     doc = yaml.safe_load(path.read_text())
-    doc["series"] = [s for s in doc["series"] if s["condition"] != CLIN]
-    doc["generic_series"] = [g for g in doc.get("generic_series") or [] if g["metric"] != "annual_cases"]
+    # Screening keeps a hand-written annual_cases series; clinical's only came from the templates (series_labels,
+    # #31), and the template for annual_cases is gone, so nothing can stand beside screening's.
+    template = next(g for g in doc["generic_series"] if g["metric"] == "annual_cases")
+    screening = doc["series_labels"].pop(SCREENING)
+    doc["series_labels"].pop(CLIN)
+    doc["series"] = [
+        {**template, "condition": SCREENING, "label": screening, "filters": {"condition": SCREENING}}
+    ]
+    doc["generic_series"] = [g for g in doc["generic_series"] if g["metric"] != "annual_cases"]
     path.write_text(yaml.safe_dump(doc, sort_keys=False))
     with pytest.raises(RegistryError, match="has no 'Candida auris, clinical' series on annual_cases"):
         load_registry(tmp_path)

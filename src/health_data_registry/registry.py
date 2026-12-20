@@ -2736,12 +2736,14 @@ class GenericSeries(_Strict):
             )
         return v
 
-    def bind(self, label: str, dimension: str | None) -> Series:
-        """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
+    def bind(self, label: str, dimension: str | None, shown: str | None = None) -> Series:
+        """The series for one publisher label: the template with `dimension` filtered to exactly that label, named
+        `shown` in answers when given (the semantic model's series_labels), else by label_template."""
         fields = self.model_dump(exclude={"label_template"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
-        shown = self.label_template.replace("{label}", label) if self.label_template else label
+        if shown is None:
+            shown = self.label_template.replace("{label}", label) if self.label_template else label
         return Series(condition=label, label=shown, **fields)
 
 
@@ -2868,6 +2870,11 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # How answers name some publisher labels in clinical words (publisher label -> name), e.g. "Candida auris,
+    # clinical" -> "C. auris (clinical cases)". Each label becomes named series by binding every generic template
+    # to it (with_labelled_series), so a named series is never a second definition that can drift from the
+    # template (#31). Only the name differs; what the series reads is the template's.
+    series_labels: dict[str, str] = Field(default_factory=dict)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
@@ -3596,6 +3603,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         semantic = SemanticModel.model_validate(_yaml(semantic_path))
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
+    semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
@@ -3700,6 +3708,44 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 
 # The column types a newest_release dimension may have: ones max() orders by time.
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
+
+
+def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> SemanticModel:
+    """The semantic model with a named series for each series_labels entry: every generic template bound to the
+    label, named as the entry says. Year templates come first, then weekly ones, each over the labels in order.
+
+    Refused: a label the catalog doesn't list, labels with no generic templates or no condition dimension to pin
+    them on, and a label that also has a hand-written named series (two definitions of one series)."""
+    if not semantic.series_labels:
+        return semantic
+    dim = entry.conditions.dimension
+    if not semantic.generic_series or dim is None:
+        raise RegistryError(
+            f"{entry.id}: series_labels names labels to bind to the generic templates, so the model needs "
+            "generic_series and the catalog needs conditions.dimension"
+        )
+    named = {s.condition for s in semantic.series}
+    for label in semantic.series_labels:
+        if label not in entry.conditions.labels:
+            raise RegistryError(
+                f"{entry.id}: series_labels names {label!r}, which the catalog's conditions don't list"
+            )
+        if label in named:
+            raise RegistryError(
+                f"{entry.id}: {label!r} has both a series_labels entry and a named series; keep the series_labels "
+                "entry, so the series is defined once, by its template"
+            )
+    blocks = (
+        [g for g in semantic.generic_series if g.week_dimension is None],
+        [g for g in semantic.generic_series if g.week_dimension is not None],
+    )
+    bound = [
+        g.bind(label, dim, shown)
+        for block in blocks
+        for label, shown in semantic.series_labels.items()
+        for g in block
+    ]
+    return semantic.model_copy(update={"series": [*semantic.series, *bound]})
 
 
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
