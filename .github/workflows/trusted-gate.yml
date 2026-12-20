@@ -73,7 +73,9 @@ jobs:
       - name: Set up uv (no cache)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          # The one Python the project uses (the maintainer's decision of 20 Dec 2026). It moves first, on its own,
+          # so the gate still installs main's lock when the package then requires 3.13.
+          python-version: "3.13"
           # A pull_request_target run writes to main's cache scope; keep it from writing anything.
           enable-cache: false
       # SHAs from the event payload only; refused unless they are 40 hex characters.
