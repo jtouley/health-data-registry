@@ -77,10 +77,11 @@ transform = [
 ]
 
 [tool.uv]
-# The oldest uv that reads and writes uv.lock's revision 5 as main has it; every uv (local, CI's setup-uv, which reads
-# this when no version is given, and Dependabot's) refuses to run below it, so none rewrites the lock to an older
-# format (#521).
-required-version = ">=0.11"
+# The one uv the project uses, pinned exactly (#521, #1031): every uv (local, and CI's setup-uv, which reads this when
+# no version is given, the Trusted gate included) refuses to run as any other version, so none rewrites uv.lock in
+# another format and the gate's uv changes only through a pull request. Bump it here, alone or with the lock, to move
+# every workflow at once.
+required-version = "==0.11.32"
 default-groups = ["dev", "transform"]
 
 [build-system]
