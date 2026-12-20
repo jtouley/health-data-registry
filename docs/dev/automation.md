@@ -381,7 +381,10 @@ the Friday drift check or the Tuesday refresh.
    the live job passed, it closes the issue with a comment linking the green run; if it passed but its report was
    lost, it leaves the issue alone. The issue lists test ids and pytest's one-line messages only, never a whole
    response body: each message is cut to one line of at most 200 characters and shown as code, though an
-   assertion message can quote that much of a value the publisher sent.
+   assertion message can quote that much of a value the publisher sent. The live job keeps a message only for a
+   check whose module names catalogued datasets that all allow redistribution, read from the catalog's licences;
+   a check of a restricted source (WHO GHO, say; hard rule 10), one that names no catalogued dataset, or any
+   check when the catalog can't be read, is listed by its test id with a line saying its details stay private.
 
 The workflow is in the weekly keep-alive list. To reproduce a failure locally, run `make test-network`; to run
 the nightly job by hand, `gh workflow run live-checks.yml` (from another branch it runs the checks but leaves the

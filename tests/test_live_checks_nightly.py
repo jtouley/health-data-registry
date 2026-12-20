@@ -28,6 +28,7 @@ REPO = "owner/repo"
 SHA = "a" * 40
 RUN_URL = "https://github.com/owner/repo/actions/runs/42"
 BOT = "github-actions[bot]"
+OPEN_DS = "open_ds"
 
 
 @pytest.fixture
@@ -40,6 +41,8 @@ def lc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "live_checks_nightly", mod)
     spec.loader.exec_module(mod)
+    # The synthetic checks name one open dataset (_repo); the real catalog is read only by the tests that say so.
+    monkeypatch.setattr(mod, "catalog_licences", lambda root: {OPEN_DS: True})
     return mod
 
 
@@ -195,7 +198,8 @@ def _repo(lc: ModuleType, tmp_path: Path, files: dict[str, str], limits: str | N
         (repo / "control_plane").mkdir()
         (repo / "control_plane" / "limits.yaml").write_text(limits, encoding="utf-8")
     for name, text in files.items():
-        (repo / "checks" / name).write_text(text, encoding="utf-8")
+        # Each synthetic module names one catalogued dataset, as every live check does, so its messages are shown.
+        (repo / "checks" / name).write_text(f'DS = "{OPEN_DS}"\n' + text, encoding="utf-8")
     (repo / ".gitignore").write_text("__pycache__/\nlake/\n*.parquet\n", encoding="utf-8")
     return repo
 
@@ -284,6 +288,87 @@ def test_the_retry_wait_is_read_as_seconds(lc: ModuleType, tmp_path: Path) -> No
     )
     assert lc.retry_wait(root) == 2.5
     assert lc.LIMITS_CONFIG.as_posix() == "control_plane/limits.yaml"
+
+
+RESTRICTED = """
+import pytest
+
+pytestmark = pytest.mark.network
+DS = "who_like"
+
+
+def test_value():
+    assert "SECRET-VALUE-123" == "other", "publisher value SECRET-VALUE-123"
+"""
+
+
+def test_a_restricted_licence_check_is_named_and_its_details_stay_private(
+    lc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COUNTS", str(tmp_path / "counts"))
+    unnamed = (
+        "import pytest\npytestmark = pytest.mark.network\n\ndef test_x():\n    assert False, 'VALUE-456'\n"
+    )
+    repo = _repo(lc, tmp_path, {"test_live.py": CHECKS, "test_who.py": RESTRICTED})
+    (repo / "checks" / "test_unnamed.py").write_text(unnamed, encoding="utf-8")  # no DS line
+    seen: list[Path] = []
+
+    def catalog(root: Path) -> dict[str, bool]:
+        seen.append(root)
+        return {OPEN_DS: True, "who_like": False}
+
+    report = lc.run_checks(repo, "checks", sleep=lambda s: None, catalog=catalog)
+    assert seen == [repo]
+    who = report.failed["checks/test_who.py::test_value"]
+    assert "who_like" in who and "stay private" in who and "SECRET-VALUE-123" not in who
+    unknown = report.failed["checks/test_unnamed.py::test_x"]
+    assert "names no catalogued dataset" in unknown and "VALUE-456" not in unknown
+    # An open dataset's message is still shown.
+    assert "no longer served" in report.failed["checks/test_live.py::test_broken"]
+    body = lc.issue_body(lc.parse_report(json.dumps(report.as_json())), "failure", RUN_URL, SHA)
+    assert "checks/test_who.py::test_value" in body and "SECRET-VALUE-123" not in body
+    assert "VALUE-456" not in body and "SECRET-VALUE-123" not in lc.summary(report)
+
+
+def test_a_module_naming_an_open_and_a_restricted_dataset_stays_private(
+    lc: ModuleType, tmp_path: Path
+) -> None:
+    root = tmp_path / "root"
+    (root / "t").mkdir(parents=True)
+    (root / "t" / "test_m.py").write_text("A = 'open_ds'\nB = \"who_like\"\n", encoding="utf-8")
+    licences = {"open_ds": True, "who_like": False}
+    assert "who_like" in (lc.private_reason(root, "t/test_m.py::test_a[x]", licences) or "")
+    assert lc.private_reason(root, "t/test_m.py::test_a", {"open_ds": True, "who_like": True}) is None
+    assert "could not be read" in (lc.private_reason(root, "t/test_m.py::test_a", None) or "")
+    assert "names no catalogued" in (lc.private_reason(root, "../outside.py::t", licences) or "")
+    assert (
+        lc.private_reason(root, lc.RUN_ID, None) is None
+        and lc.private_reason(root, lc.WRITES_ID, None) is None
+    )
+
+
+def test_an_unreadable_catalog_keeps_every_message_private(lc: ModuleType, tmp_path: Path) -> None:
+    repo = _repo(lc, tmp_path, {"test_who.py": RESTRICTED})
+    report = lc.run_checks(repo, "checks", sleep=lambda s: None, catalog=lambda root: None)
+    assert "could not be read" in report.failed["checks/test_who.py::test_value"]
+
+
+def test_the_real_catalog_gives_who_gho_a_restricted_licence(
+    lc: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fresh copy of the script: the lc fixture (which puts scripts/ on sys.path) stubs its catalog.
+    spec = importlib.util.spec_from_file_location("lcn_real", ROOT / "scripts" / "live_checks_nightly.py")
+    assert spec and spec.loader
+    real = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "lcn_real", real)
+    spec.loader.exec_module(real)
+    found = real.catalog_licences(ROOT)
+    assert found is not None and found["who_gho_hiv_incidence"] is False and found["cdc_nndss_weekly"] is True
+    reason = real.private_reason(
+        ROOT, "tests/integration/test_live_who_gho_hiv_incidence.py::test_contract_structure", found
+    )
+    assert reason and "who_gho_hiv_incidence" in reason
+    assert real.catalog_licences(ROOT / "no-such-root") is None
 
 
 def test_a_module_that_cannot_be_collected_fails_and_the_others_still_run(
