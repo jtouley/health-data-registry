@@ -50,14 +50,14 @@ new cut refuses an existing tag, and a release is never re-tagged.
 - If uv is missing it prints plain-words steps to stderr and exits 1. Only with `--install-uv` or
   `HDR_INSTALL_UV=1` does it run Astral's installer: `https://astral.sh/uv/install.sh` (redirects are followed
   only within `astral.sh`) or `irm https://astral.sh/uv/install.ps1 | iex` on Windows.
-- Runs `uvx --no-config --default-index https://pypi.org/simple --python 3.12 --from health-data-registry==X.Y.Z
+- Runs `uvx --no-config --default-index https://pypi.org/simple --python 3.13 --from health-data-registry==X.Y.Z
   health-data-registry serve` (or `uv tool run ...` when only `uv` is found), with stdio inherited and the
   environment passed through, except uv settings that would change the package index or Python mirror
   (`UV_INDEX*`, `UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`, `UV_PYTHON_INSTALL_MIRROR`). `--no-config` ignores
   `uv.toml` for the same reason. Arguments after the launcher's own flags replace `serve` (for example
   `npx -y health-data-registry refresh --all`).
 - Writes nothing to stdout itself: stdout is the MCP channel. Nothing runs at `npm install`.
-- What uv itself downloads: the package and its dependencies from PyPI, and, when no Python 3.12 is on the
+- What uv itself downloads: the package and its dependencies from PyPI, and, when no Python 3.13 is on the
   computer, a managed Python build from Astral's python-build-standalone releases.
 
 Run its tests with `cd npm && npm test`.

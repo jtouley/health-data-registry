@@ -29,7 +29,7 @@ def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 def recorder(
     calls: list[dict[str, Any]],
     code: int = 0,
-    changed: tuple[str, ...] = ("contracts/x.odcs.yaml", "ci/budgets.yml"),
+    changed: tuple[str, ...] = ("contracts/x.odcs.yaml",),
     untracked: tuple[str, ...] = (),
 ) -> Any:
     """subprocess.run for the merge-base checks: the branch changes `changed` (tracked) and `untracked`."""
@@ -62,13 +62,6 @@ def test_contract_versions_compare_with_the_merge_base(
     assert calls[1]["cmd"][-2:] == ["--base", "c" * 40]
 
 
-def test_ci_budgets_compare_with_the_merge_base(cc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[dict[str, Any]] = []
-    monkeypatch.setattr(cc.subprocess, "run", recorder(calls))
-    assert cc.main(["ci-budgets"]) == 0
-    assert calls[1]["cmd"][1:] == ["scripts/ci_budget.py", "ratchet", "--base", "c" * 40]
-
-
 def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
     cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -82,11 +75,11 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
     assert cc.main(["contract-versions"]) == 1
     assert "git fetch origin main" in capsys.readouterr().err
     monkeypatch.setenv("GITHUB_ACTIONS", "true")  # a shell exporting it (act, a devcontainer) is not CI
-    assert cc.main(["ci-budgets"]) == 1
+    assert cc.main(["contract-versions"]) == 1
     capsys.readouterr()
     monkeypatch.setenv("GITHUB_RUN_ID", "1")
     monkeypatch.setenv("GITHUB_WORKFLOW", "CI")
-    assert cc.main(["ci-budgets"]) == 0
+    assert cc.main(["contract-versions"]) == 0
     assert "the job's own step checks this run" in capsys.readouterr().out
 
 
@@ -102,10 +95,7 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
         ),
         ("contract-versions", (), ("catalog/new.yaml",), True),
         ("contract-versions", ("contracts/_change_classes.yaml",), (), True),
-        ("ci-budgets", ("src/health_data_registry/tools.py",), (), False),
-        ("ci-budgets", ("ci/budgets.yml", "src/health_data_registry/tools.py"), (), True),
-        ("ci-budgets", ("scripts/ci_budget.py",), (), True),
-        ("ci-budgets", (".github/workflows/ci.yml",), (), False),
+        ("contract-versions", (".github/workflows/ci.yml",), (), False),
     ],
 )
 def test_the_merge_base_checks_judge_the_whole_branch_not_the_staged_files(
@@ -116,8 +106,8 @@ def test_the_merge_base_checks_judge_the_whole_branch_not_the_staged_files(
     untracked: tuple[str, ...],
     runs: bool,
 ) -> None:
-    # The hook runs on every commit (always_run): a commit of tools.py after a lone ci/budgets.yml change still
-    # runs the ratchet, which then sees the budget change is no longer alone. A branch that changes nothing the
+    # The hook runs on every commit (always_run): a commit of tools.py after a lone decision export still runs the
+    # check, which then sees the export is no longer alone. A branch that changes nothing the
     # check reads costs only the git calls.
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr(cc.subprocess, "run", recorder(calls, code=1, changed=changed, untracked=untracked))
