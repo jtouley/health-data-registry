@@ -30,9 +30,12 @@ classes:
     bumps: [patch]
     compatible: true
     description: >-
-      Words for people: descriptions, caveats, open questions, citations, examples, a server's type. The stored
-      rows and every number read from them are unchanged, so a reader of the new version can read a release built
-      with the old one once the maintainer decides so.
+      Words for people: descriptions, caveats, open questions, citations, examples, a server's type. Also a
+      qualifier read only when a question is answered, never by the dbt build, a data check or a hub release, that
+      changes no number (gbdScope: how a GBD crosswalk's cause relates to a condition, which sets a row's note and
+      whether it carries a GBD call; the maintainer's decision of 20 Dec 2026, #950). The stored rows and every
+      number read from them are unchanged, so a reader of the new version can read a release built with the old
+      one once the maintainer decides so.
   - name: rules
     bumps: [minor, major]
     compatible: false
