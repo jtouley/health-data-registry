@@ -74,8 +74,11 @@ jobs:
       - name: Set up uv (no cache)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          # The one Python the project uses (the maintainer's decision of 20 Dec 2026), as main's lock requires.
-          python-version: "3.13"
+          # uv pinned exactly, so the uv that resolves and installs main's lock can't change between gate runs
+          # without a pull request (#1031); pyproject.toml's required-version is the floor everywhere else.
+          version: "0.11.32"
+          # No python-version here: uv reads .python-version from main's checkout, so the gate always runs the
+          # Python main's lock is resolved for, and a pull request can't change it for its own run (#1031).
           # A pull_request_target run writes to main's cache scope; keep it from writing anything.
           enable-cache: false
       # SHAs from the event payload only; refused unless they are 40 hex characters.

@@ -1106,6 +1106,10 @@ def test_the_workflow_runs_mains_copy_read_only_with_no_secret() -> None:
     assert '[ -s "${RUNNER_TEMP}/required-checks.txt" ]' in lookup["run"]
     setup = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("astral-sh/setup-uv@"))
     assert setup["with"]["enable-cache"] is False
+    # uv is pinned exactly, and the Python comes from main's .python-version, not from this file (#1031).
+    assert re.fullmatch(r"\d+\.\d+\.\d+", setup["with"]["version"])
+    assert "python-version" not in setup["with"]
+    assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.13"
     for step in job["steps"]:
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
