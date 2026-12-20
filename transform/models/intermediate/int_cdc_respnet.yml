@@ -48,6 +48,49 @@ models:
             why. The figure is shown as CDC published it: compare it with CDC''s RESP-NET dashboard before relying
             on it (RESP-NET dataset metadata, data.cdc.gov kvib-3txy).'
   - odcs_check:
+      name: cdc_respnet_enum_surveillance_network
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("surveillance_network" IS NULL OR trim(CAST("surveillance_network"
+          AS VARCHAR)) = '') AND "surveillance_network" NOT IN ('COVID-NET', 'FluSurv-NET', 'RSV-NET', 'Combined')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_surveillance_network
+          contract: contracts/cdc_respnet.odcs.yaml
+          checks: 'A value of surveillance_network is not one the contract lists for it: a new value to review,
+            never read as one of the listed ones.'
+  - odcs_check:
+      name: cdc_respnet_enum_data_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("data_type" IS NULL OR trim(CAST("data_type" AS VARCHAR))
+          = '') AND "data_type" NOT IN ('Weekly Rate', 'Cumulative Rate', 'Admitted to Intensive Care Unit', 'Invasive
+          Mechanical Ventilation', 'In-Hospital Death', '≥1 Underlying Condition')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_data_type
+          contract: contracts/cdc_respnet.odcs.yaml
+          checks: 'A value of data_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: cdc_respnet_enum_estimate_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("estimate_type" IS NULL OR trim(CAST("estimate_type"
+          AS VARCHAR)) = '') AND "estimate_type" NOT IN ('Rate per 100,000', 'Percent')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_estimate_type
+          contract: contracts/cdc_respnet.odcs.yaml
+          checks: 'A value of estimate_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cdc_respnet_fill_rate_rate_type
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("rate_type" IS NULL OR

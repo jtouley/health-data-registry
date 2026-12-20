@@ -70,6 +70,50 @@ models:
           checks: 'The share equals resistant / tested: every row matched within 0.0001 on 2026-12-05 (an exact
             structural fact of the published values, the column''s only definition).'
   - odcs_check:
+      name: cdc_arln_cauris_enum_antifungal_class
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("antifungal_class" IS NULL OR trim(CAST("antifungal_class"
+          AS VARCHAR)) = '') AND "antifungal_class" NOT IN ('Azole', 'Echinocandin', 'Polyene', 'Pan R')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_antifungal_class
+          contract: contracts/cdc_arln_cauris.odcs.yaml
+          checks: 'A value of antifungal_class is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
+      name: cdc_arln_cauris_enum_drug
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("drug" IS NULL OR trim(CAST("drug" AS VARCHAR)) =
+          '') AND "drug" NOT IN ('Fluconazole', 'Anidulafungin', 'Micafungin', 'Micafungin Or Anidulafungin', 'Amphotericin
+          B', 'Pan Resistant')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_drug
+          contract: contracts/cdc_arln_cauris.odcs.yaml
+          checks: 'A value of drug is not one the contract lists for it: a new value to review, never read as one
+            of the listed ones.'
+  - odcs_check:
+      name: cdc_arln_cauris_enum_region
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("region" IS NULL OR trim(CAST("region" AS VARCHAR))
+          = '') AND "region" NOT IN ('Central', 'Mid-Atlantic', 'Midwest', 'Mountain', 'National', 'Northeast',
+          'Southeast', 'West')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_region
+          contract: contracts/cdc_arln_cauris.odcs.yaml
+          checks: 'A value of region is not one the contract lists for it: a new value to review, never read as
+            one of the listed ones.'
+  - odcs_check:
       name: cdc_arln_cauris_fill_rate_state_abbreviation
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("state_abbreviation" IS

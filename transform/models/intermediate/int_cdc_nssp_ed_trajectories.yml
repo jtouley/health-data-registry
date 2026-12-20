@@ -258,6 +258,20 @@ models:
             and every answer from it carries the warning, so a reader sees it and a maintainer can compare the load
             with the publisher''s table.'
   - odcs_check:
+      name: cdc_nssp_ed_trajectories_enum_trend_source
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("trend_source" IS NULL OR trim(CAST("trend_source"
+          AS VARCHAR)) = '') AND "trend_source" NOT IN ('HSA', 'State', 'United States')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_trend_source
+          contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
+          checks: 'A value of trend_source is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cdc_nssp_ed_trajectories_fill_rate_hsa
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("hsa" IS NULL OR trim(CAST("hsa"

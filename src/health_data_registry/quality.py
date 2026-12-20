@@ -12,11 +12,13 @@ or a reviewed structural fact sets, a dimension and a severity. Two outcomes are
                   about the numbers. The generated dbt test raises an error on the same NULL (odcs_check.sql),
                   so the read path and the gate agree.
 
-Beside the contract's own rules, two kinds of check are generated. The table must have rows (has_rows, severity
+Beside the contract's own rules, three kinds of check are generated. The table must have rows (has_rows, severity
 error): an empty table passes every count and value check, and "the table has rows" is an exact structural fact.
 And every column that is not required gets a fill-rate check (severity warn): an all-empty column passes every
 value check, so "is anything there at all" is asked separately. A flag column (flagFor) is empty wherever its
-count is published, and a column the contract marks mayBeEmpty may be empty by design, so neither gets one.
+count is published, and a column the contract marks mayBeEmpty may be empty by design, so neither gets one. And
+every column with an enum gets an invalidValues check (severity warn) on the values it lists, unless the contract
+writes its own invalidValues rule for that column (enum_rules, #193): a closed list a contract states is checked.
 
 Contract SQL is untrusted text (hard rule 3 lets a model draft a contract). A sql rule must pass the same guard as
 query_sql (sql_guard.guard_sql: one SELECT, allowlisted functions, the contract's own columns) when the contract
@@ -213,9 +215,10 @@ def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:
     ids = [r.id for r in rules] + [str(i) for i in checks]
     if len(set(ids)) != len(ids):
         raise QualityRuleInvalid(f"{where}: quality rule ids must be unique")
-    if any(i.startswith(FILL_RATE_PREFIX) or i == HAS_ROWS for i in ids):
+    if any(i.startswith((FILL_RATE_PREFIX, ENUM_PREFIX)) or i == HAS_ROWS for i in ids):
         raise QualityRuleInvalid(
-            f"{where}: the id {HAS_ROWS} and ids starting {FILL_RATE_PREFIX} are kept for the generated checks"
+            f"{where}: the id {HAS_ROWS} and ids starting {FILL_RATE_PREFIX} or {ENUM_PREFIX} are kept for the "
+            "generated checks"
         )
     return tuple(rules)
 
@@ -271,6 +274,35 @@ def fill_rate_rules(columns: Sequence[Any]) -> tuple[Rule, ...]:
         )
         for c in columns
         if not c.required and c.flag_for is None and not c.may_be_empty
+    )
+
+
+ENUM_PREFIX = "enum_"
+
+
+def enum_rules(columns: Sequence[Any], own: Sequence[Rule] = ()) -> tuple[Rule, ...]:
+    """One invalidValues check (severity warn) per contract column with an enum, so a closed list the contract
+    states is checked, not only described (#193). A column whose contract already has its own invalidValues rule
+    keeps that one alone. Empty is never judged here: an empty value is the fill-rate check's question, and a flag
+    column (flagFor) is empty wherever nothing was flagged."""
+    ruled = {r.column for r in own if r.metric == "invalidValues"}
+    return tuple(
+        Rule(
+            id=f"{ENUM_PREFIX}{c.name}",
+            kind="library",
+            description=f"A value of {c.name} is not one the contract lists for it: a new value to review, never "
+            "read as one of the listed ones.",
+            dimension="conformity",
+            severity="warn",
+            comparator="mustBe",
+            bound=0,
+            column=c.name,
+            metric="invalidValues",
+            valid_values=tuple(c.enum),
+            may_be_empty=True,
+        )
+        for c in columns
+        if c.enum and c.name not in ruled
     )
 
 
@@ -599,8 +631,10 @@ def _checks(ids: Sequence[str]) -> str:
 
 
 def rules_for(contract: Any) -> tuple[Rule, ...]:
-    """The volume check, the contract's own quality rules, then the fill-rate checks (fill_rate_rules)."""
-    return (has_rows_rule(), *contract.quality, *fill_rate_rules(contract.columns))
+    """The volume check, the contract's own quality rules, the enum checks (enum_rules), then the fill-rate checks
+    (fill_rate_rules)."""
+    own = tuple(contract.quality)
+    return (has_rows_rule(), *own, *enum_rules(contract.columns, own), *fill_rate_rules(contract.columns))
 
 
 def run_rules(con: duckdb.DuckDBPyConnection, table: str, rules: Sequence[Rule]) -> QualityReport:

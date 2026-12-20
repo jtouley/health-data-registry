@@ -79,6 +79,20 @@ models:
             the row''s infections. A row breaking this is still served, with this rule''s caveat; a warning, never
             a hold.'
   - odcs_check:
+      name: cdc_foodnet_annual_enum_summary_table
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("summary_table" IS NULL OR trim(CAST("summary_table"
+          AS VARCHAR)) = '') AND "summary_table" NOT IN ('PathogenCaseCounts', 'PathogenBySite', 'PathogenByAge')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_summary_table
+          contract: contracts/cdc_foodnet_annual.odcs.yaml
+          checks: 'A value of summary_table is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cdc_foodnet_annual_fill_rate_site_fips
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("site_fips" IS NULL OR

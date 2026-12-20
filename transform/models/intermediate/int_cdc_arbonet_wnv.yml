@@ -136,6 +136,34 @@ models:
           checks: Every band is one of the four on CDC's map legend on 2026-12-11, or blank; a warning, since the
             band is for display only and CDC may change its bands.
   - odcs_check:
+      name: cdc_arbonet_wnv_enum_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("type" IS NULL OR trim(CAST("type" AS VARCHAR)) =
+          '') AND "type" NOT IN ('All disease cases', 'Neuroinvasive disease cases')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_type
+          contract: contracts/cdc_arbonet_wnv.odcs.yaml
+          checks: 'A value of type is not one the contract lists for it: a new value to review, never read as one
+            of the listed ones.'
+  - odcs_check:
+      name: cdc_arbonet_wnv_enum_legend_categories
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("legend_categories" IS NULL OR trim(CAST("legend_categories"
+          AS VARCHAR)) = '') AND "legend_categories" NOT IN ('1 to 6', '7 to 16', '17 to 49', '>50')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_legend_categories
+          contract: contracts/cdc_arbonet_wnv.odcs.yaml
+          checks: 'A value of legend_categories is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
       name: cdc_arbonet_wnv_fill_rate_legend_categories
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("legend_categories" IS

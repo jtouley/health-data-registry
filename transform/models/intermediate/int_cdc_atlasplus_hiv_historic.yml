@@ -197,6 +197,67 @@ models:
           checks: The only text published in place of a rate on 2026-12-12. Another code is kept as published and
             reported here, never read.
   - odcs_check:
+      name: cdc_atlasplus_hiv_historic_enum_indicator
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("indicator" IS NULL OR trim(CAST("indicator" AS VARCHAR))
+          = '') AND "indicator" NOT IN ('HIV diagnoses', 'HIV deaths', 'HIV prevalence', 'AIDS classifications',
+          'AIDS deaths', 'AIDS prevalence', 'Linkage to HIV care', 'Receipt of HIV medical care', 'HIV viral suppression',
+          'HIV Stigma', 'Unstable Housing or Homelessness')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_indicator
+          contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
+          checks: 'A value of indicator is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: cdc_atlasplus_hiv_historic_enum_geography
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("geography" IS NULL OR trim(CAST("geography" AS VARCHAR))
+          = '') AND "geography" NOT IN ('US')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_geography
+          contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
+          checks: 'A value of geography is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: cdc_atlasplus_hiv_historic_enum_race_ethnicity
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("race_ethnicity" IS NULL OR trim(CAST("race_ethnicity"
+          AS VARCHAR)) = '') AND "race_ethnicity" NOT IN ('All races/ethnicities', 'American Indian/Alaska Native',
+          'Asian', 'Black/African American', 'Hispanic/Latino', 'Multiracial', 'Native Hawaiian/Other Pacific Islander',
+          'White')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_race_ethnicity
+          contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
+          checks: 'A value of race_ethnicity is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
+      name: cdc_atlasplus_hiv_historic_enum_sex
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("sex" IS NULL OR trim(CAST("sex" AS VARCHAR)) = '')
+          AND "sex" NOT IN ('All gender identities', 'Man', 'Woman', 'Transgender woman', 'Transgender man', 'Additional
+          gender identity (AGI)', 'Transgender')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_sex
+          contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
+          checks: 'A value of sex is not one the contract lists for it: a new value to review, never read as one
+            of the listed ones.'
+  - odcs_check:
       name: cdc_atlasplus_hiv_historic_fill_rate_cases
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"

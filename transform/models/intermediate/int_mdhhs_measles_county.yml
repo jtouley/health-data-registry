@@ -93,6 +93,21 @@ models:
           checks: Outbreak-associated cases are a subset of the county's reported cases, as this contract states
             (24 of 37 statewide on 2026-11-24).
   - odcs_check:
+      name: mdhhs_measles_county_enum_case_indicator
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("case_indicator" IS NULL OR trim(CAST("case_indicator"
+          AS VARCHAR)) = '') AND "case_indicator" NOT IN ('Outbreak-associated Cases', 'Reported Case(s)', 'No Reported
+          Cases')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_case_indicator
+          contract: contracts/mdhhs_measles_county.odcs.yaml
+          checks: 'A value of case_indicator is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
       name: mdhhs_measles_county_fill_rate_case_indicator
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("case_indicator" IS NULL

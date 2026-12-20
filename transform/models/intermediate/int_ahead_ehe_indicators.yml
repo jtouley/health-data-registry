@@ -229,6 +229,51 @@ models:
           checks: 'Note X.a: estimates with a relative standard error over 50% are statistically unreliable and
             not displayed.'
   - odcs_check:
+      name: ahead_ehe_indicators_enum_indicator
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("indicator" IS NULL OR trim(CAST("indicator" AS VARCHAR))
+          = '') AND "indicator" NOT IN ('Diagnoses', 'Incidence', 'Knowledge of status', 'Linkage to care', 'Viral
+          suppression', 'PrEP coverage')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_indicator
+          contract: contracts/ahead_ehe_indicators.odcs.yaml
+          checks: 'A value of indicator is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: ahead_ehe_indicators_enum_counted
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("counted" IS NULL OR trim(CAST("counted" AS VARCHAR))
+          = '') AND "counted" NOT IN ('New diagnoses', 'Estimated incidence', 'Living diagnosed', 'At least one
+          CD4 or VL test', 'VL below 200 copies per milliliter', 'Number prescribed PrEP')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_counted
+          contract: contracts/ahead_ehe_indicators.odcs.yaml
+          checks: 'A value of counted is not one the contract lists for it: a new value to review, never read as
+            one of the listed ones.'
+  - odcs_check:
+      name: ahead_ehe_indicators_enum_denominator_description
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("denominator_description" IS NULL OR trim(CAST("denominator_description"
+          AS VARCHAR)) = '') AND "denominator_description" NOT IN ('Total persons alive', 'Living diagnosed or undiagnosed',
+          'Total diagnoses', 'Living diagnosed', 'Number with PrEP indications')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_denominator_description
+          contract: contracts/ahead_ehe_indicators.odcs.yaml
+          checks: 'A value of denominator_description is not one the contract lists for it: a new value to review,
+            never read as one of the listed ones.'
+  - odcs_check:
       name: ahead_ehe_indicators_fill_rate_count
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("count" IS NULL OR trim(CAST("count"

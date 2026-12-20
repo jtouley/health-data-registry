@@ -765,3 +765,46 @@ def test_every_contract_sql_rule_is_a_count() -> None:
 
         walk(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
     assert odd == []
+
+
+def _enum_column(name: str, values: tuple[str, ...]) -> Column:
+    return Column(name, "VARCHAR", "string", "The kind of place.", False, "attribute", name, enum=values)
+
+
+def test_an_enum_is_checked_as_a_warn_rule_on_the_values_it_lists() -> None:
+    # #193: a closed list a contract states is checked, not only described.
+    (rule,) = q.enum_rules([_enum_column("kind", ("State", "Region"))])
+    assert (rule.id, rule.metric, rule.severity, rule.valid_values) == (
+        "enum_kind",
+        "invalidValues",
+        "warn",
+        ("State", "Region"),
+    )
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('State'), ('Region'), (NULL), ('County')) v(kind)")
+    assert q.measure(con, "t", rule)[0] == 1  # 'County' only: empty is the fill-rate check's question
+    con.execute("DELETE FROM t WHERE kind = 'County'")
+    assert q.measure(con, "t", rule)[0] == 0
+
+
+def test_a_contract_s_own_invalid_values_rule_replaces_the_generated_enum_check() -> None:
+    own = q.Rule(
+        id="kinds",
+        kind="library",
+        description="d",
+        dimension="conformity",
+        severity="error",
+        comparator="mustBe",
+        bound=0,
+        column="kind",
+        metric="invalidValues",
+        valid_values=("State",),
+    )
+    assert q.enum_rules([_enum_column("kind", ("State", "Region"))], [own]) == ()
+
+
+def test_every_enum_in_the_contracts_has_a_check() -> None:
+    for ds in load_registry():
+        rules = q.rules_for(ds.contract)
+        checked = {r.column for r in rules if r.metric == "invalidValues"}
+        assert {c.name for c in ds.contract.columns if c.enum} <= checked, ds.id

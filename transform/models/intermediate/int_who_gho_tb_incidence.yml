@@ -29,6 +29,20 @@ models:
           contract: contracts/who_gho_tb_incidence.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: who_gho_tb_incidence_enum_spatial_dim_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("spatial_dim_type" IS NULL OR trim(CAST("spatial_dim_type"
+          AS VARCHAR)) = '') AND "spatial_dim_type" NOT IN ('COUNTRY', 'REGION', 'WORLDBANKINCOMEGROUP', 'GLOBAL')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_spatial_dim_type
+          contract: contracts/who_gho_tb_incidence.odcs.yaml
+          checks: 'A value of spatial_dim_type is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
+  - odcs_check:
       name: who_gho_tb_incidence_fill_rate_parent_location_code
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("parent_location_code"

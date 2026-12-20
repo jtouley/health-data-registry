@@ -80,6 +80,20 @@ models:
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
           checks: A week's share is empty only where the dashboard shows a suppression marker for it.
   - odcs_check:
+      name: detroit_dhd_resp_ed_weekly_enum_diagnosis
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("diagnosis" IS NULL OR trim(CAST("diagnosis" AS VARCHAR))
+          = '') AND "diagnosis" NOT IN ('COVID', 'Influenza', 'RSV')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_diagnosis
+          contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
+          checks: 'A value of diagnosis is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: detroit_dhd_resp_ed_weekly_fill_rate_share_of_ed_visits
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("share_of_ed_visits" IS
