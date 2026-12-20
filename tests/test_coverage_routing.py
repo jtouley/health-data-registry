@@ -76,3 +76,10 @@ def test_suggest_datasets_for_a_disease_never_leads_with_coverage(reg: Registry,
 def test_a_vaccination_question_still_gets_coverage(reg: Registry, disease: str) -> None:
     hits = {d.id for d, _ in tools.series_for(reg, f"{disease} vaccination coverage")}
     assert hits & COVERAGE, disease
+
+
+def test_a_plain_polio_question_gets_the_disease(reg: Registry) -> None:
+    out = tools.suggest_datasets(reg, "polio in Michigan in 2023", fmt="json")
+    assert isinstance(out, dict)
+    lead = next(n for n in out["notes"] if "get_series" in n)
+    assert "Poliomyelitis" in lead, out["notes"]  # "polio" reads as CDC's poliomyelitis and poliovirus labels
