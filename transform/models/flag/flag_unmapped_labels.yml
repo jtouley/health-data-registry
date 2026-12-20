@@ -13,9 +13,16 @@ models:
   meta:
     contract: contracts/models/flag_unmapped_labels.odcs.yaml
     contract_id: flag_unmapped_labels
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - dataset
+    - label
+  data_tests:
+  - one_row_per_key:
+      name: flag_unmapped_labels_one_row_per_dataset_label
+      arguments:
+        columns: *id001
   columns:
   - name: dataset
     data_type: varchar

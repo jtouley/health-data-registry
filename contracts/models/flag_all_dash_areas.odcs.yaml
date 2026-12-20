@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: flag_all_dash_areas
 name: Review queue - NNDSS areas whose every week is '-'
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Lists NNDSS reporting areas and conditions where every published week has an empty current-week count flagged '-' (no reported cases), the pattern behind issue #14, so a maintainer can check whether the area reports the condition at all."
   usage: "A review queue for maintainers. It removes and changes nothing: each '-' stays as published, a count with no number and its flag (no reported cases). By the maintainer's declaration of 25 Nov 2026 (NNDSS contract, noCasesCode), '-' means not reported, never a reported zero, so no answer counts it as 0 (issues #14, #173)."
-  limitations: "An area with truly no cases in every week looks the same as one that does not report the condition; only the publisher can tell them apart."
+  limitations: "An area with truly no cases in every week looks the same as one that does not report the condition; only the publisher can tell them apart. Conditions are matched exactly as published, so a condition whose label changes spelling between years (the catalog lists variants such as 'Hepatitis B, acute' and 'Hepatitis, B, acute') is two pairs here, each judged on its own weeks (an open question: matching them needs a reviewed label key)."
 schema:
   - name: flag_all_dash_areas
     physicalName: flag_all_dash_areas
@@ -21,12 +21,16 @@ schema:
       - {property: tableShape, value: registry}
     properties:
       - name: states
+        primaryKey: true
+        primaryKeyPosition: 1
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "Reporting area, as NNDSS spells it in the latest year listed; two spellings in that year: the alphabetically last."
         customProperties: [{property: role, value: dimension}]
       - name: label
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: VARCHAR
         logicalType: string
         required: true
