@@ -22,10 +22,16 @@ portals:
 # resource type is dataset and its provenance is official: community uploads, views, charts and maps are left out,
 # whatever the query asked for. page_size and max_pages bound one portal's listing (data.cdc.gov held 1,103 official
 # datasets on 17 Dec 2026); a listing that reaches max_pages stops and says so, never silently cut.
+# A page answered 429 or 503 (busy) is asked again as its Retry-After says, at most max_retries times per page; a
+# single wait longer than max_wait_seconds, or one that would end after screen.max_run_minutes, fails that portal's
+# listing as a busy page did before, keeping its rows from the last run (#946). The two keys come together or not at
+# all; without them a busy page is not retried.
 catalog_api:
   url: "https://{portal}/api/catalog/v1"
   page_size: 100
   max_pages: 50
+  max_retries: 3
+  max_wait_seconds: 120
 
 # The automated screen (hard rule 9: a suggestion for a reviewer, stored and shown labelled as an automated screen,
 # never as a fact about a dataset). A dataset is sent when it is new since the last run, when its publisher's
