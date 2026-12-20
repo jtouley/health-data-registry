@@ -169,3 +169,10 @@ tests/test_commit_checks.py :: def test_mutation_shards_asks_mutate_changed_s_ow
 tests/test_commit_checks.py :: def test_mutation_shards_reports_a_split_past_the_matrix_limit
 tests/test_commit_checks.py :: def test_mutation_shards_refuses_untracked_python_it_would_count
 tests/test_mutate_changed.py :: def test_headroom_failure_counts_from_max_shards
+
+# #1001's audit: adapters/tableau.py's dashboard_worksheets has no caller outside its test, so the function and
+# its one test go together in the follow-up PR.
+tests/test_tableau.py :: def test_dashboard_worksheets_from_zones
+# #863 deletes control_plane/limits.yaml, unread since #862, together with contract_check.LIMITS_CONFIG and the
+# test of that file's isolation rule, which then tests nothing.
+tests/test_contract_compatibility.py :: def test_the_limits_config_lands_alone
