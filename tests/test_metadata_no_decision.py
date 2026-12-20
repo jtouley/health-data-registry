@@ -155,18 +155,22 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 
 
 # #913's three bumps (gbdScope, metadata since #950), each read against the text the current hub release was built with.
+# The two NNDSS bumps were followed by #471's countsDeaths (a schema-class change, 0.7.0 and 0.2.0), so their earlier
+# releases are no longer served without a rebuild: NNDSS_AFTER_471 below checks that instead.
 THIRTEEN = {
+    "cdc_arln_cauris": ("0.1.0", "0.1.1", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
+}
+NNDSS_AFTER_471 = {
     "cdc_nndss_weekly": (
         "0.6.0",
-        "0.6.1",
+        "0.7.0",
         "d4573e59a2b60c9b067abdb3c0c44810913a97e898a1449c47cc82f73320b5d2",
     ),
     "cdc_nndss_annual_tables": (
         "0.1.0",
-        "0.1.1",
+        "0.2.0",
         "82ec0d4b625c0e71a3398b579a4c1381158e8a51b7fd4022d97ba8ec7777d7de",
     ),
-    "cdc_arln_cauris": ("0.1.0", "0.1.1", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
 }
 # #977's bump (measureMeaning and an open question, metadata under #995), landed before this change.
 THIRTEEN["cdc_nssp_ed_trajectories"] = (
@@ -187,6 +191,20 @@ def test_913s_metadata_bumps_are_served_from_the_earlier_release_with_no_decisio
     released = _release(tmp_path / "release", ds_id, old, old_sha)
     _, m = Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
     assert m.release_contract_version == old
+
+
+@pytest.mark.parametrize("ds_id", sorted(NNDSS_AFTER_471))
+def test_471s_schema_change_stops_serving_the_earlier_nndss_release(ds_id: str, tmp_path: Path) -> None:
+    """#471's countsDeaths is not a metadata change, so the text #913's release was built with no longer reads
+    without a rebuilt release, though it stays kept: the hosted server refuses it rather than serve deaths as cases."""
+    old, new, old_sha = NNDSS_AFTER_471[ds_id]
+    ds = load_registry(ROOT).get(ds_id)
+    assert ds.contract.version == new
+    assert (old, old_sha) not in ds.metadata_from and (old, old_sha) not in ds.compatible_from
+    released = _release(tmp_path / "release", ds_id, old, old_sha)
+    with pytest.raises(HubError) as refused:
+        Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
+    assert refused.value.code == "contract_mismatch"
 
 
 def test_the_release_must_record_the_kept_texts_own_sha256(tmp_path: Path) -> None:
