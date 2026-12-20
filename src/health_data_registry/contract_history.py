@@ -1,4 +1,4 @@
-"""Earlier contract texts a contract may read without an owner decision: metadata-only changes (#986).
+"""Earlier contract texts a contract may read without an owner decision: metadata-only changes (#999).
 
 The maintainer's decision of 20 Dec 2026, relayed in the lead session (session_01TipAHLZan3wdSdyhFTcNzr): a contract
 change whose every changed path is in a compatible change class (contracts/_change_classes.yaml; only `metadata` is

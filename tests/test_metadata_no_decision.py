@@ -1,4 +1,4 @@
-"""Metadata-only contract changes need no owner decision (the maintainer's decision of 20 Dec 2026, #986).
+"""Metadata-only contract changes need no owner decision (the maintainer's decision of 20 Dec 2026, #999).
 
 A release or lake snapshot built with an earlier contract text is read by the installed one when every path that
 changed between the two is metadata (contracts/_change_classes.yaml), checked from the earlier text kept in

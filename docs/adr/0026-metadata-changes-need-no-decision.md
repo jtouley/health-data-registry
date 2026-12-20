@@ -7,7 +7,7 @@
 - **Amends:** hard rule 3 in [CLAUDE.md](../../CLAUDE.md#hard-rules), and the compatibility decisions of
   [ADR 0017](0017-immutable-raw-reproducible-builds.md) (decisions.py): a compatibility decision is no longer needed
   for a metadata-only change. It is still needed, and still refused, for anything else.
-- **Related:** [#986](https://github.com/jtouley/health-data-registry/pull/986) (this change), #950 (gbdScope is
+- **Related:** [#999](https://github.com/jtouley/health-data-registry/pull/999) (this change), #950 (gbdScope is
   metadata), #913 (the three bumps that prompted it), `contracts/_change_classes.yaml`.
 
 ## Context
