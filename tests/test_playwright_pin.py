@@ -13,7 +13,7 @@ import re
 import tomllib
 from pathlib import Path
 
-import pytest
+import playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN_COMMENT = re.compile(r"#\s*Pinned to the Chromium build \(revision (?P<rev>\d+)\)")
@@ -36,14 +36,12 @@ def _pinned_version() -> str:
 
 
 def test_the_installed_playwright_is_the_pinned_one() -> None:
-    playwright = pytest.importorskip("playwright")
     from importlib.metadata import version
 
     assert version("playwright") == _pinned_version(), playwright.__file__
 
 
 def test_the_drivers_chromium_revision_is_the_one_the_pin_names() -> None:
-    playwright = pytest.importorskip("playwright")
     browsers = Path(playwright.__file__).parent / "driver" / "package" / "browsers.json"
     revisions = {
         b["name"]: str(b["revision"])
