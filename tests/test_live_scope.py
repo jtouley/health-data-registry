@@ -211,7 +211,59 @@ def test_another_countys_question_reads_its_own_pages(reg: Registry) -> None:
     tools.get_series(
         reg, eng, condition="Chlamydia", locations=["Kent County, Michigan"], source_id=DS, fmt="json"
     )
-    assert set(site.calls[4:]) == {url(t, c, s) for t, c in (("S", "0"), ("C", "41")) for s in "NR"}
+    # Michigan's pages are held already (#658): only Kent's are read, and the read keeps both.
+    assert site.calls[4:] == [url("C", "41", s) for s in "NR"]
+
+
+def test_alternating_counties_read_each_page_once_while_they_fit(reg: Registry) -> None:
+    # #658: Wayne, Keweenaw, Wayne reads 6 pages (Michigan, Wayne, Keweenaw), not 12.
+    site = Site(site_pages())
+    eng = _engine(reg, site)
+    for county in ("Wayne", "Keweenaw", "Wayne"):
+        got = tools.get_series(
+            reg,
+            eng,
+            condition="Chlamydia",
+            locations=[f"{county} County, Michigan"],
+            source_id=DS,
+            fmt="json",
+        )
+        assert isinstance(got, dict) and got.get("rows"), got
+        assert {r[0] for r in got["rows"]} == {f"{county} County, Michigan"}
+    assert sorted(site.calls) == sorted(site_pages())  # each of the six pages once
+    held = eng.manifest(DS)
+    assert sorted(held.source_urls) == sorted(site_pages()) and len(held.raw_sha256) == 6
+    note = next(n for n in held.notes if "holds only the publisher's pages for" in n)
+    assert all(p in note for p in ("Michigan", "Wayne County, Michigan", "Keweenaw County, Michigan"))
+    both = tools.get_series(
+        reg, eng, condition="Chlamydia", source_id=DS, fmt="json",
+        locations=["Wayne County, Michigan", "Keweenaw County, Michigan"],
+    )  # fmt: skip
+    assert isinstance(both, dict) and {r[0] for r in both["rows"]} == {
+        "Wayne County, Michigan", "Keweenaw County, Michigan",
+    }  # fmt: skip
+    assert len(site.calls) == 6  # one read holds both counties
+
+
+def test_held_pages_are_kept_only_within_live_max_pages(reg: Registry) -> None:
+    from health_data_registry.adapters.html_table import template_pages
+
+    ds = reg.get(DS)
+    tpl = ds.entry.source.config().pages
+    five = [f"{c} County, Michigan" for c in ("Kent", "Oakland", "Macomb", "Genesee", "Ingham")]
+    asked = page_scope(ds, five, place_match_key)
+    assert asked is not None
+    five_pages = [u for u, _v in template_pages(ds.entry, tpl, asked)]
+    assert len(five_pages) == tpl.live_max_pages  # Michigan and five counties: as many as one read may hold
+    site = Site({**site_pages(), **dict.fromkeys(five_pages, page("S", "0", "N"))})
+    eng = _engine(reg, site)
+    tools.get_series(
+        reg, eng, condition="Chlamydia", locations=["Wayne County, Michigan"], source_id=DS, fmt="json"
+    )
+    assert len(site.calls) == 4
+    tools.get_series(reg, eng, condition="Chlamydia", locations=five, source_id=DS, fmt="json")
+    # Wayne's pages with these would be 14: the question's own 12 are read, Michigan's again among them.
+    assert sorted(site.calls[4:]) == sorted(five_pages)
 
 
 def test_page_two_of_a_county_answer_uses_the_same_read(

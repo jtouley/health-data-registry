@@ -21,11 +21,12 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import math
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC
 from importlib import resources
 from typing import Any, Final
@@ -191,9 +192,14 @@ def covers(held: Scope | None, wanted: Scope | None) -> bool:
 class LiveTable:
     records: list[dict[str, Any]]
     manifest: Manifest
-    fetched: float  # time.monotonic() when fetched
+    fetched: float  # time.monotonic() when fetched (its first page's read, for a read extended since)
     dashboard: bool = False  # read with the browser: kept for DASHBOARD_TTL_S rather than LIVE_TTL_S
     scope: Scope | None = None  # the pages this read holds (page_scope); None: every page
+    # What a later read of more of the source's pages needs to describe the union (extend_live): each page's fetch
+    # without its bytes, the layouts and the method provenance the pages gave.
+    fetches: tuple[RawFetch, ...] = ()
+    layouts: Mapping[str, str] = field(default_factory=dict)
+    provenance: Mapping[str, str] = field(default_factory=dict)
 
     def fresh(self, now: float | None = None) -> bool:
         ttl = DASHBOARD_TTL_S if self.dashboard else LIVE_TTL_S
@@ -203,8 +209,62 @@ class LiveTable:
 def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
     """Page through the publisher in memory and describe the result; nothing touches the disk. With `scope`, only
     those of the source's declared pages (html_table pages)."""
+    records, fetches, layouts, provenance = _read_pages(ds, get, scope)
+    return _table(ds, get, records, fetches, layouts, provenance, scope, fetched=time.monotonic())
+
+
+def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTable | None:
+    """`held` (a fresh read of some of the source's places) with the pages of `wanted`'s places it lacks read now,
+    and nothing it holds read again; None when the two together would be more pages than the catalog's
+    live_max_pages, so the caller reads `wanted` alone. The table returned holds both reads, its manifest names
+    every place and page in it, and it is kept only as long as `held` was (its first page sets the time)."""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    tpl = cfg.pages if isinstance(cfg, HtmlTableConfig) else None
+    pset = tpl.place_set() if tpl is not None else None
+    if tpl is None or pset is None or held.scope is None or not held.fresh():
+        return None
+
+    def rows(scope: Scope) -> list[tuple[str, ...]]:
+        return [
+            tuple(row)
+            for row in pset.values
+            if all(row[i] in scope.get(f, frozenset()) for i, f in enumerate(pset.fields))
+        ]
+
+    def scope_of(chosen: Iterable[tuple[str, ...]]) -> Scope:
+        # Exact: one field's value alone names a place's tuple (PageParameters checks it for a set with places).
+        picked = list(chosen)
+        return {f: frozenset(r[i] for r in picked) for i, f in enumerate(pset.fields)}
+
+    have = rows(held.scope)
+    missing = [r for r in rows(wanted) if r not in have]
+    if not missing:
+        return held
+    # Every other parameter set (the statistic) is read whole for each place (html_table.template_pages).
+    if (len(have) + len(missing)) * math.prod(len(p.values) for p in tpl.parameters if p is not pset) > (
+        tpl.live_max_pages
+    ):
+        return None
+    union = scope_of([*have, *missing])
+    records, fetches, layouts, provenance = _read_pages(ds, get, scope_of(missing))
+    return _table(
+        ds,
+        get,
+        [*held.records, *records],
+        [*held.fetches, *fetches],
+        {**held.layouts, **layouts},
+        {**held.provenance, **provenance},
+        union,
+        fetched=held.fetched,
+    )
+
+
+def _read_pages(
+    ds: Dataset, get: Any, scope: Scope | None
+) -> tuple[list[dict[str, Any]], list[RawFetch], dict[str, str], dict[str, str]]:
     from health_data_registry.adapters import pages
-    from health_data_registry.crawl import override_notes
 
     fields = sorted({c.source_field for c in ds.contract.columns})
     records: list[dict[str, Any]] = []
@@ -213,7 +273,9 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
     provenance: dict[str, str] = {}
     for page in pages(ds.entry, get, fields=fields, live=True, scope=scope):
         refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
-        fetches.append(page.fetch)
+        fetches.append(
+            replace(page.fetch, content=b"")
+        )  # the records are what is kept, never the bytes twice
         layouts.update(page.layout)
         provenance.update(
             page.provenance
@@ -221,7 +283,24 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
         records += [{k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records]
     if not fetches:
         raise ValueError(f"{ds.id}: the publisher returned nothing")
+    return records, fetches, layouts, provenance
+
+
+def _table(
+    ds: Dataset,
+    get: Any,
+    records: list[dict[str, Any]],
+    fetches: list[RawFetch],
+    layouts: dict[str, str],
+    provenance: dict[str, str],
+    scope: Scope | None,
+    *,
+    fetched: float,
+) -> LiveTable:
+    from health_data_registry.crawl import override_notes
+
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
+    first = min(f.retrieved_at for f in fetches).astimezone(UTC)  # when the reuse time started (fetched)
     digest = hashlib.sha256("".join(f.sha256 for f in fetches).encode()).hexdigest()[:12]
     m = Manifest(
         dataset=ds.id,
@@ -239,7 +318,7 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
         origin="publisher",
         notes=[
             attribution(ds),
-            kept_note(ds, retrieved.isoformat()),
+            kept_note(ds, first.isoformat()),
             *scope_note(ds, scope),
             *override_notes(get),
         ],
@@ -247,8 +326,9 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
         method=method_record(ds.entry, provenance),
     )
     return LiveTable(
-        records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser, scope=scope
-    )
+        records=records, manifest=m, fetched=fetched, dashboard=ds.entry.source.browser, scope=scope,
+        fetches=tuple(fetches), layouts=dict(layouts), provenance=dict(provenance),
+    )  # fmt: skip
 
 
 LIVE_MODELS = "live_models.yml"
