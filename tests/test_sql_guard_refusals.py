@@ -64,3 +64,125 @@ def test_a_failure_while_writing_the_sql_is_refused_as_not_sql(monkeypatch: pyte
 
 def test_initcap_with_no_value_is_refused() -> None:
     assert refused("SELECT initcap() FROM deaths").code in ("parse_error", "forbidden_function")
+
+
+# --- the SQL that runs is the SQL that was checked (issues #71, #77, #105, #171) --------------------------------
+
+
+@pytest.mark.parametrize(
+    "sql,words",
+    [
+        ("SELECT initcap(state) FROM deaths", "initcap() is not allowed"),
+        ("SELECT length(state, year) FROM deaths", "takes one value"),
+        ("SELECT len(state, year) FROM deaths", "takes one value"),
+        ("SELECT char_length(state, year) FROM deaths", "takes one value"),
+        ("SELECT current_date(state) FROM deaths", "takes no value"),
+        ("SELECT today(state) FROM deaths", "takes no value"),
+        ("SELECT current_timestamp(state, NULL) FROM deaths", "takes no value"),
+    ],
+)
+def test_a_function_sqlglot_would_rewrite_off_the_allowlist_is_refused(sql: str, words: str) -> None:
+    """Issue #71: sqlglot wrote these as array_to_string with a lambda, typeof and octet_length, or AT TIME ZONE."""
+    e = refused(sql)
+    assert e.code == "forbidden_function" and words in e.message
+
+
+def test_the_plain_forms_still_run() -> None:
+    q = guard_sql(
+        "SELECT length(state), len(cause), current_date AS d, current_timestamp AS t, today() AS y FROM deaths",
+        allowed_tables=TABLES,
+    )
+    assert "TYPEOF" not in q.sql and "TIME ZONE" not in q.sql
+
+
+@pytest.mark.parametrize(
+    "sql,expected",
+    [
+        ("SELECT - ~5 AS v", -(~5)),
+        ("SELECT - ~ ~5 AS v", -(~(~5))),
+        ("SELECT ~ ~5 AS v", ~(~5)),
+        ("SELECT ~ -5 AS v", ~(-5)),
+        ("SELECT - -5 AS v", 5),
+    ],
+)
+def test_two_signs_in_a_row_run_as_they_were_checked(sql: str, expected: int) -> None:
+    """Issue #77: "- ~x" was written "-~x", which DuckDB reads as one unknown operator; brackets keep them apart."""
+    import duckdb
+
+    q = guard_sql(sql, allowed_tables=TABLES)
+    assert duckdb.connect(":memory:").execute(q.sql).fetchone() == (expected,)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH t AS (SELECT state, -////op FROM deaths) SELECT state FROM t",
+        "WITH t AS (SELECT state, -////op) SELECT state FROM t",
+    ],
+)
+def test_a_name_made_of_operator_signs_is_refused(sql: str) -> None:
+    """Issue #171: sqlglot read "-////op" as a negated column named "//", which DuckDB then read as operator -//."""
+    e = refused(sql)
+    assert e.code == "parse_error" and "// is not a name" in e.message
+
+
+def test_a_quoted_name_with_signs_is_an_ordinary_name() -> None:
+    q = guard_sql('SELECT state AS "a//b" FROM deaths', allowed_tables=TABLES)
+    assert '"a//b"' in q.sql
+
+
+@pytest.mark.parametrize(
+    "sql,code",
+    [
+        ("SELECT * FROM read_csv('x')", "table_function"),
+        ("SELECT * FROM (VALUES (1)) AS t(a)", "table_function"),
+        ("SELECT * FROM main.deaths", "forbidden_construct"),
+        ("SELECT * FROM duckdb_settings", "forbidden_construct"),
+        ("SELECT version()", "forbidden_function"),
+        ("SELECT main.lower(state) FROM deaths", "forbidden_function"),
+        ("SELECT list_transform([1], x -> x + 1)", "forbidden_function"),
+        (
+            "SELECT CASE WHEN true THEN (x -> x) END",
+            "forbidden_construct",
+        ),  # a lambda is no reviewed expression
+        ("SELECT array_to_string([state], '') FROM deaths", "forbidden_function"),
+        ("SELECT -~9", "forbidden_function"),
+        ("SELECT * FROM (WITH c AS (SELECT 1 AS a) SELECT * FROM c) AS t, c", "forbidden_construct"),
+        ("DELETE FROM deaths", "parse_error"),  # json_serialize_sql reads SELECTs only
+        ("SELECT (", "parse_error"),
+    ],
+)
+def test_duckdbs_own_parse_refuses_what_the_guard_never_reviewed(sql: str, code: str) -> None:
+    """Issue #105: the SQL that runs is read again with DuckDB's json_serialize_sql: every table reference must be a
+    catalogued table, a WITH part in scope or a subquery, and every function a reviewed one, in DuckDB's names."""
+    with pytest.raises(SqlRefused) as e:
+        sql_guard._check_as_duckdb_reads_it(sql, TABLES)
+    assert e.value.code == code
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM deaths AS read_csv",  # DuckDB reads a catalogued table with an alias, not a call
+        "WITH c AS (SELECT state FROM deaths) SELECT * FROM c JOIN pop USING (state)",
+        "SELECT state FROM deaths UNION ALL SELECT state FROM pop ORDER BY ALL LIMIT 3",
+        "SELECT state, (SELECT max(year) FROM pop) FROM deaths WHERE state IN (SELECT state FROM pop)",
+        "SELECT count(*) FILTER (WHERE deaths > 1), rank() OVER (ORDER BY year) FROM deaths GROUP BY year",
+        "SELECT DATE '2020-01-01' - INTERVAL 2 WEEKS, CAST(year AS TEXT), year BETWEEN 1 AND 2 FROM deaths",
+    ],
+)
+def test_duckdbs_own_parse_passes_what_the_guard_allows(sql: str) -> None:
+    sql_guard._check_as_duckdb_reads_it(sql, TABLES)
+
+
+def test_the_guard_refuses_when_duckdb_would_read_another_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever sqlglot writes, the guard returns only SQL DuckDB reads as reviewed: a future rewrite fails closed."""
+    from sqlglot import exp
+
+    monkeypatch.setattr(exp.Select, "sql", lambda self, *_a, **_k: "SELECT version() FROM deaths")
+    assert refused("SELECT state FROM deaths").message == sql_guard.NOT_AS_CHECKED
+
+
+def test_every_duckdb_function_the_guard_admits_by_name_is_reviewed() -> None:
+    """An untyped function the guard admits reaches DuckDB under its own name, so the re-read must know it."""
+    assert sql_guard._ANONYMOUS_FUNCTIONS <= sql_guard._DUCKDB_FUNCTIONS

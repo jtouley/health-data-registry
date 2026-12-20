@@ -15,7 +15,9 @@ model or a person. Two layers stand between that text and anything but a read of
    a join, a subquery, a CTE or a set operation alike), bounds how large a value it can build
    (:func:`_check_output_size`), and injects or clamps the outer ``LIMIT``. What runs is SQL regenerated from the checked tree
    (comments dropped), never the caller's text, and DuckDB's own parser must agree that it is a
-   single ``SELECT``.
+   single ``SELECT`` that reads only catalogued tables, its own WITH parts and subqueries, and calls only
+   reviewed functions, in DuckDB's names (:func:`_check_as_duckdb_reads_it`), so SQL sqlglot writes
+   differently from the tree it checked is refused, never run.
 2. :func:`harden` locks the connection the views live on: no file or network access (except the
    exact files the views read, via ``allowed_paths``), no extension install or autoload, capped
    memory, threads and temp spill, then ``lock_configuration`` so no statement can undo it. Even a
@@ -37,6 +39,7 @@ are ported. ``polars``/``structlog`` are replaced by plain tuples and stdlib ``l
 from __future__ import annotations
 
 import difflib
+import json
 import logging
 import re
 import threading
@@ -187,7 +190,7 @@ _FUNCTIONS: Final = _classes(
     "Sign", "Greatest", "Least", "Coalesce", "Nullif", "SafeDivide", "IsNan", "IsInf",
     # text
     "Lower", "Upper", "Trim", "Length", "Substring", "Replace", "Concat", "ConcatWs", "Left",
-    "Right", "SplitPart", "StrPosition", "Pad", "Initcap", "Reverse", "StartsWith", "EndsWith",
+    "Right", "SplitPart", "StrPosition", "Pad", "Reverse", "StartsWith", "EndsWith",
     "Contains", "RegexpLike", "RegexpFullMatch", "RegexpILike", "RegexpExtract", "RegexpReplace",
     # dates and times
     "Year", "Quarter", "Month", "Week", "WeekOfYear", "Day", "DayOfMonth", "DayOfWeek",
@@ -356,6 +359,10 @@ def guard_sql(
 
     for node in tree.walk():
         node.comments = None  # the generated SQL carries no caller text outside literals and names
+        if isinstance(node, exp.Neg | exp.BitwiseNot) and isinstance(node.this, exp.Neg | exp.BitwiseNot):
+            # sqlglot writes "- ~x" as "-~x" and "~ ~x" as "~~x", which DuckDB reads as one operator ("-~", "~~"):
+            # brackets keep the two signs apart, so DuckDB reads what was checked (issue #77).
+            node.set("this", exp.Paren(this=node.this))
     try:
         generated = tree.sql(dialect=_DIALECT)
     except (SqlglotError, ValueError, RecursionError) as e:
@@ -363,6 +370,7 @@ def guard_sql(
         # there, issue #72): every failure is the guard's own refusal.
         raise SqlRefused("parse_error", NOT_SQL) from e
     _require_single_select(generated)
+    _check_as_duckdb_reads_it(generated, tables)
     return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
 
 
@@ -500,6 +508,156 @@ def _require_single_select(sql: str) -> None:
         raise SqlRefused("not_select", READ_ONLY)
 
 
+# What DuckDB's own parse of the SQL that runs may hold (issue #105). sqlglot checks one tree and DuckDB reads the
+# text sqlglot writes; where the two disagree (a function sqlglot rewrites into others, two signs DuckDB reads as one
+# operator), this re-read refuses, whatever the cause. Each list is fixed and reviewed, in DuckDB's own names.
+_DUCKDB_FUNCTIONS: Final = frozenset(
+    {
+        # aggregates
+        "count", "count_star", "count_if", "countif", "sum", "avg", "mean", "min", "max", "median",
+        "quantile", "quantile_cont", "quantile_disc", "approx_quantile", "approx_count_distinct",
+        "stddev", "stddev_pop", "stddev_samp", "variance", "var_pop", "var_samp", "corr", "covar_pop",
+        "covar_samp", "any_value", "arg_max", "arg_min", "argmax", "argmin", "max_by", "min_by",
+        "arg_max_null", "arg_min_null", "first", "last", "bool_and", "bool_or", "mode", "kurtosis",
+        "kurtosis_pop", "skewness", "regr_slope", "regr_intercept", "regr_r2", "regr_count", "regr_avgx",
+        "regr_avgy", "regr_sxx", "regr_syy", "regr_sxy", "fsum", "favg", "sumkahan", "kahan_sum", "product",
+        "geomean", "geometric_mean", "entropy", "mad",
+        # window
+        "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
+        "first_value", "last_value", "nth_value",
+        # numbers
+        "abs", "ceil", "ceiling", "floor", "round", "trunc", "sqrt", "cbrt", "exp", "ln", "log", "log2",
+        "log10", "sign", "greatest", "least", "coalesce", "nullif", "isnan", "isinf", "isfinite",
+        "round_even", "even", "pi", "gcd", "lcm", "factorial", "fdiv", "fmod", "ifnull", "pow", "power",
+        "divide",
+        # text
+        "lower", "upper", "lcase", "ucase", "trim", "ltrim", "rtrim", "length", "len", "char_length",
+        "bit_length", "substring", "substr", "replace", "concat", "concat_ws", "left", "right",
+        "split_part", "strpos", "instr", "position", "lpad", "rpad", "reverse",
+        "starts_with", "ends_with", "suffix", "prefix", "contains", "regexp_matches",
+        "regexp_full_match", "regexp_extract", "regexp_replace", "regexp_split_to_array",
+        "strip_accents", "string_split", "str_split",
+        # dates and times
+        "year", "quarter", "month", "week", "weekofyear", "day", "dayofmonth", "dayofweek", "isodow",
+        "dayofyear", "hour", "minute", "second", "date_part", "datepart", "date_trunc", "datetrunc",
+        "date_diff", "datediff", "date_add", "date_sub", "strftime", "strptime", "try_strptime",
+        "current_date", "current_timestamp", "get_current_timestamp", "now", "today",
+        "current_localtimestamp", "make_date", "make_timestamp", "last_day", "epoch", "epoch_ms",
+        "dayname", "monthname", "yearweek", "isoyear", "century", "decade", "era", "to_years",
+        "to_months", "to_days", "age", "time_bucket", "to_timestamp",
+        # INTERVAL n <unit>, as DuckDB reads it
+        "to_millennia", "to_centuries", "to_decades", "to_quarters", "to_weeks", "to_hours", "to_minutes",
+        "to_seconds", "to_milliseconds", "to_microseconds",
+        # lists and structs built inline
+        "list_value", "struct_pack", "row", "array_length", "list_contains", "array_contains",
+        "list_has", "array_has", "array_value",
+    }
+)  # fmt: skip
+# Operators DuckDB's parse names as functions (arithmetic, ||, bitwise, LIKE's ~~ forms, brackets on a list).
+_DUCKDB_OPERATORS: Final = frozenset(
+    {
+        "+", "-", "*", "/", "//", "%", "**", "^", "||", "&", "|", "<<", ">>", "~", "xor", "~~", "!~~",
+        "~~*", "!~~*", "~~~", "!~~~", "array_extract", "array_slice", "list_extract", "list_slice",
+        "struct_extract", "struct_extract_at", "like_escape", "not_like_escape", "ilike_escape",
+        "not_ilike_escape",
+    }
+)  # fmt: skip
+# Expression classes, and the table references a FROM may hold (a catalogued table, a WITH part or a subquery).
+_DUCKDB_CLASSES: Final = frozenset(
+    {
+        "CONSTANT", "COLUMN_REF", "FUNCTION", "WINDOW", "SUBQUERY", "COMPARISON", "CONJUNCTION", "OPERATOR",
+        "CASE", "CAST", "BETWEEN", "STAR", "TYPE",
+    }
+)  # fmt: skip
+_DUCKDB_TABLE_REFS: Final = frozenset({"BASE_TABLE", "JOIN", "SUBQUERY", "EMPTY"})
+_DUCKDB_NOT_TABLES: Final = frozenset(
+    {"TABLE_FUNCTION", "EXPRESSION_LIST", "PIVOT", "SHOW_REF", "COLUMN_DATA", "DELIM_GET"}
+)
+NOT_AS_CHECKED = (
+    "The query was not run: DuckDB, the engine that runs it, would read part of it differently from how it was "
+    "checked. Write that part more simply (plain functions and brackets around each sign), or split the question up."
+)
+
+TABLES_ONLY = "Only catalogued tables can be read: table functions and file or web reads are not allowed."
+
+_reader = threading.local()
+
+
+def _duckdb_reading(sql: str) -> dict[str, object]:
+    """DuckDB's own parse of ``sql`` (json_serialize_sql), on a connection of this thread's that reads no file."""
+    con = getattr(_reader, "con", None)
+    if con is None:
+        con = duckdb.connect(":memory:")
+        con.execute("SET enable_external_access = false")
+        con.execute("SET lock_configuration = true")
+        _reader.con = con
+    row = con.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()
+    doc: dict[str, object] = json.loads(row[0]) if row else {"error": True}
+    return doc
+
+
+def _scoped(node: object, ctes: frozenset[str]) -> Iterator[tuple[dict[str, object], frozenset[str]]]:
+    """Every dict in DuckDB's tree, with the WITH names visible at it: a query's WITH names are seen only inside
+    that query (its own WITH parts see one another, a superset of what DuckDB binds, so a doubt is a refusal later,
+    in the binder, never a read of another table)."""
+    if isinstance(node, dict):
+        cte_map = node.get("cte_map")
+        if isinstance(cte_map, dict) and cte_map.get("map"):
+            ctes = ctes | {str(item.get("key", "")).casefold() for item in cte_map["map"]}
+        yield node, ctes
+        for v in node.values():
+            yield from _scoped(v, ctes)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _scoped(v, ctes)
+
+
+def _table_leaves(ref: object) -> Iterator[object]:
+    if isinstance(ref, dict) and ref.get("type") == "JOIN":
+        yield from _table_leaves(ref.get("left"))
+        yield from _table_leaves(ref.get("right"))
+    else:
+        yield ref
+
+
+def _check_as_duckdb_reads_it(sql: str, tables: Mapping[str, frozenset[str]]) -> None:
+    """Refuse unless DuckDB's own parse of the SQL that runs reads only catalogued tables, the query's WITH parts and
+    subqueries (never a table function, a VALUES list or a schema-qualified name), and calls only reviewed functions
+    and operators (issue #105). It is checked on DuckDB's tree, not sqlglot's, so a rewrite or a misreading between
+    the two (issues #71, #77, #171) is refused rather than run."""
+    try:
+        doc = _duckdb_reading(sql)
+    except duckdb.Error as e:
+        raise SqlRefused("parse_error", NOT_SQL) from e
+    statements = doc.get("statements")
+    if doc.get("error") or not isinstance(statements, list) or len(statements) != 1:
+        raise SqlRefused("parse_error", NOT_SQL)
+    root = statements[0].get("node") if isinstance(statements[0], dict) else None
+    if not isinstance(root, dict) or root.get("type") not in ("SELECT_NODE", "SET_OPERATION_NODE"):
+        raise SqlRefused("not_select", READ_ONLY)
+    for d, ctes in _scoped(root, frozenset()):
+        cls, kind = d.get("class"), d.get("type")
+        if isinstance(cls, str) and cls not in _DUCKDB_CLASSES:
+            raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+        if kind in _DUCKDB_NOT_TABLES:
+            raise SqlRefused("table_function", TABLES_ONLY)
+        if "from_table" in d:
+            for leaf in _table_leaves(d["from_table"]):
+                leaf_kind = leaf.get("type") if isinstance(leaf, dict) else None
+                if leaf_kind in _DUCKDB_NOT_TABLES:
+                    raise SqlRefused("table_function", TABLES_ONLY)
+                if leaf_kind not in _DUCKDB_TABLE_REFS:
+                    raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+        if kind == "BASE_TABLE":
+            name = str(d.get("table_name", "")).casefold()
+            if d.get("schema_name") or d.get("catalog_name") or (name not in tables and name not in ctes):
+                raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+        if cls in ("FUNCTION", "WINDOW"):
+            name = str(d.get("function_name", "")).casefold()
+            if d.get("schema") or d.get("catalog") or name not in _DUCKDB_FUNCTIONS | _DUCKDB_OPERATORS:
+                raise SqlRefused("forbidden_function", NOT_AS_CHECKED)
+
+
 def _function_name(node: exp.Expr) -> str:
     if isinstance(node, exp.Anonymous):
         return str(node.name)
@@ -590,10 +748,7 @@ def _check_nodes(tree: exp.Expr) -> None:
         if isinstance(node, exp.Identifier):
             _check_name(node)
         if isinstance(node, exp.Table) and not isinstance(node.this, exp.Identifier):
-            raise SqlRefused(
-                "table_function",
-                "Only catalogued tables can be read: table functions and file or web reads are not allowed.",
-            )
+            raise SqlRefused("table_function", TABLES_ONLY)
         if isinstance(node, exp.Fetch | exp.LimitOptions):
             raise SqlRefused("bad_limit", "Use a plain LIMIT with a whole number of rows.")
         if isinstance(node, exp.Placeholder | exp.Parameter):
@@ -614,6 +769,7 @@ def _check_nodes(tree: exp.Expr) -> None:
             raise SqlRefused("too_large", _UNBOUNDED_MESSAGE)
         if isinstance(node, _SLOW_CLASSES):
             raise SqlRefused("slow_function", _SLOW_MESSAGE)
+        _check_rewritten(node)
         if isinstance(node, exp.Anonymous):
             if str(node.name).casefold() in _ANONYMOUS_FUNCTIONS:
                 continue
@@ -632,6 +788,43 @@ def _check_nodes(tree: exp.Expr) -> None:
             raise SqlRefused("not_select", READ_ONLY)
         raise SqlRefused(
             "forbidden_construct", f"This part of the query is not supported: {node.key.upper()}."
+        )
+
+
+# What sqlglot's DuckDB writer turns into other functions (issue #71): length(x, y) into typeof and octet_length,
+# current_date(x) and current_timestamp(x) into AT TIME ZONE (timezone). Refused here with the plain form, before the
+# check of what DuckDB reads (_check_as_duckdb_reads_it) would refuse them by the names the query never wrote.
+_NO_ARGUMENTS: Final = _classes("CurrentDate", "CurrentTimestamp")
+_ONE_ARGUMENT: Final = _classes("Length")
+# A name DuckDB reads without quotes: letters, digits, _ and $, not starting with a digit or $.
+_BARE_NAME: Final = re.compile(r"[^\W\d][\w$]*")
+
+
+def _check_rewritten(node: exp.Expr) -> None:
+    """Refuse the calls sqlglot would write as functions nobody reviewed, and names DuckDB would read as operators."""
+    if isinstance(node, _NO_ARGUMENTS) and any(v not in (None, [], False) for v in node.args.values()):
+        name = "current_date (or today())" if isinstance(node, exp.CurrentDate) else "current_timestamp"
+        raise SqlRefused(
+            "forbidden_function", f"{name} takes no value here: write it on its own, with nothing in it."
+        )
+    if isinstance(node, _ONE_ARGUMENT) and any(
+        v not in (None, [], False) for k, v in node.args.items() if k != "this"
+    ):
+        raise SqlRefused(
+            "forbidden_function", "length() (or len, char_length) takes one value here, as in length(state)."
+        )
+    if (
+        isinstance(node, exp.Identifier)
+        and not node.args.get("quoted")
+        and not _BARE_NAME.fullmatch(node.name)
+    ):
+        # sqlglot read "-////x" as a negated column named "//", written back as "-// //x", which DuckDB reads as one
+        # operator "-//" (issue #171).
+        shown = node.name[:_NAME_SHOWN]
+        raise SqlRefused(
+            "parse_error",
+            f"The query is not valid SQL: {shown} is not a name. Check the query for a stray symbol, or put a name "
+            "that has symbols in it in double quotes.",
         )
 
 
