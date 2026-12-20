@@ -315,12 +315,22 @@ path and a key; issues are de-duplicated by that key against every earlier fix i
 The bot's pull request turns on auto-merge, so it merges on a green "CI result" with no maintainer click: the runs
 are the review (hard rule 17; the gate audit's G17, the maintainer's decision of 20 Dec 2026, #1017). The workflow
 does that only when main's ruleset requires "CI result" and GitHub's file list for the pull request holds only
-paths under `control_plane/readiness_runs/`, and it pins auto-merge to the commit it pushed (`expectedHeadOid`), so
-a later push to the branch can't ride along. Otherwise, or on any API error, it opens the pull request without
-auto-merge and the maintainer merges it. It doesn't wait for the Trusted gate, which reads nothing in that folder
-and is never a required check (#138, closed as not planned). Main's ruleset requires no approving review and no
-code-owner review today; if it ever does, auto-merge waits for that review too. The bot's commit carries no agent trailers and runs no pre-commit hooks: it changes only the export, which
-the pull request's full CI checks.
+paths under `control_plane/readiness_runs/`, and it turns auto-merge on for the commit it pushed
+(`expectedHeadOid`: GitHub refuses if the head has already moved). Otherwise, or on any API error or a refused
+auto-merge, it opens the pull request without auto-merge and the maintainer merges it. That check holds only when
+auto-merge is turned on: anyone with write access can still push to a `bot/golive-runs-*` branch afterwards and
+have it merge on green, and could as well open and merge a readiness pull request of their own, because main
+requires no approval. So, as for every pull request, whoever has write access can merge readiness content;
+`contract_check.py` keeps a readiness pull request to its folder, and the runs' own records (sets, scores, the
+sealed copies in the private ops dataset) are what a reviewer checks them against. It doesn't wait for the Trusted
+gate, which is advisory and never a required check (#138, closed as not planned); the gate still runs on the pull
+request and reports. Main's ruleset requires no approving review and no code-owner review today; if it ever does,
+auto-merge waits for that review too. One setting is an open question: the ruleset's
+`require_extra_approval_for_unattributed_changes` is on, and the bot's commit carries no agent trailers, so if
+GitHub counts it as unattributed, auto-merge waits for an approval; the first readiness pull request will show
+which. A refused auto-merge leaves the pull request open with a warning; an API error after the pull request is
+open fails the step, so the run shows red with the pull request listed. The bot's commit carries no agent trailers
+and runs no pre-commit hooks: it changes only the export, which the pull request's full CI checks.
 
 The environment `eval` needs, besides what the sealed TEST run uses: `EVAL_HF_TOKEN` with write access to the ops
 eval dataset, `EVAL_BOT_TOKEN` (a GitHub App, preferably, limited to pushing `bot/**` branches and opening pull

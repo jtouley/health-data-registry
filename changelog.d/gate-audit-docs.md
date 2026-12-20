@@ -7,6 +7,6 @@
   `pre-pr/` rules.
 - The go-live eval's readiness pull request no longer waits for the Trusted gate (the gate audit's G17, #1017): it
   turns on auto-merge when main's ruleset requires "CI result" and GitHub lists only `control_plane/readiness_runs/`
-  files, pinned to the commit the bot pushed. So a readiness pull request merges on a green "CI result" with no
+  files, for the commit the bot pushed (`expectedHeadOid`, checked when auto-merge is turned on). So a readiness pull request merges on a green "CI result" with no
   maintainer click (hard rule 17: the runs are the review). The Trusted gate is advisory and never a required check
   (#138, closed as not planned).
