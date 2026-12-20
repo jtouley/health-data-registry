@@ -87,7 +87,14 @@ from health_data_registry.registry import (
     parse_contract,
     spelling_key,
 )
-from health_data_registry.staging import raw_fields, silver_schema, staged_source, typed_select
+from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
+from health_data_registry.staging import (
+    period_mark_sql,
+    raw_fields,
+    silver_schema,
+    staged_source,
+    typed_select,
+)
 
 MODELS_DIR = Path("transform/models")
 STAGING_DIR = MODELS_DIR / "staging"
@@ -196,9 +203,6 @@ def number_format_fields(ds: Dataset) -> list[str]:
     """The fields the https_file adapter writes beside each sheet column of an xlsx source: the cell's number format,
     under '<column> (number format)' (adapters/https_file.py), so the raw source holds every field the load hands on
     (hard rule 15, #517). One per sheet column the load hands on; none for the adapter's own fields."""
-    from health_data_registry.adapters import DOCUMENT_FIELDS
-    from health_data_registry.adapters.https_file import FORMAT_SUFFIX
-    from health_data_registry.source_config import HttpsFileConfig
 
     cfg = ds.entry.source.config()
     if not isinstance(cfg, HttpsFileConfig) or cfg.format != "xlsx":
@@ -1701,8 +1705,6 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     ]
     for c in contract.columns:
         if c.period_marks:
-            from health_data_registry.query import period_mark_sql
-
             out.append(
                 (
                     f"{c.name}_period_mark",

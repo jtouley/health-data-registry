@@ -42,7 +42,7 @@ from health_data_registry.sql_guard import (
     harden,
     run_guarded,
 )
-from health_data_registry.staging import ContractLayoutRefused
+from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -905,17 +905,6 @@ def label_key_sql(expr: str, renamed: Sequence[tuple[str, str]] = ()) -> str:
         return key
     whens = " ".join(f"WHEN {_lit(label_key(a))} THEN {_lit(label_key(b))}" for a, b in renamed)
     return f"CASE {key} {whens} ELSE {key} END"
-
-
-def period_mark_sql(column: Column, expr: str) -> str:
-    """SQL for what a marked period's mark means, from the contract's periodMarks: "'*' = <the publisher's
-    footnote>" when the period ends with a declared mark, else NULL. The period itself is never changed."""
-    whens = " ".join(
-        f"WHEN ends_with(CAST({expr} AS VARCHAR), {_lit(m)}) AND CAST({expr} AS VARCHAR) <> {_lit(m)} "
-        f"THEN {_lit(f"'{m}' = {why} (the publisher's footnote)")}"
-        for m, why in column.period_marks
-    )
-    return f"CASE {whens} END" if whens else "NULL"
 
 
 # The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or

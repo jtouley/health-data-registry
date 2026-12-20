@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from health_data_registry import source_config
 from health_data_registry.adapters.errors import LayoutError
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import Strict
@@ -103,9 +104,8 @@ class AdapterType:
 
 TYPES: dict[str, AdapterType] = {}
 
-# Metadata a document type adds to every row it reads (hard rule 8): which document the row was read from, as the
-# provenance shows it. Added, never a publisher value, so ELT allows it; a contract declares the ones it keeps.
-DOCUMENT_FIELDS: tuple[str, str, str] = ("document_url", "document_sha256", "document_retrieved_at")
+# Metadata a document type adds to every row it reads (hard rule 8); defined in source_config.
+DOCUMENT_FIELDS = source_config.DOCUMENT_FIELDS
 
 
 def document_fields(fetch: RawFetch) -> dict[str, str]:
