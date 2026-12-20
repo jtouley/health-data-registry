@@ -196,8 +196,9 @@ NEXT_STEP_CLASS: tuple[tuple[re.Pattern[str], ExpectedClass], ...] = (
 )
 FIELD_LINE_RE = re.compile(r"^#?\s*(?P<key>[a-z_]+)\s*[:=]\s*(?P<value>.*\S)\s*$", re.M)
 # The plain headings a text answer prints each decline part under (tools.NEXT_STEP_HEADING and tools._DECLINE_PARTS,
-# #949: a physician never sees a field name), read as that field. tests/test_eval_scorer.py checks they agree with the
-# server's own; older transcripts' `<field>: <value>` lines are still read by FIELD_LINE_RE.
+# #949: a physician never sees a field name), read as that field; a table answer's named parts print under the same
+# headings in its `#` notes (tools.EXTRA_HEADINGS, #954), and no other note starts with one. tests/test_eval_scorer.py
+# checks they agree with the server's own; older transcripts' `<field>: <value>` lines are still read by FIELD_LINE_RE.
 PLAIN_HEADINGS: dict[str, str] = {
     "What to do next:": "next_step",
     "Close spellings (check one means what you meant):": "did_you_mean",

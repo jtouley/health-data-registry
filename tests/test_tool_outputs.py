@@ -152,9 +152,8 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
     none = _json(tools.list_sources(registry, eng, condition="mumps", fmt="json"))
     assert none["rows"] == [] and none["notes"] == [
-        "No source matches; try without a condition or geography.",
-        "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
-        "and ask again with that label.",
+        "No source matches. What to do next: Try again without a condition or geography, or open describe_dataset "
+        "for a source search_datasets lists, pick one of its condition labels, and ask again with that label.",
         tools.NO_DATA_HERE,
     ]
     assert _json(tools.list_sources(registry, eng, geography_level="county", fmt="json"))["rows"] == []
