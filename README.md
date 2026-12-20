@@ -161,7 +161,7 @@ The technical detail lives in these pages:
 
 ### Run it locally
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 or 3.13 if needed) and Git.
+You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 if needed) and Git.
 
 ```bash
 git clone https://github.com/jtouley/health-data-registry.git
