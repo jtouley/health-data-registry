@@ -26,7 +26,8 @@ request's head with its merge base (git merge-base BASE HEAD) and fails when the
    skip and allow-no-config variables) in code, a workflow, the Makefile or scripts/ (not in prose), or removes a
    hook from .pre-commit-config.yaml;
 6. gate files: changes the gate's own files (this module and .github/workflows/trusted-gate.yml) together with
-   anything but tests, files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md).
+   anything but tests, the allowlist, files under docs/, CHANGELOG.md and changelog fragments
+   (changelog.d/<short-name>.md).
 
 The allowlist (ALLOWLIST) is read from the pull request itself: an entry lands with the change that needs it, and
 the gate's summary lists each entry the change adds, so a reviewer sees every line it allows itself.
@@ -57,7 +58,8 @@ import yaml
 
 ALLOWLIST = ".github/ratchet-allowlist.txt"
 # The files main's gate runs (python -m health_data_registry.ratchet imports the package's __init__ first).
-# The gate itself: main's copy of this module and the workflow that runs it. Tests may change with them.
+# The gate itself: main's copy of this module and the workflow that runs it. Tests and the allowlist (the gate's own
+# data) may change with them.
 GATE_FILES = frozenset({".github/workflows/trusted-gate.yml", "src/health_data_registry/ratchet.py"})
 # What may come with a change to the gate's own files: tests, docs, CHANGELOG.md, and a changelog fragment, the one place a
 # change's changelog entry goes (scripts/changelog.py; changelog.d/README.md). A fragment's name is exactly what
@@ -80,8 +82,8 @@ NEXT_STEPS = {
     "threshold": "Restore it. Only the maintainer can lower a floor, by changing the gate in a pull request of its"
     " own.",
     "sealed sets": "Revert the change under eval/sealed/.",
-    "gate files": "Move the gate change to a pull request of its own; only tests, files under docs/, CHANGELOG.md"
-    " and changelog fragments (changelog.d/<short-name>.md) may come with it.",
+    "gate files": "Move the gate change to a pull request of its own; only tests, the allowlist, files under docs/,"
+    " CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md) may come with it.",
     "required check": "Restore it. If the required checks really change, the maintainer changes the ruleset first.",
     "hooks": "Remove it: every commit goes through the hooks.",
     "links": "Commit the file itself, not a link to it.",
@@ -261,7 +263,7 @@ def check_isolation(changes: list[Change]) -> list[Finding]:
     gate = sorted(paths & GATE_FILES)
     rest = sorted(
         p
-        for p in paths - GATE_FILES
+        for p in paths - GATE_FILES - {ALLOWLIST}
         if not (p.startswith(("docs/", "tests/")) or p == "CHANGELOG.md" or CHANGELOG_FRAGMENT.fullmatch(p))
     )
     if gate and rest:
@@ -269,7 +271,8 @@ def check_isolation(changes: list[Change]) -> list[Finding]:
             Finding(
                 "gate files", gate[0], 0,
                 f"the gate's own files ({', '.join(gate)}) change in a pull request of their own, with nothing but "
-                f"tests, files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md); this "
+                f"tests, the allowlist, files under docs/, CHANGELOG.md and changelog fragments "
+                f"(changelog.d/<short-name>.md); this "
                 f"one also "
                 f"changes {plural(len(rest), 'other file')}: "
                 f"{', '.join(rest[:5])}",

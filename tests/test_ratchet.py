@@ -1870,7 +1870,9 @@ def test_the_init_module_is_not_a_gate_file_and_tests_may_come_with_the_gate() -
     assert check({}, {"src/health_data_registry/__init__.py": "x\n", "src/a.py": "y\n"}) == []
     assert check({}, {"src/health_data_registry/ratchet.py": "x\n", "tests/test_ratchet.py": "y\n"}) == []
     f = one(check({}, {"src/health_data_registry/ratchet.py": "x\n", "src/a.py": "y\n"}))
-    assert f.rule == "gate files" and "tests, files under docs/" in f.message
+    assert f.rule == "gate files" and "tests, the allowlist, files under docs/" in f.message
+    gate_and_allowlist = {"src/health_data_registry/ratchet.py": "x\n", r.ALLOWLIST: "# none\n"}
+    assert [f.rule for f in check({}, gate_and_allowlist)] == []
 
 
 def test_plural() -> None:
