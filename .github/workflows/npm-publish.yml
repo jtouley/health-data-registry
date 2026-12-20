@@ -128,9 +128,35 @@ jobs:
       - name: Add the licence files to the package
         run: cp LICENSE NOTICE npm/
 
+      # npm attaches a trusted publisher only to a package that already exists, so the very first publish can't use
+      # OIDC. For that one release the maintainer may set NPM_FIRST_PUBLISH_TOKEN, a short-lived granular publish
+      # token, as a secret of the `npm` environment (docs/dev/distribution.md, owner steps). npm 11.5+ tries OIDC
+      # first and falls back to the token. With no secret set, nothing here changes. The secret is read in this job
+      # only, behind the environment's tags-only rule, and its value is never printed.
+      - name: First-publish token
+        id: first-publish
+        env:
+          FIRST_PUBLISH_TOKEN: ${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}
+        run: |
+          if [ -n "$FIRST_PUBLISH_TOKEN" ]; then
+            echo "used=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::NPM_FIRST_PUBLISH_TOKEN is set in the npm environment, so this publish may fall back to a token. It is for the first publish only: once the package exists, set its trusted publisher on npmjs.com, delete the secret and revoke the token."
+          else
+            echo "used=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish
         working-directory: npm
-        run: npm publish --provenance --access public
+        env:
+          FIRST_PUBLISH_TOKEN: ${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}
+        run: |
+          if [ -n "$FIRST_PUBLISH_TOKEN" ]; then export NODE_AUTH_TOKEN="$FIRST_PUBLISH_TOKEN"; fi
+          npm publish --provenance --access public
+
+      - name: Remind to remove the first-publish token
+        if: always() && steps.first-publish.outputs.used == 'true'
+        run: |
+          echo "::warning::This run had NPM_FIRST_PUBLISH_TOKEN. Set the trusted publisher on npmjs.com (docs/dev/distribution.md, owner step 4), then delete the npm environment secret NPM_FIRST_PUBLISH_TOKEN and revoke the token on npmjs.com."
 
   mcpb:
     name: Claude Desktop extension
