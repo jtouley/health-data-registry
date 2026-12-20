@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.7.0
+version: 0.8.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -82,6 +82,15 @@ subgroup_words:
 # context, not the answer. Every word here is such an asked_with word today (tests/test_suggest_roles.py checks
 # it), so none sits here without effect.
 not_people_words: [isolates, susceptibility, susceptible, resistance, resistant]
+
+# Words that ask for a percent of tests positive: positives over the people tested. suggest_datasets never offers a
+# source as the answer to one unless it declares a percent of tests positive (a metric measure named with these
+# words, such as NREVSS's test_positivity): counts (cases, screening detections) come without the number tested,
+# and a percent of visits, deaths or people vaccinated is a percent of something else.
+positivity_words: [positivity, "percent positive", "per cent positive", "percentage positive", "proportion positive"]
+# Words that ask for positivity only beside a percent word above ("what percent of tests were positive"): alone they
+# ask for a count ("how many people tested positive", "how many tests were positive").
+positive_words: [positive]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.

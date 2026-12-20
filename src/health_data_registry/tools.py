@@ -2052,6 +2052,35 @@ def _holds_measure(registry: Registry, ds: Dataset, measure: str) -> bool:
     return any(s.measure == measure or ws & named(s) for s in _all_series(ds))
 
 
+def _asks_positivity(registry: Registry, low: str) -> bool:
+    """Whether a question asks for a percent of tests positive: a positivity word, or a positive word beside a
+    percent word ("what percent of tests were positive"); a positive word alone asks for a count
+    (_question_words.yaml)."""
+    words = registry.words
+
+    def says(ws: Sequence[str]) -> bool:
+        return bool(ws) and coverage.phrase_pattern(ws).search(low) is not None
+
+    return says(words.positivity_words) or (
+        says(words.positive_words) and says(words.measures.get("percent", []))
+    )
+
+
+def _holds_positivity(registry: Registry, ds: Dataset) -> bool:
+    """Whether a source declares a percent of tests positive: a series whose metric's measure, or whose own
+    asked_with words, are named with the positivity words (NREVSS's and NSSP's test_positivity). A percent of
+    visits, deaths or people vaccinated is a percent of something else. Declarations only, never free text."""
+    ws = registry.words.positivity_words
+    if not ws:
+        return False
+    pattern = coverage.phrase_pattern(ws)
+    metrics = {m.name: m.measure for m in ds.semantic.metrics}
+    return any(
+        pattern.search(" ".join([metrics.get(s.metric, "").replace("_", " "), *s.asked_with]))
+        for s in _all_series(ds)
+    )
+
+
 def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
     """The subgroup values a source publishes as separate named series of one kind (sex, age group), from its
     semantic model's structure only: series of the same condition and metric that differ in one filter, pinned to
@@ -2300,6 +2329,8 @@ def suggest_datasets(
     asks_hospitalized = (
         bool(hospital_words) and coverage.phrase_pattern(hospital_words).search(low) is not None
     )
+    # A percent of tests positive ("screening positivity"): positives over the people tested (_question_words.yaml).
+    asks_positivity = _asks_positivity(registry, low)
     said = {w.lower() for w in registry.words.question_words}
     # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
     # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
@@ -2428,6 +2459,13 @@ def suggest_datasets(
             why_not.append(
                 f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not figures for hospitalized patients"
             )
+            measure_why[e.id] = why_not[-1]
+        elif (
+            asks_positivity and not asks_cases and hits and not _holds_positivity(registry, ds)
+            # No gate-word exemption here, unlike hospitalized: "positivity" is a percent word, so it would open the
+            # gate of every percent series (vaccination coverage) that is not a percent of tests.
+        ):
+            why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, {NOT_TESTED}")
             measure_why[e.id] = why_not[-1]
         gated = _only_when_asked_with(ds)
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
@@ -2803,7 +2841,22 @@ def _feasibility_said(
         elif k.startswith("subgroup: ") and p["status"] == "unknown":
             gaps.append(f"By {k.removeprefix('subgroup: ')}: {p['detail'].split(' ', 1)[1]}.")
     measure = by.get("measure")
-    if measure is not None and measure["part"] == "measure" and not direct:
+    untested = (
+        [x for x in listing if x in measure_blocked and NOT_TESTED in measure["detail"]] if measure else []
+    )
+    if untested and not direct:
+        # A percent positive asked of counts alone: the counts are the best there is, and the number tested is the
+        # gap. It leads when nothing else does, and follows a lead that can't give a percent positive either; a
+        # source that may publish its own percent positive leads alone, with no gap of another source stacked on it.
+        said_untested = (
+            f"{names(untested)} has {what(untested)}{where}, but not how many people were tested, so the percent "
+            "positive can't be worked out from it; get_series gives the counts."
+        )
+        if not out:
+            out.append(said_untested)
+        elif not any(_holds_positivity(registry, registry.get(sid)) for sid in listing):
+            gaps.append(said_untested)
+    elif measure is not None and measure["part"] == "measure" and not direct:
         sid = next((x for x in listing if x in measure_blocked), "")
         if sid:
             held = measure["detail"].split(f"{sid} holds ", 1)[-1].split(";")[0]
@@ -2816,6 +2869,10 @@ def _feasibility_said(
         )
         out.append(f"{names(best)} tracks {what(best)}, but not quite as you asked:")
     return out + gaps[:2]
+
+
+# Why a source of counts alone can't answer a percent of tests positive (suggest_datasets' measure gap).
+NOT_TESTED = "not the number of people tested, so no percent positive can be worked out from it"
 
 
 # What each part of a question comes to (#904): suggest_datasets' feasibility summary, for client programs only
