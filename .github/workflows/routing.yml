@@ -464,6 +464,7 @@ jobs:
           issue=${found%%$'\n'*}
           if [ -z "$issue" ]; then
             issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
+              -f "labels[]=type: bug" -f "labels[]=area: routing" -f "labels[]=priority: p2" \
               -f body="One comment per failed run of the routing check (routing.yml) on main, after a merge or at night. Open the run for the totals; per-question rows exist for DEV only, and a sealed result is never a reason to change tools, synonyms or the catalog (hard rule 14). Close this issue once the failures are dealt with; the next failure opens a new one." \
               --jq .number)
           fi

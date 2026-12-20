@@ -162,7 +162,7 @@ def test_a_regression_opens_one_issue_and_passes(ct: ModuleType, tmp_path: Path)
     assert "https://run/100" in summary
     [(method, path, body)] = api.sent
     assert (method, path) == ("POST", "/repos/o/r/issues")
-    assert body["title"] == ct.ISSUE_TITLE and body["labels"] == ["type: ci"]
+    assert body["title"] == ct.ISSUE_TITLE and body["labels"] == ["type: ci", "area: ci", "priority: p3"]
     assert "Tests (Python 3.12): 400 s of work against a median of 208 s" in body["body"]
 
 

@@ -49,6 +49,8 @@ BASELINE_P90_FACTOR = 1.25
 BASELINE_MIN_EXTRA_S = 60.0
 BASELINE_EVENTS = frozenset({"push", "schedule", "workflow_dispatch"})
 LABEL = "type: ci"
+# A workflow's GITHUB_TOKEN issue starts no issue-triage.yml run (#343), so the issue carries its triage labels itself.
+TRIAGE_LABELS = ("area: ci", "priority: p3")
 ISSUE_TITLE = "CI time regression"
 REPO = re.compile(r"^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$")
 # A step the runner or the setup owns: not the change's time. Exact names, so a new step is counted unless it is
@@ -250,7 +252,11 @@ def sync_issue(get: GetJson, send: SendJson, repo: str, run_url: str, summary_te
         if "pull_request" not in i and i.get("title") == ISSUE_TITLE
     ]
     if not open_:
-        made = send("POST", f"/repos/{repo}/issues", {"title": ISSUE_TITLE, "body": body, "labels": [LABEL]})
+        made = send(
+            "POST",
+            f"/repos/{repo}/issues",
+            {"title": ISSUE_TITLE, "body": body, "labels": [LABEL, *TRIAGE_LABELS]},
+        )
         return f"opened #{(made or {}).get('number', '?')}"
     issue = min(open_, key=lambda i: int(i["number"]))
     number = int(issue["number"])

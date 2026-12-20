@@ -51,6 +51,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = "tests"
 MARKER = "network"
 LABEL = "live-checks-failing"
+# A workflow's GITHUB_TOKEN issue starts no issue-triage.yml run (#343), so the issue carries its triage labels itself.
+TRIAGE_LABELS = ("type: data", "area: data", "priority: p2")
 LABEL_COLOR = "b60205"
 TITLE = "Live publisher checks failing"
 # Written in every tracking issue's body by this script only; a label alone can be added to any issue.
@@ -411,7 +413,9 @@ def sync_issue(
             done.append(f"closed #{dup} as a duplicate of #{number}")
         return done
     ensure_label(send, repo)
-    made = send("POST", f"/repos/{repo}/issues", {"title": TITLE, "body": body, "labels": [LABEL]})
+    made = send(
+        "POST", f"/repos/{repo}/issues", {"title": TITLE, "body": body, "labels": [LABEL, *TRIAGE_LABELS]}
+    )
     return [f"opened #{(made or {}).get('number', '?')}"]
 
 

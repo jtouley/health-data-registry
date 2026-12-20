@@ -340,7 +340,10 @@ def test_a_failure_opens_one_labelled_issue(lc: ModuleType) -> None:
         ("POST", f"/repos/{REPO}/issues"),
     ]
     issue = api.sent[1][2]
-    assert issue["labels"] == ["live-checks-failing"] and issue["title"] == lc.TITLE
+    assert (
+        issue["labels"] == ["live-checks-failing", "type: data", "area: data", "priority: p2"]
+        and issue["title"] == lc.TITLE
+    )
     body = issue["body"]
     assert "`tests/integration/test_live_x.py::test_contract_structure`: `field gone @someone`" in body
     assert RUN_URL in body and SHA[:12] in body and "test_live_y.py::test_z" in body

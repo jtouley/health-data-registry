@@ -40,6 +40,9 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/mutation.yml"
 WORKFLOW_FILE = "mutation.yml"
 LABEL = "mutation-survivors"
+# A workflow's GITHUB_TOKEN issue starts no issue-triage.yml run (#343), so the issue carries its triage labels itself;
+# the survivors' area depends on the functions, so the maintainer picks it.
+TRIAGE_LABELS = ("needs-triage",)
 SHA = re.compile(r"^[0-9a-f]{40}$")
 REPO = re.compile(r"^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$")
 RUN_URL = re.compile(r"^https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+$")
@@ -205,7 +208,11 @@ def sync_issues(
         elif any(all(f"`{s}`" in str(i.get("body") or "") for s in survivors) for i in same):
             done.append(f"left closed (already explained): {title}")
         else:
-            made = send("POST", f"/repos/{repo}/issues", {"title": title, "body": body, "labels": [LABEL]})
+            made = send(
+                "POST",
+                f"/repos/{repo}/issues",
+                {"title": title, "body": body, "labels": [LABEL, *TRIAGE_LABELS]},
+            )
             done.append(f"opened #{(made or {}).get('number', '?')}: {title}")
     return done
 

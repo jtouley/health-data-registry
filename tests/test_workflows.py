@@ -274,3 +274,54 @@ def test_a_failed_weekly_fuzzing_run_files_an_issue() -> None:
     (step,) = report["steps"]
     assert step["env"]["TITLE"] == "Weekly fuzzing failed"
     assert "gh issue comment" in step["run"] and "gh issue create" in step["run"]
+
+
+# The repository's triage labels (CONTRIBUTING.md, "Issues"), as they exist on GitHub. A label a workflow names that
+# does not exist makes `gh issue create` fail, so a new one is created on GitHub first, then added here.
+TRIAGE_TYPES = {f"type: {t}" for t in ("bug", "ci", "data", "docs", "security", "enhancement", "question")}
+AREAS = ("accessibility", "analysis", "ci", "contracts", "control-plane", "data", "dbt", "eval", "hosted")
+TRIAGE_AREAS = {
+    f"area: {a}" for a in (*AREAS, "places", "refresh", "routing", "security", "tools", "transform")
+}
+TRIAGE_PRIORITIES = {f"priority: p{n}" for n in range(4)}
+# Opened by a workflow but kept out of triage on purpose: an append-only record, not a work item.
+UNTRIAGED_ISSUES = {("sealed-test.yml", "Sealed TEST use log")}
+
+
+def _issue_labels(env: dict[str, str], run: str) -> list[set[str]]:
+    """Each label set a step can open an issue with: its LABELS env, a LABELS="..." it assigns, or labels[]= fields."""
+    sets = [set(env["LABELS"].split(","))] if "LABELS" in env else []
+    sets += [set(m.split(",")) for m in re.findall(r'^\s*LABELS="([^"$]+)"$', run, re.M)]
+    fields = set(re.findall(r'-f "labels\[\]=([^"$]+)"', run))
+    return sets + ([fields] if fields else [])
+
+
+def _is_triaged(labels: set[str]) -> bool:
+    known = TRIAGE_TYPES | TRIAGE_AREAS | TRIAGE_PRIORITIES | {"needs-triage"}
+    full = bool(labels & TRIAGE_TYPES) and bool(labels & TRIAGE_AREAS) and bool(labels & TRIAGE_PRIORITIES)
+    return labels <= known and (full or "needs-triage" in labels)
+
+
+def test_every_issue_a_workflow_opens_carries_its_triage_labels() -> None:
+    """GitHub starts no issue-triage.yml run for an issue opened with GITHUB_TOKEN (#343), so every issue a workflow
+    opens names a type, an area and a priority (or needs-triage) itself, from labels that exist."""
+    opened = 0
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job_id, job in workflow["jobs"].items():
+            for step in job.get("steps", []):
+                run, env = step.get("run", ""), step.get("env", {})
+                creates = run.count("gh issue create")
+                posts = re.findall(r'gh api "repos/\$GITHUB_REPOSITORY/issues" -f title="\$(\w+)"', run)
+                if not creates and not posts:
+                    continue
+                titles = {m for m in re.findall(r'title="([^"$]+)"', run)} | {env.get("TITLE", "")}
+                if any((path.name, t) in UNTRIAGED_ISSUES for t in titles):
+                    continue
+                where = (path.name, job_id, step.get("name"))
+                assert run.count('--label "$LABELS"') == creates, where
+                label_sets = _issue_labels(env, run)
+                assert label_sets, where
+                assert all(_is_triaged(s) for s in label_sets), (where, label_sets)
+                opened += creates + len(posts)
+    assert opened >= 8  # the sweep found the workflows' issue steps
