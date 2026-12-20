@@ -62,7 +62,7 @@ conditions:
   # below and the contract's open question 'NA variant'), never renamed, never read as a lineage and never dropped.
   # Unlisted, it failed validate and held back the release of 16 December 2026.
   dimension: variant
-  source: "CDC's own SARS-CoV-2 variant (Pango lineage) names in the variant proportions table, exactly as published on data.cdc.gov (checked 11 Dec 2026); the column description defines the column as the name of the variant the estimate is for, some being aggregates of all that variant's subvariants. 'Other' is CDC's own label for the variants it does not list."
+  source: "CDC's own variant labels in the SARS-CoV-2 variant proportions table, exactly as published on data.cdc.gov (every distinct value, checked 20 Dec 2026); the column description defines the column as the name of the variant the estimate is for, some being aggregates of all that variant's subvariants. Most are Pango lineage names. 'Other' is CDC's own label for the variants it does not list. 'NA' is listed exactly as CDC writes it: CDC doesn't say what it means, so it is not read as a lineage name or as Other (the contract's open question 'NA variant')."
   labels:
     - "A.2.5"
     - "AY.1"

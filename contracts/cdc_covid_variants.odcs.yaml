@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_variants
 name: SARS-CoV-2 Variant Proportions
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -127,7 +127,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. 34 Nowcast rows carry the label NA, kept exactly as CDC writes it; CDC doesn't say what it means (open question 'NA variant'). A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
+        description: "The SARS-CoV-2 variant the estimate is for, by CDC's name (column description: 'The name of the variant that the estimate is for. (Note that some variants are aggregates of all that variant's subvariants.)'), such as XFG or JN.1, or 'Other'. Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as CDC writes it; CDC doesn't say what it means (open question 'NA variant'). A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC's variants page), so a parent's share falls when a child is split out."
         examples: ["XFG", "JN.1", "PJ.2.1", "Other"]
         customProperties:
           - {property: role, value: dimension}
@@ -204,6 +204,13 @@ schema:
             type: sql
             description: "A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11 read -2.22e-16, float noise around 0 as CDC sent it, so the check allows 1e-9 either side and passes on them: a warning means a value really outside 0 to 1, for example a change of scale to percent. It warns rather than holding the build."
             query: "SELECT COUNT(*) FROM {object} WHERE share < -1e-9 OR share > 1 + 1e-9"
+            mustBe: 0
+          - id: na_variant_rows_as_first_read
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every row with the variant label NA read on 2026-12-20 (34 Nowcast rows) had a share of 0 and an interval of 0 to 0. CDC doesn't say what NA means (open question 'NA variant'), so an NA row with any other share or interval, or one that isn't a Nowcast, is reported for review before anyone reads it as a variant's share. It warns and never holds the build; the rows stay as published."
+            query: "SELECT COUNT(*) FROM {object} WHERE variant = 'NA' AND (model_type <> 'smoothed' OR share IS DISTINCT FROM 0 OR share_lower IS DISTINCT FROM 0 OR share_upper IS DISTINCT FROM 0)"
             mustBe: 0
       - name: share_lower
         physicalType: DOUBLE

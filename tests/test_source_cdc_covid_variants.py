@@ -497,6 +497,8 @@ GOOD = [
     ("USA", "2026-10-24", "XFG", "empiric", "4_week", "2026-11-20", 0.21, 0.18, 0.24, "0"),
     ("5", "2026-04-11", "XFG", "smoothed", "4_week", "2026-04-10", 0.55, 0.40, 0.70, "NULL"),
     ("5", "2025-05-24", "XFG", "weighted", "biweekly", "2025-06-20", 0.01, None, None, "1"),
+    # CDC's NA label as first read (2026-12-20): a Nowcast row with a share of 0 and an interval of 0 to 0.
+    ("USA", "2025-12-20", "NA", "smoothed", "4_week", "2025-12-19", 0.0, 0.0, 0.0, "NULL"),
 ]
 
 
@@ -512,6 +514,9 @@ GOOD = [
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", -0.01, None, None, "1"), "shares_between_0_and_1", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.5, 0.1, 0.2, "1"), "interval_holds_the_share", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.1, 0.05, None, "1"), "intervals_come_in_pairs", "warn"),
+        (("USA", "2026-01-17", "NA", "smoothed", "4_week", "2026-01-16", 0.4, 0.3, 0.5, "NULL"), "na_variant_rows_as_first_read", "warn"),
+        (("USA", "2026-10-24", "NA", "empiric", "4_week", "2026-11-20", 0.0, 0.0, 0.0, "0"), "na_variant_rows_as_first_read", "warn"),
+        (("5", "2026-01-17", "NA", "smoothed", "4_week", "2026-01-16", 0.0, None, None, "NULL"), "na_variant_rows_as_first_read", "warn"),
     ],
 )  # fmt: skip
 def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule: str, status: str) -> None:

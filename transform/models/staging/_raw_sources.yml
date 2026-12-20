@@ -1598,7 +1598,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -1672,9 +1672,9 @@ sources:
       description: 'Publisher field variant, as text; read into variant (The SARS-CoV-2 variant the estimate is
         for, by CDC''s name (column description: ''The name of the variant that the estimate is for. (Note that
         some variants are aggregates of all that variant''s subvariants.)''), such as XFG or JN.1, or ''Other''.
-        34 Nowcast rows carry the label NA, kept exactly as CDC writes it; CDC doesn''t say what it means (open
-        question ''NA variant''). A lineage is listed on its own once it crosses 1% and has spike changes of concern
-        (CDC''s variants page), so a parent''s share falls when a child is split out.)'
+        Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as CDC writes it; CDC doesn''t say
+        what it means (open question ''NA variant''). A lineage is listed on its own once it crosses 1% and has
+        spike changes of concern (CDC''s variants page), so a parent''s share falls when a child is split out.)'
     - name: week_ending
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The last day (Saturday) of the period
