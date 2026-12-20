@@ -65,7 +65,7 @@ def _staged(dataset_id: str) -> duckdb.DuckDBPyConnection:
             f"INSERT INTO src VALUES ({', '.join('?' * len(fields))})",
             [None if r.get(f) is None else str(r.get(f)) for f in fields],
         )
-    con.execute(f"CREATE TABLE base AS SELECT {staging.typed_select(contract)} FROM src")  # noqa: S608 - generated from the contract
+    con.execute(f"CREATE TABLE base AS SELECT {staging.typed_select(contract)} FROM src")
     return con
 
 
@@ -112,7 +112,7 @@ def _breach(con: duckdb.DuckDBPyConnection, rule: Rule) -> None:
         else:
             numbers = [float(v) for v in rule.valid_values]
             off = f"CAST({max(numbers) + 1} AS {typ})"
-        con.execute(f"INSERT INTO t SELECT * REPLACE ({off} AS {col}) FROM t LIMIT 1")  # noqa: S608 - quoted identifiers
+        con.execute(f"INSERT INTO t SELECT * REPLACE ({off} AS {col}) FROM t LIMIT 1")
     elif rule.metric == "rowCount" and rule.comparator == "mustBeGreaterThan":
         con.execute("DELETE FROM t")
     elif rule.metric == "rowCount" and rule.comparator == "mustBeBetween":
@@ -159,25 +159,25 @@ def test_is_total_row_marks_the_contracts_totals_and_never_reads_null(dataset_id
     name, _typ, flag_sql, _doc = tg.derived_columns(contract)[0]
     assert name == tg.TOTAL_ROW
     con = _typed(dataset_id)
-    flags = [bool_ for (bool_,) in con.execute(f"SELECT {flag_sql} FROM t").fetchall()]  # noqa: S608 - the generated SQL
+    flags = [bool_ for (bool_,) in con.execute(f"SELECT {flag_sql} FROM t").fetchall()]
     if True not in flags:
         # The fixture holds no total row: one row set to the predicate's own label shows the flag marking one.
         atom = _first_literal_atom(total)
         assert atom, f"{dataset_id}: the fixture has no total row and totalRows names no label to make one"
         column, text = atom
-        con.execute(f"INSERT INTO t SELECT * REPLACE ('{text}' AS {tg._q(column)}) FROM t LIMIT 1")  # noqa: S608
-        flags = [bool_ for (bool_,) in con.execute(f"SELECT {flag_sql} FROM t").fetchall()]  # noqa: S608
+        con.execute(f"INSERT INTO t SELECT * REPLACE ('{text}' AS {tg._q(column)}) FROM t LIMIT 1")
+        flags = [bool_ for (bool_,) in con.execute(f"SELECT {flag_sql} FROM t").fetchall()]
     assert None not in flags, f"{dataset_id}: is_total_row read NULL"
     assert True in flags and False in flags, f"{dataset_id}: the fixture shows only {set(flags)}"
     # Exactly the contract's predicate, a NULL result read as false.
-    want = [bool(v) for (v,) in con.execute(f"SELECT ({total}) FROM t").fetchall()]  # noqa: S608
+    want = [bool(v) for (v,) in con.execute(f"SELECT ({total}) FROM t").fetchall()]
     assert flags == want, dataset_id
     # A row whose compared columns are all empty is not a total (the NULL path), never NULL.
     cols = sorted({c.name for c in sqlglot.parse_one(total, dialect="duckdb").find_all(exp.Column)})
     nulls = ", ".join(f"NULL AS {tg._q(c)}" for c in cols)
     (empty,) = con.execute(
         f"SELECT {flag_sql} FROM (SELECT * REPLACE ({nulls}) FROM t LIMIT 1)"
-    ).fetchone() or (None,)  # noqa: S608
+    ).fetchone() or (None,)
     assert empty is False, f"{dataset_id}: a row with {cols} empty read {empty}"
 
 
@@ -196,10 +196,10 @@ def test_the_unmapped_labels_queue_lists_only_unlisted_labels_once_per_source() 
         column = reg.get(ds_id).semantic.dimension(str(cond.dimension)).column
         unlisted = f"not on {ds_id}'s list"
         con.execute(
-            f'CREATE TABLE "int_{ds_id}" AS SELECT * FROM (VALUES (?), (?), (NULL)) AS v({tg._q(column)})',  # noqa: S608
+            f'CREATE TABLE "int_{ds_id}" AS SELECT * FROM (VALUES (?), (?), (NULL)) AS v({tg._q(column)})',
             [cond.labels[0], unlisted],
         )
         want.add((ds_id, unlisted, 1))
     rendered = REF.sub(lambda m: f'"int_{m["id"]}"', sql)
-    rows = con.execute(f"SELECT dataset, label, row_count FROM ({rendered})").fetchall()  # noqa: S608
+    rows = con.execute(f"SELECT dataset, label, row_count FROM ({rendered})").fetchall()
     assert len(rows) == len(want) and set(rows) == want
