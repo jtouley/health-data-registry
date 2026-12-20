@@ -1672,8 +1672,9 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
             "True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows "
             "it totals would count those cases twice."
             if total
-            else "Always false: the table has no total rows to exclude. Every row is a published figure in its "
-            "own right, and a published rate, percent or estimate is never added to another.",
+            else "Always false: the contract declares no total rows for this table, so no row is set apart as "
+            "a total. Whether a row covers others, such as an all-groups row beside its groups, is read from its "
+            "labels, not from this column.",
         )
     ]
     for c in contract.columns:
@@ -1704,8 +1705,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_label",
                     "varchar",
                     f"CASE {_key_sql(c.name)} {whens} ELSE {_q(c.name)} END",
-                    "The label as the earliest years printed it, so a place or group the publisher renamed reads "
-                    "the same in every year.",
+                    "The label as that row printed it, except a label the publisher renamed, which reads as the "
+                    "earlier label it continues, so a renamed place or group has one name in every year.",
                 )
             )
         if c.partial_places:

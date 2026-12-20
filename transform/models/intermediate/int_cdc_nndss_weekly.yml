@@ -491,8 +491,8 @@ models:
       derived_from_contract: true
   - name: states_label
     data_type: varchar
-    description: The label as the earliest years printed it, so a place or group the publisher renamed reads the
-      same in every year.
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
     meta:
       derived_from_contract: true
   - name: states_partial_note

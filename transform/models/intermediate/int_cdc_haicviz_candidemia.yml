@@ -58,20 +58,6 @@ models:
           checks: 'Structural fact of the table (2026-12-11): every row is one of CDC''s four topics. A new topic
             means the layout changed and its unit is unknown.'
   - odcs_check:
-      name: cdc_haicviz_candidemia_enum_topic
-      arguments:
-        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("topic" IS NULL OR trim(CAST("topic" AS VARCHAR))
-          = '') AND "topic" NOT IN ('Incidence', 'Mortality', 'Species', 'Drug resistance')
-        condition: measured = 0
-      config:
-        severity: warn
-        meta:
-          dimension: conformity
-          rule: enum_topic
-          contract: contracts/cdc_haicviz_candidemia.odcs.yaml
-          checks: 'A value of topic is not one the contract lists for it: a new value to review, never read as one
-            of the listed ones.'
-  - odcs_check:
       name: cdc_haicviz_candidemia_enum_viewby
       arguments:
         measure_sql: 'SELECT count(*) FROM {object} WHERE NOT ("viewby" IS NULL OR trim(CAST("viewby" AS VARCHAR))

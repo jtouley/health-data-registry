@@ -282,10 +282,9 @@ ENUM_PREFIX = "enum_"
 
 def enum_rules(columns: Sequence[Any], own: Sequence[Rule] = ()) -> tuple[Rule, ...]:
     """One invalidValues check (severity warn) per contract column with an enum, so a closed list the contract
-    states is checked, not only described (#193). A column whose contract already has its own invalidValues rule
-    keeps that one alone. Empty is never judged here: an empty value is the fill-rate check's question, and a flag
-    column (flagFor) is empty wherever nothing was flagged."""
-    ruled = {r.column for r in own if r.metric == "invalidValues"}
+    states is checked, not only described (#193). A column the contract already checks itself keeps its own rule
+    alone (own_value_rule), so a new value is reported once. Empty is never judged here: an empty value is the
+    fill-rate check's question, and a flag column (flagFor) is empty wherever nothing was flagged."""
     return tuple(
         Rule(
             id=f"{ENUM_PREFIX}{c.name}",
@@ -302,8 +301,17 @@ def enum_rules(columns: Sequence[Any], own: Sequence[Rule] = ()) -> tuple[Rule, 
             may_be_empty=True,
         )
         for c in columns
-        if c.enum and c.name not in ruled
+        if c.enum and not any(own_value_rule(r, c.name) for r in own)
     )
+
+
+def own_value_rule(rule: Rule, column: str) -> bool:
+    """Does a contract rule already check which values `column` takes: an invalidValues or conformity rule on the
+    column, or a sql rule that tests the column with NOT IN (e.g. "WHERE topic NOT IN (...)")?"""
+    if rule.column == column and (rule.metric == "invalidValues" or rule.dimension == "conformity"):
+        return True
+    pattern = rf'(?<![\w])"?{re.escape(column)}"?\s+NOT\s+IN\b'
+    return rule.kind == "sql" and re.search(pattern, str(rule.query or ""), re.IGNORECASE) is not None
 
 
 def _q(ident: str) -> str:

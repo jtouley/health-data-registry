@@ -229,36 +229,6 @@ models:
           checks: 'Note X.a: estimates with a relative standard error over 50% are statistically unreliable and
             not displayed.'
   - odcs_check:
-      name: ahead_ehe_indicators_enum_indicator
-      arguments:
-        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("indicator" IS NULL OR trim(CAST("indicator" AS VARCHAR))
-          = '') AND "indicator" NOT IN ('Diagnoses', 'Incidence', 'Knowledge of status', 'Linkage to care', 'Viral
-          suppression', 'PrEP coverage')
-        condition: measured = 0
-      config:
-        severity: warn
-        meta:
-          dimension: conformity
-          rule: enum_indicator
-          contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'A value of indicator is not one the contract lists for it: a new value to review, never read
-            as one of the listed ones.'
-  - odcs_check:
-      name: ahead_ehe_indicators_enum_counted
-      arguments:
-        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("counted" IS NULL OR trim(CAST("counted" AS VARCHAR))
-          = '') AND "counted" NOT IN ('New diagnoses', 'Estimated incidence', 'Living diagnosed', 'At least one
-          CD4 or VL test', 'VL below 200 copies per milliliter', 'Number prescribed PrEP')
-        condition: measured = 0
-      config:
-        severity: warn
-        meta:
-          dimension: conformity
-          rule: enum_counted
-          contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'A value of counted is not one the contract lists for it: a new value to review, never read as
-            one of the listed ones.'
-  - odcs_check:
       name: ahead_ehe_indicators_enum_denominator_description
       arguments:
         measure_sql: SELECT count(*) FROM {object} WHERE NOT ("denominator_description" IS NULL OR trim(CAST("denominator_description"
@@ -617,7 +587,8 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the table has no total rows to exclude. Every row is a published figure in its own
-      right, and a published rate, percent or estimate is never added to another.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true

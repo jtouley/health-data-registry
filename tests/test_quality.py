@@ -803,8 +803,27 @@ def test_a_contract_s_own_invalid_values_rule_replaces_the_generated_enum_check(
     assert q.enum_rules([_enum_column("kind", ("State", "Region"))], [own]) == ()
 
 
-def test_every_enum_in_the_contracts_has_a_check() -> None:
+def test_a_contract_s_own_sql_value_rule_replaces_the_generated_enum_check() -> None:
+    # Review of #1082: a NOT IN rule written in the contract already reports a new value, so it is reported once.
+    own = q.Rule(
+        id="kinds", kind="sql", description="d", dimension="validity", severity="warn", comparator="mustBe",
+        bound=0, query="SELECT COUNT(*) FROM {object} WHERE \"kind\" NOT IN ('State')",
+    )  # fmt: skip
+    assert q.enum_rules([_enum_column("kind", ("State", "Region"))], [own]) == ()
+    other = q.Rule(
+        **{**own.__dict__, "query": "SELECT COUNT(*) FROM {object} WHERE subkind NOT IN ('State')"}
+    )
+    assert len(q.enum_rules([_enum_column("kind", ("State",))], [other])) == 1
+
+
+def test_every_enum_in_the_contracts_is_checked_once() -> None:
     for ds in load_registry():
         rules = q.rules_for(ds.contract)
-        checked = {r.column for r in rules if r.metric == "invalidValues"}
-        assert {c.name for c in ds.contract.columns if c.enum} <= checked, ds.id
+        for c in ds.contract.columns:
+            if c.enum:
+                assert sum(q.own_value_rule(r, c.name) or r.id == f"enum_{c.name}" for r in rules) >= 1, (
+                    ds.id,
+                    c.name,
+                )
+                assert not (any(q.own_value_rule(r, c.name) for r in ds.contract.quality)
+                            and any(r.id == f"enum_{c.name}" for r in rules)), (ds.id, c.name)  # fmt: skip
