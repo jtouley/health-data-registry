@@ -417,9 +417,9 @@ Mutation tests are in none of these: they are an optional manual run ([Manual mu
   Python run each test once). A README-only change runs no test; a change to a module runs every test file that
   imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
   runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
-  `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). The matrix's Pythons are the
-  changes job's list, so a run on 3.12 alone (every pull request) starts only 3.12's shards and leaves no idle job
-  waiting for a runner. A shard whose share is empty passes. To run one shard locally:
+  `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
+  passes; a 3.13 shard on a run that tests on 3.12 alone (every pull request) tests nothing and says so in a notice.
+  To run one shard locally:
   `uv run pytest -m "not network" -n auto --shard 1/10`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
   every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
