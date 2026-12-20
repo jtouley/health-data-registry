@@ -1,22 +1,17 @@
 name: CI
 
 # What runs where (docs/dev/README.md#ci):
-# Every run tests on Python 3.13, the one Python the project uses (the maintainer's decision of 20 Dec 2026; it
-# replaces the 3.12-on-pull-requests split of the same day).
-# - pull_request, while main has a merge queue (scripts/merge_queue.py): only what the change can affect
-#   (scripts/ci_impact.py). The PR's own run is the gate (CLAUDE.md, "How changes land").
-# - pull_request while main has no merge queue (or on any doubt): everything, since nothing would run the rest
-#   before the merge, with the coverage floor.
-# - merge_group (the merge queue), push to main, nightly and by hand: everything, with the coverage floor.
+# Every run (a pull request, a push to main, nightly, by hand) runs everything on Python 3.13, the one Python the
+# project uses, with the coverage floor (the maintainer's decisions of 20 Dec 2026: main has no merge queue, so a
+# pull request's own run is the gate and nothing would run the rest before the merge; CLAUDE.md, "How changes land").
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
-# The one required check is "CI result": it passes only when every job the changes job selected passed and every
-# other job was skipped for a reason it knows. Time never decides it: no job here measures time. The nightly
-# .github/workflows/ci-time.yml reads main's recent run times and files a regression as an issue.
+# The one required check is "CI result": it passes only when every job passed. Time never decides it: no job here
+# measures time. The nightly .github/workflows/ci-time.yml compares main's run times with main's own recent runs and
+# files a regression as an issue.
 on:
   pull_request:
   push:
     branches: [main]
-  merge_group:
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
@@ -26,69 +21,42 @@ permissions:
   contents: read
 
 # A newer push to the same PR cancels the superseded run, its queued jobs included.
-# Every other run (a push to main, a merge-queue entry, nightly, by hand) gets a group of its own, keyed by commit and
-# event, so it is never cancelled, nor dropped from the queue by a later one. Every merged commit gets its own full
+# Every other run (a push to main, nightly, by hand) gets a group of its own, keyed by commit and event, so it is never
+# cancelled, nor dropped from the queue by a later one. Every merged commit gets its own full
 # run: when merges landed close together, one shared group for main dropped the earlier commit's queued run, which
 # hid a break two PRs made only together (the maintainer's decision of 13 Dec 2026, replacing that of 11 Dec).
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# How many shards each Python's offline tests are split into (tests/sharding.py). The Tests job's matrix lists the
-# same shards literally, so every check name is known before the run; the Tests job fails when the two disagree, and
-# CI result requires this many shards' coverage per Python on a full run.
+# How many shards the offline tests are split into (tests/sharding.py). The Tests job's matrix lists the same shards
+# literally, so every check name is known before the run; the Tests job fails when the two disagree, and CI result
+# requires this many shards' coverage.
 env:
   TEST_SHARDS: "10"
 
 jobs:
-  # Seconds: whether main has a merge queue, and what the change can affect. Standard library only, so no project
-  # install.
+  # Seconds: the merge base a pull request's checks compare with. No project install.
   changes:
     name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # The ruleset read (scripts/merge_queue.py) needs only the metadata read every token has; nothing is written.
     permissions:
       contents: read
     outputs:
-      full: ${{ steps.impact.outputs.full }}
-      tests: ${{ steps.impact.outputs.tests }}
-      test_args: ${{ steps.impact.outputs.test_args }}
-      dbt: ${{ steps.impact.outputs.dbt }}
-      kit: ${{ steps.impact.outputs.kit }}
-      pythons: ${{ steps.impact.outputs.pythons }}
-      merge_base: ${{ steps.impact.outputs.merge_base }}
+      merge_base: ${{ steps.base.outputs.merge_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.13"
-      # A PR's run may skip what its change cannot affect only while a merge queue runs everything on the
-      # merge before it lands. Any doubt (no rule, an API error) answers false, and then everything runs.
-      - name: Does main have a merge queue?
-        id: queue
-        if: github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          queue="$(uv run --no-project python scripts/merge_queue.py --repo "${REPO}" --branch main)" || queue=false
-          if [ "${queue}" != "true" ]; then queue=false; fi
-          echo "queue=${queue}" >> "$GITHUB_OUTPUT"
-      # A pull request compares with its base branch. With a merge queue on main, only what the change can affect
-      # runs; without one, everything. Any other event runs everything; the merge queue also compares with the main
-      # it merges into (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on
-      # the merged tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
-      - name: What the change can affect
-        id: impact
+      # A pull request compares with its base branch; fail if the base was not fetched (fetch-depth 0 above). Any
+      # other event has no merge base on purpose, and the checks that read one say so.
+      - name: The merge base
+        id: base
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref || 'main' }}
-          QUEUE: ${{ steps.queue.outputs.queue }}
-          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "${EVENT}" = "pull_request" ]; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -96,26 +64,9 @@ jobs:
               exit 1
             fi
             echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
-            if [ "${QUEUE}" = "true" ]; then
-              uv run --no-project python scripts/ci_impact.py --base "${merge_base}" --github-output "$GITHUB_OUTPUT"
-              echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here."
-            uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
-            echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
-            exit 0
-          elif [ "${EVENT}" = "merge_group" ]; then
-            if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "No merge base with the queue's base ${QUEUE_BASE}, so what changed is unknown. Failing."
-              exit 1
-            fi
-            echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
           else
             echo "merge_base=" >> "$GITHUB_OUTPUT"
           fi
-          uv run --no-project python scripts/ci_impact.py --full --github-output "$GITHUB_OUTPUT"
-          echo 'pythons=["3.13"]' >> "$GITHUB_OUTPUT"
 
   # The fast checks in one job, one install: in parallel every pre-commit hook (ruff, mypy, actionlint, generated
   # files current for docs and transform/, and the rest) and the Claude Projects kit. dbt build on the fixtures is
@@ -126,8 +77,8 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     # A backstop for a hung job only, never a time budget: time never decides a CI run (the maintainer's decision of
-    # 2 Dec 2026, #345, recorded in ci/budgets.yml). The nightly CI time run (ci-time.yml) flags a job that got slower.
-    # The same 45 minutes on a narrowed run and a full one, and the same as Tests, so no run is cancelled for time.
+    # 2 Dec 2026, #345). The nightly CI time run (ci-time.yml) flags a job that got slower. The same 45 minutes as
+    # Tests, so no run is cancelled for time.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -139,35 +90,25 @@ jobs:
           python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
-      # A budget in ci/budgets.yml may only tighten, unless the change touches that file alone (scripts/ci_budget.py).
-      - name: Budgets only tighten
-        if: needs.changes.outputs.merge_base != ''
-        env:
-          MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
-        run: python3 scripts/ci_budget.py ratchet --base "${MERGE_BASE}"
       # Every contract changed since the merge base carries a version bump its change class allows, every new
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
-      # health_data_registry.contract_check). Any run that is not a pull request or the merge
-      # queue (a push to main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
+      # health_data_registry.contract_check). Any run that is not a pull request (a push to
+      # main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
       - name: Contract versions bumped
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
         run: uv run python -m health_data_registry.contract_check --base "${MERGE_BASE}" --allow-no-base
       # In parallel, each with its own log, printed in full; the step fails if any of them failed.
       - name: Hooks and kit (in parallel)
-        env:
-          KIT: ${{ needs.changes.outputs.kit }}
         run: |
           logs="${RUNNER_TEMP}/checks"
           mkdir -p "${logs}"
           declare -A pids
           uv run pre-commit run --all-files --show-diff-on-failure > "${logs}/pre-commit.log" 2>&1 &
           pids[pre-commit]=$!
-          if [ "${KIT}" = "true" ]; then
-            make kit > "${logs}/kit.log" 2>&1 &
-            pids[kit]=$!
-          fi
+          make kit > "${logs}/kit.log" 2>&1 &
+          pids[kit]=$!
           failed=""
           for name in "${!pids[@]}"; do
             if wait "${pids[${name}]}"; then result="passed"; else result="FAILED"; failed="${failed} ${name}"; fi
@@ -180,7 +121,6 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.changes.outputs.kit == 'true'
         with:
           name: projects-kit
           path: dist/projects-kit/
@@ -188,12 +128,9 @@ jobs:
           retention-days: 30
 
   # dbt build on the synthetic fixtures (make transform: models, every contract rule as a dbt test, the compiled-SQL
-  # check and the bad-fixture checks) when a dbt input or a module the build imports changed (scripts/ci_impact.py),
-  # on its own runner. No job-level `if:`: the step decides from the changes job's output, so CI result always has a
-  # result to read, and an output that is neither true nor false fails the job.
+  # check and the bad-fixture checks), on its own runner.
   dbt:
     name: dbt build
-    needs: changes
     runs-on: ubuntu-latest
     # A backstop for a hung job only, as for Checks; time never decides a CI run.
     timeout-minutes: 45
@@ -204,35 +141,22 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
+      - name: Install dependencies (locked)
+        run: uv sync --locked
       - name: dbt build on the fixtures
-        env:
-          DBT: ${{ needs.changes.outputs.dbt }}
-        run: |
-          case "${DBT}" in
-            true) uv sync --locked && make transform ;;
-            false)
-              msg="No dbt input and no module the dbt build imports changed: nothing was built."
-              echo "${msg}"
-              echo "${msg}" >> "${GITHUB_STEP_SUMMARY}"
-              ;;
-            *) echo "The changes job did not say whether dbt runs ('${DBT}'). Failing."; exit 1 ;;
-          esac
+        run: make transform
 
   # Offline tests, one worker per core (pytest-xdist), split into shards that run side by side on their own runners
   # (tests/sharding.py: shard K of N collects and runs the test files of the Kth of N shares, whole files balanced by
   # time from tests/shard_weights.json, so the shards together run each test once and none collects another's
-  # files). A PR runs the test files its change can reach; a full run runs every test with
-  # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
-  # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
-  # the run.
+  # files). Every run runs every test with coverage, and CI result combines the shards' coverage and checks the
+  # floor on the whole suite. The matrix is literal so every check name is known before the run.
   test:
     name: Tests (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }} of 10)
-    needs: changes
-    if: needs.changes.outputs.tests != 'none'
     runs-on: ubuntu-latest
     # A backstop for a hung job only, never a time budget (2 Dec 2026, #345; see the Checks job). Tests used to be
     # cancelled at 15 minutes while the same commit passed on another attempt (#489); 45 is three times the slowest
-    # full run seen then (15 minutes). The same on a narrowed run, which once had 3 minutes.
+    # full run seen then (15 minutes).
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -247,86 +171,41 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies (locked)
-        id: select
-        env:
-          PYTHONS: ${{ needs.changes.outputs.pythons }}
-          PY: ${{ matrix.python-version }}
-        run: |
-          # Fails closed: a list that is not JSON or is anything but ["3.13"], or a matrix Python not in it, stops the
-          # job, so every shard either tests on the one Python the project uses or fails. No shard passes untested.
-          select='import json, sys
-          pythons = json.loads(sys.argv[1])
-          if pythons != ["3.13"]:
-              sys.exit(f"The Pythons to test on are not the list [\"3.13\"]: {sys.argv[1]}")
-          if sys.argv[2] not in pythons:
-              sys.exit(f"This shard is on Python {sys.argv[2]}, not one of {sys.argv[1]}")
-          print("yes")'
-          if ! run="$(python3 -c "${select}" "${PYTHONS}" "${PY}")"; then
-            echo "Failing."
-            exit 1
-          fi
-          echo "run=${run}" >> "$GITHUB_OUTPUT"
-          uv sync --locked
+        run: uv sync --locked
       - name: Tests
         env:
-          TESTS: ${{ needs.changes.outputs.tests }}
-          TEST_ARGS: ${{ needs.changes.outputs.test_args }}
-          RUN: ${{ steps.select.outputs.run }}
           PY: ${{ matrix.python-version }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ env.TEST_SHARDS }}
           JOBS: ${{ strategy.job-total }}
         run: |
-          case "${RUN}" in
-            yes) ;;
-            *) echo "The install step did not say whether this shard runs. Failing."; exit 1 ;;
-          esac
           # The matrix's shards and TEST_SHARDS must agree, or part of the suite would run on no shard.
           if [ "${SHARD}" -gt "${SHARDS}" ] || [ "${JOBS}" -ne "${SHARDS}" ]; then
-            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on one Python. Failing."
+            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards. Failing."
             exit 1
           fi
           # Through PYTEST_ADDOPTS, so the gated pytest line stays as it is. tests/conftest.py removes it from the
           # environment once pytest has read it, so a test that runs pytest itself doesn't inherit --shard or --cov.
+          # Every test, this shard's share, with coverage; CI result combines the shards and checks the floor.
           export PYTEST_ADDOPTS="--shard=${SHARD}/${SHARDS}"
-          if [ "${TESTS}" = "all" ]; then
-            # Every test, this shard's share, with coverage; CI result combines the shards and checks the floor.
-            PYTEST_ADDOPTS="${PYTEST_ADDOPTS} --cov --cov-report="
-            files=(tests)
-            echo "Running shard ${SHARD} of ${SHARDS} of every offline test, with coverage."
-          else
-            # A JSON array of test files; each must be a plain path under tests/ ending in .py, never an option.
-            check='import json, re, sys
-          files = json.loads(sys.argv[1])
-          ok = re.compile(r"tests/[A-Za-z0-9_][A-Za-z0-9_./-]*[.]py")
-          if not files or not all(isinstance(f, str) and ok.fullmatch(f) and ".." not in f for f in files):
-              sys.exit(f"The test selection is not a list of test files: {sys.argv[1]}")
-          print("\n".join(files))'
-            if ! list="$(python3 -c "${check}" "${TEST_ARGS}")"; then
-              echo "Failing."
-              exit 1
-            fi
-            mapfile -t files <<< "${list}"
-            echo "Running shard ${SHARD} of ${SHARDS} of the ${#files[@]} test files the change can reach (scripts/ci_impact.py)."
-          fi
+          PYTEST_ADDOPTS="${PYTEST_ADDOPTS} --cov --cov-report="
+          files=(tests)
+          echo "Running shard ${SHARD} of ${SHARDS} of every offline test, with coverage."
           # A shard whose share is empty (fewer test files than shards) passes; see tests/conftest.py.
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
-          if [ "${TESTS}" = "all" ]; then
-            mv .coverage "coverage-${PY}-${SHARD}.db"
-          fi
-      # The shard's coverage data only (no timing), for CI result to combine. None on a narrowed run. Kept as long
-      # as the kit, so re-running CI result alone days later still finds it; overwrite for a re-run of every job.
+          mv .coverage "coverage-${PY}-${SHARD}.db"
+      # The shard's coverage data only (no timing), for CI result to combine. Kept as long as the kit, so
+      # re-running CI result alone days later still finds it; overwrite for a re-run of every job.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.python-version }}-${{ matrix.shard }}
           path: coverage-${{ matrix.python-version }}-${{ matrix.shard }}.db
-          if-no-files-found: ignore
+          if-no-files-found: error
           overwrite: true
           retention-days: 30
 
   # The one required check. always(), not !cancelled(), on purpose: GitHub counts a skipped required check as
-  # passing, so a cancelled run must still end this check as a failure. It passes only when the changes job passed,
-  # every job it selected passed and every other job was skipped.
+  # passing, so a cancelled run must still end this check as a failure. It passes only when every job passed.
   result:
     name: CI result
     needs: [changes, checks, dbt, test]
@@ -336,25 +215,20 @@ jobs:
     # never a budget.
     timeout-minutes: 5
     steps:
-      - name: Every selected job passed, every other one was skipped
+      - name: Every job passed
         env:
           CHANGES: ${{ needs.changes.result }}
           CHECKS: ${{ needs.checks.result }}
           DBT: ${{ needs.dbt.result }}
           TEST: ${{ needs.test.result }}
-          TESTS: ${{ needs.changes.outputs.tests }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
-          [ "${CHANGES}" = "success" ] || fail "The changes job ended with '${CHANGES}', so nothing was selected."
+          [ "${CHANGES}" = "success" ] || fail "The changes job ended with '${CHANGES}'."
           [ "${CHECKS}" = "success" ] || fail "Checks ended with '${CHECKS}'."
           [ "${DBT}" = "success" ] || fail "dbt build ended with '${DBT}'."
-          if [ "${TESTS}" = "none" ]; then
-            [ "${TEST}" = "skipped" ] || fail "No test was selected, yet the tests ended with '${TEST}'."
-          else
-            [ "${TEST}" = "success" ] || fail "The tests ended with '${TEST}'."
-          fi
-      # The coverage floor on the whole suite, per Python: the test shards' data combined. Only after every job
-      # passed (the step above); a narrowed run tests a subset without coverage, so it has no floor to meet.
+          [ "${TEST}" = "success" ] || fail "The tests ended with '${TEST}'."
+      # The coverage floor on the whole suite: the test shards' data combined. Only after every job passed (the
+      # step above).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -366,36 +240,19 @@ jobs:
           pattern: coverage-*
           path: coverage-data
           merge-multiple: true
-      - name: Coverage of the whole suite on each Python
+      - name: Coverage of the whole suite
         env:
-          TESTS: ${{ needs.changes.outputs.tests }}
-          PYTHONS: ${{ needs.changes.outputs.pythons }}
           SHARDS: ${{ env.TEST_SHARDS }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
-          if [ "${TESTS}" != "all" ]; then
-            echo "A narrowed run tests the files its change can reach, without coverage; the floor is for full runs."
-            exit 0
-          fi
-          # The Pythons the shards tested on (the changes job's list, as the Tests job reads it), each with every
-          # shard's data. coverage at uv.lock's version, without installing the project; the floor is the Makefile's.
-          list='import json, sys
-          pythons = json.loads(sys.argv[1])
-          if pythons != ["3.13"]:
-              sys.exit(f"The Pythons to test on are not the list [\"3.13\"]: {sys.argv[1]}")
-          print("\n".join(pythons))'
-          pythons="$(python3 -c "${list}" "${PYTHONS}")" || fail "No list of Pythons."
+          # coverage at uv.lock's version, without installing the project; the floor is the Makefile's.
           lock='import sys, tomllib
           print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "coverage"))'
           coverage_version="$(python3 -c "${lock}")" || fail "coverage is not in uv.lock."
           floor="$(make -s cov-floor)" || fail "No coverage floor in the Makefile."
           shopt -s nullglob
-          for py in ${pythons}; do
-            files=(coverage-data/coverage-"${py}"-*.db)
-            [ "${#files[@]}" = "${SHARDS}" ] || fail "Python ${py}: ${#files[@]} of ${SHARDS} test shards left coverage data."
-            echo "::group::Python ${py}"
-            cov=(uv run --no-project --python "${py}" --with "coverage==${coverage_version}" coverage)
-            "${cov[@]}" combine --data-file=".coverage-${py}" "${files[@]}"
-            "${cov[@]}" report --data-file=".coverage-${py}" --show-missing --fail-under="${floor}"
-            echo "::endgroup::"
-          done
+          files=(coverage-data/coverage-3.13-*.db)
+          [ "${#files[@]}" = "${SHARDS}" ] || fail "${#files[@]} of ${SHARDS} test shards left Python 3.13 coverage data (does the Tests matrix still test 3.13, the version named here?)."
+          cov=(uv run --no-project --python 3.13 --with "coverage==${coverage_version}" coverage)
+          "${cov[@]}" combine --data-file=.coverage "${files[@]}"
+          "${cov[@]}" report --data-file=.coverage --show-missing --fail-under="${floor}"

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import runpy
 from pathlib import Path
 from typing import Any, cast
 
@@ -190,7 +189,7 @@ def test_without_a_shard_the_conftest_ignores_nothing(tmp_path: Path) -> None:
 
 
 def test_the_shard_splits_the_files_it_is_given_and_testpaths_without_any(tmp_path: Path) -> None:
-    """CI's narrowed run passes test files (and pytest node ids); a bare run falls back to testpaths."""
+    """A run given test files (and pytest node ids) splits those; a bare run falls back to testpaths."""
     config = _share(tmp_path, "1/1", ["tests/test_a.py::test_one", "tests/test_b.py"])
     both = frozenset({"tests/test_a.py", "tests/test_b.py"})
     assert config.stash[conftest.SHARD_FILES] == (both, both)
@@ -310,7 +309,7 @@ def _collected(pytester: pytest.Pytester, *args: str) -> list[str]:
 
 
 def test_named_test_files_are_split_too(pytester: pytest.Pytester) -> None:
-    """CI's narrowed run names its test files on the command line, and pytest never asks pytest_ignore_collect about
+    """A run that names test files on the command line: pytest never asks pytest_ignore_collect about
     those: the shards still split them, each test once."""
     _toy_suite(pytester, 4)
     named = [f"test_m{i}.py" for i in range(4)]
@@ -346,14 +345,13 @@ def _workflow() -> dict[str, Any]:
     return data
 
 
-def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage() -> None:
+def test_the_workflow_runs_every_shard_and_checks_their_coverage() -> None:
     workflow = _workflow()
     jobs = workflow["jobs"]
     test, result = jobs["test"], jobs["result"]
     matrix = test["strategy"]["matrix"]
-    select = _step(test, "Install dependencies (locked)")
     tests_step = _step(test, "Tests")
-    coverage_step = _step(result, "Coverage of the whole suite on each Python")
+    coverage_step = _step(result, "Coverage of the whole suite")
     # One shard count, read by both jobs; the literal matrix and the check names list the same shards.
     shards = int(workflow["env"]["TEST_SHARDS"])
     assert matrix["shard"] == list(range(1, shards + 1))
@@ -364,17 +362,12 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert matrix["python-version"] == ["3.13"]
     assert tests_step["env"]["JOBS"] == "${{ strategy.job-total }}"
     assert '[ "${JOBS}" -ne "${SHARDS}" ]' in tests_step["run"]
-    # Whether a shard runs comes from a checked list (failing closed) through a step output, never $GITHUB_ENV.
-    assert select["id"] == "select" and tests_step["env"]["RUN"] == "${{ steps.select.outputs.run }}"
-    assert "GITHUB_ENV" not in select["run"] and "GITHUB_ENV" not in tests_step["run"]
-    assert 'if pythons != ["3.13"]:' in select["run"] and "if sys.argv[2] not in pythons:" in select["run"]
-    # No shard passes having run no test: there is no "no" path in either step.
-    assert "::notice::" not in select["run"] and "no)" not in tests_step["run"]
-    assert "*) echo" in tests_step["run"]  # anything but yes: fail
-    # CI result checks the Pythons the run tested, from the same list, against the Makefile's floor, with coverage
-    # alone (never the project) at the locked version.
-    assert coverage_step["env"]["PYTHONS"] == "${{ needs.changes.outputs.pythons }}"
-    assert "for py in ${pythons}; do" in coverage_step["run"]
+    # Every run runs every test with coverage: no job or step condition can skip a shard.
+    assert "if" not in test and not any("if" in s for s in test["steps"])
+    assert "GITHUB_ENV" not in tests_step["run"]
+    # CI result checks 3.13's shards against the Makefile's floor, with coverage alone (never the project) at the
+    # locked version.
+    assert "coverage-data/coverage-3.13-*.db" in coverage_step["run"]
     assert '--fail-under="${floor}"' in coverage_step["run"] and "make -s cov-floor" in coverage_step["run"]
     assert "--no-project" in coverage_step["run"] and "--locked" not in coverage_step["run"]
     assert 'export PYTEST_ADDOPTS="--shard=${SHARD}/${SHARDS}"' in tests_step["run"]
@@ -386,73 +379,9 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert setup_uv["with"]["python-version"] == "${{ matrix.python-version }}"
     upload = next(s for s in test["steps"] if "upload-artifact" in str(s.get("uses")))
     assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
+    assert upload["with"]["if-no-files-found"] == "error"
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the
     # floor only after the step that checks every job passed.
     assert "test" in result["needs"] and result["if"] == "always()"
     names = [s.get("name") for s in result["steps"]]
-    assert names.index("Every selected job passed, every other one was skipped") < names.index(
-        coverage_step["name"]
-    )
-
-
-def _run_check(
-    run: str,
-    args: list[str],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> str | None:
-    """Run the Python program a step's shell passes to python3 -c (the list check) with these arguments: what it
-    prints, or None when it exits with an error."""
-    start = run.index("='import json, sys") + 2
-    script = tmp_path / "check.py"
-    script.write_text(run[start : run.index("'\n", start)], encoding="utf-8")
-    monkeypatch.setattr("sys.argv", [str(script), *args])
-    try:
-        runpy.run_path(str(script), run_name="__main__")
-    except SystemExit as e:
-        if e.code not in (None, 0):
-            return None
-    except ValueError:  # json.JSONDecodeError: python3 -c ends with an error, as for sys.exit(message)
-        return None
-    return capsys.readouterr().out.strip()
-
-
-@pytest.mark.parametrize(
-    ("pythons", "py", "out"),
-    [
-        ('["3.13"]', "3.13", "yes"),
-        ('["3.13"]', "3.12", None),
-        ('["3.12"]', "3.13", None),
-        ("[]", "3.13", None),
-        ('["3.12","3.13"]', "3.13", None),
-        ('["3.13 "]', "3.13", None),
-        ("not json", "3.13", None),
-        ('"3.13"', "3.13", None),
-    ],
-)
-def test_the_shard_selection_fails_closed(
-    pythons: str,
-    py: str,
-    out: str | None,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Every shard tests on 3.13; any list but exactly ["3.13"] stops the job."""
-    run = _step(_workflow()["jobs"]["test"], "Install dependencies (locked)")["run"]
-    assert _run_check(run, [pythons, py], tmp_path, monkeypatch, capsys) == out
-
-
-@pytest.mark.parametrize(("pythons", "out"), [('["3.13"]', ["3.13"]), ('["3.12","3.13"]', None)])
-def test_ci_result_checks_coverage_on_the_pythons_the_run_tested(
-    pythons: str,
-    out: list[str] | None,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Every run tests on 3.13 alone, so CI result checks 3.13's shards, and refuses any other list."""
-    run = _step(_workflow()["jobs"]["result"], "Coverage of the whole suite on each Python")["run"]
-    printed = _run_check(run, [pythons], tmp_path, monkeypatch, capsys)
-    assert (None if printed is None else printed.split()) == out
+    assert names.index("Every job passed") < names.index(coverage_step["name"])

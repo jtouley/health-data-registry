@@ -25,7 +25,6 @@ SOURCE = ROOT.parent if ROOT.name == "mutants" else ROOT
 # commit, and there is no push gate (the maintainer's decision, 9 Dec 2026), so they run only in CI.
 LOCAL: dict[str, list[str]] = {
     "Install dependencies (locked)": ["uv-lock"],
-    "Budgets only tighten": ["ci-budgets"],
     "Contract versions bumped": ["contract-versions"],
     "Hooks and kit (in parallel)": ["all hooks"],
 }
@@ -137,16 +136,16 @@ def test_the_commit_hooks_write_nothing_and_read_the_tree(hooks: dict[str, dict[
     # A hook that wrote the generated files would hide drift from a commit made without the hooks; each one is a
     # check that writes nothing. The merge-base ones read the whole tree, not the file list.
     assert hooks["generated-current"]["entry"].endswith("commit_checks.py generated")
-    for name in ("contract-versions", "uv-lock", "ci-budgets"):
+    for name in ("contract-versions", "uv-lock"):
         assert hooks[name]["pass_filenames"] is False
 
 
-def test_the_merge_base_hooks_run_on_every_commit(hooks: dict[str, dict[str, Any]]) -> None:
-    # CI judges the whole branch: a commit of other files can break "Budgets only tighten" (a budget change no
-    # longer alone) or "Contract versions bumped" (a decision export no longer alone), so a files: filter on the
-    # staged files would miss it. commit_checks.py BRANCH_PATHS decides, from the branch's own diff.
-    for name in ("contract-versions", "ci-budgets"):
-        assert hooks[name].get("always_run") is True and "files" not in hooks[name], name
+def test_the_merge_base_hook_runs_on_every_commit(hooks: dict[str, dict[str, Any]]) -> None:
+    # CI judges the whole branch: a commit of other files can break "Contract versions bumped" (a decision export
+    # no longer alone), so a files: filter on the staged files would miss it. commit_checks.py BRANCH_PATHS
+    # decides, from the branch's own diff.
+    hook = hooks["contract-versions"]
+    assert hook.get("always_run") is True and "files" not in hook
 
 
 def test_no_push_hook_can_come_back_unnoticed(hooks: dict[str, dict[str, Any]]) -> None:
