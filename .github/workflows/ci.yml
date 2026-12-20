@@ -229,6 +229,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
+          # A shard of a Python the run doesn't test (3.13 on every pull request) runs no uv command, so on a cache
+          # miss there is nothing to save; without this, setup-uv's post step fails that job.
+          ignore-nothing-to-cache: true
       - name: Install dependencies (locked)
         id: select
         env:

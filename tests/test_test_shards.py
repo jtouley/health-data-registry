@@ -235,6 +235,9 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert 'PYTEST_ADDOPTS="${PYTEST_ADDOPTS} --cov --cov-report="' in tests_step["run"]
     # The gated pytest line is the one main has (the Trusted gate refuses any change to it).
     assert 'uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"' in tests_step["run"]
+    # A shard that runs nothing (3.13 on a pull request) saves no uv cache, which must not fail its job.
+    setup_uv = next(s for s in test["steps"] if "setup-uv" in str(s.get("uses")))
+    assert setup_uv["with"]["ignore-nothing-to-cache"] is True
     upload = next(s for s in test["steps"] if "upload-artifact" in str(s.get("uses")))
     assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the
