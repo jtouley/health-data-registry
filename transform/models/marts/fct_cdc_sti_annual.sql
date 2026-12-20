@@ -5,7 +5,7 @@ select
   "data_file" as "data_file",
   "sti" as "sti",
   "year" as "year",
-  case when trim(cast("year" as varchar)) = '2024*' then 'provisional as of August 14, 2025' else 'as published' end as "year_status",
+  case when "year_period_mark" is not null then "year_period_mark" else 'as published' end as "year_status",
   'USA' as "place_key",
   "sex" as "sex",
   "syphilis_stage" as "syphilis_stage",

@@ -1700,6 +1700,19 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
         )
     ]
     for c in contract.columns:
+        if c.period_marks:
+            from health_data_registry.query import period_mark_sql
+
+            out.append(
+                (
+                    f"{c.name}_period_mark",
+                    "varchar",
+                    period_mark_sql(c, _q(c.name)),
+                    f"What the publisher's mark on {c.name} means, in its own footnote's words (the contract's "
+                    "periodMarks, the read path's period_mark): empty for a period with no mark. The period is "
+                    "kept as written (#518).",
+                )
+            )
         if c.renamed_labels or c.partial_places:
             renamed = {label_key(a): label_key(b) for a, b in c.renamed_labels}
             whens = " ".join(f"WHEN {_lit(a)} THEN {_lit(b)}" for a, b in renamed.items())

@@ -31,7 +31,7 @@ inputPorts:
     version: 0.2.1
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_sti_annual
-    version: 0.2.0
+    version: 0.3.0
     contractId: fct_cdc_sti_annual
 outputPorts:
   - name: sti_nndss_weekly
@@ -49,7 +49,7 @@ outputPorts:
       secondary syphilis for men, women and in total, and syphilis cases by stage among women and among men, in the
       United States by year, 2015 to 2024, 2024 provisional (CDC STI Surveillance).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: sti_us_annual
 customProperties:
   - property: question

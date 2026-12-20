@@ -347,3 +347,9 @@ models:
       adding one to the rows it totals counts those cases twice.
     meta:
       derived_from_contract: true
+  - name: year_period_mark
+    data_type: varchar
+    description: 'What the publisher''s mark on year means, in its own footnote''s words (the contract''s periodMarks,
+      the read path''s period_mark): empty for a period with no mark. The period is kept as written (#518).'
+    meta:
+      derived_from_contract: true

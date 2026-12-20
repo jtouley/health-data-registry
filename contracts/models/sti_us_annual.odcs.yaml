@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: sti_us_annual
 name: Data product view - STI national cases by year, rates by sex and syphilis cases by stage and sex from CDC STI Surveillance
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -101,7 +101,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "Whether CDC calls the year's count final or provisional: 'provisional as of August 14, 2025' for '2024*' (the file's footnote), else 'as published'. It qualifies the row and removes nothing."
+    description: "Whether CDC calls the year's count final or provisional: for '2024*', what its '*' means in the file's own footnote ('2024 data are provisional as of August 14, 2025.'), else 'as published'. It qualifies the row and removes nothing."
     customProperties:
     - property: role
       value: attribute
