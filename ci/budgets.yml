@@ -27,7 +27,6 @@
     "jobs": {
       "Changes": 20,
       "Checks": 120,
-      "dbt build": 130,
       "Tests (Python *)": 130,
       "CI result": 30
     }
@@ -37,7 +36,6 @@
     "jobs": {
       "Changes": 30,
       "Checks": 240,
-      "dbt build": 300,
       "Tests (Python *)": 420,
       "CI result": 30
     }
