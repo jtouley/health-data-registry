@@ -252,7 +252,7 @@ jobs:
           floor="$(make -s cov-floor)" || fail "No coverage floor in the Makefile."
           shopt -s nullglob
           files=(coverage-data/coverage-3.13-*.db)
-          [ "${#files[@]}" = "${SHARDS}" ] || fail "${#files[@]} of ${SHARDS} test shards left coverage data."
+          [ "${#files[@]}" = "${SHARDS}" ] || fail "${#files[@]} of ${SHARDS} test shards left Python 3.13 coverage data (does the Tests matrix still test 3.13, the version named here?)."
           cov=(uv run --no-project --python 3.13 --with "coverage==${coverage_version}" coverage)
           "${cov[@]}" combine --data-file=.coverage "${files[@]}"
           "${cov[@]}" report --data-file=.coverage --show-missing --fail-under="${floor}"

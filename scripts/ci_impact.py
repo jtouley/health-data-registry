@@ -36,7 +36,10 @@ plus untracked files when run locally):
    plus tests/test_workflows.py when docs/helpers.md changes. No dbt, no other test.
 
 ci.yml no longer narrows any run with this map: main has no merge queue, so every CI run runs everything (the gate
-audit, 20 Dec 2026). routing.yml reads the map's routing answer (--base --root).
+audit, 20 Dec 2026). routing.yml reads the map's routing answer (--base --root) to skip its check on a pull
+request the map says cannot affect routing; a routing change the map misses is caught by routing.yml's nightly run
+on main, which compares main's tip with its first parent whatever the change touched. So the map need not be
+complete, but a miss surfaces a day late.
 Standard library only (with scripts/mutate_changed.py), so the job needs no project install.
 """
 

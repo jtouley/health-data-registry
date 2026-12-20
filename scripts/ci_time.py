@@ -205,7 +205,9 @@ def issue_body(summary_text: str) -> str:
         "The nightly CI time run (scripts/ci_time.py, .github/workflows/ci-time.yml) flagged this:\n\n"
         f"{summary_text}\n"
         "Find what made these jobs slower and fix it; close this issue when the times are back. Time never fails"
-        " a CI run: this issue is how a regression gets fixed.\n\n"
+        " a CI run: this issue is how a regression gets fixed. The history is the last"
+        f" {BASELINE_RUNS} green runs, so a regression left alone becomes the baseline after that many and stops"
+        " being flagged: that is not a fix.\n\n"
         "---\n_Opened by the nightly CI time run._"
     )
 
