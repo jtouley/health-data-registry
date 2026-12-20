@@ -64,7 +64,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    restricted sources are never fetched here; the server reads them live.
 2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
    others). Each job starts from an empty lake, fetches fresh from the publisher and uploads its lake as an
-   artifact kept 7 days. Nothing is restored from the Actions cache, and `setup-uv` caching is off, so a
+   artifact kept 7 days, a blocked or failed load's too, so the raw archive keeps the load a maintainer most
+   needs to inspect (a failed fetch job still stops the transform and the publish). Nothing is restored from the Actions cache, and `setup-uv` caching is off, so a
    release never depends on, or is poisoned by, another run's cache.
 3. **raw** (optional) uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load metadata (`raw_records/`) to a maintainer-only
    PRIVATE dataset named by the `HDR_RAW_DATASET` variable, which must be

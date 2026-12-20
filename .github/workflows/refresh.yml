@@ -128,7 +128,11 @@ jobs:
         run: uv sync --locked --no-dev
       - name: Fetch the source into a fresh lake
         run: uv run --no-sync health-data-registry fetch "$SOURCE"
+      # Also after a blocked or failed load (`fetch` exits 1): the raw job archives that load's raw bytes,
+      # raw_records and fetch log for a maintainer to inspect. transform and publish need every fetch job's
+      # success(), so a blocked source's lake is never published.
       - name: Keep this source's lake for the publish job
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lake-${{ matrix.source }}
