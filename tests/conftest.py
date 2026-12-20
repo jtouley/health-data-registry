@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import textwrap
@@ -26,7 +27,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--shard",
         default=None,
         metavar="K/N",
-        help="run the Kth of N time-balanced shares of the collected tests (CI's test shards; tests/sharding.py)",
+        help="collect and run only the test files of the Kth of N time-balanced shares (CI's test shards; tests/sharding.py)",
     )
 
 
@@ -42,19 +43,13 @@ def _no_inherited_pytest_addopts() -> Iterator[None]:
         yield
 
 
-# How many tests were left for the shards to split, before this shard took its share. Under pytest-xdist each
-# worker collects and splits on its own (xdist already fails a run whose workers collect differently, so every
-# worker keeps the same share), and sends the number back to the controller through workeroutput.
-SHARD_TOTAL = pytest.StashKey[int]()
+# This shard's share, worked out once per process (the controller and each xdist worker find the same files and
+# read the same weights, so every one keeps the same share): (the files it runs, how many files there were).
+SHARD_FILES = pytest.StashKey[tuple[frozenset[str], int]]()
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(registry_cache, "hdr-registry-cache")
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """After every other selection (-m, -k), keep only this shard's share of what is left."""
     spec = config.getoption("--shard")
     if not spec:
         return
@@ -62,38 +57,47 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         shard, of = sharding.parse(spec)
     except ValueError as e:
         raise pytest.UsageError(str(e)) from e
-    config.stash[SHARD_TOTAL] = len(items)
-    workeroutput = getattr(config, "workeroutput", None)
-    if workeroutput is not None:
-        workeroutput["shard_total"] = len(items)
+    root = config.rootpath
+    args = [a.split("::", 1)[0] for a in config.args] or list(config.getini("testpaths")) or ["."]
+    roots = [(config.invocation_params.dir / a) for a in args]
+    files = sharding.find_test_files(roots, config.getini("python_files"), root)
     weights = sharding.load_weights(Path(__file__).with_name("shard_weights.json"))
-    keep, rest = sharding.split(items, shard, of, lambda item: weights(getattr(item, "nodeid", str(item))))
-    if rest:
-        config.hook.pytest_deselected(items=rest)
-    items[:] = keep
+    keep, _ = sharding.split(files, shard, of, weights)
+    config.stash[SHARD_FILES] = (frozenset(keep), len(files))
 
 
-@pytest.hookimpl(optionalhook=True)
-def pytest_testnodedown(node: Any, error: object) -> None:
-    """pytest-xdist, on the controller: a worker's count of the tests left for the shards."""
-    total = getattr(node, "workeroutput", {}).get("shard_total")
-    if isinstance(total, int):
-        node.config.stash[SHARD_TOTAL] = total
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """With --shard, a test file of another shard's share is never collected (its module is never imported), so
+    each shard collects only its own files. Directories, conftest.py and anything that isn't a test file are left to
+    pytest. -m and -k still select within the files a shard collects."""
+    share = config.stash.get(SHARD_FILES, None)
+    if share is None or not collection_path.is_file():
+        return None
+    try:
+        name = collection_path.resolve().relative_to(config.rootpath.resolve()).as_posix()
+    except ValueError:
+        return None
+    patterns = config.getini("python_files")
+    if not any(fnmatch.fnmatch(collection_path.name, p) for p in patterns):
+        return None
+    return True if name not in share[0] else None
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    """A shard whose share is empty passed: fewer tests were selected than there are shards, and the other shards
-    ran them all. A run that selected no test at all still ends with pytest's "no tests collected"."""
-    if not session.config.getoption("--shard"):
+    """A shard whose share is empty passed: there were fewer test files than shards, and the other shards ran them
+    all. A run that found no test file at all still ends with pytest's "no tests collected"."""
+    share = session.config.stash.get(SHARD_FILES, None)
+    if share is None:
         return
-    total = session.config.stash.get(SHARD_TOTAL, 0)
+    keep, total = share
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:
         reporter.ensure_newline()
         reporter.write_line(
-            f"Shard {session.config.getoption('--shard')}: ran {session.testscollected} of the {total} tests selected."
+            f"Shard {session.config.getoption('--shard')}: ran {session.testscollected} tests from {len(keep)} of "
+            f"the {total} test files."
         )
-    if session.exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and total > 0:
+    if session.exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and total > 0 and not keep:
         session.exitstatus = pytest.ExitCode.OK
 
 

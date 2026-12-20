@@ -202,8 +202,9 @@ jobs:
           retention-days: 30
 
   # Offline tests, one worker per core (pytest-xdist), split into shards that run side by side on their own runners
-  # (tests/sharding.py: shard K of N runs the Kth of N shares balanced by time from tests/shard_weights.json, so the
-  # shards of one Python together run each test once). A PR runs the test files its change can reach; a full run runs every test with
+  # (tests/sharding.py: shard K of N collects and runs the test files of the Kth of N shares, whole files balanced by
+  # time from tests/shard_weights.json, so the shards together run each test once and none collects another's
+  # files). A PR runs the test files its change can reach; a full run runs every test with
   # coverage, and CI result combines the shards' coverage and checks the floor on the whole suite, per Python (a
   # subset cannot meet a floor set for the whole suite). The matrix is literal so every check name is known before
   # the run.
@@ -291,7 +292,7 @@ jobs:
             mapfile -t files <<< "${list}"
             echo "Running shard ${SHARD} of ${SHARDS} of the ${#files[@]} test files the change can reach (scripts/ci_impact.py)."
           fi
-          # A shard whose share is empty (fewer tests selected than shards) passes; see tests/conftest.py.
+          # A shard whose share is empty (fewer test files than shards) passes; see tests/conftest.py.
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
           if [ "${TESTS}" = "all" ]; then
             mv .coverage "coverage-${PY}-${SHARD}.db"
