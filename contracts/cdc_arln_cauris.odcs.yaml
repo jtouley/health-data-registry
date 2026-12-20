@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arln_cauris
 name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "Antifungal resistance among Candida auris isolates tested by CDC's Antimicrobial Resistance Laboratory Network, by drug, year and state, as published on CDC's AR & Patient Safety Portal."
   usage: "Read the isolates tested, the resistant isolates and the share resistant for one drug, year and place. Never add rows across drugs (one isolate is tested against several) and never add the United States row to the states."
-  limitations: "A convenience sample of isolates, not cases or people; resistance by CDC's tentative breakpoints; the data dictionary and technical appendix the portal links to were unavailable (404) on 2026-12-05."
+  limitations: "A convenience sample of isolates, not cases or people; resistance by CDC's tentative breakpoints; the data dictionary and technical appendix the portal links to were unavailable (404) on 2026-12-05. GBD has no C. auris estimate: GBD's Candida spp. is a genus-level group that covers more than C. auris, and C. auris was reclassified in 2024 as Candidozyma auris (gbdScope gives the sources), so a GBD Candida figure is never a C. auris figure."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/mdwz-ar4b", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mdwz-ar4b.json", description: "Socrata metadata (no column descriptions, no licence; read 2026-12-05)"}
@@ -225,6 +225,19 @@ customProperties:
     description: "Each refresh stores the complete table as a dated, append-only load: CDC's profile page says later testing 'may result in changes or corrections to data reported on PSP', so earlier years can change."
   - {property: geographyBasis, value: "unresolved: the state of the submitting laboratory's jurisdiction is not stated: whether a row's state is where the patient was, the facility, or the public health lab is an open question"}
   - {property: unreliableRule, value: {kind: none, description: "None in this table: CDC's portal leaves out states with fewer than 5 isolates tested from its charts, but this dataset publishes them (Michigan 2021: 2 tested). See openQuestions."}}
+  - property: gbdScope
+    description: "How the GBD cause or pathogen the catalog's gbd.causes names for a condition relates to it (#902, #913): same, broader or narrower, with its reason and sources. get_aligned_with_gbd reads it into each row's gbd_relationship; validate checks each entry against the catalog's crosswalk."
+    value:
+      - condition: "Candida auris"
+        gbdCause: "Other infectious diseases"
+        gbdPathogen: "Candida spp."
+        scope: broader
+        reason: "GBD's Candida spp. is a genus-level pathogen group (GBD 2023's meningitis pathogen model; GBD 2019's 85-pathogen study pools fungi as one group), so it covers more than C. auris, which GBD does not model on its own. Since 2024 C. auris is classed outside Candida, as Candidozyma auris. A GBD Candida figure is therefore never a C. auris figure: it is background beside these counts, never their counterpart."
+        sources:
+          - {document: "GBD 2023 Meningitis Collaborators. Global, regional, and national burden of meningitis, its risk factors and pathogens, 1990-2023. Lancet Neurol 2026;25:451-468", url: "https://pubmed.ncbi.nlm.nih.gov/41911930/", note: "GBD 2023 models Candida spp. as one genus-level pathogen group"}
+          - {document: "GBD 2019 Antimicrobial Resistance Collaborators / IHME Pathogen Core Group. Global burden associated with 85 pathogens in 2019: a systematic analysis for the Global Burden of Disease Study 2019. Lancet Infect Dis 2024;24(8):868-895", url: "https://doi.org/10.1016/S1473-3099(24)00158-0", note: "GBD's pathogen list models fungi as one group; C. auris is not a pathogen of its own (PMC11269650)"}
+          - {document: "Liu F, Hu Z-D, Zhao X-M, et al. Phylogenomic analysis of the Candida auris-Candida haemuli clade and related taxa in the Metschnikowiaceae, and proposal of thirteen new genera, fifty-five new combinations and nine new species. Persoonia 2024;52:22-43", url: "https://doi.org/10.3767/persoonia.2024.52.02", note: "C. auris is moved out of Candida into the new genus Candidozyma"}
+          - {document: "NCBI Taxonomy, id 498019: Candidozyma auris (Satoh & Makimura) Q.M. Wang, Yurkov, Boekhout & F.Y. Bai, 2024", url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=498019"}
   - property: openQuestions
     value:
       - "Freshness: the publisher's own last-update time (Socrata rowsUpdatedAt) is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update."

@@ -42,7 +42,7 @@ The same list, as the server itself describes each tool to Claude:
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -258,7 +258,7 @@ later count for that year.
 ### `get_aligned_with_gbd`
 
 **The same observed rows, labelled with GBD's place and cause names,** plus the exact IHME GBD connector call to
-run next. This tool never calls GBD and never judges the two against each other.
+run where one fits. This tool never calls GBD and never judges the two against each other.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -268,13 +268,28 @@ run next. This tool never calls GBD and never judges the two against each other.
 
 **Returns:** `gbd_location_name`, `fips`, `location_as_published`, `year`, `condition`, `observed_value`, `lower`,
 `upper`, `observation_type`, `period_status`, `flag`, `measure`, `case_status`, `source_id`, `retrieved_at`,
-`gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. `lower` and `upper` are the publisher's own bounds, given only
-where the publisher's value is a modelled estimate (WHO); observed counts have none. The suggested call
-is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen), with years capped at 2023, the last
-GBD 2023 year. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+`gbd_cause`, `gbd_pathogen`, `gbd_relationship_note`, `suggested_gbd_call`, and, with `fmt="json"` only (for client
+code, never shown to a clinician), `gbd_relationship` and `gbd_reasons`.
+`lower` and `upper` are the publisher's own bounds, given only where the publisher's value is a modelled estimate
+(WHO); observed counts have none.
 
-**Try:** "Line up reported legionellosis in the Great Lakes states with GBD names, then run the GBD call it
-suggests."
+Each row's note says, in one sentence, how it relates to GBD, and why:
+
+| The note begins | What it means | GBD call on the row |
+|---|---|---|
+| "Possible GBD counterpart" | The GBD cause, measure, year and place match what was observed. Case definitions and ascertainment aren't checked: compare them first. | Yes |
+| "Background only, not this row's GBD counterpart" | Something is known to differ: a year after 2023, a GBD cause or pathogen that covers more or less than the condition (GBD's Candida spp. for C. auris), a measure GBD's lookup doesn't have, or part of a place. Read GBD as background, never as this row's counterpart. | No |
+| "Not yet known whether GBD has a counterpart" | Something the comparison needs isn't confirmed yet, such as whether GBD's cause counts the same infections. Show GBD's figure as unconfirmed and say what isn't known. | Only where the cause, measure and place are known |
+
+No GBD cause is yet declared to count the same infections as a condition here, so for now no note says "Possible
+GBD counterpart", and most say "Not yet known".
+
+The suggested call is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen, in the row's own
+year), only in a measure the connector has; no other measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
+cause) is listed once below the table, with why it isn't a counterpart. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+
+**Try:** "Line up reported syphilis in the Great Lakes states with GBD names, then tell me which rows GBD could
+be set beside and what isn't known."
 
 ### `get_rate`
 
@@ -370,7 +385,7 @@ the contract is still a draft, and the place traps that apply everywhere.
 **Did a year's figure change when CDC printed it again?** CDC's weekly NNDSS tables print each year's cases so far,
 and the next year's tables print a figure for the same year to the same week beside the new year. CDC doesn't say
 whether that later figure counts exactly what the first printing counted. This tool sets the two printings side by
-side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual figure where
+side, one row per reporting area at one MMWR week. For a whole year, it adds CDC's finalized annual count where
 the registry holds it. Today that is clinical *C. auris* for 2023.
 
 | Parameter | Required | What it does |
@@ -379,11 +394,11 @@ the registry holds it. Today that is clinical *C. auris* for 2023.
 | `year` | yes | The year whose figure is compared: for 2023, the 2023 and 2024 tables |
 | `week` | no | The MMWR week to compare at (default: the latest week of that year in the registry's copy) |
 | `locations` | no | Only these places |
-| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, and the figures with each area left out in turn |
+| `worksheet` | no | `true` adds a review worksheet: each area's change and rank, the figures with each area left out in turn, and, for a whole year, CDC's finalized annual count beside both printings |
 | `drop_largest` | no | With the worksheet, the figures without the 1, 2 or more areas with the largest changes |
 
 **Returns:** for each area, both weekly figures (`original_value`, `later_value`), the difference, and what changed
-in plain words. When the comparison covers the whole year, CDC's finalized figure (`final_value`) is shown beside
+in plain words. When the comparison covers the whole year, CDC's finalized annual count (`final_value`) is shown beside
 them, with its own source and date. `pairing_summary` counts the areas by what changed. The national row and the
 census-division rows are shown apart from the areas and never counted with them.
 

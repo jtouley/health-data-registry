@@ -37,7 +37,7 @@ claude mcp add health-data-registry -- npx -y health-data-registry
 ## What it runs
 
 ```text
-uvx --no-config --default-index https://pypi.org/simple --python 3.12 \
+uvx --no-config --default-index https://pypi.org/simple --python 3.13 \
     --from health-data-registry==<this package's version> health-data-registry serve
 ```
 

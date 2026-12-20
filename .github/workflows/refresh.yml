@@ -73,7 +73,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           # Nothing from another run's cache reaches a published release.
           enable-cache: false
       - name: Install dependencies (locked)
@@ -166,7 +166,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.gate.outputs.go == 'true'
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         if: steps.gate.outputs.go == 'true'
@@ -214,7 +214,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
@@ -297,7 +297,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev

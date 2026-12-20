@@ -306,6 +306,8 @@ def build_server(
     registry: Registry | None = None, engine: Engine | None = None, *, guard: Guard | None = None
 ) -> MCPServer:
     reg = registry or load_registry()
+    # Built at start, so a missing or broken dim_gbd_scope model contract stops the server here, never mid-answer.
+    _ = reg.gbd_scopes
     eng = engine or Engine(registry=reg, lake=lake_root())
 
     def safe(tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
@@ -426,8 +428,9 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call
-        to run next. This server never calls GBD and never judges the two against each other."""
+        """The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's
+        figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. This
+        server never calls GBD and never judges the two against each other."""
         return safe(
             "get_aligned_with_gbd",
             lambda: tools.get_aligned_with_gbd(
@@ -638,7 +641,9 @@ def build_server(
         worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
         changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
         cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
-        largest changes. It describes; it concludes nothing.
+        largest changes. For a whole year it sets the publisher's finalized annual count beside both printings.
+        fmt="json" adds review_candidates (each area's change, ranks, a summary without it, and its publisher rows in trace) and
+        review_replay (the step and sources to ask again in a new session). It describes; it concludes nothing.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
