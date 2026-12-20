@@ -558,7 +558,9 @@ def _add_analysis_commands(sub: Any) -> None:
         "check-signal": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                          ("--week", {"type": int, "required": True}), ("--source-id", {})],
         "compare-publications": [("--year", {"type": int, "required": True}), ("--week", {"type": int}),
-                                 ("--location", {"action": "append"}), ("--source-id", {})],
+                                 ("--location", {"action": "append"}), ("--source-id", {}),
+                                 ("--worksheet", {"action": "store_true"}),
+                                 ("--drop-largest", {"type": int, "action": "append"})],
     }  # fmt: skip
     first = {"get-provenance": "source_id", "query-sql": "sql"}
     for name, opts in specs.items():
@@ -604,7 +606,7 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "compare-publications": lambda: revisions.compare_publications(
             registry, eng, condition=a.condition, year=a.year, week=a.week, locations=a.location or [],
-            source_id=a.source_id, **pg,
+            source_id=a.source_id, worksheet=a.worksheet, drop_largest=a.drop_largest or [], **pg,
         ),
         "get-series": lambda: tools.get_series(
             registry, eng, condition=a.condition, locations=a.location or [], year_start=a.year_start,

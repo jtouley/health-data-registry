@@ -15,6 +15,8 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 import duckdb
@@ -150,6 +152,9 @@ class Result:
     notes: list[str] = field(default_factory=list)
     # Named parts beside the table (e.g. presentation_rules): their own keys in JSON, note lines in CSV.
     extra: dict[str, list[Any]] = field(default_factory=dict)
+    # Keys of `extra` a paged answer carries on page 1 only, with a note on later pages (paging._render_page): a block
+    # as long as the answer itself (compare_publications' review_worksheet) would otherwise repeat on every page.
+    first_page_only: frozenset[str] = frozenset()
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
@@ -4506,6 +4511,90 @@ def list_caveats(
         if not ds.golive.ready:
             rows.append([ds.id, "automated checks", CHECKS_PENDING])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
+
+
+UNLOADED_LIMIT = 25
+
+
+def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topic: str | None = None,
+                       limit: int = UNLOADED_LIMIT, fmt: Fmt = "csv", lake: Path | None = None,
+                       today: date | None = None) -> Out:  # fmt: skip
+    """Public data the registry hasn't loaded yet: the weekly discovery run's datasets and the maintainer's index of
+    Michigan sources, each with what it is, how current it is, whether it may hold one row per person and the
+    automated screen's suggestion, labelled as such (ADR 0025). The index is read from the engine's lake, so the
+    hosted server never reads a local copy (hosted.py)."""
+    from health_data_registry import discovered, discovery, private
+    from health_data_registry.store import lake_root
+
+    where = lake or (engine.lake if engine is not None else lake_root())
+    try:
+        index = discovered.read_index(where, hosted=engine is not None and engine.hosted)
+    except private.PrivateRefused as err:
+        return message(
+            "The list of public data that isn't loaded here is kept in a private store that isn't set up safely "
+            "right now, so nothing was read from it.",
+            fmt,
+            refused="discovery_index_token_refused"
+            if err.code == "hub_token_refused"
+            else "discovery_index_refused",
+        )
+    if index is None:
+        return message(
+            "The list of public data that isn't loaded here isn't available on this server right now.",
+            fmt,
+            refused="no_discovery_index",
+        )
+    config = discovery.load_config(registry.root)
+    day = today or datetime.now(UTC).date()
+    agencies = {ds.entry.source.host.lower(): ds.entry.agency for ds in registry}
+    titles = {ds.id: ds.entry.title for ds in registry}
+    rows = discovered.ranked(
+        discovered.discovered_rows(index, config, topic=topic, today=day, agencies=agencies, titles=titles),
+        discovered.michigan_rows(index, config, topic=topic),
+    )
+    if not rows:
+        return message(
+            f"No public data not yet loaded here matches '{topic}'. Try a broader topic, or ask without one."
+            if topic
+            else "No public data not yet loaded here is listed right now.",
+            fmt,
+        )
+    shown = rows[: max(1, min(limit, 200))]
+    one = len(rows) == 1
+    count = f"{len(rows)} public data source{'' if one else 's'} not yet loaded here" + (
+        f" that match{'es' if one else ''} '{topic}'" if topic else ""
+    )
+    if len(shown) < len(rows):
+        count += f", the {len(shown)} most relevant shown first"
+    elif not one:
+        count += ", most relevant first"
+    notes = [
+        f"{count}. The tools here can't answer from them yet: adding one takes a review by the registry's "
+        "maintainer.",
+        f"The automated screen's ratings are suggestions, {discovered.NOT_REVIEWED}. How current each source is "
+        "comes from the publisher's own dates.",
+        "A source that may hold one row per person is listed by name and columns only, with no description or "
+        "link, and is never loaded.",
+    ]
+    checked = discovered.day_words(str(index.run.get("started_at", ""))[:10])
+    failed = index.run.get("listings_failed") or {}
+    failed = failed if isinstance(failed, Mapping) else {}
+    for portal in config.portals:
+        who = agencies.get(portal.lower(), portal)
+        if portal in failed:
+            notes.append(
+                f"{who}'s data portal couldn't be listed on the last check"
+                + (f" ({checked})" if checked else "")
+                + ", so its sources are from an earlier check, and some have no description."
+            )
+        elif checked:
+            notes.append(f"{who}'s data portal was last checked on {checked}.")
+    columns = list(discovered.COLUMNS) + (list(discovered.CODE_COLUMNS) if fmt == "json" else [])
+    table = [
+        [r.plain[c] for c in discovered.COLUMNS] + ([r.codes.get(c) for c in discovered.CODE_COLUMNS] if fmt == "json" else [])
+        for r in shown
+    ]  # fmt: skip
+    return Result(columns, table, notes).render(fmt)
 
 
 PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")

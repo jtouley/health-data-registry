@@ -92,6 +92,12 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
+    "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
+    "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "
+    "maintainer so they can fix the store's settings.",
+    "discovery_index_token_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and "
+    "tell the maintainer so they can fix the store's settings.",
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
     "index_incomplete": "Search the conference's own abstract site for the years not fully indexed, or search PubMed.",
@@ -106,6 +112,8 @@ NEXT_STEPS: dict[str, str] = {
     "nothing_to_compare": "Ask again with other_location or other_year.",
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
     "no_publication_pairs": "Use get_series to read its figures by year.",
+    "bad_cutoff": "Ask again with drop_largest values of 1 or more (each leaves out that many of the largest changes), "
+    "or leave drop_largest out.",
     "no_such_week": "Ask for a week from 1 to the MMWR year's last week (52 or 53), or leave week out for the latest "
     "week in the registry's copy.",
     "publisher_unreachable": "Try again in a few minutes.",

@@ -44,6 +44,7 @@ TITLES: dict[str, str] = {
     "get_provenance": "Show where the numbers came from",
     "list_caveats": "List what the data can't tell you",
     "find_prior_work": "Find prior work",
+    "find_unloaded_data": "Find public data not yet loaded",
     "get_publication_outlook": "Get a conference's publication outlook",
     "choose_output_format": "Choose an output format",
     "query_sql": "Run a read-only SQL query",
@@ -85,6 +86,8 @@ locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
+  public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
+find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
@@ -613,6 +616,8 @@ def build_server(
         week: int | None = None,
         locations: list[str] | None = None,
         source_id: str | None = None,
+        worksheet: bool = False,
+        drop_largest: list[int] | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -628,6 +633,10 @@ def build_server(
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
         For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
         condition and year, is shown beside both (final_value, with its own source), never in place of either.
+        worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
+        changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
+        cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
+        largest changes. It describes; it concludes nothing.
         The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
         by what changed.
 
@@ -642,6 +651,8 @@ def build_server(
                 week=week,
                 locations=locations or [],
                 source_id=source_id,
+                worksheet=worksheet,
+                drop_largest=drop_largest or [],
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -709,6 +720,21 @@ def build_server(
                                           with_text=with_text, page=page, pin=pin, fmt=fmt),
             fmt,
         )  # fmt: skip
+
+    @tool
+    def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the
+        maintainer's own list of Michigan sources. For each: what it is and who publishes it, how current it is (as
+        the publisher says), whether it may be the same data as a source already loaded, whether it may hold one row
+        per person (then it is listed by name and columns only, and never loaded), and an automated screen's rating,
+        which is a suggestion not yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations").
+        None of these can answer a question here yet: use it to find data worth adding, or to send a researcher to
+        the publisher's page."""
+        return safe(
+            "find_unloaded_data",
+            lambda: tools.find_unloaded_data(reg, eng, topic=topic, limit=limit, fmt=fmt),
+            fmt,
+        )
 
     @tool
     def get_publication_outlook(

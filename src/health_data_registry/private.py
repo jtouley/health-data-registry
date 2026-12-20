@@ -592,9 +592,17 @@ _hub_revision: dict[str, str | None] = {}
 
 def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloader) -> None:
     """Download into a fresh folder and swap it in whole, so a file removed upstream is gone here too."""
-    cache = hub_cache(lake, ds.id)
-    _private_dir(private_root(lake))
-    _private_dir(cache.parent)
+    _hub_revision[repo] = swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
+
+
+def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
+    """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
+    upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
+    readable by its owner only. Returns the revision read. Callers that may run at the same time hold their own
+    lock: the fresh folder's name is fixed."""
+    for folder in reversed([cache.parent, *cache.parent.parents]):
+        if folder == owner_only_from or owner_only_from in folder.parents:
+            _private_dir(folder)
     fresh = cache.with_name(f".{cache.name}.new")
     if fresh.exists():
         shutil.rmtree(fresh)
@@ -609,7 +617,7 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     if cache.exists():
         shutil.rmtree(cache)
     fresh.rename(cache)
-    _hub_revision[repo] = revision
+    return revision
 
 
 # HTTP statuses at which the hub refuses the token itself (wrong, expired, or without permission). huggingface_hub

@@ -33,6 +33,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A run on any ref but a vX.Y.Z tag (a manual run from a branch) skips verify and deploy; this job makes that a
+  # visible failure instead of a quiet skip. No token, no checkout.
+  refuse:
+    name: Runs only on a release tag
+    if: github.ref_type != 'tag' || !startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Refuse
+        run: |
+          echo "::error::Deploy Space runs only on a release tag (vX.Y.Z); this run is on $GITHUB_REF_NAME. Run it with \"Use workflow from\" set to the tag. Nothing deployed."
+          exit 1
+
   verify:
     name: Release tag on main that passed CI
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
