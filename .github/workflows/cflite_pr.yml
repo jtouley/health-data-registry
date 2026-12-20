@@ -48,7 +48,8 @@ jobs:
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:
           github-token: ${{ github.token }}
-          # Shared across the targets: about 5 minutes each for the four harnesses.
-          fuzz-seconds: 1200
+          # Shared across the targets: about 75 seconds each for the four harnesses (the maintainer's decision of
+          # 20 Dec 2026; it was 1200). The Thursday batch run (cflite_batch.yml) fuzzes each for much longer.
+          fuzz-seconds: 300
           mode: code-change
           sanitizer: ${{ matrix.sanitizer }}

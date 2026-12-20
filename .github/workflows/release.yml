@@ -297,7 +297,8 @@ jobs:
       id-token: write # sign the provenance
       contents: write # requested by the generator's (unused) asset-upload job; must be granted for it to start
     # SLSA's reusable workflow must be referenced by tag, not SHA: the generator verifies its own ref.
-    # Scorecard's Pinned-Dependencies check exempts slsa-github-generator for this reason.
+    # Scorecard's Pinned-Dependencies check does not exempt it: this tag is the one item it deducts for, and the
+    # maintainer accepts 9/10 there rather than lose the generator's provenance (decision of 20 Dec 2026).
     uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0 # zizmor: ignore[unpinned-uses] (tag v2.1.0 = f7dd8c54c2067bafc12ca7a55595d5ee9b75204a)
     with:
       base64-subjects: ${{ needs.build.outputs.hashes }}
