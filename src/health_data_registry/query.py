@@ -36,6 +36,7 @@ from health_data_registry.registry import (
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
 from health_data_registry.sql_guard import (
     GuardedQuery,
+    GuardedResult,
     SumRules,
     Suppressed,
     guard_sql,
@@ -1627,8 +1628,8 @@ class Engine:
         con = self.connect()
         if self.isolation is None:
             if guarded is not None:
-                cols, got = run_guarded(con, guarded)
-                return cols, list(got)
+                result = run_guarded(con, guarded)
+                return result.columns, result.rows
             cur = con.execute(sql, list(params))
             cols = [d[0] for d in cur.description or []]
             return cols, cur.fetchall() if limit is None else cur.fetchmany(limit)
@@ -1645,6 +1646,12 @@ class Engine:
             if e.code == "too_slow" and left is not None and left <= 0:
                 raise deadline.DeadlineExceeded() from e  # the call's own budget ran out: its own message
             raise QueryRefused(e.code, e.message) from e
+
+    def run_guarded(self, q: GuardedQuery) -> GuardedResult:
+        """Run a query that passed sql_guard (in a child process when this engine has an Isolation) and return its
+        rows with the guard's notes on it, so the notes travel with the rows on both paths (issue #546)."""
+        cols, rows = self._run(q.sql, guarded=q)
+        return GuardedResult(columns=list(cols), rows=list(rows), notes=q.notes)
 
     def _reconnect(self) -> None:
         self._distinct.clear()
@@ -2544,7 +2551,8 @@ class Engine:
         for t in sorted(q.tables):
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
-        cols, rows = self._run(q.sql, guarded=q)
+        result = self.run_guarded(q)
+        cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
         _note_read(
             [t for t in q.tables if t in self.registry.datasets], len(rows)
@@ -2553,7 +2561,7 @@ class Engine:
             ds = self.registry.get(ids[0])
             out = envelope(
                 ds, self.manifests[ids[0]], cols, rows, sql=q.sql, params=[],
-                method=" ".join(["Read-only SQL.", *q.notes]),
+                method=" ".join(["Read-only SQL.", *guard_notes]),
             )  # fmt: skip
             return out
         caveats: list[str] = []
@@ -2569,7 +2577,7 @@ class Engine:
             "rows": [list(r) for r in rows],
             "sql": q.sql,
             "sources": [_source(self.registry.get(i), self.manifests[i]) for i in ids],
-            "method": " ".join(["Read-only SQL across datasets.", *q.notes]),
+            "method": " ".join(["Read-only SQL across datasets.", *guard_notes]),
             "caveats": caveats,
         }
 

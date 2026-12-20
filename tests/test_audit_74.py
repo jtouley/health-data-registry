@@ -255,7 +255,8 @@ def test_audit74_smallPad_runsOnHardenedConnection() -> None:
     con.execute("CREATE VIEW deaths AS SELECT 'S1' AS state, 2001 AS year, 3 AS deaths")
     harden(con, memory_limit="256MB", threads=1)
     q = guard_sql("SELECT lpad(state, 5, '0') AS s FROM deaths", allowed_tables=TABLES)
-    assert run_guarded(con, q) == (["s"], [("000S1",)])
+    result = run_guarded(con, q)
+    assert (result.columns, result.rows) == (["s"], [("000S1",)])
 
 
 # ------------------------------------------------------------------ item 2: a planted ./lake

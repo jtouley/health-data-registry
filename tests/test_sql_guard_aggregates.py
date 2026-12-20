@@ -158,3 +158,68 @@ def test_the_users_own_filter_is_kept_on_the_column_beside_it() -> None:
 def test_a_table_without_rules_gets_nothing() -> None:
     q = guard_sql("SELECT count(*), max(m1) FROM n", allowed_tables=TABLES, max_rows=5)
     assert q.notes == () and "FILTER" not in q.sql
+
+
+# --- the notes travel with the rows (issue #546) -------------------------------------------------------------------
+
+
+def test_run_guarded_returns_the_guards_notes_with_the_rows() -> None:
+    from health_data_registry.sql_guard import GuardedResult, harden, run_guarded
+
+    q = guard("SELECT sum(m1) AS s FROM n")
+    con = duckdb.connect(":memory:")
+    con.execute(f"CREATE VIEW n AS SELECT * FROM (VALUES {ROWS}) AS t(states, location2, week, m1)")
+    harden(con, memory_limit="256MB", threads=1)
+    result = run_guarded(con, q)
+    assert isinstance(result, GuardedResult)
+    assert result.notes == q.notes and any("total rows" in n for n in result.notes)
+    assert result.columns == ["s", "s_without_total_rows", "s_values_with_no_number"]
+    assert result.rows == [(26, 13, 1)]  # 4 + 6 + 3 + 7 + 6; without the US rows 13; Ohio week 2 empty
+
+
+def test_the_engine_serves_query_sql_from_the_result_and_its_notes() -> None:
+    """Engine.query_sql reads its method notes from what Engine.run_guarded returned, never from a second copy."""
+    import inspect
+
+    from health_data_registry import query
+
+    source = inspect.getsource(query.Engine.query_sql)
+    assert "self.run_guarded(q)" in source and "q.notes" not in source
+    assert "notes=q.notes" in inspect.getsource(query.Engine.run_guarded)
+
+
+# --- names that read as the guard's columns (issue #547) -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sql,suffix",
+    [
+        ("SELECT sum(m1) AS s_without_total_rows, sum(m1) AS s FROM n", "_without_total_rows"),
+        ("SELECT max(m1) AS top_values_with_no_number FROM n", "_values_with_no_number"),
+        ("SELECT count(*) AS m1_suppressed_rows_2 FROM n", "_suppressed_rows"),
+        ("SELECT states AS S_WITHOUT_TOTAL_ROWS FROM n UNION SELECT states FROM n", "_without_total_rows"),
+    ],
+)
+def test_a_name_ending_like_the_guards_columns_is_refused(sql: str, suffix: str) -> None:
+    with pytest.raises(Exception) as e:
+        guard(sql)
+    assert getattr(e.value, "code", None) == "forbidden_construct"
+    assert f"ends like a column this server adds beside a figure ({suffix})" in str(e.value)
+
+
+def test_two_figures_sharing_a_name_are_refused_when_columns_are_added_beside_them() -> None:
+    with pytest.raises(Exception) as e:
+        guard("SELECT sum(m1) AS s, max(m1) AS s FROM n")
+    assert "Two columns are named s" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT states AS a, week AS a FROM n",  # nothing is added beside them
+        "SELECT x FROM (SELECT states AS x_without_total_rows FROM n) AS t(x)",  # an inner name never reaches the answer
+        "SELECT sum(m1) AS s_without_totals FROM n",
+    ],
+)
+def test_other_names_still_run(sql: str) -> None:
+    assert guard(sql).sql

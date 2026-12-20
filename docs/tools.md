@@ -682,7 +682,10 @@ behind each note:
   week.
 
 The columns beside a sum are named after the sum's own name (`AS n` gives `n_without_total_rows`), or, for an
-unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). They come only for a sum that is
+unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). So that they can't be mistaken
+for the query's own columns, a column name of the query's that ends the same way (`_without_total_rows`,
+`_values_with_no_number`, `_suppressed_rows`) is refused, and so are two columns of the same name when columns are
+added beside them; either refusal says which name to change. They come only for a sum that is
 a whole item of the outer `SELECT`; for one inside an
 expression, a window or an inner query, the note says how to get the same figure.
 

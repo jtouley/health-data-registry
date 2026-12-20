@@ -87,6 +87,18 @@ class GuardedQuery:
 
 
 @dataclass(frozen=True)
+class GuardedResult:
+    """What a guarded query returned: its column names, its rows and the guard's notes on it (GuardedQuery.notes).
+
+    The notes travel with the rows (issue #546): with sum_rules nothing is refused, so they are the only place a sum's
+    or another aggregate's qualification lives, and a caller that serves ``rows`` has ``notes`` in the same value."""
+
+    columns: list[str]
+    rows: list[tuple[object, ...]]
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Suppressed:
     """A count the publisher leaves empty when it falls from `low` to `high` (its codebook's words), on rows it
     marks in the column `flag` (NCHS: 1 to 9, the ``suppressed`` note)."""
@@ -356,9 +368,12 @@ def guard_sql(
     # Every other aggregate of each scope, found before any rewrite: the columns the guard adds beside a figure hold
     # aggregates of their own, which are never qualified again.
     others = {id(scope): _other_aggregates(scope) for scope in scopes} if rules else {}
+    asked = _check_output_names(tree) if rules else []
     for scope in scopes:  # after every check: these rewrite the tree the checks read
         notes += _apply_sum_rules(scope, tables, rules)
         notes += _qualify_aggregates(scope, tables, rules, others.get(id(scope), []))
+    if isinstance(tree, exp.Select) and len(tree.expressions) > len(asked):
+        _refuse_shared_names(asked)
     limit = _apply_limit(tree, max_rows)
     if ordered:
         _total_order(tree)
@@ -378,6 +393,45 @@ def guard_sql(
     _require_single_select(generated)
     _check_as_duckdb_reads_it(generated, tables)
     return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
+
+
+# The endings of the columns the guard adds beside a figure (_beside, _count_suppressed), with the _2, _3 it adds on a
+# clash. A name of the query's own that ends so could be read as the guard's column (issue #547).
+_GUARD_SUFFIXES: Final = ("_without_total_rows", "_values_with_no_number", "_suppressed_rows")
+_GUARD_NAME: Final = re.compile(rf".*({'|'.join(_GUARD_SUFFIXES)})(?:_\d+)?", re.IGNORECASE | re.DOTALL)
+
+
+def _check_output_names(tree: exp.Query) -> list[str]:
+    """Refuse an output name that ends like a column the guard adds beside a figure; return the outer select's own
+    names (lower-cased; '' for an unnamed column), before the guard adds any."""
+    selects = [tree] if isinstance(tree, exp.Select) else list(tree.find_all(exp.Select))
+    for select in selects:
+        if select is not tree and select.find_ancestor(exp.Select) is not None:
+            continue  # an inner query's names never reach the answer
+        for e in select.expressions:
+            if isinstance(e, exp.Alias) and (m := _GUARD_NAME.fullmatch(e.alias)):
+                suffix = m[1].casefold()
+                raise SqlRefused(
+                    "forbidden_construct",
+                    f"The column name {e.alias[:_NAME_SHOWN]} ends like a column this server adds beside a figure "
+                    f"({suffix}), so the two could be mistaken for each other. Choose another name.",
+                )
+    if not isinstance(tree, exp.Select):
+        return []
+    return [e.alias.casefold() if isinstance(e, exp.Alias) else "" for e in tree.expressions]
+
+
+def _refuse_shared_names(asked: Sequence[str]) -> None:
+    """With columns added beside a figure, two of the query's own columns may not share a name: the added ones are
+    named after it, so they couldn't be matched to their figure (issue #547)."""
+    named = [a for a in asked if a]
+    shared = sorted({a for a in named if named.count(a) > 1})
+    if shared:
+        raise SqlRefused(
+            "forbidden_construct",
+            f"Two columns are named {shared[0][:_NAME_SHOWN]}: give each its own name (AS ...), so the columns added "
+            "beside each figure can be matched to it.",
+        )
 
 
 def _total_order(tree: exp.Query) -> None:
@@ -2214,10 +2268,9 @@ _COULD_NOT_RUN: Final[tuple[tuple[type[duckdb.Error], str, str], ...]] = (
 )
 
 
-def run_guarded(
-    con: duckdb.DuckDBPyConnection, q: GuardedQuery, *, timeout_s: float = 20.0
-) -> tuple[list[str], list[tuple[object, ...]]]:
-    """Run a guarded query on a hardened connection; return (column names, rows).
+def run_guarded(con: duckdb.DuckDBPyConnection, q: GuardedQuery, *, timeout_s: float = 20.0) -> GuardedResult:
+    """Run a guarded query on a hardened connection; return its column names and rows with the guard's notes on it
+    (``q.notes``), so no caller serves the rows without them (issue #546).
 
     A timer thread calls ``con.interrupt()`` at the deadline. At most ``q.limit`` rows are fetched (every row when
     it is None).
@@ -2268,4 +2321,4 @@ def run_guarded(
         with lock:
             finished = True
         timer.cancel()
-    return columns, rows
+    return GuardedResult(columns=columns, rows=list(rows), notes=q.notes)
