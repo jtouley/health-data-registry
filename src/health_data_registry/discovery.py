@@ -70,6 +70,8 @@ _KEYS: Final = frozenset(
     {"version", "portals", "catalog_api", "screen", "person_level_below", "person_level_terms", "currency"}
 )
 _CATALOG_KEYS: Final = frozenset({"url", "page_size", "max_pages"})
+# A busy catalog page is retried only when the config names both of these; with neither, it isn't (#946).
+_CATALOG_RETRY_KEYS: Final = frozenset({"max_retries", "max_wait_seconds"})
 _SCREEN_KEYS: Final = frozenset(
     {
         "url",
@@ -128,6 +130,10 @@ class Config:
     person_level_terms: tuple[str, ...]
     recent_days: int
     stale_days: int
+    # How often one busy catalog page (429 or 503) is asked for again, and the longest single wait: both None when
+    # the config names neither, and then a busy page fails that portal's listing at once.
+    listing_retries: int | None = None
+    listing_max_wait_seconds: int | None = None
 
     def catalog_url_for(self, portal: str) -> str:
         """The portal's own catalog endpoint: the config's URL with {portal} as the portal's domain."""
@@ -246,10 +252,16 @@ def load_config(root: Path) -> Config:
             f"{CONFIG_PATH}: portals must list one or more portal domains, such as data.cdc.gov."
         )
     cat, scr, cur = doc["catalog_api"], doc["screen"], doc["currency"]
-    if not isinstance(cat, Mapping) or set(cat) != _CATALOG_KEYS:
+    if (
+        not isinstance(cat, Mapping)
+        or not set(cat) >= _CATALOG_KEYS
+        or set(cat) - _CATALOG_KEYS not in (set(), _CATALOG_RETRY_KEYS)
+    ):
         raise DiscoveryError(
-            f"{CONFIG_PATH}: catalog_api must have exactly {', '.join(sorted(_CATALOG_KEYS))}."
+            f"{CONFIG_PATH}: catalog_api must have exactly {', '.join(sorted(_CATALOG_KEYS))}, and may add "
+            f"{' and '.join(sorted(_CATALOG_RETRY_KEYS))} together (both or neither)."
         )
+    retry = set(cat) >= _CATALOG_RETRY_KEYS
     if not isinstance(scr, Mapping) or set(scr) != _SCREEN_KEYS:
         raise DiscoveryError(f"{CONFIG_PATH}: screen must have exactly {', '.join(sorted(_SCREEN_KEYS))}.")
     if not isinstance(cur, Mapping) or set(cur) != _CURRENCY_KEYS:
@@ -297,6 +309,12 @@ def load_config(root: Path) -> Config:
         person_level_terms=tuple(t.strip().lower() for t in terms),
         recent_days=recent,
         stale_days=stale,
+        listing_retries=_count(cat["max_retries"], "catalog_api.max_retries", low=0, high=20)
+        if retry
+        else None,
+        listing_max_wait_seconds=_count(cat["max_wait_seconds"], "catalog_api.max_wait_seconds", high=3600)
+        if retry
+        else None,
     )
     if "population_level" not in {q.name for q in config.questions if q.type == "noul"}:
         raise DiscoveryError(
@@ -388,8 +406,61 @@ def _stated_frequency(classification: object) -> str:
     return ""
 
 
-def list_portal(domain: str, config: Config, *, get: Getter | None = None) -> tuple[list[Candidate], bool]:
-    """Every dataset the publisher catalog lists for one portal, and whether the listing stopped at max_pages."""
+def _backoff(attempt: int) -> float:
+    """The wait before a retry when a busy reply says nothing in Retry-After."""
+    return min(60.0, 5.0 * 2.0**attempt)
+
+
+def _get_page(
+    url: str,
+    domain: str,
+    page: int,
+    config: Config,
+    get: Getter,
+    *,
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    deadline: float | None,
+) -> bytes:
+    """One catalog page. A busy page (429 or 503) is asked for again, waiting as its Retry-After asks, only when the
+    config names catalog_api's retries and longest wait; never more often, never a longer single wait, and never
+    past the run's deadline. Anything else, or a page still busy, fails this portal's listing."""
+    attempt = 0
+    while True:
+        try:
+            return get(url)
+        except fetch.FetchRefused as e:
+            if (
+                config.listing_retries is None
+                or config.listing_max_wait_seconds is None
+                or e.status not in fetch.RETRY_AFTER_STATUSES
+            ):
+                raise
+            where = f"the catalog listing of {domain} (page {page + 1})"
+            if attempt >= config.listing_retries:
+                raise DiscoveryError(
+                    f"{where} was still busy (status {e.status}) after {attempt} retries"
+                ) from None
+            wait = e.retry_after if e.retry_after is not None else _backoff(attempt)
+            if wait > config.listing_max_wait_seconds:
+                raise DiscoveryError(f"{where} asked to wait {wait:.0f} s") from None
+            if deadline is not None and clock() + wait > deadline:
+                raise DiscoveryError(f"{where} was busy, and {run_minutes_reached(config)}") from None
+            sleep(wait)
+            attempt += 1
+
+
+def list_portal(
+    domain: str,
+    config: Config,
+    *,
+    get: Getter | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    deadline: float | None = None,
+) -> tuple[list[Candidate], bool]:
+    """Every dataset the publisher catalog lists for one portal, and whether the listing stopped at max_pages. A busy
+    page is retried as the config allows (_get_page)."""
     get = get or _get(domain)
     found: dict[str, Candidate] = {}
     total: int | None = None
@@ -404,7 +475,17 @@ def list_portal(domain: str, config: Config, *, get: Getter | None = None) -> tu
             }
         )
         try:
-            doc = json.loads(get(f"{config.catalog_url_for(domain)}?{query}"))
+            raw = _get_page(
+                f"{config.catalog_url_for(domain)}?{query}",
+                domain,
+                page,
+                config,
+                get,
+                sleep=sleep,
+                clock=clock,
+                deadline=deadline,
+            )
+            doc = json.loads(raw)
         except json.JSONDecodeError as e:
             raise DiscoveryError(f"The catalog listing of {domain} was not JSON (page {page + 1}).") from e
         results = doc.get("results") if isinstance(doc, Mapping) else None
@@ -595,7 +676,7 @@ def screen_one(
                 raise ScreenStopped(
                     f"the screen was still busy (status {e.status}) after {attempt} retries"
                 ) from None
-            wait = e.retry_after if e.retry_after is not None else min(60.0, 5.0 * 2**attempt)
+            wait = e.retry_after if e.retry_after is not None else _backoff(attempt)
             if wait > config.max_wait_seconds:
                 raise ScreenStopped(f"the screen asked to wait {wait:.0f} s") from None
             if deadline is not None and clock() + wait > deadline:
@@ -678,7 +759,7 @@ def run(
     carried: list[dict[str, Any]] = []
     for domain in config.portals:
         try:
-            listed, cut = list_portal(domain, config, get=get)
+            listed, cut = list_portal(domain, config, get=get, sleep=sleep, clock=clock, deadline=deadline)
         except (fetch.FetchRefused, DiscoveryError) as e:
             # One portal's outage doesn't cost the others' results, and its last answers are kept for next week.
             report.listings_failed[domain] = str(e)

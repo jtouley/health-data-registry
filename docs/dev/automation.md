@@ -251,6 +251,11 @@ nothing is loaded.
 - **Limits:** the run stops screening at the config's `screen.max_run_minutes` and never waits past it; the job's
   timeout is 30 minutes longer, so a slow week is kept, not killed. A download error from the Hub stops the job
   before anything is screened; only an empty `latest/` means "no earlier run".
+- **Busy listings:** a catalog page that answers 429 or 503 is asked for again only when the config's `catalog_api`
+  names both `max_retries` and `max_wait_seconds` (one alone is refused). It waits as the page's Retry-After asks,
+  at most `max_retries` times per page; a longer wait than `max_wait_seconds`, or one that would end after
+  `screen.max_run_minutes`, fails that portal's listing instead. With neither key, a busy page fails the listing at
+  once.
 - **Failures:** a portal whose listing fails keeps its rows from the last run, and the others go on. A run with no
   key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
