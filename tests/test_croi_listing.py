@@ -425,9 +425,14 @@ def test_a_year_not_held_never_reads_as_no_prior_work(
     out = tools.find_prior_work(
         registry, eng, condition="influenza", years="2024-2025", conference="CROI", fmt="json"
     )
-    assert isinstance(out, dict) and "refused" not in out and out["rows"] == []
+    # 2025 is held in full with no match, 2024 not at all: never answered as "no match" for 2024 (index_incomplete).
+    assert isinstance(out, dict) and out.get("refused") == "index_incomplete"
     text = json.dumps(out)
-    assert "holds no abstracts for 2024" in text and "not the same as no matching abstract" in text
+    assert (
+        "0 matching abstracts in 2025; 2024 is not in the index" in text
+        and "holds no abstracts for 2024" in text
+    )
+    assert "not the same as no matching abstract" in text
 
 
 def test_find_prior_work_reads_croi_beside_the_doi_conferences(
@@ -442,7 +447,10 @@ def test_find_prior_work_reads_croi_beside_the_doi_conferences(
     assert [(r["source_id"], r["title"], r["link"], r["doi"]) for r in got] == [
         (INDEX, title(1), page_url(1), None)
     ]
-    assert got[0]["text_may_be_shown"] == "no (read it at the link)"
+    # The crawl held its text, so the row shows an excerpt and says so (never the whole text).
+    assert (
+        got[0]["excerpt"] and got[0]["text_may_be_shown"] == "excerpt only (read the full text at the link)"
+    )
     out = tools.find_prior_work(registry, eng, condition="hiv", conference="CROI", with_text=True, fmt="json")
     assert isinstance(out, dict) and len(out["rows"]) == 3
     assert all(r[out["columns"].index("abstract_text")] is None for r in out["rows"])  # never the text

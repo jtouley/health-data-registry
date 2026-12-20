@@ -703,15 +703,18 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set
-        used, place or years, or counted, each with its DOI link and where its record came from.
+        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data
+        set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came
+        from.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
-        SHEA, APIC or ICID. count_by (conference, year, tag) counts the abstracts instead of listing them.
-        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. The
-        answer says which conferences and years it searched and how many abstracts matched in each, and never
-        presents a partial list as complete; no match never shows that a topic is unstudied."""
+        SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. A CROI
+        abstract comes with a short excerpt beside its link, never the whole text. The answer says which
+        conferences and years it searched, in full, in part or not at all, and how many abstracts matched in each,
+        never presents a partial list as complete and never says "no match" for a year that isn't fully indexed;
+        no match never shows that a topic is unstudied."""
         return safe(
             "find_prior_work",
             lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,
