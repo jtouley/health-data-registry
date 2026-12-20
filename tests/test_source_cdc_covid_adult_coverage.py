@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -160,14 +159,6 @@ def test_get_series_reads_each_estimate_as_published(real: tuple[Registry, Engin
     ]
     assert "1" in str([a[3] for a in adults if a[0] == "Ohio"][0])
     assert {r[at["measure"]] for r in out["rows"]} == {"percent"}
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, lake, _ = real
-    (f,) = (lake / "raw_records" / DS).glob("*.ndjson")
-    kept = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:

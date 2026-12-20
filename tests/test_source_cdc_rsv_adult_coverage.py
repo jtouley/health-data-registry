@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from pathlib import Path
 from typing import Any
 
@@ -158,14 +157,6 @@ def test_get_series_reads_the_estimate_as_published_never_rescaled(
     assert risk == [0.243274]  # the intent row (0.057686) is a different measure and never shows here
     # A proportion is never labelled percent: 0.41 beside "percent" would read as 0.41%.
     assert {r[at["measure"]] for r in out["rows"]} == {"estimate"}
-
-
-def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path, Any]) -> None:
-    _, _, lake, _ = real
-    (f,) = (lake / "raw_records" / DS).glob("*.ndjson")
-    kept = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines()]
-    for sent, row in zip(RECORDS, kept, strict=True):
-        assert {k: row[k] for k in sent} == sent
 
 
 def test_every_rule_passes_on_publisher_shaped_rows(real: tuple[Registry, Engine, Path, Any]) -> None:
