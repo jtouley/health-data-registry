@@ -191,7 +191,7 @@ def worksheet(
         "novel, or whether it is publishable. A printing can change because of late reports, corrections, cases "
         "moved between areas, or a change in what is counted; none of these is checked here. The publisher's "
         "notes and caveats follow below.",
-        'Next step: check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
+        'Check each area you care about against the publisher\'s own rows (fmt="json" lists them in '
         "the trace column).",
     ]
     return lines
