@@ -36,6 +36,7 @@ that it declares none.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -120,10 +121,27 @@ def _number(value: Any) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
+OBJECT = "{object}"
+_LITERAL = re.compile(r"'(?:[^']|'')*'")
+
+
+def object_sql(query: str, relation: str = OBJECT) -> str:
+    """`query` with its {object} placeholder replaced by `relation`, outside string literals only (#570). A quoted
+    value that holds the text {object} (an accepted label, say) is rewritten as the same value, built in two parts,
+    so it is never read as the relation, here or by the dbt test that replaces {object} in this text again."""
+    protected = _LITERAL.sub(
+        lambda m: (
+            "(" + m.group(0).replace(OBJECT, "{' || 'object}") + ")" if OBJECT in m.group(0) else m.group(0)
+        ),
+        query,
+    )
+    return protected.replace(OBJECT, relation)
+
+
 def _guard_rule_sql(query: str, columns: frozenset[str], where: str) -> None:
     """A sql rule must be one read-only SELECT over {object} that query_sql's guard accepts."""
     try:
-        guard_sql(query.replace("{object}", GUARD_TABLE), allowed_tables={GUARD_TABLE: columns})
+        guard_sql(object_sql(query, GUARD_TABLE), allowed_tables={GUARD_TABLE: columns})
     except SqlRefused as e:
         raise QualityRuleInvalid(
             f"{where}: a sql rule is one read-only SELECT over {{object}} ({e.message})"
@@ -163,7 +181,7 @@ def _rule(item: Mapping[str, Any], column: str | None, where: str, columns: froz
         raise QualityRuleInvalid(f"{where}: every quality rule needs a description quoting its source")
     if kind == "sql":
         query = str(item.get("query") or "")
-        if "{object}" not in query or not query.lstrip().upper().startswith("SELECT"):
+        if OBJECT not in object_sql(query) or not query.lstrip().upper().startswith("SELECT"):
             raise QualityRuleInvalid(f"{where}: a sql rule is one SELECT over {{object}}")
         _guard_rule_sql(query, columns, where)
         return Rule(rid, kind, description, dimension, severity, comparator, bound, column, query=query)
@@ -270,7 +288,7 @@ def measure_sql(rule: Rule, relation: str) -> str:
     The read path runs it on a snapshot or live table; the generated dbt test runs the same text on the model.
     """
     if rule.kind == "sql":
-        return str(rule.query).replace("{object}", relation)
+        return object_sql(str(rule.query), relation)
     if rule.metric == "rowCount":
         return f"SELECT count(*) FROM {relation}"  # noqa: S608 - quoted contract identifiers, literal codes
     c = _q(str(rule.column))
