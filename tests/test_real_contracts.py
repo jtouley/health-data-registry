@@ -517,7 +517,7 @@ def test_list_caveats_matches_a_condition_answered_only_by_age_group_series(tmp_
     """#844 review: a condition whose only series is by age group (or weekly) still finds its source, so its
     caveats are never dropped (hard rule 2)."""
     from health_data_registry import tools
-    from tests import test_analysis as toy
+    from tests import analysis_helpers as toy
 
     reg, _ = toy.build(tmp_path)  # toy_age: salmonellosis has an age-group series and no yearly one
     out = tools.list_caveats(reg, condition="salmonellosis", fmt="json")

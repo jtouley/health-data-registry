@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import importlib.util
 import json
+import sys
 import textwrap
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -19,6 +23,24 @@ from tests import (
     registry_cache,  # caches the real registry before any test module imports it (#1001)
     sharding,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+# scripts/mutate_changed.py, loaded fresh: tests/test_mutate_changed.py and its split_*.py files share it.
+@pytest.fixture
+def mc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The script, loaded fresh; its sys.modules entry (dataclasses look the module up by name) is undone."""
+    spec = importlib.util.spec_from_file_location("mutate_changed", ROOT / "scripts" / "mutate_changed.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "mutate_changed", mod)
+    spec.loader.exec_module(mod)
+    # The tests never touch the real pyproject.toml (test_mutmut_scope_is_set_for_the_run_and_taken_out covers it),
+    # nor parse the real tests for the import graph (test_tests_reaching_follows_imports_indirectly covers it).
+    monkeypatch.setattr(mod, "mutmut_scope", lambda paths, tests: contextlib.nullcontext())
+    monkeypatch.setattr(mod, "tests_reaching", lambda modules, root: [])
+    return mod
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

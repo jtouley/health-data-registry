@@ -21,8 +21,7 @@ from health_data_registry import analysis, tools
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import AgeBand, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
-from tests.test_analysis import (
+from tests.analysis_helpers import (
     CASES_CONTRACT,
     CASES_RULES,
     CASES_SEMANTIC,
@@ -36,6 +35,7 @@ from tests.test_analysis import (
     prop,
     rows_by,
 )
+from tests.conftest import raw_fetch
 
 OTHER = "toy_other"  # a second case source for the same condition, which can't be read
 NATIONWIDE = """\
@@ -243,7 +243,7 @@ def test_a_nation_only_source_covering_part_of_the_nation_is_never_its_rate(tmp_
     """code-review and using-dbt review on #400: CDC's EIP C. difficile count covers the EIP sites only, though its
     catalog's geography is [nation]. Its figure is never keyed to the United States or divided by its population;
     a whole-area series that declares no narrower coverage is."""
-    from tests.test_analysis import catalog as toy_catalog
+    from tests.analysis_helpers import catalog as toy_catalog
 
     sites = NATIONWIDE.replace(
         "the publisher's nationwide row", "the surveillance sites combined, not by state"

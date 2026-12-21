@@ -18,24 +18,14 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from tests import source_cdc_abcs_group_a_strep_helpers as gas
+from tests import source_cdc_abcs_group_b_strep_helpers as gbs
+from tests import source_cdc_abcs_meningococcal_helpers as imd
+from tests import source_cdc_abcs_pneumococcal_helpers as ipd
 from tests import source_cdc_haicviz_isa_helpers as isa
 from tests import source_cdc_haicviz_mugsi_helpers as mugsi
 from tests import source_cdc_lyme_county_helpers as lyme
-from tests import (
-    test_source_cdc_abcs_group_a_strep as gas,
-)
-from tests import (
-    test_source_cdc_abcs_group_b_strep as gbs,
-)
-from tests import (
-    test_source_cdc_abcs_meningococcal as imd,
-)
-from tests import (
-    test_source_cdc_abcs_pneumococcal as ipd,
-)
-from tests import (
-    test_source_nchs_resp_deaths_pct as nchs,
-)
+from tests import source_nchs_resp_deaths_pct_helpers as nchs
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]

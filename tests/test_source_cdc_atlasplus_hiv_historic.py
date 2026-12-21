@@ -311,7 +311,7 @@ def test_subgroup_labels_come_from_a_named_metrics_own_rows_only(tmp_path: Path)
     """#870's reviews: Engine.distinct_values reads a column's values in one metric's own rows, its reviewed filters
     and its total-row exclusion, looked up from the semantic model by name; no caller passes SQL text, and a name
     the model doesn't declare is refused."""
-    from tests import test_analysis as toy
+    from tests import analysis_helpers as toy
 
     reg, eng = toy.build(tmp_path)
     col = reg.get("toy_weekly").semantic.dimension("state").column
