@@ -316,7 +316,8 @@ The gate has no rule for either baseline or for the settings that decide what co
 `[tool.vulture]` in `pyproject.toml`, `.jscpd.json`). Like every other check, those are read from the pull
 request's own tree. The tripwires inside the tree are these:
 - `.sprawl-baseline.json` records `_settings_sha256`, a digest of those three settings blocks. Any change to them
-  fails `scripts/check_sprawl.py` until `make sprawl-accept-new` records the new digest.
+  fails `scripts/check_sprawl.py` until `make sprawl-accept-new` records the new digest, and so does a deleted
+  digest: `make sprawl-update` never records one.
 - `--update` (`make sprawl-update`) only ever drops entries. Adding one takes `--accept-new`, which prints
   `NEW DEBT ACCEPTED` for each.
 - `scripts/check_jscpd_baseline.py` fails on a clone the jscpd baseline lists that the tree no longer has.
