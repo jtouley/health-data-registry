@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
-    contract_version: 0.2.1
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -332,6 +332,37 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: counts_what
+    data_type: varchar
+    description: 'What the row''s counts count: ''deaths'' for the labels the source contract declares count deaths,
+      not cases (contracts/cdc_nndss_weekly.odcs.yaml''s countsDeaths: CDC notifies each as a death, with its own
+      case definition, #471), else ''cases''. It names the rows'' measure; it removes and changes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: condition
+            oneOf:
+            - COVID-19-associated pediatric mortality
+            - Influenza-associated pediatric mortality
+          then: deaths
+        otherwise: cases
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nndss_weekly_counts_what_declared
+        arguments:
+          values:
+          - '''deaths'''
+          - '''cases'''
+          quote: false
   - name: week_cases
     data_type: bigint
     description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published.

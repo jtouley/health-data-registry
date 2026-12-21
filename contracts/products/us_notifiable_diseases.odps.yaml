@@ -27,10 +27,10 @@ description:
 tags: [infectious-disease, notifiable-diseases, nndss, surveillance, weekly]
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.3.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_nndss_annual
-    version: 0.2.0
+    version: 0.3.0
     contractId: fct_cdc_nndss_annual
 outputPorts:
   - name: nndss_weekly_cases
@@ -39,7 +39,7 @@ outputPorts:
       (CDC NNDSS), with the year-to-date count and CDC's flag and what it means. The US and regional total rows are
       in the port too, marked by is_total_row and never added to their parts.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: nndss_weekly_cases
     customProperties:
       - {property: firstPort, value: true}
@@ -50,7 +50,7 @@ outputPorts:
       restated figure beside it. The US and regional total rows are in the port too, marked by is_total_row and never
       added to their parts.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: nndss_annual_cases
 customProperties:
   - property: question

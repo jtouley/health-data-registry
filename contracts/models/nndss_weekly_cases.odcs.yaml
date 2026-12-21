@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_weekly_cases
 name: Data product view - NNDSS weekly cases of every notifiable disease
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -244,6 +244,16 @@ schema:
       value: dimension
     - property: sourceField
       value: condition
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What the row's counts count: 'deaths' for the labels the source contract declares count deaths, not cases (contracts/cdc_nndss_weekly.odcs.yaml's countsDeaths: CDC notifies each as a death, with its own case definition, #471), else 'cases'. It names the rows' measure; it removes and changes nothing."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counts_what
   - name: week_cases
     physicalType: BIGINT
     logicalType: integer

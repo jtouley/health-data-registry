@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - place_key
@@ -109,6 +109,37 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: counts_what
+    data_type: varchar
+    description: 'What the row''s counts count: ''deaths'' for the labels the source contract declares count deaths,
+      not cases (contracts/cdc_nndss_annual_tables.odcs.yaml''s countsDeaths: CDC notifies each as a death, with
+      its own case definition, #471), else ''cases''. It names the rows'' measure; it removes and changes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: condition_key
+            oneOf:
+            - Influenza-​associated pediatric mortality
+            - Varicella mortality
+          then: deaths
+        otherwise: cases
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nndss_annual_tables_counts_what_declared
+        arguments:
+          values:
+          - '''deaths'''
+          - '''cases'''
+          quote: false
   - name: table_year
     data_type: bigint
     description: The year the annual table counts, as printed in its title. Whether it is the MMWR year, as in the

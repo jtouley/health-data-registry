@@ -117,3 +117,31 @@ def test_a_death_declaration_names_only_catalogued_labels(tmp_path: Path) -> Non
     )
     with pytest.raises(RegistryError, match="countsDeaths names 'Not a label'"):
         load_registry(root)
+
+
+@pytest.mark.parametrize(
+    ("mart", "source_id", "column"),
+    [
+        ("fct_cdc_nndss_weekly", "cdc_nndss_weekly", "condition"),
+        ("fct_cdc_nndss_annual", "cdc_nndss_weekly", "condition"),
+        ("fct_cdc_nndss_annual_tables", "cdc_nndss_annual_tables", "condition_key"),
+    ],
+)
+def test_the_marts_name_the_mortality_rows_deaths_from_the_same_labels(
+    reg: Registry, mart: str, source_id: str, column: str
+) -> None:
+    """Each NNDSS mart's counts_what reads deaths for exactly the labels its source contract's countsDeaths names,
+    so the marts and every view of them say deaths where the read path does (#1019)."""
+    import yaml
+
+    doc = yaml.safe_load((ROOT / "contracts" / "models" / f"{mart}.odcs.yaml").read_text(encoding="utf-8"))
+    prop = next(p for p in doc["schema"][0]["properties"] if p["name"] == "counts_what")
+    derived = next(c for c in prop["customProperties"] if c["property"] == "derivedBy")["value"]
+    assert derived["otherwise"] == "cases"
+    [case] = derived["cases"]
+    assert case["then"] == "deaths" and case["when"]["column"] == column
+    declared = {label for s, label in DEATHS if s == source_id}
+    assert set(case["when"]["oneOf"]) == declared
+    assert all(reg.get(source_id).counts_deaths(label) for label in declared)
+    sql = (ROOT / "transform" / "models" / "marts" / f"{mart}.sql").read_text(encoding="utf-8")
+    assert '"counts_what"' in sql

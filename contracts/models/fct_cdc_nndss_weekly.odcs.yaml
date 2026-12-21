@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -248,6 +248,18 @@ schema:
       value: dimension
     - property: sourceField
       value: label
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What the row's counts count: 'deaths' for the labels the source contract declares count deaths, not cases (contracts/cdc_nndss_weekly.odcs.yaml's countsDeaths: CDC notifies each as a death, with its own case definition, #471), else 'cases'. It names the rows' measure; it removes and changes nothing."
+    customProperties:
+      - {property: role, value: attribute}
+      - property: derivedBy
+        description: "The labels are the keys of contracts/cdc_nndss_weekly.odcs.yaml's countsDeaths, word for word (a test keeps them the same, #1019)."
+        value:
+          cases: [{when: {column: condition, oneOf: ["COVID-19-associated pediatric mortality", "Influenza-associated pediatric mortality"]}, then: deaths}]
+          otherwise: cases
   - name: week_cases
     physicalType: BIGINT
     logicalType: integer

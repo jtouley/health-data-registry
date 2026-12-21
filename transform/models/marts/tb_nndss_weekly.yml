@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/tb_nndss_weekly.odcs.yaml
     contract_id: tb_nndss_weekly
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -277,6 +277,20 @@ models:
           quote_values: false
         config:
           severity: warn
+  - name: counts_what
+    data_type: varchar
+    description: 'What the row''s counts count: ''deaths'' for the labels the source contract declares count deaths,
+      not cases (contracts/cdc_nndss_weekly.odcs.yaml''s countsDeaths: CDC notifies each as a death, with its own
+      case definition, #471), else ''cases''. It names the rows'' measure; it removes and changes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: counts_what
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: week_cases
     data_type: bigint
     description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published.
