@@ -289,7 +289,7 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
     not even the source's name, and the release still passes its own pre-publish checks. One store holds a
     CROI-style row whose licence forbids sharing its text, the case hard rule 10 is for."""
     from health_data_registry.publish import check_release, export_public
-    from tests.test_publish import RUN, make_lake, write_hub_registry
+    from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     lake = make_lake(tmp_path / "lake", reg, tmp_path)
@@ -331,7 +331,7 @@ def test_the_gate_holds_a_build_that_turns_the_private_tier_on_however_it_was_tu
 ) -> None:
     """The var may be pinned in transform/dbt_project.yml rather than passed with --vars, so the gate refuses it
     there too, and also refuses any run whose manifest declares a private-tagged node."""
-    from tests.test_release_gate import GOOD, TOY, target
+    from tests.release_gate_helpers import GOOD, TOY, target
 
     assert (rg.PRIVATE_TAG, rg.PRIVATE_VAR) == (tg.PRIVATE_TAG, tg.PRIVATE_VAR)
     pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}

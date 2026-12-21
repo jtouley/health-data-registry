@@ -510,7 +510,7 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from health_data_registry.registry import load_registry
-    from tests.test_publish import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     c = cfg(tmp_path, hub_url="hf://datasets/x/y@release-2026-11-24", cache=tmp_path / "a" / "b")
@@ -763,7 +763,7 @@ def test_a_dns_rebinding_request_to_a_local_server_is_refused(tmp_path: Path) ->
     from starlette.testclient import TestClient
 
     from health_data_registry.registry import load_registry
-    from tests.test_publish import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     c = cfg(tmp_path, hub_url="hf://datasets/x/y@release-2026-11-24", cache=tmp_path / "c")
@@ -860,7 +860,7 @@ def test_guard_counts_the_reads_of_a_call_and_a_very_large_answer(tmp_path: Path
 def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> None:
     from health_data_registry import query
     from health_data_registry.registry import load_registry
-    from tests.test_publish import make_lake, write_hub_registry
+    from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     lake = make_lake(tmp_path / "lake", reg, tmp_path)

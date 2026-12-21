@@ -16,26 +16,8 @@ from health_data_registry.fetch import FetchRefused
 from health_data_registry.listing import CrawlIncomplete, ListingState, crawl_pages, partitions
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HtmlTableConfig
-from tests.adapters.helpers import HOST, Site, config_of, entry, published
-
-LISTING = {
-    "url_template": "https://{host}/search/?yr={year}&page={page}",
-    "years": {"first": 2025, "last": 2025},
-    "page_size": 2,
-    "item_link_selector": "h3.entry-title > a",
-    "item_path_pattern": r"/abstract/[a-z0-9-]+/",
-    "results_count_selector": "p.results-count",
-    "results_count_pattern": r"([\d,]+) Results",
-    "fields": {"title": "h1.entry-title", "body": "div.entry-content"},
-}
-
-
-def listing_entry(**source: Any) -> CatalogEntry:
-    return entry(
-        "html_table", {"shape": "listing", "listing": source.pop("listing", LISTING)},
-        scope_paths=[r"/search/", r"/abstract/[a-z0-9-]+/"],
-        min_interval_s=source.pop("min_interval_s", 120.0), **source,
-    )  # fmt: skip
+from tests.adapters.helpers import HOST, Site, config_of, published
+from tests.adapters.listing_helpers import LISTING, item, item_html, listing_entry
 
 
 def listing_html(total: int, slugs: list[str]) -> bytes:
@@ -43,16 +25,8 @@ def listing_html(total: int, slugs: list[str]) -> bytes:
     return f'<p class="results-count">{total} Results</p>{links}'.encode()
 
 
-def item_html(slug: str) -> bytes:
-    return f'<h1 class="entry-title">{slug.title()}</h1><div class="entry-content">Text of {slug}.</div>'.encode()
-
-
 def search(page: int, year: int = 2025) -> str:
     return f"https://{HOST}/search/?yr={year}&page={page}"
-
-
-def item(slug: str) -> str:
-    return f"https://{HOST}/abstract/{slug}/"
 
 
 def site(total: int = 3, slugs: tuple[str, ...] = ("a", "b", "c")) -> Site:

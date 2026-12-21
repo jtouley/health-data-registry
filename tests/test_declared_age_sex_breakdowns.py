@@ -18,6 +18,9 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from tests import source_cdc_haicviz_isa_helpers as isa
+from tests import source_cdc_haicviz_mugsi_helpers as mugsi
+from tests import source_cdc_lyme_county_helpers as lyme
 from tests import (
     test_source_cdc_abcs_group_a_strep as gas,
 )
@@ -29,15 +32,6 @@ from tests import (
 )
 from tests import (
     test_source_cdc_abcs_pneumococcal as ipd,
-)
-from tests import (
-    test_source_cdc_haicviz_isa as isa,
-)
-from tests import (
-    test_source_cdc_haicviz_mugsi as mugsi,
-)
-from tests import (
-    test_source_cdc_lyme_county as lyme,
 )
 from tests import (
     test_source_nchs_resp_deaths_pct as nchs,
