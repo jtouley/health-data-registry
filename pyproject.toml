@@ -139,8 +139,8 @@ pytest_add_cli_args = ["-m", "not network", "-x", "-q", "-p", "no:cacheprovider"
 pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/integration", "--ignore=tests/test_metamorphic.py", "--ignore=tests/test_fuzz_harnesses.py"]
 
 # Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
-# or edits may score over the limit, compared per function with the merge base; functions it leaves alone are not
-# scored against it, so the code already over the limit passes until someone touches it.
+# may score over the limit, and no function it edits may score higher than at the merge base when it is over the
+# limit. Functions it leaves alone are not scored; a moved file or a renamed function counts as new.
 [tool.complexipy]
 paths = ["."]
 max-complexity-allowed = 15

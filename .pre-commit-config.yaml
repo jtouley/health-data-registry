@@ -134,17 +134,19 @@ repos:
         files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions|setup)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
         require_serial: true
 
-  # Cognitive complexity gate ([tool.complexipy] in pyproject.toml): complexipy --diff fails a function that is new
-  # or got worse since the merge base with the base branch and scores over the limit. COMPLEXITY_BASE overrides the
-  # base. A pull request's run with no base fails; any other run with none (main itself) compares with HEAD.
+  # Cognitive complexity gate ([tool.complexipy] in pyproject.toml): complexipy --diff fails any new or worsened
+  # function, compared with the merge base of the base branch, that scores over the limit. It matches functions by
+  # path and name, so a moved file or a renamed function counts as new. COMPLEXITY_BASE overrides the base. A pull
+  # request's run with no base fails; any other run with none (a push to main, the nightly run, a checkout with no
+  # origin) compares with HEAD.
   - repo: local
     hooks:
       - id: complexipy
-        name: cognitive complexity (no new or worse function over 15)
+        name: cognitive complexity (no new or worsened function over 15)
         entry: >-
           bash -c 'base="${COMPLEXITY_BASE:-$(git merge-base HEAD "origin/${GITHUB_BASE_REF:-main}" 2>/dev/null)}";
           if [ -z "$base" ]; then
-          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then echo "complexipy: no merge base, fetch the base branch"; exit 1; fi;
+          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then echo "complexipy: no merge base with origin/${GITHUB_BASE_REF:-main} (a shallow checkout?); run git fetch origin ${GITHUB_BASE_REF:-main}, or set COMPLEXITY_BASE"; exit 1; fi;
           base=HEAD; fi;
           exec uv run --frozen complexipy --diff "$base" --force-exclude --failed "$@"' --
         language: system
