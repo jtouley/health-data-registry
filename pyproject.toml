@@ -45,6 +45,7 @@ health-data-registry = "health_data_registry.cli:main"
 [dependency-groups]
 dev = [
     "actionlint-py==1.7.12.25",
+    "complexipy==9.0.0",
     "hypothesis>=6.100",
     "mutmut>=3.3",
     "mypy>=1.13",
@@ -136,3 +137,11 @@ pytest_add_cli_args = ["-m", "not network", "-x", "-q", "-p", "no:cacheprovider"
 # The fuzz harness tests match known findings by the name of the sql_guard or adapter function an error is raised
 # in, which mutmut's trampolines rename; they test fuzz/ (never mutated), so mutmut leaves them out.
 pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/integration", "--ignore=tests/test_metamorphic.py", "--ignore=tests/test_fuzz_harnesses.py"]
+
+# Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
+# or edits may score over the limit, compared per function with the merge base; functions it leaves alone are not
+# scored against it, so the code already over the limit passes until someone touches it.
+[tool.complexipy]
+paths = ["."]
+max-complexity-allowed = 15
+exclude = [".venv/**", "eval/sealed/**"]
