@@ -101,6 +101,14 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]]) -
         ("model-completeness", "src/health_data_registry/decisions.py", True),
         ("model-completeness", "transform/dbt_project.yml", False),
         ("model-completeness", "docs/setup.md", False),
+        ("sprawl", "tests/test_x.py", True),
+        ("sprawl", "src/health_data_registry/tools.py", True),
+        ("sprawl", ".sprawl-baseline.json", True),
+        ("sprawl", "pyproject.toml", True),
+        ("sprawl", "docs/setup.md", False),
+        ("jscpd", "tests/adapters/test_x.py", True),
+        ("jscpd", ".jscpd-baseline.json", True),
+        ("jscpd", "catalog/cdc_x.yaml", False),
     ],
 )
 def test_each_hook_runs_when_its_inputs_change(
