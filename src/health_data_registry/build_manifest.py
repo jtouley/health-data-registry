@@ -241,6 +241,16 @@ def resolve_inputs(
         records = None
         if not m.partial and (lake / rel).is_file():
             records = {"path": rel, "sha256": sha256_file(lake / rel)}
+            # The release uploads the snapshot's data; dbt reads its records. The build's error tests tie staging
+            # and intermediate to the records, so the records must hold exactly the snapshot's rows (#89).
+            # A staging step that reshapes (wide_to_long) makes more rows than records, so only a source staged
+            # one row per record is counted.
+            lines = None if staging_steps(ds.entry) else _record_count(lake / rel)
+            if lines is not None and lines != m.row_count:
+                raise BuildManifestError(
+                    f"{ds.id}: snapshot {m.snapshot_id} holds {m.row_count} rows but its records file holds "
+                    f"{lines}, so the build would check other rows than the release publishes; refresh the source"
+                )
         out[ds.id] = {
             "snapshot_id": m.snapshot_id,
             "raw_sha256": list(m.raw_sha256),
@@ -613,6 +623,19 @@ def latest_build(lake: Path) -> tuple[Path, dict[str, Any]] | None:
     build_id = pointer.read_text(encoding="utf-8").strip()
     path = build_dir(lake, build_id) / MANIFEST_FILE
     return path, read_manifest(path)
+
+
+def staging_steps(entry: Any) -> list[Any]:
+    """The staging extensions a catalog entry opts in to (staging._steps), each of which may reshape its rows."""
+    from health_data_registry.staging import _steps
+
+    return _steps(entry)
+
+
+def _record_count(path: Path) -> int:
+    """The records a raw_records file holds: one JSON object per non-empty line."""
+    with path.open("rb") as f:
+        return sum(1 for line in f if line.strip())
 
 
 def snapshot_problems(manifest: Mapping[str, Any], snapshots: Mapping[str, Any]) -> list[str]:
