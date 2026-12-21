@@ -181,5 +181,6 @@
   "dead-code": [
     "tests/test_fuzz_harnesses.py: unreachable code after 'raise'"
   ],
-  "dead-fixtures": []
+  "dead-fixtures": [],
+  "_settings_sha256": "0c08b386ff932cdd8b67b3e4e9ec26c7af218c589e4fb3833f9bbe8bccb86895"
 }

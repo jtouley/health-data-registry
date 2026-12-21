@@ -3,23 +3,34 @@
 
 Checks (keys are line-number free, so editing a file does not churn the baseline):
 
-  test-imports    a test_*.py module imports from another test_*.py module. Shared setup belongs in
-                  conftest.py or a helper module, not in a sibling test file.
+  test-imports    any module under the tests root imports a test_*.py module (by `import`, `from`, or
+                  importlib.import_module). Shared setup belongs in conftest.py or a helper module.
   fixture-dupes   one fixture name is defined in more than one file (a copy, or a shadow of conftest).
-  dead-code       vulture, configured in pyproject.toml [tool.vulture].            (--ci only)
+  dead-code       vulture, configured in pyproject.toml [tool.vulture]. Repeated findings in one file
+                  are numbered ("... #2"), so a second one cannot hide behind a baselined first.
   dead-fixtures   pytest --dead-fixtures (pytest-deadfixtures): fixtures nothing requests. (--ci only)
+                  Any collection error fails the check: a module that cannot import makes every
+                  fixture only it uses look dead.
 
-The fast checks (the first two) read only the AST of the tests tree and take well under a second, so
-pre-commit runs them on every commit that touches tests. --ci adds the two that need vulture and pytest.
+With no flags only the first two run: they read the AST of the tests tree and take well under a second.
+This repo's commit hook runs those plus dead-code (vulture over every [tool.vulture] path, about 9 s) on
+any commit that touches Python. dead-fixtures collects the whole suite (about 45 s), so only --ci and CI
+(shard 1 of the Tests job) run it.
 
-The baseline only shrinks. A key in the baseline that no longer occurs also fails, so fixing a finding
-means removing it from the baseline (`--update`) in the same change; nothing fixed can quietly return.
+The baseline only shrinks:
+  - a key in the baseline that no longer occurs fails, so a fix must drop it in the same change;
+  - --update only drops fixed keys; it never adds one. Adding debt takes --accept-new, which prints
+    every key it adds, so the baseline diff in review shows exactly what was let in;
+  - the baseline records a digest of the settings that decide what counts ([tool.check_sprawl],
+    [tool.vulture], .jscpd.json). Changing them fails until --accept-new records the new digest, so a
+    loosened setting is never silent.
 
 Usage:
-  check_sprawl.py            fast checks
-  check_sprawl.py --ci       every check
-  check_sprawl.py --only dead-fixtures   just the named checks
-  check_sprawl.py --update   rewrite the baseline from the current tree (every check)
+  check_sprawl.py                 fast checks
+  check_sprawl.py --ci            every check
+  check_sprawl.py --only a,b      just the named checks
+  check_sprawl.py --update        drop fixed keys from the baseline (never adds)
+  check_sprawl.py --accept-new    also add new keys and record the current settings digest
 
 Settings (pyproject.toml, all optional):
   [tool.check_sprawl]
@@ -27,21 +38,25 @@ Settings (pyproject.toml, all optional):
   baseline = ".sprawl-baseline.json"
   checks = ["test-imports", "fixture-dupes", "dead-code", "dead-fixtures"]
   pytest_args = []                      # extra args for the pytest --dead-fixtures run
-  dead_code_kinds = ["function", ...]     # count only these vulture findings (default: all)
+  dead_code_report = []                 # only vulture findings under these path prefixes count (default: all)
+  dead_code_kinds = []                  # only these vulture kinds count, without "unused ", e.g. ["function",
+                                        # "unreachable"] (default: all)
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import subprocess
 import sys
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from pathlib import Path
+from typing import TypeGuard
 
 ROOT = Path.cwd()
 FAST = ("test-imports", "fixture-dupes")
@@ -52,6 +67,15 @@ def settings() -> dict[str, object]:
     pyproject = ROOT / "pyproject.toml"
     data = tomllib.loads(pyproject.read_text()) if pyproject.exists() else {}
     return dict(data.get("tool", {}).get("check_sprawl", {}))
+
+
+def str_list(value: object) -> list[str]:
+    """A list-of-strings setting or baseline entry; None means empty. Anything else is a config error."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        sys.exit(f"check_sprawl: expected a list of strings, got {value!r}")
+    return list(value)
 
 
 def test_files(tests: Path) -> list[Path]:
@@ -65,7 +89,9 @@ def parse(path: Path) -> ast.Module | None:
         return None
 
 
-def is_fixture(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+def is_fixture(node: ast.AST) -> TypeGuard[ast.FunctionDef | ast.AsyncFunctionDef]:
+    if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return False
     for dec in node.decorator_list:
         target = dec.func if isinstance(dec, ast.Call) else dec
         if ast.unparse(target).split(".")[-1] == "fixture":
@@ -77,28 +103,54 @@ def rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
-def imported_modules(node: ast.AST) -> list[str]:
-    """Every module name an import statement can bind, including `from tests import test_x`."""
+def module_name(path: Path) -> str:
+    return ".".join(path.relative_to(ROOT).with_suffix("").parts)
+
+
+def test_module_suffixes(tests: Path) -> set[str]:
+    """Every dotted name a test_*.py module can be imported as (sys.path may sit at any level above it)."""
+    out: set[str] = set()
+    for path in test_files(tests):
+        if path.name.startswith("test_"):
+            parts = module_name(path).split(".")
+            out |= {".".join(parts[i:]) for i in range(len(parts))}
+    return out
+
+
+def resolve_relative(path: Path, node: ast.ImportFrom) -> str:
+    package = module_name(path).split(".")[:-1]
+    if node.level > 1:
+        package = package[: len(package) - (node.level - 1)]
+    return ".".join([*package, *([node.module] if node.module else [])])
+
+
+def import_candidates(path: Path, node: ast.AST) -> list[str]:
+    """Dotted names an import statement could resolve to: the module, and for `from` each module.name."""
     if isinstance(node, ast.Import):
         return [a.name for a in node.names]
-    if not isinstance(node, ast.ImportFrom):
-        return []
-    base = node.module or ""
-    # `from tests import test_x` and `from . import test_x`
-    return ([base] if base else []) + [f"{base}.{a.name}".lstrip(".") for a in node.names]
+    if isinstance(node, ast.ImportFrom):
+        base = resolve_relative(path, node) if node.level else (node.module or "")
+        return ([base] if base else []) + [f"{base}.{a.name}".lstrip(".") for a in node.names]
+    if isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] == "import_module" and node.args:
+        arg = node.args[0]
+        return [arg.value] if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else []
+    return []
 
 
-def test_modules_imported(path: Path, tree: ast.Module) -> set[str]:
-    """The other test_* modules that one test file imports from."""
-    lasts = (mod.split(".")[-1] for node in ast.walk(tree) for mod in imported_modules(node))
-    return {last for last in lasts if last.startswith("test_") and last != path.stem}
+def test_modules_imported(path: Path, tree: ast.Module, suffixes: set[str]) -> set[str]:
+    """The test_* modules one file under the tests root imports. A name only counts when it resolves to a real
+    test module, so `from pkg.health import test_connection` (a function) is not a finding."""
+    own = module_name(path)
+    hits = (c for node in ast.walk(tree) for c in import_candidates(path, node))
+    return {c.split(".")[-1] for c in hits if c in suffixes and not own.endswith(c)}
 
 
 def check_test_imports(tests: Path) -> set[str]:
+    suffixes = test_module_suffixes(tests)
     found: set[str] = set()
     for path in test_files(tests):
-        if path.name.startswith("test_") and (tree := parse(path)) is not None:
-            found |= {f"{rel(path)} -> {last}" for last in test_modules_imported(path, tree)}
+        if (tree := parse(path)) is not None:
+            found |= {f"{rel(path)} -> {last}" for last in test_modules_imported(path, tree, suffixes)}
     return found
 
 
@@ -108,7 +160,7 @@ def check_fixture_dupes(tests: Path) -> set[str]:
         if (tree := parse(path)) is None:
             continue
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and is_fixture(node):
+            if is_fixture(node):
                 where[node.name].add(rel(path))
     return {f"{name} @ {f}" for name, files in where.items() if len(files) > 1 for f in files}
 
@@ -122,24 +174,41 @@ def check_dead_code(_: Path) -> set[str]:
     )
     if proc.returncode not in (0, 3):  # 3 = dead code found
         sys.exit(f"vulture failed ({proc.returncode}):\n{proc.stderr or proc.stdout}")
-    # dead_code_kinds narrows what counts, e.g. ["function", "method", "class", "unreachable"]: in pydantic and pytest
-    # code, "unused variable" and "unused attribute" are mostly model fields and side-effect fixtures. Unset: all.
-    kinds = settings().get("dead_code_kinds")
-    wanted = tuple(str(k) for k in kinds) if isinstance(kinds, list) else None
-    found = {
-        f"{m['file']}: {m['what']}" for line in proc.stdout.splitlines() if (m := VULTURE_LINE.match(line))
-    }
-    return {
-        k for k in found if wanted is None or k.split(": ", 1)[1].removeprefix("unused ").startswith(wanted)
-    }
+    cfg = settings()
+    # Optional filters. dead_code_report: only findings under these path prefixes count (vulture still reads every
+    # [tool.vulture] path, so code used only by tests counts as used). dead_code_kinds: only these kinds count, e.g. to
+    # leave out "unused variable" where dataclass fields are a schema rather than code.
+    # dead_code_kinds is matched without vulture's "unused " prefix, so "function" means "unused function" and
+    # "unreachable" means "unreachable code after ...".
+    report = tuple(str_list(cfg.get("dead_code_report")))
+    kinds = tuple(str_list(cfg.get("dead_code_kinds")))
+    keys = [
+        f"{m['file']}: {m['what']}"
+        for line in proc.stdout.splitlines()
+        if (m := VULTURE_LINE.match(line))
+        and (not report or m["file"].startswith(report))
+        and (not kinds or m["what"].removeprefix("unused ").startswith(kinds))
+    ]
+    return numbered(keys)
 
 
+def numbered(keys: list[str]) -> set[str]:
+    """Make repeated keys distinct without line numbers: a second "unreachable code after 'return'" in one file
+    becomes "... #2", so it cannot hide behind the first one's baseline entry."""
+    seen: Counter[str] = Counter()
+    out: set[str] = set()
+    for key in keys:
+        seen[key] += 1
+        out.add(key if seen[key] == 1 else f"{key} #{seen[key]}")
+    return out
+
+
+COLLECTION_ERROR = re.compile(r"^ERROR collecting|^(=+ )?.*\b\d+ errors? in [\d.]+s", re.MULTILINE)
 FIXTURE_LINE = re.compile(r"^Fixture name: (?P<name>\w+), location: (?P<file>[^:]+):\d+")
 
 
 def check_dead_fixtures(_: Path) -> set[str]:
-    configured = settings().get("pytest_args", [])
-    extra = [str(a) for a in configured] if isinstance(configured, list) else []
+    extra = str_list(settings().get("pytest_args"))
     proc = subprocess.run(
         [sys.executable, "-m", "pytest", "--dead-fixtures", "-p", "no:cacheprovider", "-q", *extra],
         capture_output=True,
@@ -147,9 +216,9 @@ def check_dead_fixtures(_: Path) -> set[str]:
         cwd=ROOT,
         check=False,
     )
-    # 0 = none dead, 11 = some dead; anything else (collection errors, 4 = usage) makes the result untrustworthy:
-    # a test that fails to import makes every fixture only it uses look dead.
-    if proc.returncode not in (0, 11):
+    # 0 = none dead, 11 = some dead. pytest-deadfixtures returns those even when collection fails, so collection
+    # errors are read from the output too: a test that fails to import makes every fixture only it uses look dead.
+    if proc.returncode not in (0, 11) or COLLECTION_ERROR.search(proc.stdout):
         sys.exit(
             f"pytest --dead-fixtures failed ({proc.returncode}):\n{proc.stdout[-4000:]}{proc.stderr[-2000:]}"
         )
@@ -173,37 +242,74 @@ HINTS = {
 }
 
 
+SETTINGS_KEY = "_settings_sha256"
+
+
+def settings_digest() -> str:
+    """Digest of everything that decides what counts, so loosening it shows up as a failure."""
+    pyproject = ROOT / "pyproject.toml"
+    tool = tomllib.loads(pyproject.read_text()).get("tool", {}) if pyproject.exists() else {}
+    jscpd = ROOT / ".jscpd.json"
+    blob = {
+        "check_sprawl": tool.get("check_sprawl", {}),
+        "vulture": tool.get("vulture", {}),
+        "jscpd": json.loads(jscpd.read_text()) if jscpd.exists() else None,
+    }
+    return hashlib.sha256(json.dumps(blob, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--ci", action="store_true", help="run every check, including vulture and pytest")
-    parser.add_argument("--update", action="store_true", help="rewrite the baseline from the current tree")
+    parser.add_argument(
+        "--update", action="store_true", help="drop fixed keys from the baseline (never adds)"
+    )
+    parser.add_argument(
+        "--accept-new",
+        action="store_true",
+        help="also add new keys and record the settings digest (shows each)",
+    )
     parser.add_argument("--only", help="comma-separated checks to run, e.g. dead-fixtures")
     return parser.parse_args()
 
 
-def enabled_checks(cfg: dict[str, object]) -> list[str]:
-    listed = cfg.get("checks", ALL)
-    return [str(c) for c in listed if c in CHECKS] if isinstance(listed, list | tuple) else list(ALL)
-
-
 def checks_to_run(args: argparse.Namespace, enabled: list[str]) -> list[str]:
     if args.only:
-        wanted: list[str] = args.only.split(",")
+        wanted = [str(c) for c in str(args.only).split(",")]
         if unknown := [c for c in wanted if c not in enabled]:
             sys.exit(f"unknown or disabled check(s): {unknown}; enabled: {enabled}")
         return wanted
-    return enabled if (args.ci or args.update) else [c for c in enabled if c in FAST]
+    return enabled if (args.ci or args.update or args.accept_new) else [c for c in enabled if c in FAST]
 
 
 def write_baseline(
-    path: Path, enabled: list[str], current: dict[str, set[str]], baseline: dict[str, list[str]]
+    path: Path,
+    enabled: list[str],
+    current: dict[str, set[str]],
+    baseline: dict[str, object],
+    accept_new: bool,
 ) -> None:
-    out = {name: sorted(current.get(name, set(baseline.get(name, [])))) for name in enabled}
+    out: dict[str, object] = {}
+    for name in enabled:
+        known = set(str_list(baseline.get(name)))
+        found = current.get(name, known)
+        kept = found if accept_new else found & known
+        for key in sorted(known - kept):
+            print(f"{name}: - {key}")
+        for key in sorted(kept - known):
+            print(f"{name}: + {key}   <-- NEW DEBT ACCEPTED")
+        if not accept_new and (skipped := found - known):
+            print(f"{name}: {len(skipped)} new finding(s) NOT added; fix them, or rerun with --accept-new")
+        out[name] = sorted(kept)
+    digest = settings_digest()
+    if accept_new or baseline.get(SETTINGS_KEY) in (None, digest):
+        out[SETTINGS_KEY] = digest
+    else:
+        out[SETTINGS_KEY] = baseline[SETTINGS_KEY]
+        print("settings changed since the baseline; review them, then rerun with --accept-new")
     path.write_text(json.dumps(out, indent=2) + "\n")
-    for name, keys in out.items():
-        print(f"{name}: {len(keys)} in baseline")
 
 
 def report(name: str, found: set[str], known: set[str], baseline_name: str) -> bool:
@@ -213,11 +319,29 @@ def report(name: str, found: set[str], known: set[str], baseline_name: str) -> b
         print(f"\n{name}: {len(new)} new (fix: {HINTS[name]})")
         print("\n".join(f"  + {k}" for k in new))
     if fixed:
-        print(f"\n{name}: {len(fixed)} fixed but still in {baseline_name}; run with --update to lock it in")
+        print(f"\n{name}: {len(fixed)} fixed but still in {baseline_name}; run with --update to drop it")
         print("\n".join(f"  - {k}" for k in fixed))
     if not new and not fixed:
         print(f"{name}: ok ({len(known)} baselined)")
     return bool(new or fixed)
+
+
+def enabled_checks(cfg: dict[str, object]) -> list[str]:
+    names = str_list(cfg.get("checks", list(ALL)))
+    if unknown := [c for c in names if c not in CHECKS]:
+        sys.exit(f"[tool.check_sprawl] checks has unknown name(s) {unknown}; known: {list(CHECKS)}")
+    return names
+
+
+def settings_changed(baseline: dict[str, object], baseline_name: str) -> bool:
+    recorded = baseline.get(SETTINGS_KEY)
+    if recorded is None or recorded == settings_digest():
+        return False
+    print(
+        f"\nsettings: [tool.check_sprawl], [tool.vulture] or .jscpd.json changed since {baseline_name} was written."
+        "\n  If the change loosens what counts, revert it; otherwise rerun with --accept-new to record it."
+    )
+    return True
 
 
 def main() -> int:
@@ -228,14 +352,16 @@ def main() -> int:
     enabled = enabled_checks(cfg)
     run = checks_to_run(args, enabled)
 
-    baseline: dict[str, list[str]] = json.loads(baseline_path.read_text()) if baseline_path.exists() else {}
+    baseline: dict[str, object] = json.loads(baseline_path.read_text()) if baseline_path.exists() else {}
     current = {name: CHECKS[name](tests) for name in run}
 
-    if args.update:
-        write_baseline(baseline_path, enabled, current, baseline)
+    if args.update or args.accept_new:
+        write_baseline(baseline_path, enabled, current, baseline, args.accept_new)
         return 0
-    failures = [report(name, current[name], set(baseline.get(name, [])), baseline_path.name) for name in run]
-    return 1 if any(failures) else 0
+    failures = [
+        report(name, current[name], set(str_list(baseline.get(name))), baseline_path.name) for name in run
+    ]
+    return 1 if any(failures) or settings_changed(baseline, baseline_path.name) else 0
 
 
 if __name__ == "__main__":
