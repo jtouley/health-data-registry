@@ -105,10 +105,16 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]]) -
         ("sprawl", "src/health_data_registry/tools.py", True),
         ("sprawl", ".sprawl-baseline.json", True),
         ("sprawl", "pyproject.toml", True),
+        ("sprawl", ".jscpd.json", True),
         ("sprawl", "docs/setup.md", False),
         ("jscpd", "tests/adapters/test_x.py", True),
         ("jscpd", ".jscpd-baseline.json", True),
         ("jscpd", "catalog/cdc_x.yaml", False),
+        ("jscpd", "tools/jscpd/package-lock.json", True),
+        ("jscpd-baseline", "tests/test_x.py", True),
+        ("jscpd-baseline", ".jscpd-baseline.json", True),
+        ("jscpd-baseline", "tools/jscpd/package.json", True),
+        ("jscpd-baseline", "docs/setup.md", False),
     ],
 )
 def test_each_hook_runs_when_its_inputs_change(

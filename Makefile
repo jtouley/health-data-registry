@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -68,11 +68,17 @@ contract-versions: ## Check that every contract changed since BASE carries the v
 
 sprawl: ## No new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste (against .sprawl-baseline.json and .jscpd-baseline.json)
 	$(UV) run python scripts/check_sprawl.py --ci
-	npx --yes jscpd@5.4.4 --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/check_jscpd_baseline.py
 
-sprawl-update: ## Rewrite both sprawl baselines from the tree (after fixing findings; a new entry shows in the PR's diff)
+sprawl-update: ## After fixing findings: drop them from both baselines (never adds an entry; fails if jscpd finds a new clone)
 	$(UV) run python scripts/check_sprawl.py --update
-	npx --yes jscpd@5.4.4 --baseline .jscpd-baseline.json --update-baseline
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline --silent
+
+sprawl-accept-new: ## Add today's new findings to both baselines and record changed settings (prints NEW DEBT ACCEPTED for each; say why in the PR)
+	$(UV) run python scripts/check_sprawl.py --accept-new
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
 
 check: lint typecheck test ## The quick local loop (not all of CI): lint, typecheck, test; `make mutate` is optional
 
