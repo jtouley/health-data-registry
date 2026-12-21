@@ -89,6 +89,7 @@ def test_a_module_whose_name_ends_in_a_test_modules_name_importing_it_is_a_findi
         "tests/sub/test_app.py -> test_app",
     }
 
+
 def completed(stdout: str, returncode: int) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr="")
 
@@ -203,6 +204,7 @@ def test_a_settings_change_is_reported_with_the_other_failures(
     out = capsys.readouterr().out
     assert "+ tests/test_b.py -> test_a" in out
     assert "does not match .sprawl-baseline.json" in out
+
 
 def test_an_unknown_check_name_in_settings_fails(
     cs: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
