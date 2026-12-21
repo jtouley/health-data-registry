@@ -33,6 +33,7 @@ from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import Contract, Dataset, load_registry
 from health_data_registry.source_config import ExtensionUse, Strict
 from health_data_registry.staging import ContractLayoutRefused, raw_fields, stage_entry, staged_source
+from tests.adapters.staging_extensions_helpers import row_level_staging_is_refused
 from tests.conftest import CATALOG, CONTRACT, SEMANTIC, write_registry
 
 pytestmark = pytest.mark.usefixtures("no_sockets")
@@ -533,23 +534,6 @@ def test_a_layout_the_extension_refuses_stops_the_load(wide: Dataset) -> None:
         stage_entry(
             con, wide.entry, wide.contract, "raw", table="t", present={"states", "label", "m12023", "m2"}
         )
-
-
-def row_level_staging_is_refused(name: str) -> None:
-    """A staging extension whose output fields are one row per person is refused by the core's guard."""
-    from tests.adapters.helpers import entry
-
-    args, present = {
-        "wide_to_long": ({"keep": ["Age", "Sex"], "stubs": ["Onset "], "key_field": "Year",
-                          "expected_keys": ["2024"]}, {"Age", "Sex", "Onset 2024"}),
-        "mmwr_week_ending": ({"year_field": "Year", "week_field": "Week", "into": "Onset date"},
-                             {"Age", "Sex", "Year", "Week"}),
-        "column_groups": ({"keep": ["Age", "Sex"], "key_field": "Year", "value_names": ["Onset "],
-                           "groups": {"2024": ["Onset 2024"]}, "covers": "Onset .*"}, {"Age", "Sex", "Onset 2024"}),
-    }[name]  # fmt: skip
-    e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
-    with pytest.raises(RowLevelRefused):
-        stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=present)
 
 
 @pytest.mark.parametrize("name", ["wide_to_long", "mmwr_week_ending", "column_groups"])

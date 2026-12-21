@@ -14,8 +14,8 @@ import pytest
 from health_data_registry import analysis
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
+from tests.release_blockers_helpers import CLIN, LEGIO, NNDSS_ROWS, _lake, rows, weeks
 from tests.smoke.fixtures import NNDSS, ROOT, nndss
-from tests.test_release_blockers import CLIN, LEGIO, NNDSS_ROWS, _lake, rows, weeks
 
 BESIDE = ("year_to_date_at_last_week", "year_to_date_week_read", "year_to_date_series_with_no_number")
 

@@ -311,6 +311,22 @@ change. The gate audit (the maintainer's decision of 20 Dec 2026, #1050) dropped
 could only fall, the CI time budgets and the mutation-job rule. Mutation tests gate nothing (hard rule 13), and the
 budgets are gone (#1053).
 
+**What it doesn't cover: the sprawl baselines.** `make sprawl` and its hooks (`sprawl`, `jscpd`,
+`jscpd-baseline`) ratchet against `.sprawl-baseline.json` and `.jscpd-baseline.json`, which sit outside this gate.
+The gate has no rule for either baseline or for the settings that decide what counts (`[tool.check_sprawl]` and
+`[tool.vulture]` in `pyproject.toml`, `.jscpd.json`). Like every other check, those are read from the pull
+request's own tree. The tripwires inside the tree are these:
+- `.sprawl-baseline.json` records `_settings_sha256`, a digest of those three settings blocks. Any change to them
+  fails `scripts/check_sprawl.py` until `make sprawl-accept-new` records the new digest, and so does a deleted
+  digest: `make sprawl-update` never records one.
+- `--update` (`make sprawl-update`) only ever drops entries. Adding one takes `--accept-new`, which prints
+  `NEW DEBT ACCEPTED` for each.
+- `scripts/check_jscpd_baseline.py` fails on a clone the jscpd baseline lists that the tree no longer has.
+
+So a looser setting or a grown baseline always shows up as a diff to one of those files, and spotting it is up to
+the review round. Making the gate enforce "baselines only shrink, settings only tighten" would be a change to
+`ratchet.py`, a gate file, and would land on its own.
+
 Each failure names the file and line and says what weakened. An allowlistable one prints the exact entry after
 `Allowlist entry:`; any other one prints its `Next step:`. The required checks come from the ruleset itself
 (`GET /repos/{owner}/{repo}/rules/branches/main`); if that call fails or names no check, the gate fails.

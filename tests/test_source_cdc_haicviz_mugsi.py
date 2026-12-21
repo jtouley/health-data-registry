@@ -19,28 +19,10 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.source_cdc_haicviz_mugsi_helpers import DS, RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "cdc_haicviz_mugsi"
 PLACE = "the Emerging Infections Program sites combined, not by state"
-
-
-def _row(year: str, organism: str, topic: str, viewby: str, series: str, value: str | None) -> dict[str, str]:
-    row = {"yearname": year, "organism": organism, "topic": topic, "viewby": viewby, "series": series}
-    return row if value is None else {**row, "value": value}
-
-
-RECORDS = [
-    _row("2021", "CRE", "Case Rates", "All cases", "All cases", "6.1"),
-    _row("2022", "CRE", "Case Rates", "All cases", "All cases", "6.4"),
-    _row("2022", "CRE", "Death Rates", "All cases", "All cases", "0.4"),
-    _row("2022", "CRE", "Case Rates", "Culture source", "All cases", "6.4"),
-    _row("2022", "CRE", "Case Rates", "Culture source", "Urine", "4.1"),
-    _row("2022", "CRE", "Case Rates", "Age", "80+ years", "30.2"),
-    _row("2022", "CRAB", "Case Rates", "All cases", "All cases", "2.3"),
-    _row("2022", "CRAB", "Death Rates", "All cases", "All cases", "0.3"),
-    _row("2022", "CRAB", "Case Rates", "Sex", "Male", None),
-]
 
 
 @pytest.fixture

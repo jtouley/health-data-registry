@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -65,6 +65,20 @@ ratchet: ## The Trusted gate's ratchet on HEAD against BASE (default origin/main
 contract-versions: ## Check that every contract changed since BASE carries the version bump its change class needs (contracts/_change_classes.yaml), every new owner decision matches git history, and the owner-decision export only grows
 	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
 	$(UV) run python -m health_data_registry.contract_check --base "$$base"
+
+sprawl: ## No new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste (against .sprawl-baseline.json and .jscpd-baseline.json)
+	$(UV) run python scripts/check_sprawl.py --ci
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/check_jscpd_baseline.py
+
+sprawl-update: ## After fixing findings: drop them from both baselines (never adds an entry; fails if jscpd finds a new clone)
+	$(UV) run python scripts/check_sprawl.py --update
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline --silent
+
+sprawl-accept-new: ## Add today's new findings to both baselines and record changed settings (prints NEW DEBT ACCEPTED for each; say why in the PR)
+	$(UV) run python scripts/check_sprawl.py --accept-new
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
 
 check: lint typecheck test ## The quick local loop (not all of CI): lint, typecheck, test; `make mutate` is optional
 
