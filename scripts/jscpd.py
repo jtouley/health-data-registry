@@ -3,7 +3,7 @@
 
 The hook, `make sprawl` and CI all go through this, so jscpd is never fetched by version alone. The install is redone
 only when package-lock.json changed since the last one (a copy of it is kept as node_modules/.installed-lock.json).
-npm runs with --ignore-scripts: jscpd and its per-platform binary need no install scripts.
+npm runs no install scripts (npm_config_ignore_scripts): jscpd and its per-platform binary need none.
 
 Usage: jscpd.py [jscpd args...]
 """
@@ -25,8 +25,9 @@ BIN = TOOL / "node_modules" / ".bin" / ("jscpd.cmd" if os.name == "nt" else "jsc
 def ensure_installed() -> Path:
     lock = LOCK.read_bytes()
     if not (BIN.exists() and STAMP.exists() and STAMP.read_bytes() == lock):
-        npm = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--silent"]
-        proc = subprocess.run(npm, cwd=TOOL, check=False)
+        npm = ["npm", "ci", "--no-audit", "--no-fund", "--silent"]
+        env = {**os.environ, "npm_config_ignore_scripts": "true"}
+        proc = subprocess.run(npm, cwd=TOOL, env=env, check=False)
         if proc.returncode != 0:
             sys.exit(f"npm ci in {TOOL.relative_to(ROOT)} failed ({proc.returncode})")
         STAMP.write_bytes(lock)
