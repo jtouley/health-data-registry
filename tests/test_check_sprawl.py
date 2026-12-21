@@ -76,6 +76,19 @@ def test_a_module_importing_itself_by_name_is_not_a_finding(cs: ModuleType, tmp_
     assert cs.check_test_imports(tmp_path / "tests") == set()
 
 
+def test_a_module_whose_name_ends_in_a_test_modules_name_importing_it_is_a_finding(
+    cs: ModuleType, tmp_path: Path
+) -> None:
+    # Both names end in test_app; only the file itself is excluded, not every file whose dotted name ends the same.
+    write(tmp_path, "tests/test_app.py", "X = 1\n")
+    write(tmp_path, "tests/smoke_test_app.py", "import test_app\n")
+    write(tmp_path, "tests/sub/__init__.py", "")
+    write(tmp_path, "tests/sub/test_app.py", "import test_app\n")
+    assert cs.check_test_imports(tmp_path / "tests") == {
+        "tests/smoke_test_app.py -> test_app",
+        "tests/sub/test_app.py -> test_app",
+    }
+
 def completed(stdout: str, returncode: int) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr="")
 
@@ -160,6 +173,36 @@ def test_a_changed_setting_fails_until_accept_new_records_it(
     assert run(cs, monkeypatch, "--accept-new") == 0
     assert run(cs, monkeypatch) == 0
 
+
+def test_a_deleted_settings_digest_fails_and_only_accept_new_records_one(
+    cs: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(cs, monkeypatch, "--accept-new") == 0
+    recorded = baseline(tmp_path)
+    del recorded[cs.SETTINGS_KEY]
+    write(tmp_path, ".sprawl-baseline.json", json.dumps(recorded))
+    write(tmp_path, ".jscpd.json", '{"minTokens": 100000}')  # loosened in the same change
+    capsys.readouterr()
+    assert run(cs, monkeypatch) == 1
+    assert "is missing from .sprawl-baseline.json" in capsys.readouterr().out
+    assert run(cs, monkeypatch, "--update") == 0
+    assert cs.SETTINGS_KEY not in baseline(tmp_path)  # --update never records a digest
+    assert run(cs, monkeypatch) == 1
+    assert run(cs, monkeypatch, "--accept-new") == 0
+    assert run(cs, monkeypatch) == 0
+
+
+def test_a_settings_change_is_reported_with_the_other_failures(
+    cs: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(cs, monkeypatch, "--accept-new") == 0
+    write(tmp_path, "tests/test_b.py", "from tests.test_a import X\n")
+    write(tmp_path, ".jscpd.json", '{"minTokens": 100000}')
+    capsys.readouterr()
+    assert run(cs, monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "+ tests/test_b.py -> test_a" in out
+    assert "does not match .sprawl-baseline.json" in out
 
 def test_an_unknown_check_name_in_settings_fails(
     cs: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

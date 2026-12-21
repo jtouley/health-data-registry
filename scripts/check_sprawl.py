@@ -22,8 +22,8 @@ The baseline only shrinks:
   - --update only drops fixed keys; it never adds one. Adding debt takes --accept-new, which prints
     every key it adds, so the baseline diff in review shows exactly what was let in;
   - the baseline records a digest of the settings that decide what counts ([tool.check_sprawl],
-    [tool.vulture], .jscpd.json). Changing them fails until --accept-new records the new digest, so a
-    loosened setting is never silent.
+    [tool.vulture], .jscpd.json). Changing them, or deleting the digest, fails until --accept-new records
+    the new digest (--update never records one), so a loosened setting is never silent.
 
 Usage:
   check_sprawl.py                 fast checks
@@ -107,13 +107,15 @@ def module_name(path: Path) -> str:
     return ".".join(path.relative_to(ROOT).with_suffix("").parts)
 
 
-def test_module_suffixes(tests: Path) -> set[str]:
-    """Every dotted name a test_*.py module can be imported as (sys.path may sit at any level above it)."""
-    out: set[str] = set()
+def test_module_suffixes(tests: Path) -> dict[str, set[Path]]:
+    """Every dotted name a test_*.py module can be imported as (sys.path may sit at any level above it), mapped to
+    the files it can name."""
+    out: dict[str, set[Path]] = defaultdict(set)
     for path in test_files(tests):
         if path.name.startswith("test_"):
             parts = module_name(path).split(".")
-            out |= {".".join(parts[i:]) for i in range(len(parts))}
+            for i in range(len(parts)):
+                out[".".join(parts[i:])].add(path)
     return out
 
 
@@ -137,12 +139,12 @@ def import_candidates(path: Path, node: ast.AST) -> list[str]:
     return []
 
 
-def test_modules_imported(path: Path, tree: ast.Module, suffixes: set[str]) -> set[str]:
+def test_modules_imported(path: Path, tree: ast.Module, suffixes: dict[str, set[Path]]) -> set[str]:
     """The test_* modules one file under the tests root imports. A name only counts when it resolves to a real
-    test module, so `from pkg.health import test_connection` (a function) is not a finding."""
-    own = module_name(path)
+    test module other than the file itself, so `from pkg.health import test_connection` (a function) is not a
+    finding, while `import test_app` from tests/smoke_test_app.py, or from tests/sub/test_app.py, is."""
     hits = (c for node in ast.walk(tree) for c in import_candidates(path, node))
-    return {c.split(".")[-1] for c in hits if c in suffixes and not own.endswith(c)}
+    return {c.split(".")[-1] for c in hits if suffixes.get(c, set()) - {path}}
 
 
 def check_test_imports(tests: Path) -> set[str]:
@@ -304,11 +306,13 @@ def write_baseline(
             print(f"{name}: {len(skipped)} new finding(s) NOT added; fix them, or rerun with --accept-new")
         out[name] = sorted(kept)
     digest = settings_digest()
-    if accept_new or baseline.get(SETTINGS_KEY) in (None, digest):
+    if accept_new or baseline.get(SETTINGS_KEY) == digest:
         out[SETTINGS_KEY] = digest
     else:
-        out[SETTINGS_KEY] = baseline[SETTINGS_KEY]
-        print("settings changed since the baseline; review them, then rerun with --accept-new")
+        # Missing or changed: keep what was recorded (or nothing), so the check still fails until --accept-new.
+        if SETTINGS_KEY in baseline:
+            out[SETTINGS_KEY] = baseline[SETTINGS_KEY]
+        print("settings digest missing or changed; review the settings, then rerun with --accept-new")
     path.write_text(json.dumps(out, indent=2) + "\n")
 
 
@@ -335,10 +339,11 @@ def enabled_checks(cfg: dict[str, object]) -> list[str]:
 
 def settings_changed(baseline: dict[str, object], baseline_name: str) -> bool:
     recorded = baseline.get(SETTINGS_KEY)
-    if recorded is None or recorded == settings_digest():
+    if recorded == settings_digest():
         return False
+    what = "is missing from" if recorded is None else "does not match"
     print(
-        f"\nsettings: [tool.check_sprawl], [tool.vulture] or .jscpd.json changed since {baseline_name} was written."
+        f"\nsettings: the digest of [tool.check_sprawl], [tool.vulture] and .jscpd.json {what} {baseline_name}."
         "\n  If the change loosens what counts, revert it; otherwise rerun with --accept-new to record it."
     )
     return True
@@ -361,7 +366,8 @@ def main() -> int:
     failures = [
         report(name, current[name], set(str_list(baseline.get(name))), baseline_path.name) for name in run
     ]
-    return 1 if any(failures) or settings_changed(baseline, baseline_path.name) else 0
+    failures.append(settings_changed(baseline, baseline_path.name))
+    return 1 if any(failures) else 0
 
 
 if __name__ == "__main__":
