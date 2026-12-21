@@ -236,23 +236,31 @@ def typed_select(contract: Contract) -> str:
 def _unreadable_value(
     con: duckdb.DuckDBPyConnection, contract: Contract, source: str
 ) -> PublisherDataRefused | None:
-    """The first column whose published text doesn't convert to its declared type, and one such value, as a plain
+    """The first column whose published text doesn't read as its declared type, and one such value, as a plain
     refusal (#188): an undeclared code ('N/A', 'nr') never becomes a guess, and the maintainer reads which column
-    and value stopped the load instead of a database error. None when no single column can be named."""
+    and value stopped the load instead of a database error. A count with a fraction gets its own plain refusal
+    (FRACTION_MARK), whichever column fails first. None when no single column can be named, so the caller raises
+    the original error.
+
+    Only on the refusal path: each distinct text of the failing column (up to 10,000) is tried alone to name one."""
     for c in contract.columns:
         if inline_number(contract, c) is not None or c.physical_type == "VARCHAR":
             continue
         typed = _typed(contract, c)
         try:
             con.execute(f"SELECT count({typed}) FROM {source}").fetchone()  # noqa: S608 - the contract's typed column
-        except duckdb.ConversionException:
+        except duckdb.Error as e:
+            if FRACTION_MARK in str(e):
+                return PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}")
+            if not isinstance(e, duckdb.ConversionException):
+                continue
             src = _q(c.source_field)
             texts = con.execute(f"SELECT DISTINCT {src} FROM {source} ORDER BY 1 LIMIT 10000").fetchall()  # noqa: S608 - quoted contract identifiers
             value = "a value"
             for (text,) in texts:
                 try:
                     con.execute(f"SELECT {typed} FROM (SELECT ?::VARCHAR AS {src})", [text]).fetchone()  # noqa: S608 - the contract's typed column
-                except duckdb.ConversionException:
+                except duckdb.Error:
                     value = f"'{str(text).strip()}'"
                     break
             return PublisherDataRefused(

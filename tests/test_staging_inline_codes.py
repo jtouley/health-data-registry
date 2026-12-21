@@ -175,3 +175,29 @@ def test_the_python_reading_of_digit_grouping_matches_the_sql_one(text: str) -> 
     # The live checks read the publisher's text with ungroup(); staging reads it with ungrouped_sql(). Same rule.
     sql = duckdb.connect().execute(f"SELECT {ungrouped_sql('?', ',')}", [text] * 3).fetchone()
     assert sql is not None and ungroup(text, ",") == sql[0]
+
+
+def _two_counts() -> Any:
+    def count(name: str) -> dict[str, Any]:
+        return {"name": name, "physicalType": "BIGINT", "logicalType": "integer", "description": "Cases.",
+                "customProperties": [{"property": "role", "value": "measure"}]}  # fmt: skip
+
+    doc = {
+        "apiVersion": "v3.2.0", "kind": "DataContract", "id": "toy", "version": "0.1.0",
+        "schema": [{"name": "toy", "customProperties": [{"property": "totalRows", "value": "none"}],
+                    "properties": [count("first"), count("second")]}],
+        "customProperties": [{"property": "unreliableRule", "value": {"kind": "none", "description": "None."}}],
+    }  # fmt: skip
+    return parse_contract(doc, expected_id="toy")
+
+
+@pytest.mark.parametrize(("first", "second"), [("1.5", "N/A"), ("N/A", "1.5"), ("1.5", "2")])
+def test_a_fraction_beside_an_undeclared_code_is_still_refused_in_plain_words(
+    first: str, second: str
+) -> None:
+    # Review of #1082: whichever error the database meets first, the load stops with a plain refusal.
+    con = duckdb.connect()
+    con.execute("CREATE TABLE src (first VARCHAR, second VARCHAR)")
+    con.execute("INSERT INTO src VALUES ('3', '4'), (?, ?)", [first, second])
+    with pytest.raises(PublisherDataRefused, match=r"has a fraction|has 'N/A' in"):
+        stage(con, _two_counts(), "src", table="t")
