@@ -16,6 +16,7 @@ import pytest
 from health_data_registry import crawl, hub, quality, query
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
+from health_data_registry.live import LiveProvenance
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
@@ -786,7 +787,12 @@ def test_live_tables_are_never_loaded_into_a_file(tmp_path: Path, reg: Registry)
         load_live(con, reg.get("toy_listed"), RECORDS)
     mem = duckdb.connect(":memory:")
     with pytest.raises(duckdb.Error):
-        load_live(mem, reg.get("toy_listed"), [{**RECORDS[0], "year": "x"}], provenance=("live-x", "0" * 64))
+        load_live(
+            mem,
+            reg.get("toy_listed"),
+            [{**RECORDS[0], "year": "x"}],
+            provenance=LiveProvenance("live-x", ("0" * 64,)),
+        )
     tables = mem.execute("SELECT table_name FROM duckdb_tables()").fetchall()
     assert tables == []  # nothing half-loaded is left behind
 

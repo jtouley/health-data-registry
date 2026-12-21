@@ -159,6 +159,8 @@ NEXT_STEPS: dict[str, str] = {
     "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
     "method_provenance_clash": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it; asking again won't help.",
+    "live_models_stale": "Read the figures on the publisher's own page for now (get_provenance gives the link), "
+    "and run the Something's wrong helper so the maintainer rebuilds this server; asking again won't help.",
     "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
@@ -1387,6 +1389,9 @@ class Engine:
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
+    _live_models_stale: set[str] = field(
+        default_factory=set
+    )  # ...of which the compiled models don't fit the contract
     # Live reads that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
@@ -1439,7 +1444,7 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
@@ -1485,6 +1490,14 @@ class Engine:
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
                     self._live_layout.add(ds.id)
+                    self._unchecked.pop(ds.id, None)
+                    continue
+                except (
+                    LiveModelsUnavailable
+                ):  # this server's compiled models don't fit the installed contract
+                    del self._live[ds.id]
+                    self._live_failed.add(ds.id)
+                    self._live_models_stale.add(ds.id)
                     self._unchecked.pop(ds.id, None)
                     continue
                 except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
@@ -2125,6 +2138,14 @@ class Engine:
                     f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
                     f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
                     "again won't help until a maintainer updates the contract; other sources are not affected.",
+                )
+            if dataset_id in self._live_models_stale:
+                self._live_models_stale.discard(dataset_id)
+                raise QueryRefused(
+                    "live_models_stale",
+                    f"The steps this server reads {dataset_id} with were not made from the contract installed for "
+                    "it (they come from another version of it, or were changed since), so no numbers are shown for "
+                    "it rather than read them by rules the contract doesn't hold. Other sources are not affected.",
                 )
             raise QueryRefused(
                 "publisher_bad_table",

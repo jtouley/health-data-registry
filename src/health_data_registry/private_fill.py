@@ -174,12 +174,14 @@ def checked(ds: Dataset, records: list[dict[str, Any]], fetches: list[RawFetch])
     own refusal. Nothing is kept: the connection is in memory and closed."""
     import duckdb
 
-    from health_data_registry.live import load_live
+    from health_data_registry.live import LiveProvenance, load_live
     from health_data_registry.quality import expected_ids, unchecked_message
 
     con = duckdb.connect(":memory:")
     try:
-        staged = load_live(con, ds, records, provenance=("fill-check", " ".join(f.sha256 for f in fetches)))
+        staged = load_live(
+            con, ds, records, provenance=LiveProvenance("fill-check", tuple(f.sha256 for f in fetches))
+        )
         return unchecked_message(
             ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract), publisher=ds.entry.publisher
         )

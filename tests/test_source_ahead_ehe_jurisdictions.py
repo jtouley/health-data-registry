@@ -21,7 +21,7 @@ from health_data_registry import tools
 from health_data_registry.adapters import with_document
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.crawl import LiveOnly, refresh_dataset
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DS = "ahead_ehe_jurisdictions"
 URL = "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
-PROV = ("live-20261211T120000Z-test", "c" * 64)
+PROV = LiveProvenance("live-20261211T120000Z-test", ("c" * 64,))
 HEADER = [
     "state", "county", "year", "indicator", "metric", "count", "count_lower_confidence_bound",
     "count_upper_confidence_bound", "rate_per_100000", "percentage", "percentage_lower_confidence_bound",

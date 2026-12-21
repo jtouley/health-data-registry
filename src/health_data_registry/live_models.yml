@@ -7,6 +7,9 @@ datasets:
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_version: 0.1.0
+    contract_sha256: 20bd13c820d93d8de24d6e1ad6439f8d2fafa8624cadda4a457ec862156b24ee
+    mart_contract: contracts/models/fct_ahead_ehe_indicators.odcs.yaml
+    mart_contract_sha256: 60c683d751576533197b8c3bad06dfa79a8ebc07bb394290cd97f54ad3de04bd
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -335,6 +338,9 @@ datasets:
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_version: 0.1.0
+    contract_sha256: 49770507c4eefed86dc7c8ed02c54620be0c3f013b5777722b765ee5c7779932
+    mart_contract: contracts/models/fct_ahead_ehe_jurisdictions.odcs.yaml
+    mart_contract_sha256: e749a34df3cac000638019fbd99edcf53eb723e2bdad281ee4e22e68fb5a9045
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -672,6 +678,9 @@ datasets:
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_version: 0.1.1
+    contract_sha256: daccb03722fbdd6e3e26e7487eb26bbfeab1ed91027110ffdc8f216e644d6eb6
+    mart_contract: contracts/models/fct_detroit_dhd_covid_archive_daily.odcs.yaml
+    mart_contract_sha256: e70693d8f21dd17483ab32231108a1549bfe6e2a173e16ecbd2d5f7710f5568a
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
@@ -774,6 +783,9 @@ datasets:
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
     contract_version: 0.2.0
+    contract_sha256: e8c70102eabd93e7dfbab7da12f1e0d1791ab560c1f419432e9f7cf33a5bc884
+    mart_contract: contracts/models/fct_detroit_dhd_epi_annual.odcs.yaml
+    mart_contract_sha256: b815ff7196630add6e5c2c4c6d29cb7bd27f16b03d872e6cd9a7475aa378b5e6
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -895,6 +907,9 @@ datasets:
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_version: 0.1.1
+    contract_sha256: 02332d67946613348ab3e35f94add1a54c67f99a01e2ed43e51308b05422b423
+    mart_contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
+    mart_contract_sha256: 62b1ef222aa86f663f850bc460549def9a6b839db780324e82bbd98e6c33e7a8
     raw_fields:
     - Diagnosis1
     - SUM(Percent)
@@ -995,6 +1010,9 @@ datasets:
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.4.0
+    contract_sha256: a038e5e6d410dcc50a108e038df19bae3f4ca5f8b90aec6c27f15a907f9fe548
+    mart_contract: contracts/models/fct_mdhhs_measles_county.odcs.yaml
+    mart_contract_sha256: 64e5c6fa1d6b69d9f49b01a3db3781b6448eb86db711aee4cf9c9fe41810b367
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)
@@ -1110,6 +1128,9 @@ datasets:
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_version: 0.2.0
+    contract_sha256: a993272331c2a924a1f5dee04c17139c693d44fab1d90c052453d1b7b0a60764
+    mart_contract: contracts/models/fct_mdhhs_sti_county.odcs.yaml
+    mart_contract_sha256: 17e6288a66c6ac1e55bee82a8b9034261385b8f221782a9df22440aeb00a8850
     raw_fields:
     - '2001'
     - '2002'
@@ -1435,6 +1456,9 @@ datasets:
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_version: 0.1.0
+    contract_sha256: 8f73af4d0c5223ea7f2d37fa7826e2f96bfb2f0b42337975b3beb2d0e574de80
+    mart_contract: contracts/models/fct_who_gho_hiv_incidence.odcs.yaml
+    mart_contract_sha256: e89c160de1c09b11a55bc1acf2d83416a9f1fe6bbddc981ed33b9f7e01466430
     raw_fields:
     - Comments
     - Date
@@ -1606,6 +1630,9 @@ datasets:
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_version: 0.1.1
+    contract_sha256: 2d4c302df0ba0575c5d9e49d3af046a181135b411bd2d3578c5a3e091b5020e8
+    mart_contract: contracts/models/fct_who_gho_tb_incidence.odcs.yaml
+    mart_contract_sha256: ce62673dfcfbe39221355ec57097be40baf8db129a61296b75c9e467f3f93d4e
     raw_fields:
     - Comments
     - Date

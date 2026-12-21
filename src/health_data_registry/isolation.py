@@ -69,6 +69,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
 
+    from health_data_registry.live import LiveProvenance
     from health_data_registry.registry import Dataset
     from health_data_registry.sql_guard import GuardedQuery
 
@@ -140,7 +141,7 @@ class Source:
     path: str | None = None
     ds: Dataset | None = None  # live only: the contract that normalises the records
     records: list[dict[str, Any]] | None = None  # live only: held in memory, never written
-    provenance: tuple[str, str] | None = None  # live only: the read's snapshot id and raw sha256s (live.py)
+    provenance: LiveProvenance | None = None  # live only: the read's snapshot id and raw sha256s (live.py)
 
 
 @dataclass(frozen=True)

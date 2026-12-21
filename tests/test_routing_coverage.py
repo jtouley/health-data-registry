@@ -14,7 +14,7 @@ import duckdb
 import pytest
 
 from health_data_registry import coverage, geo, tools
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Dataset, Registry, load_registry, parse_contract
 from tests.conftest import CATALOG, write_registry
@@ -25,10 +25,7 @@ LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_d
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
-TEST_PROVENANCE = (
-    "live-20260101T000000Z-test",
-    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-)
+TEST_PROVENANCE = LiveProvenance("live-20260101T000000Z-test", ("a" * 64,))
 
 
 @pytest.fixture(scope="module")

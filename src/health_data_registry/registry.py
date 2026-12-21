@@ -3299,6 +3299,9 @@ class Dataset:
     semantic: SemanticModel
     # The sha256 of the contract file's bytes: the exact text decisions, releases and snapshots name.
     contract_sha256: str = ""
+    # The sha256 of its mart model contract's bytes (contracts/models/fct_<id>.odcs.yaml), where it has one: the text
+    # a live read's compiled models must have been made from (live.models_for). Empty: none installed.
+    mart_contract_sha256: str = ""
     # The earlier (contract version, contract sha256) pairs whose releases and snapshots this contract's readers
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
@@ -3570,6 +3573,16 @@ def _yaml(path: Path) -> Any:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
 
+def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
+    """The dataset's mart model contract (contracts/models/fct_<id>.odcs.yaml): the registry's own, else the one
+    that ships with this code, as other model contracts are read; None when neither has one."""
+    for base in (root, code_root()):
+        path = base / "contracts" / "models" / f"fct_{dataset_id}.odcs.yaml"
+        if path.is_file():
+            return path
+    return None
+
+
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
     raw = _yaml(entry_path)
     try:
@@ -3600,11 +3613,14 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
 
+    mart = mart_contract_path(root, entry.id)
+
     return Dataset(
         entry=entry,
         contract=contract,
         semantic=semantic,
         contract_sha256=sha,
+        mart_contract_sha256=hashlib.sha256(mart.read_bytes()).hexdigest() if mart is not None else "",
         matching=load_matching(root),
         metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )

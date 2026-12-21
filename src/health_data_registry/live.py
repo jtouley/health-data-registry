@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import re
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -283,6 +284,10 @@ def models_for(ds: Dataset) -> list[dict[str, Any]]:
         why = "has no compiled models"
     elif str(found.get("contract_version")) != ds.contract.version:
         why = f"has models compiled for contract version {found.get('contract_version')}, not {ds.contract.version}"
+    elif not ds.contract_sha256 or found.get("contract_sha256") != ds.contract_sha256:
+        why = "has models compiled from another text of its contract than the one installed"
+    elif not ds.mart_contract_sha256 or found.get("mart_contract_sha256") != ds.mart_contract_sha256:
+        why = "has models compiled from another text of its answer table's contract than the one installed"
     elif list(found.get("raw_fields") or []) != raw_fields(
         ds.entry, sorted({c.source_field for c in ds.contract.columns})
     ):
@@ -435,13 +440,13 @@ def load_live(
     ds: Dataset,
     records: list[dict[str, Any]],
     *,
-    provenance: tuple[str, str] | None = None,
+    provenance: LiveProvenance | None = None,
 ) -> Staged:
     """Load records into an in-memory table named after the dataset, the table every tool reads.
 
     A source whose models run in memory (a live read, or a private store with models: CatalogEntry.models_in_memory)
-    runs its compiled dbt models (run_models): the table is its mart. `provenance` is the read's snapshot id and its
-    raw sha256s, space-separated (live_provenance), carried on every row as dbt's raw plugin carries a stored load's.
+    runs its compiled dbt models (run_models): the table is its mart. `provenance` is the read's snapshot id and every
+    raw sha256 (live_provenance), carried on every row as dbt's raw plugin carries a stored load's.
     A private-store source without models is staged as before.
 
     Refuses a file-backed connection: the source's terms forbid keeping a copy (ADR 0009), so this checks the
@@ -503,9 +508,44 @@ def _insert(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: 
         con.execute(f"INSERT INTO {_q(raw)} SELECT {cols}", values)  # quoted identifiers, bound values
 
 
-def live_provenance(manifest: Manifest) -> tuple[str, str]:
-    """The provenance every row of a live read carries: its snapshot id and its raw sha256s, space-separated."""
-    return manifest.snapshot_id, " ".join(manifest.raw_sha256)
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+# The provenance columns every raw row carries: dbt_raw.SNAPSHOT_COLUMN and SHA256_COLUMN, named here so the server
+# never imports dbt (tests/test_live_models.py checks both).
+SNAPSHOT_COLUMN: Final = "_snapshot_id"
+SHA256_COLUMN: Final = "_raw_sha256"
+
+
+@dataclass(frozen=True)
+class LiveProvenance:
+    """The provenance every row of a live read carries (hard rule 8): the read's snapshot id and the sha256 of every
+    raw file its records were parsed from, in fetch order. Two named fields of different types, so the two can't be
+    swapped; built from the read's manifest by live_provenance. Joined into the raw table's provenance columns in
+    one place (columns), as dbt's raw plugin writes a stored load's."""
+
+    snapshot_id: str
+    raw_sha256: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.snapshot_id, str)
+            or not self.snapshot_id.strip()
+            or _SHA256.fullmatch(self.snapshot_id)
+        ):
+            raise ValueError("a live read's provenance names its snapshot id, which is not a sha256")
+        if not isinstance(self.raw_sha256, tuple) or not all(
+            isinstance(h, str) and _SHA256.fullmatch(h) for h in self.raw_sha256
+        ):
+            raise ValueError("a live read's provenance names each raw file by its sha256 (64 hex digits)")
+
+    def columns(self) -> dict[str, str]:
+        """The value of each provenance column (dbt_raw.PROVENANCE) on every raw row: the snapshot id, and the raw
+        sha256s space-separated, as a stored load's rows carry them."""
+        return {SNAPSHOT_COLUMN: self.snapshot_id, SHA256_COLUMN: " ".join(self.raw_sha256)}
+
+
+def live_provenance(manifest: Manifest) -> LiveProvenance:
+    """The provenance every row of a live read carries: its snapshot id and every raw sha256."""
+    return LiveProvenance(manifest.snapshot_id, tuple(manifest.raw_sha256))
 
 
 def _q(ident: str) -> str:
@@ -513,7 +553,7 @@ def _q(ident: str) -> str:
 
 
 def run_models(
-    con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]], provenance: tuple[str, str]
+    con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]], provenance: LiveProvenance
 ) -> Staged:
     """Run a live-only source's compiled models over the records, in memory: raw, then staging (with the lake's
     staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
@@ -535,10 +575,18 @@ def run_models(
     name = LIVE_RAW.format(id=ds.id)  # this constant, never a format string from the data file
     raw = _q(name)
     con.execute("SET max_temp_directory_size = '0B'")  # never spill rows from a restricted source to disk
-    columns = [*fields, *compiled_models_file()["provenance_columns"]]
+    carried = provenance.columns()
+    named = list(compiled_models_file().get("provenance_columns") or [])
+    if sorted(named) != sorted(carried):
+        raise LiveModelsUnavailable(
+            f"{ds.id}: its compiled models read other provenance columns than {', '.join(sorted(carried))}, so it "
+            "can't be read live until they are regenerated (make contracts)"
+        )
+    columns = [*fields, *named]
+    values = [carried[c] for c in named]  # by name, never by position
     _raw_table(con, name, columns)
     try:
-        _insert(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
+        _insert(con, name, columns, [[*(r.get(f) for f in fields), *values] for r in records])
         present = {k for r in records for k in r} or None
         report = stage_compiled(
             con, ds.entry, ds.contract, raw, stg["sql"], table=stg["name"], temp=True, present=present

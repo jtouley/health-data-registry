@@ -63,6 +63,7 @@ intermediate, flag and mart models and their schemas are never touched.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from collections.abc import Mapping, Sequence
@@ -3134,7 +3135,8 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
 
 def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
-    live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
+    live.py. Each names its contract version and the sha256 of the exact texts of its source and mart contracts, so a
+    contract changed without regenerating is refused at read. The
     mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
     for ds in live_only(registry):
@@ -3148,9 +3150,13 @@ def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
             for path, materialized in live_model_files(registry, ds)
         ]
         models[-1]["checks"] = mart_checks(files[Path(models[-1]["dbt_model"]).with_suffix(".yml")])
+        mart_path, _mart = live_mart(registry, ds)
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
+            "mart_contract": mart_path.as_posix(),
+            "mart_contract_sha256": hashlib.sha256((registry.root / mart_path).read_bytes()).hexdigest(),
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
             "models": models,
         }
