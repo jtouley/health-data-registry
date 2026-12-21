@@ -210,6 +210,13 @@ At commit (`.pre-commit-config.yaml`):
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
+| `complexipy` (`complexipy --diff` against the merge base of `origin/main`, or of the pull request's base in CI; limit 15 in `[tool.complexipy]`; under a second on the whole repo) | Python | Hooks |
+
+`complexipy` fails a function the change adds that scores over 15, and an edited one over 15 that scores higher
+than at the merge base; functions the change leaves alone pass, however high they score. It matches functions by
+path and name, so a moved file or a renamed function counts as new: bring a function over 15 down to 15 before
+moving or renaming it, or in the same pull request. `COMPLEXITY_BASE` overrides the base locally. A pull request's
+run with no base fails; any other run with none (a push to main, the nightly run) compares with `HEAD`.
 
 `contract-versions` compares with the merge base of `origin/main` as last fetched; it never fetches,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or

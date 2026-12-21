@@ -77,24 +77,28 @@ def rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
+def imported_modules(node: ast.AST) -> list[str]:
+    """Every module name an import statement can bind, including `from tests import test_x`."""
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if not isinstance(node, ast.ImportFrom):
+        return []
+    base = node.module or ""
+    # `from tests import test_x` and `from . import test_x`
+    return ([base] if base else []) + [f"{base}.{a.name}".lstrip(".") for a in node.names]
+
+
+def test_modules_imported(path: Path, tree: ast.Module) -> set[str]:
+    """The other test_* modules that one test file imports from."""
+    lasts = (mod.split(".")[-1] for node in ast.walk(tree) for mod in imported_modules(node))
+    return {last for last in lasts if last.startswith("test_") and last != path.stem}
+
+
 def check_test_imports(tests: Path) -> set[str]:
     found: set[str] = set()
     for path in test_files(tests):
-        if not path.name.startswith("test_") or (tree := parse(path)) is None:
-            continue
-        for node in ast.walk(tree):
-            modules: list[str] = []
-            if isinstance(node, ast.Import):
-                modules = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                base = node.module or ""
-                modules = [base] if base else []
-                # `from tests import test_x` and `from . import test_x`
-                modules += [f"{base}.{a.name}".lstrip(".") for a in node.names]
-            for mod in modules:
-                last = mod.split(".")[-1]
-                if last.startswith("test_") and last != path.stem:
-                    found.add(f"{rel(path)} -> {last}")
+        if path.name.startswith("test_") and (tree := parse(path)) is not None:
+            found |= {f"{rel(path)} -> {last}" for last in test_modules_imported(path, tree)}
     return found
 
 
@@ -169,54 +173,69 @@ HINTS = {
 }
 
 
-def main() -> int:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--ci", action="store_true", help="run every check, including vulture and pytest")
     parser.add_argument("--update", action="store_true", help="rewrite the baseline from the current tree")
     parser.add_argument("--only", help="comma-separated checks to run, e.g. dead-fixtures")
-    args = parser.parse_args()
+    return parser.parse_args()
 
+
+def enabled_checks(cfg: dict[str, object]) -> list[str]:
+    listed = cfg.get("checks", ALL)
+    return [str(c) for c in listed if c in CHECKS] if isinstance(listed, list | tuple) else list(ALL)
+
+
+def checks_to_run(args: argparse.Namespace, enabled: list[str]) -> list[str]:
+    if args.only:
+        wanted: list[str] = args.only.split(",")
+        if unknown := [c for c in wanted if c not in enabled]:
+            sys.exit(f"unknown or disabled check(s): {unknown}; enabled: {enabled}")
+        return wanted
+    return enabled if (args.ci or args.update) else [c for c in enabled if c in FAST]
+
+
+def write_baseline(
+    path: Path, enabled: list[str], current: dict[str, set[str]], baseline: dict[str, list[str]]
+) -> None:
+    out = {name: sorted(current.get(name, set(baseline.get(name, [])))) for name in enabled}
+    path.write_text(json.dumps(out, indent=2) + "\n")
+    for name, keys in out.items():
+        print(f"{name}: {len(keys)} in baseline")
+
+
+def report(name: str, found: set[str], known: set[str], baseline_name: str) -> bool:
+    """Print what changed for one check against its baseline; True when the check fails."""
+    new, fixed = sorted(found - known), sorted(known - found)
+    if new:
+        print(f"\n{name}: {len(new)} new (fix: {HINTS[name]})")
+        print("\n".join(f"  + {k}" for k in new))
+    if fixed:
+        print(f"\n{name}: {len(fixed)} fixed but still in {baseline_name}; run with --update to lock it in")
+        print("\n".join(f"  - {k}" for k in fixed))
+    if not new and not fixed:
+        print(f"{name}: ok ({len(known)} baselined)")
+    return bool(new or fixed)
+
+
+def main() -> int:
+    args = parse_args()
     cfg = settings()
     tests = ROOT / str(cfg.get("tests", "tests"))
     baseline_path = ROOT / str(cfg.get("baseline", ".sprawl-baseline.json"))
-    listed = cfg.get("checks", ALL)
-    enabled = [str(c) for c in listed if c in CHECKS] if isinstance(listed, list | tuple) else list(ALL)
-    run = enabled if (args.ci or args.update) else [c for c in enabled if c in FAST]
-    if args.only:
-        wanted = args.only.split(",")
-        if unknown := [c for c in wanted if c not in enabled]:
-            sys.exit(f"unknown or disabled check(s): {unknown}; enabled: {enabled}")
-        run = wanted
+    enabled = enabled_checks(cfg)
+    run = checks_to_run(args, enabled)
 
     baseline: dict[str, list[str]] = json.loads(baseline_path.read_text()) if baseline_path.exists() else {}
     current = {name: CHECKS[name](tests) for name in run}
 
     if args.update:
-        out = {name: sorted(current.get(name, set(baseline.get(name, [])))) for name in enabled}
-        baseline_path.write_text(json.dumps(out, indent=2) + "\n")
-        for name, keys in out.items():
-            print(f"{name}: {len(keys)} in baseline")
+        write_baseline(baseline_path, enabled, current, baseline)
         return 0
-
-    failed = False
-    for name in run:
-        known = set(baseline.get(name, []))
-        new, fixed = sorted(current[name] - known), sorted(known - current[name])
-        if new:
-            failed = True
-            print(f"\n{name}: {len(new)} new (fix: {HINTS[name]})")
-            print("\n".join(f"  + {k}" for k in new))
-        if fixed:
-            failed = True
-            print(
-                f"\n{name}: {len(fixed)} fixed but still in {baseline_path.name}; run with --update to lock it in"
-            )
-            print("\n".join(f"  - {k}" for k in fixed))
-        if not new and not fixed:
-            print(f"{name}: ok ({len(known)} baselined)")
-    return 1 if failed else 0
+    failures = [report(name, current[name], set(baseline.get(name, [])), baseline_path.name) for name in run]
+    return 1 if any(failures) else 0
 
 
 if __name__ == "__main__":
