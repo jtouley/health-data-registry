@@ -5,11 +5,11 @@ One real module per file, so CI's test shards run the slow cases on different ru
 
 from __future__ import annotations
 
-from types import ModuleType
+import pytest
 
-from tests.mutate_changed_helpers import check_real_split, reads_real_sources
+from tests.mutate_changed_helpers import check_real_split, load_mc, reads_real_sources
 
 
 @reads_real_sources
-def test_the_real_split_covers_mutmuts_own_mutants_once(mc: ModuleType) -> None:
-    check_real_split(mc, "health_data_registry.registry")
+def test_the_real_split_covers_mutmuts_own_mutants_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    check_real_split(load_mc(monkeypatch), "health_data_registry.registry")

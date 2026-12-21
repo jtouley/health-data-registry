@@ -17,10 +17,15 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.mutate_changed_helpers import reads_real_sources
+from tests.mutate_changed_helpers import load_mc, reads_real_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 A, B = "health_data_registry.a", "health_data_registry.b"
+
+
+@pytest.fixture
+def mc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    return load_mc(monkeypatch)
 
 
 def Shard(*args: Any, **kwargs: Any) -> Any:  # noqa: N802 - reads like the class it builds
