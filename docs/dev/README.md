@@ -215,7 +215,8 @@ At commit (`.pre-commit-config.yaml`):
 `complexipy` fails a function the change adds that scores over 15, and an edited one over 15 that scores higher
 than at the merge base; functions the change leaves alone pass, however high they score. It matches functions by
 path and name, so a moved file or a renamed function counts as new: bring a function over 15 down to 15 before
-moving or renaming it, or in the same pull request. `COMPLEXITY_BASE` overrides the base locally. A pull request's
+moving or renaming it, or in the same pull request. `COMPLEXITY_BASE` names another base (a branch or a
+commit); the hook still takes the merge base with it, and fails when there is none. A pull request's
 run with no base fails; any other run with none (a push to main, the nightly run) compares with `HEAD`.
 
 `contract-versions` compares with the merge base of `origin/main` as last fetched; it never fetches,
