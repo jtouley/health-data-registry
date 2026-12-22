@@ -31,8 +31,8 @@ uv run python -m health_data_registry.naming --owner "$OWNER" private croi_abstr
 uv run python -m health_data_registry.naming --owner "$OWNER" ops croi-crawl
 ```
 
-No other file spells a name out. `refresh.yml` accepts `HDR_RAW_DATASET` only when it equals the `raw-archive`
-name built with `HDR_PRIVATE_HF_OWNER`, so a variable can't point the archive at another repository or account.
+No other file spells a name out. `refresh.yml` builds the `raw-archive` name from `HDR_PRIVATE_HF_OWNER` too, so
+nothing can point the archive at another repository or account.
 
 Before any upload to a private or ops dataset, code calls `naming.assert_private(api, repo)` and workflows call
 

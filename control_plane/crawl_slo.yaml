@@ -1,0 +1,30 @@
+# The crawl service level (scripts/crawl_slo.py; docs/dev/automation.md): the share of the scheduled sources whose
+# last scheduled pull was fetched and kept on time. It reports and never blocks a release.
+target: 0.99       # met when more than this share of the scheduled sources was pulled
+window_weeks: 4    # the error budget is counted over this many weekly reports
+grace_days: 1      # how late a pull may be before it counts as missed
+attempts: 3        # how many times one run is tried in all: only its failed jobs run again
+retry_days: 2      # only a run this recent is tried again
+workflows:
+  # `job` is the job that pulls one source ({source} is its catalog id, or its id without `trim`). `also` names a
+  # job that must pass too before what was fetched counts as kept.
+  refresh.yml:
+    every_days: 7
+    job: "Fetch {source}"
+    also: "Check and publish the release"
+    sources: public   # every catalog entry with hosting: public
+  crawl-croi.yml:
+    every_days: 1
+    job: "Index a CROI slice"
+    sources: [croi_abstracts_index, croi_abstracts_text]
+  crawl-doi.yml:
+    every_days: 7
+    job: "Harvest {source}"
+    trim: _abstracts
+    sources: [apic_abstracts, icid_abstracts, idweek_abstracts, shea_abstracts]
+  fill-private.yml:
+    every_days: 31
+    job: "Fill {source}"
+    sources: [mdhhs_sti_county]
+# Scheduled jobs that pull no source of their own: reported beside the service level, never counted in it.
+checks: [discovery.yml, drift-check.yml, live-checks.yml, sitemaps.yml]

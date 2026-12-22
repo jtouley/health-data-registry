@@ -450,18 +450,21 @@ def export_public(
     return 0
 
 
-def check_contracts(registry: Registry, hosting: str | None = None) -> int:
+def check_contracts(registry: Registry, hosting: str | None = None, source: str | None = None) -> int:
     """Does each publisher still serve every field its contract reads? (The weekly drift check.)
 
-    With `hosting`, only the sources whose catalog entry declares that hosting: the weekly refresh's publish job
-    checks `public`, exactly the sources its plan job fetched, and not the live-only ones it never reads (which
-    need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
+    With `hosting`, only the sources whose catalog entry declares that hosting. With `source`, only that one: the
+    weekly refresh checks each source beside its own fetch, so one that changed costs only its own pull; one whose
+    adapter checks the layout on every read was checked by that fetch, so it passes here. Otherwise a run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
     from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
+    if source is not None:
+        datasets = [ds for ds in datasets if ds.id == source]
+        which = f"named {source}"
     if not datasets:
         print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
         return 1
@@ -488,7 +491,7 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
             print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
-    if not read:
+    if not read and source is None:
         print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
         return 1
     return 1 if bad else 0
@@ -1067,7 +1070,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--hosting",
         choices=get_args(Hosting),
         default=None,
-        help="only the sources whose catalog entry declares this hosting (the refresh checks public)",
+        help="only the sources whose catalog entry declares this hosting",
+    )
+    cc.add_argument(
+        "--source", default=None, help="only this source id (the refresh checks each beside its fetch)"
     )
     sub.add_parser("validate", help="load and cross-check every catalog entry, contract and semantic model")
     ev = sub.add_parser(
@@ -1394,7 +1400,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
         return run_analysis(registry, a)
     if a.cmd == "check-contracts":
-        return check_contracts(registry, a.hosting)
+        return check_contracts(registry, a.hosting, a.source)
     if a.cmd == "harvest-doi":
         return harvest_doi(
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,
