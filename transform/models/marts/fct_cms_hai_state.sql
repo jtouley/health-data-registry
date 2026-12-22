@@ -6,7 +6,7 @@ select
   'state' as "place_level",
   "measure_name" as "measure",
   "measure_id" as "measure_id",
-  case when regexp_full_match(trim(cast("measure_id" as varchar)), 'HAI_[0-9]+_SIR') then 'standardized infection ratio' when regexp_full_match(trim(cast("measure_id" as varchar)), 'HAI_[0-9]+_CILOWER') then 'lower confidence limit' when regexp_full_match(trim(cast("measure_id" as varchar)), 'HAI_[0-9]+_CIUPPER') then 'upper confidence limit' else 'not stated' end as "statistic",
+  case when regexp_full_match(cast("measure_id" as varchar), 'HAI_[0-9]+_SIR') then 'standardized infection ratio' when regexp_full_match(cast("measure_id" as varchar), 'HAI_[0-9]+_CILOWER') then 'lower confidence limit' when regexp_full_match(cast("measure_id" as varchar), 'HAI_[0-9]+_CIUPPER') then 'upper confidence limit' else 'not stated' end as "statistic",
   "score" as "value",
   "footnote" as "footnote",
   "footnote_meaning" as "footnote_meaning",

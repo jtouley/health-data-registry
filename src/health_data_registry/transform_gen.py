@@ -874,8 +874,7 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
     if test == "matches":
         if not isinstance(value, str):
             raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
-        # Compared trimmed, as equals and oneOf are, so two columns derived from one label can't disagree (#566).
-        return f"regexp_full_match(trim(cast({col} as varchar)), {_lit(value)})"
+        return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
     raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, matches, all)")
 
 
