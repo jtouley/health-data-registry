@@ -563,3 +563,60 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops)]) == 1
     assert "The release is held: toy_cases: the lake's LATEST pointer" in capsys.readouterr().err
     assert bm.latest_build(lake) is None
+
+
+def _with_unreached_test(t: Path, test: dict[str, Any], disabled: dict[str, Any]) -> Path:
+    """GOOD's run, with one more test node in the manifest that the run has no result for."""
+    doc = json.loads((t / "manifest.json").read_text())
+    doc["nodes"]["test.p.off_test.9"] = {"name": "off_test", "resource_type": "test", **test}
+    doc["disabled"] = disabled
+    (t / "manifest.json").write_text(json.dumps(doc))
+    return t
+
+
+OFF = {"config": {"enabled": False}, "attached_node": "model.p.live_m"}
+
+
+@pytest.mark.parametrize("tag", ["live_only", "private"])
+def test_a_disabled_test_of_a_disabled_live_only_or_private_model_is_not_a_missing_result(
+    tmp_path: Path, tag: str
+) -> None:
+    """dbt keeps a test of a disabled model in `nodes`, disabled. A lake build leaves the live-only and private-tier
+    models out, so their tests have no result and are not a check left out of the run (refresh run 51075042552)."""
+    disabled = {"model.p.live_m": [{"name": "live_m", "resource_type": "model", "config": {"tags": [tag]}}]}
+    build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), OFF, disabled), expected=TOY)
+    assert build.servable, build.reason()
+
+
+@pytest.mark.parametrize(
+    ("test", "disabled", "case"),
+    [
+        (
+            {"config": {"enabled": True}, "attached_node": "model.p.live_m"},
+            {"model.p.live_m": [{"tags": ["live_only"]}]},
+            "enabled",
+        ),
+        (OFF, {"model.p.live_m": [{"name": "live_m", "tags": []}]}, "stored model"),
+        ({"config": {"enabled": False}}, {"model.p.live_m": [{"tags": ["live_only"]}]}, "no attached node"),
+        (
+            {"config": {"enabled": False}, "attached_node": "model.p.stg_a"},
+            {"model.p.stg_a": [{"tags": ["live_only"]}]},
+            "enabled model",
+        ),
+        (OFF, {}, "model not disabled"),
+    ],
+)
+def test_any_other_test_without_a_result_still_holds_the_build(
+    tmp_path: Path, test: dict[str, Any], disabled: dict[str, Any], case: str
+) -> None:
+    """Fail closed: only a disabled test of a disabled live-only or private model is exempt."""
+    build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), test, disabled), expected=TOY)
+    assert not build.servable, case
+    assert "1 check(s) the dbt project declares have no result (off_test)" in build.reason(), case
+
+
+def test_a_test_the_contracts_expect_holds_even_when_disabled_with_a_live_only_model(tmp_path: Path) -> None:
+    disabled = {"model.p.live_m": [{"name": "live_m", "config": {"tags": ["live_only"]}}]}
+    expected = rg.Expected(TOY.models, {**TOY.tests, "off_test": "error"})
+    build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), OFF, disabled), expected=expected)
+    assert not build.servable and "the contracts expect have no result (off_test)" in build.reason()

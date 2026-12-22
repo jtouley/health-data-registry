@@ -209,6 +209,34 @@ def _kind(uid: str, node: Mapping[str, Any]) -> str:
     return str(node.get("resource_type") or uid.split(".", 1)[0])
 
 
+def _unreached(
+    nodes: Mapping[str, Any],
+    seen: set[str],
+    manifest: Mapping[str, Any],
+    model_errors: list[dict[str, str]],
+    unjudged: list[dict[str, str]],
+) -> None:
+    """Each node the project declares but the run never reached: a model not built, or a test with no result (one
+    left out of the run with --exclude is never a pass), except a disabled test of a left-out live-only or private
+    model (_off_with_its_model)."""
+    for uid, node in nodes.items():
+        if uid in seen or _off_with_its_model(node, nodes, manifest):
+            continue
+        kind, name = _kind(uid, node), str(node.get("name") or uid)
+        if kind in BUILT_TYPES:
+            model_errors.append({"model": name, "type": kind, "error": "not built"})
+        elif kind in TEST_TYPES:
+            unjudged.append(
+                {
+                    "test": name,
+                    "node": uid,
+                    "type": kind,
+                    "error": "declared by the project, no result",
+                    "reason": "not_run",
+                }
+            )
+
+
 def read_build(
     target: Path,
     *,
@@ -286,23 +314,7 @@ def read_build(
                 rule_errors.append({"test": name, "node": uid, "type": kind, "error": message or status})
         elif status != "success":  # any other resource type: fail closed on anything but success
             model_errors.append({"model": name, "type": kind, "error": message or status})
-    for uid, node in nodes.items():  # a node the project declares but the run never reached
-        if uid in seen:
-            continue
-        if _kind(uid, node) in BUILT_TYPES:
-            model_errors.append(
-                {"model": str(node.get("name") or uid), "type": _kind(uid, node), "error": "not built"}
-            )
-        elif _kind(uid, node) in TEST_TYPES:  # a test left out of the run (--exclude) is never a pass
-            unjudged.append(
-                {
-                    "test": str(node.get("name") or uid),
-                    "node": uid,
-                    "type": _kind(uid, node),
-                    "error": "declared by the project, no result",
-                    "reason": "not_run",
-                }
-            )
+    _unreached(nodes, seen, manifest, model_errors, unjudged)
     incomplete = []
     if not rows:
         incomplete.append("dbt's run record lists nothing built or tested")
@@ -435,6 +447,32 @@ LIVE_VAR = "live_only_models"
 # The same for a private-tier source's models (transform_gen.PRIVATE_TAG and PRIVATE_VAR).
 PRIVATE_TAG = "private"
 PRIVATE_VAR = "private_tier"
+
+
+def _tags(node: Any) -> set[str]:
+    if not isinstance(node, Mapping):
+        return set()
+    config = node.get("config") or {}
+    return {str(t) for t in [*(node.get("tags") or []), *(config.get("tags") or [])]}
+
+
+def _off_with_its_model(node: Any, nodes: Mapping[str, Any], manifest: Mapping[str, Any]) -> bool:
+    """A test dbt lists but never runs because it is disabled with the model it tests: a live-only or private-tier
+    model, which a lake build leaves out (dbt keeps a test of a disabled model in `nodes`, disabled, and the model
+    under `disabled`). Only that case is exempt: an enabled test, a test with no attached model, a test of a model
+    that is enabled or not tagged live-only or private, and a test the contracts expect (_check_expected) still have
+    no result, and hold the build."""
+    if not isinstance(node, Mapping) or _kind("", node) not in TEST_TYPES:
+        return False
+    if (node.get("config") or {}).get("enabled") is not False:
+        return False
+    attached = node.get("attached_node")
+    if not isinstance(attached, str) or attached in nodes:
+        return False
+    versions = (manifest.get("disabled") or {}).get(attached)
+    if not isinstance(versions, list) or not versions:
+        return False
+    return all((_tags(m) & {LIVE_TAG, PRIVATE_TAG}) for m in versions)
 
 
 def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
