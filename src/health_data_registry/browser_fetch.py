@@ -19,8 +19,9 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   host whose DNS answer changes between the check and the connection is not caught; the operator's egress proxy
   is the backstop for that.
 - Redirects are checked after the load. A redirect does not pass through the request handler again, so every
-  document and every captured answer, and each step of its redirect chain, is checked against the allowlist and
-  the address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``).
+  response the page receives, and each step of its redirect chain, is checked against the allowlist and the
+  address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``) and
+  names the stray host(s).
 - A block is final. A 401/403/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare "Just a
   moment"), raises ``FetchRefused("blocked")``: it is recorded by the caller and the fetch stops; it is never
   retried another way.
@@ -124,7 +125,9 @@ def _host(url: str) -> str:
 
 def _content_length_too_large(headers: Any, max_bytes: int) -> bool:
     raw = str(headers.get("content-length") or "").strip() if hasattr(headers, "get") else ""
-    return raw.isascii() and raw.isdigit() and int(raw) > max_bytes
+    if not (raw.isascii() and raw.isdigit()):
+        return False
+    return len(raw) > 20 or int(raw) > max_bytes
 
 
 def _read_response_body(resp: Any, max_bytes: int, host: str) -> bytes | None:
@@ -140,7 +143,15 @@ def _read_response_body(resp: Any, max_bytes: int, host: str) -> bytes | None:
 
 def _proxy_server() -> str | None:
     parsed = _proxy_from_env()
-    return f"http://{parsed.host}:{parsed.port}" if parsed is not None else None
+    if parsed is None:
+        return None
+    host = f"[{parsed.host}]" if ":" in parsed.host else parsed.host
+    return f"http://{host}:{parsed.port}"
+
+
+def _stray_hosts(strays: Sequence[str]) -> str:
+    hosts = sorted({_host(u) or "(unknown)" for u in strays})
+    return ", ".join(hosts)
 
 
 def _pin_rule(host: str, address: str) -> str:
@@ -290,10 +301,12 @@ def browser_fetch(
         finally:
             browser.close()
     if strays:
+        bad_hosts = _stray_hosts(strays)
+        logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
         raise FetchRefused(
             "redirect_refused",
-            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts, so "
-            "nothing from this load was kept.",
+            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
+            f"({bad_hosts}), so nothing from this load was kept.",
         )
     if oversized:
         raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")

@@ -61,10 +61,20 @@ def selected_fields(
 MAX_PAGES = 10_000
 
 
+class SocrataPageLimitError(LayoutError):
+    """A Socrata source returned more pages than its configured max_pages limit allows."""
+
+    code = "too_many_pages"
+    next_step = (
+        "This source returned more pages than its configured max_pages limit allows. Raise socrata.max_pages in "
+        "its catalog entry if the dataset grew."
+    )
+
+
 def _load_json(content: bytes, source_id: str, url: str) -> Any:
     try:
         return json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
         raise LayoutError(f"{source_id}: invalid JSON from {url}") from e
 
 
@@ -87,7 +97,7 @@ def pages(
         if limit <= 0:
             return
         if fetched >= max_pages:
-            raise LayoutError(f"{entry.id}: Socrata pagination exceeded {max_pages} pages")
+            raise SocrataPageLimitError(f"{entry.id}: Socrata pagination exceeded {max_pages} pages")
         raw = fetcher(page_url(entry.source.api_url, limit=limit, offset=offset, fields=fields))
         fetched += 1
         records = _load_json(raw.content, entry.id, raw.url)
@@ -122,4 +132,7 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     meta = _load_json(raw.content, entry.id, raw.url)
     if not isinstance(meta, dict):
         raise LayoutError(f"{entry.id}: expected a JSON object from {raw.url}")
-    return {str(c["fieldName"]) for c in meta.get("columns", []) if not str(c["fieldName"]).startswith(":")}
+    columns = meta.get("columns", [])
+    if not isinstance(columns, list) or any(not isinstance(c, dict) or "fieldName" not in c for c in columns):
+        raise LayoutError(f"{entry.id}: malformed columns list from {raw.url}")
+    return {str(c["fieldName"]) for c in columns if not str(c["fieldName"]).startswith(":")}

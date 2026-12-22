@@ -597,9 +597,16 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     _hub_revision[repo] = swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
 
 
+def _remove_dir_logged(path: Path) -> None:
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        logging.getLogger(__name__).warning("private: could not remove %s: %s", path, e)
+
+
 def _replace_dir(fresh: Path, cache: Path) -> None:
     old = cache.with_name(f".{cache.name}.old")
-    if old.exists():
+    if old.exists() and cache.exists():
         shutil.rmtree(old)
     moved_old = cache.exists()
     if moved_old:
@@ -611,8 +618,8 @@ def _replace_dir(fresh: Path, cache: Path) -> None:
             old.rename(cache)
         shutil.rmtree(fresh, ignore_errors=True)
         raise
-    if moved_old:
-        shutil.rmtree(old, ignore_errors=True)
+    if moved_old and old.exists():
+        _remove_dir_logged(old)
 
 
 def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
@@ -623,6 +630,9 @@ def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloade
     for folder in reversed([cache.parent, *cache.parent.parents]):
         if folder == owner_only_from or owner_only_from in folder.parents:
             _private_dir(folder)
+    old = cache.with_name(f".{cache.name}.old")
+    if not cache.exists() and old.exists():
+        old.rename(cache)
     fresh = cache.with_name(f".{cache.name}.new")
     if fresh.exists():
         shutil.rmtree(fresh)
@@ -857,9 +867,12 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
     is passed). Returns one plain line per thing deleted or skipped.
     """
     done: list[str] = []
+    hub = hub_cache(lake, source_id)
     for folder, what in (
         (area(lake, source_id), "local private area"),
-        (hub_cache(lake, source_id), "hub cache"),
+        (hub, "hub cache"),
+        (hub.with_name(f".{hub.name}.old"), "previous hub cache"),
+        (hub.with_name(f".{hub.name}.new"), "staging hub cache"),
     ):
         if folder.exists():
             shutil.rmtree(folder)
