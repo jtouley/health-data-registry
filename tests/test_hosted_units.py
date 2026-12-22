@@ -963,7 +963,7 @@ def test_the_warm_start_reports_each_served_private_store_once(
     monkeypatch.setattr(private, "hub_visibility", visibility)
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
         state.warm_up()
-    assert asked == [(["s0"], state.cfg.tool_timeout_s)]  # only private stores the hosted server serves
+    assert asked == [(["s0", "s1"], state.cfg.tool_timeout_s)]  # every private store (ADR 0027)
     assert state.warm["private_stores"] == states and state.warm["done"] is True
     lines = [r for r in caplog.records if r.getMessage().startswith(hosted.PRIVATE_STORES_LINE)]
     assert [r.levelno for r in lines] == [level]

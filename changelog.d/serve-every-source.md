@@ -11,3 +11,4 @@
 
 - Detroit's respiratory dashboard was refused in any week with nothing suppressed.
 - A question about one source is no longer refused because the Census population file couldn't be read.
+- A comparison of two places or years uses the publisher's own rates when the counts give no ratio.

@@ -2545,6 +2545,8 @@ def compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, prior=prior, source_id=source_id,
         ),
+        # Counts that give no ratio (no population, or none for that year) never hide a rate the publisher gives.
+        answered=lambda r: any(row[r.columns.index("estimate")] is not None for row in r.rows),
     )  # fmt: skip
 
 

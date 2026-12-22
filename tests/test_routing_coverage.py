@@ -348,8 +348,16 @@ def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) ->
 
 
 # Sources whose contracts declare their places from an exact structural fact (#223): NNDSS's reporting areas, the
-# Census file's states and counties, and the MDHHS dashboard's 83 Michigan counties.
-DECLARES_PLACES = frozenset({"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"})
+# Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of two Detroit dashboards.
+DECLARES_PLACES = frozenset(
+    {
+        "cdc_nndss_weekly",
+        "census_county_pop",
+        "detroit_dhd_covid_archive_daily",
+        "detroit_dhd_resp_ed_weekly",
+        "mdhhs_measles_county",
+    }
+)
 
 
 @pytest.mark.parametrize(
