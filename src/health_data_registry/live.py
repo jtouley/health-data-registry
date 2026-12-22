@@ -32,7 +32,7 @@ from typing import Any, Final
 
 import duckdb
 
-from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_rules
+from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
@@ -398,7 +398,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
         raise LiveModelsUnavailable(f"{mart}: a data check needs a name and an error or warn severity")
     try:  # the guard contract rules pass when the contract loads: allowlisted functions, these relations only
         guard_sql(
-            query.replace("{object}", GUARD_TABLE),
+            object_sql(query, GUARD_TABLE),
             allowed_tables={GUARD_TABLE: frozenset(names), inter: frozenset()},
             # rows_match compares two counts, each a scalar subquery: no rows are lined up between them.
             declared_joins=frozenset({frozenset({GUARD_TABLE, inter})}),

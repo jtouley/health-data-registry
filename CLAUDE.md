@@ -156,7 +156,7 @@ These hold for every change:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
-                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer
+                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
                   and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
@@ -202,9 +202,10 @@ src/health_data_registry/
                   with the private_tier var read it, and the gate holds every build that sets that var
   build_manifest.py ADR 0017's build manifest: `pin-build` pins every input before dbt runs (snapshot ids, raw
                   and records sha256s, the owner-decision export, contracts, semantic models, transform/ files,
-                  commit, uv.lock, engines, dbt vars); on a pass the gate writes builds/<build_id>/build.json once,
-                  byte-identical on a rebuild, with its verdict; export-public puts it in the release and
-                  provenance names it
+                  commit, uv.lock, engines, dbt vars), re-hashing every raw file a snapshot cites; `digest-build`
+                  digests the tables dbt wrote; on a pass the gate writes builds/<build_id>/build.json once,
+                  byte-identical on a rebuild, with its verdict and that digest; export-public puts it in the
+                  release and provenance names it
   quality.py      runs each contract's ODCS quality rules (with dimension and severity), a has-rows check and
                   fill-rate checks on every snapshot and live read; rule SQL passes sql_guard and runs read-only;
                   data failures become caveats, rule errors stay apart for maintainers

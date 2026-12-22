@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
-caps-report, and the analysis tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, digest-build, gate,
+decide, caps-report, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -307,6 +307,47 @@ def pin_build(a: Any) -> int:
     return 0
 
 
+def digest_build(a: Any) -> int:
+    """After dbt runs: write the content digest of every table the build wrote (build_manifest.output_digest), which
+    the gate records in build.json and checks again at confirm (#538)."""
+    from health_data_registry import build_manifest as bm
+
+    try:
+        run = bm.run_identity(a.target)
+        digest = bm.write_outputs(a.out, bm.output_digest(_transform_db(a.db), **run))
+    except (OSError, bm.BuildManifestError) as e:
+        print(f"The build's tables were not digested: {e}.", file=sys.stderr)
+        return 1
+    print(f"Digested the build's tables in {a.out} (sha256 {digest}).")
+    return 0
+
+
+def _transform_db(given: Path | None) -> Path:
+    """The build's DuckDB file: --db, else $HDR_TRANSFORM_DB as dbt reads it (dbt runs in transform/, so a relative
+    value is relative to transform/), else dbt's default, transform/target/transform.duckdb."""
+    if given is not None:
+        return given
+    value = os.environ.get("HDR_TRANSFORM_DB", "target/transform.duckdb")
+    path = Path(value)
+    return path if path.is_absolute() else Path("transform") / path
+
+
+def _outputs_or_problem(a: Any, problems: list[str], build_id: str) -> dict[str, Any] | None:
+    """The digest of the tables the build wrote (`digest-build`), checked against this build and its run record
+    (release_gate.digest_problems), or None with the reason in `problems`, which holds the build."""
+    from health_data_registry import build_manifest as bm
+    from health_data_registry.release_gate import digest_problems
+
+    try:
+        outputs = bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
+    except bm.BuildManifestError as e:
+        problems.append(str(e))
+        return None
+    found = digest_problems(a.target, outputs, build_id)
+    problems.extend(found)
+    return None if found else outputs
+
+
 def gate(a: Any) -> int:
     """The release gate: the expected models and tests come from the contracts; the build id from the pin made
     before dbt ran, which must match the pin made here from this checkout and lake. Anything unreadable holds the
@@ -356,9 +397,17 @@ def gate(a: Any) -> int:
     ]
     if pinned["code"]["uncommitted_sha256"]:
         problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
+    outputs = _outputs_or_problem(a, problems, bm.build_id_of(pinned))
     if a.confirm:
         ok, message = run_confirm(
-            a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
+            a.target,
+            ops,
+            a.confirm,
+            expected=expected,
+            inputs=pinned,
+            problems=problems,
+            lake=lake,
+            outputs=outputs,
         )
     else:
         from health_data_registry.release_gate import golive_summary
@@ -372,6 +421,7 @@ def gate(a: Any) -> int:
             problems=problems,
             lake=lake,
             golive=golive_summary(registry),
+            outputs=outputs,
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
@@ -1115,6 +1165,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="the pin `pin-build` wrote before dbt ran (default: <target>/build-pin.json)",
     )
+    g.add_argument(
+        "--outputs",
+        type=Path,
+        default=None,
+        help="the digest `digest-build` wrote after dbt ran (default: <target>/build-outputs.json)",
+    )
+    db = sub.add_parser(
+        "digest-build",
+        help="after dbt runs: write a content digest of every table the build wrote, for the release gate",
+    )
+    db.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="the build's DuckDB file (default: $HDR_TRANSFORM_DB as dbt reads it, relative to transform/, else "
+        "transform/target/transform.duckdb)",
+    )
+    db.add_argument(
+        "--target",
+        type=Path,
+        default=Path("transform/target"),
+        help="dbt's target directory, whose run record names the build and the dbt run the digest describes",
+    )
+    db.add_argument(
+        "--out",
+        type=Path,
+        default=Path("transform/target") / "build-outputs.json",
+        help="where to write the digest",
+    )
     pb = sub.add_parser(
         "pin-build",
         help="before dbt runs: pin each source's LATEST load, the contracts, the code and the engines for one build",
@@ -1243,16 +1322,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="a saved copy of the server's log (default: standard input)",
     )
     a = p.parse_args(argv)
-    if a.cmd == "caps-report":  # reads only the log it is given, not the registry
-        return caps_report(a)
-    if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
-        return publication_outlook(a)
-    if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates
-        return choose_output_format(a)
-    if a.cmd == "gate":
-        return gate(a)
-    if a.cmd == "pin-build":
-        return pin_build(a)
+    # Commands that load what they need themselves: caps-report reads only the log it is given,
+    # publication-outlook and choose-output-format only the packaged base rates and rubric, and the build
+    # commands (gate, pin-build, digest-build) their own inputs.
+    own_inputs: dict[str, Callable[[Any], int]] = {
+        "caps-report": caps_report,
+        "publication-outlook": publication_outlook,
+        "choose-output-format": choose_output_format,
+        "gate": gate,
+        "pin-build": pin_build,
+        "digest-build": digest_build,
+    }
+    if (command := own_inputs.get(a.cmd)) is not None:
+        return command(a)
 
     if (
         a.cmd == "access-audit"
