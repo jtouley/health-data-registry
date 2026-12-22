@@ -624,7 +624,16 @@ def test_the_child_opens_duckdb_with_its_thread_and_memory_limits(monkeypatch: p
 
     monkeypatch.setattr(duckdb, "connect", connect)
     con = isolation.build_connection((), "1GB")
-    assert seen == [{"threads": "2", "memory_limit": "1GB"}]
+    assert seen == [
+        {
+            "threads": "2",
+            "memory_limit": "1GB",
+            "autoinstall_known_extensions": "false",
+            "autoload_known_extensions": "false",
+            "allow_community_extensions": "false",
+            "allow_unsigned_extensions": "false",
+        }
+    ]
     assert con.execute("SELECT current_setting('threads')").fetchone() == (2,)
 
 
@@ -684,3 +693,22 @@ def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: P
     want = inproc.query_metric(dataset, "daily_covid19_cases", **args)
     assert iso.query_metric(dataset, "daily_covid19_cases", **args) == want and want["rows"]
     assert [s.kind for s in iso._sources] == ["live"] and iso._sources[0].path is None
+
+
+def test_env_mb_rejects_non_ascii_digits_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_TEST_MB", "²")
+    with pytest.raises(ValueError, match="whole number"):
+        isolation._env_mb("HDR_TEST_MB", 512, 64)
+
+
+def test_parent_reply_read_cap_is_bounded_independently_of_child_memory() -> None:
+    seen: list[int] = []
+
+    class Capturing(Isolation):
+        @staticmethod
+        def _read(reader: Any, wait: float, killed: Any, max_bytes: int) -> bytes | None:
+            seen.append(max_bytes)
+            return Isolation._read(reader, wait, killed, max_bytes)
+
+    Capturing(memory_mb=4096).run(Job((), sql="SELECT 1"))
+    assert seen and seen[0] <= isolation.MAX_REPLY_BYTES < 4096 * isolation.MIB

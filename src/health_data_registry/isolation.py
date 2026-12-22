@@ -89,6 +89,8 @@ log = logging.getLogger(__name__)
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 4096  # address space: DuckDB's 2 GB memory_limit, its baseline (~1-1.5 GiB) and headroom
 MIN_MEMORY_MB = 1024  # under this DuckDB can't even start reliably
+# Parent-process cap on one child reply (JSON expands several-fold in json.loads; cap independently of RLIMIT_AS).
+MAX_REPLY_BYTES = 64 * MIB
 # The child's OS memory limits: RLIMIT_DATA takes the same bound as RLIMIT_AS (HDR_QUERY_MEMORY_MB), never more.
 MEMORY_LIMITS = ("RLIMIT_AS", "RLIMIT_DATA")
 PROC_STATUS = "/proc/self/status"  # Linux only; where it doesn't exist the probe reports nothing
@@ -187,7 +189,17 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
 
     # Threads and memory are set as the connection opens, so DuckDB never starts one thread per CPU (each with its
     # own stack and allocator arena) and uses up RLIMIT_AS before a query runs; harden() sets them again.
-    con = duckdb.connect(":memory:", config={"threads": str(DEFAULT_THREADS), "memory_limit": memory_limit})
+    con = duckdb.connect(
+        ":memory:",
+        config={
+            "threads": str(DEFAULT_THREADS),
+            "memory_limit": memory_limit,
+            "autoinstall_known_extensions": "false",
+            "autoload_known_extensions": "false",
+            "allow_community_extensions": "false",
+            "allow_unsigned_extensions": "false",
+        },
+    )
     parquet: list[str] = []
     for s in sources:
         if s.kind == "attach" and s.path is not None:
@@ -437,16 +449,22 @@ def child_main(job: Job, conn: Connection, memory_bytes: int | None) -> None:
 # ------------------------------------------------------------------------------------------- the parent
 
 
-def _env_mb(name: str, default: int, minimum: int) -> int:
+def _env_min_int(name: str, default: int, minimum: int, unit: str = "") -> int:
     raw = os.environ.get(name)
     if not raw:
         return default
-    value = int(raw) if raw.strip().isdigit() else 0
+    s = raw.strip()
+    value = int(s) if s.isascii() and s.isdigit() else 0
     if value < minimum:
+        qual = f" of {unit}, at least" if unit else " of at least"
         raise ValueError(
-            f"{name} must be a whole number of MiB, at least {minimum:,}; got {raw!r}. Unset it to use {default:,}."
+            f"{name} must be a whole number{qual} {minimum:,}; got {raw!r}. Unset it to use {default:,}."
         )
     return value
+
+
+def _env_mb(name: str, default: int, minimum: int) -> int:
+    return _env_min_int(name, default, minimum, unit="MiB")
 
 
 def running_as_root() -> bool:
@@ -554,7 +572,7 @@ class Isolation:
         killer.daemon = True
         killer.start()
         try:
-            data = self._read(reader, wait, killed, self.memory_mb * MIB)
+            data = self._read(reader, wait, killed, min(self.memory_mb * MIB, MAX_REPLY_BYTES))
         finally:
             with state:
                 done = True

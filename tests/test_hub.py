@@ -67,6 +67,10 @@ class Refs:
         return SimpleNamespace(tags=[SimpleNamespace(name=t, target_commit=c) for t, c in self.tags.items()])
 
 
+class _DownApi:
+    def list_repo_refs(self, *a: Any, **kw: Any) -> Any:
+        raise OSError("offline")
+
 
 def test_engine_reads_a_hub_release(tmp_path: Path, reg: Registry, released: Path) -> None:
     eng = engine(reg, tmp_path, released)
@@ -206,12 +210,8 @@ def test_unpinned_hub_resolves_newest_release(tmp_path: Path) -> None:
     assert str(e.value).startswith("The open data hub (hf://datasets/org/hub) has no published release yet")
     assert "Nothing was guessed" in str(e.value)
 
-    class Down:
-        def list_repo_refs(self, *a: Any, **kw: Any) -> Any:
-            raise OSError("offline")
-
     with pytest.raises(HubError) as e:
-        Hub(url="hf://datasets/org/hub", cache=tmp_path, api=Down()).revision()
+        Hub(url="hf://datasets/org/hub", cache=tmp_path, api=_DownApi()).revision()
     assert e.value.code == "hub_unreachable"
     assert hub.newest_release([f"release-{RUN}.10", f"release-{RUN}.9"]) == f"release-{RUN}.10"
     assert hub.newest_release([]) is None
@@ -393,12 +393,8 @@ def test_a_release_tag_that_does_not_resolve_fails_closed(tmp_path: Path, monkey
         newest.revision()
     assert e.value.code == "release_not_found"
 
-    class Down:
-        def list_repo_refs(self, *a: Any, **kw: Any) -> Any:
-            raise OSError("offline")
-
     with pytest.raises(HubError) as e:
-        Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path, api=Down()).commit()
+        Hub(url=f"hf://datasets/org/hub@release-{RUN}", cache=tmp_path, api=_DownApi()).commit()
     assert e.value.code == "hub_unreachable" and f"to find release release-{RUN}" in str(e.value)
 
 

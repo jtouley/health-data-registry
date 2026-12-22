@@ -747,6 +747,15 @@ PROXY = "http://proxy.internal:3128"
 VOUCHED = "proxy.internal:3128"  # the opt-in names the proxy it vouches for (#273)
 
 
+def _check_egress_refused(opt_in: str, caplog: pytest.LogCaptureFixture) -> tuple[str, list[str]]:
+    with (
+        caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER),
+        pytest.raises(hosted.StartRefused) as e,
+    ):
+        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: opt_in})
+    return str(e.value), [r.getMessage() for r in caplog.records]
+
+
 @pytest.mark.parametrize(
     "opt_in",
     ["1", "0", "false", "yes", "true", "01", " proxy.internal:3128", "proxy.internal:3128 ", "proxy.internal",
@@ -758,15 +767,9 @@ def test_an_opt_in_that_isnt_host_port_vouches_for_no_proxy(
 ) -> None:
     """sharp-edges (#273): a stale `=1`, a "true" or a near miss is read as not set, with a warning that names the
     expected form and never the value."""
-    with (
-        caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER),
-        pytest.raises(hosted.StartRefused) as e,
-    ):
-        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: opt_in})
-    message = str(e.value)
+    message, lines = _check_egress_refused(opt_in, caplog)
     assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY is set. That proxy")
     assert "proxy.internal" not in message
-    lines = [r.getMessage() for r in caplog.records]
     assert any(
         "is not a host:port, so it is read as not set and vouches for no proxy" in line for line in lines
     )
@@ -776,16 +779,10 @@ def test_an_opt_in_that_isnt_host_port_vouches_for_no_proxy(
 @pytest.mark.parametrize("opt_in", ["proxy.internal:3129", "other.internal:3128", "proxy.internal:80"])
 def test_an_opt_in_for_another_proxy_is_void(opt_in: str, caplog: pytest.LogCaptureFixture) -> None:
     """sharp-edges (#273): pointing HDR_HTTPS_PROXY at a new proxy voids the old declaration."""
-    with (
-        caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER),
-        pytest.raises(hosted.StartRefused) as e,
-    ):
-        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: opt_in})
-    message = str(e.value)
+    message, lines = _check_egress_refused(opt_in, caplog)
     assert "vouches for a different proxy, so it doesn't cover this one" in message
     assert "Next step: unset HDR_HTTPS_PROXY, or set HDR_PROXY_ENFORCES_ALLOWLIST to the host:port" in message
     assert "proxy.internal" not in message and opt_in not in message
-    lines = [r.getMessage() for r in caplog.records]
     assert any("names a different proxy than HDR_HTTPS_PROXY" in line and "declaration is void" in line
                for line in lines)  # fmt: skip
     assert not any("declares that the proxy" in line for line in lines)

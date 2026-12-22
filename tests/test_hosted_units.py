@@ -1057,3 +1057,22 @@ def test_a_failed_start_up_check_never_stops_the_warm_start(
         "server serves anyway; restart it to check again"
     ]
     assert "secret detail" not in caplog.text
+
+
+def test_non_ascii_digits_in_content_length_and_env_int_do_not_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = scope()
+    bad["headers"].append((b"content-length", "²".encode("latin-1")))
+    assert hosted._content_length(bad) is None
+    monkeypatch.setenv("HDR_TEST_INT", "²")
+    with pytest.raises(ValueError, match="whole number"):
+        hosted._env_int("HDR_TEST_INT", 4, 1)
+
+
+def test_call_guard_handles_base_exception_in_worker_without_key_error(tmp_path: Path) -> None:
+    guard = CallGuard(cfg(tmp_path), Metrics())
+
+    def boom() -> str:
+        raise SystemExit(1)
+
+    out = guard("list_sources", boom, "markdown")
+    assert isinstance(out, str) and out

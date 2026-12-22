@@ -112,15 +112,9 @@ def _env_float(name: str, default: float) -> float:
 
 def _env_int(name: str, default: int, minimum: int) -> int:
     """A whole number of at least `minimum` from the environment, or the default when unset; else refuse to start."""
-    raw = os.environ.get(name)
-    if not raw:
-        return default
-    value = int(raw) if raw.strip().isdigit() else 0
-    if value < minimum:
-        raise ValueError(
-            f"{name} must be a whole number of at least {minimum:,}; got {raw!r}. Unset it to use {default:,}."
-        )
-    return value
+    from health_data_registry.isolation import _env_min_int
+
+    return _env_min_int(name, default, minimum)
 
 
 def check_limits(cfg: HostedConfig) -> None:
@@ -818,9 +812,12 @@ class CallGuard:
         worker.join(budget + GRACE_S)
         if worker.is_alive():
             (outcome, kind), out = self._handle_stuck(worker, engine_free, owner, budget, fmt)
-        else:
+        elif "out" in box:
             out = box["out"]
             outcome, kind = box["status"]
+        else:
+            out = tools.refusal(RuntimeError("worker exited without an answer"), fmt)
+            outcome, kind = "failed", "error"
         # Served whole, whatever its length (#780): no answer is refused for its size. One over the mark puts its
         # notes first, so a client that cuts a long result keeps the licence, provenance and caveats.
         size = wire_size(out)
@@ -838,7 +835,7 @@ def _content_length(scope: Scope) -> int | None:
     for k, v in scope.get("headers", []):
         if k == b"content-length":
             raw = v.decode("latin-1").strip()
-            return int(raw) if raw.isdigit() else None
+            return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 20 else None
     return None
 
 
