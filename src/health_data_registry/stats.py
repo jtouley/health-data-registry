@@ -405,13 +405,17 @@ def _poisson_mu(logp: list[float], t: list[float], a: float, b: float) -> list[f
     ]
 
 
-def _poisson_se_and_dispersion(
-    counts: Sequence[float], mu: list[float], t: list[float], n: int
-) -> tuple[float, float]:
+def _poisson_info(mu: list[float], t: list[float]) -> tuple[float, float, float, float]:
     i00 = sum(mu)
     i01 = sum(m * ti for m, ti in zip(mu, t, strict=True))
     i11 = sum(m * ti * ti for m, ti in zip(mu, t, strict=True))
-    det = i00 * i11 - i01 * i01
+    return i00, i01, i11, i00 * i11 - i01 * i01
+
+
+def _poisson_se_and_dispersion(
+    counts: Sequence[float], mu: list[float], t: list[float], n: int
+) -> tuple[float, float]:
+    i00, _, _, det = _poisson_info(mu, t)
     if not _is_positive(det) or any(m <= 0.0 for m in mu):
         raise StatsError("the counts can't support a trend fit")
     var_b = i00 / det
@@ -462,10 +466,7 @@ def poisson_trend(
         mu = _poisson_mu(logp, t, a, b)
         u0 = sum(c - m for c, m in zip(counts, mu, strict=True))
         u1 = sum((c - m) * ti for c, m, ti in zip(counts, mu, t, strict=True))
-        i00 = sum(mu)
-        i01 = sum(m * ti for m, ti in zip(mu, t, strict=True))
-        i11 = sum(m * ti * ti for m, ti in zip(mu, t, strict=True))
-        det = i00 * i11 - i01 * i01
+        i00, i01, i11, det = _poisson_info(mu, t)
         if not _is_positive(det):
             raise StatsError("the counts can't support a trend fit")
         da = (i11 * u0 - i01 * u1) / det
@@ -511,6 +512,30 @@ class LineFit:
     log_scale: bool
 
 
+def _sq(x: float, msg: str) -> float:
+    if not math.isfinite(x) or abs(x) > 1e150:
+        raise StatsError(msg)
+    return x * x
+
+
+def _inv_var(se: float) -> float:
+    if se < 1e-150:
+        raise StatsError("a published interval is too narrow to weight the trend fit")
+    return 0.0 if se > 1e150 else 1.0 / (se * se)
+
+
+def _validate_trend_series(times: Sequence[float], values: Sequence[float], log_scale: bool) -> list[float]:
+    if len(times) < 3:
+        raise StatsError("a trend needs at least three points")
+    if not all(math.isfinite(t) for t in times) or len(set(times)) < 2:
+        raise StatsError("a trend needs at least two different times")
+    if not all(math.isfinite(v) for v in values):
+        raise StatsError("values must be finite")
+    if log_scale and any(v <= 0 for v in values):
+        raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
+    return [math.log(v) for v in values] if log_scale else [float(v) for v in values]
+
+
 def least_squares_trend(
     times: Sequence[float],
     values: Sequence[float],
@@ -533,23 +558,19 @@ def least_squares_trend(
     n = len(times)
     if n != len(values):
         raise StatsError("times and values must line up")
-    if n < 3:
-        raise StatsError("a trend needs at least three points")
-    if not all(math.isfinite(t) for t in times) or len(set(times)) < 2:
-        raise StatsError("a trend needs at least two different times")
-    if not all(math.isfinite(v) for v in values):
-        raise StatsError("values must be finite")
-    if log_scale and any(v <= 0 for v in values):
-        raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
-    y = [math.log(v) for v in values] if log_scale else [float(v) for v in values]
+    y = _validate_trend_series(times, values, log_scale)
     t_mean = sum(times) / n
     y_mean = sum(y) / n
-    sxx = sum((t - t_mean) ** 2 for t in times)
+    sxx = sum(_sq(t - t_mean, "the times can't support a trend fit") for t in times)
     if not _is_positive(sxx):
         raise StatsError("the times can't support a trend fit")
     b = sum((t - t_mean) * (v - y_mean) for t, v in zip(times, y, strict=True)) / sxx
     a = y_mean - b * t_mean
-    rss = sum((v - a - b * t) ** 2 for t, v in zip(times, y, strict=True))
+    rss = sum(
+        _sq(v - a - b * t, "the values are too large to fit a trend") for t, v in zip(times, y, strict=True)
+    )
+    if not _is_non_negative(rss):
+        raise StatsError("the values are too large to fit a trend")
     se = math.sqrt(rss / (n - 2) / sxx)
     half = t_quantile(1.0 - _alpha(level) / 2.0, n - 2) * se
     if log_scale:
@@ -567,30 +588,30 @@ def _weighted_trend(
     n = len(times)
     if not n == len(values) == len(intervals):
         raise StatsError("times, values and intervals must line up")
-    if n < 3:
-        raise StatsError("a trend needs at least three points")
-    if not all(math.isfinite(t) for t in times) or len(set(times)) < 2:
-        raise StatsError("a trend needs at least two different times")
-    if not all(math.isfinite(v) for v in values):
-        raise StatsError("values must be finite")
-    if log_scale and any(v <= 0 for v in values):
-        raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
+    y = _validate_trend_series(times, values, log_scale)
     se = [_se_from_interval(lo, hi, level, log_scale) for lo, hi in intervals]
     if any(not _is_positive(x) for x in se):
         raise StatsError("a published interval of zero width gives the point no weight to fit with")
-    w = [0.0 if x > 1e150 else 1.0 / (x * x) for x in se]
-    y = [math.log(v) for v in values] if log_scale else [float(v) for v in values]
+    w = [_inv_var(x) for x in se]
     sw = sum(w)
     if not _is_positive(sw):
         raise StatsError("published intervals are too wide to weight the trend fit")
     t_bar = sum(wi * t for wi, t in zip(w, times, strict=True)) / sw
     y_bar = sum(wi * v for wi, v in zip(w, y, strict=True)) / sw
-    sxx = sum(wi * (t - t_bar) ** 2 for wi, t in zip(w, times, strict=True))
+    sxx = sum(
+        wi * _sq(t - t_bar, "the weighted times can't support a trend fit")
+        for wi, t in zip(w, times, strict=True)
+    )
     if not _is_positive(sxx):
         raise StatsError("the weighted times can't support a trend fit")
     b = sum(wi * (t - t_bar) * (v - y_bar) for wi, t, v in zip(w, times, y, strict=True)) / sxx
     a = y_bar - b * t_bar
-    scale = sum(wi * (v - a - b * t) ** 2 for wi, t, v in zip(w, times, y, strict=True)) / (n - 2)
+    scale = sum(
+        wi * _sq(v - a - b * t, "the values are too large to fit a trend")
+        for wi, t, v in zip(w, times, y, strict=True)
+    ) / (n - 2)
+    if not _is_non_negative(scale):
+        raise StatsError("the values are too large to fit a trend")
     se_b = math.sqrt(max(1.0, scale) / sxx)
     half = t_quantile(1.0 - _alpha(level) / 2.0, n - 2) * se_b
     if log_scale:

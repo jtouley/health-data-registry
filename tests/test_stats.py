@@ -646,3 +646,24 @@ def test_beta_draw_tiny_shapes_do_not_divide_by_zero() -> None:
     for _ in range(20):
         draw = stats.beta_draw(rng, 1e-4, 1e-4)
         assert 0.0 <= draw <= 1.0
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: stats.least_squares_trend([1.0, 2.0, 3.0], [1e200, 2.0, 3.0], log_scale=False),
+        lambda: stats.least_squares_trend([1e200, 2.0, 3.0], [1.0, 2.0, 3.0], log_scale=False),
+        lambda: stats.least_squares_trend(
+            [1.0, 2.0, 3.0],
+            [1e200, 2.0, 3.0],
+            log_scale=False,
+            intervals=[(0.0, 1.0), (1.0, 3.0), (2.0, 4.0)],
+        ),
+        lambda: stats.least_squares_trend(
+            [1.0, 2.0, 3.0], [0.0, 0.0, 0.0], log_scale=False, intervals=[(0.0, 1e-170)] * 3
+        ),
+    ],
+)
+def test_least_squares_extreme_finite_inputs_raise_stats_error(call) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(stats.StatsError):
+        call()
