@@ -210,6 +210,14 @@ At commit (`.pre-commit-config.yaml`):
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
+| `complexipy` (`complexipy --diff` against the merge base of `origin/main`, or of the pull request's base in CI; limit 15 in `[tool.complexipy]`; under a second on the whole repo) | Python | Hooks |
+
+`complexipy` fails a function the change adds that scores over 15, and an edited one over 15 that scores higher
+than at the merge base; functions the change leaves alone pass, however high they score. It matches functions by
+path and name, so a moved file or a renamed function counts as new: bring a function over 15 down to 15 before
+moving or renaming it, or in the same pull request. `COMPLEXITY_BASE` names another base (a branch or a
+commit); the hook still takes the merge base with it, and fails when there is none. A pull request's
+run with no base fails; any other run with none (a push to main, the nightly run) compares with `HEAD`.
 
 `contract-versions` compares with the merge base of `origin/main` as last fetched; it never fetches,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
@@ -302,6 +310,22 @@ The gate's own files are `trusted-gate.yml` and `src/health_data_registry/ratche
 change. The gate audit (the maintainer's decision of 20 Dec 2026, #1050) dropped three rules: a test count that
 could only fall, the CI time budgets and the mutation-job rule. Mutation tests gate nothing (hard rule 13), and the
 budgets are gone (#1053).
+
+**What it doesn't cover: the sprawl baselines.** `make sprawl` and its hooks (`sprawl`, `jscpd`,
+`jscpd-baseline`) ratchet against `.sprawl-baseline.json` and `.jscpd-baseline.json`, which sit outside this gate.
+The gate has no rule for either baseline or for the settings that decide what counts (`[tool.check_sprawl]` and
+`[tool.vulture]` in `pyproject.toml`, `.jscpd.json`). Like every other check, those are read from the pull
+request's own tree. The tripwires inside the tree are these:
+- `.sprawl-baseline.json` records `_settings_sha256`, a digest of those three settings blocks. Any change to them
+  fails `scripts/check_sprawl.py` until `make sprawl-accept-new` records the new digest, and so does a deleted
+  digest: `make sprawl-update` never records one.
+- `--update` (`make sprawl-update`) only ever drops entries. Adding one takes `--accept-new`, which prints
+  `NEW DEBT ACCEPTED` for each.
+- `scripts/check_jscpd_baseline.py` fails on a clone the jscpd baseline lists that the tree no longer has.
+
+So a looser setting or a grown baseline always shows up as a diff to one of those files, and spotting it is up to
+the review round. Making the gate enforce "baselines only shrink, settings only tighten" would be a change to
+`ratchet.py`, a gate file, and would land on its own.
 
 Each failure names the file and line and says what weakened. An allowlistable one prints the exact entry after
 `Allowlist entry:`; any other one prints its `Next step:`. The required checks come from the ruleset itself

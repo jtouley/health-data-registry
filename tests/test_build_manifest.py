@@ -384,7 +384,7 @@ def test_the_owner_decision_export_must_be_the_pinned_one() -> None:
 
 
 def _hub_registry(tmp_path: Path) -> tuple[Registry, Path]:
-    from tests.test_publish import make_lake, write_hub_registry
+    from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     return reg, make_lake(tmp_path / "lake", reg, tmp_path)

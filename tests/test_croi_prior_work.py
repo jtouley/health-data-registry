@@ -25,7 +25,7 @@ from health_data_registry.registry import (
     load_registry,
     parse_contract,
 )
-from tests.test_private_store import a_row
+from tests.private_store_helpers import a_row
 
 INDEX, TEXT = "croi_abstracts_index", "croi_abstracts_text"
 CROI = "CROI (Conference on Retroviruses and Opportunistic Infections)"

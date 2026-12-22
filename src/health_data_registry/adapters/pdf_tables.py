@@ -98,10 +98,6 @@ class UnplacedGrid:
     reason: str
 
 
-def own_cell(text: str | None, row: int, col: int) -> GridCell:
-    return GridCell(text, (row, col))
-
-
 @dataclass(frozen=True)
 class PageGeometry:
     number: int

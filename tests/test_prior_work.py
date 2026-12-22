@@ -10,7 +10,7 @@ import pytest
 from health_data_registry import private, research_tags, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
-from tests.test_private_store import a_row
+from tests.private_store_helpers import a_row
 
 A, B, C, D = (
     "10.1093/ofid/ofad500.001", "10.1093/ofid/ofae631.002", "10.1093/ofid/ofaf695.003", "10.1093/ofid/ofaf695.004"

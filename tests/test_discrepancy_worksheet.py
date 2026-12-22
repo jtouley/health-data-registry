@@ -13,9 +13,9 @@ import pytest
 from health_data_registry import revisions
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
+from tests.compare_publications_helpers import DIVISION, _annual, _cauris_2023, _serve, _table
+from tests.release_blockers_helpers import CLIN, LEGIO
 from tests.smoke.fixtures import nndss
-from tests.test_compare_publications import DIVISION, _annual, _cauris_2023, _serve, _table
-from tests.test_release_blockers import CLIN, LEGIO
 
 
 def _sheet(served: tuple[Registry, Engine], **kw: Any) -> list[str]:
@@ -342,7 +342,7 @@ def test_the_replay_step_is_a_study_manifest_step_for_a_fresh_client(tmp_path: P
     from health_data_registry.query import Engine as _Engine
     from health_data_registry.registry import load_registry
     from health_data_registry.server import build_server
-    from tests.test_study_manifest import _doc
+    from tests.study_manifest_helpers import _doc
 
     out = _json(_offsetting(tmp_path), drop_largest=[2])
     replay = out["review_replay"]

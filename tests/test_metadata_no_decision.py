@@ -20,15 +20,7 @@ from health_data_registry import contract_check, contract_history
 from health_data_registry.contract_changes import classify, load_config
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.registry import load_registry
-from tests.test_contract_compatibility import (
-    HOSTED,
-    _bump,
-    _commit,
-    _contract,
-    _release,
-    _repo,
-    _reword,
-)
+from tests.contract_compatibility_helpers import HOSTED, _bump, _commit, _contract, _release, _repo, _reword
 
 DS = HOSTED[0]
 ROOT = Path(__file__).resolve().parents[1]

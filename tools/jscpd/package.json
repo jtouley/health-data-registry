@@ -1,0 +1,8 @@
+{
+  "name": "hdr-jscpd",
+  "private": true,
+  "description": "jscpd pinned with integrity hashes for the jscpd hook and make sprawl (scripts/jscpd.py runs npm ci here).",
+  "dependencies": {
+    "jscpd": "5.4.4"
+  }
+}

@@ -14,6 +14,7 @@ from health_data_registry.registry import Column, RegistryError, load_registry
 from health_data_registry.staging import stage_checked
 from health_data_registry.store import Manifest, build_snapshot, judge_snapshot, latest_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
+from tests.quality_helpers import RULED
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -358,15 +359,6 @@ def test_registry_refuses_a_contract_with_a_bad_rule(tmp_path: Path) -> None:
     )
     with pytest.raises(RegistryError, match="toy_cases.cases.c: dimension must be one of"):
         load_registry(write_registry(tmp_path / "reg", contract=bad))
-
-
-RULED = CONTRACT.replace(
-    '          - {property: missingCodes, value: ["-", "N"]}\n',
-    '          - {property: missingCodes, value: ["-", "N"]}\n'
-    "        quality:\n"
-    "          - {id: cases_under_5000, type: sql, query: 'SELECT COUNT(*) FROM {object} WHERE cases >= 5000',"
-    " mustBe: 0, dimension: accuracy, severity: error, description: Toy bound.}\n",
-)
 
 
 def _blocked_snapshot(tmp_path: Path, contract: str = RULED) -> tuple[Any, Path, Any]:

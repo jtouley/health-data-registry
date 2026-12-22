@@ -7,12 +7,8 @@ publisher's (file layout SC-EST2025-ALLDATA6.pdf).
 
 from __future__ import annotations
 
-import csv
-import hashlib
-import io
 import shutil
 import textwrap
-from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -20,63 +16,16 @@ import pytest
 import yaml
 
 from health_data_registry import analysis, quality, stats
-from health_data_registry.adapters import https_csv, with_document
+from health_data_registry.adapters import https_csv
 from health_data_registry.adapters.row_guard import check_grain
 from health_data_registry.query import NOT_IN_A_BAND, Engine, QueryRefused
 from health_data_registry.registry import Registry, RegistryError, load_registry, parse_contract
-from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.source_census_state_pop_age_helpers import DS, STATES, _csv_bytes, _load, expected
 from tests.test_analysis import AGE_CASES, AGE_CONTRACT, AGE_LABELS, catalog
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "census_state_pop_age"
-URL = "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/asrh/sc-est2025-alldata6.csv"
-HEADER = ["SUMLEV", "REGION", "DIVISION", "STATE", "NAME", "SEX", "ORIGIN", "RACE", "AGE", "ESTIMATESBASE2020",
-          *(f"POPESTIMATE{y}" for y in range(2020, 2026))]  # fmt: skip
-STATES = {"26": ("2", "3", "Michigan"), "39": ("2", "3", "Ohio")}
-RACES = ("1", "2", "3", "4", "5", "6")
-
-
-def pop(state: str, sex: int, origin: int, race: str, age: int, year: int) -> int:
-    """A made-up estimate for one cell; totals (sex 0, origin 0) are the sums of their parts, as in the file."""
-    if sex == 0:
-        return sum(pop(state, s, origin, race, age, year) for s in (1, 2))
-    if origin == 0:
-        return sum(pop(state, sex, o, race, age, year) for o in (1, 2))
-    base = 100 if state == "26" else 150
-    return base + 7 * int(race) + 3 * sex + 5 * origin + (age % 13) + (year - 2020)
-
-
-def _csv_bytes() -> bytes:
-    buf = io.StringIO(newline="")
-    w = csv.writer(buf, lineterminator="\r\n")
-    w.writerow(HEADER)
-    for st, (region, division, name) in STATES.items():
-        for sex in (0, 1, 2):
-            for origin in (0, 1, 2):
-                for race in RACES:
-                    for age in range(86):
-                        est = [pop(st, sex, origin, race, age, y) for y in range(2020, 2026)]
-                        w.writerow(["040", region, division, st, name, sex, origin, race, age, est[0], *est])
-    return buf.getvalue().encode("latin-1")
-
-
-def expected(state: str, year: int, low: int, high: int | None) -> int:
-    """Both sexes, every origin and race, over the single years of one age group."""
-    ages = range(low, (85 if high is None else high) + 1)
-    return sum(pop(state, 0, 0, race, age, year) for race in RACES for age in ages)
-
-
-def _load(root: Path, lake: Path) -> Registry:
-    reg = load_registry(root)
-    ds = reg.get(DS)
-    body = _csv_bytes()
-    fetch = RawFetch(URL, body, hashlib.sha256(body).hexdigest(), datetime(2026, 12, 11, 12, 0, tzinfo=UTC))
-    records = with_document(https_csv.records(ds.entry, body), fetch)
-    f = lake.parent / f"{DS}.ndjson"
-    write_ndjson(f, records)
-    build_snapshot(lake, ds, [fetch], [f])
-    return reg
 
 
 @pytest.fixture
@@ -341,9 +290,9 @@ def test_age_adjust_says_no_population_by_age_where_none_is_loaded(
 def test_nchs_deaths_by_age_group_are_age_adjusted_with_this_population(tmp_path: Path) -> None:
     """The pair this source was built for (#622): NCHS's deaths by the 11 standard age groups (#626), each divided
     by this source's population of the same group, place and year."""
-    from tests.test_source_nchs_covid_deaths_age_state import DS as NCHS
-    from tests.test_source_nchs_covid_deaths_age_state import RECORDS, STD
-    from tests.test_source_nchs_covid_deaths_age_state import URL as NCHS_URL
+    from tests.source_nchs_covid_deaths_age_state_helpers import DS as NCHS
+    from tests.source_nchs_covid_deaths_age_state_helpers import RECORDS, STD
+    from tests.source_nchs_covid_deaths_age_state_helpers import URL as NCHS_URL
 
     lake = tmp_path / "lake"
     lake.mkdir()
