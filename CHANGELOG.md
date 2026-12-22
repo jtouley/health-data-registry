@@ -8,6 +8,135 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.3] - 2026-12-22
+
+Data releases publish again: checks that belong to sources read live or kept private no longer hold them back. The
+server reads CDC's SARS-CoV-2 variant proportions as they are now labelled, `suggest_datasets` handles places and
+"per 100,000" questions better, and every answer words its next step the same way. The page fetcher, the file
+readers and the statistics refuse malformed input in plain words.
+
+### Security
+
+- `browser_fetch` now checks redirect chains on all subresource responses (not only documents and captured paths),
+  names stray host(s) on `redirect_refused`, checks `Content-Length` before reading response bodies, and validates
+  `HDR_HTTPS_PROXY` (preserving IPv6 brackets) through the same parser as `fetch`.
+- `private.stored_rows` validates partition names against `_PARTITION`, `private.swap_in` restores an interrupted
+  `.old` backup before downloading and preserves the existing cache if renaming fails, and `private.purge` also
+  removes leftover `.old` and `.new` hub cache siblings.
+- Trusted gate (`ratchet.py`): tighten four checks — flag removed or narrowed `pull_request` trigger filters
+  (`paths`, `paths-ignore`, `branches`, `branches-ignore`, `types`) on required-check workflows (allowlistable from
+  `main`), fingerprint pre-commit top-level (`exclude`, `files`, `default_stages`) and per-hook execution/scope keys
+  (including `language`, `always_run`, `pass_filenames`, `repo`, `rev`), detect top-level assignment, `+=`, import,
+  and star-import bindings for collection hooks and `pytest_plugins` in `conftest.py`, and include `_pytest.outcomes`
+  `skip`/`xfail`/`importorskip` in `ImportFrom` alias resolution.
+
+### Added
+
+- A cognitive complexity gate (complexipy) in the commit hooks and CI's Checks job: a function a change adds may not
+  score over 15, and an edited function over 15 may not score higher than at the merge base of the base branch.
+  Functions the change leaves alone pass, so code already over the limit passes until it is touched. A moved file
+  or a renamed function counts as new.
+- The Trusted gate flags a new or changed collection hook in a `conftest.py` (`pytest_ignore_collect`,
+  `pytest_collection_modifyitems` and the others that decide which tests run), as it does a test deselection; an
+  entry allows one version of the hook (#1045).
+
+### Changed
+
+- Building a release re-checks that every raw file a snapshot cites still matches its sha256. It also records a
+  digest of the tables the build wrote, for that build and dbt run, in the build's manifest. A later build of the
+  same inputs that wrote other tables is held.
+- Pull-request fuzzing (ClusterFuzzLite, about 25 minutes of runner time) now starts only when a change touches a
+  module the fuzz harnesses can run, the harnesses or their builder, not for every change under `src/`. A test keeps
+  the list equal to the harnesses' imports.
+- CI's dbt build on the fixtures now runs in a job of its own ("dbt build"), beside Checks instead of inside it, and
+  its two bad-fixture scenarios run side by side. Checks (the hooks and the Projects kit) no longer waits for dbt, and
+  dbt no longer shares four cores with the hooks. "CI result" requires both.
+- The research index's column roles (the abstract text with its tier and licence, the PubMed ids, the attribution
+  fields and each enriching API's provenance columns) are declared in each conference's catalog entry
+  (`research_columns`) and read by the harvester and the publish checks, no longer written in code. The registry
+  checks at load that every column named is one the contract declares (#1066).
+- CLAUDE.md and the developer docs match the gate audit (the maintainer's decision of 20 Dec 2026): an allowlist
+  entry lands with the change that needs it, except one for a loosened required check or a removed hook; the
+  Trusted gate's rule list drops the test-count, budget and mutation rules; release, Dependabot, allowlist-only and
+  one-value control-plane config pull requests get `/code-review` only, plus one area review when they touch
+  workflows, the ruleset, a main-only allowlist entry, or the fetch, SQL-sandbox or hosted-server code; CI runs everything on every run; branch hygiene has no
+  `pre-pr/` rules.
+- CLAUDE.md's "How changes land": one pull request per workstream, one commit per section, squash-merged; a
+  workstream splits only where a hard rule or the Trusted gate's gate-file rule requires it.
+- Every review finding is either fixed in the pull request or noted in it as a nit, and nothing else: no follow-up
+  issues (CLAUDE.md and the fix-round skill).
+- The npm release job checks PyPI for the new version every 10 seconds instead of every 30, so it publishes up to 20
+  seconds sooner after PyPI has the release. It still gives up after 40 minutes.
+- Answers now label the next step one way, "What to do next:", in notes as well as in declines, so one reply no
+  longer says both "Next step:" and "What to do next:" (#954). A restricted source the hosted server doesn't read
+  yet gives the publisher's own page once, under "What to do next:", instead of inside the message, including when
+  a rate or trend answer leaves it out beside another source.
+- The parts printed beside a table in plain text now come under plain headings instead of field names: "How to
+  present these figures", "Outside this registry (ask another connector)", "IHME GBD connector call to run next",
+  "Literature connectors to search", "Counts over the reporting areas" and "Review worksheet" (#954). When no
+  source could be read, the reply no longer prints the decline's code. `fmt="json"` keeps every key and code
+  as before.
+- Pull-request fuzzing (ClusterFuzzLite) now runs 5 minutes, shared among the harnesses a change reaches, instead of
+  20 (the maintainer's decision of 20 Dec 2026), and its job times out after 20 minutes instead of 45. The Thursday
+  batch run, which fuzzes each harness for much longer, is unchanged.
+- CI's test shards now split the suite by whole test files instead of single tests. Each shard collects only
+  its own files, so a runner no longer spends its first minute collecting the tests the other nine run, and a test
+  module's setup runs on one shard instead of all ten. Locally a shard with coverage went from about 129 s to about
+  72 s. The weights in `tests/shard_weights.json` are now per file, and the coverage floor is unchanged.
+- CI's offline tests run in 6 shards instead of 10 (the gate audit's G3, the maintainer's decision of 20 Dec 2026),
+  balanced on test times measured afresh after the #1001 test speed-ups: four fewer runners per CI run.
+- The Trusted gate is simpler (the gate audit, the maintainer's decision of 20 Dec 2026). It no longer counts tests,
+  CI time budgets or mutation jobs. An allowlist entry lands with the change that needs it, and the gate's summary
+  lists every entry a change adds. In `tests/`, a `noqa` or type-ignore that names its code passes. Skips are found
+  in the code itself, so a string that mentions one is not a skip. The hook-bypass rule no longer reads prose. Its
+  own files are now just `ratchet.py` and `trusted-gate.yml`, and tests may change with them.
+
+### Removed
+
+- CI time budgets: `ci/budgets.yml`, its "Budgets only tighten" step, its commit hook and its tests (the gate
+  audit, the maintainer's decision of 20 Dec 2026). The nightly CI time run still flags a job that got slower,
+  judged against main's own last 20 green runs, and fails no CI run.
+- The merge-queue machinery: CI no longer narrows a pull request's run, so every run runs everything with the
+  coverage floor; `scripts/merge_queue.py`, `scripts/ci_probe.py`, the CI probes and the `merge_group` triggers in
+  CI and CodeQL are gone (main has no merge queue).
+- The Python-version handshake between CI's jobs, constant since the project became 3.13-only.
+- Branch hygiene's `pre-pr/` rules: no `pre-pr/` branches are left, so a closed pull request now only tags a merged
+  head (closes #135).
+- `tests/test_ci_concurrency.py`, which asserted workflow text, and the allowlist entries nothing matches any more.
+- The Trusted gate's `merge_group` trigger (the gate audit's G7): main has no merge queue, and a queue would run the
+  queued commit's copy of the workflow. The gate now runs on `pull_request_target` only.
+
+### Fixed
+
+- The weekly release is no longer held for the tests of the live-only and private-tier models, which a lake build
+  leaves out. Any other test with no result still holds the release.
+- A quality rule's value that contains the text `{object}` stays a value. Before, it was read as the table's name.
+- SARS-CoV-2 variant proportions (CDC) no longer hold back the weekly data release. CDC labels 34 Nowcast rows
+  with the variant NA and doesn't say what NA means. Those rows are now served under CDC's own label, with a
+  caveat that CDC hasn't confirmed what the label means.
+- SARS-CoV-2 variant proportions (CDC) list ST.1, the lineage CDC first published in its release of
+  18 December 2026.
+- `suggest_datasets`: a place the server can't look up no longer turns the whole answer into "unknown". The places
+  it can read keep their answers. The place it can't read gets its own feasibility part, with the exact spelling
+  to use for a county written without its state ("Wayne County, Michigan"). When two states are named, it shows
+  both spellings and chooses neither. A county written with its state, with or without a comma ("Wayne County
+  Michigan", "Wayne and Oakland counties, Michigan"), still asks about that state's county (#904).
+- `suggest_datasets`: a rate question worded without "rate", such as "per 100,000" or "how common", now names the
+  Census population as the denominator, and their words are never read as a condition. The phrasings are their own
+  key in `semantic/_question_words.yaml`, so the sources that fit keep their order (#925).
+- `suggest_datasets`: a rate asked per something other than people, such as "per 100,000 live births", is no longer
+  offered a Census population as its denominator, and "live births" is no longer read as a condition. The bases come
+  from the units the semantic models declare, and the words for people from `people_words` in
+  `semantic/_question_words.yaml` (#1067).
+- `adapters/xlsx` refuses negative shared-string indices; `adapters/tableau` validates both `paneIndices` and
+  `columnIndices` and converts malformed UTF-8, chunk-length, segment, and index shapes into `TableauLayoutError`;
+  `adapters/socrata` moves `max_pages` into `SocrataConfig` (default omitted from serialized config), raises
+  `SocrataPageLimitError` (`too_many_pages`) when exceeded, and converts malformed JSON/metadata into
+  `LayoutError`; `adapters/html` counts text nodes against `MAX_NODES` and memoizes descendant selector matching.
+- Statistical helpers (`stats.py`) now refuse `NaN`/`Inf` inputs and guard against exponential overflow and
+  weight/draw underflow with `StatsError` instead of raising unhandled `OverflowError`, `ValueError`, or
+  `ZeroDivisionError`.
+
 ## [0.1.2] - 2026-12-20
 
 One Python, 3.13, everywhere; `get_aligned_with_gbd` says how each row relates to GBD and no longer puts a GBD
@@ -1845,7 +1974,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.3
 [0.1.2]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.2
 [0.1.1]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.1
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
