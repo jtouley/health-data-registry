@@ -68,6 +68,30 @@ class StatsError(ValueError):
     """The numbers can't support this method (e.g. a zero count where a logarithm is needed)."""
 
 
+def _is_positive(x: float) -> bool:
+    return math.isfinite(x) and x > 0.0
+
+
+def _is_non_negative(x: float) -> bool:
+    return math.isfinite(x) and x >= 0.0
+
+
+def _is_whole(x: float) -> bool:
+    return math.isfinite(x) and x >= 0.0 and int(x) == x
+
+
+def _exp_bounded(eta: float, msg: str) -> float:
+    if not math.isfinite(eta) or eta > 700.0:
+        raise StatsError(msg)
+    return math.exp(eta)
+
+
+def _pct_change(x: float) -> float:
+    if not math.isfinite(x) or x > 700.0:
+        raise StatsError("the trend interval is too wide to express as a percent change")
+    return 100.0 * math.expm1(x)
+
+
 @dataclass(frozen=True)
 class Estimate:
     value: float
@@ -117,8 +141,10 @@ def _gamma_cf(a: float, x: float) -> float:
 
 def gamma_cdf(x: float, shape: float) -> float:
     """P(X <= x) for X ~ Gamma(shape, scale 1)."""
-    if shape <= 0:
+    if not _is_positive(shape):
         raise StatsError("gamma shape must be positive")
+    if not math.isfinite(x):
+        raise StatsError("x must be finite")
     if x <= 0:
         return 0.0
     if x < shape + 1.0:
@@ -130,7 +156,7 @@ def gamma_quantile(p: float, shape: float) -> float:
     """The x with P(X <= x) = p for X ~ Gamma(shape, scale 1)."""
     if not 0.0 < p < 1.0:
         raise StatsError("probability must be strictly between 0 and 1")
-    if shape <= 0:
+    if not _is_positive(shape):
         raise StatsError("gamma shape must be positive")
     lo, hi = 0.0, max(1.0, shape)
     while gamma_cdf(hi, shape) < p:
@@ -198,6 +224,8 @@ def _beta_cf(a: float, b: float, x: float) -> float:
 
 def beta_inc(a: float, b: float, x: float) -> float:
     """Regularised incomplete beta I_x(a, b) (Press et al., Numerical Recipes, 3rd ed., section 6.4)."""
+    if not _is_positive(a) or not _is_positive(b):
+        raise StatsError("beta parameters must be positive")
     if not 0.0 <= x <= 1.0:
         raise StatsError("x must be between 0 and 1")
     if x in (0.0, 1.0):
@@ -213,8 +241,10 @@ def beta_inc(a: float, b: float, x: float) -> float:
 def t_cdf(t: float, df: float) -> float:
     """Student's t distribution function: P(T <= t) = 1 - I_{df/(df+t^2)}(df/2, 1/2) / 2 for t >= 0
     (Press et al., Numerical Recipes, 3rd ed., section 6.14)."""
-    if df <= 0:
+    if not _is_positive(df):
         raise StatsError("degrees of freedom must be positive")
+    if not math.isfinite(t):
+        raise StatsError("t must be finite")
     tail = 0.5 * beta_inc(df / 2.0, 0.5, df / (df + t * t))
     return 1.0 - tail if t >= 0 else tail
 
@@ -244,7 +274,7 @@ def _alpha(level: float) -> float:
 
 def poisson_exact_ci(count: int, level: float = 0.95) -> tuple[float, float]:
     """Exact (Garwood) interval for the mean of a Poisson count."""
-    if count < 0 or int(count) != count:
+    if not _is_whole(count):
         raise StatsError("a count must be a whole number, zero or more")
     a = _alpha(level)
     lower = 0.0 if count == 0 else chi2_quantile(a / 2.0, 2.0 * count) / 2.0
@@ -254,8 +284,10 @@ def poisson_exact_ci(count: int, level: float = 0.95) -> tuple[float, float]:
 
 def crude_rate(count: int, population: float, per: float = 100_000.0, level: float = 0.95) -> Estimate:
     """Count / population x per, with the exact Poisson interval (population treated as known)."""
-    if population <= 0:
+    if not _is_positive(population):
         raise StatsError("population must be positive")
+    if not _is_positive(per):
+        raise StatsError("rate multiplier must be positive")
     lo, hi = poisson_exact_ci(count, level)
     k = per / population
     return Estimate(count * k, lo * k, hi * k)
@@ -263,13 +295,14 @@ def crude_rate(count: int, population: float, per: float = 100_000.0, level: flo
 
 def rate_ratio(a: int, pop_a: float, b: int, pop_b: float, level: float = 0.95) -> Estimate:
     """(a / pop_a) / (b / pop_b) with the log-method interval: SE(log RR) = sqrt(1/a + 1/b)."""
-    if a <= 0 or b <= 0:
+    if not _is_positive(a) or not _is_positive(b):
         raise StatsError("a rate ratio needs at least one case in each group")
-    if pop_a <= 0 or pop_b <= 0:
+    if not _is_positive(pop_a) or not _is_positive(pop_b):
         raise StatsError("population must be positive")
     rr = (a / pop_a) / (b / pop_b)
     half = normal_quantile(1.0 - _alpha(level) / 2.0) * math.sqrt(1.0 / a + 1.0 / b)
-    return Estimate(rr, rr * math.exp(-half), rr * math.exp(half))
+    hi_mult = _exp_bounded(half, "the rate ratio interval is too wide to compute")
+    return Estimate(rr, rr * math.exp(-half), rr * hi_mult)
 
 
 # Below this many cases in either group the large-sample (log and normal) intervals are not trusted: the rate
@@ -311,7 +344,7 @@ def _solve_p(f: Callable[[float], float], target: float) -> float:
 
 def binomial_exact_ci(x: int, n: int, level: float = 0.95) -> tuple[float, float]:
     """Clopper-Pearson exact interval for a binomial proportion x / n (Clopper and Pearson, Biometrika 1934)."""
-    if n <= 0 or not 0 <= x <= n or int(x) != x or int(n) != n:
+    if not _is_whole(x) or not _is_whole(n) or n <= 0 or x > n:
         raise StatsError("a proportion needs 0 <= x <= n and n > 0, both whole numbers")
     a = _alpha(level)
     # lower: P(X >= x; p) = alpha/2, i.e. P(X <= x - 1; p) = 1 - alpha/2; upper: P(X <= x; p) = alpha/2.
@@ -324,9 +357,9 @@ def rate_ratio_exact(a: int, pop_a: float, b: int, pop_b: float, level: float = 
     """Rate ratio with the exact conditional interval: given a + b cases, a is binomial with
     pi = RR pop_a / (RR pop_a + pop_b); the Clopper-Pearson limits for pi convert to limits for RR
     (Rothman, Greenland and Lash, Modern Epidemiology, 3rd ed., ch. 14). Works with a = 0; refuses b = 0."""
-    if a < 0 or b < 0 or int(a) != a or int(b) != b:
+    if not _is_whole(a) or not _is_whole(b):
         raise StatsError("counts must be whole numbers, zero or more")
-    if pop_a <= 0 or pop_b <= 0:
+    if not _is_positive(pop_a) or not _is_positive(pop_b):
         raise StatsError("population must be positive")
     if b == 0:
         raise StatsError("the comparison group has no cases, so the rate ratio has no upper limit")
@@ -339,10 +372,12 @@ def rate_difference(
     a: int, pop_a: float, b: int, pop_b: float, per: float = 100_000.0, level: float = 0.95
 ) -> Estimate:
     """a / pop_a - b / pop_b (per `per`), with SE = sqrt(a / pop_a^2 + b / pop_b^2) (Poisson variances)."""
-    if a < 0 or b < 0:
+    if not _is_non_negative(a) or not _is_non_negative(b):
         raise StatsError("counts can't be negative")
-    if pop_a <= 0 or pop_b <= 0:
+    if not _is_positive(pop_a) or not _is_positive(pop_b):
         raise StatsError("population must be positive")
+    if not _is_positive(per):
+        raise StatsError("rate multiplier must be positive")
     rd = (a / pop_a - b / pop_b) * per
     se = math.sqrt(a / pop_a**2 + b / pop_b**2) * per
     half = normal_quantile(1.0 - _alpha(level) / 2.0) * se
@@ -361,6 +396,29 @@ class TrendFit:
     se: float  # standard error of the slope, after any overdispersion scaling
     dispersion: float  # Pearson chi-square / (n - 2); 1 means no extra-Poisson variation
     n: int
+
+
+def _poisson_mu(logp: list[float], t: list[float], a: float, b: float) -> list[float]:
+    return [
+        _exp_bounded(lp + a + b * ti, "the counts can't support a trend fit")
+        for lp, ti in zip(logp, t, strict=True)
+    ]
+
+
+def _poisson_se_and_dispersion(
+    counts: Sequence[float], mu: list[float], t: list[float], n: int
+) -> tuple[float, float]:
+    i00 = sum(mu)
+    i01 = sum(m * ti for m, ti in zip(mu, t, strict=True))
+    i11 = sum(m * ti * ti for m, ti in zip(mu, t, strict=True))
+    det = i00 * i11 - i01 * i01
+    if not _is_positive(det) or any(m <= 0.0 for m in mu):
+        raise StatsError("the counts can't support a trend fit")
+    var_b = i00 / det
+    dispersion = sum((c - m) ** 2 / m for c, m in zip(counts, mu, strict=True)) / (n - 2) if n > 2 else 1.0
+    if not _is_non_negative(dispersion):
+        raise StatsError("the counts can't support a trend fit")
+    return math.sqrt(var_b * max(1.0, dispersion)), dispersion
 
 
 def poisson_trend(
@@ -384,15 +442,15 @@ def poisson_trend(
         raise StatsError("years, counts and populations must line up")
     if n < 3:
         raise StatsError("a trend needs at least three points")
-    if len(set(years)) < 2:
+    if not all(math.isfinite(y) for y in years) or len(set(years)) < 2:
         raise StatsError("a trend needs at least two different years")
-    if any(c < 0 for c in counts):
+    if not all(_is_non_negative(c) for c in counts):
         raise StatsError("counts can't be negative")
     pops = list(populations) if populations is not None else [1.0] * n
-    if any(p <= 0 for p in pops):
+    if not all(_is_positive(p) for p in pops):
         raise StatsError("population must be positive")
     total = float(sum(counts))
-    if total <= 0:
+    if not _is_positive(total):
         raise StatsError("every count is zero, so there is no trend to estimate")
     t_mean = sum(years) / n
     t = [y - t_mean for y in years]
@@ -401,14 +459,14 @@ def poisson_trend(
     b = 0.0
     converged = False
     for _ in range(100):
-        mu = [math.exp(lp + a + b * ti) for lp, ti in zip(logp, t, strict=True)]
+        mu = _poisson_mu(logp, t, a, b)
         u0 = sum(c - m for c, m in zip(counts, mu, strict=True))
         u1 = sum((c - m) * ti for c, m, ti in zip(counts, mu, t, strict=True))
         i00 = sum(mu)
         i01 = sum(m * ti for m, ti in zip(mu, t, strict=True))
         i11 = sum(m * ti * ti for m, ti in zip(mu, t, strict=True))
         det = i00 * i11 - i01 * i01
-        if det <= 0:
+        if not _is_positive(det):
             raise StatsError("the counts can't support a trend fit")
         da = (i11 * u0 - i01 * u1) / det
         db = (i00 * u1 - i01 * u0) / det
@@ -421,13 +479,8 @@ def poisson_trend(
             break
     if not converged:
         raise StatsError("the trend fit did not settle on an answer")
-    mu = [math.exp(lp + a + b * ti) for lp, ti in zip(logp, t, strict=True)]
-    i00 = sum(mu)
-    i01 = sum(m * ti for m, ti in zip(mu, t, strict=True))
-    i11 = sum(m * ti * ti for m, ti in zip(mu, t, strict=True))
-    var_b = i00 / (i00 * i11 - i01 * i01)
-    dispersion = sum((c - m) ** 2 / m for c, m in zip(counts, mu, strict=True)) / (n - 2) if n > 2 else 1.0
-    se = math.sqrt(var_b * max(1.0, dispersion))
+    mu = _poisson_mu(logp, t, a, b)
+    se, dispersion = _poisson_se_and_dispersion(counts, mu, t, n)
     # With the dispersion estimated from the data (quasi-Poisson), the slope's interval uses Student's t on n - 2
     # degrees of freedom, not the normal, as for any variance estimated from n - 2 residual degrees of freedom
     # (McCullagh P, Nelder JA. Generalized Linear Models, 2nd ed., 1989, section 9.2.4). Without
@@ -435,9 +488,9 @@ def poisson_trend(
     q = 1.0 - _alpha(level) / 2.0
     half = (t_quantile(q, n - 2) if dispersion > 1.0 else normal_quantile(q)) * se
     return TrendFit(
-        apc=100.0 * math.expm1(b),
-        lower=100.0 * math.expm1(b - half),
-        upper=100.0 * math.expm1(b + half),
+        apc=_pct_change(b),
+        lower=_pct_change(b - half),
+        upper=_pct_change(b + half),
         slope=b,
         se=se,
         dispersion=dispersion,
@@ -482,22 +535,25 @@ def least_squares_trend(
         raise StatsError("times and values must line up")
     if n < 3:
         raise StatsError("a trend needs at least three points")
-    if len(set(times)) < 2:
+    if not all(math.isfinite(t) for t in times) or len(set(times)) < 2:
         raise StatsError("a trend needs at least two different times")
+    if not all(math.isfinite(v) for v in values):
+        raise StatsError("values must be finite")
     if log_scale and any(v <= 0 for v in values):
         raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
     y = [math.log(v) for v in values] if log_scale else [float(v) for v in values]
     t_mean = sum(times) / n
     y_mean = sum(y) / n
     sxx = sum((t - t_mean) ** 2 for t in times)
+    if not _is_positive(sxx):
+        raise StatsError("the times can't support a trend fit")
     b = sum((t - t_mean) * (v - y_mean) for t, v in zip(times, y, strict=True)) / sxx
     a = y_mean - b * t_mean
     rss = sum((v - a - b * t) ** 2 for t, v in zip(times, y, strict=True))
     se = math.sqrt(rss / (n - 2) / sxx)
     half = t_quantile(1.0 - _alpha(level) / 2.0, n - 2) * se
     if log_scale:
-        return LineFit(100.0 * math.expm1(b), 100.0 * math.expm1(b - half), 100.0 * math.expm1(b + half), b, se, n,
-                       True)  # fmt: skip
+        return LineFit(_pct_change(b), _pct_change(b - half), _pct_change(b + half), b, se, n, True)
     return LineFit(b, b - half, b + half, b, se, n, False)
 
 
@@ -513,31 +569,38 @@ def _weighted_trend(
         raise StatsError("times, values and intervals must line up")
     if n < 3:
         raise StatsError("a trend needs at least three points")
-    if len(set(times)) < 2:
+    if not all(math.isfinite(t) for t in times) or len(set(times)) < 2:
         raise StatsError("a trend needs at least two different times")
+    if not all(math.isfinite(v) for v in values):
+        raise StatsError("values must be finite")
     if log_scale and any(v <= 0 for v in values):
         raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
     se = [_se_from_interval(lo, hi, level, log_scale) for lo, hi in intervals]
-    if any(x <= 0 for x in se):
+    if any(not _is_positive(x) for x in se):
         raise StatsError("a published interval of zero width gives the point no weight to fit with")
-    w = [1.0 / (x * x) for x in se]
+    w = [0.0 if x > 1e150 else 1.0 / (x * x) for x in se]
     y = [math.log(v) for v in values] if log_scale else [float(v) for v in values]
     sw = sum(w)
+    if not _is_positive(sw):
+        raise StatsError("published intervals are too wide to weight the trend fit")
     t_bar = sum(wi * t for wi, t in zip(w, times, strict=True)) / sw
     y_bar = sum(wi * v for wi, v in zip(w, y, strict=True)) / sw
     sxx = sum(wi * (t - t_bar) ** 2 for wi, t in zip(w, times, strict=True))
+    if not _is_positive(sxx):
+        raise StatsError("the weighted times can't support a trend fit")
     b = sum(wi * (t - t_bar) * (v - y_bar) for wi, t, v in zip(w, times, y, strict=True)) / sxx
     a = y_bar - b * t_bar
     scale = sum(wi * (v - a - b * t) ** 2 for wi, t, v in zip(w, times, y, strict=True)) / (n - 2)
     se_b = math.sqrt(max(1.0, scale) / sxx)
     half = t_quantile(1.0 - _alpha(level) / 2.0, n - 2) * se_b
     if log_scale:
-        return LineFit(100.0 * math.expm1(b), 100.0 * math.expm1(b - half), 100.0 * math.expm1(b + half), b, se_b,
-                       n, True)  # fmt: skip
+        return LineFit(_pct_change(b), _pct_change(b - half), _pct_change(b + half), b, se_b, n, True)
     return LineFit(b, b - half, b + half, b, se_b, n, False)
 
 
 def _se_from_interval(lower: float, upper: float, level: float, log_scale: bool) -> float:
+    if not math.isfinite(lower) or not math.isfinite(upper):
+        raise StatsError("a published interval's limits must be finite")
     if lower > upper:
         raise StatsError("a published interval's lower limit is above its upper limit")
     if log_scale and lower <= 0:
@@ -553,12 +616,13 @@ def ratio_of_estimates(
 ) -> Estimate:
     """a / b with the interval of Altman and Bland (BMJ 2003): SE(ln a) from a's published interval,
     (ln U - ln L) / (2 z), likewise for b, and SE(ln a/b) = sqrt(SE_a^2 + SE_b^2), for independent estimates."""
-    if a <= 0 or b <= 0:
+    if not _is_positive(a) or not _is_positive(b):
         raise StatsError("a ratio needs two figures above zero")
     se = math.hypot(_se_from_interval(*a_ci, level, True), _se_from_interval(*b_ci, level, True))
     half = normal_quantile(1.0 - _alpha(level) / 2.0) * se
     r = a / b
-    return Estimate(r, r * math.exp(-half), r * math.exp(half))
+    hi_mult = _exp_bounded(half, "the ratio interval is too wide to compute")
+    return Estimate(r, r * math.exp(-half), r * hi_mult)
 
 
 def difference_of_estimates(
@@ -566,6 +630,8 @@ def difference_of_estimates(
 ) -> Estimate:
     """a - b with the interval of Altman and Bland (BMJ 2003): SE from each published interval, (U - L) / (2 z),
     and SE(a - b) = sqrt(SE_a^2 + SE_b^2), for independent estimates."""
+    if not math.isfinite(a) or not math.isfinite(b):
+        raise StatsError("estimates must be finite")
     se = math.hypot(_se_from_interval(*a_ci, level, False), _se_from_interval(*b_ci, level, False))
     half = normal_quantile(1.0 - _alpha(level) / 2.0) * se
     return Estimate(a - b, a - b - half, a - b + half)
@@ -597,12 +663,14 @@ def direct_standardize(
     """
     if not (len(counts) == len(populations) == len(standard)) or not counts:
         raise StatsError("counts, populations and standard weights must line up, one per age group")
-    if any(c < 0 or int(c) != c for c in counts):
+    if not all(_is_whole(c) for c in counts):
         raise StatsError("counts must be whole numbers, zero or more")
-    if any(p <= 0 for p in populations):
+    if not all(_is_positive(p) for p in populations):
         raise StatsError("every age group needs a positive population")
-    if any(s < 0 for s in standard) or sum(standard) <= 0:
+    if not all(_is_non_negative(s) for s in standard) or not _is_positive(sum(standard)):
         raise StatsError("standard weights must be non-negative and not all zero")
+    if not _is_positive(per):
+        raise StatsError("rate multiplier must be positive")
     a = _alpha(level)
     total_std = float(sum(standard))
     w = [s / (total_std * p) for s, p in zip(standard, populations, strict=True)]
@@ -636,11 +704,11 @@ def historical_limits(current: float, history: Sequence[float]) -> Signal:
     """
     if len(history) < 2:
         raise StatsError("historical limits need at least two historical totals")
-    if current < 0 or any(h < 0 for h in history):
+    if not _is_non_negative(current) or not all(_is_non_negative(h) for h in history):
         raise StatsError("counts can't be negative")
     n = len(history)
     mean = sum(history) / n
-    if mean <= 0:
+    if not _is_positive(mean):
         raise StatsError("no cases in any comparison period, so the ratio is undefined")
     sd = math.sqrt(sum((h - mean) ** 2 for h in history) / (n - 1))
     ratio = current / mean
@@ -703,7 +771,9 @@ def gamma_draw(rng: SplitMix64, shape: float) -> float:
 def beta_draw(rng: SplitMix64, a: float, b: float) -> float:
     """One Beta(a, b) as X / (X + Y) with X ~ Gamma(a), Y ~ Gamma(b)."""
     x = gamma_draw(rng, a)
-    return x / (x + gamma_draw(rng, b))
+    y = gamma_draw(rng, b)
+    total = max(x + y, _TINY)  # only an underflow of both draws could make the sum zero
+    return x / total
 
 
 def dirichlet_draw(rng: SplitMix64, alphas: Sequence[float]) -> list[float]:
