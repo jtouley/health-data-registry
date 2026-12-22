@@ -94,7 +94,8 @@ def test_an_aggregate_inside_an_expression_or_a_window_gets_the_where_that_leave
     q = guard("SELECT states, rank() OVER (ORDER BY m1 DESC) AS r FROM n WHERE week = 1")
     note = totals_note(q)
     assert (
-        "For rank() without them, add WHERE NOT coalesce((location2 IS NOT NULL), false) to the query."
+        "For rank() without them, leave them out in the query's WHERE: "
+        "NOT coalesce((location2 IS NOT NULL), false) (joined with AND to any condition already there)."
         in note
     )
     assert "without_total_rows" not in q.sql  # a window takes no FILTER: nothing is added beside it
@@ -104,9 +105,9 @@ def test_an_aggregate_inside_an_expression_or_a_window_gets_the_where_that_leave
 
 
 def test_avg_times_count_across_weeks_gets_the_weekly_note() -> None:
-    """#214: avg(m1) * count(m1) is a sum in all but name; across weeks it undercounts the year as the sum does."""
+    """#214: avg(m1) * count(m1) is a sum in all but name; across weeks it undercounts the year."""
     q = guard("SELECT states, avg(m1) * count(m1) AS total FROM n GROUP BY states")
-    assert any("combines weekly counts across weeks (avg() of m1), as a sum does" in n for n in q.notes)
+    assert any("This averages weekly counts across weeks (avg() of m1)" in n for n in q.notes)
     assert not [n for n in q.notes if "one more place" in n]  # grouped by area
     q = guard("SELECT states, product(m1) AS p FROM n GROUP BY states")
     assert any("(product() of m1)" in n for n in q.notes)
@@ -192,6 +193,16 @@ def test_the_engine_serves_query_sql_from_the_result_and_its_notes() -> None:
         ("SELECT max(m1) AS top_values_with_no_number FROM n", "_values_with_no_number"),
         ("SELECT count(*) AS m1_suppressed_rows_2 FROM n", "_suppressed_rows"),
         ("SELECT states AS S_WITHOUT_TOTAL_ROWS FROM n UNION SELECT states FROM n", "_without_total_rows"),
+        (
+            "SELECT k_without_total_rows FROM (SELECT count(*) AS k_without_total_rows FROM n) AS d",
+            "_without_total_rows",
+        ),
+        ("SELECT * FROM (SELECT count(*) AS k_without_total_rows FROM n) AS d", "_without_total_rows"),
+        ("WITH c(k_without_total_rows) AS (SELECT count(*) FROM n) SELECT * FROM c", "_without_total_rows"),
+        (
+            "WITH t AS (SELECT count(*) AS n_without_total_rows FROM n) SELECT n_without_total_rows FROM t",
+            "_without_total_rows",
+        ),
     ],
 )
 def test_a_name_ending_like_the_guards_columns_is_refused(sql: str, suffix: str) -> None:
@@ -211,9 +222,99 @@ def test_two_figures_sharing_a_name_are_refused_when_columns_are_added_beside_th
     "sql",
     [
         "SELECT states AS a, week AS a FROM n",  # nothing is added beside them
-        "SELECT x FROM (SELECT states AS x_without_total_rows FROM n) AS t(x)",  # an inner name never reaches the answer
         "SELECT sum(m1) AS s_without_totals FROM n",
     ],
 )
 def test_other_names_still_run(sql: str) -> None:
     assert guard(sql).sql
+
+
+def test_geomean_runs_in_duckdb_without_filter_error() -> None:
+    q = guard("SELECT geomean(m1) AS g FROM n")
+    cols, rows = run(q)
+    assert cols == ["g"] and len(rows) == 1 and rows[0][0] is not None
+    assert any("total rows" in note for note in q.notes)
+
+
+def test_select_distinct_is_not_altered_by_beside_columns() -> None:
+    q = guard("SELECT DISTINCT count(*) > 0 AS has_rows, max(week) AS w FROM n WHERE week = 1 GROUP BY m1")
+    cols, rows = run(q)
+    assert cols == ["has_rows", "w"]
+    assert rows == [(True, 1)]
+    assert any("total rows" in note for note in q.notes)
+
+
+def test_avg_with_coalesce_does_not_claim_empty_is_never_counted_as_zero() -> None:
+    q = guard("SELECT avg(coalesce(m1, 0)) AS a FROM n WHERE states = 'Ohio'")
+    run(q)
+    assert any("may count" in note or "replaces" in note or "as a value" in note for note in q.notes)
+    assert not any("is never counted as 0" in note for note in q.notes)
+
+
+def test_following_total_rows_advice_clears_the_note() -> None:
+    initial = guard("SELECT states, rank() OVER (ORDER BY m1 DESC) AS r FROM n WHERE week = 1")
+    assert any("total rows" in note for note in initial.notes)
+    # Following the advised WHERE exclusion (joined with AND) runs cleanly and clears the note.
+    cleared = guard(
+        "SELECT states, rank() OVER (ORDER BY m1 DESC) AS r FROM n "
+        "WHERE week = 1 AND NOT coalesce((location2 IS NOT NULL), false)"
+    )
+    run(cleared)
+    assert not any("total rows" in note for note in cleared.notes), cleared.notes
+    # Equivalent direct exclusion also clears the note.
+    direct = guard("SELECT count(*) AS c FROM n WHERE location2 IS NULL")
+    run(direct)
+    assert not any("total rows" in note for note in direct.notes), direct.notes
+
+
+def test_hidden_empty_count_column_is_explained() -> None:
+    q = guard("SELECT max(m1) AS top FROM n WHERE m1 > 0")
+    cols, rows = run(q)
+    assert "top_values_with_no_number" in cols
+    assert rows[0][cols.index("top_values_with_no_number")] is None
+    assert any("left empty" in note for note in q.notes), q.notes
+
+
+def test_window_over_grouped_states_warns_about_total_rows() -> None:
+    q = guard("SELECT states, rank() OVER (ORDER BY sum(m1) DESC) AS r FROM n WHERE week = 1 GROUP BY states")
+    run(q)
+    assert any("total rows" in note for note in q.notes), q.notes
+
+
+def test_count_star_over_join_warns_about_total_rows() -> None:
+    q = guard_sql(
+        "SELECT count(*) AS c FROM n a JOIN n b ON a.states = b.states",
+        allowed_tables=TABLES,
+        sum_rules={"n": RULE},
+    )
+    assert any("total rows" in note for note in q.notes), q.notes
+
+
+def test_avg_weekly_note_does_not_call_ytd_the_same_figure() -> None:
+    q = guard("SELECT avg(m1) AS a FROM n WHERE states = 'Ohio'")
+    run(q)
+    weekly = [note for note in q.notes if "weekly counts" in note]
+    assert weekly and "as a sum does" not in weekly[0]
+    assert "The figure without that problem is" not in weekly[0]
+
+
+def test_not_incidence_per_table_filter_and_conditional_wording(tmp_path: Any) -> None:
+    from pathlib import Path
+
+    from health_data_registry.query import _may_read_labels, not_incidence_caveats
+    from health_data_registry.registry import load_registry
+
+    # Self-join filtering only alias a still reads screening rows from alias b.
+    assert _may_read_labels(
+        "SELECT * FROM n AS a JOIN n AS b ON a.s = b.s WHERE a.label = 'clinical'",
+        "n",
+        "label",
+        {"screening"},
+    )
+    reg = load_registry(Path(__file__).resolve().parents[1])
+    ds = reg.get("cdc_nndss_weekly")
+    caveats = not_incidence_caveats(
+        ds, "SELECT sum(current_week) FROM cdc_nndss_weekly WHERE label LIKE 'Legionell%'"
+    )
+    assert caveats and "may include" in caveats[0]
+    assert "ask for it beside this one" not in caveats[0]

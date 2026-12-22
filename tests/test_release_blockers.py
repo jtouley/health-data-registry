@@ -696,10 +696,13 @@ def test_query_sql_reading_screening_rows_carries_the_declarations_reason(
 ) -> None:
     _reg, eng = served
     out = eng.query_sql(f"SELECT label, states, m3 FROM cdc_nndss_weekly {where}")
-    said = [c for c in out["caveats"] if c.startswith(f"'{SCREEN}' counts ")]
+    said = [c for c in out["caveats"] if "notIncidence" in c]
     assert len(said) == 1
-    assert "screening detections, not incidence; the cdc_nndss_weekly contract's notIncidence" in said[0]
-    assert "is not new cases of disease" in said[0] and f"The incidence figure is '{CLIN}'" in said[0]
+    assert "notIncidence" in said[0] and f"'{CLIN}'" in said[0]
+    if SCREEN in where:
+        assert said[0].startswith(f"'{SCREEN}' counts ")
+    else:
+        assert f"may include '{SCREEN}' rows" in said[0]
 
 
 def test_query_sql_kept_to_other_labels_has_no_screening_caveat(served: tuple[Registry, Engine]) -> None:

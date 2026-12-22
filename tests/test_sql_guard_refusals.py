@@ -186,3 +186,12 @@ def test_the_guard_refuses_when_duckdb_would_read_another_query(monkeypatch: pyt
 def test_every_duckdb_function_the_guard_admits_by_name_is_reviewed() -> None:
     """An untyped function the guard admits reaches DuckDB under its own name, so the re-read must know it."""
     assert sql_guard._ANONYMOUS_FUNCTIONS <= sql_guard._DUCKDB_FUNCTIONS
+
+
+def test_long_operator_chain_never_raises_raw_recursion_error() -> None:
+    sql = "SELECT deaths" + " + 1" * 450 + " FROM deaths"
+    try:
+        out = sql_guard.guard_sql(sql, allowed_tables=TABLES)
+        assert out.sql
+    except sql_guard.SqlRefused:
+        pass

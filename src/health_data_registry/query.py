@@ -2599,42 +2599,63 @@ def not_incidence_caveats(ds: Dataset, sql: str) -> list[str]:
         return []
     column = ds.semantic.dimension(dim).column
     declared = [label for label in ds.entry.conditions.labels if ds.not_incidence(label)]
-    if not declared or not _may_read_labels(sql, ds.id, column, {label_key(x) for x in declared}):
+    if not declared:
+        return []
+    state = _label_read_state(sql, ds.id, column, {label_key(x) for x in declared})
+    if state == "no":
         return []
     out: list[str] = []
     for label in declared:
         beside = ds.incidence_counterpart(label)
-        also = f" The incidence figure is '{beside}'; ask for it beside this one." if beside else ""
-        out.append(
-            f"'{label}' counts {ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} contract's "
-            "notIncidence), so a figure worked out from these rows, such as a rate per 100,000 people, is not new "
-            f"cases of disease.{also}"
-        )
+        if state == "named":
+            also = f" The incidence figure is '{beside}'; ask for it beside this one." if beside else ""
+            out.append(
+                f"'{label}' counts {ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} "
+                "contract's notIncidence), so a figure worked out from these rows, such as a rate per 100,000 "
+                f"people, is not new cases of disease.{also}"
+            )
+        else:
+            also = f" If your figure includes them, ask for '{beside}' as well." if beside else ""
+            out.append(
+                f"This query isn't limited to named conditions, so it may include '{label}' rows. Those count "
+                f"{ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} contract's "
+                f"notIncidence), not new cases of disease.{also} To leave them out, name the conditions with "
+                f"{column} = '...' or {column} IN (...)."
+            )
     return out
+
+
+def _label_read_state(sql: str, table: str, column: str, labels: set[str]) -> str:
+    """'named' when a SELECT explicitly names a label in `labels`, 'may' when a reference is unrestricted, else 'no'."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return "may"
+    saw_may = False
+    for select in tree.find_all(exp.Select):
+        all_tables = [t for t in select.find_all(exp.Table) if t.find_ancestor(exp.Select) is select]
+        reads = [t for t in all_tables if t.name.casefold() == table.casefold()]
+        if not reads:
+            continue
+        single = len(all_tables) == 1
+        where = select.args.get("where")
+        cond = where.this if where is not None else None
+        for ref in reads:
+            alias = (ref.alias or ref.name).casefold()
+            kept = _kept_labels(cond, column, alias, single)
+            if kept is None:
+                saw_may = True
+            elif kept & labels:
+                return "named"
+    return "may" if saw_may else "no"
 
 
 def _may_read_labels(sql: str, table: str, column: str, labels: set[str]) -> bool:
     """Whether some SELECT that reads `table` may take in rows whose `column` holds one of `labels` (label keys)."""
-    try:
-        tree = sqlglot.parse_one(sql, read="duckdb")
-    except sqlglot.errors.SqlglotError:
-        return True
-    for select in tree.find_all(exp.Select):
-        reads = [
-            t
-            for t in select.find_all(exp.Table)
-            if t.name.casefold() == table.casefold() and t.find_ancestor(exp.Select) is select
-        ]
-        if not reads:
-            continue
-        where = select.args.get("where")
-        kept = _kept_labels(where.this if where is not None else None, column)
-        if kept is None or kept & labels:
-            return True
-    return False
+    return _label_read_state(sql, table, column, labels) != "no"
 
 
-def _eq_or_in_labels(c: exp.Expr, column: str) -> set[str] | None:
+def _eq_or_in_labels(c: exp.Expr, column: str, alias: str, single_source: bool) -> set[str] | None:
     if isinstance(c, exp.EQ):
         col, values = (c.left, [c.right]) if isinstance(c.left, exp.Column) else (c.right, [c.left])
     elif isinstance(c, exp.In) and not c.args.get("query"):
@@ -2643,12 +2664,20 @@ def _eq_or_in_labels(c: exp.Expr, column: str) -> set[str] | None:
         return None
     if not (isinstance(col, exp.Column) and col.name.casefold() == column.casefold() and values):
         return None
+    qualifier = col.table.casefold()
+    if qualifier:
+        if qualifier != alias:
+            return None
+    elif not single_source:
+        return None
     if not all(isinstance(v, exp.Literal) and v.is_string for v in values):
         return None
     return {label_key(v.name) for v in values}
 
 
-def _kept_labels(condition: exp.Expr | None, column: str) -> set[str] | None:
+def _kept_labels(
+    condition: exp.Expr | None, column: str, alias: str = "", single_source: bool = True
+) -> set[str] | None:
     """The label keys an AND of conditions keeps `column` to (column = 'x', or column IN ('x', 'y')), or None."""
     if condition is None:
         return None
@@ -2659,7 +2688,7 @@ def _kept_labels(condition: exp.Expr | None, column: str) -> set[str] | None:
         if isinstance(c, exp.And):
             parts += [c.left, c.right]
             continue
-        these = _eq_or_in_labels(c, column)
+        these = _eq_or_in_labels(c, column, alias, single_source)
         if these is not None:
             kept = these if kept is None else kept & these
     return kept
