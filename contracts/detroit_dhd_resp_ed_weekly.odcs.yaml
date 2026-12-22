@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV that the Detroit Health Department's Respiratory Virus Dashboard charts on its Illness tab."
   usage: "Read one diagnosis and week, or follow one diagnosis over the weeks shown; never add shares across diagnoses or weeks. Read live from the city; never stored."
-  limitations: "A dashboard, not a dataset: only the most recent weeks are shown, the ED network and the diagnosis definitions are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  limitations: "A dashboard, not a dataset: only the most recent weeks are shown, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness", description: "Dashboard view read (fetched 2026-11-24)"}
 servers:
@@ -156,9 +156,9 @@ customProperties:
         settles: "How a visit is classed (discharge diagnoses) and the data source (MSSS). The diagnosis codes, the EDs counted and the denominator stay open."
   - property: openQuestions
     value:
-      - "Unit: the chart's axis says 'Percent of All ED Visits' but the data are fractions (0.0042). Read as a fraction of all ED visits; a maintainer to confirm from DHD that 0.0042 means 0.42% before the value is shown as a percent."
+      - "Unit: the chart's axis says 'Percent of All ED Visits' but the data are fractions (0.0042). Read as a fraction of all ED visits; a maintainer to confirm from DHD that 0.0042 means 0.42% before the value is shown as a percent. Evidence read 2026-12-22: the dashboard's own number format for this field is a percent with two decimals (formatStrings p, 2)."
       - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."
       - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
-      - "History: the dashboard shows the latest 7 weeks only. Are earlier weeks published anywhere by DHD? A weekly live read keeps no history (nothing is stored)."
+      - "History: the dashboard shows only its latest weeks (7 on 2026-11-24, 10 on 2026-12-22). Are earlier weeks published anywhere by DHD? A weekly live read keeps no history (nothing is stored)."
       - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
       - "GBD alignment: an ED-visit share is not an incidence; COVID-19, influenza and RSV map to GBD causes for keying only, and no comparison with GBD estimates is implied."
