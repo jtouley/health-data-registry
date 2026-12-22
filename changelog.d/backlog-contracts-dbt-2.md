@@ -7,4 +7,5 @@
 ### Changed
 
 - Building a release re-checks that every raw file a snapshot cites still matches its sha256. It also records a
-  digest of the tables the build wrote, and the release is served only if that digest still matches.
+  digest of the tables the build wrote, for that build and dbt run, in the build's manifest. A later build of the
+  same inputs that wrote other tables is held.

@@ -94,10 +94,12 @@ ends green with a notice and does nothing. Each starts working on its next run a
    the pin's build id, which it writes into its run record. The gate pins again from the publish job's own
    checkout, lake and installed dbt and DuckDB, re-hashing the raw files again, and holds the release unless the
    two pins match, if the code had uncommitted changes, if the run record names another build id or none, if the
-   digest of the tables is missing, or if the run was not a plain `dbt build` of the whole project (vars, a
-   selection, `--empty`, `--sample` or deferral on its command line). A pass records the digest in `build.json`, so
-   the same build id with other tables is refused as a conflict, and `gate --confirm` serves the release only if
-   the digest still matches (#538).
+   digest of the tables is missing, names another build or dbt run, or lacks a table dbt built, or if the run was
+   not a plain `dbt build` of the whole project (vars, a selection, `--empty`, `--sample` or deferral on its command
+   line). A pass records the digest in `build.json`, which is never rewritten, so a later run of the same build id
+   that wrote other tables is refused as a conflict (#538). `gate --confirm` compares the digest file with that
+   record again, which catches a swapped file, not changed tables: the tables themselves are digested once, in the
+   transform job, and confirm runs after the upload.
    On a pass it writes the build manifest, `builds/<build id>/build.json` (the pinned inputs and the verdict,
    never rewritten), and points `builds/LATEST` at it; a hold writes none and removes `builds/LATEST`.
    `export-public` publishes that file in the release as `build.json` and refuses a build that read other
