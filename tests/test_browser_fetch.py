@@ -200,7 +200,7 @@ def test_page_and_captured_data_come_back_hashed() -> None:
     assert data.retrieved_at.tzinfo is not None
     assert rec["context"]["user_agent"] == USER_AGENT  # the honest user agent, nothing else
     assert rec["context"]["accept_downloads"] is False and rec["closed"] is True
-    assert rec["route_pattern"] == "**/*" and rec["goto"][1] == "networkidle"
+    assert rec["route_pattern"] == "**/*" and rec["goto"][1] == "domcontentloaded"  # the data answer ends it
 
 
 def test_uncaptured_responses_are_not_kept() -> None:

@@ -60,6 +60,9 @@ logger = logging.getLogger(__name__)
 
 SKIPPED_RESOURCES: Final = frozenset({"image", "font", "media"})
 CAPTURE_WAIT_S: Final = 30.0
+# When a load is done. A page read for a data answer (capture) is done once that answer is in, which is waited for
+# apart: a dashboard can keep asking its server for things and never go quiet, and its data were then lost.
+LOADED_AT: Final = {False: "networkidle", True: "domcontentloaded"}
 BROWSER_ENV: Final = ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ", "FONTCONFIG_PATH", "LD_LIBRARY_PATH")
 BLOCK_STATUSES: Final = frozenset({401, 403, 407, 429})
 # Text an edge network serves instead of the page when it refuses a client. Matched on the main document only.
@@ -291,7 +294,7 @@ def browser_fetch(
             page = context.new_page()
             page.on("response", on_response)
             try:
-                response = page.goto(url, wait_until="networkidle", timeout=timeout * 1000)
+                response = page.goto(url, wait_until=LOADED_AT[bool(capture)], timeout=timeout * 1000)
             except FetchRefused:
                 raise
             except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors

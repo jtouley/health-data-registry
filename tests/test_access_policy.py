@@ -466,9 +466,17 @@ def test_a_browser_429_is_backed_off_never_blocked_at_once(tmp_path: Path) -> No
     assert first == ("error", 429, "blocked") and rest and set(rest) == {("ok", 200, None)}
 
 
-def test_a_slow_browser_host_is_retried_at_the_pace(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        fetch_mod.FetchRefused("timeout", "slow"),
+        fetch_mod.FetchRefused("http_error", "status 502", status=502),
+        fetch_mod.FetchRefused("http_error", "status 504", status=504),
+    ],
+)
+def test_a_slow_browser_host_is_retried_at_the_pace(tmp_path: Path, refusal: fetch_mod.FetchRefused) -> None:
     reg = write_registry(tmp_path / "reg")
-    browser = FakeBrowser([], fetch_mod.FetchRefused("timeout", "slow"))
+    browser = FakeBrowser([], refusal)
     sleeps: list[float] = []
     get = crawl.fetcher(reg, None, sleep=sleeps.append, robots=False, browser=browser)
     with pytest.raises(fetch_mod.FetchRefused):
