@@ -361,8 +361,8 @@ def test_get_rate_divides_the_national_count_by_the_real_census_population_aged_
     divides by the whole population and says so; both real Census files start in 2020."""
     from health_data_registry import analysis
     from tests.smoke.fixtures import CENSUS, CENSUS_URL
-    from tests.test_source_census_state_pop_age import _load as load_census
-    from tests.test_source_census_state_pop_age import expected
+    from tests.source_census_state_pop_age_helpers import _load as load_census
+    from tests.source_census_state_pop_age_helpers import expected
 
     lake = tmp_path / "lake"
     lake.mkdir()

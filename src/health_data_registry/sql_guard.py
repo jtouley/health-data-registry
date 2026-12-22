@@ -892,6 +892,7 @@ def _is_constant(node: exp.Expr | None) -> bool:
     return isinstance(node, exp.Literal | exp.Null | exp.Boolean)
 
 
+
 def _string_literal_length(node: exp.Expr | None) -> int | None:
     if isinstance(node, exp.Literal) and node.is_string:
         return len(node.name)

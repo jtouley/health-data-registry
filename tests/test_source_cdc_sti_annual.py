@@ -140,10 +140,6 @@ def test_each_metric_reads_only_its_own_spreadsheets() -> None:
     ]
 
 
-def _sexes(rows: list[dict[str, Any]]) -> set[tuple[str, str, Any]]:
-    return {(str(r["condition"]), str(r["year"]), r["value"]) for r in rows}
-
-
 def test_gonorrhea_in_men_is_cdcs_own_rate_for_men(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = tools.get_series(reg, eng, condition="gonorrhea", sex="men", source_id=DS, fmt="json")

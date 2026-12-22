@@ -180,6 +180,8 @@ The main findings:
     has to drive both, or a source that opts out still gets provenance columns that are declared but empty;
   - `RESEARCH_INDEX_COLUMNS` (line 69) is described as "the columns every research-index row shares with the CROI
     index": a cross-source layout held in one source type's module.
+    (Since #1066 the column roles, `index` among them, are declared in each conference's catalog entry,
+    `research_columns`.)
 - **Per-source branches:** `conferences()` selects `portal == "doi"` (line 91). Fine as a type filter.
 
 ### `private.py`

@@ -180,7 +180,7 @@ def test_sql_cte_names_resolve_per_scope(load: Callable[[str], Any]) -> None:
 
 # --- fuzz_json_adapters ------------------------------------------------------------------------------------------
 
-JSON_58 = [b"[1]", b"[]", b'{"columns":[1]}', b'{"columns":[{}]}', b'{"value":[1]}', b"[" * 100_000]
+JSON_58 = [b"[1]", b"[]", b'{"value":[1]}', b"[" * 100_000]
 TWELVE = b"[" + b",".join(b'{"a":1}' for _ in range(12)) + b"]"
 
 
@@ -191,6 +191,15 @@ def test_json_wrong_shape_is_skipped_only_while_flagged(load: Callable[[str], An
     h.KNOWN_WRONG_SHAPE = False
     with pytest.raises((AttributeError, TypeError, KeyError, RecursionError)):
         h.TestOneInput(body)
+
+
+@pytest.mark.parametrize("body", [b'{"columns":[1]}', b'{"columns":[{}]}'], ids=lambda b: b.decode())
+def test_json_socrata_publisher_fields_wrong_shape_now_refuses_cleanly(
+    load: Callable[[str], Any], body: bytes
+) -> None:
+    h = load("fuzz_json_adapters")
+    h.KNOWN_WRONG_SHAPE = False
+    h.TestOneInput(body)
 
 
 def test_json_socrata_over_max_rows_is_skipped_only_while_flagged(load: Callable[[str], Any]) -> None:

@@ -35,7 +35,7 @@ from health_data_registry.hub import Hub
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch
-from tests.test_publish import RUN, make_lake, write_hub_registry
+from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
 SECRET = "zz-private-question-0xBEEF"  # noqa: S105 - not a password: stands in for a clinician's words
 

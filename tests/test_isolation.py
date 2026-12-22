@@ -602,7 +602,7 @@ def test_overhead_of_a_child_per_query_is_small(lake: Path, registry: Registry) 
 def test_a_restricted_live_table_is_rebuilt_in_the_child_from_memory(tmp_path: Path) -> None:
     """A live source (never stored) reaches the child as records over the pipe, never as a file."""
     from health_data_registry.registry import load_registry
-    from tests.test_michigan_models import COVID_ROWS, ROOT, engine
+    from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
 
     reg = load_registry(ROOT)
     dataset = "detroit_dhd_covid_archive_daily"

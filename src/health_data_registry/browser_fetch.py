@@ -19,8 +19,9 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   host whose DNS answer changes between the check and the connection is not caught; the operator's egress proxy
   is the backstop for that.
 - Redirects are checked after the load. A redirect does not pass through the request handler again, so every
-  document and every captured answer, and each step of its redirect chain, is checked against the allowlist and
-  the address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``).
+  response the page receives, and each step of its redirect chain, is checked against the allowlist and the
+  address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``) and
+  names the stray host(s).
 - A block is final. A 401/403/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare "Just a
   moment"), raises ``FetchRefused("blocked")``: it is recorded by the caller and the fetch stops; it is never
   retried another way.
@@ -36,7 +37,6 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import logging
-import os
 import re
 import time
 from collections.abc import Callable, Sequence
@@ -47,7 +47,13 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from health_data_registry import fetch as _fetch
-from health_data_registry.fetch import PROXY_ENV, USER_AGENT, FetchRefused, FetchResult, validate_url
+from health_data_registry.fetch import (
+    USER_AGENT,
+    FetchRefused,
+    FetchResult,
+    _proxy_from_env,
+    validate_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +121,37 @@ def _host(url: str) -> str:
         return (urlsplit(url).hostname or "").lower()
     except ValueError:
         return ""
+
+
+def _content_length_too_large(headers: Any, max_bytes: int) -> bool:
+    raw = str(headers.get("content-length") or "").strip() if hasattr(headers, "get") else ""
+    if not (raw.isascii() and raw.isdigit()):
+        return False
+    return len(raw) > 20 or int(raw) > max_bytes
+
+
+def _read_response_body(resp: Any, max_bytes: int, host: str) -> bytes | None:
+    if _content_length_too_large(resp.headers, max_bytes):
+        return None
+    try:
+        body: bytes = resp.body()
+    except Exception:  # noqa: BLE001 - Playwright raises its own error types when a body is gone
+        body = b""
+        logger.info("browser fetch: a response from %s had no readable body", host)
+    return None if len(body) > max_bytes else body
+
+
+def _proxy_server() -> str | None:
+    parsed = _proxy_from_env()
+    if parsed is None:
+        return None
+    host = f"[{parsed.host}]" if ":" in parsed.host else parsed.host
+    return f"http://{host}:{parsed.port}"
+
+
+def _stray_hosts(strays: Sequence[str]) -> str:
+    hosts = sorted({_host(u) or "(unknown)" for u in strays})
+    return ", ".join(hosts)
 
 
 def _pin_rule(host: str, address: str) -> str:
@@ -206,6 +243,7 @@ def browser_fetch(
     def on_response(resp: Any) -> None:
         # Bodies are read as they arrive: once the page moves on, the browser no longer has them.
         request = resp.request
+        strays.extend(u for u in [resp.url, *chain(request)] if not reached(u))
         is_document = (
             request.resource_type == "document"
             and request.is_navigation_request()
@@ -214,20 +252,15 @@ def browser_fetch(
         path = urlsplit(resp.url).path
         if not is_document and not any(c in path for c in capture):
             return
-        strays.extend(u for u in [resp.url, *chain(request)] if not reached(u))
-        try:
-            body = resp.body()
-        except Exception:  # noqa: BLE001 - Playwright raises its own error types when a body is gone
-            body = b""
-            logger.info("browser fetch: a response from %s had no readable body", host)
-        if len(body) > max_bytes:
+        body = _read_response_body(resp, max_bytes, host)
+        if body is None:
             oversized.append(resp.url)  # raised after the load: an event handler can't stop the page
             return
         result = _result(url if is_document else resp.url, resp.url, int(resp.status), body,
                          resp.headers.get("content-type"))  # fmt: skip
         (documents if is_document else captured).append(result)
 
-    proxy = os.environ.get(PROXY_ENV, "").strip()
+    proxy = _proxy_server()
     launch: dict[str, Any] = (
         {"proxy": {"server": proxy}}
         if proxy
@@ -268,10 +301,12 @@ def browser_fetch(
         finally:
             browser.close()
     if strays:
+        bad_hosts = _stray_hosts(strays)
+        logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
         raise FetchRefused(
             "redirect_refused",
-            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts, so "
-            "nothing from this load was kept.",
+            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
+            f"({bad_hosts}), so nothing from this load was kept.",
         )
     if oversized:
         raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")

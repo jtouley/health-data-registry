@@ -17,7 +17,7 @@ from health_data_registry import fetch as fetch_mod
 from health_data_registry.browser_fetch import BrowserResult
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import FetchLog, read_fetch_log
-from tests.test_robots import Clock, answer, fake
+from tests.robots_helpers import Clock, answer, fake
 
 GOV = "dash.example.gov"
 OTHER = "data.example.org"
@@ -167,7 +167,7 @@ def test_robots_server_error_is_asked_again(monkeypatch: pytest.MonkeyPatch) -> 
 def write_registry(
     root: Path, *, portal: str = "tableau", browser: bool = True, government: bool = True
 ) -> Registry:
-    from tests.test_hub import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     write_hub_registry(root)
     tableau = (

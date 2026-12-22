@@ -282,8 +282,8 @@ def test_the_diagnoses_count_meets_the_real_census_population_aged_13_and_over(t
     """#817, the join on the real semantic models: AHEAD's state names key the same places as census_state_pop_age's,
     so Michigan's 2023 diagnoses find its Census population aged 13 and over (the denominator get_rate divides by);
     Puerto Rico, which that Census file doesn't hold, finds none and takes the whole population, with its flag."""
-    from tests.test_source_census_state_pop_age import _load as load_census
-    from tests.test_source_census_state_pop_age import expected
+    from tests.source_census_state_pop_age_helpers import _load as load_census
+    from tests.source_census_state_pop_age_helpers import expected
 
     lake = tmp_path / "lake"
     lake.mkdir()

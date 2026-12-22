@@ -40,7 +40,7 @@ from health_data_registry.registry import (
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import SEMANTIC, raw_fetch, write_registry
-from tests.test_real_contracts import nndss
+from tests.real_contracts_helpers import nndss
 
 ROOT = Path(__file__).resolve().parents[1]
 
