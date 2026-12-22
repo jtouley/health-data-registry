@@ -2184,3 +2184,74 @@ def test_pre_commit_hook_entry_change_is_caught() -> None:
     head_cfg = base_cfg.replace("uv run mypy", "true")
     findings = check({r.PRE_COMMIT: base_cfg}, {r.PRE_COMMIT: head_cfg})
     assert findings and findings[0].rule == "hooks"
+    entry = f"{r.PRE_COMMIT} :: {findings[0].text}"
+    assert check({r.PRE_COMMIT: base_cfg}, {r.PRE_COMMIT: head_cfg}, allow=entry)
+    assert check({r.PRE_COMMIT: base_cfg}, {r.PRE_COMMIT: head_cfg}, main_allow=entry) == []
+
+
+def test_from_private_pytest_importorskip_is_found() -> None:
+    code = (
+        "from _pytest.outcomes import "
+        + "importorskip\n"
+        + "def test_a() -> None:\n    "
+        + "importorskip('x')\n"
+    )
+    assert check({"tests/test_a.py": ""}, {"tests/test_a.py": code})
+
+
+def test_conftest_star_import_and_augmented_plugins_are_caught() -> None:
+    assert check({}, {"tests/conftest.py": "from _helper import *\n"})
+    base = 'pytest_plugins = ["_base"]\n'
+    head = base + 'pytest_plugins += ["_extra"]\n'
+    findings = check({"tests/conftest.py": base}, {"tests/conftest.py": head})
+    assert findings and findings[0].rule == "escape hatch"
+
+
+def test_trigger_widening_passes_and_narrowing_is_main_allowlistable() -> None:
+    base_types = (
+        "on:\n  pull_request:\n    types: [opened, synchronize, reopened]\n"
+        "jobs:\n  ci:\n    name: CI result\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+    )
+    wider_types = base_types.replace(
+        "[opened, synchronize, reopened]", "[opened, synchronize, reopened, ready_for_review]"
+    )
+    assert check({CI: base_types}, {CI: wider_types}, required=["CI result"]) == []
+
+    narrower_types = base_types.replace("[opened, synchronize, reopened]", "[opened, reopened]")
+    f = one(check({CI: base_types}, {CI: narrower_types}, required=["CI result"]))
+    assert f.rule == "required check" and f.allowlistable
+    entry = f"{CI} :: {f.text}"
+    assert check({CI: base_types}, {CI: narrower_types}, required=["CI result"], allow=entry)
+    assert check({CI: base_types}, {CI: narrower_types}, required=["CI result"], main_allow=entry) == []
+
+    base_ign = (
+        "on:\n  pull_request:\n    paths-ignore: ['docs/**', 'README.md']\n"
+        "jobs:\n  ci:\n    name: CI result\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+    )
+    wider_ign = base_ign.replace("['docs/**', 'README.md']", "['docs/**']")
+    assert check({CI: base_ign}, {CI: wider_ign}, required=["CI result"]) == []
+
+    base_plain = "on:\n  pull_request:\njobs:\n  ci:\n    name: CI result\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+    for narrow in (
+        base_plain.replace("  pull_request:\n", "  pull_request:\n    branches: [release]\n"),
+        base_plain.replace("  pull_request:\n", "  pull_request:\n    branches-ignore: [main]\n"),
+    ):
+        assert check({CI: base_plain}, {CI: narrow}, required=["CI result"])
+
+
+@pytest.mark.parametrize(
+    "head_cfg",
+    [
+        "exclude: '.*'\nrepos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n",
+        "files: '^$'\nrepos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n",
+        "default_stages: [manual]\nrepos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n",
+        "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n        language: pygrep\n",
+        "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n        always_run: false\n",
+        "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n        pass_filenames: false\n",
+        "repos:\n  - repo: https://evil.example/hooks\n    rev: v1\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n",
+    ],
+)
+def test_pre_commit_top_level_and_hook_execution_changes_are_caught(head_cfg: str) -> None:
+    base_cfg = "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n"
+    findings = check({r.PRE_COMMIT: base_cfg}, {r.PRE_COMMIT: head_cfg})
+    assert findings and findings[0].rule == "hooks"

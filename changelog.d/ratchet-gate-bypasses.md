@@ -1,6 +1,8 @@
 ### Security
 
-- Trusted gate (`ratchet.py`): close four bypasses — inspect `pull_request` workflow triggers on required checks,
-  hash pre-commit hook scope/entry configs so hooks cannot be neutralized without removing their `id`, detect
-  non-`def` collection-hook bindings and `pytest_plugins` in `conftest.py`, and include `_pytest` in
-  `ImportFrom` skip alias resolution.
+- Trusted gate (`ratchet.py`): tighten four checks — flag removed or narrowed `pull_request` trigger filters
+  (`paths`, `paths-ignore`, `branches`, `branches-ignore`, `types`) on required-check workflows (allowlistable from
+  `main`), fingerprint pre-commit top-level (`exclude`, `files`, `default_stages`) and per-hook execution/scope keys
+  (including `language`, `always_run`, `pass_filenames`, `repo`, `rev`), detect top-level assignment, `+=`, import,
+  and star-import bindings for collection hooks and `pytest_plugins` in `conftest.py`, and include `_pytest.outcomes`
+  `skip`/`xfail`/`importorskip` in `ImportFrom` alias resolution.
