@@ -382,7 +382,8 @@ done, this is why we have eval, why would I review these"); `decide review` is a
 needs.
 
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
-and served by the hosted server either way. An answer from a dataset whose contract text hasn't passed carries one
+and served by the hosted server either way, and so is every restricted source, live or from its private store
+(ADR 0027). An answer from a dataset whose contract text hasn't passed carries one
 short note: "This source hasn't yet passed the registry's automated test questions for how its figures are read; the figures themselves are the publisher's own."
 
 A dataset the config lists under `grandfathered`, if any, is carried forward unchanged from the release named there until

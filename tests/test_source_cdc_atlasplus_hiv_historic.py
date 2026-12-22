@@ -213,7 +213,7 @@ def test_a_race_group_reads_cdcs_own_row_under_cdcs_label(real: tuple[Registry, 
     assert all("non-Hispanic" in r["condition"] for r in rows), rows
 
 
-def _diag(reg: Registry, eng: Engine, race: str) -> Any:
+def _diag(reg: Registry, eng: Engine, race: str | None) -> Any:
     return tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, measure="cases",
                             race_ethnicity=race, fmt="json")  # fmt: skip
 
@@ -233,7 +233,8 @@ def test_a_group_of_any_origin_is_not_read_as_cdcs_non_hispanic_group(real: tupl
     of them; the answer names CDC's own groups instead (hard rule 1; the semantic model's label_groups)."""
     reg, eng = real
     out = _diag(reg, eng, race)
-    assert _diag_values(out) == [], out
+    assert "for everyone, not for the group asked" in out["notes"][0], out
+    assert _diag_values(out) == _diag_values(_diag(reg, eng, None)), out  # everyone's figures, no group's
     assert "Black/African American" in str(out), out
 
 

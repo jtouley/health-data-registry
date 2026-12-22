@@ -200,7 +200,7 @@ def test_page_and_captured_data_come_back_hashed() -> None:
     assert data.retrieved_at.tzinfo is not None
     assert rec["context"]["user_agent"] == USER_AGENT  # the honest user agent, nothing else
     assert rec["context"]["accept_downloads"] is False and rec["closed"] is True
-    assert rec["route_pattern"] == "**/*" and rec["goto"][1] == "networkidle"
+    assert rec["route_pattern"] == "**/*" and rec["goto"][1] == "domcontentloaded"  # the data answer ends it
 
 
 def test_uncaptured_responses_are_not_kept() -> None:
@@ -358,12 +358,26 @@ def test_the_operators_egress_proxy_is_used_when_set(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("HDR_HTTPS_PROXY", "http://127.0.0.1:3128")
     rec: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec)
-    assert rec["launch"] == {"proxy": {"server": "http://127.0.0.1:3128"}}
+    assert _but_env(rec) == {"proxy": {"server": "http://127.0.0.1:3128"}}
     monkeypatch.delenv("HDR_HTTPS_PROXY")
     rec2: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec2)
     # without a proxy, Chromium connects to the page's host only at the address checked here
-    assert rec2["launch"] == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
+    assert _but_env(rec2) == {"args": [f"--host-resolver-rules=MAP dash.example.gov {PUBLIC}"]}
+
+
+def _but_env(rec: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in rec["launch"].items() if k != "env"}
+
+
+def test_the_browser_never_gets_a_server_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("HDR_PRIVATE_HF_TOKEN", "HDR_SIGNING_KEY"):
+        monkeypatch.setenv(name, "synthetic")
+    monkeypatch.setenv("PATH", "/usr/bin")
+    rec: dict[str, Any] = {}
+    run(Script(responses=[Resp(VIEW)]), rec)
+    env = rec["launch"]["env"]
+    assert env["PATH"] == "/usr/bin" and not [k for k in env if k.startswith("HDR_")]
 
 
 @pytest.mark.parametrize(

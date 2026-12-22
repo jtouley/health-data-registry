@@ -4,8 +4,8 @@
 The same tools as the stdio server (server.build_server), with these rules on top:
 
 - Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
-  17) is answered all the same, with a short note saying so (ADR 0024). A restricted source (read live or from a
-  private store) that hasn't passed is still not read here, until the maintainer decides (query.RESTRICTED_NOT_CHECKED).
+  17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
+  from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
@@ -58,7 +58,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
@@ -72,6 +72,7 @@ from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _p
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, wire_size
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
+from health_data_registry.registry import SOURCES_OFF_ENV, Registry, RegistryError
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
@@ -270,7 +271,7 @@ TOOL_KINDS = frozenset({
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
-    "not_as_sent", "not_checked_yet", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
+    "not_as_sent", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
@@ -334,10 +335,15 @@ def latency_bucket(seconds: float) -> str:
     return ">120s"
 
 
+NEAREST: Final = (
+    "nearest"  # an answer with the nearest figures held, not the ones asked for (tools._or_nearest)
+)
+
+
 def outcome_label(outcome: Outcome, kind: str | None = None) -> str:
-    """answered, refused:<kind> or failed:<kind>, with the kind only from the enumerations above."""
+    """answered, answered:nearest, refused:<kind> or failed:<kind>, with the kind only from the enumerations above."""
     if outcome == "answered":
-        return "answered"
+        return f"answered:{NEAREST}" if kind == NEAREST else "answered"
     if outcome == "failed":
         return f"failed:{kind if kind in FAILURE_KINDS else 'error'}"
     return f"refused:{kind if kind in REFUSAL_KINDS else OTHER}"
@@ -350,11 +356,12 @@ def outcome_of_code(code: str) -> tuple[Outcome, str]:
     return ("failed", code) if code in FAILURE_KINDS else ("refused", code)
 
 
-def outcome_of(out: Out) -> tuple[Outcome, str | None]:
-    """How a tool's answer counts: answered, or by its decline's code (outcome_of_code)."""
+def outcome_of(out: Out, *, nearest: bool = False) -> tuple[Outcome, str | None]:
+    """How a tool's answer counts: answered (nearest, when it stood in for the figures asked for, so a gap in what is
+    held still shows in the counts), or by its decline's code (outcome_of_code)."""
     code = tools.declined(out)
     if code is None:
-        return "answered", None
+        return "answered", NEAREST if nearest else None
     return outcome_of_code(code)
 
 
@@ -662,11 +669,11 @@ class CallGuard:
                     box["out"] = tools.message(POISONED, fmt, refused="busy")
                     return
                 left = budget - (time.monotonic() - start)
-                with call_deadline(left), reads_in_call() as reads:
+                with call_deadline(left), reads_in_call() as reads, tools.nearest_in_call() as nearest:
                     box["reads"] = reads  # the same list, so reads made before a failure still count
                     box["out"] = fn()
                 # Read here, in the tool's own context, where its decline (if any) was built.
-                box["status"] = outcome_of(box["out"])
+                box["status"] = outcome_of(box["out"], nearest=bool(nearest))
             except DeadlineExceeded:
                 box["status"] = ("failed", "timeout")
                 box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)
@@ -901,8 +908,7 @@ class Hosted:
     def _private_store_states(self) -> dict[str, private.HubState]:
         if self.registry is None:
             return {}
-        # The private stores this server reads: a restricted source only once it has passed (query.Engine.hosted).
-        served = [d.id for d in self.registry if d.entry.private_store and d.golive.ready]
+        served = [d.id for d in self.registry if d.entry.private_store]
         return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
 
 
@@ -921,6 +927,18 @@ def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, st
         "visible is read live from the publisher for a question that names places and refuses the rest. "
         "docs/dev/hosting.md gives the fix for each state"
     )
+
+
+def _served(everything: Registry) -> Registry:
+    """The sources this deployment serves. An id in HDR_SOURCES_OFF that names no source stops the start; what is off
+    is logged by the one logger PrivacyFilter lets through (source ids are catalogue names, never a question)."""
+    try:
+        reg = everything.switched()
+    except RegistryError as e:
+        raise StartRefused(f"The hosted server did not start: {e}") from e
+    if off := sorted(set(everything.datasets) - set(reg.datasets)):
+        log.warning("sources switched off by %s: %s", SOURCES_OFF_ENV, ", ".join(off))
+    return reg
 
 
 def build_hosted(
@@ -946,7 +964,7 @@ def build_hosted(
     from health_data_registry.server import build_server
 
     cfg = cfg or HostedConfig()
-    reg = registry or load_registry()
+    reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
         hub = Hub(url=cfg.hub_url, cache=cfg.cache)
