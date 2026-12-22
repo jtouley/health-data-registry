@@ -53,7 +53,7 @@ from the server's own registry, so it can't drift from what the server serves.
 | `staging.py`, `transform_gen.py` | The one contract-driven typed projection, and `make contracts`, which writes the dbt project's staging and intermediate models and tests from the contracts |
 | `quality.py`, `release_gate.py` | Each contract's quality rules on every snapshot and live read; the gate that serves a hub release only after a clean dbt build of its pinned inputs |
 | `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log; the gate adds `builds/<build_id>/build.json` and `builds/LATEST` |
-| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict; export-public publishes it as the release's `build.json` |
+| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs, re-hashing every raw file a snapshot cites, and `digest-build` digests the tables dbt wrote; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict and that digest; export-public publishes it as the release's `build.json` |
 | `crawl.py` | Fetch one source into a lake: every attempt logged, raw bytes kept, one snapshot |
 | `publish.py` | `export-public`: hub release with cards, licence texts, Parquet and `manifest.json`; listed-not-hosted cards; pre-publish checks; upload and `release-<run date>` tag |
 | `hub.py` | The hosted read path: immutable hub release, sha256 check, fail-closed contract check, bounded cache |
@@ -65,7 +65,7 @@ from the server's own registry, so it can't drift from what the server serves.
 | `evaluation.py` | Sealed blind sets, the scorer and the release gate |
 | `adapters/` | The generic adapter types ([ADR 0016](adr/0016-crawler-factory.md)): `socrata`, `odata` (WHO GHO), `https_csv`, `https_file`, `html_table`, `pdf_table`, `tableau`, `doi` and `dashboard_export`, each registered with its declared capabilities |
 | `ratchet.py` | CI only, not used by the server: the Trusted gate's ratchet, which fails a pull request that weakens the checks guarding `main` ([dev docs](dev/README.md#the-trusted-gate)) |
-| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `gate`, and one command per tool; `health-data-registry --help` lists them all |
+| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `digest-build`, `gate`, and one command per tool; `health-data-registry --help` lists them all |
 
 ## Data flow
 

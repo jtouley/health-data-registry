@@ -224,14 +224,17 @@ class SocrataConfig(Strict):
     # wide for one link (NHSN's 322); staging still reads only the contract's columns. Declared here, so a reviewer
     # sees it and it is part of the source's method digest.
     select: Literal["contract", "all"] = "contract"
+    max_pages: int = cap(10_000, ceiling=10_000)
 
     @model_serializer(mode="wrap")
     def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # The default isn't written out, so the method digest (and so the snapshot identity) of every Socrata source
-        # that doesn't set it stays what it was before the setting existed.
+        # The defaults aren't written out, so the method digest (and so the snapshot identity) of every Socrata
+        # source that doesn't set them stays what it was before the settings existed.
         data: dict[str, Any] = handler(self)
         if self.select == "contract":
             data.pop("select", None)
+        if self.max_pages == 10_000:
+            data.pop("max_pages", None)
         return data
 
 

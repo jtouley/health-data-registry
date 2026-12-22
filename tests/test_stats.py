@@ -571,3 +571,99 @@ def test_small_but_valid_inputs_are_accepted() -> None:
     on = stats.historical_limits(14, [8, 10, 12])
     assert on.ratio == on.upper_limit and on.flag == "within"
     assert stats.historical_limits(15, [8, 10, 12]).flag == "above"
+
+
+# ---------------------------------------------------------------- overflow, underflow and non-finite guards
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: stats.gamma_cdf(math.nan, 1.0),
+        lambda: stats.gamma_cdf(1.0, math.nan),
+        lambda: stats.gamma_cdf(1.0, math.inf),
+        lambda: stats.gamma_quantile(0.5, math.nan),
+        lambda: stats.gamma_quantile(0.5, math.inf),
+        lambda: stats.t_cdf(math.nan, 5.0),
+        lambda: stats.t_cdf(1.0, math.nan),
+        lambda: stats.t_cdf(1.0, math.inf),
+        lambda: stats.poisson_exact_ci(math.nan),  # type: ignore[arg-type]
+        lambda: stats.poisson_exact_ci(math.inf),  # type: ignore[arg-type]
+        lambda: stats.crude_rate(1, math.nan),
+        lambda: stats.crude_rate(1, math.inf),
+        lambda: stats.rate_ratio(1, math.nan, 1, 10),
+        lambda: stats.rate_ratio(1, 10, 1, math.inf),
+        lambda: stats.binomial_exact_ci(math.nan, 5),  # type: ignore[arg-type]
+        lambda: stats.binomial_exact_ci(1, math.inf),  # type: ignore[arg-type]
+        lambda: stats.rate_ratio_exact(math.nan, 10, 1, 10),  # type: ignore[arg-type]
+        lambda: stats.rate_ratio_exact(1, math.nan, 1, 10),
+        lambda: stats.rate_difference(1, math.nan, 1, 10),
+        lambda: stats.rate_difference(math.nan, 10, 1, 10),  # type: ignore[arg-type]
+        lambda: stats.poisson_trend([2020, 2021, 2022], [1.0, math.nan, 3.0]),
+        lambda: stats.poisson_trend([2020, math.nan, 2022], [1.0, 2.0, 3.0]),
+        lambda: stats.poisson_trend([2020, 2021, 2022], [1.0, 2.0, 3.0], [1.0, math.nan, 1.0]),
+        lambda: stats.least_squares_trend([1, 2, 3], [1.0, math.nan, 3.0], log_scale=False),
+        lambda: stats.least_squares_trend(
+            [1, 2, 3], [1.0, 2.0, 3.0], log_scale=False, intervals=[(0.5, 1.5), (math.nan, 2.5), (2.5, 3.5)]
+        ),
+        lambda: stats.ratio_of_estimates(math.nan, (1.0, 2.0), 1.0, (0.5, 1.5)),
+        lambda: stats.difference_of_estimates(math.nan, (1.0, 2.0), 1.0, (0.5, 1.5)),
+        lambda: stats.direct_standardize([1], [math.nan], [1.0]),
+        lambda: stats.direct_standardize([math.nan], [10.0], [1.0]),  # type: ignore[list-item]
+        lambda: stats.historical_limits(math.nan, [1.0, 2.0]),
+        lambda: stats.historical_limits(1.0, [1.0, math.nan]),
+    ],
+)
+def test_non_finite_inputs_raise_stats_error(call) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(stats.StatsError):
+        call()
+
+
+def test_poisson_trend_overflow_and_underflow_raise_stats_error() -> None:
+    # Wide time span with a steep jump pushes lp + a + b * ti past exp's limit during Newton steps.
+    with pytest.raises(stats.StatsError):
+        stats.poisson_trend([0.0, 1000.0, 2000.0], [1.0, 1.0, 1e12])
+    # Extreme scatter with n = 3 (df = 1, t_0.975 ~ 12.71) pushes b + half past expm1's limit.
+    with pytest.raises(stats.StatsError):
+        stats.poisson_trend([0.0, 0.01, 0.02], [1.0, 1e5, 1.0])
+
+
+def test_least_squares_and_weighted_trend_overflow_and_weight_underflow() -> None:
+    with pytest.raises(stats.StatsError):
+        stats.least_squares_trend([1.0, 2.0, 3.0], [1e-100, 1e100, 1e-100], log_scale=True)
+    # Huge interval widths underflow 1 / se^2 to 0.0 -> would divide by zero without a guard.
+    with pytest.raises(stats.StatsError):
+        stats.least_squares_trend(
+            [1.0, 2.0, 3.0],
+            [1.0, 2.0, 3.0],
+            log_scale=False,
+            intervals=[(0.0, 1e200), (0.0, 1e200), (0.0, 1e200)],
+        )
+
+
+def test_beta_draw_tiny_shapes_do_not_divide_by_zero() -> None:
+    rng = stats.SplitMix64(1)
+    for _ in range(20):
+        draw = stats.beta_draw(rng, 1e-4, 1e-4)
+        assert 0.0 <= draw <= 1.0
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: stats.least_squares_trend([1.0, 2.0, 3.0], [1e200, 2.0, 3.0], log_scale=False),
+        lambda: stats.least_squares_trend([1e200, 2.0, 3.0], [1.0, 2.0, 3.0], log_scale=False),
+        lambda: stats.least_squares_trend(
+            [1.0, 2.0, 3.0],
+            [1e200, 2.0, 3.0],
+            log_scale=False,
+            intervals=[(0.0, 1.0), (1.0, 3.0), (2.0, 4.0)],
+        ),
+        lambda: stats.least_squares_trend(
+            [1.0, 2.0, 3.0], [0.0, 0.0, 0.0], log_scale=False, intervals=[(0.0, 1e-170)] * 3
+        ),
+    ],
+)
+def test_least_squares_extreme_finite_inputs_raise_stats_error(call) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(stats.StatsError):
+        call()

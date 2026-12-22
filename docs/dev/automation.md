@@ -15,7 +15,7 @@ our own.
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp` |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
-| [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; archives a closed PR's leftover `pre-pr/` twin from the retired pre-pr step ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR closes | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
+| [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; tags a merged PR's head ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR merges | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
@@ -85,15 +85,21 @@ ends green with a notice and does nothing. Each starts working on its next run a
    fails, nothing is published or tagged. Without a token, the release is staged and checked and the job ends
    with a notice instead of publishing, and nothing is recorded as served.
 
-   Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the
-   build (`pin-build`: each source's `LATEST` load and its sha256, the contracts, the commit, `uv.lock`, the
-   engines and the dbt vars) and runs `dbt build` on exactly the pinned loads, outside the `hub-publish`
-   environment and with no secret (so dbt and its dependencies never share a job with the publish token); it
-   hands over only `build-pin.json`, `run_results.json` and `manifest.json`, as an artifact. dbt runs with the
-   pin's build id, which it writes into its run record. The gate pins again from the publish job's own
-   checkout, lake and installed dbt and DuckDB, and holds the release unless the two pins match, if the code had
-   uncommitted changes, if the run record names another build id or none, or if the run was not a plain
-   `dbt build` of the whole project (vars, a selection, `--empty`, `--sample` or deferral on its command line).
+   Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build
+   (`pin-build`: each source's `LATEST` load and its sha256, with every raw file it cites re-hashed, the contracts,
+   the commit, `uv.lock`, the engines and the dbt vars) and runs `dbt build` on exactly the pinned loads, outside
+   the `hub-publish` environment and with no secret (so dbt and its dependencies never share a job with the publish
+   token). `digest-build` then writes a content digest of every table dbt wrote. The job hands over only
+   `build-pin.json`, `build-outputs.json`, `run_results.json` and `manifest.json`, as an artifact. dbt runs with
+   the pin's build id, which it writes into its run record. The gate pins again from the publish job's own
+   checkout, lake and installed dbt and DuckDB, re-hashing the raw files again, and holds the release unless the
+   two pins match, if the code had uncommitted changes, if the run record names another build id or none, if the
+   digest of the tables is missing, names another build or dbt run, or lacks a table dbt built, or if the run was
+   not a plain `dbt build` of the whole project (vars, a selection, `--empty`, `--sample` or deferral on its command
+   line). A pass records the digest in `build.json`, which is never rewritten, so a later run of the same build id
+   that wrote other tables is refused as a conflict (#538). `gate --confirm` compares the digest file with that
+   record again, which catches a swapped file, not changed tables: the tables themselves are digested once, in the
+   transform job, and confirm runs after the upload.
    On a pass it writes the build manifest, `builds/<build id>/build.json` (the pinned inputs and the verdict,
    never rewritten), and points `builds/LATEST` at it; a hold writes none and removes `builds/LATEST`.
    `export-public` publishes that file in the release as `build.json` and refuses a build that read other

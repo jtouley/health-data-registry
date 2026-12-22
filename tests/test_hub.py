@@ -30,7 +30,8 @@ from health_data_registry.store import (
     write_ndjson,
 )
 from tests.conftest import RECORDS, raw_fetch
-from tests.test_publish import LISTED_TERMS, RUN, make_lake, write_hub_registry
+from tests.hub_helpers import engine
+from tests.publish_helpers import LISTED_TERMS, RUN, make_lake, write_hub_registry
 
 
 @pytest.fixture
@@ -65,10 +66,6 @@ class Refs:
         self.calls += 1
         return SimpleNamespace(tags=[SimpleNamespace(name=t, target_commit=c) for t, c in self.tags.items()])
 
-
-def engine(reg: Registry, tmp_path: Path, hub_dir: Path | None, **kw: Any) -> Engine:
-    h = Hub(url=str(hub_dir), cache=tmp_path / "cache") if hub_dir else None
-    return Engine(registry=reg, lake=tmp_path / "no-lake", hub=h, cache=tmp_path / "cache", **kw)
 
 
 def test_engine_reads_a_hub_release(tmp_path: Path, reg: Registry, released: Path) -> None:

@@ -196,6 +196,8 @@ def _manifest_path(folder: Path, partition: str) -> Path:
 def stored_rows(lake: Path, ds: Dataset, partition: str) -> dict[tuple[str, ...], dict[str, Any]]:
     """One partition's rows as stored now, by primary key (empty when it has none)."""
     require_private(ds)
+    if not _PARTITION.fullmatch(partition):
+        raise PrivateRefused("bad_partition", f"{partition!r} is not a valid partition name")
     keys = primary_key(ds)
     return {_key(r, keys): r for r in _read_partition(area(lake, ds.id) / f"{partition}.jsonl")}
 
@@ -595,6 +597,31 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     _hub_revision[repo] = swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
 
 
+def _remove_dir_logged(path: Path) -> None:
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        logging.getLogger(__name__).warning("private: could not remove %s: %s", path, e)
+
+
+def _replace_dir(fresh: Path, cache: Path) -> None:
+    old = cache.with_name(f".{cache.name}.old")
+    if old.exists() and cache.exists():
+        shutil.rmtree(old)
+    moved_old = cache.exists()
+    if moved_old:
+        cache.rename(old)
+    try:
+        fresh.rename(cache)
+    except BaseException:
+        if moved_old and old.exists() and not cache.exists():
+            old.rename(cache)
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise
+    if moved_old and old.exists():
+        _remove_dir_logged(old)
+
+
 def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
     """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
     upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
@@ -603,6 +630,9 @@ def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloade
     for folder in reversed([cache.parent, *cache.parent.parents]):
         if folder == owner_only_from or owner_only_from in folder.parents:
             _private_dir(folder)
+    old = cache.with_name(f".{cache.name}.old")
+    if not cache.exists() and old.exists():
+        old.rename(cache)
     fresh = cache.with_name(f".{cache.name}.new")
     if fresh.exists():
         shutil.rmtree(fresh)
@@ -614,9 +644,7 @@ def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloade
     except BaseException:
         shutil.rmtree(fresh, ignore_errors=True)
         raise
-    if cache.exists():
-        shutil.rmtree(cache)
-    fresh.rename(cache)
+    _replace_dir(fresh, cache)
     return revision
 
 
@@ -839,9 +867,12 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
     is passed). Returns one plain line per thing deleted or skipped.
     """
     done: list[str] = []
+    hub = hub_cache(lake, source_id)
     for folder, what in (
         (area(lake, source_id), "local private area"),
-        (hub_cache(lake, source_id), "hub cache"),
+        (hub, "hub cache"),
+        (hub.with_name(f".{hub.name}.old"), "previous hub cache"),
+        (hub.with_name(f".{hub.name}.new"), "staging hub cache"),
     ):
         if folder.exists():
             shutil.rmtree(folder)
