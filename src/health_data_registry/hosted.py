@@ -737,6 +737,62 @@ class CallGuard:
         with self._state:
             self._free_owners.discard(owner)
 
+    def _acquire_slot(self, engine_free: bool, owner: object, remaining: float) -> bool:
+        return self._acquire_free(owner) if engine_free else self._acquire(owner, remaining)
+
+    def _release_slot(self, engine_free: bool, owner: object) -> None:
+        if engine_free:
+            self._release_free(owner)
+        else:
+            self._release(owner)
+
+    def _run_work(
+        self,
+        fn: Callable[[], Out],
+        fmt: Fmt,
+        engine_free: bool,
+        owner: object,
+        start: float,
+        budget: float,
+        box: dict[str, Any],
+    ) -> None:
+        if not self._acquire_slot(engine_free, owner, budget - (time.monotonic() - start)):
+            box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
+            return
+        try:
+            if self.poisoned():  # became poisoned while this call waited for the engine
+                box["status"] = ("refused", "poisoned")
+                box["out"] = tools.message(POISONED, fmt, refused="busy")
+                return
+            left = budget - (time.monotonic() - start)
+            with call_deadline(left), reads_in_call() as reads:
+                box["reads"] = reads  # the same list, so reads made before a failure still count
+                box["out"] = fn()
+            # Read here, in the tool's own context, where its decline (if any) was built.
+            box["status"] = outcome_of(box["out"])
+        except HelpersBusy:  # too many downloads outlived their calls: no more is started
+            box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
+        except DeadlineExceeded:
+            box["status"] = ("failed", "timeout")
+            box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)
+        except Exception as e:  # noqa: BLE001 - every failure becomes plain words
+            box["out"] = tools.refusal(e, fmt)
+            box["status"] = outcome_of_exception(e)
+        finally:
+            self._release_slot(engine_free, owner)
+
+    def _handle_stuck(
+        self, worker: threading.Thread, engine_free: bool, owner: object, budget: float, fmt: Fmt
+    ) -> tuple[tuple[Literal["failed"], str], Out]:
+        if not engine_free:
+            # The body ignored its deadline (e.g. inside a library call): answer anyway and poison until it ends.
+            self._interrupt()
+            with self._state:
+                self._stuck.append(worker)
+            self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
+        # An engine-free call holds no engine, so nothing is poisoned or interrupted; it keeps its slot until it ends.
+        return ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
+
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         start = time.monotonic()
         engine_free = tool in ENGINE_FREE_TOOLS
@@ -752,58 +808,19 @@ class CallGuard:
             self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
             return refused
 
-        def acquire() -> bool:
-            if engine_free:
-                return self._acquire_free(owner)
-            return self._acquire(owner, budget - (time.monotonic() - start))
-
-        def release() -> None:
-            if engine_free:
-                self._release_free(owner)
-            else:
-                self._release(owner)
-
-        def work() -> None:
-            if not acquire():
-                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
-                return
-            try:
-                if self.poisoned():  # became poisoned while this call waited for the engine
-                    box["status"] = ("refused", "poisoned")
-                    box["out"] = tools.message(POISONED, fmt, refused="busy")
-                    return
-                left = budget - (time.monotonic() - start)
-                with call_deadline(left), reads_in_call() as reads:
-                    box["reads"] = reads  # the same list, so reads made before a failure still count
-                    box["out"] = fn()
-                # Read here, in the tool's own context, where its decline (if any) was built.
-                box["status"] = outcome_of(box["out"])
-            except HelpersBusy:  # too many downloads outlived their calls: no more is started
-                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
-            except DeadlineExceeded:
-                box["status"] = ("failed", "timeout")
-                box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)
-            except Exception as e:  # noqa: BLE001 - every failure becomes plain words
-                box["out"] = tools.refusal(e, fmt)
-                box["status"] = outcome_of_exception(e)
-            finally:
-                release()
-
-        worker = threading.Thread(target=copy_context().run, args=(work,), daemon=True, name=f"tool-{tool}")
+        worker = threading.Thread(
+            target=copy_context().run,
+            args=(self._run_work, fn, fmt, engine_free, owner, start, budget, box),
+            daemon=True,
+            name=f"tool-{tool}",
+        )
         worker.start()
         worker.join(budget + GRACE_S)
-        if worker.is_alive() and engine_free:
-            # It holds no engine, so nothing is poisoned or interrupted; it keeps its slot until it ends, so stuck
-            # engine-free calls never number more than cfg.engine_free_calls.
-            box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
-        elif worker.is_alive():  # the body ignored its deadline (e.g. inside a library call): answer anyway
-            self._interrupt()
-            with self._state:
-                self._stuck.append(worker)  # poisoned until it ends: no new call runs beside it
-            self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
-            box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
-        out: Out = box["out"]
-        outcome, kind = box["status"]
+        if worker.is_alive():
+            (outcome, kind), out = self._handle_stuck(worker, engine_free, owner, budget, fmt)
+        else:
+            out = box["out"]
+            outcome, kind = box["status"]
         # Served whole, whatever its length (#780): no answer is refused for its size. One over the mark puts its
         # notes first, so a client that cuts a long result keeps the licence, provenance and caveats.
         size = wire_size(out)
