@@ -21,6 +21,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
+| `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |
 | `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); gates nothing |
 | `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, and the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
@@ -155,7 +156,7 @@ These hold for every change:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, discover, export-public --to,
-                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer
+                  check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
                   and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
@@ -201,9 +202,10 @@ src/health_data_registry/
                   with the private_tier var read it, and the gate holds every build that sets that var
   build_manifest.py ADR 0017's build manifest: `pin-build` pins every input before dbt runs (snapshot ids, raw
                   and records sha256s, the owner-decision export, contracts, semantic models, transform/ files,
-                  commit, uv.lock, engines, dbt vars); on a pass the gate writes builds/<build_id>/build.json once,
-                  byte-identical on a rebuild, with its verdict; export-public puts it in the release and
-                  provenance names it
+                  commit, uv.lock, engines, dbt vars), re-hashing every raw file a snapshot cites; `digest-build`
+                  digests the tables dbt wrote; on a pass the gate writes builds/<build_id>/build.json once,
+                  byte-identical on a rebuild, with its verdict and that digest; export-public puts it in the
+                  release and provenance names it
   quality.py      runs each contract's ODCS quality rules (with dimension and severity), a has-rows check and
                   fill-rate checks on every snapshot and live read; rule SQL passes sql_guard and runs read-only;
                   data failures become caveats, rule errors stay apart for maintainers

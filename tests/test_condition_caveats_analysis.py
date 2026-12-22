@@ -19,8 +19,8 @@ import yaml
 from health_data_registry import analysis
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
+from tests import published_measures_helpers as rates
 from tests import test_analysis as counts
-from tests import test_published_measures as rates
 
 LEGIONELLOSIS = "Toy legionellosis caveat: read the year-end figure, never a sum of weeks."
 PERTUSSIS = "Toy pertussis caveat: never shown beside a legionellosis figure."

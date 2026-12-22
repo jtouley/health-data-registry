@@ -257,7 +257,7 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
 
 
 def test_real_nndss_generic_label_reads_running_total_at_one_week(tmp_path: Path) -> None:
-    from tests.test_real_contracts import nndss
+    from tests.real_contracts_helpers import nndss
 
     rows = [
         nndss("KANSAS", "2", m3="9", week=51, label="Tularemia"),
@@ -612,7 +612,7 @@ def test_general_words_never_pick_a_label() -> None:
 
 def test_nearest_served_skips_a_state_row_that_leaves_out_part_of_the_state(tmp_path: Path) -> None:
     """NNDSS 'New York' leaves out New York City, so it is never offered for Brooklyn; Kansas is whole."""
-    from tests.test_real_contracts import nndss
+    from tests.real_contracts_helpers import nndss
 
     rows = [
         nndss("NEW YORK", "2", m3="9", label="Tularemia"),

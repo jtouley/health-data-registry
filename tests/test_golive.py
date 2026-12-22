@@ -23,7 +23,7 @@ from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
-from tests.test_publish import write_hub_registry
+from tests.publish_helpers import write_hub_registry
 
 pytestmark = pytest.mark.usefixtures("golive_enforced")
 
@@ -754,7 +754,7 @@ def test_hosted_discovery_shows_a_release_published_before_it_passed_as_servable
     other, so discovery never marks it not yet live (#868 made discovery and reads agree by refusing both; now
     neither refuses)."""
     from health_data_registry import tools
-    from tests.test_contract_compatibility import _release
+    from tests.contract_compatibility_helpers import _release
 
     ds_id = "cdc_arbonet_wnv"
     reg = _served(load_registry(REPO), {ds_id: True})
@@ -780,7 +780,7 @@ def test_hosted_discovery_fails_closed_under_time(tmp_path: Path, monkeypatch: p
     """#868's review, kept: running out of time while discovery asks the hub release about a source stops the call
     (deadline.DeadlineExceeded), never reads as servable."""
     from health_data_registry import deadline
-    from tests.test_contract_compatibility import _release
+    from tests.contract_compatibility_helpers import _release
 
     reg = _served(load_registry(REPO), {"cdc_arbonet_wnv": True})
     ds = reg.get("cdc_arbonet_wnv")

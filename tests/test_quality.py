@@ -14,6 +14,7 @@ from health_data_registry.registry import Column, RegistryError, load_registry
 from health_data_registry.staging import stage_checked
 from health_data_registry.store import Manifest, build_snapshot, judge_snapshot, latest_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
+from tests.quality_helpers import RULED
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -358,15 +359,6 @@ def test_registry_refuses_a_contract_with_a_bad_rule(tmp_path: Path) -> None:
     )
     with pytest.raises(RegistryError, match="toy_cases.cases.c: dimension must be one of"):
         load_registry(write_registry(tmp_path / "reg", contract=bad))
-
-
-RULED = CONTRACT.replace(
-    '          - {property: missingCodes, value: ["-", "N"]}\n',
-    '          - {property: missingCodes, value: ["-", "N"]}\n'
-    "        quality:\n"
-    "          - {id: cases_under_5000, type: sql, query: 'SELECT COUNT(*) FROM {object} WHERE cases >= 5000',"
-    " mustBe: 0, dimension: accuracy, severity: error, description: Toy bound.}\n",
-)
 
 
 def _blocked_snapshot(tmp_path: Path, contract: str = RULED) -> tuple[Any, Path, Any]:
@@ -723,3 +715,62 @@ def test_a_rerun_of_a_sample_reports_the_current_rules_not_the_stored_record(tmp
     # The kept file's stored record is never rewritten.
     (manifest_path,) = (lake / "datasets" / "toy_cases").rglob("manifest.json")
     assert Manifest.read(manifest_path).quality == first.quality
+
+
+def test_object_is_replaced_outside_string_literals_only() -> None:
+    """A quoted value holding the text {object} keeps its value; only the placeholder becomes the relation (#570),
+    here and in the dbt test, which replaces {object} in the same text again."""
+    import duckdb
+
+    from health_data_registry.quality import _guard_rule_sql, object_sql
+
+    query = "SELECT count(*) FROM {object} WHERE label NOT IN ('a{object}b', 'it''s {object}', 'plain')"
+    sql = object_sql(query, '"t"')
+    assert sql.count('"t"') == 1 and "{object}" not in sql
+    assert object_sql(query).replace("{object}", '"t"') == sql  # the dbt macro's replace, after measure_sql
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE t AS SELECT * FROM (VALUES ('a{object}b'), ('it''s {object}'), ('plain'), ('x')) v(label)"
+    )
+    assert con.execute(sql).fetchone() == (1,)
+    _guard_rule_sql(query, frozenset({"label"}), "test")  # the guard reads the rewritten value as one value
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        """SELECT count("Men's") FROM {object} WHERE label = 'a'""",
+        "SELECT count(*) -- the publisher's rule\nFROM {object} WHERE label = 'b'",
+        "SELECT count(*) /* it's */ FROM {object} WHERE label = 'c'",
+    ],
+)
+def test_an_apostrophe_in_a_comment_or_a_quoted_name_is_not_a_string(query: str) -> None:
+    """The placeholder between such an apostrophe and a real string is still the relation (#1091's review)."""
+    from health_data_registry.quality import object_sql
+
+    sql = object_sql(query, '"t"')
+    assert "{object}" not in sql and 'FROM "t"' in sql and "{' || 'object}" not in sql
+
+
+def test_an_accepted_label_holding_object_stays_a_value_in_the_dbt_test() -> None:
+    """An invalidValues rule's labels go through the same rewrite, so the dbt macro's own replace of {object}
+    leaves an accepted label alone (#1091's review)."""
+    import duckdb
+
+    rule = q.Rule(
+        "codes",
+        "library",
+        "d",
+        "conformity",
+        "error",
+        "mustBe",
+        0,
+        column="label",
+        metric="invalidValues",
+        valid_values=("a{object}b", "ok"),
+    )
+    dbt_sql = q.measure_sql(rule, "{object}").replace("{object}", '"t"')  # what the odcs_check macro runs
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('a{object}b'), ('ok'), ('bad')) v(label)")
+    assert con.execute(dbt_sql).fetchone() == (1,)
+    assert con.execute(q.measure_sql(rule, '"t"')).fetchone() == (1,)

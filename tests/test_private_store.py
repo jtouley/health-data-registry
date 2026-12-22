@@ -16,7 +16,8 @@ from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch
-from tests.test_doi_abstracts import FakeApis, cr_item, crossref_body, raw, two_pages
+from tests.doi_abstracts_helpers import FakeApis, cr_item, crossref_body, raw, two_pages
+from tests.private_store_helpers import a_row
 
 DOI_A, DOI_B = "10.1093/ofid/ofaf695.001", "10.1093/ofid/ofaf695.002"
 
@@ -24,17 +25,6 @@ DOI_A, DOI_B = "10.1093/ofid/ofaf695.001", "10.1093/ofid/ofaf695.002"
 @pytest.fixture
 def reg() -> Registry:
     return load_registry()
-
-
-def a_row(doi_: str, **over: Any) -> dict[str, Any]:
-    r: dict[str, Any] = {
-        "doi": doi_, "conference": "IDWeek", "year": 2025, "granularity": "abstract", "title": "T",
-        "doi_url": f"https://doi.org/{doi_}", "page_url": f"https://doi.org/{doi_}", "abstract_tier": "link_only",
-        "metadata_sources": "crossref", "metadata_terms": "x", "source_url": "https://api.crossref.org/x",
-        "raw_sha256": "0" * 64, "retrieved_at": "2026-11-24T12:00:00+00:00",
-    }  # fmt: skip
-    r.update(over)
-    return r
 
 
 # ------------------------------------------------------------------------------------------------ write

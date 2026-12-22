@@ -2036,24 +2036,6 @@ def _all_gates(ds: Dataset) -> list[str]:
     ]
 
 
-def _term_series(ds: Dataset, term: str) -> list[Series]:
-    """The series a condition name reaches: named for it, or the generic series bound to it; a name (a GBD cause,
-    a label read by named series under another name) that reaches none of them stands for every series here."""
-    series = [s for s in ds.semantic.series if term in (s.condition, s.label)]
-    series += ds.condition_series(term) if term in ds.condition_labels else []
-    return series or [
-        *ds.semantic.series,
-        *(g.bind("(any catalogued condition)", None) for g in ds.semantic.generic_series),
-    ]
-
-
-def _term_answers(ds: Dataset, term: str, said: set[str]) -> bool:
-    """Whether a named condition reaches a series the question may get: a name whose every series answers only a
-    question using its words (asked_with) needs one of them, as get_series does (series_for)."""
-    series = _term_series(ds, term)
-    return not series or any(asks_for(s, said, ds.matching) for s in series)
-
-
 def declared_measures(ds: Dataset) -> set[str]:
     return {s.measure for s in ds.semantic.series} | {g.measure for g in ds.semantic.generic_series}
 
