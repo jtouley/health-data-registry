@@ -243,3 +243,49 @@ def test_unresolved_geography_basis_blocks_gbd_keys(tmp_path: Path) -> None:
     text = str(tools.describe_dataset(reg, "toy_cases"))
     assert "Places are by: unresolved: facility location or patient residence" in text
     assert "Rate denominator: residents per 100,000" in text
+
+
+@pytest.mark.parametrize(
+    ("asked", "code"),
+    [("Kenya", "KEN"), ("ken", "KEN"), ("Turkey", "TUR"), ("Türkiye", "TUR"), ("South Korea", "KOR"),
+     ("Iran", "IRN"), ("The Gambia", "GMB"), ("African Region", "AFR"), ("Georgia (country)", "GEO"),
+     ("Georgia", None), ("Michigan", None), ("Korea", None), ("Nowhere", None)],
+)  # fmt: skip
+def test_a_country_is_read_by_name(asked: str, code: str | None) -> None:
+    """A name that is also a US state's is the state; one two countries share is no country."""
+    assert geo.country_code(asked) == code
+
+
+def test_a_who_code_is_shown_by_name() -> None:
+    assert geo.country_label("KEN") == "Kenya" and geo.country_label("GEO") == "Georgia (country)"
+    assert geo.country_label("WB_LMI") is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "same"),
+    [("Detroit", True), ("City of Detroit", True), ("Detroit, MI", True), ("Detroit, Michigan", True),
+     ("Detroit, Texas", False), ("Michigan", False), ("Wayne County, Michigan", False), ("Nowhere", False)],
+)  # fmt: skip
+def test_the_words_that_name_one_city(asked: str, same: bool) -> None:
+    assert geo.same_place(asked, "Detroit") is same
+
+
+def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
+    """The Detroit Health Department's sources have one figure, for Detroit, as their contracts declare."""
+    reg = load_registry()
+    for source in ("detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily"):
+        ds = reg.get(source)
+        assert {p.key for p in ds.contract.conformed_places} == {"US-26163/detroit"}
+        for s in ds.semantic.series:
+            assert not tools.not_by_place(s, ["Detroit"]) and tools.not_by_place(s, ["Michigan"])
+            assert tools.elsewhere(s, ["Detroit", "Michigan"]) == ["Michigan"]
+
+
+def test_place_is_must_be_a_place_the_contract_declares(tmp_path: Path) -> None:
+    semantic = POOLED_SEMANTIC.replace(
+        "    place_coverage: the toy sites combined, not by state\n",
+        "    place_coverage: the City of Detroit\n    place_is: Detroit\n",
+    )
+    write_registry(tmp_path, semantic=semantic)
+    with pytest.raises(RegistryError, match="no place the contract's conformedDimensions declares"):
+        load_registry(tmp_path)

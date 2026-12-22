@@ -32,6 +32,7 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    elsewhere,
     message,
     not_listed_words,
     provenance_note,
@@ -187,6 +188,13 @@ def interval_note(ds: Dataset, s: Series, metric: str | None = None) -> str:
     return (m.uncertainty_reason or "the publisher gives no interval for this figure").rstrip(".")
 
 
+def _other_places(s: Series, locations: Sequence[str], area: str | None) -> list[str]:
+    """The places asked that a series with one figure for `area` is not the figure for."""
+    if s.place_is is not None:
+        return elsewhere(s, locations)
+    return [p for p in locations if geo.key_for(p) is not None and _place_key(p) != area]
+
+
 def read(
     engine: Engine,
     ds: Dataset,
@@ -220,7 +228,7 @@ def read(
         # One figure for the area the series declares (place_coverage). A place asked that is a known place other
         # than that area gets nothing; words that name no known place (e.g. the area's own name) read the figure.
         area = _whole_area(ds)
-        other = [p for p in locations if geo.place(p) is not None and _place_key(p) != area]
+        other = _other_places(s, locations, area)
         if other:
             return [], [
                 f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "

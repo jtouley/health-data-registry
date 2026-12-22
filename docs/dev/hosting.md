@@ -20,8 +20,14 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 - **Data:** only an immutable release of the open data hub: `HDR_HUB`, default `hf://datasets/jtouley/health-data-registry`,
   resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`), checked against the
   release manifest's sha256 and contract versions ([hub.py](../../src/health_data_registry/hub.py)). Never a
-  local lake. Restricted sources are read live by their rules. The private tier (`HDR_PRIVATE_HF_TOKEN`, a Space
-  secret) is read only from the environment; its reader is not on this branch yet (see Open items).
+  local lake. Restricted sources are read live by their rules, or from their private store with
+  `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
+- **Every source is served** ([ADR 0027](../adr/0027-every-source-served-off-switch-per-source.md)). To switch
+  some off, set `HDR_SOURCES_OFF` to their ids, separated by commas (for example
+  `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off, and warns about an id
+  that names no source.
+- **Browser:** the image holds headless Chromium (about 290 MB) for the sources whose catalog entry says
+  `browser: true`, the Detroit and Michigan dashboards. It starts only for a question that reads one.
 - **Every tool is read-only** (`readOnlyHint`), as on stdio.
 - **Warm start:** at start-up a background thread resolves the release, reads its manifest and opens the
   engine, so the first question doesn't wait for that. `/healthz` answers at once with
@@ -268,7 +274,7 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
    `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart;
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
-   (read-only) once the private tier ships. Never put a token or key in a file.
+   (read-only) for the private stores; `HDR_SOURCES_OFF` to switch sources off. Never put a token or key in a file.
 
    When the server serves a private store, the warm start logs one line after it is done:
    `private stores at start-up: {"<source id>": "<state>", ...}`. It is info when every store is `visible`, and a

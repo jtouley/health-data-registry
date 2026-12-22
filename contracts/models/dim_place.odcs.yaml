@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -154,10 +154,38 @@ customProperties:
         - {alias: national, key: USA, readIn: [labels]}
         - {alias: nation, key: USA, readIn: [labels]}
         - {alias: new york state, key: US-36, readIn: [labels, questions]}
+        - {alias: pri, key: US-72, readIn: [labels]}
         - {alias: washington dc, key: US-11, readIn: [questions]}
         - {alias: "washington, dc", key: US-11, readIn: [questions]}
         - {alias: washington d.c., key: US-11, readIn: [questions]}
         - {alias: "washington, d.c.", key: US-11, readIn: [questions]}
+      # Everyday and former names of a country, beside its ISO short name in `countries`: how a question may name it.
+      # "Georgia" alone is the US state, so the country is asked for as "Georgia (country)".
+      countryAliases:
+        - {alias: uk, key: GBR}
+        - {alias: great britain, key: GBR}
+        - {alias: russia, key: RUS}
+        - {alias: south korea, key: KOR}
+        - {alias: north korea, key: PRK}
+        - {alias: dr congo, key: COD}
+        - {alias: drc, key: COD}
+        - {alias: congo-kinshasa, key: COD}
+        - {alias: congo-brazzaville, key: COG}
+        - {alias: republic of the congo, key: COG}
+        - {alias: ivory coast, key: CIV}
+        - {alias: turkey, key: TUR}
+        - {alias: vietnam, key: VNM}
+        - {alias: laos, key: LAO}
+        - {alias: syria, key: SYR}
+        - {alias: brunei, key: BRN}
+        - {alias: czech republic, key: CZE}
+        - {alias: cape verde, key: CPV}
+        - {alias: swaziland, key: SWZ}
+        - {alias: burma, key: MMR}
+        - {alias: east timor, key: TLS}
+        - {alias: macedonia, key: MKD}
+        - {alias: uae, key: ARE}
+        - {alias: georgia (country), key: GEO}
       whoRegions:
         - {key: WHO-AFR, name: African Region}
         - {key: WHO-AMR, name: Region of the Americas}

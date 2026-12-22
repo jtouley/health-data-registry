@@ -199,19 +199,14 @@ def test_a_no_excerpt_refusal_is_in_plain_words(reg: Registry, tmp_path: Path) -
     assert str(why.value) == "CROI Foundation's abstract text could not be matched to these abstracts."
 
 
-def test_the_hosted_server_shows_no_excerpt_from_a_store_not_yet_checked(
-    reg: Registry, tmp_path: Path
-) -> None:
+def test_the_hosted_server_never_quotes_an_abstract(reg: Registry, tmp_path: Path) -> None:
+    """CROI's text is never public, and anyone can reach the hosted server (ADR 0027): titles and links only."""
     eng = _lake(reg, tmp_path)
     eng.hosted = True
-    text = reg.get(TEXT)
-    assert not text.golive.ready
-    with pytest.raises(QueryRefused) as why:
-        eng.excerpts(text, [("101", 2025)], ["abstract_number", "year"])
-    assert why.value.code == "not_checked_yet"
-    eng.hosted = False
-    got, _ = eng.excerpts(text, [("101", 2025)], ["abstract_number", "year"])
-    assert list(got) == [("101", "2025")] and got[("101", "2025")].startswith("Background Tenofovir")
+    out = _json(tools.find_prior_work(reg, eng, condition="hiv", conference="CROI", fmt="json"))
+    rows = _rows(out)
+    assert rows and all(r["link"] and r["excerpt"] == "none shown (read it at the link)" for r in rows)
+    assert "Background" not in str(out) and "terms keep its abstract text off this shared server" in str(out)
 
 
 def test_query_sql_never_reads_the_croi_text_store(reg: Registry, tmp_path: Path) -> None:
@@ -489,10 +484,10 @@ def test_describe_and_provenance_never_offer_the_text_store_as_a_table(reg: Regi
     }
 
 
-def test_the_hosted_server_gives_no_provenance_for_a_text_store_not_yet_checked(
+def test_the_hosted_server_gives_a_text_stores_provenance_without_its_text(
     reg: Registry, tmp_path: Path
 ) -> None:
     eng = _lake(reg, tmp_path)
     eng.hosted = True
     prov = _json(tools.get_provenance(reg, eng, source_id=TEXT, fmt="json"))
-    assert prov["refused"] == "not_checked_yet"
+    assert "refused" not in prov and "Background" not in str(prov)

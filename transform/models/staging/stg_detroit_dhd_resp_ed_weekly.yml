@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
@@ -86,9 +86,10 @@ models:
           severity: warn
   - name: share_flag
     data_type: varchar
-    description: A suppression marker on the week's share, exactly as the dashboard would show it. The chart showed
-      none on 2026-11-24, so no marker is quoted; this column is read so that a share the dashboard starts to suppress
-      comes back empty with its marker, never as a number.
+    description: A suppression marker on the week's share, exactly as the dashboard would show it. The dashboard
+      sends this field only while a share is suppressed (it sent none on 2026-11-24 or 2026-12-22), so a read without
+      it leaves the column empty; it is read so that a share the dashboard starts to suppress comes back empty with
+      its marker, never as a number.
     meta:
       logical_type: string
       physical_type: VARCHAR

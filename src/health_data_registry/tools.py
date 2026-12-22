@@ -3429,6 +3429,8 @@ def _match_places(
         # asked for, is never fetched for it.
         return {}, list(locations)
     raw_values = engine.distinct_values(ds.id, col.name)
+    if ds.entry.level == "international":
+        return _match_countries(col, raw_values, locations)
     out: dict[Any, str] = {}
     for raw in raw_values:
         k = key(str(raw))
@@ -3436,6 +3438,19 @@ def _match_places(
             out[raw] = k if _place_of(col, str(raw)) else col.display_label(str(raw))
     got = {key(v) for v in out.values()}
     return out, [a for a, k in wanted.items() if k not in got]
+
+
+def _match_countries(
+    col: Column, raw_values: Sequence[Any], locations: Sequence[str]
+) -> tuple[dict[Any, str], list[str]]:
+    """_match_places for a source whose places are codes (KEN): asked for by name ("Kenya") or code, shown by name."""
+    key = _place_key(col)
+    codes = {str(raw): raw for raw in raw_values}
+    by_key = {key(code): code for code in codes}
+    asked = {loc: geo.country_code(loc) or by_key.get(key(loc), "") for loc in locations}
+    shown = set(asked.values()) if locations else set(codes)
+    out = {raw: geo.country_label(c) or col.display_label(c) for c, raw in codes.items() if c in shown}
+    return out, [loc for loc, code in asked.items() if code not in codes]
 
 
 class SeriesRow(NamedTuple):
@@ -3555,6 +3570,16 @@ def unconfirmed_clause(named: Sequence[str], done: str = "shown") -> str:
     return f"it is not {done} as the figure for {_listed(named, 'or')}, since the publisher does not say that it is"
 
 
+def elsewhere(s: Series, locations: Sequence[str]) -> list[str]:
+    """The places asked that a series with one figure for a whole area is not the figure for (Series.place_is)."""
+    return [p for p in locations if s.place_is is None or not geo.same_place(p, s.place_is)]
+
+
+def not_by_place(s: Series, locations: Sequence[str]) -> bool:
+    """Whether a series has only one figure for a whole area, and that area is none of the places asked."""
+    return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -3563,7 +3588,7 @@ def series_rows(
     year_start: int | None,
     year_end: int | None,
 ) -> tuple[list[SeriesRow], list[str], str]:
-    if s.location_dimension is None and locations:
+    if not_by_place(s, locations):
         others, maybe = split_unconfirmed([s], locations)
         said = [f"nothing is shown for {_listed(others, 'or')}"] if others else []
         if maybe:
@@ -3580,7 +3605,7 @@ def series_rows(
             ),
         )
     places: dict[Any, str] = {}
-    unmatched: list[str] = []
+    unmatched = elsewhere(s, locations)
     filters: dict[str, Any] = dict(s.filters)
     group_by = [s.time_dimension]
     if s.location_dimension:
@@ -4182,16 +4207,12 @@ def get_series(
     not_read: dict[str, str] = {}
     # The live sources this question will read, read from their publishers at the same time first (bounded).
     with engine.prefetched_live(
-        [
-            ds
-            for ds, s in matches
-            if not (s.location_dimension is None and locations) and not_read_live(ds, locations) is None
-        ]
+        [ds for ds, s in matches if not not_by_place(s, locations) and not_read_live(ds, locations) is None]
     ):
         for ds, s in matches:
             if ds.id in failed or ds.id in not_read:
                 continue  # one refusal per source: its other series are never tried again in the same answer
-            if s.location_dimension is None and locations:
+            if not_by_place(s, locations):
                 # one figure for the publisher's whole area: never shown as a place's
                 placeless.append((ds, s))
                 continue
@@ -4522,17 +4543,13 @@ def get_aligned_with_gbd(
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
     with engine.prefetched_live(
-        [
-            ds
-            for ds, s in matches
-            if not (s.location_dimension is None and locations) and not_read_live(ds, locations) is None
-        ]
+        [ds for ds, s in matches if not not_by_place(s, locations) and not_read_live(ds, locations) is None]
     ):
         for ds, s in matches:
             xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
             if ds.id in skipped:
                 continue  # one refusal per source: its other series are never tried again in the same answer
-            if s.location_dimension is None and locations:
+            if not_by_place(s, locations):
                 notes.append(
                     f"Also served, as one figure for a whole area rather than by place (ask again without places to see "
                     f"it): {s.label} ({ds.id})."

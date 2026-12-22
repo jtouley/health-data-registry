@@ -19,7 +19,7 @@ import yaml
 from health_data_registry import golive
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
@@ -695,38 +695,32 @@ def test_a_passed_source_with_no_lake_copy_still_stops_the_export(
         export_public(reg, tmp_path / "empty-lake", str(tmp_path / "out"), run_date=RUN)
 
 
-def test_the_hosted_engine_still_holds_back_a_restricted_source_that_hasnt_passed(tmp_path: Path) -> None:
-    """sharp-edges on #837: ADR 0024 serves the `hosting: public` sources; a restricted one (read live, or from a
-    private store) that hasn't passed is still not read on the hosted server until the maintainer decides it. The
-    stdio server and the CLI read it as before."""
-    from health_data_registry import query
-
+def test_the_hosted_engine_reads_a_restricted_source_that_hasnt_passed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0027: no question set holds a source back on the hosted server, restricted ones included."""
     reg = load_registry(REPO)
     ds = next(d for d in reg if not d.entry.hosted and not d.golive.ready and d.entry.tier == "live")
-    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
-    with pytest.raises(QueryRefused) as e:
-        eng._obtain(ds)
-    assert e.value.code == "not_checked_yet" and ds.entry.source.landing_url in e.value.next_step
-    assert "No numbers were read" in str(e.value) and ds.entry.source.landing_url not in str(e.value)
-    # The rate tools leave such a source out beside one they can read (analysis.Unread): the note keeps its step.
-    from health_data_registry.analysis import Unread
-    from health_data_registry.tools import NEXT_STEP_HEADING
+    eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=True, hosted=True)
+    read: list[str] = []
+    monkeypatch.setattr(eng, "_fetch_live", lambda d, fallback=None: read.append(d.id))
+    monkeypatch.setattr(eng, "_reconnect", lambda: None)
+    eng._obtain(ds)
+    assert read == [ds.id]
 
-    unread = Unread()
-    unread.add(ds, e.value)
-    for note in (*unread.notes(), unread.sentences()):
-        assert f"{NEXT_STEP_HEADING} {e.value.next_step}" in note, note
-        assert note.count(ds.entry.source.landing_url) == 1, note
-    assert eng.not_served_reason(ds.id) == query.RESTRICTED_NOT_CHECKED
-    local = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=False)
-    assert local.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED
-    import dataclasses
 
-    passed = dataclasses.replace(
-        reg, datasets={**reg.datasets, ds.id: dataclasses.replace(ds, golive=golive.GoLive(True))}
-    )
-    eng2 = Engine(registry=passed, lake=tmp_path / "none", hub=None, fetch_at_run_time=False, hosted=True)
-    assert eng2.not_served_reason(ds.id) != query.RESTRICTED_NOT_CHECKED
+def test_a_source_is_switched_off_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = toy_root(tmp_path)
+    add_dataset(root, "toy_new")
+    reg = load_registry(root)
+    monkeypatch.delenv("HDR_SOURCES_OFF", raising=False)
+    assert reg.switched() is reg
+    monkeypatch.setenv("HDR_SOURCES_OFF", "toy_new, no_such_source")
+    assert set(reg.datasets) - set(reg.switched().datasets) == {"toy_new"}
+    assert "no catalogued source: no_such_source" in caplog.text and "HDR_SOURCES_OFF: toy_new" in caplog.text
+    assert "toy_new" in reg.datasets  # validate, refresh and publishing see every source
 
 
 def test_a_release_built_from_another_contract_text_carries_the_note(tmp_path: Path) -> None:

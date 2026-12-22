@@ -4,8 +4,8 @@
 The same tools as the stdio server (server.build_server), with these rules on top:
 
 - Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
-  17) is answered all the same, with a short note saying so (ADR 0024). A restricted source (read live or from a
-  private store) that hasn't passed is still not read here, until the maintainer decides (query.RESTRICTED_NOT_CHECKED).
+  17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
+  from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
@@ -270,7 +270,7 @@ TOOL_KINDS = frozenset({
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
-    "not_as_sent", "not_checked_yet", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
+    "not_as_sent", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered", "private_store_token_refused",
     "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
     "robots_disallowed",
@@ -901,8 +901,7 @@ class Hosted:
     def _private_store_states(self) -> dict[str, private.HubState]:
         if self.registry is None:
             return {}
-        # The private stores this server reads: a restricted source only once it has passed (query.Engine.hosted).
-        served = [d.id for d in self.registry if d.entry.private_store and d.golive.ready]
+        served = [d.id for d in self.registry if d.entry.private_store]
         return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
 
 
@@ -946,7 +945,7 @@ def build_hosted(
     from health_data_registry.server import build_server
 
     cfg = cfg or HostedConfig()
-    reg = registry or load_registry()
+    reg = registry or load_registry().switched()
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
         hub = Hub(url=cfg.hub_url, cache=cfg.cache)

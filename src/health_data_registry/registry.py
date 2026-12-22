@@ -89,6 +89,10 @@ def standing_notes(ds: Dataset) -> list[str]:
     ]
 
 
+# A deployment's off switch: the ids of the sources it doesn't serve (Registry.switched).
+SOURCES_OFF_ENV: Final = "HDR_SOURCES_OFF"
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
@@ -2659,6 +2663,9 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
+    # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
+    place_is: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -2678,6 +2685,20 @@ class Series(_Strict):
                 f"place_unconfirmed names places geo can't read (a US state or the nation): {unknown}"
             )
         return v
+
+    @model_validator(mode="after")
+    def _place_is_one_known_place(self) -> Series:
+        if self.place_is is None:
+            return self
+        from health_data_registry import geo  # as below
+
+        if self.location_dimension is not None or self.place_unconfirmed:
+            raise ValueError(
+                "place_is goes only on a series with no location_dimension and no place_unconfirmed"
+            )
+        if geo.key_for(self.place_is) is None or self.place_is not in (self.place_coverage or ""):
+            raise ValueError("place_is must name a place dim_place lists, and place_coverage must mention it")
+        return self
 
     @model_validator(mode="after")
     def _unconfirmed_places_need_one_figure(self) -> Series:
@@ -3457,6 +3478,22 @@ class Registry:
 
         return ConditionDim(self)
 
+    def switched(self, off: str | None = None) -> Registry:
+        """This registry without the sources a deployment has switched off: SOURCES_OFF_ENV's ids, separated by
+        commas or spaces. Every source is served unless it is named there (ADR 0027), and to every tool a source
+        switched off is one the registry doesn't have. Only a server applies it: validate, refresh and publishing
+        always see every source."""
+        ids = set((os.environ.get(SOURCES_OFF_ENV, "") if off is None else off).replace(",", " ").split())
+        if unknown := sorted(ids - set(self.datasets)):
+            logger.warning("%s names no catalogued source: %s", SOURCES_OFF_ENV, ", ".join(unknown))
+        if named := sorted(ids & set(self.datasets)):
+            logger.warning("sources switched off by %s: %s", SOURCES_OFF_ENV, ", ".join(named))
+        return (
+            replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids})
+            if named
+            else self
+        )
+
     @functools.cached_property
     def gbd_scopes(self) -> ScopeDim:
         """dim_gbd_scope for this registry (gbd_scope.py): each crosswalk's declared scope, built once on first use."""
@@ -3747,9 +3784,23 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
 
 
+def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
+    """Which place a figure is for is the contract's fact (conformedDimensions.place); a series only names it."""
+    from health_data_registry import geo  # geo loads the registry's places
+
+    known = {p.key for p in contract.conformed_places}
+    if odd := sorted(
+        {s.place_is for s in semantic.series if s.place_is and geo.key_for(s.place_is) not in known}
+    ):
+        raise RegistryError(
+            f"{entry.id}: place_is {odd} is no place the contract's conformedDimensions declares; declare it there"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
+    _check_place_is(entry, contract, semantic)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}

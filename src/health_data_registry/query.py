@@ -1412,9 +1412,7 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
-    # The hosted server (hosted.build_hosted). ADR 0024 serves every `hosting: public` source whether or not it has
-    # passed the go-live checks; a restricted source (read live, or from a private store) that hasn't passed is still
-    # not read there, until the maintainer decides it (RESTRICTED_NOT_CHECKED). An engine at() builds inherits it.
+    # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
@@ -1662,8 +1660,6 @@ class Engine:
         if ds.contract.excerpt_only:
             # A table holding text that is only ever quoted briefly is never read whole (Engine.excerpts).
             raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise restricted_not_checked(ds)
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1692,8 +1688,6 @@ class Engine:
         would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            return False  # refused by _obtain without a read (RESTRICTED_NOT_CHECKED)
         held = self._live.get(ds.id)
         return held is None or not held.fresh() or not self._live_covers(ds, held)
 
@@ -1911,8 +1905,8 @@ class Engine:
         the entity it shares with the caller's source) as text, for the keys asked only;
         with the store's manifest. The text is staged and checked in a connection of its own, closed before this
         returns, so it never reaches the tables every other tool and query_sql read, and no whole text leaves here.
-        Refuses as reading the store would: on the hosted server a store that hasn't passed the go-live checks, a
-        store that can't be read, and one whose data checks did not all run."""
+        Refuses as reading the store would (a store that can't be read, or whose data checks did not all run), and
+        always on the hosted server, which anyone can reach: a quote there would be public (ADR 0027)."""
         from health_data_registry.live import load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
@@ -1923,9 +1917,11 @@ class Engine:
         unmatched = f"{ds.entry.agency}'s abstract text could not be matched to these abstracts."
         if len(texts) != 1:
             raise QueryRefused("no_excerpt", unmatched)
+        if self.hosted:
+            raise QueryRefused(
+                "no_excerpt", f"{ds.entry.agency}'s terms keep its abstract text off this shared server."
+            )
         text = texts[0]
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise restricted_not_checked(ds)
         unknown = [c for c in columns if c not in ds.contract.column_names]
         if unknown or not columns:
             raise QueryRefused("no_excerpt", unmatched)
@@ -1957,13 +1953,11 @@ class Engine:
         """A source's manifest for its provenance (get_provenance, hard rule 8): manifest() for every source but an
         excerpt-only text store, which is never read as a table (_obtain refuses it). That store's manifest (its
         URLs, retrieved_at, sha256s and row count) is read from its private store, the rows dropped at once and the
-        text never staged or kept; refused as reading it for excerpts would be on the hosted server."""
+        text never staged or kept."""
         ds = self.registry.datasets.get(dataset_id)
         if ds is None or not ds.contract.excerpt_only:
             return self.manifest(dataset_id)
         deadline.check()
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            raise restricted_not_checked(ds)
         _, m = self._read_private(ds)
         self._text_manifests[ds.id] = m
         return m
@@ -2227,8 +2221,6 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
-        if self.hosted and not ds.entry.hosted and not ds.golive.ready:
-            return RESTRICTED_NOT_CHECKED  # what _obtain refuses with when its numbers are asked for
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -2590,30 +2582,6 @@ def excerpt_only_message(ds: Dataset) -> str:
     return (
         f"{ds.entry.agency}'s terms let this server quote its {names} only briefly, so query_sql and the data tools "
         f"never read it as a table. The full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
-    )
-
-
-RESTRICTED_NOT_CHECKED = (
-    "isn't read by this server yet (its publisher's terms keep it out of the open data release, and this server "
-    "reads such a source only once it has passed the registry's automated test questions)"
-)
-
-
-def restricted_not_checked_message(ds: Dataset) -> str:
-    """The clinician's refusal for a restricted source the hosted server doesn't read yet (its next step is
-    restricted_not_checked_step, printed under the decline's own heading)."""
-    return f"{ds.entry.title} {RESTRICTED_NOT_CHECKED}. No numbers were read."
-
-
-def restricted_not_checked_step(ds: Dataset) -> str:
-    """Where a restricted source the hosted server doesn't read yet has its figures: the publisher's own page."""
-    return f"The figures are on {ds.entry.agency}'s own page for this data: {ds.entry.source.landing_url}"
-
-
-def restricted_not_checked(ds: Dataset) -> QueryRefused:
-    """The decline for a restricted source the hosted server doesn't read yet, with its next step."""
-    return QueryRefused(
-        "not_checked_yet", restricted_not_checked_message(ds), restricted_not_checked_step(ds)
     )
 
 
