@@ -98,16 +98,22 @@ def layout_hash(columns: Sequence[Column]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+_CHUNK_LEN = re.compile(r"\s*(\d+);")
+
+
 def split_chunks(body: bytes | str) -> list[dict[str, Any]]:
     """The JSON chunks of a bootstrapSession answer (``<length>;<json><length>;<json>...``)."""
-    text = body.decode("utf-8") if isinstance(body, bytes) else body
+    try:
+        text = body.decode("utf-8") if isinstance(body, bytes) else body
+    except UnicodeDecodeError as e:
+        raise TableauLayoutError("the bootstrapSession answer is not valid UTF-8") from e
     chunks: list[dict[str, Any]] = []
     i = 0
     while i < len(text):
-        m = re.match(r"\s*(\d+);", text[i:])
+        m = _CHUNK_LEN.match(text, i)
         if not m:
             raise TableauLayoutError("the answer is not a Tableau bootstrapSession (no <length>; prefix)")
-        start = i + m.end()
+        start = m.end()
         end = start + int(m.group(1))
         if end > len(text):
             raise TableauLayoutError("the bootstrapSession answer was cut short")
@@ -132,6 +138,21 @@ def _get(d: Any, *path: str) -> Any:
     return d
 
 
+def _add_segments(full: dict[str, list[Any]], segs: Mapping[str, Any]) -> None:
+    try:
+        ordered = sorted(segs, key=lambda k: int(k))
+    except (ValueError, TypeError) as e:
+        raise TableauLayoutError("a Tableau dataSegment key is not an integer") from e
+    for key in ordered:
+        seg = segs[key]
+        if not isinstance(seg, Mapping):
+            raise TableauLayoutError("a Tableau dataSegment is not an object")
+        for col in seg.get("dataColumns") or []:
+            if not isinstance(col, Mapping) or "dataType" not in col:
+                raise TableauLayoutError("a Tableau dataColumn is missing its dataType")
+            full.setdefault(str(col["dataType"]), []).extend(col.get("dataValues") or [])
+
+
 def _data_dictionary(chunks: Sequence[Mapping[str, Any]]) -> dict[str, list[Any]]:
     """Every data segment's typed value lists, concatenated per data type in segment order."""
     full: dict[str, list[Any]] = {}
@@ -143,11 +164,8 @@ def _data_dictionary(chunks: Sequence[Mapping[str, Any]]) -> dict[str, list[Any]
             segs = _get(
                 root, "dataDictionary", "presModelHolder", "genDataDictionaryPresModel", "dataSegments"
             )
-            if not isinstance(segs, Mapping):
-                continue
-            for key in sorted(segs, key=lambda k: int(k)):
-                for col in segs[key].get("dataColumns") or []:
-                    full.setdefault(str(col["dataType"]), []).extend(col.get("dataValues") or [])
+            if isinstance(segs, Mapping):
+                _add_segments(full, segs)
     return full
 
 
@@ -211,7 +229,7 @@ def read_worksheets(body: bytes | str) -> dict[str, Worksheet]:
             here = [(col, idx) for col in columns for (pi, idx) in col.places if pi == p]
             lists: dict[str, list[Any]] = {}
             for col, idx in here:
-                if idx >= len(viz):
+                if not 0 <= idx < len(viz):
                     raise TableauLayoutError(f"{name}: column {col.caption} points past its pane")
                 vals = viz[idx].get("valueIndices") or []
                 aliases = viz[idx].get("aliasIndices") or []

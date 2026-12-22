@@ -196,6 +196,8 @@ def _manifest_path(folder: Path, partition: str) -> Path:
 def stored_rows(lake: Path, ds: Dataset, partition: str) -> dict[tuple[str, ...], dict[str, Any]]:
     """One partition's rows as stored now, by primary key (empty when it has none)."""
     require_private(ds)
+    if not _PARTITION.fullmatch(partition):
+        raise PrivateRefused("bad_partition", f"{partition!r} is not a valid partition name")
     keys = primary_key(ds)
     return {_key(r, keys): r for r in _read_partition(area(lake, ds.id) / f"{partition}.jsonl")}
 
@@ -595,6 +597,24 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     _hub_revision[repo] = swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
 
 
+def _replace_dir(fresh: Path, cache: Path) -> None:
+    old = cache.with_name(f".{cache.name}.old")
+    if old.exists():
+        shutil.rmtree(old)
+    moved_old = cache.exists()
+    if moved_old:
+        cache.rename(old)
+    try:
+        fresh.rename(cache)
+    except BaseException:
+        if moved_old and old.exists() and not cache.exists():
+            old.rename(cache)
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise
+    if moved_old:
+        shutil.rmtree(old, ignore_errors=True)
+
+
 def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
     """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
     upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
@@ -614,9 +634,7 @@ def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloade
     except BaseException:
         shutil.rmtree(fresh, ignore_errors=True)
         raise
-    if cache.exists():
-        shutil.rmtree(cache)
-    fresh.rename(cache)
+    _replace_dir(fresh, cache)
     return revision
 
 

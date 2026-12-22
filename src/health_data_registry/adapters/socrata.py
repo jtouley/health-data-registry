@@ -58,6 +58,16 @@ def selected_fields(
     return fields
 
 
+MAX_PAGES = 10_000
+
+
+def _load_json(content: bytes, source_id: str, url: str) -> Any:
+    try:
+        return json.loads(content)
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise LayoutError(f"{source_id}: invalid JSON from {url}") from e
+
+
 def pages(
     entry: CatalogEntry,
     fetcher: Fetcher,
@@ -66,25 +76,32 @@ def pages(
     fields: list[str] | None = None,
     page_size: int | None = None,
     select: str = "contract",
+    max_pages: int = MAX_PAGES,
 ) -> Iterator[Page]:
     size = PAGE_SIZE if page_size is None else page_size
     fields = selected_fields(entry, fields, select=select, page_size=size)
     offset = 0
+    fetched = 0
     while True:
         limit = size if max_rows is None else min(size, max_rows - offset)
         if limit <= 0:
             return
+        if fetched >= max_pages:
+            raise LayoutError(f"{entry.id}: Socrata pagination exceeded {max_pages} pages")
         raw = fetcher(page_url(entry.source.api_url, limit=limit, offset=offset, fields=fields))
-        records = json.loads(raw.content)
+        fetched += 1
+        records = _load_json(raw.content, entry.id, raw.url)
         if not isinstance(records, list):
             raise LayoutError(f"{entry.id}: expected a JSON array from {raw.url}")
-        yield Page(fetch=raw, records=[_flat(r) for r in records])
+        yield Page(fetch=raw, records=[_flat(r, entry.id, raw.url) for r in records])
         if len(records) < limit:
             return
         offset += len(records)
 
 
-def _flat(record: dict[str, Any]) -> dict[str, Any]:
+def _flat(record: Any, source_id: str = "", url: str = "") -> dict[str, Any]:
+    if not isinstance(record, dict):
+        raise LayoutError(f"{source_id}: expected JSON object rows from {url}")
     # Socrata returns nested objects for location/url columns; keep them as JSON text, unchanged.
     return {
         k: (json.dumps(v, sort_keys=True) if isinstance(v, dict | list) else v) for k, v in record.items()
@@ -101,5 +118,8 @@ def metadata_url(entry: CatalogEntry) -> str:
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     """The field names the publisher serves today, for the contract drift check."""
-    meta = json.loads(fetcher(metadata_url(entry)).content)
+    raw = fetcher(metadata_url(entry))
+    meta = _load_json(raw.content, entry.id, raw.url)
+    if not isinstance(meta, dict):
+        raise LayoutError(f"{entry.id}: expected a JSON object from {raw.url}")
     return {str(c["fieldName"]) for c in meta.get("columns", []) if not str(c["fieldName"]).startswith(":")}
