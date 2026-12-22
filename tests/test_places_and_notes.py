@@ -429,3 +429,20 @@ def test_a_figure_printed_as_less_than_is_flagged_as_a_limit() -> None:
     ).fetchall()
     limit = "published as <0.01 [<0.01 - <0.1]: a figure with < or > is a limit, not an exact value"
     assert [r[0] for r in rows] == [limit, None, None]
+
+
+def test_a_margin_the_publisher_doesnt_explain_is_shown_and_never_as_an_interval() -> None:
+    margin = load_registry().get("mdhhs_sti_county").contract.margin_column("value")
+    assert margin is not None and margin.name == "value_margin"
+    said = _cell_flag_sql("n", None, None, margin=margin)
+    rows = duckdb.sql(
+        f"SELECT {said} FROM (VALUES (618.2, 10.7), (NULL, 10.7), (5, NULL)) t(n, value_margin)"
+    )
+    got = [r[0] for r in rows.fetchall()]
+    assert "prints 10.7 beside this figure" in got[0] and "isn't an interval" in got[0]
+    assert got[1:] == [None, None]
+
+
+def test_a_change_in_a_fraction_is_never_called_percentage_points() -> None:
+    assert published._points("fraction of all ED visits, as published").startswith("fraction")
+    assert published._points("% of adults") == "percentage points"

@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -610,7 +611,10 @@ def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series
 
 
 def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:
-    # WHO's HIV incidence holds a sex dimension but declares no breakdown, so get_series can't split it by sex.
+    # A source that holds a sex dimension but declares no breakdown: get_series can't split it by sex.
+    who = reg.get("who_gho_hiv_incidence")
+    bare = replace(who, semantic=who.semantic.model_copy(update={"breakdowns": []}))
+    reg = replace(reg, datasets={**reg.datasets, who.id: bare})
     can, why = _why(reg, "new HIV infections in Kenya, women and men")["who_gho_hiv_incidence"]
     assert can == "unknown"
     assert "get_series can't split them by sex yet" in why

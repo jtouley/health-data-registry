@@ -282,7 +282,18 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
     )
 
 
-def _cell_flag_sql(m_col: str, flag: Column | None, note: Column | None, shown_as: Column | None) -> str:
+def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None]:
+    """The columns that qualify a published figure: its text as printed, and the number printed beside it."""
+    return ds.contract.display_column(column), ds.contract.margin_column(column)
+
+
+def _cell_flag_sql(
+    m_col: str,
+    flag: Column | None,
+    note: Column | None,
+    shown_as: Column | None = None,
+    margin: Column | None = None,
+) -> str:
     """What a published cell's flag column says, as SQL: the publisher's flag; its row note, where the cell is empty;
     and, where the text it prints for the figure ('<0.01 [<0.01 - <0.1]') makes it a limit, that text and what it
     means: a figure printed as "less than" is never passed on as if it were exact (hard rule 1)."""
@@ -297,7 +308,12 @@ def _cell_flag_sql(m_col: str, flag: Column | None, note: Column | None, shown_a
             f"CASE WHEN regexp_matches({text}, '[<>]') THEN 'published as ' || {text} || "
             "': a figure with < or > is a limit, not an exact value' END"
         )
-    return parts[0] if len(parts) == 1 else f"concat_ws('; ', {', '.join(parts)})"
+    if margin is not None:
+        parts.append(
+            f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
+            f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
+        )
+    return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
 
 
 def compile_metric(
@@ -495,8 +511,8 @@ def compile_metric(
         if flag is None and measure.suppressed is not None
         else None
     )
-    shown_as = ds.contract.display_column(measure.column) if metric.aggregation == "none" else None
-    said = flag or note or shown_as
+    beside = _beside(ds, measure.column) if metric.aggregation == "none" else ()
+    said = flag or note or any(beside)
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if said else [])]
     if metric.aggregation == "cumulative_latest":
         if multi_grouped:
@@ -628,7 +644,7 @@ def compile_metric(
                 breakdown.append((each_dim.name, each_dim.column))
         sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
         if said:
-            sel.append(f"{_cell_flag_sql(m_col, flag, note, shown_as)} AS flag")
+            sel.append(f"{_cell_flag_sql(m_col, flag, note, *beside)} AS flag")
         # An empty published cell is a gap, never a silent blank (hard rule 2, ADR 0018): not_published says so per
         # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
@@ -2551,15 +2567,12 @@ class Engine:
         for table in list(tree.find_all(exp.Table)):
             if (cols := stores.get(table.name)) is None:
                 continue
-            shown = (
-                f"CASE WHEN {_q(cols.text_tier)} = 'public' THEN {_q(cols.text)} END"
-                if cols.text_tier
-                else "NULL"
-            )
-            read = sqlglot.parse_one(
-                f"SELECT * REPLACE ({shown} AS {_q(cols.text)}) FROM {_q(table.name)}",  # noqa: S608 - catalogue names
-                read="duckdb",
-            )
+            shown: exp.Expression = exp.Null()
+            if cols.text_tier:
+                public = exp.column(cols.text_tier, quoted=True).eq("public")
+                shown = exp.Case().when(public, exp.column(cols.text, quoted=True))
+            star = exp.Star(replace=[exp.alias_(shown, cols.text, quoted=True)])
+            read = exp.select(star).from_(exp.to_table(_q(table.name), dialect="duckdb"))
             table.replace(
                 exp.Subquery(this=read, alias=exp.TableAlias(this=exp.to_identifier(table.alias_or_name)))
             )

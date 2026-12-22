@@ -7835,8 +7835,7 @@ sources:
       data_type: varchar
       description: 'Publisher field SUM(Percent), as text; read into share_of_ed_visits (The share of all emergency
         department visits in the week that were diagnosed with this illness, exactly as the chart''s data carry
-        it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent of All ED Visits'' (so 0.0042 would
-        show as 0.42%). Never recomputed.)'
+        it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''. Never recomputed.)'
     - name: SUM(Percent) flag
       data_type: varchar
       description: Publisher field SUM(Percent) flag, as text; read into share_flag (A suppression marker on the
@@ -7939,7 +7938,7 @@ sources:
       from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
       every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/mdhhs_sti_county.odcs.yaml
       load: snapshot
       load_key: []

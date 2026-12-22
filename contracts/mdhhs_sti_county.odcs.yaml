@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -455,6 +455,9 @@ schema:
       value: attribute
     - property: sourceField
       value: cell_margin
+    - property: printedBeside
+      value: value
+      description: "Printed after each rate and not explained in MDHHS's notes (openQuestions), so answers show it in those words."
   - name: value_margin_flag
     physicalType: VARCHAR
     logicalType: string

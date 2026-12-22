@@ -70,8 +70,8 @@ models:
   - name: share_of_ed_visits
     data_type: double
     description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent
-      of All ED Visits'' (so 0.0042 would show as 0.42%). Never recomputed.'
+      exactly as the chart''s data carry it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''.
+      Never recomputed.'
     meta:
       logical_type: number
       physical_type: DOUBLE

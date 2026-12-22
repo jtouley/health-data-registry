@@ -181,6 +181,12 @@ def scale_kind(ds: Dataset, s: Series) -> str:
     return ds.semantic.measure(ds.semantic.metric(s.metric).measure).kind
 
 
+def _points(unit: str) -> str:
+    """What a change in a published share is counted in: percentage points, or, where the publisher's figures are
+    fractions, their own unit, so a change of 0.01 is never read as 0.01 percentage points."""
+    return unit if unit.startswith("fraction") else "percentage points"
+
+
 def interval_note(ds: Dataset, s: Series, metric: str | None = None) -> str:
     m = ds.semantic.metric(metric or s.metric)
     if isinstance(m.uncertainty, Uncertainty):
@@ -584,7 +590,7 @@ def _compare_one(
     both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
     u = unit(ds, s, metric)
     # A difference of two percents is in percentage points, never a percent (get_trend says the same).
-    diff_unit = "percentage points" if scale_kind(ds, s) == "percent" else u
+    diff_unit = _points(u) if scale_kind(ds, s) == "percent" else u
 
     def name(p: Point, side: _Side) -> str:
         return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
@@ -675,6 +681,30 @@ def _group_key(ds: Dataset, s: Series, dim: str) -> tuple[str, str, str, str]:
     return (ds.id, s.condition, s.metric, repr(rest))
 
 
+def _nothing_to_compare(
+    by_group: bool, same_side: bool, group: str | None, other_group: str | None, fmt: Fmt
+) -> Out | None:
+    """What is missing from a comparison that doesn't say what to compare, or None."""
+    if by_group and not (group and other_group):
+        return message(
+            "To compare two groups, give group_by (a dimension describe_dataset lists), group and other_group; to "
+            "compare one group between two places or two years, give group_by, group and other_location or "
+            "other_year.",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with group_by, group and other_group; describe_dataset lists each source's groups.",
+        )
+    if not by_group and same_side:
+        return message(
+            "Say what to compare with: another place (other_location), another year (other_year), or another "
+            "group (group_by with group and other_group).",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with other_location, other_year, or group_by with group and other_group.",
+        )
+    return None
+
+
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -696,21 +726,10 @@ def compare_rates(
     loc_b = other_location or location
     year_b = other_year if other_year is not None else year
     by_group = group_by is not None
-    if by_group and not (group and other_group):
-        return message(
-            "To compare two groups, give group_by (a dimension describe_dataset lists), group and other_group.",
-            fmt,
-            refused="nothing_to_compare",
-            next_step="Ask again with group_by, group and other_group; describe_dataset lists each source's groups.",
-        )
-    if not by_group and _place_key(loc_b) == _place_key(location) and year_b == year:
-        return message(
-            "Say what to compare with: another place (other_location), another year (other_year), or another "
-            "group (group_by with group and other_group).",
-            fmt,
-            refused="nothing_to_compare",
-            next_step="Ask again with other_location, other_year, or group_by with group and other_group.",
-        )
+    same_side = _place_key(loc_b) == _place_key(location) and year_b == year
+    other_group = other_group or (None if same_side else group)  # one group, between two places or two years
+    if (unclear := _nothing_to_compare(by_group, same_side, group, other_group, fmt)) is not None:
+        return unclear
     run = _Run()
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
@@ -891,7 +910,7 @@ def get_trend(
                 "per period = 100 (e^b - 1), with a t-distribution 95% interval (the method NCI SEER*Stat uses for "
                 "the annual percent change of rates)."
                 if log_scale
-                else "Method: the change in percentage points per period from a least-squares line through the "
+                else f"Method: the change in {_points(u)} per period from a least-squares line through the "
                 "published percents, with a t-distribution 95% interval (the linear model of NCI's Joinpoint "
                 "program). A percent is a bounded share, not a count of events, so a Poisson fit doesn't apply."
             )

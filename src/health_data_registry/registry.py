@@ -1143,6 +1143,9 @@ class Column:
     # customProperties.displayFor: the numeric column whose figure this text column prints as the publisher shows it
     # (WHO: '<0.01 [<0.01 - <0.1]' for 0.01). Where that text says the figure is a limit, the answer says so.
     display_for: str | None = None
+    # customProperties.printedBeside: the figure this number is printed beside, where the publisher doesn't say what
+    # it is (MDHHS's "618.2 ± 10.7"): shown with the figure in those words, never as an interval.
+    printed_beside: str | None = None
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases").
     flag_codes: tuple[tuple[str, str], ...] = ()
     # Place labels that cover only part of the place they are named after: (label, note); "*" means every label.
@@ -1814,6 +1817,10 @@ class Contract:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
 
+    def margin_column(self, column: str) -> Column | None:
+        """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
+        return next((c for c in self.columns if c.printed_beside == column), None)
+
     def display_column(self, column: str) -> Column | None:
         """The column holding the publisher's own printed text for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.display_for == column), None)
@@ -2111,6 +2118,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 missing_codes=tuple(str(m) for m in missing),
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
                 display_for=_text(cp.get("displayFor")),
+                printed_beside=_text(cp.get("printedBeside")),
                 flag_codes=pairs["flagCodes"],
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -3514,7 +3522,7 @@ class Registry:
         if unknown := sorted(ids - set(self.datasets)):
             # Refused, never passed over: a mistyped id would leave on a source someone believes is off.
             raise RegistryError(
-                f"{SOURCES_OFF_ENV} names no catalogued source: {', '.join(unknown)}. Next step: write each id as "
+                f"{SOURCES_OFF_ENV} names no catalogued source: {', '.join(unknown)}. Write each id as "
                 "list_sources gives it, separated by commas, with no quotes or brackets."
             )
         if not ids:
@@ -4069,6 +4077,8 @@ COVARIATE = "covariate"
 
 def _check_display_columns(where: str, contract: Contract) -> None:
     for c in contract.columns:
+        if c.printed_beside is not None and c.printed_beside not in contract.column_names:
+            raise RegistryError(f"{where}: {c.name} is printed beside unknown column {c.printed_beside}")
         if c.display_for is None:
             continue
         if c.physical_type != "VARCHAR" or c.display_for not in contract.column_names:

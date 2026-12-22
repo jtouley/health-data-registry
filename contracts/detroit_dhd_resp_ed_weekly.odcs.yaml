@@ -82,7 +82,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The share of all emergency department visits in the week that were diagnosed with this illness, exactly as the chart's data carry it: a fraction (e.g. 0.0042), which the chart's axis labels 'Percent of All ED Visits' (so 0.0042 would show as 0.42%). Never recomputed."
+        description: "The share of all emergency department visits in the week that were diagnosed with this illness, exactly as the chart's data carry it: a fraction, which the chart's axis labels 'Percent of All ED Visits'. Never recomputed."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: "SUM(Percent)"}
@@ -98,13 +98,13 @@ schema:
           - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: share_of_ed_visits}
     quality:
-      - id: shown_weeks_row_count
+      - id: every_diagnosis_every_week
         dimension: completeness
         severity: warn
-        type: library
-        metric: rowCount
-        description: "3 diagnoses x the 7 most recent weeks the dashboard shows: 21 rows on 2026-11-24. A different count means the dashboard shows another span of weeks and the contract needs review."
-        mustBeBetween: [21, 21]
+        type: sql
+        description: "Every week the dashboard shows has a row for each of the 3 diagnoses. How many weeks it shows changes (7 on 2026-11-24), so no number of rows is asserted."
+        query: "SELECT COUNT(*) FROM (SELECT week_ending FROM {object} GROUP BY week_ending HAVING COUNT(DISTINCT diagnosis) <> 3)"
+        mustBe: 0
       - id: one_row_per_diagnosis_week
         dimension: uniqueness
         severity: error
