@@ -321,6 +321,18 @@ def digest_build(a: Any) -> int:
     return 0
 
 
+def _outputs_or_problem(a: Any, problems: list[str]) -> dict[str, Any] | None:
+    """The digest of the tables the build wrote (`digest-build`), or None with the reason in `problems`, which
+    holds the build."""
+    from health_data_registry import build_manifest as bm
+
+    try:
+        return bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
+    except bm.BuildManifestError as e:
+        problems.append(str(e))
+        return None
+
+
 def gate(a: Any) -> int:
     """The release gate: the expected models and tests come from the contracts; the build id from the pin made
     before dbt ran, which must match the pin made here from this checkout and lake. Anything unreadable holds the
@@ -370,11 +382,7 @@ def gate(a: Any) -> int:
     ]
     if pinned["code"]["uncommitted_sha256"]:
         problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
-    outputs = None
-    try:
-        outputs = bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
-    except bm.BuildManifestError as e:
-        problems.append(str(e))
+    outputs = _outputs_or_problem(a, problems)
     if a.confirm:
         ok, message = run_confirm(
             a.target,
@@ -1292,18 +1300,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="a saved copy of the server's log (default: standard input)",
     )
     a = p.parse_args(argv)
-    if a.cmd == "caps-report":  # reads only the log it is given, not the registry
-        return caps_report(a)
-    if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
-        return publication_outlook(a)
-    if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates
-        return choose_output_format(a)
-    if a.cmd == "gate":
-        return gate(a)
-    if a.cmd == "pin-build":
-        return pin_build(a)
-    if a.cmd == "digest-build":
-        return digest_build(a)
+    # Commands that load what they need themselves: caps-report reads only the log it is given,
+    # publication-outlook and choose-output-format only the packaged base rates and rubric, and the build
+    # commands (gate, pin-build, digest-build) their own inputs.
+    own_inputs: dict[str, Callable[[Any], int]] = {
+        "caps-report": caps_report,
+        "publication-outlook": publication_outlook,
+        "choose-output-format": choose_output_format,
+        "gate": gate,
+        "pin-build": pin_build,
+        "digest-build": digest_build,
+    }
+    if (command := own_inputs.get(a.cmd)) is not None:
+        return command(a)
 
     if (
         a.cmd == "access-audit"

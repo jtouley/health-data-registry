@@ -208,6 +208,21 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
     return out
 
 
+def _check_raw(ds_id: str, m: Any, lake: Path) -> None:
+    """Every raw file a snapshot cites is re-hashed, never trusted for its name (#538); a mismatched, linked or
+    missing one refuses the pin. A synthetic fixture's pages were never fetched, so CI's fixture lake has no raw/ to
+    check."""
+    if is_synthetic_fixture(m):
+        return
+    from health_data_registry.store import raw_problems
+
+    bad = raw_problems(lake, list(m.raw_sha256))
+    if bad:
+        raise BuildManifestError(
+            f"{ds_id}: snapshot {m.snapshot_id} can't be built, because {'; '.join(bad)}"
+        )
+
+
 def resolve_inputs(
     registry: Any, lake: Path, *, live_only_fixtures: bool = False, private_tier: bool = False
 ) -> dict[str, Any]:
@@ -241,16 +256,7 @@ def resolve_inputs(
                 f"({m.snapshot_id}) that is not a synthetic fixture; delete that load, and pin only CI's fixture "
                 "lake with --live-only-fixtures"
             )
-        if not is_synthetic_fixture(m):
-            # Every raw file the snapshot cites is re-hashed here, never trusted for its name (#538). A synthetic
-            # fixture's pages were never fetched, so CI's fixture lake has no raw/ to check.
-            from health_data_registry.store import raw_problems
-
-            bad = raw_problems(lake, list(m.raw_sha256))
-            if bad:
-                raise BuildManifestError(
-                    f"{ds.id}: snapshot {m.snapshot_id} can't be built, because {'; '.join(bad)}"
-                )
+        _check_raw(ds.id, m, lake)
         rel = records_path(ds.id, m.snapshot_id)
         records = None
         if not m.partial and (lake / rel).is_file():
@@ -447,22 +453,32 @@ def _check_pinned(doc: Any, where: str) -> dict[str, Any]:
     return doc
 
 
-def write_pin(path: Path, pinned: Mapping[str, Any]) -> str:
-    """Write the pin (before dbt runs); returns the build id."""
+def _write_doc(path: Path, doc: Mapping[str, Any]) -> None:
+    """Write a JSON document whole (render's bytes), swapped in one step."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_bytes(render(pinned))
+    tmp.write_bytes(render(doc))
     os.replace(tmp, path)
+
+
+def _read_doc(path: Path, unreadable: str) -> Any:
+    """A JSON document; one that can't be read is refused in plain words: `unreadable`, with {error} the reason."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise BuildManifestError(unreadable.replace("{error}", type(e).__name__)) from e
+
+
+def write_pin(path: Path, pinned: Mapping[str, Any]) -> str:
+    """Write the pin (before dbt runs); returns the build id."""
+    _write_doc(path, pinned)
     return build_id_of(pinned)
 
 
 def read_pin(path: Path) -> dict[str, Any]:
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise BuildManifestError(
-            f"the build's pin {path} can't be read ({type(e).__name__}), so what the build read is unknown"
-        ) from e
+    doc = _read_doc(
+        path, f"the build's pin {path} can't be read ({{error}}), so what the build read is unknown"
+    )
     return _check_pinned(doc, str(path))
 
 
@@ -604,21 +620,16 @@ def _check_outputs(doc: Any, where: str) -> dict[str, Any]:
 
 def write_outputs(path: Path, outputs: Mapping[str, Any]) -> str:
     """Write the digest (after dbt runs); returns its overall sha256."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_bytes(render(outputs))
-    os.replace(tmp, path)
+    _write_doc(path, outputs)
     return str(outputs["sha256"])
 
 
 def read_outputs(path: Path) -> dict[str, Any]:
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise BuildManifestError(
-            f"the digest of the build's tables, {path}, can't be read ({type(e).__name__}), so what the build "
-            "wrote is unknown; run `health-data-registry digest-build` after dbt build"
-        ) from e
+    doc = _read_doc(
+        path,
+        f"the digest of the build's tables, {path}, can't be read ({{error}}), so what the build wrote is "
+        "unknown; run `health-data-registry digest-build` after dbt build",
+    )
     return _check_outputs(doc, str(path))
 
 
