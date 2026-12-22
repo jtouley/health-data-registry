@@ -19,6 +19,9 @@ licence:
   terms_url: https://www.croiconference.org/
 hosting: private
 private_store: rows
+# The column the publish checks read as this store's private text (registry.ResearchColumns, #1066).
+research_columns:
+  text: abstract_text
 # Its dbt models run only in a private-tier build. Staging types the text as stored; its mart, fct_croi_abstract_texts,
 # lists which abstracts have text held and leaves the text itself out.
 models: private_tier

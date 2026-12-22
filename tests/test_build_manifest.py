@@ -384,7 +384,7 @@ def test_the_owner_decision_export_must_be_the_pinned_one() -> None:
 
 
 def _hub_registry(tmp_path: Path) -> tuple[Registry, Path]:
-    from tests.test_publish import make_lake, write_hub_registry
+    from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     return reg, make_lake(tmp_path / "lake", reg, tmp_path)
@@ -604,3 +604,97 @@ def test_one_synthetic_marker_alone_is_not_a_synthetic_fixture(field: str, value
     m = found[1]
     assert isinstance(m, Manifest) and bm.is_synthetic_fixture(m)
     assert not bm.is_synthetic_fixture(replace(m, **{field: value}))
+
+
+@pytest.mark.parametrize("damage", ["edited", "linked", "missing"])
+def test_a_raw_file_that_no_longer_matches_its_snapshot_fails_the_pin(
+    toy: tuple[Registry, Path], tmp_path: Path, damage: str
+) -> None:
+    """pin-build re-hashes every raw file a snapshot cites (#538): an edited, linked or missing one fails the pin in
+    plain words naming the source and the next step, and the gate, which pins again, holds the build."""
+    reg, lake = toy
+    found = latest_snapshot(lake, "toy_cases")
+    assert found is not None
+    (sha,) = found[1].raw_sha256
+    raw = lake / "raw" / sha
+    if damage == "edited":
+        raw.chmod(0o644)
+        raw.write_bytes(raw.read_bytes() + b"x")
+    elif damage == "linked":
+        copy = tmp_path / "copy"
+        copy.write_bytes(raw.read_bytes())
+        raw.unlink()
+        raw.symlink_to(copy)
+    else:
+        raw.unlink()
+    words = {"edited": "no longer holds the bytes", "linked": "is a link", "missing": "is missing"}[damage]
+    with pytest.raises(
+        bm.BuildManifestError, match=f"toy_cases: snapshot .* can't be built, because .*{words}"
+    ):
+        pin_toy_build(reg, lake)
+
+
+def test_the_synthetic_fixture_lake_pins_without_raw_files() -> None:
+    """CI's fixture lake holds no raw/ (nothing was fetched), and every load in it is a synthetic fixture."""
+    assert not (FIXTURE_LAKE / "raw").exists()
+    pinned = bm.resolve_inputs(load_registry(), FIXTURE_LAKE, live_only_fixtures=True)
+    assert any(entry["raw_sha256"] for entry in pinned.values())
+
+
+def test_the_output_digest_is_equal_for_equal_data_whatever_the_row_order(tmp_path: Path) -> None:
+    """The digest covers every table's rows, not their order; NULL and the text 'NULL' differ; views are left out
+    (#538, #271)."""
+    import duckdb
+
+    def built(name: str, rows: str) -> Path:
+        db = tmp_path / f"{name}.duckdb"
+        with duckdb.connect(str(db)) as con:
+            con.execute("CREATE SCHEMA marts")
+            con.execute(f"CREATE TABLE marts.fct AS SELECT * FROM (VALUES {rows}) v(n, s)")
+            con.execute("CREATE VIEW v AS SELECT 1 AS one")
+        return db
+
+    run = {"build_id": "build-" + "e" * 64, "invocation_id": "inv-1"}
+    a = bm.output_digest(built("a", "(1, 'x'), (2, NULL)"), **run)
+    b = bm.output_digest(built("b", "(2, NULL), (1, 'x')"), **run)
+    c = bm.output_digest(built("c", "(1, 'x'), (2, 'NULL')"), **run)
+    assert a == b and a["sha256"] != c["sha256"]
+    assert list(a["tables"]) == ["marts.fct"] and a["tables"]["marts.fct"]["rows"] == 2
+    path = tmp_path / bm.OUTPUTS_FILE
+    assert bm.write_outputs(path, a) == a["sha256"] and bm.read_outputs(path) == a
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["tables"]["marts.fct"]["rows"] = (
+        3  # edited after it was written: its overall sha256 no longer matches
+    )
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(bm.BuildManifestError, match="not a digest of the build's tables"):
+        bm.read_outputs(path)
+    with pytest.raises(bm.BuildManifestError, match="is missing"):
+        bm.output_digest(tmp_path / "none.duckdb", **run)
+
+
+def test_the_digest_reads_whole_rows_and_column_types_and_refuses_an_empty_database(tmp_path: Path) -> None:
+    """A column named t (the old row alias) no longer hides the rest of the row; INTEGER and BIGINT differ; a
+    database with no tables is not a build's (#1091's review)."""
+    import duckdb
+
+    run = {"build_id": "build-" + "e" * 64, "invocation_id": "inv-1"}
+
+    def built(name: str, sql: str) -> Path:
+        db = tmp_path / f"{name}.duckdb"
+        with duckdb.connect(str(db)) as con:
+            if sql:
+                con.execute(sql)
+        return db
+
+    one = bm.output_digest(built("one", "CREATE TABLE a AS SELECT 1 AS t, 5 AS n"), **run)
+    two = bm.output_digest(built("two", "CREATE TABLE a AS SELECT 1 AS t, 999 AS n"), **run)
+    assert one["sha256"] != two["sha256"]
+    narrow = bm.output_digest(built("int", "CREATE TABLE a AS SELECT 1::INTEGER AS n"), **run)
+    wide = bm.output_digest(built("big", "CREATE TABLE a AS SELECT 1::BIGINT AS n"), **run)
+    assert narrow["tables"]["main.a"]["sha256"] == wide["tables"]["main.a"]["sha256"]
+    assert narrow["sha256"] != wide["sha256"]
+    with pytest.raises(bm.BuildManifestError, match="holds no tables"):
+        bm.output_digest(built("empty", ""), **run)
+    with pytest.raises(bm.BuildManifestError, match="has a column named"):
+        bm.output_digest(built("alias", 'CREATE TABLE a AS SELECT 1 AS "__hdr_digest_row__"'), **run)

@@ -29,6 +29,7 @@ from health_data_registry.query import (
 from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
     AgeBand,
+    Column,
     Dataset,
     Registry,
     Series,
@@ -41,6 +42,7 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    elsewhere,
     link_notes,
     linked_labels,
     message,
@@ -111,6 +113,8 @@ def _unlocated_place(ds: Dataset, s: Series) -> str:
     A series' place_coverage (e.g. "the Emerging Infections Program sites combined") says its figure covers less
     than the whole country, so it is never keyed to the nation or divided by the nation's population: the
     catalog's geography level is not a declaration about any one figure's area (hard rule 1)."""
+    if s.place_is is not None:
+        return s.place_is
     nation = geo.place(ds.entry.country or "")
     if (
         nation is not None
@@ -122,6 +126,41 @@ def _unlocated_place(ds: Dataset, s: Series) -> str:
     ):
         return nation.name
     return "as published"
+
+
+def _not_answered(ds: Dataset, s: Series, locations: Sequence[str]) -> list[str]:
+    """The places asked that a series with one figure for the publisher's whole area doesn't answer: any other place.
+    When the place asked is that whole area (the nation, for a national source, or the city the figure is declared
+    for), the figure is read for it. None for a series by place, whose labels are matched instead."""
+    if s.location_dimension is not None:
+        return []
+    if s.place_is is not None:
+        return elsewhere(s, locations)
+    area = _unlocated_place(ds, s)
+    return list(locations) if any(_place_name(p) != area for p in locations) else []
+
+
+def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -> dict[str, Any]:
+    """The rows as read, or, for a series by day, a daily count's rows added up by year, as the analysis tools read one: a day with no number is counted in
+    suppressed_rows and never as 0, and a year the source holds only part of says so."""
+    if time_col.physical_type != "DATE":
+        return out
+    columns = list(out["columns"])
+    at = {c: i for i, c in enumerate(columns)}
+    years: dict[tuple[Any, ...], list[Sequence[Any]]] = {}
+    for r in out["rows"]:
+        years.setdefault((*r[:when], int(str(r[when])[:4]), *r[when + 1 : keys]), []).append(r)
+    rows = []
+    for key, got in years.items():
+        values = [r[keys] for r in got if r[keys] is not None]
+        flags = [r[at["flag"]] for r in got if "flag" in at and r[keys] is None]
+        first, last = min(str(r[when])[:10] for r in got), max(str(r[when])[:10] for r in got)
+        part = f"{PART_YEAR} {last}" if last < f"{key[when]}-12-31" else ""
+        if not part and first > f"{key[when]}-01-01":
+            part = f"covers only from {first}"
+        rows.append([*key, sum(values) if values else None, len(got) - len(values),
+                     flags[0] if flags and not values else None, part or None])  # fmt: skip
+    return {**out, "columns": [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark"], "rows": rows}
 
 
 def read_series(
@@ -139,7 +178,7 @@ def read_series(
     table's figure for the same year is an unverified restatement and is never used as a count.
     """
     places: dict[Any, str] = {}
-    unmatched: list[str] = []
+    unmatched = _not_answered(ds, s, locations)
     filters: dict[str, Any] = dict(s.filters)
     group_by: list[str] = [s.time_dimension]
     if s.location_dimension:
@@ -148,10 +187,8 @@ def read_series(
             return [], unmatched
         filters[s.location_dimension] = list(places)
         group_by = [s.location_dimension, s.time_dimension]
-    elif locations and any(_place_name(p) != _unlocated_place(ds, s) for p in locations):
-        # One figure for the publisher's whole area: it is not the figure for any other place asked about. When
-        # the place asked is that whole area (the nation, for a national source), the figure is read for it.
-        return [], list(locations)
+    elif locations and len(unmatched) == len(locations):
+        return [], unmatched
     group_by += list(extra)
     out = engine.query_metric(
         ds.id,
@@ -160,6 +197,9 @@ def read_series(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
+    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
+    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
+    out = _days_by_year(out, time_col, group_by.index(s.time_dimension), len(group_by))
     at = {c: i for i, c in enumerate(out["columns"])}
     n = len(group_by)
     loc_col = (
@@ -168,8 +208,6 @@ def read_series(
         else None
     )
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
-    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
     # A running total by its metric's aggregation: as-published and summed rows carry period_status too.
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
@@ -498,16 +536,8 @@ def _band_populations(
         found = out.setdefault(s.ages.key, {})
         band = _population_series(registry, s.ages)
         for ds in {d.id: d for d, _ in band}.values():
-            try:
-                own = [(d, b) for d, b in band if d.id == ds.id]
-                got, _ = populations(engine, own, places, year_start, year_end)
-            except QueryRefused as e:
-                if unread is None:
-                    if e.code not in SOURCE_UNAVAILABLE:
-                        raise
-                else:
-                    unread.add(ds, e)
-                continue
+            own = [(d, b) for d, b in band if d.id == ds.id]
+            got, _ = populations(engine, own, places, year_start, year_end, unread=unread or Unread())
             for k, v in got.items():
                 found.setdefault(k, v)
     return out
@@ -538,17 +568,39 @@ def _ages_unmatched(ages: AgeBand, where: str) -> str:
     )
 
 
+def _read_or_note(
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    locations: Sequence[str],
+    year_start: int | None,
+    year_end: int | None,
+    unread: Unread | None,
+) -> tuple[list[Obs], list[str]]:
+    """read_series, but a source that can't be read goes to `unread` (when given) and reads as no rows."""
+    try:
+        return read_series(engine, ds, s, locations, year_start, year_end)
+    except QueryRefused as e:
+        if unread is None:
+            raise
+        unread.add(ds, e)
+        return [], list(locations)
+
+
 def populations(
     engine: Engine,
     pops: Sequence[tuple[Dataset, Series]],
     places: Sequence[str],
     year_start: int | None,
     year_end: int | None,
+    *,
+    unread: Unread | None = None,
 ) -> tuple[dict[tuple[str, int], tuple[float | None, Dataset, int]], set[int]]:
     """Population by (place, year) from every population series, and the years any source covers.
 
     Each figure comes with how many of the values added up into it had no number (0 when none): such a population
     is the sum of the reported values only, so it may be too low, and every rate on it says so (ADR 0018).
+    A population source that can't be read goes to `unread` (when given), so it never stops an answer it isn't in.
     """
     want_nation = not places or any(_place_name(p) == NATION for p in places)
     found: dict[tuple[str, int], tuple[float | None, Dataset, int]] = {}
@@ -559,7 +611,9 @@ def populations(
         locs = [p for p in places if _place_name(p) != NATION]
         if s.location_dimension is not None and places and not locs:
             continue
-        rows, _ = read_series(engine, ds, s, locs if s.location_dimension else [], year_start, year_end)
+        rows, _ = _read_or_note(
+            engine, ds, s, locs if s.location_dimension else [], year_start, year_end, unread
+        )
         for o in rows:
             years.add(o.year)
             if o.value is None:  # an empty figure never hides a real one from another series
@@ -812,14 +866,14 @@ SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
-    "not_reproducible", "not_checked_yet",
+    "not_reproducible",
 })  # fmt: skip
 
 
 def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
     """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
     text = plain(e)
-    # A step the refusal carries apart from its message (a restricted source's own page: query.restricted_not_checked)
+    # A step the refusal carries apart from its message (a publisher's own page)
     # is printed after it, as tools._failure_note does; a code's generic step is already in the message's words.
     step = e.next_step if e.next_step != next_step_for(e.code) and e.next_step not in text else ""
     tail = f" {NEXT_STEP_HEADING} {step}" if step else ""
@@ -844,6 +898,26 @@ class Unread:
         self.first = self.first or e  # the refusal to give when no source answers: the first one
         self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e))
         self.refused.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False))
+
+    def tell(self, to: Unread | None) -> None:
+        """Add what couldn't be read here to the answer's own list; with no list to add it to, refuse with it."""
+        if to is None:
+            if self.first is not None:
+                raise self.first
+            return
+        to.first = to.first or self.first
+        to.why = {**to.why, **self.why}
+        to.refused = {**to.refused, **self.refused}
+
+    def with_population(self, no_pop: Unread, needed: bool, used: Sequence[Dataset]) -> QueryRefused | None:
+        """Add the populations that couldn't be read, when rates were asked for and there were counts to divide by
+        them, and give the refusal that stands if nothing could be worked out: a count source's when no counts were
+        read, else the population's."""
+        if not used:
+            return self.first
+        if needed:
+            no_pop.tell(self)
+        return no_pop.first if needed else None
 
     def notes(self) -> list[str]:
         return list(self.why.values())
@@ -899,20 +973,18 @@ def _rate_rows(
     cases = count_series(registry, condition, source_id=source_id)
     if counterparts:
         cases = _with_counterparts(cases)
-    pop, pop_years = populations(engine, _population_series(registry), locations, year_start, year_end)
+    # A population that can't be read is told only when there are counts it was needed for.
+    no_pop = Unread()
+    pop, pop_years = populations(
+        engine, _population_series(registry), locations, year_start, year_end, unread=no_pop
+    )
     band_pops = _band_populations(registry, engine, cases, locations, year_start, year_end, unread)
     covered: set[int] | None = None
     rows: list[RateRow] = []
     found: set[str] = set()
     used: list[Dataset] = []
     for ds, s in cases:
-        try:
-            got, miss = read_series(engine, ds, s, locations, year_start, year_end)
-        except QueryRefused as e:
-            if unread is None:
-                raise
-            unread.add(ds, e)
-            continue
+        got, miss = _read_or_note(engine, ds, s, locations, year_start, year_end, unread)
         found |= {loc for loc in locations if loc not in miss}
         rule = unreliable_rule(ds)
         if got:
@@ -951,6 +1023,8 @@ def _rate_rows(
                 flags.append(
                     f"the source's count {o.value:g} is not a whole, non-negative number of cases, so no rate"
                 )
+            elif denom is None and no_pop.first is not None:
+                flags.append("the Census population couldn't be read just now, so no rate")
             elif denom is None and o.year not in pop_years:
                 if covered is None:  # the years outside the question: read once, only when a year is missing
                     covered = populations(engine, _population_series(registry), locations, None, None)[1]
@@ -1012,6 +1086,8 @@ def _rate_rows(
             )
             if pds is not None:
                 used.append(pds)
+    if rows:
+        no_pop.tell(unread)
     return rows, _not_found(locations, found), used
 
 
@@ -1550,7 +1626,10 @@ def _get_trend_counts(
     no_denominator: list[str] = []
     unread = Unread()
     try:
-        pop, pop_years = populations(engine, _population_series(registry), [location], year_start, year_end)
+        no_pop = Unread()  # told only when there are counts it was needed for
+        pop, pop_years = populations(
+            engine, _population_series(registry), [location], year_start, year_end, unread=no_pop
+        )
         band_pops = _band_populations(registry, engine, matches, [location], year_start, year_end, unread)
         for ds, s in matches:
             try:
@@ -1675,16 +1754,17 @@ def _get_trend_counts(
             else:
                 undeclared.setdefault(ds.id, (ds, set()))[1].update(o.year for o in got)
         notes += _source_notes(engine, used, conditions)
-    except (QueryRefused, stats.StatsError) as e:
-        if isinstance(e, stats.StatsError):
-            return message(
-                f"The trend can't be estimated from these counts: {e}. Use get_series to see the yearly values.",
-                fmt,
-                refused="no_trend",
-            )
+        blocker = unread.with_population(no_pop, needed=on_rates, used=used)
+    except stats.StatsError as e:
+        return message(
+            f"The trend can't be estimated from these counts: {e}. Use get_series to see the yearly values.",
+            fmt,
+            refused="no_trend",
+        )
+    except QueryRefused as e:
         return refusal(e, fmt)
-    if not table and not used and unread.first is not None:
-        return refusal(unread.first, fmt)  # the only sources that could answer couldn't be read
+    if not table and blocker is not None:
+        return refusal(blocker, fmt)  # the only sources that could answer couldn't be read
     if no_denominator and not table:
         return message(
             "A trend in rates needs a Census population for every year fitted, and it is missing for: "
@@ -2454,15 +2534,23 @@ def compare_rates(
     group_by: str | None = None,
     group: str | None = None,
     other_group: str | None = None,
+    other_week: int | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    if group_by is not None:
+    if other_week is not None and week is None:
+        return message(
+            "To compare two weeks, give both: week and other_week (MMWR weeks).",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with week and other_week; get_series lists the weeks there are.",
+        )
+    if group_by is not None or other_week is not None:
         # Two groups of one declared dimension (sex, race and ethnicity, age group): the publisher's own figures.
         # A condition published only as counts by group has no rate per group here: a group's rate needs that
         # group's own population, and a group's count is never divided by everyone's (it would understate it).
         # Only for a dimension a matched count series declares, with both groups named: anything else falls
         # through to published.compare_rates, which lists the dimensions there are and asks for both groups.
-        dim = _count_group_dimension(registry, condition, group_by, source_id)
+        dim = _count_group_dimension(registry, condition, group_by, source_id) if group_by else None
         if (
             dim is not None
             and group
@@ -2482,6 +2570,7 @@ def compare_rates(
         return published.compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group, source_id=source_id,
+            other_week=other_week,
         )  # fmt: skip
     return published.either(
         fmt,
@@ -2495,6 +2584,8 @@ def compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, prior=prior, source_id=source_id,
         ),
+        # Counts that give no ratio (no population, or none for that year) never hide a rate the publisher gives.
+        answered=lambda r: any(str(row[0]).startswith("rate ratio") for row in r.rows),
     )  # fmt: skip
 
 

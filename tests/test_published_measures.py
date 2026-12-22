@@ -12,75 +12,17 @@ import csv
 import io
 import math
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, published, stats
+from health_data_registry import analysis, published, stats, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
+from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake
 
-ROOT = Path(__file__).resolve().parents[1]
-RESP = "cdc_respnet"
 NHANES = "cdc_nhanes_id_prevalence"
-FIRST = date(2019, 1, 5)  # a Saturday: the end of MMWR week 1 of 2019
-LAST = date(2026, 11, 21)  # MMWR week 46 of 2026
 
-
-def _saturdays() -> list[date]:
-    out, d = [], FIRST
-    while d <= LAST:
-        out.append(d)
-        d += timedelta(days=7)
-    return out
-
-
-def _season(d: date) -> str:
-    y = d.year if d.month >= 10 else d.year - 1
-    return f"{y}-{str(y + 1)[2:]}"
-
-
-def _resp(
-    d: date, state: str, value: float | None, *, rate_type: str = "Observed", race: str = "All"
-) -> dict:
-    row = {
-        "surveillance_network": "FluSurv-NET", "season": _season(d), "date_type": "Week Ending Date",
-        "date": d.isoformat(), "age_category": "Overall", "race": race, "sex": "All", "state": state,
-        "data_type": "Weekly Rate", "estimate_type": "Rate", "rate_type": rate_type,
-    }  # fmt: skip
-    return row if value is None else {**row, "estimate": str(value)}
-
-
-def _flu(d: date) -> float:
-    """1.0 every week, except 2026's latest four weeks (5.0), the last 8 weeks rising 10% a week, and 2025's week 52."""
-    y, w = stats.mmwr_week(d)
-    if (y, w) == (2025, 52):
-        return 4.0
-    if y == 2026 and w >= 39:
-        return round(1.0 * 1.1 ** (w - 39), 6) if w < 43 else round(5.0 * 1.1 ** (w - 43), 6)
-    return 1.0 + 0.1 * (w % 3)  # a little week-to-week variation, so the historical SD is not zero
-
-
-RESP_RECORDS = [
-    *(_resp(d, "Overall", _flu(d)) for d in _saturdays()),
-    *(_resp(d, "Georgia", 2.0) for d in _saturdays() if d.year == 2025),
-    # CDC's age-adjusted rate is published only by race and ethnicity group (all ages), beside the observed one.
-    *(
-        _resp(d, "Overall", 3.0, rate_type="Age-Adjusted", race="Black, NH")
-        for d in _saturdays()
-        if d.year == 2025
-    ),
-    *(_resp(d, "Overall", 2.5, race="Black, NH") for d in _saturdays() if d.year == 2025),
-    *(
-        _resp(d, "Overall", 1.5, rate_type="Age-Adjusted", race="White, NH")
-        for d in _saturdays()
-        if d.year == 2025
-    ),
-    *(_resp(d, "Overall", 2.0, race="White, NH") for d in _saturdays() if d.year == 2025),
-]
 
 NHANES_BASE = {"taxonomy": "Infectious diseases", "estimate_type": "Percent of population, crude",
                "footnote_id_list": "FN", "topic": "Herpes simplex virus type 2", "classification": "Total",
@@ -95,12 +37,6 @@ NHANES_RECORDS = [
         ("2017-2018", "13.0", "11.0", "15.0"),
     ]
 ]  # fmt: skip
-
-
-def _lake(tmp_path: Path, reg: Registry, ds: str, url: str, records: list[dict]) -> None:
-    f = tmp_path / f"{ds}.ndjson"
-    write_ndjson(f, records)
-    build_snapshot(tmp_path / "lake", reg.get(ds), [raw_fetch(url, records)], [f])
 
 
 @pytest.fixture(scope="module")
@@ -246,6 +182,20 @@ def test_compare_rates_on_weekly_rates_uses_the_same_mmwr_week(real: tuple[Regis
     assert "MMWR week 52" in _text(out)
 
 
+def test_compare_rates_sets_one_week_beside_another_in_the_same_year(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    ask: dict[str, Any] = {"condition": "FluSurv-NET", "location": "Overall", "year": 2026}
+    rows = _rows(analysis.compare_rates(reg, eng, **ask, week=46, other_week=45))
+    figures = [float(r["estimate"]) for r in rows[:2]]
+    assert figures[0] / figures[1] == pytest.approx(1.1, rel=1e-3)  # each fixture week is 1.1 times the last
+    assert "week 46" in str(rows[0]) and "week 45" in str(rows[1])
+    assert "MMWR week 46 against week 45" in _text(
+        analysis.compare_rates(reg, eng, **ask, week=46, other_week=45)
+    )
+    alone = analysis.compare_rates(reg, eng, **ask, other_week=45, fmt="json")
+    assert isinstance(alone, dict) and "week and other_week" in alone["next_step"]
+
+
 def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = analysis.compare_rates(reg, eng, condition="HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)",
@@ -258,6 +208,19 @@ def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry
     # A difference of two percents is in percentage points; the relative change beside it is a percent.
     assert rows["difference"]["unit"] == "percentage points"
     assert rows["percent change"]["unit"] == "%"
+
+
+def test_a_share_of_one_is_said_as_a_percent_only_once_its_unit_is_settled(
+    real: tuple[Registry, Engine],
+) -> None:
+    assert tools.in_percent("proportion (0-1)", 0.0042) == "= 0.42%"
+    assert tools.in_percent("proportion (0-1)", 0.5, 0.4, 0.6) == "= 50% (40 to 60)"
+    assert tools.in_percent("proportion (0-1)", 0.0002, points=True) == "= 0.02 percentage points"
+    assert tools.in_percent("percent", 4.2) == "" and tools.in_percent("proportion (0-1)", None) == ""
+    # Detroit's unit is still a question for the maintainer in its contract, so no percent is worked out (hard rule 1).
+    ds = real[0].get("detroit_dhd_resp_ed_weekly")
+    unit = published.unit(ds, ds.semantic.series[0])
+    assert unit.startswith("fraction") and tools.in_percent(unit, 0.0042) == ""
 
 
 def test_a_two_digit_span_end_crosses_the_century() -> None:

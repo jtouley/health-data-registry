@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -29,18 +29,19 @@ models:
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
-      name: detroit_dhd_resp_ed_weekly_shown_weeks_row_count
+      name: detroit_dhd_resp_ed_weekly_every_diagnosis_every_week
       arguments:
-        measure_sql: SELECT count(*) FROM {object}
-        condition: measured BETWEEN 21 AND 21
+        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending FROM {object} GROUP BY week_ending HAVING COUNT(DISTINCT
+          diagnosis) <> 3)
+        condition: measured = 0
       config:
         severity: warn
         meta:
           dimension: completeness
-          rule: shown_weeks_row_count
+          rule: every_diagnosis_every_week
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-          checks: '3 diagnoses x the 7 most recent weeks the dashboard shows: 21 rows on 2026-11-24. A different
-            count means the dashboard shows another span of weeks and the contract needs review.'
+          checks: Every week the dashboard shows has a row for each of the 3 diagnoses. How many weeks it shows
+            changes (7 on 2026-11-24), so no number of rows is asserted.
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week
       arguments:
@@ -92,7 +93,8 @@ models:
           rule: fill_rate_share_of_ed_visits
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
           checks: 'No row has a value for the share of all emergency department visits in the week that were diagnosed
-            with this illness, exactly as the chart''s data carry it: a fraction (e.g.'
+            with this illness, exactly as the chart''s data carry it: a fraction, which the chart''s axis labels
+            ''Percent of All ED Visits''.'
   columns:
   - name: view
     data_type: varchar
@@ -139,8 +141,8 @@ models:
   - name: share_of_ed_visits
     data_type: double
     description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent
-      of All ED Visits'' (so 0.0042 would show as 0.42%). Never recomputed.'
+      exactly as the chart''s data carry it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''.
+      Never recomputed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -150,9 +152,10 @@ models:
       missing_codes: []
   - name: share_flag
     data_type: varchar
-    description: A suppression marker on the week's share, exactly as the dashboard would show it. The chart showed
-      none on 2026-11-24, so no marker is quoted; this column is read so that a share the dashboard starts to suppress
-      comes back empty with its marker, never as a number.
+    description: A suppression marker on the week's share, exactly as the dashboard would show it. The dashboard
+      sends this field only while a share is suppressed (it sent none on 2026-11-24 or 2026-12-22), so a read without
+      it leaves the column empty; it is read so that a share the dashboard starts to suppress comes back empty with
+      its marker, never as a number.
     meta:
       logical_type: string
       physical_type: VARCHAR

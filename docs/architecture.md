@@ -43,7 +43,7 @@ layer because it checks the same catalog and semantic layer the tools use.
 | `query.py` | The read path: attaches snapshots read-only, compiles semantic-model metrics to SQL, runs guarded SQL, wraps every answer with its provenance |
 | `sql_guard.py` | Checks `query_sql` statements: one read-only SELECT, allowlisted functions, declared joins only |
 | `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log; the gate adds `builds/<build_id>/build.json` and `builds/LATEST` |
-| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict; export-public publishes it as the release's `build.json` |
+| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs, re-hashing every raw file a snapshot cites, and `digest-build` digests the tables dbt wrote; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict and that digest; export-public publishes it as the release's `build.json` |
 | `crawl.py` | Fetch one source into a lake: every attempt logged, raw bytes kept, one snapshot |
 | `publish.py` | `export-public`: hub release with cards, licence texts, Parquet and `manifest.json`; listed-not-hosted cards; pre-publish checks; upload and `release-<run date>` tag |
 | `hub.py` | The hosted read path: immutable hub release, sha256 check, fail-closed contract check, bounded cache |
@@ -54,7 +54,7 @@ layer because it checks the same catalog and semantic layer the tools use.
 | `evaluation.py` | Sealed blind sets, the scorer and the release gate |
 | `adapters/socrata.py`, `adapters/who_gho.py` | Per-portal fetch and column metadata |
 | `ratchet.py` | CI only, not used by the server: the Trusted gate's ratchet, which fails a pull request that weakens the checks guarding `main` ([dev docs](dev/README.md#the-trusted-gate)) |
-| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `gate` |
+| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `digest-build`, `gate` |
 
 ## Data flow
 

@@ -9,18 +9,14 @@ condition to another; rates and shares are never summed; outbreak measles cases 
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry.live import LiveTable
-from health_data_registry.query import Engine, QueryRefused, compile_metric
+from health_data_registry.query import QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.store import Manifest
-
-ROOT = Path(__file__).resolve().parents[1]
+from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
 
 
 @pytest.fixture(scope="module")
@@ -28,42 +24,7 @@ def reg() -> Registry:
     return load_registry(ROOT)
 
 
-def engine(reg: Registry, tmp_path: Path, dataset: str, records: list[dict[str, Any]]) -> Engine:
-    ds = reg.get(dataset)
-    m = Manifest(
-        dataset=dataset, snapshot_id="live-20261124T000000Z-000000000000", contract_version=ds.contract.version,
-        semantic_version=ds.semantic.version, catalog_status=ds.entry.status, retrieved_at="2026-11-24T00:00:00+00:00",
-        source_urls=["https://example.gov/view"], raw_sha256=["0" * 64], row_count=len(records), licence="x",
-        redistribution=False, partial=False, origin="publisher", notes=["Data from the publisher (synthetic)."],
-    )  # fmt: skip
-    fields = sorted({c.source_field for c in ds.contract.columns})
-    rows = [{f: (None if r.get(f) is None else str(r[f])) for f in fields} for r in records]
-    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
-    eng._live[dataset] = LiveTable(records=rows, manifest=m, fetched=time.monotonic())
-    return eng
-
-
 # --------------------------------------------------------------------------------------------- COVID-19 archive
-
-CASES = "AGG(Confirmed & Probable Case Count)"
-DAY = "Confirmed & Probably Disease Date"
-
-
-def covid(
-    day: str, cases: int | None, *, flag: str | None = None, layer: str | None = "Confirmed"
-) -> dict[str, Any]:
-    return {"view": "TimelineCasesDashboard", "worksheet": "Epi Curve Cases by Combined", DAY: day,
-            "Case Status (alias)": layer, CASES: cases, f"{CASES} flag": flag}  # fmt: skip
-
-
-COVID_ROWS = [
-    *(covid(f"2021-01-0{d}", 20 + d) for d in range(3, 10)),  # a clean week: 23 ... 29
-    covid("2021-01-10", 30),
-    covid("2021-01-11", None, flag="<16"),  # a day the dashboard shows as "<16"
-    covid("2021-01-12", 40),
-    # the chart's 7-day average line: no case status, never added
-    *(covid(f"2021-01-{d:02d}", 1000, layer=None) for d in range(3, 13)),
-]
 
 
 def test_covid_a_week_with_a_suppressed_day_has_no_total(reg: Registry, tmp_path: Path) -> None:

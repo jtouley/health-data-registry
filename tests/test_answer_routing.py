@@ -112,6 +112,33 @@ def test_a_source_id_decline_names_the_sources_that_do_report_it(real: Registry,
     )
 
 
+def test_a_figure_other_sources_hold_is_never_called_a_gap(real: Registry) -> None:
+    ask: dict[str, Any] = {
+        "condition": "COVID-19", "source_id": "detroit_dhd_covid_archive_daily", "locations": ["Detroit"],
+        "measure": "deaths", "year_start": 2021, "year_end": 2021, "sex": None, "age_group": None,
+        "race_ethnicity": None,
+    }  # fmt: skip
+    held = tools._gap_or_held(real, ask, "these are not deaths")
+    assert len(held) == 1 and "nchs_covid_deaths_age_state" in held[0] and tools.GAP_NOTE not in held
+    # The figure itself, read from another source, needs neither note.
+    assert tools._gap_or_held(real, ask, "these come from another source, X") == []
+    # Nothing here has it: a possible gap, with where to check, and no claim about publishing.
+    assert tools._gap_or_held(real, {**ask, "condition": "RSV", "measure": "deaths"}, "x") == [tools.GAP_NOTE]
+    assert "find_unloaded_data" in tools.GAP_NOTE and "PubMed" in tools.GAP_NOTE
+
+
+def test_the_nearest_asks_try_the_place_and_state_before_loosening_the_question(real: Registry) -> None:
+    ask: dict[str, Any] = {
+        "condition": "COVID-19", "source_id": "detroit_dhd_covid_archive_daily", "locations": ["Detroit"],
+        "measure": "deaths", "year_start": 2021, "year_end": 2022, "sex": None, "age_group": None,
+        "race_ethnicity": None,
+    }  # fmt: skip
+    asked = list(tools._nearest_asks(real, ask))
+    assert asked[0][1]["locations"] == ["Michigan"] and asked[0][1]["source_id"] == ask["source_id"]
+    assert asked[-2][1]["measure"] is None and asked[-1][1]["year_start"] is None
+    assert len({a["source_id"] for _, a in asked}) <= 1 + tools._OTHER_SOURCES_TRIED
+
+
 def test_a_bare_gate_word_hint_names_the_series_own_condition(real: Registry) -> None:
     hints = tools.gated_hints(real, "vaccination")
     assert hints and not any("'vaccination vaccination'" in h for h in hints)

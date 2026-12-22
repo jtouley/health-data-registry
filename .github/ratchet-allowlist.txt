@@ -3,19 +3,23 @@
 # A pull request that adds a skip, skipif or xfail mark, a test deselection or pytest -m/-k filter, a no-cover or
 # no-mutate pragma, a mutmut exclusion, a type-ignore or noqa comment (in tests/, one that names its code passes
 # without an entry), an inline mypy setting, a ruff, mypy, coverage or pytest relaxation, a relaxing command-line
-# flag or a command whose failure is ignored, a new condition on a required job or step, or a removed pre-commit
-# hook fails the Trusted gate unless its entry is listed here. The gate's failure message prints the exact entry
-# after "Allowlist entry:"; copy what follows it.
+# flag or a command whose failure is ignored, a new condition or narrowed pull_request trigger on a required job or
+# workflow, or a removed or reconfigured pre-commit hook fails the Trusted gate unless its entry is listed here.
+# The gate's failure message prints the exact entry after "Allowlist entry:"; copy what follows it.
 #
 # An entry lands in the same pull request as the change that needs it (the gate audit's G1, the maintainer's
 # decision of 20 Dec 2026). The gate reads this file from the pull request and lists every entry the pull request
 # adds (log, warning annotation, job summary), so the review round sees each line a change allows itself. The
-# exceptions: an entry for a new condition on a required job or step, or for a removed pre-commit hook, counts only
-# from main's copy, so it lands first in a pull request that changes nothing else.
+# exceptions: an entry for a new condition or narrowed trigger on a required job/workflow, or for a removed or
+# reconfigured pre-commit hook, counts only from main's copy, so it lands first in a pull request that changes
+# nothing else.
 #
 # One entry per line: <path> :: <the line, stripped of leading and trailing spaces>
 # A new condition on a required job or step is listed as: <workflow path> :: if: <condition, spaces collapsed>
+# A narrowed or removed pull_request trigger: <workflow path> :: trigger pull_request[.<key> <digest>]
 # A removed pre-commit hook: .pre-commit-config.yaml :: hook <id>
+# A changed pre-commit hook config: .pre-commit-config.yaml :: hook <id> config <digest>
+# A changed top-level pre-commit key: .pre-commit-config.yaml :: top-level <key> <digest>
 # Say why in a comment above each entry.
 # An entry clears every identical line in its file, any number of times, in every pull request, until it is removed.
 

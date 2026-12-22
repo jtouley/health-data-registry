@@ -11,29 +11,32 @@ request's head with its merge base (git merge-base BASE HEAD) and fails when the
 1. thresholds: lowers a coverage or mutation floor, or any other floor, fail-under or threshold in pyproject.toml,
    the Makefile, scripts/, the workflows or another tool config, or removes one; or sets the coverage floor below
    85 or the mutation floor below 70 anywhere in those files;
-2. escape hatches: adds a skip, skipif or xfail mark (found in the syntax tree, so a string that names one is not
-   one), a test deselection or a pytest -m/-k filter, a no-cover or no-mutate pragma, a mutmut exclusion, a
-   type-ignore or noqa comment (in tests/, one that names the code it silences, a rule code after noqa or an
-   error code in brackets after the ignore, is not counted), an inline mypy setting, or a ruff, mypy, coverage or pytest
-   relaxation, unless the exact line is in the allowlist; or adds a tool settings file beside pyproject.toml
-   (mypy.ini, setup.cfg, a nested ruff.toml, ...), or a file the gate cannot read as text (a symbolic link, a
-   submodule, a config file holding a NUL byte), which no entry allows;
-3. required checks: removes or renames a check the ruleset requires, makes a required job (or a job it needs, old
-   or new) conditional, stops a required job waiting for a job it needed, adds continue-on-error to one, or adds a
-   job whose check name is an expression the gate cannot resolve (it could report any required check);
+2. escape hatches: adds or changes a collection hook or pytest_plugins binding (or star import) in a conftest.py
+   (pytest_ignore_collect, pytest_collection_modifyitems and the other hooks that decide which tests run;
+   allowlisted per version by a digest), adds a skip, skipif or xfail mark (found in the syntax tree, so a string
+   that names one is not one), a test deselection or a pytest -m/-k filter, a no-cover or no-mutate pragma, a
+   mutmut exclusion, a type-ignore or noqa comment (in tests/, one that names the code it silences, a rule code
+   after noqa or an error code in brackets after the ignore, is not counted), an inline mypy setting, or a ruff,
+   mypy, coverage or pytest relaxation, unless the exact line is in the allowlist; or adds a tool settings file
+   beside pyproject.toml (mypy.ini, setup.cfg, a nested ruff.toml, ...), or a file the gate cannot read as text (a
+   symbolic link, a submodule, a config file holding a NUL byte), which no entry allows;
+3. required checks: removes or renames a check the ruleset requires, removes or narrows its pull_request trigger
+   filters, makes a required job (or a job it needs, old or new) conditional, stops a required job waiting for a
+   job it needed, adds continue-on-error to one, or adds a job whose check name is an expression the gate cannot
+   resolve (it could report any required check);
 4. sealed sets: touches eval/sealed/;
 5. hooks: adds a way around the git hooks (no-verify, the n flag of git commit, a hooks-path override, pre-commit's
-   skip and allow-no-config variables) in code, a workflow, the Makefile or scripts/ (not in prose), or removes a
-   hook from .pre-commit-config.yaml;
+   skip and allow-no-config variables) in code, a workflow, the Makefile or scripts/ (not in prose), or removes or
+   alters the scope/execution config of a hook (or top-level exclude/files/default_stages) in .pre-commit-config.yaml;
 6. gate files: changes the gate's own files (this module and .github/workflows/trusted-gate.yml) together with
    anything but tests, the allowlist, files under docs/, CHANGELOG.md and changelog fragments
    (changelog.d/<short-name>.md).
 
 The allowlist (ALLOWLIST) is read from the pull request itself: an entry lands with the change that needs it, and
 the gate lists each entry the change adds (in its log, as a warning annotation and in the job summary), so the
-review round sees every line a change allows itself. Entries for rules 3 and 5 (a conditional required check, a
-removed hook) still count only from main's copy, in a pull request of their own (MAIN_ONLY_RULES): those waive the
-gate's strongest guarantees, and a pull request can't grant them to itself.
+review round sees every line a change allows itself. Entries for rules 3 and 5 (a conditional or trigger-narrowed
+required check, a removed or reconfigured hook) still count only from main's copy, in a pull request of their own
+(MAIN_ONLY_RULES): those waive the gate's strongest guarantees, and a pull request can't grant them to itself.
 
 It prints one line per failure, naming the file and line, and exits 1; 0 when nothing weakens; 2 when it could not
 check (a git error), so the gate fails closed.
@@ -43,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import io
 import itertools
 import json
@@ -61,9 +65,10 @@ from typing import Any
 import yaml
 
 ALLOWLIST = ".github/ratchet-allowlist.txt"
-# Rules whose allowlist entries count only from main's copy, in a pull request of their own: a conditional or
-# missing required check, and a removed pre-commit hook, waive the gate's strongest guarantees, so a pull request
-# can't grant them to itself. Every other entry lands with the change that needs it (the gate audit's G1).
+# Rules whose allowlist entries count only from main's copy, in a pull request of their own: a conditional,
+# trigger-narrowed or missing required check, and a removed or reconfigured pre-commit hook, waive the gate's
+# strongest guarantees, so a pull request can't grant them to itself. Every other entry lands with the change
+# that needs it (the gate audit's G1).
 MAIN_ONLY_RULES = frozenset({"required check", "hooks"})
 # The gate itself: main's copy of this module and the workflow that runs it. Tests and the allowlist (the gate's own
 # data) may change with them.
@@ -459,7 +464,16 @@ TEXT_SCOPE = PY | CONFIG | SHELL | DOCS
 # message) is not a skip: a mark (pytest.mark.skip, skipif, xfail, through any alias of `mark`), a call to
 # pytest.skip, xfail or importorskip, unittest's skip decorators, and a test case's skipTest.
 _SKIP_MARKS = frozenset({"skip", "skipif", "xfail"})
-_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail", "pytest.importorskip"})
+_SKIP_CALLS = frozenset(
+    {
+        "pytest.skip",
+        "pytest.xfail",
+        "pytest.importorskip",
+        "_pytest.outcomes.skip",
+        "_pytest.outcomes.xfail",
+        "_pytest.outcomes.importorskip",
+    }
+)
 _CODE_FROM_TEXT = frozenset({"exec", "eval", "compile"})
 _UNITTEST_SKIPS = frozenset(
     {"unittest.skip", "unittest.skipIf", "unittest.skipUnless", "unittest.expectedFailure"}
@@ -489,7 +503,7 @@ def _skip_aliases(tree: ast.Module) -> dict[str, list[str]]:
         elif (
             isinstance(node, ast.ImportFrom)
             and node.module
-            and node.module.split(".")[0] in ("pytest", "unittest")
+            and node.module.split(".")[0] in ("pytest", "unittest", "_pytest")
         ):
             for a in node.names:
                 out[a.asname or a.name] = [*node.module.split("."), a.name]
@@ -595,6 +609,101 @@ def check_markers(
                         applied.allowlistable,
                     )
                 )  # fmt: skip
+    return out
+
+
+# Rule 2: collection hooks, which decide which tests run (#1045) ---------------------------------------------
+
+# A conftest hook that ignores files or deselects items is a test deselection the line markers can't see: a one-line
+# change to its body can drop tests on every shard. So a new or changed one is a finding, allowlistable per version:
+# the entry names the hook and a digest of its syntax tree, so the next change to it needs an entry of its own.
+COLLECTION_HOOKS = frozenset(
+    {
+        "pytest_ignore_collect",
+        "pytest_collection_modifyitems",
+        "pytest_collect_file",
+        "pytest_pycollect_makeitem",
+        "pytest_collection",
+        "pytest_generate_tests",
+    }
+)
+
+
+_CONFTEST_WATCHED = COLLECTION_HOOKS | {"pytest_plugins"}
+
+
+def _bound_hook_names(node: ast.stmt) -> list[str]:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return [node.name] if node.name in COLLECTION_HOOKS else []
+    if isinstance(node, ast.Assign):
+        return [t.id for t in node.targets if isinstance(t, ast.Name) and t.id in _CONFTEST_WATCHED]
+    if isinstance(node, (ast.AnnAssign, ast.AugAssign)) and isinstance(node.target, ast.Name):
+        return [node.target.id] if node.target.id in _CONFTEST_WATCHED else []
+    if isinstance(node, ast.ImportFrom):
+        return [
+            a.asname or a.name
+            for a in node.names
+            if a.name == "*" or (a.asname or a.name) in _CONFTEST_WATCHED
+        ]
+    return []
+
+
+def collection_hooks(text: str | None) -> dict[str, tuple[int, str]] | None:
+    """Hook name -> (line, digest of its syntax tree) for each collection hook, pytest_plugins binding, or star
+    import at top level; None when the text can't be parsed (too large, or not Python)."""
+    if text is None:
+        return {}
+    if len(text) > MAX_PARSE_BYTES:
+        return None
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    grouped: dict[str, list[tuple[int, str]]] = {}
+    for node in tree.body:
+        names = _bound_hook_names(node)
+        if names:
+            dumped = ast.dump(node, include_attributes=False)
+            for name in names:
+                grouped.setdefault(name, []).append((node.lineno, dumped))
+    return {
+        name: (items[0][0], hashlib.sha256("\n".join(d for _, d in items).encode()).hexdigest()[:16])
+        for name, items in grouped.items()
+    }
+
+
+def check_collection_hooks(
+    changes: list[Change], base: Snapshot, head: Snapshot, allow: frozenset[tuple[str, str]]
+) -> list[Finding]:
+    """A collection hook in a conftest.py that is new, or whose syntax tree changed, unless its entry is allowed."""
+    out = []
+    for change in changes:
+        if change.new is None or PurePosixPath(change.new).name != "conftest.py":
+            continue
+        new = collection_hooks(head.read(change.new))
+        old = collection_hooks(base.read(change.old)) if change.old else {}
+        if new is None:
+            out.append(
+                Finding(
+                    "escape hatch", change.new, 0,
+                    "could not be parsed, so the gate cannot check its collection hooks",
+                    next_step="Make the conftest valid Python under the parse size limit.",
+                )
+            )  # fmt: skip
+            continue
+        for name, (line, digest) in sorted(new.items()):
+            if old is not None and old.get(name, (0, ""))[1] == digest:
+                continue
+            text = f"collection hook {name} {digest}"
+            if (change.new, text) in allow:
+                continue
+            what = "changes" if old and name in old else "adds"
+            out.append(
+                Finding(
+                    "escape hatch", change.new, line,
+                    f"{what} the collection hook {name}, which decides which tests run", text, True,
+                )
+            )  # fmt: skip
     return out
 
 
@@ -1195,6 +1304,72 @@ def _compare_job(
     return out
 
 
+_PR_ALLOW_FILTERS = ("paths", "branches", "types")
+_PR_DENY_FILTERS = ("paths-ignore", "branches-ignore")
+_DEFAULT_PR_TYPES = frozenset({"opened", "synchronize", "reopened"})
+
+
+def _pr_trigger(triggers: Any) -> tuple[bool, dict[str, Any]]:
+    if isinstance(triggers, str):
+        return triggers == "pull_request", {}
+    if isinstance(triggers, list):
+        return "pull_request" in triggers, {}
+    if isinstance(triggers, dict) and "pull_request" in triggers:
+        cfg = triggers["pull_request"]
+        return True, cfg if isinstance(cfg, dict) else {}
+    return False, {}
+
+
+def _filter_narrowed(key: str, base_cfg: dict[str, Any], head_cfg: dict[str, Any]) -> bool:
+    if key in _PR_DENY_FILTERS:
+        return bool(set(_list(head_cfg.get(key))) - set(_list(base_cfg.get(key))))
+    if key == "types":
+        base_set = set(_list(base_cfg["types"])) if "types" in base_cfg else set(_DEFAULT_PR_TYPES)
+        head_set = set(_list(head_cfg["types"])) if "types" in head_cfg else set(_DEFAULT_PR_TYPES)
+        return bool(base_set - head_set)
+    if key not in head_cfg:
+        return False  # removing paths/branches filter widens when the workflow runs
+    if key not in base_cfg:
+        return True  # adding paths/branches filter where none existed narrows it
+    return bool(set(_list(base_cfg[key])) - set(_list(head_cfg[key])))
+
+
+def _check_triggers(
+    wf_b: Workflow, wf_h: Workflow, check: str, allow: frozenset[tuple[str, str]]
+) -> list[Finding]:
+    has_b, cfg_b = _pr_trigger(wf_b.triggers)
+    if not has_b:
+        return []
+    has_h, cfg_h = _pr_trigger(wf_h.triggers)
+    if not has_h:
+        text = "trigger pull_request"
+        if (wf_h.path, text) in allow:
+            return []
+        return [
+            Finding(
+                "required check", wf_h.path, 1,
+                f"removes the pull_request trigger from the workflow reporting required check '{check}'",
+                text, True,
+            )
+        ]  # fmt: skip
+    out: list[Finding] = []
+    for key in (*_PR_ALLOW_FILTERS, *_PR_DENY_FILTERS):
+        if not _filter_narrowed(key, cfg_b, cfg_h):
+            continue
+        fp = hashlib.sha256(yaml.safe_dump(cfg_h.get(key), sort_keys=True).encode()).hexdigest()[:16]
+        text = f"trigger pull_request.{key} {fp}"
+        if (wf_h.path, text) in allow:
+            continue
+        out.append(
+            Finding(
+                "required check", wf_h.path, 1,
+                f"narrows pull_request.{key} on the workflow reporting required check '{check}'",
+                text, True,
+            )
+        )  # fmt: skip
+    return out
+
+
 def check_required(
     base: Snapshot, head: Snapshot, required: list[str], allow: frozenset[tuple[str, str]]
 ) -> list[Finding]:
@@ -1225,6 +1400,7 @@ def check_required(
                 )  # fmt: skip
                 continue
             wf_h, job_h = next(((w, j) for w, j in now if (w.path, j) == (wf_b.path, job_b)), now[0])
+            out += _check_triggers(wf_b, wf_h, check, allow)
             jobs_b, jobs_h = closure(wf_b, job_b), closure(wf_h, job_h)
             for lost in (j for j in jobs_b if j not in jobs_h and j != job_b):
                 out.append(
@@ -1274,6 +1450,20 @@ def _unresolved_names(base: Snapshot, head: Snapshot) -> list[Finding]:
 # Rule 5: hooks removed from the pre-commit config ---------------------------------------------------------------
 
 PRE_COMMIT = ".pre-commit-config.yaml"
+_HOOK_TOP_KEYS = ("exclude", "files", "default_stages")
+_HOOK_SCOPE_KEYS = (
+    "entry",
+    "args",
+    "files",
+    "exclude",
+    "stages",
+    "types",
+    "types_or",
+    "exclude_types",
+    "language",
+    "always_run",
+    "pass_filenames",
+)
 
 
 def hook_ids(text: str | None) -> Counter[str] | None:
@@ -1294,6 +1484,76 @@ def hook_ids(text: str | None) -> Counter[str] | None:
         for hook in _list(repo.get("hooks"))
         if isinstance(hook, dict) and "id" in hook
     )
+
+
+def _load_pre_commit(text: str | None) -> dict[str, Any]:
+    if text is None or len(text) > MAX_PARSE_BYTES:
+        return {}
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _hook_fingerprints(text: str | None) -> dict[str, Counter[str]]:
+    data = _load_pre_commit(text)
+    out: dict[str, Counter[str]] = {}
+    for repo in _list(data.get("repos")):
+        if not isinstance(repo, dict):
+            continue
+        repo_meta = {k: repo[k] for k in ("repo", "rev") if k in repo}
+        for hook in _list(repo.get("hooks")):
+            if not isinstance(hook, dict) or "id" not in hook:
+                continue
+            hid = _scalar(hook["id"])
+            scope = {**repo_meta, **{k: hook[k] for k in _HOOK_SCOPE_KEYS if k in hook}}
+            fp = hashlib.sha256(yaml.safe_dump(scope, sort_keys=True).encode()).hexdigest()[:16]
+            out.setdefault(hid, Counter())[fp] += 1
+    return out
+
+
+def _check_top_level_hooks(
+    base_data: dict[str, Any], head_data: dict[str, Any], allow: frozenset[tuple[str, str]]
+) -> list[Finding]:
+    out: list[Finding] = []
+    for key in _HOOK_TOP_KEYS:
+        if head_data.get(key) == base_data.get(key):
+            continue
+        fp = hashlib.sha256(yaml.safe_dump(head_data.get(key), sort_keys=True).encode()).hexdigest()[:16]
+        text = f"top-level {key} {fp}"
+        if (PRE_COMMIT, text) in allow:
+            continue
+        out.append(
+            Finding(
+                "hooks", PRE_COMMIT, 0,
+                f"changes top-level '{key}' in {PRE_COMMIT} ({fp})",
+                text, True,
+            )
+        )  # fmt: skip
+    return out
+
+
+def _check_hook_changes(
+    base_text: str | None, head_text: str | None, allow: frozenset[tuple[str, str]]
+) -> list[Finding]:
+    out = _check_top_level_hooks(_load_pre_commit(base_text), _load_pre_commit(head_text), allow)
+    before, after = _hook_fingerprints(base_text), _hook_fingerprints(head_text)
+    for hid in sorted(before):
+        if hid not in after:
+            continue
+        for fp in sorted((after[hid] - before[hid]).elements()):
+            text = f"hook {hid} config {fp}"
+            if (PRE_COMMIT, text) in allow:
+                continue
+            out.append(
+                Finding(
+                    "hooks", PRE_COMMIT, 0,
+                    f"changes the pre-commit hook '{hid}' scope or entry ({fp})",
+                    text, True,
+                )
+            )  # fmt: skip
+    return out
 
 
 def check_hooks(
@@ -1322,6 +1582,7 @@ def check_hooks(
             if (PRE_COMMIT, text) in allow:
                 continue
             out.append(Finding("hooks", PRE_COMMIT, 0, f"removes the pre-commit hook '{hook}'", text, True))
+        out += _check_hook_changes(base.read(PRE_COMMIT), head_text, allow)
     return out
 
 
@@ -1342,6 +1603,7 @@ def check(
         + check_links(changes, base, head)
         + check_thresholds(changes, base, head)
         + check_markers(changes, base, head, allow)
+        + check_collection_hooks(changes, base, head, allow)
         + check_toml(changes, base, head, allow)
         + check_side_configs(changes)
         + (check_required(base, head, required, trusted_allow) if required is not None else [])

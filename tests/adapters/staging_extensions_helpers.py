@@ -1,0 +1,29 @@
+"""Shared by tests/adapters/test_staging_extensions.py and the tests that import from it (moved out of that test module as-is)."""
+
+from __future__ import annotations
+
+from typing import cast
+
+import duckdb
+import pytest
+
+from health_data_registry.adapters.row_guard import RowLevelRefused
+from health_data_registry.registry import Contract
+from health_data_registry.staging import stage_entry
+
+
+def row_level_staging_is_refused(name: str) -> None:
+    """A staging extension whose output fields are one row per person is refused by the core's guard."""
+    from tests.adapters.helpers import entry
+
+    args, present = {
+        "wide_to_long": ({"keep": ["Age", "Sex"], "stubs": ["Onset "], "key_field": "Year",
+                          "expected_keys": ["2024"]}, {"Age", "Sex", "Onset 2024"}),
+        "mmwr_week_ending": ({"year_field": "Year", "week_field": "Week", "into": "Onset date"},
+                             {"Age", "Sex", "Year", "Week"}),
+        "column_groups": ({"keep": ["Age", "Sex"], "key_field": "Year", "value_names": ["Onset "],
+                           "groups": {"2024": ["Onset 2024"]}, "covers": "Onset .*"}, {"Age", "Sex", "Onset 2024"}),
+    }[name]  # fmt: skip
+    e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
+    with pytest.raises(RowLevelRefused):
+        stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=present)

@@ -1,0 +1,9 @@
+{
+  "path": ["src", "scripts", "eval", "tools", "tests"],
+  "format": ["python"],
+  "minTokens": 40,
+  "minLines": 5,
+  "ignore": ["**/eval/sealed/**", "**/fixtures/**", "**/__pycache__/**"],
+  "reporters": ["console"],
+  "silent": false
+}

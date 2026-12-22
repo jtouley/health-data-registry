@@ -10,7 +10,7 @@ import pytest
 from health_data_registry import cli
 from health_data_registry.registry import load_registry
 from tests.conftest import RECORDS, raw_fetch, write_registry
-from tests.test_publish import make_lake, write_hub_registry
+from tests.publish_helpers import make_lake, write_hub_registry
 
 
 @pytest.fixture
