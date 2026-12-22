@@ -546,6 +546,49 @@ def _check_expected(
             )
 
 
+TABLE_MATERIALIZATIONS = ("table", "incremental")
+
+
+def _built_tables(results: Mapping[str, Any], manifest: Mapping[str, Any]) -> list[str]:
+    """schema.table of each model the run record says dbt built as a table, as DuckDB names it."""
+    nodes = manifest.get("nodes") or {}
+    out = []
+    for r in results.get("results") or []:
+        node = nodes.get(str(r.get("unique_id")))
+        if str(r.get("status")) != "success" or not isinstance(node, Mapping):
+            continue
+        config = node.get("config") or {}
+        if node.get("resource_type") == "model" and config.get("materialized") in TABLE_MATERIALIZATIONS:
+            out.append(f"{node.get('schema')}.{node.get('alias') or node.get('name')}")
+    return out
+
+
+def digest_problems(target: Path, outputs: Mapping[str, Any], build_id: str) -> list[str]:
+    """Why the digest of the build's tables (digest-build) may not describe this run: it names another build or
+    another dbt run, or it lacks a table the run record says dbt built. Unreadable run records are left to
+    read_build, which holds the build for them."""
+    try:
+        results, manifest = _read(target / "run_results.json"), _read(target / "manifest.json")
+    except GateInputMissing:
+        return []
+    out = []
+    if outputs.get("build_id") != build_id:
+        out.append(
+            f"the digest of the build's tables describes {outputs.get('build_id')}, not build {build_id}"
+        )
+    invocation = str((results.get("metadata") or {}).get("invocation_id") or "")
+    if outputs.get("invocation_id") != invocation:
+        out.append(
+            f"the digest of the build's tables is of dbt run {outputs.get('invocation_id')}, not of run "
+            f"{invocation or '(none)'}, the one judged"
+        )
+    missing = sorted(set(_built_tables(results, manifest)) - set(outputs.get("tables") or {}))
+    if missing:
+        shown = ", ".join(missing[:5]) + (", ..." if len(missing) > 5 else "")
+        out.append(f"the digest of the build's tables lacks {len(missing)} table(s) dbt built ({shown})")
+    return out
+
+
 def _append(path: Path, row: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
@@ -783,7 +826,7 @@ def run_confirm(
             recorded = bm.read_manifest(bm.build_dir(lake, build.build_id) / bm.MANIFEST_FILE)
             if recorded["verdict"]["status"] != "pass":
                 raise ValueError(f"build {build.build_id}'s build manifest records a hold, not a pass")
-            if outputs is not None and recorded.get("outputs") != dict(outputs):
+            if outputs is not None and recorded.get("outputs") != bm.recorded_outputs(outputs):
                 raise ValueError(
                     f"the tables this run's digest describes are not the ones build {build.build_id}'s manifest "
                     "records, so the build that passed is not the one being confirmed; run the transform and the "

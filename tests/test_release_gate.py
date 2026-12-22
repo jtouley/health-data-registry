@@ -502,7 +502,12 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     built = tmp_path / "built.duckdb"
     with duckdb.connect(str(built)) as con:
         con.execute("CREATE TABLE fct_toy AS SELECT 1 AS n")
-    assert cli.main(["digest-build", "--db", str(built), "--out", str(good / bm.OUTPUTS_FILE)]) == 0
+    assert (
+        cli.main(
+            ["digest-build", "--db", str(built), "--target", str(good), "--out", str(good / bm.OUTPUTS_FILE)]
+        )
+        == 0
+    )
     assert "Digested the build's tables" in capsys.readouterr().out
     # The same inputs, run again with the pin and its digest: the earlier holds wrote nothing, so this run passes.
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 0
@@ -510,7 +515,7 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert f"Build {build_id} passed the gate, with 1 warning(s); it is served once" in out
     manifest = bm.read_manifest(manifest_path)
     assert manifest["verdict"]["status"] == "pass" and bm.latest_build(lake) is not None
-    assert manifest["outputs"] == bm.read_outputs(good / bm.OUTPUTS_FILE)
+    assert manifest["outputs"] == bm.recorded_outputs(bm.read_outputs(good / bm.OUTPUTS_FILE))
     # A digest of other tables than the ones the pass recorded can't be confirmed as that build.
     other = tmp_path / "other"
     other.mkdir()
@@ -518,7 +523,20 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
         (other / name).write_bytes((good / name).read_bytes())
     with duckdb.connect(str(built)) as con:
         con.execute("INSERT INTO fct_toy VALUES (2)")
-    assert cli.main(["digest-build", "--db", str(built), "--out", str(other / bm.OUTPUTS_FILE)]) == 0
+    assert (
+        cli.main(
+            [
+                "digest-build",
+                "--db",
+                str(built),
+                "--target",
+                str(other),
+                "--out",
+                str(other / bm.OUTPUTS_FILE),
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     assert (
         cli.main(["gate", "--target", str(other), "--ops", str(ops), "--confirm", "release-2026-11-25"]) == 1
@@ -620,3 +638,25 @@ def test_a_test_the_contracts_expect_holds_even_when_disabled_with_a_live_only_m
     expected = rg.Expected(TOY.models, {**TOY.tests, "off_test": "error"})
     build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), OFF, disabled), expected=expected)
     assert not build.servable and "the contracts expect have no result (off_test)" in build.reason()
+
+
+def _digest(build_id: str, invocation: str, tables: dict[str, Any]) -> dict[str, Any]:
+    entry = {"rows": 1, "sha256": "a" * 64, "columns_sha256": "b" * 64}
+    return {"build_id": build_id, "invocation_id": invocation, "tables": {k: entry for k in tables}}
+
+
+def test_the_digest_must_describe_this_build_its_run_and_every_table_dbt_built(tmp_path: Path) -> None:
+    """A digest left from another build or dbt run, or one lacking a table the run record says dbt built, holds
+    the build (#1091's review: a stale or wrong digest would be written into build.json for good)."""
+    t = target(tmp_path, GOOD)
+    doc = json.loads((t / "manifest.json").read_text())
+    doc["nodes"]["model.p.stg_a"] |= {"schema": "main", "alias": "stg_a", "config": {"materialized": "table"}}
+    (t / "manifest.json").write_text(json.dumps(doc))
+    build = "build-" + "c" * 64
+    assert rg.digest_problems(t, _digest(build, "inv-1", {"main.stg_a": 1}), build) == []
+    (other_build,) = rg.digest_problems(t, _digest("build-" + "d" * 64, "inv-1", {"main.stg_a": 1}), build)
+    assert f"not build {build}" in other_build
+    (other_run,) = rg.digest_problems(t, _digest(build, "inv-0", {"main.stg_a": 1}), build)
+    assert "not of run inv-1" in other_run
+    (missing,) = rg.digest_problems(t, _digest(build, "inv-1", {"main.other": 1}), build)
+    assert "lacks 1 table(s) dbt built (main.stg_a)" in missing

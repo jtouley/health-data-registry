@@ -313,7 +313,8 @@ def digest_build(a: Any) -> int:
     from health_data_registry import build_manifest as bm
 
     try:
-        digest = bm.write_outputs(a.out, bm.output_digest(a.db))
+        run = bm.run_identity(a.target)
+        digest = bm.write_outputs(a.out, bm.output_digest(_transform_db(a.db), **run))
     except (OSError, bm.BuildManifestError) as e:
         print(f"The build's tables were not digested: {e}.", file=sys.stderr)
         return 1
@@ -321,16 +322,30 @@ def digest_build(a: Any) -> int:
     return 0
 
 
-def _outputs_or_problem(a: Any, problems: list[str]) -> dict[str, Any] | None:
-    """The digest of the tables the build wrote (`digest-build`), or None with the reason in `problems`, which
-    holds the build."""
+def _transform_db(given: Path | None) -> Path:
+    """The build's DuckDB file: --db, else $HDR_TRANSFORM_DB as dbt reads it (dbt runs in transform/, so a relative
+    value is relative to transform/), else dbt's default, transform/target/transform.duckdb."""
+    if given is not None:
+        return given
+    value = os.environ.get("HDR_TRANSFORM_DB", "target/transform.duckdb")
+    path = Path(value)
+    return path if path.is_absolute() else Path("transform") / path
+
+
+def _outputs_or_problem(a: Any, problems: list[str], build_id: str) -> dict[str, Any] | None:
+    """The digest of the tables the build wrote (`digest-build`), checked against this build and its run record
+    (release_gate.digest_problems), or None with the reason in `problems`, which holds the build."""
     from health_data_registry import build_manifest as bm
+    from health_data_registry.release_gate import digest_problems
 
     try:
-        return bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
+        outputs = bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
     except bm.BuildManifestError as e:
         problems.append(str(e))
         return None
+    found = digest_problems(a.target, outputs, build_id)
+    problems.extend(found)
+    return None if found else outputs
 
 
 def gate(a: Any) -> int:
@@ -382,7 +397,7 @@ def gate(a: Any) -> int:
     ]
     if pinned["code"]["uncommitted_sha256"]:
         problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
-    outputs = _outputs_or_problem(a, problems)
+    outputs = _outputs_or_problem(a, problems, bm.build_id_of(pinned))
     if a.confirm:
         ok, message = run_confirm(
             a.target,
@@ -1163,8 +1178,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     db.add_argument(
         "--db",
         type=Path,
-        default=Path(os.environ.get("HDR_TRANSFORM_DB", "transform/target/transform.duckdb")),
-        help="the build's DuckDB file (default: $HDR_TRANSFORM_DB, else transform/target/transform.duckdb)",
+        default=None,
+        help="the build's DuckDB file (default: $HDR_TRANSFORM_DB as dbt reads it, relative to transform/, else "
+        "transform/target/transform.duckdb)",
+    )
+    db.add_argument(
+        "--target",
+        type=Path,
+        default=Path("transform/target"),
+        help="dbt's target directory, whose run record names the build and the dbt run the digest describes",
     )
     db.add_argument(
         "--out",

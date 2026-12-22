@@ -654,9 +654,10 @@ def test_the_output_digest_is_equal_for_equal_data_whatever_the_row_order(tmp_pa
             con.execute("CREATE VIEW v AS SELECT 1 AS one")
         return db
 
-    a = bm.output_digest(built("a", "(1, 'x'), (2, NULL)"))
-    b = bm.output_digest(built("b", "(2, NULL), (1, 'x')"))
-    c = bm.output_digest(built("c", "(1, 'x'), (2, 'NULL')"))
+    run = {"build_id": "build-" + "e" * 64, "invocation_id": "inv-1"}
+    a = bm.output_digest(built("a", "(1, 'x'), (2, NULL)"), **run)
+    b = bm.output_digest(built("b", "(2, NULL), (1, 'x')"), **run)
+    c = bm.output_digest(built("c", "(1, 'x'), (2, 'NULL')"), **run)
     assert a == b and a["sha256"] != c["sha256"]
     assert list(a["tables"]) == ["marts.fct"] and a["tables"]["marts.fct"]["rows"] == 2
     path = tmp_path / bm.OUTPUTS_FILE
@@ -669,4 +670,31 @@ def test_the_output_digest_is_equal_for_equal_data_whatever_the_row_order(tmp_pa
     with pytest.raises(bm.BuildManifestError, match="not a digest of the build's tables"):
         bm.read_outputs(path)
     with pytest.raises(bm.BuildManifestError, match="is missing"):
-        bm.output_digest(tmp_path / "none.duckdb")
+        bm.output_digest(tmp_path / "none.duckdb", **run)
+
+
+def test_the_digest_reads_whole_rows_and_column_types_and_refuses_an_empty_database(tmp_path: Path) -> None:
+    """A column named t (the old row alias) no longer hides the rest of the row; INTEGER and BIGINT differ; a
+    database with no tables is not a build's (#1091's review)."""
+    import duckdb
+
+    run = {"build_id": "build-" + "e" * 64, "invocation_id": "inv-1"}
+
+    def built(name: str, sql: str) -> Path:
+        db = tmp_path / f"{name}.duckdb"
+        with duckdb.connect(str(db)) as con:
+            if sql:
+                con.execute(sql)
+        return db
+
+    one = bm.output_digest(built("one", "CREATE TABLE a AS SELECT 1 AS t, 5 AS n"), **run)
+    two = bm.output_digest(built("two", "CREATE TABLE a AS SELECT 1 AS t, 999 AS n"), **run)
+    assert one["sha256"] != two["sha256"]
+    narrow = bm.output_digest(built("int", "CREATE TABLE a AS SELECT 1::INTEGER AS n"), **run)
+    wide = bm.output_digest(built("big", "CREATE TABLE a AS SELECT 1::BIGINT AS n"), **run)
+    assert narrow["tables"]["main.a"]["sha256"] == wide["tables"]["main.a"]["sha256"]
+    assert narrow["sha256"] != wide["sha256"]
+    with pytest.raises(bm.BuildManifestError, match="holds no tables"):
+        bm.output_digest(built("empty", ""), **run)
+    with pytest.raises(bm.BuildManifestError, match="has a column named"):
+        bm.output_digest(built("alias", 'CREATE TABLE a AS SELECT 1 AS "__hdr_digest_row__"'), **run)
