@@ -23,7 +23,9 @@ def test_a_blocked_loads_lake_is_kept_for_the_raw_archive() -> None:
     # maintainer most needs to inspect.
     assert steps[keep]["if"] == "${{ !cancelled() }}"
     assert steps[keep]["uses"].startswith("actions/upload-artifact@")
-    assert JOBS["raw"]["needs"] == ["plan", "fetch"] and JOBS["raw"]["if"].startswith("${{ !cancelled() &&")
+    assert JOBS["raw"]["needs"] == ["plan", "fetch", "verify"] and JOBS["raw"]["if"].startswith(
+        "${{ !cancelled() &&"
+    )
 
 
 def test_a_failed_fetch_still_stops_the_transform_and_the_publish() -> None:

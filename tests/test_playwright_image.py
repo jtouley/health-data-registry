@@ -5,15 +5,15 @@ version in PLAYWRIGHT_BROWSERS_PATH."""
 
 from __future__ import annotations
 
+import pathlib
 import re
 import tomllib
-from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 BROWSER_JOBS = [("drift-check.yml", "drift"), ("sitemaps.yml", "snapshot")]
 IMAGE = re.compile(r"mcr\.microsoft\.com/playwright/python:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}")

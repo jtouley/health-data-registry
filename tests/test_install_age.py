@@ -48,13 +48,9 @@ def test_a_tarball_with_the_wrong_sha256_is_not_installed(tmp_path: Path) -> Non
         (bin_dir / tool).chmod(0o755)
     log = tmp_path / "calls.log"
     (tmp_path / "install_age.sh").write_text(TEXT, encoding="utf-8")
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "CALLS": str(log)}
     proc = subprocess.run(
-        ["/bin/bash", "install_age.sh"],
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "CALLS": str(log)},
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
+        ["/bin/bash", "install_age.sh"], env=env, cwd=tmp_path, capture_output=True, text=True
     )
     assert proc.returncode == 1
     assert "does not have the pinned sha256" in proc.stderr
