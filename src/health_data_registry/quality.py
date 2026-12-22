@@ -122,19 +122,23 @@ def _number(value: Any) -> bool:
 
 
 OBJECT = "{object}"
-_LITERAL = re.compile(r"'(?:[^']|'')*'")
+# A SQL comment, a double-quoted name or a single-quoted string, matched left to right, so an apostrophe inside a
+# comment or a name (Men's) is never taken for the start of a string.
+_TOKEN = re.compile(r"--[^\n]*|/\*.*?\*/|\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'", re.DOTALL)
+
+
+def _protect(m: re.Match[str]) -> str:
+    text = m.group(0)
+    if text.startswith("'") and OBJECT in text:
+        return "(" + text.replace(OBJECT, "{' || 'object}") + ")"
+    return text
 
 
 def object_sql(query: str, relation: str = OBJECT) -> str:
     """`query` with its {object} placeholder replaced by `relation`, outside string literals only (#570). A quoted
     value that holds the text {object} (an accepted label, say) is rewritten as the same value, built in two parts,
     so it is never read as the relation, here or by the dbt test that replaces {object} in this text again."""
-    protected = _LITERAL.sub(
-        lambda m: (
-            "(" + m.group(0).replace(OBJECT, "{' || 'object}") + ")" if OBJECT in m.group(0) else m.group(0)
-        ),
-        query,
-    )
+    protected = _TOKEN.sub(_protect, query)
     return protected.replace(OBJECT, relation)
 
 
@@ -285,10 +289,17 @@ def _lit(value: Any) -> str:
 def measure_sql(rule: Rule, relation: str) -> str:
     """One SELECT returning the single number a rule compares, over `relation` (a quoted name or a dbt ref).
 
-    The read path runs it on a snapshot or live table; the generated dbt test runs the same text on the model.
+    The read path runs it on a snapshot or live table; the generated dbt test runs the same text on the model. It
+    is built over the {object} placeholder, then object_sql puts the relation in, so a quoted value holding the
+    text {object} (a contract's own query, or an accepted label) stays a value (#570).
     """
+    return object_sql(_measure_sql(rule), relation)
+
+
+def _measure_sql(rule: Rule) -> str:
+    relation = OBJECT
     if rule.kind == "sql":
-        return object_sql(str(rule.query), relation)
+        return str(rule.query)
     if rule.metric == "rowCount":
         return f"SELECT count(*) FROM {relation}"  # noqa: S608 - quoted contract identifiers, literal codes
     c = _q(str(rule.column))

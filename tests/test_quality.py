@@ -734,3 +734,43 @@ def test_object_is_replaced_outside_string_literals_only() -> None:
     )
     assert con.execute(sql).fetchone() == (1,)
     _guard_rule_sql(query, frozenset({"label"}), "test")  # the guard reads the rewritten value as one value
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        """SELECT count("Men's") FROM {object} WHERE label = 'a'""",
+        "SELECT count(*) -- the publisher's rule\nFROM {object} WHERE label = 'b'",
+        "SELECT count(*) /* it's */ FROM {object} WHERE label = 'c'",
+    ],
+)
+def test_an_apostrophe_in_a_comment_or_a_quoted_name_is_not_a_string(query: str) -> None:
+    """The placeholder between such an apostrophe and a real string is still the relation (#1091's review)."""
+    from health_data_registry.quality import object_sql
+
+    sql = object_sql(query, '"t"')
+    assert "{object}" not in sql and 'FROM "t"' in sql and "{' || 'object}" not in sql
+
+
+def test_an_accepted_label_holding_object_stays_a_value_in_the_dbt_test() -> None:
+    """An invalidValues rule's labels go through the same rewrite, so the dbt macro's own replace of {object}
+    leaves an accepted label alone (#1091's review)."""
+    import duckdb
+
+    rule = q.Rule(
+        "codes",
+        "library",
+        "d",
+        "conformity",
+        "error",
+        "mustBe",
+        0,
+        column="label",
+        metric="invalidValues",
+        valid_values=("a{object}b", "ok"),
+    )
+    dbt_sql = q.measure_sql(rule, "{object}").replace("{object}", '"t"')  # what the odcs_check macro runs
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('a{object}b'), ('ok'), ('bad')) v(label)")
+    assert con.execute(dbt_sql).fetchone() == (1,)
+    assert con.execute(q.measure_sql(rule, '"t"')).fetchone() == (1,)
