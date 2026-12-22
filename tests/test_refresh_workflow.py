@@ -32,3 +32,8 @@ def test_a_failed_fetch_still_stops_the_transform_and_the_publish() -> None:
     for name in ("transform", "publish"):
         assert "fetch" in JOBS[name]["needs"], name
         assert JOBS[name]["if"].startswith("${{ success() &&"), name
+
+
+def test_verify_runs_for_single_source_refresh_so_raw_can_archive() -> None:
+    assert "inputs.source" not in JOBS["verify"]["if"]
+    assert "!inputs.source" in JOBS["publish"]["if"]

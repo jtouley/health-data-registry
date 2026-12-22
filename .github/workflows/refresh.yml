@@ -285,7 +285,7 @@ jobs:
 
   verify:
     name: Commit on main that passed CI
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.source }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the commit with main
