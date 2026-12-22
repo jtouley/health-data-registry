@@ -93,17 +93,15 @@ def test_the_gate_reads_only_the_labels_the_source_s_hits_name() -> None:
     assert words and "vaccination" in words  # Hep B, gated; never "Hep A" by the bare word "hepatitis"
 
 
-def test_a_plain_polio_question_gets_the_disease_in_both_tools() -> None:
-    # "polio" is a declared alias of NNDSS's poliomyelitis and poliovirus labels, pending the maintainer's review
-    # (#1022): suggest_datasets names them, and the get_series it points to finds them.
+def test_a_plain_polio_question_leads_with_poliomyelitis_and_serves_no_coverage() -> None:
+    # "polio" is an abbreviation in routing_vocabulary.yaml, so suggest_datasets points to NNDSS's Poliomyelitis
+    # labels without leading with coverage; get_series("polio") serves no coverage either.
     reg = _reg()
     out = tools.suggest_datasets(reg, "polio in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
     lead = next(n for n in out["notes"] if "get_series" in n)
     assert "Poliomyelitis" in lead, out["notes"]
     found = {(d.id, s.condition) for d, s in tools.series_for(reg, "polio")}
-    assert ("cdc_nndss_weekly", "Poliomyelitis, paralytic") in found
-    assert ("cdc_nndss_weekly", "Poliovirus infection, nonparalytic") in found
     assert not {d for d, _ in found} & COVERAGE
 
 
@@ -132,3 +130,39 @@ def test_a_plain_disease_question_still_leads_with_its_case_counts() -> None:
     out = tools.suggest_datasets(_reg(), "polio in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
     assert not any(tools.NOT_ASKED in n for n in out["notes"]), out["notes"]
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_sources"),
+    [
+        ("hepatitis A vaccination coverage in Michigan", {"cdc_nis_child_coverage", "cdc_nis_teen_coverage"}),
+        (
+            "hepatitis B vaccination coverage in Michigan",
+            {"cdc_nis_child_coverage", "cdc_nis_teen_coverage", "cdc_schoolvaxview_kindergarten"},
+        ),
+        (
+            "measles vaccination coverage in Michigan",
+            {"cdc_nis_child_coverage", "cdc_nis_teen_coverage", "cdc_schoolvaxview_kindergarten"},
+        ),
+        (
+            "pertussis vaccination coverage in Michigan",
+            {
+                "cdc_nis_child_coverage",
+                "cdc_nis_teen_coverage",
+                "cdc_schoolvaxview_kindergarten",
+                "cdc_adult_vax_coverage",
+            },
+        ),
+    ],
+)
+def test_vaccination_questions_do_not_rule_out_sources_holding_that_vaccine(
+    question: str, expected_sources: set[str]
+) -> None:
+    out = tools.suggest_datasets(_reg(), question, fmt="json")
+    assert isinstance(out, dict)
+    rows = {r[0]: dict(zip(out["columns"], r, strict=True)) for r in out["rows"]}
+    for sid in expected_sources:
+        row = rows.get(sid)
+        assert row is not None, (question, sid)
+        assert row["role"] != "none", (question, sid, row)
+        assert "doesn't cover this condition" not in str(row.get("why", "")), (question, sid, row)

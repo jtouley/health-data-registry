@@ -5,7 +5,7 @@
 # only from its catalog entry and contract. A word here never changes which rows are returned or any number; it only
 # decides how a question is read and where it is routed. coverage.vocabulary() loads and checks this file once and
 # refuses a missing or malformed one. Bump `version` on any change.
-version: 2
+version: 3
 
 # Words that appear in condition labels or questions but never name a condition on their own: a fit needs a word
 # that does. Measures, case statuses, settings, filler words of a question and population groups (who, never what).

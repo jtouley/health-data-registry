@@ -2749,8 +2749,11 @@ def suggest_datasets(
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, {NOT_TESTED}")
             measure_why[e.id] = why_not[-1]
         elif _gate_hit_only(ds, hits, gate_asked):
-            # It matched the question on its own gate words alone ("vaccination"), not on the condition asked.
-            why_not.append("doesn't cover this condition")
+            # Matched on gate words ("vaccination") without a literal condition word match (e.g. MMR for measles,
+            # DTaP for pertussis, Hep A/HepB for hepatitis): keep as unknown rather than falsely saying "no".
+            unknown.append(
+                "holds vaccination coverage; its vaccine names don't include the question's condition word directly"
+            )
         # The question asks for what a coverage source's series hold about a condition (its vaccination coverage):
         # this source's own figures for the condition (its case counts) sit beside that answer as context, still
         # offered, never the lead (#1021).
