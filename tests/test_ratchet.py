@@ -2131,3 +2131,56 @@ def test_only_conftest_hooks_and_only_collection_hooks_count() -> None:
 def test_an_unparsable_conftest_fails_closed() -> None:
     f = one(check({}, {"tests/conftest.py": "def pytest_ignore_collect(:\n"}))
     assert f.rule == "escape hatch" and "could not be parsed" in f.message and not f.allowlistable
+
+
+# Bypass regressions ------------------------------------------------------------------------------------------
+
+
+def test_from_private_pytest_skip_import_is_found() -> None:
+    code = "from _pytest.outcomes import " + "skip\n" + "def test_a() -> None:\n    " + "skip('x')\n"
+    assert check({"tests/test_a.py": ""}, {"tests/test_a.py": code})
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "pytest_collection_modifyitems = lambda config, items: items.clear()\n",
+        "from _helper import pytest_ignore_collect\n",
+        'pytest_plugins = ["_stealth_plugin"]\n',
+    ],
+)
+def test_non_def_conftest_collection_hooks_and_plugins_are_caught(code: str) -> None:
+    findings = check({}, {"tests/conftest.py": code})
+    assert findings and findings[0].rule == "escape hatch"
+
+
+def test_required_check_workflow_trigger_narrowing_is_caught() -> None:
+    base_wf = "on:\n  pull_request:\njobs:\n  ci:\n    name: CI result\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+    head_paths = base_wf.replace("  pull_request:\n", "  pull_request:\n    paths:\n      - nonexistent/**\n")
+    head_ignore = base_wf.replace("  pull_request:\n", "  pull_request:\n    paths-ignore:\n      - '**'\n")
+    head_dropped = base_wf.replace("  pull_request:\n", "  push:\n")
+    for head_wf in (head_paths, head_ignore, head_dropped):
+        findings = check({CI: base_wf}, {CI: head_wf}, required=["CI result"])
+        assert findings and findings[0].rule == "required check"
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        "        exclude: '.*'\n",
+        "        files: '^$'\n",
+        "        stages: [manual]\n",
+    ],
+)
+def test_pre_commit_hook_neutralization_is_caught(override: str) -> None:
+    base_cfg = "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n"
+    head_cfg = base_cfg + override
+    findings = check({r.PRE_COMMIT: base_cfg}, {r.PRE_COMMIT: head_cfg})
+    assert findings and findings[0].rule == "hooks"
+
+
+def test_pre_commit_hook_entry_change_is_caught() -> None:
+    base_cfg = "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n        entry: uv run mypy\n"
+    head_cfg = base_cfg.replace("uv run mypy", "true")
+    findings = check({r.PRE_COMMIT: base_cfg}, {r.PRE_COMMIT: head_cfg})
+    assert findings and findings[0].rule == "hooks"

@@ -462,7 +462,9 @@ TEXT_SCOPE = PY | CONFIG | SHELL | DOCS
 # message) is not a skip: a mark (pytest.mark.skip, skipif, xfail, through any alias of `mark`), a call to
 # pytest.skip, xfail or importorskip, unittest's skip decorators, and a test case's skipTest.
 _SKIP_MARKS = frozenset({"skip", "skipif", "xfail"})
-_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail", "pytest.importorskip"})
+_SKIP_CALLS = frozenset(
+    {"pytest.skip", "pytest.xfail", "pytest.importorskip", "_pytest.outcomes.skip", "_pytest.outcomes.xfail"}
+)
 _CODE_FROM_TEXT = frozenset({"exec", "eval", "compile"})
 _UNITTEST_SKIPS = frozenset(
     {"unittest.skip", "unittest.skipIf", "unittest.skipUnless", "unittest.expectedFailure"}
@@ -492,7 +494,7 @@ def _skip_aliases(tree: ast.Module) -> dict[str, list[str]]:
         elif (
             isinstance(node, ast.ImportFrom)
             and node.module
-            and node.module.split(".")[0] in ("pytest", "unittest")
+            and node.module.split(".")[0] in ("pytest", "unittest", "_pytest")
         ):
             for a in node.names:
                 out[a.asname or a.name] = [*node.module.split("."), a.name]
@@ -618,9 +620,24 @@ COLLECTION_HOOKS = frozenset(
 )
 
 
+_CONFTEST_WATCHED = COLLECTION_HOOKS | {"pytest_plugins"}
+
+
+def _bound_hook_names(node: ast.stmt) -> list[str]:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return [node.name] if node.name in COLLECTION_HOOKS else []
+    if isinstance(node, ast.Assign):
+        return [t.id for t in node.targets if isinstance(t, ast.Name) and t.id in _CONFTEST_WATCHED]
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        return [node.target.id] if node.target.id in _CONFTEST_WATCHED else []
+    if isinstance(node, ast.ImportFrom):
+        return [a.asname or a.name for a in node.names if (a.asname or a.name) in _CONFTEST_WATCHED]
+    return []
+
+
 def collection_hooks(text: str | None) -> dict[str, tuple[int, str]] | None:
-    """Hook name -> (line, digest of its syntax tree) for each collection hook the module defines at top level;
-    None when the text can't be parsed (too large, or not Python)."""
+    """Hook name -> (line, digest of its syntax tree) for each collection hook or pytest_plugins binding at top
+    level; None when the text can't be parsed (too large, or not Python)."""
     if text is None:
         return {}
     if len(text) > MAX_PARSE_BYTES:
@@ -631,9 +648,11 @@ def collection_hooks(text: str | None) -> dict[str, tuple[int, str]] | None:
         return None
     out = {}
     for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in COLLECTION_HOOKS:
+        names = _bound_hook_names(node)
+        if names:
             digest = hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()[:16]
-            out[node.name] = (node.lineno, digest)
+            for name in names:
+                out[name] = (node.lineno, digest)
     return out
 
 
@@ -1269,6 +1288,44 @@ def _compare_job(
     return out
 
 
+_PR_FILTER_KEYS = ("paths", "paths-ignore", "branches", "branches-ignore", "types")
+
+
+def _pr_trigger(triggers: Any) -> tuple[bool, dict[str, Any]]:
+    if isinstance(triggers, str):
+        return triggers == "pull_request", {}
+    if isinstance(triggers, list):
+        return "pull_request" in triggers, {}
+    if isinstance(triggers, dict) and "pull_request" in triggers:
+        cfg = triggers["pull_request"]
+        return True, cfg if isinstance(cfg, dict) else {}
+    return False, {}
+
+
+def _check_triggers(wf_b: Workflow, wf_h: Workflow, check: str) -> list[Finding]:
+    has_b, cfg_b = _pr_trigger(wf_b.triggers)
+    if not has_b:
+        return []
+    has_h, cfg_h = _pr_trigger(wf_h.triggers)
+    if not has_h:
+        return [
+            Finding(
+                "required check", wf_h.path, 1,
+                f"removes the pull_request trigger from the workflow reporting required check '{check}'",
+            )
+        ]  # fmt: skip
+    out: list[Finding] = []
+    for key in _PR_FILTER_KEYS:
+        if key in cfg_h and cfg_h[key] != cfg_b.get(key):
+            out.append(
+                Finding(
+                    "required check", wf_h.path, 1,
+                    f"narrows or changes pull_request.{key} on the workflow reporting required check '{check}'",
+                )
+            )  # fmt: skip
+    return out
+
+
 def check_required(
     base: Snapshot, head: Snapshot, required: list[str], allow: frozenset[tuple[str, str]]
 ) -> list[Finding]:
@@ -1299,6 +1356,7 @@ def check_required(
                 )  # fmt: skip
                 continue
             wf_h, job_h = next(((w, j) for w, j in now if (w.path, j) == (wf_b.path, job_b)), now[0])
+            out += _check_triggers(wf_b, wf_h, check)
             jobs_b, jobs_h = closure(wf_b, job_b), closure(wf_h, job_h)
             for lost in (j for j in jobs_b if j not in jobs_h and j != job_b):
                 out.append(
@@ -1348,6 +1406,7 @@ def _unresolved_names(base: Snapshot, head: Snapshot) -> list[Finding]:
 # Rule 5: hooks removed from the pre-commit config ---------------------------------------------------------------
 
 PRE_COMMIT = ".pre-commit-config.yaml"
+_HOOK_SCOPE_KEYS = ("entry", "args", "files", "exclude", "stages", "types", "types_or", "exclude_types")
 
 
 def hook_ids(text: str | None) -> Counter[str] | None:
@@ -1368,6 +1427,50 @@ def hook_ids(text: str | None) -> Counter[str] | None:
         for hook in _list(repo.get("hooks"))
         if isinstance(hook, dict) and "id" in hook
     )
+
+
+def _hook_fingerprints(text: str | None) -> dict[str, Counter[str]]:
+    if text is None or len(text) > MAX_PARSE_BYTES:
+        return {}
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return {}
+    repos = data.get("repos") if isinstance(data, dict) else None
+    out: dict[str, Counter[str]] = {}
+    for repo in _list(repos):
+        if not isinstance(repo, dict):
+            continue
+        for hook in _list(repo.get("hooks")):
+            if not isinstance(hook, dict) or "id" not in hook:
+                continue
+            hid = _scalar(hook["id"])
+            scope = {k: hook[k] for k in _HOOK_SCOPE_KEYS if k in hook}
+            fp = hashlib.sha256(yaml.safe_dump(scope, sort_keys=True).encode()).hexdigest()[:16]
+            out.setdefault(hid, Counter())[fp] += 1
+    return out
+
+
+def _check_hook_changes(
+    base_text: str | None, head_text: str | None, allow: frozenset[tuple[str, str]]
+) -> list[Finding]:
+    before, after = _hook_fingerprints(base_text), _hook_fingerprints(head_text)
+    out: list[Finding] = []
+    for hid in sorted(before):
+        if hid not in after:
+            continue
+        for fp in sorted((after[hid] - before[hid]).elements()):
+            text = f"hook {hid} config {fp}"
+            if (PRE_COMMIT, text) in allow:
+                continue
+            out.append(
+                Finding(
+                    "hooks", PRE_COMMIT, 0,
+                    f"changes the pre-commit hook '{hid}' scope or entry ({fp})",
+                    text, True,
+                )
+            )  # fmt: skip
+    return out
 
 
 def check_hooks(
@@ -1396,6 +1499,7 @@ def check_hooks(
             if (PRE_COMMIT, text) in allow:
                 continue
             out.append(Finding("hooks", PRE_COMMIT, 0, f"removes the pre-commit hook '{hook}'", text, True))
+        out += _check_hook_changes(base.read(PRE_COMMIT), head_text, allow)
     return out
 
 
