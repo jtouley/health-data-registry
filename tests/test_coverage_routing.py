@@ -46,22 +46,22 @@ DISEASES = [
 ]
 
 
-@pytest.fixture(scope="module")
-def reg() -> Registry:
+def _reg() -> Registry:
     return load_registry(ROOT)
 
 
-def test_the_coverage_sources_are_all_here(reg: Registry) -> None:
-    assert {d.id for d in reg} >= COVERAGE
+def test_the_coverage_sources_are_all_here() -> None:
+    assert {d.id for d in _reg()} >= COVERAGE
 
 
 @pytest.mark.parametrize("disease", DISEASES)
-def test_get_series_for_a_disease_serves_no_coverage(reg: Registry, disease: str) -> None:
-    assert not [(d.id, s.label) for d, s in tools.series_for(reg, disease) if d.id in COVERAGE]
+def test_get_series_for_a_disease_serves_no_coverage(disease: str) -> None:
+    assert not [(d.id, s.label) for d, s in tools.series_for(_reg(), disease) if d.id in COVERAGE]
 
 
 @pytest.mark.parametrize("disease", DISEASES)
-def test_suggest_datasets_for_a_disease_never_leads_with_coverage(reg: Registry, disease: str) -> None:
+def test_suggest_datasets_for_a_disease_never_leads_with_coverage(disease: str) -> None:
+    reg = _reg()
     out = tools.suggest_datasets(reg, f"{disease} in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
     role = out["columns"].index("role")
@@ -73,28 +73,30 @@ def test_suggest_datasets_for_a_disease_never_leads_with_coverage(reg: Registry,
 
 
 @pytest.mark.parametrize("disease", ["polio", "varicella", "hepatitis B", "influenza"])
-def test_a_vaccination_question_still_gets_coverage(reg: Registry, disease: str) -> None:
-    hits = {d.id for d, _ in tools.series_for(reg, f"{disease} vaccination coverage")}
+def test_a_vaccination_question_still_gets_coverage(disease: str) -> None:
+    hits = {d.id for d, _ in tools.series_for(_reg(), f"{disease} vaccination coverage")}
     assert hits & COVERAGE, disease
 
 
-def test_a_source_holding_the_disease_is_never_ruled_out_by_a_gated_label(reg: Registry) -> None:
+def test_a_source_holding_the_disease_is_never_ruled_out_by_a_gated_label() -> None:
     # NNDSS names hepatitis B in an ungated label; a gated coverage label elsewhere never rules NNDSS out.
-    out = tools.suggest_datasets(reg, "hepatitis B in Michigan in 2023", fmt="json")
+    out = tools.suggest_datasets(_reg(), "hepatitis B in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
     role = out["columns"].index("role")
     assert "cdc_nndss_weekly" in {r[0] for r in out["rows"] if r[role] == "direct"}
 
 
-def test_the_gate_reads_only_the_labels_the_source_s_hits_name(reg: Registry) -> None:
+def test_the_gate_reads_only_the_labels_the_source_s_hits_name() -> None:
+    reg = _reg()
     ds = reg.get("cdc_nis_child_coverage")
     words = tools._gated_labels(reg, ds, {"hepatitis", "b"}, {"hepatitis", "b", "michigan"})
     assert words and "vaccination" in words  # Hep B, gated; never "Hep A" by the bare word "hepatitis"
 
 
-def test_a_plain_polio_question_gets_the_disease_in_both_tools(reg: Registry) -> None:
+def test_a_plain_polio_question_gets_the_disease_in_both_tools() -> None:
     # "polio" is a declared alias of NNDSS's poliomyelitis and poliovirus labels, pending the maintainer's review
     # (#1022): suggest_datasets names them, and the get_series it points to finds them.
+    reg = _reg()
     out = tools.suggest_datasets(reg, "polio in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
     lead = next(n for n in out["notes"] if "get_series" in n)
@@ -112,12 +114,10 @@ def test_a_plain_polio_question_gets_the_disease_in_both_tools(reg: Registry) ->
         ("influenza vaccination coverage in Michigan", "Influenza Vaccination Coverage for All Ages"),
     ],
 )
-def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(
-    reg: Registry, question: str, source: str
-) -> None:
+def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: str, source: str) -> None:
     # A question in a coverage source's gate words is led by that source; a source of the condition's own case
     # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021).
-    out = tools.suggest_datasets(reg, question, fmt="json")
+    out = tools.suggest_datasets(_reg(), question, fmt="json")
     assert isinstance(out, dict)
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     named = {r["source_id"]: r for r in rows}
@@ -128,7 +128,7 @@ def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(
         assert nndss["role"] != "direct", nndss
 
 
-def test_a_plain_disease_question_still_leads_with_its_case_counts(reg: Registry) -> None:
-    out = tools.suggest_datasets(reg, "polio in Michigan in 2023", fmt="json")
+def test_a_plain_disease_question_still_leads_with_its_case_counts() -> None:
+    out = tools.suggest_datasets(_reg(), "polio in Michigan in 2023", fmt="json")
     assert isinstance(out, dict)
     assert not any(tools.NOT_ASKED in n for n in out["notes"]), out["notes"]
