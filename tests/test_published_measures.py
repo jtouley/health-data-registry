@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, published, stats
+from health_data_registry import analysis, published, stats, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake
@@ -208,6 +208,19 @@ def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry
     # A difference of two percents is in percentage points; the relative change beside it is a percent.
     assert rows["difference"]["unit"] == "percentage points"
     assert rows["percent change"]["unit"] == "%"
+
+
+def test_a_share_of_one_is_said_as_a_percent_only_once_its_unit_is_settled(
+    real: tuple[Registry, Engine],
+) -> None:
+    assert tools.in_percent("proportion (0-1)", 0.0042) == "= 0.42%"
+    assert tools.in_percent("proportion (0-1)", 0.5, 0.4, 0.6) == "= 50% (40 to 60)"
+    assert tools.in_percent("proportion (0-1)", 0.0002, points=True) == "= 0.02 percentage points"
+    assert tools.in_percent("percent", 4.2) == "" and tools.in_percent("proportion (0-1)", None) == ""
+    # Detroit's unit is still a question for the maintainer in its contract, so no percent is worked out (hard rule 1).
+    ds = real[0].get("detroit_dhd_resp_ed_weekly")
+    unit = published.unit(ds, ds.semantic.series[0])
+    assert unit.startswith("fraction") and tools.in_percent(unit, 0.0042) == ""
 
 
 def test_a_two_digit_span_end_crosses_the_century() -> None:

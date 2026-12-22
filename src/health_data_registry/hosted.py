@@ -58,7 +58,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
@@ -335,10 +335,15 @@ def latency_bucket(seconds: float) -> str:
     return ">120s"
 
 
+NEAREST: Final = (
+    "nearest"  # an answer with the nearest figures held, not the ones asked for (tools._or_nearest)
+)
+
+
 def outcome_label(outcome: Outcome, kind: str | None = None) -> str:
-    """answered, refused:<kind> or failed:<kind>, with the kind only from the enumerations above."""
+    """answered, answered:nearest, refused:<kind> or failed:<kind>, with the kind only from the enumerations above."""
     if outcome == "answered":
-        return "answered"
+        return f"answered:{NEAREST}" if kind == NEAREST else "answered"
     if outcome == "failed":
         return f"failed:{kind if kind in FAILURE_KINDS else 'error'}"
     return f"refused:{kind if kind in REFUSAL_KINDS else OTHER}"
@@ -351,11 +356,12 @@ def outcome_of_code(code: str) -> tuple[Outcome, str]:
     return ("failed", code) if code in FAILURE_KINDS else ("refused", code)
 
 
-def outcome_of(out: Out) -> tuple[Outcome, str | None]:
-    """How a tool's answer counts: answered, or by its decline's code (outcome_of_code)."""
+def outcome_of(out: Out, *, nearest: bool = False) -> tuple[Outcome, str | None]:
+    """How a tool's answer counts: answered (nearest, when it stood in for the figures asked for, so a gap in what is
+    held still shows in the counts), or by its decline's code (outcome_of_code)."""
     code = tools.declined(out)
     if code is None:
-        return "answered", None
+        return "answered", NEAREST if nearest else None
     return outcome_of_code(code)
 
 
@@ -663,11 +669,11 @@ class CallGuard:
                     box["out"] = tools.message(POISONED, fmt, refused="busy")
                     return
                 left = budget - (time.monotonic() - start)
-                with call_deadline(left), reads_in_call() as reads:
+                with call_deadline(left), reads_in_call() as reads, tools.nearest_in_call() as nearest:
                     box["reads"] = reads  # the same list, so reads made before a failure still count
                     box["out"] = fn()
                 # Read here, in the tool's own context, where its decline (if any) was built.
-                box["status"] = outcome_of(box["out"])
+                box["status"] = outcome_of(box["out"], nearest=bool(nearest))
             except DeadlineExceeded:
                 box["status"] = ("failed", "timeout")
                 box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)

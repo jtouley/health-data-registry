@@ -225,8 +225,18 @@ def test_generic_series_keeps_the_rules(vocab: tuple[Registry, Engine]) -> None:
     assert tools.series_for(reg, "q", source_id="toy_cases") == []  # under 3 characters: exact labels only
 
 
-def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]) -> None:
+def test_filter_matched_nothing_lists_what_exists(
+    vocab: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
     reg, eng = vocab
+    county = _json(
+        tools.get_series(reg, eng, condition="Tularemia", locations=["Lake County, Ohio"], fmt="json")
+    )
+    assert {row[0] for row in county["rows"]} == {"Ohio"} and "not the smaller place" in county["notes"][0]
+    later = _json(tools.get_series(reg, eng, condition="Tularemia", year_start=2030, fmt="json"))
+    assert later["rows"] and "years held, not the years asked" in later["notes"][0]
+    # The decline left when nothing near is held either.
+    monkeypatch.setattr(tools, "_nearest_series", lambda *a: None)
     out = _json(tools.get_series(reg, eng, condition="Tularemia", locations=["Travis County, Texas",
                                                                             "Lake County, Ohio"], fmt="json"))  # fmt: skip
     assert out == {
@@ -632,8 +642,8 @@ def test_nearest_served_skips_a_state_row_that_leaves_out_part_of_the_state(tmp_
     eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
     out = _json(tools.get_series(reg, eng, condition="Tularemia", locations=["Brooklyn, New York",
                                  "Wichita, Kansas"], source_id="cdc_nndss_weekly", fmt="json"))  # fmt: skip
-    assert out["refused"] == "filter_matched_nothing"
-    assert out["nearest_served"] == ["Kansas: NNDSS Weekly Data reports by state, not by county or city"]
+    assert {row[0] for row in out["rows"]} == {"Kansas"}
+    assert "not the smaller place asked" in out["notes"][0]
 
 
 class _Hub:

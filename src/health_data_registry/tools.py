@@ -12,7 +12,8 @@ import csv
 import functools
 import io
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -28,7 +29,7 @@ from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefu
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
-from health_data_registry.live import SCOPE_NOTE, asks_places
+from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -286,6 +287,21 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     return out
 
 
+_NEAREST_GIVEN: ContextVar[list[bool] | None] = ContextVar("nearest_given", default=None)
+
+
+@contextmanager
+def nearest_in_call() -> Iterator[list[bool]]:
+    """A list that is filled when the call answers with the nearest figures held, not the ones asked for, so the
+    hosted counters can tell the two apart. It holds no word of the question."""
+    given: list[bool] = []
+    token = _NEAREST_GIVEN.set(given)
+    try:
+        yield given
+    finally:
+        _NEAREST_GIVEN.reset(token)
+
+
 def declined(out: Out) -> str | None:
     """The decline code of an answer a tool returned, or None when it answered. Reads no text of the answer: a
     JSON answer carries its code, and a plain-text decline is the very object the last message() decline built."""
@@ -430,6 +446,13 @@ def _specific_words(text: str, matching: ConditionMatching) -> set[str]:
     return {w for w in norm_label(text).split() if w not in matching.general}
 
 
+def _measure_words(measure: str | None) -> set[str]:
+    """The measure as words of the question: COVID-19 with measure="deaths" asks for its deaths, so a series gated on
+    that word answers. "cases" is the plain question and opens no gate (people living with HIV, as cases, are never its
+    new diagnoses)."""
+    return set(norm_label(measure or "").split()) - {"cases"}
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -446,11 +469,12 @@ def series_for(
     """
     want = norm_label(condition)
     said = set(want.split())
+    gate_words = said | _measure_words(measure)
     found: list[tuple[Dataset, Series]] = []
 
     def asked(s: Series) -> bool:
         # A question pinned to one source by source_id has chosen what it wants: its gated series answer it too.
-        return source_id is not None or asks_for(s, said, ds.matching)
+        return source_id is not None or asks_for(s, gate_words, ds.matching)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
@@ -585,19 +609,87 @@ def meaning_notes(
     return list(dict.fromkeys(out))
 
 
-def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
-    """Where the condition's case counts are, when the pinned source ds has none: every other source whose
-    ungated series name the words asked, or a name the pinned source's catalog entry declares for the same label
-    (a condition synonym its semantic model declares, in dim_condition: "COVID-19" for "SARS-CoV-2"). Counts of
-    cases first; else the other measures, each named for what it is. No source is named in code."""
+def _names_elsewhere(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """The words asked, and the names source ds's catalog entry declares for the same label (a condition synonym its
+    semantic model declares, in dim_condition: "COVID-19" for "SARS-CoV-2"), as other sources may know it by."""
     dim = registry.conditions
     names = [condition, *dim.exact(ds.id, condition)[0]]
     keys = {spelling_key(x) for x in names}
     names += [
         n.name for n in dim.of(ds.id) if n.name_kind != dim.label_kind and spelling_key(n.label) in keys
     ]
-    elsewhere = [(n, d, s) for n in dict.fromkeys(names) for d, s in series_for(registry, n) if d.id != ds.id]
-    cases = [(n, d) for n, d, s in elsewhere if s.measure == "cases"]
+    return list(dict.fromkeys(names))
+
+
+# From the smallest area to the largest: a decline names the source closest to the place asked first.
+_CLOSEST_FIRST = ("city", "county", "state", "nation")
+
+
+def _area_distance(ds: Dataset, s: Series, locations: Sequence[str]) -> int:
+    """How far a series' area is from the places asked, from declarations only: 0 when it names one of them."""
+    if s.location_dimension is None:
+        return 0 if not elsewhere(s, locations) else len(_CLOSEST_FIRST) + 1
+    if ds.contract.column(ds.semantic.dimension(s.location_dimension).column).enum:
+        return 0 if may_hold_places(ds, s, locations) else len(_CLOSEST_FIRST) + 1
+    levels = [i for i, level in enumerate(_CLOSEST_FIRST, 1) if level in ds.entry.geography]
+    return min(levels, default=len(_CLOSEST_FIRST) + 1)
+
+
+def _closest(found: Iterable[tuple[Dataset, Series]], locations: Sequence[str]) -> list[str]:
+    """Series as a decline names them, the ones closest to the places asked first, each with its areas."""
+    near = sorted(found, key=lambda x: _area_distance(x[0], x[1], locations)) if locations else found
+    return list(
+        dict.fromkeys(
+            f"{s.label} ({ds.id}, {s.measure}, by {_geography_words(ds.entry.geography)})" for ds, s in near
+        )
+    )
+
+
+def _found_elsewhere(
+    registry: Registry,
+    condition: str,
+    source_id: str,
+    locations: Sequence[str],
+    *,
+    measure: str | None = None,
+    years: tuple[int | None, int | None] = (None, None),
+    groups: Iterable[str] = (),
+) -> list[tuple[str, Dataset, Series]]:
+    """What the other sources here have for a question the one source it named can't answer: the same condition, in
+    the measure, years and kinds of subgroup asked, closest to the place first, each with the name that reaches it."""
+    ds, kinds = registry.get(source_id), list(groups)
+    found = [
+        (n, d, s)
+        for n in _names_elsewhere(registry, ds, condition)
+        for d, s in series_for(registry, n, measure)
+        if d.id != ds.id
+        and _years_overlap(d, *years)
+        and all(_own_group(d, s, k) or _split_by(d, s, k) for k in kinds)
+    ]
+    return sorted(found, key=lambda x: _area_distance(x[1], x[2], locations)) if locations else found
+
+
+def other_sources(
+    registry: Registry, condition: str, source_id: str | None, locations: Sequence[str], **ask: Any
+) -> list[str]:
+    """_found_elsewhere as a decline lists it. Empty when the question named no source: every one was looked at."""
+    if source_id is None:
+        return []
+    found = _found_elsewhere(registry, condition, source_id, locations, **ask)
+    return _closest([(d, s) for _, d, s in found], locations)[:6]
+
+
+def _split_by(ds: Dataset, s: Series, kind: str) -> Breakdown | None:
+    """The breakdown that splits series s by this kind of subgroup (sex, age group, race and ethnicity), if any."""
+    return next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
+
+
+def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
+    """Where the condition's case counts are, when the pinned source ds has none: every other source whose
+    ungated series name the words asked, or another name for them (_names_elsewhere). Counts of cases first; else the other measures, each named for what it is. No source is named in code."""
+    names = _names_elsewhere(registry, ds, condition)
+    others = [(n, d, s) for n in names for d, s in series_for(registry, n) if d.id != ds.id]
+    cases = [(n, d) for n, d, s in others if s.measure == "cases"]
     if cases:
         # The name that reaches them, and one entry per source by its catalog title (many series, one name).
         said = " or ".join(f"'{n}'" for n in dict.fromkeys(n for n, _ in cases))
@@ -606,7 +698,7 @@ def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
             f"{ds.id} counts no cases. What to do next: For counts of cases, ask get_series for {said} without "
             "source_id, or with one of these sources: " + "; ".join(sources[:8]) + "."
         )
-    other = list(dict.fromkeys(f"{s.label} ({d.id}, {s.measure})" for _, d, s in elsewhere))
+    other = list(dict.fromkeys(f"{s.label} ({d.id}, {s.measure})" for _, d, s in others))
     if other:
         return (
             f"No source here counts {condition.strip()} cases. What to do next: Ask for one of these, which report "
@@ -828,6 +920,35 @@ def near_spellings(registry: Registry, condition: str, source_id: str | None = N
     return list(dict.fromkeys(out))
 
 
+def _served_as_other(
+    registry: Registry,
+    condition: str,
+    fmt: Fmt,
+    what: str,
+    source_id: str | None,
+    places: Sequence[str],
+    year: int | None,
+    served: Sequence[tuple[Dataset, Series]],
+) -> Out:
+    """The condition is held, but not as the kind of figure asked for: name the kinds held, and the other sources
+    here that do have the kind asked for."""
+    figures = sorted({s.measure for _, s in served})
+    others = other_sources(registry, condition, source_id, places, measure=what)
+    step = f"Use get_series with measure={' or '.join(map(repr, figures))} to read the figures as the publisher gives them."
+    if others:
+        step = "Ask again with one of the sources listed below as source_id. " + step
+    return message(
+        f"'{condition}' is served {f'by {source_id}' if source_id else 'here'}, but as {' and '.join(figures)} "
+        f"figures, not as {what}." + (f" Other sources here do have {what}, listed below." if others else ""),
+        fmt,
+        refused="served_as_other_measure",
+        next_step=step,
+        nearest_served=_closest(served, places)[:8],
+        served_elsewhere=others,
+        outside_registry=_gbd_causes_named(registry, condition, places, year),
+    )
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -861,17 +982,7 @@ def unknown_condition(
             if needed is None or not needed(ds, s)
         ]
         if served:
-            figures = sorted({s.measure for _, s in served})
-            return message(
-                f"'{condition}' is served here, but as {' and '.join(figures)} figures, not as {what}, so this tool "
-                "can't work with it.",
-                fmt,
-                refused="served_as_other_measure",
-                nearest_served=list(dict.fromkeys(f"{s.label} ({ds.id}, {s.measure})" for ds, s in served))[
-                    :8
-                ],
-                outside_registry=_gbd_causes_named(registry, condition, places, year),
-            )
+            return _served_as_other(registry, condition, fmt, what, source_id, places, year, served)
     labels = _all_labels(registry, source_id)
     did_you_mean = [x for x in near_spellings(registry, condition, source_id) if norm_label(x) != want]
     # Only a label sharing a specific word (the pathogen or disease, never "virus" or "infection") is offered.
@@ -3542,6 +3653,39 @@ def row_case_definition(ds: Dataset, s: Series, r: SeriesRow) -> str:
     return own
 
 
+def is_share(unit: str) -> bool:
+    """Whether the publisher's percent is carried as a share of 1 (0.01 is 1%)."""
+    return unit.startswith(("fraction", "proportion"))
+
+
+def in_percent(unit: str, *values: float | None, points: bool = False) -> str:
+    """A share of 1 said as the percent a clinician reads ("0.174%", or a change in percentage points), beside the
+    figure as published; "" for any other unit. Only a unit declared a proportion counts: one declared "fraction ...
+    as published" (Detroit's emergency visits) has a question open in its contract about what it means (hard rule 1).
+    Several values are a figure and its interval's bounds."""
+    if not unit.startswith("proportion") or not values or values[0] is None:
+        return ""
+    said = [f"{100 * v:.3g}" for v in values if v is not None]
+    what = " percentage points" if points else "%"
+    return f"= {said[0]}{what}" + (f" ({said[1]} to {said[2]})" if len(said) == 3 else "")
+
+
+_PERCENTS_SAID = 60  # a longer answer keeps only the source's own note on how to read its shares
+
+
+def percent_note(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
+    """Shares of 1 said as percents, so no one has to convert them (PRESENTATION_RULES: no arithmetic of your own)."""
+    unit = ds.semantic.measure(ds.semantic.metric(s.metric).measure).unit
+    said = [
+        f"{r.place} {r.year} {in_percent(unit, r.value, r.lower, r.upper)}"
+        for r in got
+        if in_percent(unit, r.value)
+    ]
+    if not said or len(said) > _PERCENTS_SAID:
+        return []
+    return [f"{ds.id}: {s.label}, the same figures as percents: {'; '.join(said)}."]
+
+
 def case_status_change_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
     """One note when the rows shown span years the contract gives different case statuses: the rows are labelled
     one by one and never joined across the change (ADR 0018: shown, qualified, not bridged)."""
@@ -4000,7 +4144,7 @@ def with_breakdowns(
         said_notes: list[str] = []
         for kind, text in asked.items():
             said = breakdown_words(kind)
-            b = next((b for b in ds.semantic.breakdowns if b.by == kind and b.applies_to(s)), None)
+            b = _split_by(ds, s, kind)
             if b is None:
                 group = _own_group(ds, s, kind)
                 if group is not None:
@@ -4168,8 +4312,151 @@ def _conditions_named(
     ]
 
 
+# Each subgroup argument of get_series and the kind of breakdown it reads.
+BREAKDOWN_KIND = {
+    "sex": BREAKDOWN_SEX, "age_group": BREAKDOWN_AGE_GROUP, "race_ethnicity": BREAKDOWN_RACE_ETHNICITY,
+}  # fmt: skip
+# A figure no source here publishes may be a question worth studying. The server knows only its own sources, so it says
+# where to look before anyone calls it a gap, and never how likely a paper is (get_publication_outlook has that).
+GAP_NOTE = (
+    "A possible research gap: no source read for this question publishes the figure asked for. That doesn't mean no one "
+    "does. To check, ask find_unloaded_data for public data not loaded here yet, and PubMed for published work. If "
+    "neither has it, a hospital system or health department may hold records that could answer it as a study of its own."
+)
+# Declines that mean "not that exact figure", where a nearby one may still be held: get_series then answers with the
+# nearest figures it has, labelled as such, instead of a bare no (ADR 0018: show, and qualify).
+_NEAREST_FOR = frozenset(
+    {
+        "served_as_other_measure", "no_breakdown", "filter_matched_nothing", "place_not_covered", "no_place_breakdown",
+        "unknown_condition",
+    }
+)  # fmt: skip
+_FROM_ANOTHER = "these come from"
+_OPTIONAL_ASKS = (*BREAKDOWN_KIND, "measure", "source_id", "year_start", "year_end")
+_OTHER_SOURCES_TRIED = 2  # a live source can take a minute to read, so only the closest few are
+
+
+def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The question loosened one step at a time, nearest first, each with what was changed in plain words: another
+    source with that figure for that place; the source asked for everyone, then for the state a city or county is in;
+    another source for that state; and last the source's other measures and its other years."""
+    groups = {k: ask[k] for k in BREAKDOWN_KIND if ask[k] is not None}
+    places = list(ask["locations"])
+    states = _gbd_places(places)
+    others: dict[str, tuple[str, Dataset]] = {}
+    if ask["source_id"]:
+        for name, ds, _ in _found_elsewhere(
+            registry, ask["condition"], ask["source_id"], places, measure=ask["measure"],
+            years=(ask["year_start"], ask["year_end"]), groups=[BREAKDOWN_KIND[k] for k in groups],
+        ):  # fmt: skip
+            others.setdefault(ds.id, (name, ds))
+    closest = [
+        (f"another source, {ds.entry.title}", {**ask, "source_id": source_id, "condition": name})
+        for source_id, (name, ds) in list(others.items())[:_OTHER_SOURCES_TRIED]
+    ]
+    of_state = f"these are for {_listed(states, 'and')}, not the smaller place asked"
+    if states != places:  # the source asked first: its state figure may be in the read already made
+        yield of_state, {**ask, "locations": states}
+    for said, other in closest:
+        yield f"{_FROM_ANOTHER} {said}", other
+        if states != places:
+            yield f"{of_state}, and come from {said}", {**other, "locations": states}
+    if groups:
+        yield "these are for everyone, not for the group asked", {**ask, **dict.fromkeys(groups)}
+    if ask["measure"]:
+        yield (
+            f"these are not {ask['measure']}; the measure column says what each one is",
+            {**ask, **dict.fromkeys(groups), "measure": None},
+        )
+    if ask["year_start"] or ask["year_end"]:
+        yield (
+            "these are for the years held, not the years asked",
+            {**ask, "year_start": None, "year_end": None},
+        )
+
+
+# Set while get_series looks for the nearest figures: a state's row that leaves out part of the state is then dropped,
+# since it never stands in for a place in that state (New York without New York City, for Brooklyn).
+_WHOLE_PLACES: ContextVar[bool] = ContextVar("whole_places_only", default=False)
+
+
+def _standing_in(rows: Sequence[SeriesRow]) -> list[SeriesRow]:
+    return [x for x in rows if not (x.partial and _WHOLE_PLACES.get())]
+
+
+def _or_nearest(fn: Callable[..., Result | Out]) -> Callable[..., Result | Out]:
+    """get_series with the nearest figures held in place of a decline for the exact ones, the first note saying what
+    differs. A decline is left only for a question nothing here comes near."""
+
+    @functools.wraps(fn)
+    def inner(registry: Registry, engine: Engine, **kw: Any) -> Result | Out:
+        ask = {"locations": (), **dict.fromkeys(_OPTIONAL_ASKS), **kw, "fmt": "json"}
+        out = fn(registry, engine, **ask)
+        if not isinstance(out, dict) or "message" not in out:
+            return out
+        code = declined(out)
+        # A name nothing here goes by keeps its decline: the spellings and names offered are the answer.
+        if code in _NEAREST_FOR and (code != "unknown_condition" or ask["source_id"]):
+            token = _WHOLE_PLACES.set(True)
+            try:
+                if near := _nearest_series(fn, registry, engine, ask, out):
+                    return near
+            finally:
+                _WHOLE_PLACES.reset(token)
+        return message(
+            str(out["message"]), kw.get("fmt", "csv"), **{k: v for k, v in out.items() if k != "message"}
+        )
+
+    return inner
+
+
+def _gap_or_held(registry: Registry, ask: Mapping[str, Any], changed: str) -> list[str]:
+    """What the figure asked for is to a researcher: held by other sources here (named, never called a gap), or
+    published by none of them, which may be a question worth a study."""
+    if changed.startswith(_FROM_ANOTHER):
+        return []  # the figure itself, from another source
+    held = other_sources(
+        registry, ask["condition"], ask["source_id"], ask["locations"], measure=ask["measure"],
+        years=(ask["year_start"], ask["year_end"]), groups=[BREAKDOWN_KIND[k] for k in BREAKDOWN_KIND if ask[k]],
+    )  # fmt: skip
+    if held:
+        return [
+            "Other sources here have figures of the kind asked for, some for larger places: "
+            + "; ".join(held)
+            + "."
+        ]
+    return [GAP_NOTE]
+
+
+def _nearest_series(
+    fn: Callable[..., Result | Out],
+    registry: Registry,
+    engine: Engine,
+    ask: Mapping[str, Any],
+    decline: Mapping[str, Any],
+) -> Result | None:
+    # What the decline offered (the source's own groups, how to ask for a stage) is still worth knowing beside the rows.
+    offered = [_part_text(decline[k]) for k in ("nearest_served", "available") if decline.get(k)]
+    for changed, nearer in _nearest_asks(registry, ask):
+        with asking(nearer["locations"]):
+            got = fn(registry, engine, **nearer)
+        if isinstance(got, Result) and got.rows:
+            got.notes.insert(
+                0,
+                f"NOT EXACTLY WHAT WAS ASKED. {decline['message']} The rows are the nearest figures held here: {changed}. Say so "
+                "first when you give them.",
+            )
+            got.notes[1:1] = [f"What is held, as the sources label it: {x}" for x in offered]
+            got.notes += _gap_or_held(registry, ask, changed)
+            if (given := _NEAREST_GIVEN.get()) is not None:
+                given.append(True)
+            return got
+    return None
+
+
 @asks_places("locations")
 @paged("get_series")
+@_or_nearest
 def get_series(
     registry: Registry,
     engine: Engine,
@@ -4202,7 +4489,7 @@ def get_series(
     asked = {
         k: str(v)
         for k, v in zip(
-            (BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP, BREAKDOWN_RACE_ETHNICITY),
+            BREAKDOWN_KIND.values(),
             (sex, age_group, race_ethnicity),
             strict=True,
         )
@@ -4219,9 +4506,19 @@ def get_series(
                 + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
                 fmt,
                 refused="no_breakdown",
+                next_step=None if any(available.values()) else "Ask again without that subgroup.",
                 available=available,
                 # The figures left out for the question's words come first: one may be published for the group.
                 nearest_served=[*hints, *split_notes][:8],
+                served_elsewhere=other_sources(
+                    registry,
+                    condition,
+                    source_id,
+                    locations,
+                    measure=measure,
+                    years=(year_start, year_end),
+                    groups=asked,
+                ),
             )
         notes += split_notes
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",
@@ -4247,6 +4544,7 @@ def get_series(
                 continue
             try:
                 got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
+                got = _standing_in(got)
                 m = engine.manifest(ds.id)
             except DeadlineExceeded:
                 raise  # out of time: no partial answer, whose pages could not be matched up later
@@ -4268,6 +4566,7 @@ def get_series(
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
+                notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
@@ -4292,8 +4591,11 @@ def get_series(
             ][:8],  # fmt: skip
         )
     if not rows and ran and not refused:
+        others = other_sources(
+            registry, condition, source_id, locations, measure=measure, years=(year_start, year_end)
+        )
         return matched_nothing(
-            engine, ran, condition, locations, year_start, year_end, fmt, list(not_read.values())
+            engine, ran, condition, locations, year_start, year_end, fmt, list(not_read.values()), others
         )
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
@@ -4456,13 +4758,14 @@ def matched_nothing(
     year_end: int | None,
     fmt: Fmt,
     not_read: Sequence[str] = (),
+    others: Sequence[str] = (),
 ) -> Out:
     """A condition that is served, filtered by places or years that match no row: decline with the values that
     exist (available), the state that contains a county or city asked for (nearest_served), the publisher's own
     page when the years asked fall outside this copy (served_elsewhere), and each source left unread (not_read)."""
     available: dict[str, str] = {}
     nearest: list[str] = []
-    elsewhere: list[str] = []
+    elsewhere: list[str] = [*others]  # other sources here come before the publisher's own page
     for ds, s, unmatched in ran:
         places: list[str] = []
         partial: set[str] = set()

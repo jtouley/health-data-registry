@@ -33,6 +33,8 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     elsewhere,
+    in_percent,
+    is_share,
     message,
     not_listed_words,
     provenance_note,
@@ -183,8 +185,8 @@ def scale_kind(ds: Dataset, s: Series) -> str:
 
 def _points(unit: str) -> str:
     """What a change in a published share is counted in: percentage points, or, where the publisher's figures are
-    fractions, their own unit, so a change of 0.01 is never read as 0.01 percentage points."""
-    return unit if unit.startswith("fraction") else "percentage points"
+    shares of 1, their own unit, so a change of 0.01 is never read as 0.01 percentage points."""
+    return unit if is_share(unit) else "percentage points"
 
 
 def _interval_word(ds: Dataset, s: Series, metric: str | None = None) -> str:
@@ -607,11 +609,15 @@ def _compare_one(
     def name(p: Point, side: _Side) -> str:
         return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
 
+    def figure(p: Point, side: _Side) -> list[Any]:
+        said = "; ".join(filter(None, (in_percent(u, p.value, p.lower, p.upper), _flags(p, ds))))
+        return [name(p, side), s.label, what, p.value, p.lower, p.upper, u, said, ds.id]
+
     if not a_pts and not b_pts:
         return rows, notes  # nothing read on either side; the run's notes say why
     if not both:
         for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]:
-            rows.append([name(p, side), s.label, what, p.value, p.lower, p.upper, u, _flags(p, ds), ds.id])
+            rows.append(figure(p, side))
         which = f"MMWR week {week}" if week is not None else "period"
         notes.append(
             f"'{s.label}': no comparison, because the two sides share no {which} with a figure on both sides. The "
@@ -627,7 +633,7 @@ def _compare_one(
     a, b = a_by[key], b_by[key]
     part = [why for p in (a, b) if (why := incomplete_period(p.status))]
     for p, side in ((a, a_side), (b, b_side)):
-        rows.append([name(p, side), s.label, what, p.value, p.lower, p.upper, u, _flags(p, ds), ds.id])
+        rows.append(figure(p, side))
     name_a, name_b = name(a, a_side), name(b, b_side)
     has_ci = all(x is not None for x in (a.lower, a.upper, b.lower, b.upper))
     av, bv = float(a.value or 0), float(b.value or 0)
@@ -657,6 +663,7 @@ def _compare_one(
                 ratio_row[7] = why_none
         except stats.StatsError as e:
             ratio_row[7] = f"no interval: {e}"
+    diff_row[7] = "; ".join(filter(None, (in_percent(diff_unit, *diff_row[3:6], points=True), diff_row[7])))
     if part:
         ratio_row[7] = "; ".join(x for x in (ratio_row[7], *part) if x)
         diff_row[7] = "; ".join(x for x in (diff_row[7], *part) if x)
@@ -993,6 +1000,12 @@ def _definition_parts(
     return [parts[k] for k in sorted(parts, key=lambda k: -1 if k is None else k)]
 
 
+def _slope_in_points(unit: str, per: str, fit: Any, log_scale: bool, said: str) -> str:
+    """The row's remarks, led by a share's change in percentage points (a log-linear change is a percent already)."""
+    points = "" if log_scale else in_percent(unit, fit.change, fit.lower, fit.upper, points=True)
+    return "; ".join(filter(None, (points and f"change per {per} {points}", said)))
+
+
 def _published_trend_row(
     ds: Dataset,
     s: Series,
@@ -1045,6 +1058,7 @@ def _published_trend_row(
             intervals=[(float(p.lower or 0), float(p.upper or 0)) for p in use] if with_ci else None,
         )
         row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
+        row[11] = _slope_in_points(u, per, fit, log_scale, row[11])
     except stats.StatsError as e:
         row[7] = f"not fitted: {e}"
     return row

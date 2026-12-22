@@ -230,11 +230,13 @@ def test_an_age_group_question_reads_the_publishers_own_rows(reg: Registry, eng:
 
 def test_a_source_with_no_sex_split_says_so_with_the_groups_that_exist(reg: Registry, eng: Engine) -> None:
     out = tools.get_series(reg, eng, condition="MMR", sex="Female", fmt="json")
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown"
-    assert "None of the loaded sources split this by sex" not in out["message"]
+    assert isinstance(out, dict) and out["rows"]
+    assert "publishes it for sex 'Female'" in out["notes"][0] and "for everyone" in out["notes"][0]
+    assert "None of the loaded sources split this by sex" not in out["notes"][0]
+    # A group no source has: everyone's figures, still naming the groups there are.
     out = tools.get_series(reg, eng, condition="HSV-1", sex="unknown sex", fmt="json")
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown"
-    assert "Female" in str(out["available"])
+    assert isinstance(out, dict) and out["rows"] and "for everyone" in out["notes"][0]
+    assert any("Female" in n for n in out["notes"])
 
 
 def test_age_adjust_names_the_age_groups_the_publisher_gives(reg: Registry, eng: Engine) -> None:

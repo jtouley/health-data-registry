@@ -412,12 +412,15 @@ def test_every_decline_code_in_the_source_is_a_counter_label() -> None:
 
 def test_outcome_labels_come_only_from_the_enumerations() -> None:
     assert hosted.outcome_label("answered", "anything") == "answered"
+    assert hosted.outcome_label("answered", "nearest") == "answered:nearest"
     assert hosted.outcome_label("refused", "no_denominator") == "refused:no_denominator"
     assert hosted.outcome_label("refused", "Michigan") == "refused:other"
     assert hosted.outcome_label("refused", None) == "refused:other"
     assert hosted.outcome_label("failed", "timeout") == "failed:timeout"
     assert hosted.outcome_label("failed", "no_denominator") == "failed:error"
     assert hosted.outcome_of("a,b\n") == ("answered", None)
+    assert hosted.outcome_of("a,b\n", nearest=True) == ("answered", "nearest")
+    assert hosted.outcome_of({"refused": "timeout"}, nearest=True) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "error", "message": "x"}) == ("failed", "error")
     assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "no_denominator"}) == ("refused", "no_denominator")

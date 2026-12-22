@@ -8,6 +8,11 @@
 - The WHO tuberculosis and HIV sources say which countries WHO leaves out (India has no tuberculosis row).
 - WHO's HIV estimates can be asked for by sex.
 
+- `get_series` answers with the nearest figures held when it has no exact match: another source, the state for a city
+  or county, everyone for a group, another measure or other years. The answer's notes say what differs. When no source
+  here publishes the figure, a note says it may be a research gap and where to check first.
+- Where a source publishes shares of 1, answers say them as percents too, and changes in percentage points.
+
 ### Fixed
 
 - Detroit's respiratory dashboard was refused in any week with nothing suppressed.

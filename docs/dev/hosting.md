@@ -199,7 +199,8 @@ From day one, and tested (`tests/test_hosted.py`):
   The counts so far are also written when the server shuts down or restarts itself after being poisoned, so the
   hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
   - **Tool:** a name from the server's own tool list; any other name counts as `other`.
-  - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
+  - **Outcome:** `answered`; `answered:nearest`, an answer with the nearest figures held in place of the ones asked
+    for, so a gap in the sources still shows; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
     `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
     that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
     or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
