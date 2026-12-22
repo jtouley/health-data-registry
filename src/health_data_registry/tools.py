@@ -2224,6 +2224,70 @@ def _only_when_asked_with(ds: Dataset) -> list[str]:
     return list(dict.fromkeys(w for s in series for w in s.asked_with))
 
 
+def _question_gate_asked(
+    registry: Registry, hits_by_source: Mapping[str, set[str]], asked_other: Sequence[str], low: str
+) -> list[str]:
+    """Gate words asked by a question that also names a condition outside the gate vocabulary (#1021)."""
+    if asked_other:
+        return []
+    gate_vocab = {
+        w.lower() for d in registry if _only_when_asked_with(d) for x in _all_series(d) for w in x.asked_with
+    }
+    if not any(set(h) - gate_vocab for h in hits_by_source.values()):
+        return []
+    words = coverage.words(low)
+    return sorted(
+        {
+            w
+            for d in registry
+            if hits_by_source[d.id] and _only_when_asked_with(d)
+            for w in _gate_words_answered(registry, d, set(hits_by_source[d.id]), words)
+        }
+    )
+
+
+def _gate_hit_only(ds: Dataset, hits: Sequence[str], gate_asked: Sequence[str]) -> bool:
+    if not (gate_asked and hits):
+        return False
+    return not (set(hits) - {w.lower() for x in _all_series(ds) for w in x.asked_with})
+
+
+def _beside_gate(
+    registry: Registry, ds: Dataset, hits: Sequence[str], asked: set[str], gate_asked: Sequence[str]
+) -> bool:
+    return bool(
+        gate_asked
+        and hits
+        and not _gate_words_answered(registry, ds, set(hits), asked)
+        and not (set(gate_asked) & _haystack(ds))
+    )
+
+
+def _gated_why(
+    registry: Registry, ds: Dataset, hits: Sequence[str], asked: set[str], topic_words: set[str]
+) -> list[str]:
+    gated = _only_when_asked_with(ds)
+    if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
+        return [f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"]
+    if hits and (words_asked := _gated_labels(registry, ds, set(hits), asked)):
+        return [f"answers only a question that asks about {' or '.join(repr(w) for w in words_asked)}"]
+    return []
+
+
+def _apply_beside_gate(ds: Dataset, role: str, gate_asked: Sequence[str], beside: bool) -> tuple[str, str]:
+    if not (beside and role in ("direct", "unknown")):
+        return role, ""
+    note = (
+        f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures of the condition, beside the "
+        f"{_listed([repr(w) for w in gate_asked], 'or')} {NOT_ASKED}"
+    )
+    return "context", note
+
+
+def _with_gate_note(gate_note: str, why: str) -> str:
+    return f"{gate_note}; {why}" if gate_note else why
+
+
 # What a source contributes to the question asked (#904), suggest_datasets' role column. "direct": it holds the
 # figure asked for the condition asked. "supporting": read beside a direct answer (a population denominator for a
 # rate, a covariate). "context": related, but not the figure asked (another level of geography, isolates rather than
@@ -2580,21 +2644,7 @@ def suggest_datasets(
     # A question in the own words of a source whose every series is gated ("polio vaccination coverage": the
     # coverage sources) about a condition it names: the gate words asked, so a source of the condition's case counts
     # is not its answer (#1021). Read from the series' declared asked_with words only.
-    gate_asked = sorted(
-        {
-            w
-            for d in registry
-            if hits_by_source[d.id] and _only_when_asked_with(d) and not asked_other
-            for w in _gate_words_answered(registry, d, set(hits_by_source[d.id]), coverage.words(low))
-        }
-    )
-    # ...only when the question names a condition: a source matched it on a word that is no such source's gate word.
-    # A question in gate words alone ("vaccination coverage in Michigan") is every coverage source's.
-    gate_vocab = {
-        w.lower() for d in registry if _only_when_asked_with(d) for x in _all_series(d) for w in x.asked_with
-    }
-    if not any(set(h) - gate_vocab for h in hits_by_source.values()):
-        gate_asked = []
+    gate_asked = _question_gate_asked(registry, hits_by_source, asked_other, low)
     # "rate", or a rate asked in other words ("per 100,000", "how common"; their own key, which ranks nothing, #925).
     rate_words = [*registry.words.measures.get("rate", []), *registry.words.rate_phrases]
     asks_rate = coverage.phrase_pattern(rate_words).search(low) is not None
@@ -2716,30 +2766,14 @@ def suggest_datasets(
         ):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, {NOT_TESTED}")
             measure_why[e.id] = why_not[-1]
-        elif (
-            gate_asked and hits and not set(hits) - {w.lower() for x in _all_series(ds) for w in x.asked_with}
-        ):
+        elif _gate_hit_only(ds, hits, gate_asked):
             # It matched the question on its own gate words alone ("vaccination"), not on the condition asked.
             why_not.append("doesn't cover this condition")
         # The question asks for what a coverage source's series hold about a condition (its vaccination coverage):
         # this source's own figures for the condition (its case counts) sit beside that answer as context, still
         # offered, never the lead (#1021).
-        beside_gate = bool(
-            gate_asked
-            and hits
-            and not _gate_words_answered(registry, ds, set(hits), asked)
-            and not set(gate_asked) & _haystack(ds)
-        )
-        gated = _only_when_asked_with(ds)
-        if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
-            # Every series here answers only a question that uses its words, as get_series does (series_for).
-            why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
-        elif hits and (words_asked := _gated_labels(registry, ds, set(hits), asked)):
-            # The labels the question names answer only a question that uses their words (a vaccine's coverage
-            # named after the disease, "Polio"), though other series here are not gated (#192).
-            why_not.append(
-                f"answers only a question that asks about {' or '.join(repr(w) for w in words_asked)}"
-            )
+        beside_gate = _beside_gate(registry, ds, hits, asked, gate_asked)
+        why_not.extend(_gated_why(registry, ds, hits, asked, topic_words))
         for kind, ws in registry.words.subgroup_question_words.items():
             if coverage.phrase_pattern(ws).search(low):
                 split_why, rules_out = _subgroup_reason(registry, ds, kind)
@@ -2786,13 +2820,7 @@ def suggest_datasets(
         can = "no" if why_not else "unknown" if unknown else "yes"
         if role == "none":
             role = {"yes": "direct", "unknown": "unknown"}.get(can, "none")
-        gate_note = ""
-        if beside_gate and role in ("direct", "unknown"):
-            role = "context"
-            gate_note = (
-                f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures of the condition, beside the "
-                f"{_listed([repr(w) for w in gate_asked], 'or')} {NOT_ASKED}"
-            )
+        role, gate_note = _apply_beside_gate(ds, role, gate_asked, beside_gate)
         # A place the source covers only part of still fits, with the caveat in plain words; for the United States
         # the answer names what this source's national row includes (#223).
         partly = (
@@ -2804,8 +2832,9 @@ def suggest_datasets(
         context = len(described & cov.label_words)
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         fit = _direct_fit(ds, named_labels, picked) if role == "direct" else "fits"
-        why = "; ".join(why_not or unknown) or "; ".join([fit, *dict.fromkeys(partly)])
-        why = f"{gate_note}; {why}" if gate_note else why
+        why = _with_gate_note(
+            gate_note, "; ".join(why_not or unknown) or "; ".join([fit, *dict.fromkeys(partly)])
+        )
         roles[e.id] = role
         rows.append([e.id, can, why, supports,
                      (len(unknown), -len(hits), -context, -years_held,
