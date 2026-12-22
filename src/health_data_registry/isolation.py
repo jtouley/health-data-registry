@@ -494,7 +494,7 @@ class Isolation:
     def context(self) -> Any:
         if self._ctx is None:
             if running_as_root():
-                logging.getLogger("health_data_registry.hosted.metrics").warning(
+                logging.getLogger("health_data_registry.ops").warning(
                     "query isolation is running as root: the hub cache's read-only files don't bind root, so run "
                     "the hosted server as an unprivileged user (the Space image runs as uid 1000)"
                 )

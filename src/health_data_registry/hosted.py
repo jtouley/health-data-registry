@@ -943,15 +943,18 @@ def _request_too_large() -> Response:
 # ---------------------------------------------------------------------------------------------- logging
 
 
+OPS_LOGGER = "health_data_registry.ops"
+
+
 class PrivacyFilter(logging.Filter):
-    """Only the counters logger speaks freely; every other record keeps its logger, level and exception type.
+    """Only the counters and ops loggers speak freely; every other record keeps its logger, level and exception type.
 
     Libraries (the MCP SDK, uvicorn, httpx2, pydantic) can put request content in a message or an exception
     (a validation error quotes its input), so their text never reaches the log.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.name == METRICS_LOGGER:
+        if record.name in (METRICS_LOGGER, OPS_LOGGER):
             return True
         if record.levelno < logging.WARNING:
             return False

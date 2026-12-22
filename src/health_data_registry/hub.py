@@ -736,7 +736,7 @@ class Hub:
                 if doc["build_id"] != build_id or doc["verdict"].get("status") != "pass":
                     raise BuildManifestError("build.json is not the passed build the release names")
             except (BuildManifestError, OSError) as e:
-                logging.getLogger("health_data_registry.hosted.metrics").warning(
+                logging.getLogger("health_data_registry.ops").warning(
                     "hub release build.json refused: %s", type(e).__name__
                 )
                 with contextlib.suppress(OSError):
