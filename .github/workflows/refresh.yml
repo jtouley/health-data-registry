@@ -143,8 +143,8 @@ jobs:
 
   raw:
     name: Archive raw bytes (private, optional)
-    needs: [plan, fetch]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: [plan, fetch, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

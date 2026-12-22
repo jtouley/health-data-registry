@@ -362,3 +362,12 @@ def test_every_issue_a_workflow_opens_carries_its_triage_labels() -> None:
                 assert all(_is_triaged(s) for s in label_sets), (where, label_sets)
                 opened += creates + len(posts)
     assert opened >= 8  # the sweep found the workflows' issue steps
+
+
+def test_refresh_raw_job_requires_verify() -> None:
+    """refresh.yml's raw job touches HF tokens and must not run on an unverified commit."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "refresh.yml").read_text(encoding="utf-8"))
+    raw = workflow["jobs"]["raw"]
+    needs = raw.get("needs", [])
+    assert "verify" in ([needs] if isinstance(needs, str) else needs)
+    assert "needs.verify.result == 'success'" in str(raw.get("if", ""))
