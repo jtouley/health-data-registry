@@ -90,41 +90,6 @@ def standing_notes(ds: Dataset) -> list[str]:
     ]
 
 
-# What an answer that returns a source's figures says about the source's open questions (the contract's
-# openQuestions: what isn't yet confirmed with the publisher about how its figures read), in a physician's words
-# (#289, hard rule 2). A question is quoted only in its own physician's wording (`plain`); the rest are written for
-# the maintainer, in the contract's own terms, so an answer counts them and says where each is set out (hard rule
-# 12). A question that declares the conditions it affects travels only with answers about one of them (#1063).
-UNCONFIRMED_PLAIN = "Not yet confirmed with the publisher: {plain}"
-UNCONFIRMED = (
-    "{count} about how this source's figures read {verb} not yet confirmed with the publisher, so a figure may not "
-    "mean what it seems to. What to do next: describe_dataset sets out each one."
-)
-
-
-def unconfirmed_notes(ds: Dataset, conditions: Iterable[str] | None = None) -> list[str]:
-    """The notes an answer that returns this source's figures carries for its open questions (#289): each question
-    with a physician's wording, quoted; then how many others there are. A question that declares the conditions it
-    affects is left out of an answer about none of them; no conditions (an answer not about named conditions, such
-    as query_sql) carries every question, the side that never hides one."""
-    asked = set(conditions or ()) or None
-    mine = [
-        q
-        for q in ds.contract.open_question_items
-        if asked is None or not q.conditions or asked & q.conditions
-    ]
-    notes = [UNCONFIRMED_PLAIN.format(plain=q.plain) for q in mine if q.plain]
-    n = sum(1 for q in mine if not q.plain)
-    if n:
-        count = (
-            ("One question" if n == 1 else f"{n} questions")
-            if not notes
-            else ("One other question" if n == 1 else f"{n} other questions")
-        )
-        notes.append(UNCONFIRMED.format(count=count, verb="is" if n == 1 else "are"))
-    return notes
-
-
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
@@ -2341,6 +2306,41 @@ def _check_case_definitions(value: Any, where: str) -> None:
 OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
 
 
+# What an answer that returns a source's figures says about the source's open questions (the contract's
+# openQuestions: what isn't yet confirmed with the publisher about how its figures read), in a physician's words
+# (#289, hard rule 2). A question is quoted only in its own physician's wording (`plain`); the rest are written for
+# the maintainer, in the contract's own terms, so an answer counts them and says where each is set out (hard rule
+# 12). A question that declares the conditions it affects travels only with answers about one of them (#1063).
+UNCONFIRMED_PLAIN = "Not yet confirmed with the publisher: {plain}"
+UNCONFIRMED = (
+    "{count} about how this source's figures read {verb} not yet confirmed with the publisher, so a figure may not "
+    "mean what it seems to. What to do next: describe_dataset sets out each one."
+)
+
+
+def unconfirmed_notes(ds: Dataset, conditions: Iterable[str] | None = None) -> list[str]:
+    """The notes an answer that returns this source's figures carries for its open questions (#289): each question
+    with a physician's wording, quoted; then how many others there are. A question that declares the conditions it
+    affects is left out of an answer about none of them; no conditions (an answer not about named conditions, such
+    as query_sql) carries every question, the side that never hides one."""
+    asked = set(conditions or ()) or None
+    mine = [
+        q
+        for q in ds.contract.open_question_items
+        if asked is None or not q.conditions or asked & q.conditions
+    ]
+    notes = [UNCONFIRMED_PLAIN.format(plain=q.plain) for q in mine if q.plain]
+    n = sum(1 for q in mine if not q.plain)
+    if n:
+        count = (
+            ("One question" if n == 1 else f"{n} questions")
+            if not notes
+            else ("One other question" if n == 1 else f"{n} other questions")
+        )
+        notes.append(UNCONFIRMED.format(count=count, verb="is" if n == 1 else "are"))
+    return notes
+
+
 @dataclass(frozen=True)
 class OpenQuestion:
     """One openQuestions item: the question as written for the maintainer, the top-level customProperty it leaves
@@ -2414,6 +2414,17 @@ def _open_questions(items: Any, where: str) -> tuple[OpenQuestion, ...]:
     if not isinstance(items, list):
         raise RegistryError(f"{where}: openQuestions is a list")
     return tuple(_open_question(q, where) if isinstance(q, Mapping) else OpenQuestion(str(q)) for q in items)
+
+
+def _check_open_question_conditions(dataset: str, contract: Contract, answered: set[str]) -> None:
+    """An open question's affected conditions are matched to the conditions an answer is about, as condition
+    caveats are, so each must be one a series answers: else the question would never reach an answer (#1063)."""
+    if stray := sorted({c for q in contract.open_question_items for c in q.conditions} - answered):
+        raise RegistryError(
+            f"{dataset}: an openQuestions item's affects names {', '.join(map(repr, stray))}, which no series "
+            "answers; name a series' condition in the semantic model (or, with generic series, a label in "
+            "conditions.labels)"
+        )
 
 
 def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
@@ -3883,17 +3894,6 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 
 # The column types a newest_release dimension may have: ones max() orders by time.
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
-
-
-def _check_open_question_conditions(dataset: str, contract: Contract, answered: set[str]) -> None:
-    """An open question's affected conditions are matched to the conditions an answer is about, as condition
-    caveats are, so each must be one a series answers: else the question would never reach an answer (#1063)."""
-    if stray := sorted({c for q in contract.open_question_items for c in q.conditions} - answered):
-        raise RegistryError(
-            f"{dataset}: an openQuestions item's affects names {', '.join(map(repr, stray))}, which no series "
-            "answers; name a series' condition in the semantic model (or, with generic series, a label in "
-            "conditions.labels)"
-        )
 
 
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
