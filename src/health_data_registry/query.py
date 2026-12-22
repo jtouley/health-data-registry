@@ -2634,6 +2634,20 @@ def _may_read_labels(sql: str, table: str, column: str, labels: set[str]) -> boo
     return False
 
 
+def _eq_or_in_labels(c: exp.Expr, column: str) -> set[str] | None:
+    if isinstance(c, exp.EQ):
+        col, values = (c.left, [c.right]) if isinstance(c.left, exp.Column) else (c.right, [c.left])
+    elif isinstance(c, exp.In) and not c.args.get("query"):
+        col, values = c.this, list(c.expressions)
+    else:
+        return None
+    if not (isinstance(col, exp.Column) and col.name.casefold() == column.casefold() and values):
+        return None
+    if not all(isinstance(v, exp.Literal) and v.is_string for v in values):
+        return None
+    return {label_key(v.name) for v in values}
+
+
 def _kept_labels(condition: exp.Expr | None, column: str) -> set[str] | None:
     """The label keys an AND of conditions keeps `column` to (column = 'x', or column IN ('x', 'y')), or None."""
     if condition is None:
@@ -2645,19 +2659,8 @@ def _kept_labels(condition: exp.Expr | None, column: str) -> set[str] | None:
         if isinstance(c, exp.And):
             parts += [c.left, c.right]
             continue
-        values: list[exp.Expr] = []
-        col: exp.Expr | None = None
-        if isinstance(c, exp.EQ):
-            col, values = (c.left, [c.right]) if isinstance(c.left, exp.Column) else (c.right, [c.left])
-        elif isinstance(c, exp.In) and not c.args.get("query"):
-            col, values = c.this, list(c.expressions)
-        if (
-            isinstance(col, exp.Column)
-            and col.name.casefold() == column.casefold()
-            and values
-            and all(isinstance(v, exp.Literal) and v.is_string for v in values)
-        ):
-            these = {label_key(v.name) for v in values}
+        these = _eq_or_in_labels(c, column)
+        if these is not None:
             kept = these if kept is None else kept & these
     return kept
 

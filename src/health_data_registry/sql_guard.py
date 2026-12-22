@@ -378,6 +378,13 @@ def guard_sql(
     if ordered:
         _total_order(tree)
 
+    generated = _render_guarded_sql(tree)
+    _require_single_select(generated)
+    _check_as_duckdb_reads_it(generated, tables)
+    return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
+
+
+def _render_guarded_sql(tree: exp.Query) -> str:
     for node in tree.walk():
         node.comments = None  # the generated SQL carries no caller text outside literals and names
         if isinstance(node, exp.Neg | exp.BitwiseNot) and isinstance(node.this, exp.Neg | exp.BitwiseNot):
@@ -385,14 +392,11 @@ def guard_sql(
             # brackets keep the two signs apart, so DuckDB reads what was checked (issue #77).
             node.set("this", exp.Paren(this=node.this))
     try:
-        generated = tree.sql(dialect=_DIALECT)
+        return tree.sql(dialect=_DIALECT)
     except (SqlglotError, ValueError, RecursionError) as e:
         # sqlglot's DuckDB writer parses its own templates for some functions (initcap() with no value failed
         # there, issue #72): every failure is the guard's own refusal.
         raise SqlRefused("parse_error", NOT_SQL) from e
-    _require_single_select(generated)
-    _check_as_duckdb_reads_it(generated, tables)
-    return GuardedQuery(sql=generated, tables=frozenset(used), limit=limit, notes=tuple(dict.fromkeys(notes)))
 
 
 # The endings of the columns the guard adds beside a figure (_beside, _count_suppressed), with the _2, _3 it adds on a
@@ -680,6 +684,35 @@ def _table_leaves(ref: object) -> Iterator[object]:
         yield ref
 
 
+def _check_duckdb_from_table(from_table: object) -> None:
+    for leaf in _table_leaves(from_table):
+        leaf_kind = leaf.get("type") if isinstance(leaf, dict) else None
+        if leaf_kind in _DUCKDB_NOT_TABLES:
+            raise SqlRefused("table_function", TABLES_ONLY)
+        if leaf_kind not in _DUCKDB_TABLE_REFS:
+            raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+
+
+def _check_duckdb_node(
+    d: dict[str, object], ctes: frozenset[str], tables: Mapping[str, frozenset[str]]
+) -> None:
+    cls, kind = d.get("class"), d.get("type")
+    if isinstance(cls, str) and cls not in _DUCKDB_CLASSES:
+        raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+    if kind in _DUCKDB_NOT_TABLES:
+        raise SqlRefused("table_function", TABLES_ONLY)
+    if "from_table" in d:
+        _check_duckdb_from_table(d["from_table"])
+    if kind == "BASE_TABLE":
+        name = str(d.get("table_name", "")).casefold()
+        if d.get("schema_name") or d.get("catalog_name") or (name not in tables and name not in ctes):
+            raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
+    if cls in ("FUNCTION", "WINDOW"):
+        name = str(d.get("function_name", "")).casefold()
+        if d.get("schema") or d.get("catalog") or name not in _DUCKDB_FUNCTIONS | _DUCKDB_OPERATORS:
+            raise SqlRefused("forbidden_function", NOT_AS_CHECKED)
+
+
 def _check_as_duckdb_reads_it(sql: str, tables: Mapping[str, frozenset[str]]) -> None:
     """Refuse unless DuckDB's own parse of the SQL that runs reads only catalogued tables, the query's WITH parts and
     subqueries (never a table function, a VALUES list or a schema-qualified name), and calls only reviewed functions
@@ -696,26 +729,7 @@ def _check_as_duckdb_reads_it(sql: str, tables: Mapping[str, frozenset[str]]) ->
     if not isinstance(root, dict) or root.get("type") not in ("SELECT_NODE", "SET_OPERATION_NODE"):
         raise SqlRefused("not_select", READ_ONLY)
     for d, ctes in _scoped(root, frozenset()):
-        cls, kind = d.get("class"), d.get("type")
-        if isinstance(cls, str) and cls not in _DUCKDB_CLASSES:
-            raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
-        if kind in _DUCKDB_NOT_TABLES:
-            raise SqlRefused("table_function", TABLES_ONLY)
-        if "from_table" in d:
-            for leaf in _table_leaves(d["from_table"]):
-                leaf_kind = leaf.get("type") if isinstance(leaf, dict) else None
-                if leaf_kind in _DUCKDB_NOT_TABLES:
-                    raise SqlRefused("table_function", TABLES_ONLY)
-                if leaf_kind not in _DUCKDB_TABLE_REFS:
-                    raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
-        if kind == "BASE_TABLE":
-            name = str(d.get("table_name", "")).casefold()
-            if d.get("schema_name") or d.get("catalog_name") or (name not in tables and name not in ctes):
-                raise SqlRefused("forbidden_construct", NOT_AS_CHECKED)
-        if cls in ("FUNCTION", "WINDOW"):
-            name = str(d.get("function_name", "")).casefold()
-            if d.get("schema") or d.get("catalog") or name not in _DUCKDB_FUNCTIONS | _DUCKDB_OPERATORS:
-                raise SqlRefused("forbidden_function", NOT_AS_CHECKED)
+        _check_duckdb_node(d, ctes, tables)
 
 
 def _function_name(node: exp.Expr) -> str:
@@ -890,7 +904,6 @@ def _check_rewritten(node: exp.Expr) -> None:
 
 def _is_constant(node: exp.Expr | None) -> bool:
     return isinstance(node, exp.Literal | exp.Null | exp.Boolean)
-
 
 
 def _string_literal_length(node: exp.Expr | None) -> int | None:
@@ -1802,6 +1815,146 @@ def _shown(node: exp.Expr) -> str:
     return "count(*)" if isinstance(node, exp.Count) and isinstance(node.this, exp.Star) else f"{name}()"
 
 
+@dataclass
+class _AggQualifications:
+    totals_beside: list[str]
+    totals_unseen: list[str]
+    empties_beside: list[str]
+    empties_unseen: dict[str, set[str]]
+    weekly: dict[str, list[str]]
+    read_measures: set[str]
+
+
+def _window_held(
+    n: exp.Expr, select: exp.Select, pinned: frozenset[tuple[str, str]], grouped: set[tuple[str, str]]
+) -> tuple[exp.Window | None, set[tuple[str, str]]]:
+    window = n.find_ancestor(exp.Window)
+    held = set(pinned) | grouped
+    if window is not None and window.find_ancestor(exp.Select) is select:
+        held |= {
+            (p.table.casefold(), p.name.casefold())
+            for p in (_bare(x) for x in window.args.get("partition_by") or [])
+            if isinstance(p, exp.Column)
+        }
+    return window, held
+
+
+def _qualify_agg_empty(
+    select: exp.Select,
+    n: exp.Expr,
+    item: tuple[exp.Expr, str] | None,
+    shown: str,
+    measured: list[exp.Column],
+    where_measures: set[str],
+    acc: _AggQualifications,
+) -> None:
+    acc.read_measures |= {c.name for c in measured}
+    if item is None:
+        acc.empties_unseen.setdefault(shown, set()).update(c.name for c in measured)
+        return
+    own_filter = {
+        x.name.casefold()
+        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
+    }
+    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
+    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
+    counted = (
+        exp.cast(exp.Null(), "BIGINT") if hidden else _filtered(item[0], exp.Count(this=exp.Star()), empty)
+    )
+    acc.empties_beside.append(_beside(select, counted, f"{item[1]}_values_with_no_number"))
+
+
+def _qualify_agg_total(
+    select: exp.Select,
+    n: exp.Expr,
+    alias: str,
+    total_rows: str,
+    item: tuple[exp.Expr, str] | None,
+    shown: str,
+    acc: _AggQualifications,
+) -> None:
+    if item is None:
+        acc.totals_unseen.append(shown)
+        return
+    acc.totals_beside.append(
+        _beside(
+            select,
+            _filtered(item[0], n.copy(), _not_total(total_rows, alias)),
+            f"{item[1]}_without_total_rows",
+        )
+    )
+
+
+def _qualify_agg_weekly(
+    n: exp.Expr,
+    a: str,
+    rule: SumRules,
+    held: set[tuple[str, str]],
+    shown: str,
+    cols: Sequence[exp.Column],
+    acc: _AggQualifications,
+) -> None:
+    combining = isinstance(n, _COMBINING) or (
+        isinstance(n, exp.Anonymous) and str(n.name).casefold() in _ANONYMOUS_COMBINING
+    )
+    if not (combining and rule.within) or ({("", rule.within), (a, rule.within)} & held):
+        return
+    for c in cols:
+        if c.name.casefold() in rule.per_week:
+            acc.weekly.setdefault(shown, []).append(c.name)
+
+
+def _qualify_one_aggregate(
+    select: exp.Select,
+    n: exp.Expr,
+    alias: str,
+    rule: SumRules,
+    pinned: frozenset[tuple[str, str]],
+    grouped: set[tuple[str, str]],
+    single_source: bool,
+    owners: Mapping[str, str],
+    where_measures: set[str],
+    acc: _AggQualifications,
+) -> None:
+    a = alias.casefold()
+    window, held = _window_held(n, select, pinned, grouped)
+    reads = window if window is not None and isinstance(n, _WINDOW_ONLY) else n
+    inside = _sum_columns(reads, a, owners)
+    item = None if isinstance(n, _WINDOW_ONLY) else _select_item(select, n, _function_name(n))
+    shown = _shown(n)
+    area_held = any(bool({("", c), (a, c)} & held) for c in rule.areas)
+    if rule.total_rows and (inside or single_source) and not area_held:
+        _qualify_agg_total(select, n, alias, rule.total_rows, item, shown, acc)
+    # count(m) counts the reported values (that is what it asks), count_if and a column read only to pick a
+    # CASE branch test a count rather than read its value, and a window function reads its row's value.
+    measured = (
+        []
+        if isinstance(n, (exp.Count, exp.CountIf, *_WINDOW_ONLY))
+        else [c for c in inside if c.name.casefold() in rule.measures and not _in_condition(c, n)]
+    )
+    if measured:
+        _qualify_agg_empty(select, n, item, shown, measured, where_measures, acc)
+    _qualify_agg_weekly(n, a, rule, held, shown, measured or inside, acc)
+
+
+def _qualify_indirect_source(
+    source: Scope,
+    tables: Mapping[str, frozenset[str]],
+    rules: Mapping[str, SumRules],
+    aggregates: Sequence[exp.Expr],
+) -> list[str]:
+    ruled = sorted(t for t in _reachable(source, tables) if rules.get(t))
+    if not ruled:
+        return []
+    shown = ", ".join(dict.fromkeys(_shown(n) for n in aggregates))
+    return [
+        f"This query's {shown} read{'s' if len(aggregates) == 1 else ''} rows of an inner query or WITH "
+        f"table built from {', '.join(ruled)}, so it can't be said here whether total rows, weeks or counts "
+        "with no number are among them. Leave them out in the inner query, or ask the table directly to "
+        "see what the answer takes in."
+    ]
+
+
 def _qualify_aggregates(
     scope: Scope,
     tables: Mapping[str, frozenset[str]],
@@ -1829,15 +1982,7 @@ def _qualify_aggregates(
     notes: list[str] = []
     for alias, (_node, source) in sources.items():
         if not isinstance(source, exp.Table):
-            ruled = sorted(t for t in _reachable(source, tables) if rules.get(t))
-            if ruled:
-                shown = ", ".join(dict.fromkeys(_shown(n) for n in aggregates))
-                notes.append(
-                    f"This query's {shown} read{'s' if len(aggregates) == 1 else ''} rows of an inner query or WITH "
-                    f"table built from {', '.join(ruled)}, so it can't be said here whether total rows, weeks or counts "
-                    "with no number are among them. Leave them out in the inner query, or ask the table directly to "
-                    "see what the answer takes in."
-                )
+            notes += _qualify_indirect_source(source, tables, rules, aggregates)
             continue
         rule = rules.get(source.name.casefold())
         if not rule:
@@ -1850,80 +1995,20 @@ def _qualify_aggregates(
             if c.name.casefold() in rule.measures
             and (c.table.casefold() == a or (not c.table and owners.get(c.name.casefold()) == a))
         }
-        totals_beside: list[str] = []
-        totals_unseen: list[str] = []
-        empties_beside: list[str] = []
-        empties_unseen: dict[str, set[str]] = {}
-        weekly: dict[str, list[str]] = {}
-        read_measures: set[str] = set()
+        acc = _AggQualifications([], [], [], {}, {}, set())
         for n in aggregates:
-            window = n.find_ancestor(exp.Window)
-            held = set(pinned) | grouped
-            if window is not None and window.find_ancestor(exp.Select) is select:
-                held |= {
-                    (p.table.casefold(), p.name.casefold())
-                    for p in (_bare(x) for x in window.args.get("partition_by") or [])
-                    if isinstance(p, exp.Column)
-                }
-
-            def is_held(col: str, held: set[tuple[str, str]] = held, a: str = a) -> bool:
-                return bool({("", col), (a, col)} & held)
-
-            reads = window if window is not None and isinstance(n, _WINDOW_ONLY) else n
-            inside = _sum_columns(reads, a, owners)
-            item = None if isinstance(n, _WINDOW_ONLY) else _select_item(select, n, _function_name(n))
-            shown = _shown(n)
-            if rule.total_rows and (inside or len(sources) == 1) and not any(is_held(c) for c in rule.areas):
-                if item is None:
-                    totals_unseen.append(shown)
-                else:
-                    totals_beside.append(
-                        _beside(
-                            select,
-                            _filtered(item[0], n.copy(), _not_total(rule.total_rows, alias)),
-                            f"{item[1]}_without_total_rows",
-                        )
-                    )
-            # count(m) counts the reported values (that is what it asks), count_if and a column read only to pick a
-            # CASE branch test a count rather than read its value, and a window function reads its row's value.
-            measured = (
-                []
-                if isinstance(n, (exp.Count, exp.CountIf, *_WINDOW_ONLY))
-                else [c for c in inside if c.name.casefold() in rule.measures and not _in_condition(c, n)]
+            _qualify_one_aggregate(
+                select, n, alias, rule, pinned, grouped, len(sources) == 1, owners, where_measures, acc
             )
-            if measured:
-                read_measures |= {c.name for c in measured}
-                if item is None:
-                    empties_unseen.setdefault(shown, set()).update(c.name for c in measured)
-                else:
-                    own_filter = {
-                        x.name.casefold()
-                        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
-                    }
-                    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
-                    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
-                    counted = (
-                        exp.cast(exp.Null(), "BIGINT")
-                        if hidden
-                        else _filtered(item[0], exp.Count(this=exp.Star()), empty)
-                    )
-                    empties_beside.append(_beside(select, counted, f"{item[1]}_values_with_no_number"))
-            combining = isinstance(n, _COMBINING) or (
-                isinstance(n, exp.Anonymous) and str(n.name).casefold() in _ANONYMOUS_COMBINING
-            )
-            if combining and rule.within and not is_held(rule.within):
-                for c in measured or inside:
-                    if c.name.casefold() in rule.per_week:
-                        weekly.setdefault(shown, []).append(c.name)
         notes += _aggregate_notes(
             source.name,
             rule,
-            totals_beside,
-            totals_unseen,
-            empties_beside,
-            empties_unseen,
-            sorted(read_measures),
-            weekly,
+            acc.totals_beside,
+            acc.totals_unseen,
+            acc.empties_beside,
+            acc.empties_unseen,
+            sorted(acc.read_measures),
+            acc.weekly,
         )
     return notes
 
@@ -1934,6 +2019,91 @@ def _not_total(total_rows: str, alias: str) -> exp.Expr:
     for c in predicate.find_all(exp.Column):
         c.set("table", exp.to_identifier(alias))
     return exp.Not(this=exp.Coalesce(this=exp.Paren(this=predicate), expressions=[exp.false()]))
+
+
+def _aggregate_total_notes(
+    table: str, rule: SumRules, totals_beside: Sequence[str], totals_unseen: Sequence[str]
+) -> list[str]:
+    if not (totals_beside or totals_unseen):
+        return []
+    without = (
+        f" {', '.join(totals_beside)} beside it give{'s' if len(totals_beside) == 1 else ''} the same figure "
+        "without them."
+        if totals_beside
+        else ""
+    )
+    unseen = (
+        f" For {', '.join(dict.fromkeys(totals_unseen))} without them, add WHERE NOT coalesce(({rule.total_rows}), "
+        "false) to the query."
+        if totals_unseen
+        else ""
+    )
+    return [
+        f"This query reads {table}'s total rows (summary rows such as national or regional totals, which the "
+        "source's contract names as totalRows) as if they were more areas: a count counts each of them as one "
+        "more place, and a largest, smallest, average or ranked value can be a total rather than an area."
+        f"{without}{unseen}"
+    ]
+
+
+def _aggregate_empty_notes(
+    table: str,
+    rule: SumRules,
+    empties_beside: Sequence[str],
+    empties_unseen: Mapping[str, set[str]],
+    read_measures: Sequence[str],
+) -> list[str]:
+    if not (empties_beside or empties_unseen):
+        return []
+    meaning = f" {rule.empty_meaning}" if rule.empty_meaning else ""
+    count = (
+        f" {', '.join(empties_beside)} say{'s' if len(empties_beside) == 1 else ''} how many values had no number."
+        if empties_beside
+        else ""
+    )
+    cols = sorted({c for cs in empties_unseen.values() for c in cs})
+    unseen = (
+        f" count(*) FILTER (WHERE {' OR '.join(f'{c} IS NULL' for c in cols)}) counts them." if cols else ""
+    )
+    notes = [
+        f"A count in {table} with no number (not reported, unavailable or suppressed; the flag column next to it "
+        "gives the publisher's reason) is never counted as 0: an average, largest or smallest value of it (or any "
+        f"other figure worked out from it) reads the reported values only.{meaning}{count}{unseen}"
+    ]
+    for c in read_measures:
+        sup = rule.lower_bound.get(c.casefold())
+        if sup is not None:
+            notes.append(
+                f"{table}.{c} is empty where the publisher suppressed a count from {sup.low} to {sup.high} (its "
+                f"flag in {sup.flag}), so an average, largest or smallest value of it reads only the counts shown, "
+                "never those rows."
+            )
+    return notes
+
+
+def _aggregate_weekly_notes(table: str, rule: SumRules, weekly: Mapping[str, Sequence[str]]) -> list[str]:
+    if not weekly:
+        return []
+    why = (
+        f" (semantic model for {table}: weeks are non-additive, because {rule.within_reason})"
+        if rule.within_reason
+        else ""
+    )
+    ytd = f"the year-to-date count ({rule.year_to_date})" if rule.year_to_date else "the year-to-date count"
+    what = ", ".join(f"{fn} of {', '.join(dict.fromkeys(cs))}" for fn, cs in weekly.items())
+    running = sorted({c for cs in weekly.values() for c in cs if c.casefold() in rule.running})
+    if running:
+        return [
+            f"This query combines running totals across weeks ({what}), so each case counts again in every later "
+            f"week{why}. A running total read at one week is the figure without that problem; get_series gives "
+            "the year's for each year."
+        ]
+    return [
+        f"This query combines weekly counts across weeks ({what}), as a sum does. Weekly counts undercount the "
+        "year: reports that arrive late are added to the year-to-date count, not to the week they belong to"
+        f"{why}. The figure without that problem is {ytd} at the year's last week; get_series gives it for "
+        "each year."
+    ]
 
 
 def _aggregate_notes(
@@ -1948,77 +2118,11 @@ def _aggregate_notes(
 ) -> list[str]:
     """The plain-words notes on one table's aggregates other than sums: what each may mislead about, the rule it
     comes from, and the figure without that problem (a column beside it, or how to get it)."""
-    notes: list[str] = []
-    if totals_beside or totals_unseen:
-        without = (
-            f" {', '.join(totals_beside)} beside it give{'s' if len(totals_beside) == 1 else ''} the same figure "
-            "without them."
-            if totals_beside
-            else ""
-        )
-        unseen = (
-            f" For {', '.join(dict.fromkeys(totals_unseen))} without them, add WHERE NOT coalesce(({rule.total_rows}), "
-            "false) to the query."
-            if totals_unseen
-            else ""
-        )
-        notes.append(
-            f"This query reads {table}'s total rows (summary rows such as national or regional totals, which the "
-            "source's contract names as totalRows) as if they were more areas: a count counts each of them as one "
-            "more place, and a largest, smallest, average or ranked value can be a total rather than an area."
-            f"{without}{unseen}"
-        )
-    if empties_beside or empties_unseen:
-        meaning = f" {rule.empty_meaning}" if rule.empty_meaning else ""
-        count = (
-            f" {', '.join(empties_beside)} say{'s' if len(empties_beside) == 1 else ''} how many values had no number."
-            if empties_beside
-            else ""
-        )
-        cols = sorted({c for cs in empties_unseen.values() for c in cs})
-        unseen = (
-            f" count(*) FILTER (WHERE {' OR '.join(f'{c} IS NULL' for c in cols)}) counts them."
-            if cols
-            else ""
-        )
-        notes.append(
-            f"A count in {table} with no number (not reported, unavailable or suppressed; the flag column next to it "
-            "gives the publisher's reason) is never counted as 0: an average, largest or smallest value of it (or any "
-            f"other figure worked out from it) reads the reported values only.{meaning}{count}{unseen}"
-        )
-        for c in read_measures:
-            sup = rule.lower_bound.get(c.casefold())
-            if sup is not None:
-                notes.append(
-                    f"{table}.{c} is empty where the publisher suppressed a count from {sup.low} to {sup.high} (its "
-                    f"flag in {sup.flag}), so an average, largest or smallest value of it reads only the counts shown, "
-                    "never those rows."
-                )
-    if weekly:
-        why = (
-            f" (semantic model for {table}: weeks are non-additive, because {rule.within_reason})"
-            if rule.within_reason
-            else ""
-        )
-        ytd = (
-            f"the year-to-date count ({rule.year_to_date})" if rule.year_to_date else "the year-to-date count"
-        )
-        what = ", ".join(f"{fn} of {', '.join(dict.fromkeys(cs))}" for fn, cs in weekly.items())
-        running = sorted({c for cs in weekly.values() for c in cs if c.casefold() in rule.running})
-        if running:
-            notes.append(
-                f"This query combines running totals across weeks ({what}), so each case counts again in every later "
-                f"week{why}. A running total read at one week is the figure without that problem; get_series gives "
-                "the year's for each year."
-            )
-        else:
-            notes.append(
-                f"This query combines weekly counts across weeks ({what}), as a sum does. Weekly counts undercount the "
-                "year: reports that arrive late are added to the year-to-date count, not to the week they belong to"
-                f"{why}. The figure without that problem is {ytd} at the year's last week; get_series gives it for "
-                "each year."
-            )
-    return notes
+    return [
+        *_aggregate_total_notes(table, rule, totals_beside, totals_unseen),
+        *_aggregate_empty_notes(table, rule, empties_beside, empties_unseen, read_measures),
+        *_aggregate_weekly_notes(table, rule, weekly),
+    ]
 
 
 def _sum_notes(
