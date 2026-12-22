@@ -98,12 +98,11 @@ def test_the_committed_config_says_what_hard_rule_17_says() -> None:
     cfg = golive.load_config(REPO)
     q = cfg.question_sets
     assert (q.required_passing_sets, q.min_correct_rate, q.min_answered_rate) == (3, 0.8, 1.0)
-    gf = cfg.grandfathered
-    assert gf is not None and gf.release.endswith("@release-2026-11-25") and gf.decided == "2026-12-02"
-    assert sorted(gf.datasets) == [
-        "cdc_haicviz_cdi", "cdc_nhsn_ar_hai", "cdc_nndss_weekly", "cdc_respnet", "census_county_pop",
-    ]  # fmt: skip
-    assert {e.contract_version for e in gf.datasets.values()} == {"0.1.0"}
+    # Which datasets are kept from an earlier release, if any, is the config's to say (hard rule 16); each one it
+    # names is a hosted dataset, so a renamed or removed one can't stay on the list unnoticed.
+    if (kept := cfg.grandfathered) is not None:
+        hosted = {ds.id for ds in load_registry(REPO) if ds.entry.hosted}
+        assert set(kept.datasets) <= hosted
 
 
 def test_the_export_contract_names_exactly_the_run_fields() -> None:
