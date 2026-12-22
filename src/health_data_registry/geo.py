@@ -9,7 +9,8 @@ from __future__ import annotations
 import functools
 import os
 import re
-from collections.abc import Mapping
+import unicodedata
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -194,6 +195,60 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+def _plain(text: str) -> str:
+    """A country's name as compared: no accents, punctuation or case, and no leading "the"."""
+    letters = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", letters.lower().replace("'", "")).split()).removeprefix("the ")
+
+
+@functools.cache
+def _country_codes() -> Mapping[str, str]:
+    """Every plain name of a country or WHO region -> the code WHO publishes it under.
+
+    A list name written backwards ("Iran, Islamic Republic of") is also read forwards and by its first part, unless
+    two countries share that first part ("Korea"); dim_place's countryAliases add the everyday names."""
+    out: dict[str, str] = {}
+    short: dict[str, set[str]] = {}
+    for code, name in _load().countries:
+        out[_plain(name)] = out[code.lower()] = code
+        first, _, rest = name.partition(", ")
+        if rest:
+            out.setdefault(_plain(f"{rest} {first}"), code)
+        short.setdefault(_plain(first), set()).add(code)
+    for name, codes in short.items():
+        if len(codes) == 1:
+            out.setdefault(name, *codes)
+    for key, name in _load().who_regions:
+        code = key.removeprefix("WHO-")
+        out[_plain(name)] = out[code.lower()] = code
+    known = {code for code, _ in _load().countries}
+    for a in _declared_places()["countryAliases"]:
+        alias, code = _plain(str(a["alias"])), str(a["key"])
+        if code not in known or out.get(alias, code) != code:
+            raise RuntimeError(
+                f"{PLACE_CONTRACT}: the country alias {a['alias']!r} names {code}, which is no country listed there "
+                "or not the country that already has this name"
+            )
+        out[alias] = code
+    return out
+
+
+def country_code(text: str) -> str | None:
+    """The code WHO publishes a country or WHO region under ("Kenya" -> KEN, "African Region" -> AFR), or None. A name
+    that is also a US state's ("Georgia") is never read as the country: "Georgia (country)" and "GEO" are."""
+    return None if place(text) is not None else _country_codes().get(_plain(text))
+
+
+def country_label(code: str) -> str | None:
+    """How a row under a country's or WHO region's code is named to a clinician, or None for any other label. Only a
+    country that shares its name with a different place, a US state, is marked: "Georgia (country)", never the United
+    States or Puerto Rico, which are the same place on both lists."""
+    name = _load().names.get(code) or _load().names.get(f"WHO-{code}")
+    us = place(name) if name is not None else None
+    state = us is not None and us.level == "state" and not is_territory(key_of(us))
+    return f"{name} (country)" if state else name
+
+
 def key_of(p: Place) -> str:
     """A US place's conformed place key."""
     return NATION_KEY if p.level == "nation" else f"US-{p.fips}"
@@ -296,6 +351,37 @@ def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
         found.append(("United States", NATION_KEY))
         rest = _NATION_MARKS.sub(" ", rest)
     return list(dict.fromkeys(found)), rest
+
+
+def countries_named(text: str, words: Sequence[str]) -> tuple[list[tuple[str, str]], str]:
+    """The countries and WHO regions a question names, as places_named gives US places. Only a name that holds one
+    of `words`, written where a place goes, is read as a country ("in Chad"), never one inside another term ("Guinea
+    worm"); and never a bare code ("PER")."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    asked = {w for word in words for w in _plain(word).split()}
+    found: list[tuple[str, str]] = []
+    for name, code in sorted(_country_codes().items(), key=lambda kv: -len(kv[0])):
+        parts = name.split()
+        if name == code.lower() or not asked.intersection(parts):
+            continue
+        pat = re.compile(rf"(?<![\w-]){r'[^a-z0-9]+'.join(parts)}(?![\w-])", re.IGNORECASE)
+        if pat.search(plain):
+            found.append((country_label(code) or code, code))
+            plain = pat.sub(" ", plain)
+    return list(dict.fromkeys(found)), plain if found else text
+
+
+def same_place(asked: str, area: str) -> bool:
+    """Whether a question's words name `area`, a place of dim_place: "Detroit", "City of Detroit" and "Detroit, MI"
+    are all Detroit; "Michigan" and "Wayne County, Michigan" are not."""
+    head, comma, tail = str(asked).partition(",")
+    key = key_for(area)
+    if key is None:
+        return False
+    if comma and is_city(key) and key_for(head) == key:
+        state = key_for(tail)
+        return state is not None and within(state, key)
+    return key_for(asked) == key
 
 
 def key_for(text: str) -> str | None:

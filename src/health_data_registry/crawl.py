@@ -41,6 +41,12 @@ from health_data_registry.store import (
 logger = logging.getLogger(__name__)
 
 RETRIES = 4
+# Answers that mean "ask again shortly", for a declared POST (False) and a plain read (True): a gateway's 502 or 504
+# can follow the publisher's receipt of a POST, so only a plain read is sent again after one.
+BUSY = {False: frozenset({503}), True: frozenset({502, 503, 504})}
+# Failures without a status that are tried again, and the tries each gets in all. A dashboard that opened without its
+# data is opened once more: the next load usually has them.
+AGAIN = {"timeout": RETRIES, "connect_failed": RETRIES, "no_data": 2}
 FETCH_TIMEOUT_S = 180.0
 ROBOTS_TIMEOUT_S = 30.0
 # The most a run will wait in total to honour publishers' robots.txt crawl delays; a robots.txt asking for
@@ -462,8 +468,8 @@ def fetcher(
     view's own URL (the session URL it was captured from is kept in the fetch log beside it).
 
     A 429, on every host, is asked again after its Retry-After (else exponential back-off with ``jitter``), never
-    sooner than the host's pace; after RATE_LIMIT_TRIES of them the host is blocked for the run. A 503 is retried
-    after its Retry-After (or the usual back-off). A wait longer than ``max_retry_after_s`` stops the fetch in plain
+    sooner than the host's pace; after RATE_LIMIT_TRIES of them the host is blocked for the run. A 503, or a
+    gateway's 502 or 504 on a plain read, is retried after its Retry-After (or the usual back-off). A wait longer than ``max_retry_after_s`` stops the fetch in plain
     words. ``hosts`` narrows the allowlist to one dataset's hosts (a DOI harvest's enrich hosts are reachable only
     from its own fetcher).
 
@@ -667,9 +673,9 @@ def fetcher(
                     continue
                 # A slow, busy or briefly unreachable publisher is retried, never sooner than the pace allows; a
                 # refused URL or host, and a block, never are.
-                busy = e.code == "http_error" and e.status == 503
+                busy = e.code == "http_error" and e.status in BUSY[request is None]
                 slow += 1
-                if (e.code not in ("timeout", "connect_failed") and not busy) or slow >= RETRIES:
+                if not (busy or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
                     left = deadline.remaining()
                     if e.code == "timeout" and left is not None and left <= 0:
                         raise deadline.DeadlineExceeded() from e

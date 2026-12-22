@@ -595,7 +595,8 @@ def test_changed_models_carry_a_new_version() -> None:
     # 0.2.0: declared time grain; detroit_dhd_epi_annual 0.2.1: a sum with a suppressed row gives the reported
     # rows' sum (#226)
     assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.2.1"
-    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.2.0"
+    # 0.3.0: its shares are Detroit's (place_is)
+    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.3.0"
 
 
 PCT = SEMANTIC.replace(
