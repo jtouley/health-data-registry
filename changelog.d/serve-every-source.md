@@ -6,9 +6,15 @@
   show the name.
 - A question about Detroit reads the Detroit Health Department's emergency department and COVID-19 figures.
 - The WHO tuberculosis and HIV sources say which countries WHO leaves out (India has no tuberculosis row).
+- WHO's HIV estimates can be asked for by sex.
 
 ### Fixed
 
 - Detroit's respiratory dashboard was refused in any week with nothing suppressed.
+- Detroit's yearly tuberculosis, syphilis, chlamydia and hepatitis C figures can be asked for as "Detroit"; until now
+  the question found no rows.
+- A county or city question suggests the GBD call for its state, the nearest place GBD has.
+- An SQL answer says what each interval bound it reads is, such as the lower 95% bound of new infections.
+- A WHO figure printed as "<0.01" is marked as a limit; until now it was shown as exactly 0.01.
 - A question about one source is no longer refused because the Census population file couldn't be read.
 - A comparison of two places or years uses the publisher's own rates when the counts give no ratio.

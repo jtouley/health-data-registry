@@ -28,6 +28,7 @@ from health_data_registry.query import (
 from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
     AgeBand,
+    Column,
     Dataset,
     Registry,
     Series,
@@ -137,6 +138,29 @@ def _not_answered(ds: Dataset, s: Series, locations: Sequence[str]) -> list[str]
     return list(locations) if any(_place_name(p) != area for p in locations) else []
 
 
+def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -> dict[str, Any]:
+    """The rows as read, or, for a series by day, a daily count's rows added up by year, as the analysis tools read one: a day with no number is counted in
+    suppressed_rows and never as 0, and a year the source holds only part of says so."""
+    if time_col.physical_type != "DATE":
+        return out
+    columns = list(out["columns"])
+    at = {c: i for i, c in enumerate(columns)}
+    years: dict[tuple[Any, ...], list[Sequence[Any]]] = {}
+    for r in out["rows"]:
+        years.setdefault((*r[:when], int(str(r[when])[:4]), *r[when + 1 : keys]), []).append(r)
+    rows = []
+    for key, got in years.items():
+        values = [r[keys] for r in got if r[keys] is not None]
+        flags = [r[at["flag"]] for r in got if "flag" in at and r[keys] is None]
+        first, last = min(str(r[when])[:10] for r in got), max(str(r[when])[:10] for r in got)
+        part = f"{PART_YEAR} {last}" if last < f"{key[when]}-12-31" else ""
+        if not part and first > f"{key[when]}-01-01":
+            part = f"covers only from {first}"
+        rows.append([*key, sum(values) if values else None, len(got) - len(values),
+                     flags[0] if flags and not values else None, part or None])  # fmt: skip
+    return {**out, "columns": [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark"], "rows": rows}
+
+
 def read_series(
     engine: Engine,
     ds: Dataset,
@@ -171,6 +195,9 @@ def read_series(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
+    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
+    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
+    out = _days_by_year(out, time_col, group_by.index(s.time_dimension), len(group_by))
     at = {c: i for i, c in enumerate(out["columns"])}
     n = len(group_by)
     loc_col = (
@@ -179,8 +206,6 @@ def read_series(
         else None
     )
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
-    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
     told = breakdown_notes(out["rows"], out["columns"], n)
     for r, apart in zip(out["rows"], told, strict=True):
@@ -2546,7 +2571,7 @@ def compare_rates(
             other_year=other_year, week=week, fmt=fmt, prior=prior, source_id=source_id,
         ),
         # Counts that give no ratio (no population, or none for that year) never hide a rate the publisher gives.
-        answered=lambda r: any(row[r.columns.index("estimate")] is not None for row in r.rows),
+        answered=lambda r: any(str(row[0]).startswith("rate ratio") for row in r.rows),
     )  # fmt: skip
 
 

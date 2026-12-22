@@ -220,8 +220,9 @@ def read(
     area = None
     if s.location_dimension:
         places, unmatched = _match_places(engine, ds, s, locations)
+        unmatched = [f"{u} ({ds.id} has no rows for it)" for u in unmatched]
         if not places:
-            return [], [f"{u} ({ds.id} has no rows for it)" for u in unmatched]
+            return [], unmatched
         filters[s.location_dimension] = list(places)
         group_by = [s.location_dimension, s.time_dimension]
     else:
@@ -229,16 +230,18 @@ def read(
         # than that area gets nothing; words that name no known place (e.g. the area's own name) read the figure.
         area = _whole_area(ds)
         other = _other_places(s, locations, area)
-        if other:
-            return [], [
-                f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "
-                + (
-                    f"so {unconfirmed_clause(maybe)})"
-                    if (maybe := split_unconfirmed([s], [p])[1])
-                    else f"not for {p})"
-                )
-                for p in other
-            ]
+        elsewhere_why = [
+            f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "
+            + (
+                f"so {unconfirmed_clause(maybe)})"
+                if (maybe := split_unconfirmed([s], [p])[1])
+                else f"not for {p})"
+            )
+            for p in other
+        ]
+        if other and (s.place_is is None or len(other) == len(locations)):
+            return [], elsewhere_why
+        unmatched = elsewhere_why
     if by:
         group_by.append(by)
     out = engine.query_metric(
@@ -280,7 +283,7 @@ def read(
             )
         )
     points.sort(key=lambda p: (p.place, p.group, p.when.day or date.min, p.when.year or 0.0, p.when.label))
-    return points, []
+    return points, unmatched
 
 
 # ---------------------------------------------------------------------------------- shared answer parts
@@ -414,6 +417,28 @@ def _when_text(p: Point) -> str:
 # ---------------------------------------------------------------------------------- dispatch
 
 
+def _count_rows_note(condition: str, out: Result) -> str:
+    """The count analysis' own rows, as a note beside the publisher's figures that answer in their place."""
+    rows = " | ".join(
+        ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
+        for r in out.rows[:5]
+    )
+    more = f" (and {len(out.rows) - 5} more)" if len(out.rows) > 5 else ""
+    return (
+        f"The counts held for '{condition}' don't give the figure asked for; the publisher's own figures follow. The "
+        f"count rows, as the count analysis gave them: {rows}{more}"
+    )
+
+
+def _age_groups_note(declined: dict[str, Any]) -> list[str]:
+    """The publisher's own figures by age group (declared breakdowns) that the count decline named: they stay in the
+    answer, so it never reads as if no source gives age groups."""
+    if declined["refused"] != "no_age_groups" or not declined.get("nearest_served"):
+        return []
+    groups = "; ".join(declined["nearest_served"])
+    return [f"The publisher's own figures by age group are read with get_series and age_group: {groups}."]
+
+
 def either(
     fmt: Fmt,
     condition: str,
@@ -434,18 +459,7 @@ def either(
         # When no count series matches at all, the count analysis' decline says only that, and the answer below
         # says what the series is; any other decline is kept as a note, in its own words.
         none = out["refused"] in _NO_COUNT_SERIES
-        # The publisher's own figures by age group (declared breakdowns) that the count decline named stay in the
-        # answer, so it never reads as if no source gives age groups.
-        by_age = (
-            [
-                "The publisher's own figures by age group are read with get_series and age_group: "
-                + "; ".join(out["nearest_served"])
-                + "."
-            ]
-            if out["refused"] == "no_age_groups" and out.get("nearest_served")
-            else []
-        )
-        answer = published(by_age if none else [f"Counts for '{condition}': {out['message']}"])
+        answer = published(_age_groups_note(out) if none else [f"Counts for '{condition}': {out['message']}"])
         if none or not isinstance(answer, Result) or answer.rows:
             return answer
         # Neither answered: the count analysis' own refusal says what to do next (a source not loaded, say).
@@ -457,17 +471,9 @@ def either(
         "names to analyse them."
     )
     if isinstance(out, Result) and not answered(out):
-        return published(
-            [
-                f"Counts for '{condition}' were found but no figure could be worked out from them here; the "
-                "publisher's own figures follow. The count rows, as the count analysis gave them: "
-                + " | ".join(
-                    ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
-                    for r in out.rows[:5]
-                )
-                + (f" (and {len(out.rows) - 5} more)" if len(out.rows) > 5 else "")
-            ]
-        )
+        own = published([_count_rows_note(condition, out)])
+        if isinstance(own, Result) and own.rows:
+            return own  # with nothing of the publisher's own to give, the count rows below stand
     if isinstance(out, Result):
         out.notes.append(also)
         return out

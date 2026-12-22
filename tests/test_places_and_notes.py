@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
+import duckdb
 import pytest
 
-from health_data_registry import geo, tools
-from health_data_registry.query import Engine
+from health_data_registry import analysis, geo, published, tools
+from health_data_registry.query import Engine, _cell_flag_sql
 from health_data_registry.registry import Registry, RegistryError, UnknownDataset, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from health_data_registry.tools import Result
 from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 
 # Ohio's rows cover only part of the state; a third series is one pooled figure with no place breakdown.
@@ -259,6 +263,30 @@ def test_a_country_is_read_by_name(asked: str, code: str | None) -> None:
 def test_a_who_code_is_shown_by_name() -> None:
     assert geo.country_label("KEN") == "Kenya" and geo.country_label("GEO") == "Georgia (country)"
     assert geo.country_label("WB_LMI") is None
+    # The same place on both lists keeps its plain name, and so its GBD location; only a different place is marked.
+    assert geo.country_label("USA") == "United States" and geo.country_label("PRI") == "Puerto Rico"
+
+
+def test_who_rows_match_the_places_asked_and_keep_a_gbd_name() -> None:
+    col = load_registry().get("who_gho_tb_incidence").contract.column("spatial_dim")
+    raw = ["USA", "PRI", "GEO", "KEN"]
+    asked = ["United States", "Puerto Rico", "Kenya", "India"]
+    out, missing = tools._match_countries(col, raw, asked)
+    assert out == {"USA": "United States", "PRI": "Puerto Rico", "KEN": "Kenya"} and missing == ["India"]
+    assert all(geo.place(out[code]) is not None for code in ("USA", "PRI"))
+    assert tools._match_countries(col, raw, ["Georgia"])[0] == {}  # the US state
+
+
+@pytest.mark.parametrize(("alias", "key"), [("south korea", "KRO"), ("kenya", "UGA")])
+def test_a_country_alias_must_name_a_listed_country_that_no_other_has(
+    monkeypatch: pytest.MonkeyPatch, alias: str, key: str
+) -> None:
+    declared = dict(geo._declared_places())
+    monkeypatch.setattr(
+        geo, "_declared_places", lambda: {**declared, "countryAliases": [{"alias": alias, "key": key}]}
+    )
+    with pytest.raises(RuntimeError, match="country alias"):
+        geo._country_codes.__wrapped__()
 
 
 @pytest.mark.parametrize(
@@ -281,6 +309,46 @@ def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
             assert tools.elsewhere(s, ["Detroit", "Michigan"]) == ["Michigan"]
 
 
+def test_detroit_asked_with_another_place_still_gets_its_figure() -> None:
+    class Eng:
+        def query_metric(self, *_: Any, **__: Any) -> dict[str, Any]:
+            return {"columns": [s.time_dimension, s.metric], "rows": [[date(2026, 10, 3), 0.01]]}
+
+    ds = load_registry().get("detroit_dhd_resp_ed_weekly")
+    s = ds.semantic.series[0]
+    points, missing = published.read(cast(Any, Eng()), ds, s, ["Detroit", "Michigan"], None, None)
+    assert [p.value for p in points] == [0.01] and len(missing) == 1 and missing[0].startswith("Michigan (")
+    points, missing = published.read(cast(Any, Eng()), ds, s, ["Michigan"], None, None)
+    assert points == [] and len(missing) == 1
+
+
+@pytest.mark.parametrize("own_rows", [[["ratio", 2.0]], []])
+def test_counts_with_no_ratio_give_way_only_to_a_figure_the_publisher_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_rows: list[list[Any]]
+) -> None:
+    """One side has a rate and the other no population: no ratio, so the publisher's own rates are used, if any."""
+    reg = load_registry()
+    ds = reg.get("detroit_dhd_resp_ed_weekly")
+    held = [["rate per 100,000: Ohio 2023", 1.5], ["rate per 100,000: Ohio 1990", None]]
+    monkeypatch.setattr(published, "matches", lambda *_: [(ds, ds.semantic.series[0])])
+    monkeypatch.setattr(
+        analysis, "_compare_rates_counts", lambda *_, **__: Result(["what", "estimate"], held, [])
+    )
+    monkeypatch.setattr(
+        published, "compare_rates", lambda *_, **__: Result(["what", "estimate"], own_rows, [])
+    )
+    out = analysis.compare_rates(
+        reg,
+        Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False),
+        condition="x",
+        location="Ohio",
+        year=2023,
+        other_year=1990,
+        fmt="json",
+    )
+    assert isinstance(out, dict) and [r[:2] for r in out["rows"]] == (own_rows or held)
+
+
 def test_place_is_must_be_a_place_the_contract_declares(tmp_path: Path) -> None:
     semantic = POOLED_SEMANTIC.replace(
         "    place_coverage: the toy sites combined, not by state\n",
@@ -289,3 +357,75 @@ def test_place_is_must_be_a_place_the_contract_declares(tmp_path: Path) -> None:
     write_registry(tmp_path, semantic=semantic)
     with pytest.raises(RegistryError, match="no place the contract's conformedDimensions declares"):
         load_registry(tmp_path)
+
+
+def test_a_label_the_contract_maps_to_a_place_is_asked_for_by_that_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ds = load_registry().get("detroit_dhd_epi_annual")
+    s = ds.semantic.series[0]
+    eng = cast(Any, SimpleNamespace(distinct_values=lambda *_: ["Detroit Case Rate", "Michigan Case Rate"]))
+    both = {"Detroit Case Rate": "Detroit", "Michigan Case Rate": "Michigan"}
+    assert tools._match_places(eng, ds, s, ["Detroit", "Michigan"]) == (both, [])
+    assert tools._match_places(eng, ds, s, []) == (both, [])
+    assert tools._match_places(eng, ds, s, ["Ohio"]) == ({}, ["Ohio"])
+    # and a question about Ohio never opens the six dashboard pages ahead of time
+    assert tools._reads_for(ds, s, ["Detroit"]) and not tools._reads_for(ds, s, ["Ohio"])
+
+
+def test_a_daily_count_is_read_by_year_and_a_part_year_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    reg = load_registry()
+    ds = reg.get("detroit_dhd_covid_archive_daily")
+    s = ds.semantic.series[0]
+    days = [["2021-01-01", 20, None, 0], ["2021-06-01", None, "<16", 1], ["2021-12-31", 30, None, 0],
+            ["2022-01-01", 40, None, 0], ["2022-03-02", 50, None, 0], ["2023-05-01", None, "<16", 1]]  # fmt: skip
+    out = {
+        "columns": ["disease_date", "cases", "flag", "suppressed_rows"],
+        "rows": days,
+        "source": {},
+        "method": "",
+    }
+    eng = cast(Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out))
+    rows, missing = analysis.read_series(eng, ds, s, ["Detroit"], None, None)
+    assert missing == [] and [(o.year, o.value, o.suppressed) for o in rows] == [
+        (2021, 50, 1),
+        (2022, 90, 0),
+        (2023, None, 1),
+    ]
+    assert rows[0].status == "" and rows[1].status == "provisional: covers only through 2022-03-02"
+    assert {o.place for o in rows} == {"Detroit"}
+
+
+@pytest.mark.parametrize(
+    ("asked", "state"),
+    [("Detroit", "Michigan"), ("Wayne County, Michigan", "Michigan"), ("Orange County (CA)", "California"),
+     ("Michigan", None), ("United States", None), ("Kenya", None)],
+)  # fmt: skip
+def test_a_gbd_call_for_a_county_or_city_names_its_state(asked: str, state: str | None) -> None:
+    assert tools._gbd_places([asked]) == [state or asked]
+    assert bool(tools._states_for_gbd([asked])) is (state is not None)
+
+
+def test_countries_are_read_only_where_a_place_goes() -> None:
+    assert geo.countries_named("TB in Kenya", ["Kenya"])[0] == [("Kenya", "KEN")]
+    assert geo.countries_named("TB in South Africa", ["South", "Africa"])[0] == [("South Africa", "ZAF")]
+    assert geo.countries_named("Guinea worm cases", []) == ([], "Guinea worm cases")
+
+
+def test_an_sql_answer_says_what_a_bound_is() -> None:
+    ds = load_registry().get("ahead_ehe_jurisdictions")
+    said = tools._bounds_read(ds, "SELECT county, count_lower_95 FROM ahead_ehe_jurisdictions")
+    assert said == [
+        "ahead_ehe_jurisdictions: count_lower_95 is: Lower 95% bound of estimated new infections."
+    ]
+
+
+def test_a_figure_printed_as_less_than_is_flagged_as_a_limit() -> None:
+    text = load_registry().get("who_gho_hiv_incidence").contract.display_column("numeric_value")
+    assert text is not None and text.name == "value_text"
+    said = _cell_flag_sql("n", None, None, text)
+    rows = duckdb.sql(
+        f"SELECT {said} FROM (VALUES ('<0.01 [<0.01 - <0.1]'), ('0.46 [0.33 - 0.64]'), (NULL)) t(value_text)"
+    ).fetchall()
+    limit = "published as <0.01 [<0.01 - <0.1]: a figure with < or > is a limit, not an exact value"
+    assert [r[0] for r in rows] == [limit, None, None]

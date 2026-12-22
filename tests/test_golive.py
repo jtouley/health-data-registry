@@ -16,7 +16,7 @@ import duckdb
 import pytest
 import yaml
 
-from health_data_registry import golive
+from health_data_registry import golive, hosted
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine
@@ -717,9 +717,16 @@ def test_a_source_is_switched_off_by_name(
     reg = load_registry(root)
     monkeypatch.delenv("HDR_SOURCES_OFF", raising=False)
     assert reg.switched() is reg
-    monkeypatch.setenv("HDR_SOURCES_OFF", "toy_new, no_such_source")
-    assert set(reg.datasets) - set(reg.switched().datasets) == {"toy_new"}
-    assert "no catalogued source: no_such_source" in caplog.text and "HDR_SOURCES_OFF: toy_new" in caplog.text
+    monkeypatch.setenv("HDR_SOURCES_OFF", "toy_new")
+    # What is off is readable in the hosted log, whose filter withholds every other logger's words.
+    served = hosted._served(reg)
+    assert set(reg.datasets) - set(served.datasets) == {"toy_new"}
+    said = next(r for r in caplog.records if "switched off" in r.getMessage())
+    assert hosted.PrivacyFilter().filter(said) and "HDR_SOURCES_OFF: toy_new" in said.getMessage()
+    # A mistyped id never leaves a source on unnoticed: the server doesn't start, and says which.
+    monkeypatch.setenv("HDR_SOURCES_OFF", "toy_new; [no_such_source]")
+    with pytest.raises(hosted.StartRefused, match="no_such_source"):
+        hosted._served(reg)
     assert "toy_new" in reg.datasets  # validate, refresh and publishing see every source
 
 

@@ -16,7 +16,6 @@ join (
         union select 'NATION', 'USA'
         union select 'NATIONAL', 'USA'
         union select 'NEW YORK STATE', 'US-36'
-        union select 'PRI', 'US-72'
         union select 'US', 'USA'
         union select 'UNITED STATES', 'USA'
         union select 'USA', 'USA'

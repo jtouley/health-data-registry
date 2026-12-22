@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import logging
+import os
 import re
 import time
 from collections.abc import Callable, Sequence
@@ -59,6 +60,7 @@ logger = logging.getLogger(__name__)
 
 SKIPPED_RESOURCES: Final = frozenset({"image", "font", "media"})
 CAPTURE_WAIT_S: Final = 30.0
+BROWSER_ENV: Final = ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ", "FONTCONFIG_PATH", "LD_LIBRARY_PATH")
 BLOCK_STATUSES: Final = frozenset({401, 403, 407, 429})
 # Text an edge network serves instead of the page when it refuses a client. Matched on the main document only.
 _CHALLENGE: Final = re.compile(
@@ -266,6 +268,9 @@ def browser_fetch(
         if proxy
         else {"args": [f"--host-resolver-rules={_pin_rule(host, main_addresses[0])}"]}
     )
+    # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
+    # is ever in its environment.
+    launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}
     page: Any = None
 
     def on_page(p: Any) -> None:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hiv_incidence
 name: New HIV infections (per 1000 uninfected population)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -144,6 +144,9 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: Value}
+          - property: displayFor
+            value: numeric_value
+            description: "WHO prints '<0.01 [<0.01 - <0.1]' where NumericValue holds 0.01 (Afghanistan, women, 1990; read 2026-12-22), so a figure printed with < or > is a limit, and answers say so."
       - name: numeric_value
         physicalType: DOUBLE
         logicalType: number

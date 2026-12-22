@@ -773,7 +773,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -1434,7 +1434,7 @@ datasets:
         column: raw_sha256
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     raw_fields:
     - Comments
     - Date

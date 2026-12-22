@@ -139,6 +139,7 @@ _GEO_WORDS = {
     "global": "country", "worldwide": "country", "region": "region", "regions": "region", "regional": "region",
 }  # fmt: skip
 
+LOOKS_UP = "it looks up US places and countries only"
 NO_PATIENT_DATA = "Never put patient information in the chat."
 
 
@@ -922,7 +923,26 @@ def unknown_condition(
 
 def _gbd_places(places: Sequence[str]) -> list[str]:
     """Places as the IHME GBD connector names them: a US state or the nation by its GBD name, others as asked."""
-    return [p.name if (p := geo.place(x)) else x for x in places]
+    return list(dict.fromkeys(p.name if (p := geo.place(x)) else _state_of(x) or x for x in places))
+
+
+def _state_of(place: str) -> str | None:
+    """The US state a county or city is in ("Detroit", "Travis County, Texas", "Orange County (CA)"), or None."""
+    if geo.place(place) is not None:
+        return None
+    key = geo.key_for(re.sub(r"\s*\((\w\w)\)$", r", \1", place)) or ""
+    return geo.name_of(key[:5]) if key.startswith("US-") else None
+
+
+def _states_for_gbd(places: Sequence[str]) -> list[str]:
+    """Why a GBD call names a state when a county or city was asked for."""
+    inside = [f"{x} is in {st}" for x in places if (st := _state_of(x))]
+    if not inside:
+        return []
+    return [
+        f"GBD's US estimates go no lower than the state, and {_listed(inside)}: the GBD call is for the state, the "
+        "nearest place GBD has, so read it as background to the local figures."
+    ]
 
 
 def gbd_burden_calls(
@@ -1713,6 +1733,14 @@ def abstract_search(sources: Sequence[Dataset]) -> str:
     return f"To search these abstracts now, use query_sql on {ids} (titles, DOIs and links), or browse them at {pages}."
 
 
+def _places_in(registry: Registry, question: str) -> tuple[list[tuple[str, str]], str, list[str]]:
+    """The US places and countries a question names, as (name, conformed key); the words left; and the names written
+    where a place goes that this server can't look up."""
+    named, rest = geo.places_named(question)
+    countries, rest = geo.countries_named(rest, _unplaced(registry, rest))
+    return [*named, *countries], rest, _unplaced(registry, rest)
+
+
 def _unplaced(registry: Registry, text: str) -> list[str]:
     """Capitalised words, written where a place goes ("in Lagos", "from Brazil", "in Lagos and Brazil"), that may
     name a place this registry can't resolve: any that is not a known place, condition, publisher or question
@@ -1756,7 +1784,8 @@ def _listed(items: Sequence[str], last: str = "and") -> str:
 
 
 def _level(key: str) -> str:
-    return "nation" if key == geo.NATION_KEY else "city" if "/" in key else "state"
+    level = geo.level_of(key)
+    return "state" if level == "county" else level
 
 
 def _meeting_of(ds: Dataset) -> str | None:
@@ -2399,7 +2428,7 @@ def _unread_detail(
     them = "it" if len(labels) == 1 else "them"
     rest = f"the other places are answered without {them}"
     if not unread[0].county:
-        return f"{_not_places(labels)} (it looks up US places only); {rest}"
+        return f"{_not_places(labels)} ({LOOKS_UP}); {rest}"
     states = [(n, k) for n, k in named if _level(k) == "state"]
     if len(states) > 1:
         spelled = " or ".join(f"'{lb}, {st}'" for lb in labels for st, _ in states)
@@ -2456,9 +2485,8 @@ def suggest_datasets(
     if meetings or _LITERATURE.search(question):
         years_asked = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
         return _suggest_literature(registry, question, meetings, meeting_words, years_asked, engine, fmt)
-    named, rest = geo.places_named(question)
+    named, rest, unplaced = _places_in(registry, question)
     place_names = [n for n, _ in named]
-    unplaced = _unplaced(registry, rest)
     not_places = list(unplaced)  # every name read as a place it can't look up: never a condition word
     unread, rest = _set_aside(question, rest, named, unplaced)
     if unread:  # judged as the places that can be read; each name set aside gets a part of its own (#904)
@@ -2794,7 +2822,7 @@ def suggest_datasets(
         pass
     elif unplaced:
         notes.append(
-            f"{_not_places(unplaced)} (it looks up US places only), so no source is marked as fitting there. What "
+            f"{_not_places(unplaced)} ({LOOKS_UP}), so no source is marked as fitting there. What "
             f"to do next: Name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask "
             "again without the place."
         )
@@ -2920,7 +2948,7 @@ def suggest_datasets(
         if names_condition:  # the condition is listed here, so "no data for it" would be false
             stale += [NO_SOURCE_FITS, NO_DATA_HERE]
         if unplaced and coarser:  # "Wayne County, Michigan": the county sentence says what to do
-            stale.append(f"{_not_places(unplaced)} (it looks up US places only)")
+            stale.append(f"{_not_places(unplaced)} ({LOOKS_UP})")
         notes[:] = [n for n in notes if not n.startswith(tuple(stale))]
         notes[1:1] = plain
     if summary and unread:
@@ -3374,7 +3402,7 @@ def _place_of(col: Column, text: str) -> geo.Place | None:
     makes a label a place here: a drafted rename of a sub-area to its state ('Chicago' to 'Illinois') must not
     serve the sub-area as the whole state. A footnote can still mean a part (New York State without New York
     City), which the column's partialPlaces declares."""
-    p = geo.place(text)
+    p = geo.place(col.place_name(text) or text)
     if p is not None:
         return p
     key, target = label_key(text), col.canonical_label(text)
@@ -3446,7 +3474,7 @@ def _match_countries(
     """_match_places for a source whose places are codes (KEN): asked for by name ("Kenya") or code, shown by name."""
     key = _place_key(col)
     codes = {str(raw): raw for raw in raw_values}
-    by_key = {key(code): code for code in codes}
+    by_key = {key(name): code for code in codes for name in (code, geo.country_label(code) or code)}
     asked = {loc: geo.country_code(loc) or by_key.get(key(loc), "") for loc in locations}
     shown = set(asked.values()) if locations else set(codes)
     out = {raw: geo.country_label(c) or col.display_label(c) for c, raw in codes.items() if c in shown}
@@ -4206,9 +4234,7 @@ def get_series(
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
     # The live sources this question will read, read from their publishers at the same time first (bounded).
-    with engine.prefetched_live(
-        [ds for ds, s in matches if not not_by_place(s, locations) and not_read_live(ds, locations) is None]
-    ):
+    with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
             if ds.id in failed or ds.id in not_read:
                 continue  # one refusal per source: its other series are never tried again in the same answer
@@ -4400,6 +4426,16 @@ def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
     return f"{ds.id} was not read for {_listed(list(locations), 'or')}: it covers {cov.place_words} only."
 
 
+def _reads_for(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
+    """Whether a question about these places reads series s, from declarations only: a source is fetched ahead only
+    when it may hold a place asked for (six dashboard pages, say, are never opened to find no Ohio in them)."""
+    return (
+        not not_by_place(s, locations)
+        and not_read_live(ds, locations) is None
+        and may_hold_places(ds, s, locations)
+    )
+
+
 def place_not_covered(condition: str, locations: Sequence[str], not_read: Mapping[str, str], fmt: Fmt) -> Out:
     """Every source of the condition was left unread because each declares coverage that leaves out the places."""
     return message(
@@ -4542,9 +4578,7 @@ def get_aligned_with_gbd(
     skipped: set[str] = set()
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
-    with engine.prefetched_live(
-        [ds for ds, s in matches if not not_by_place(s, locations) and not_read_live(ds, locations) is None]
-    ):
+    with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
             xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
             if ds.id in skipped:
@@ -4739,6 +4773,8 @@ def get_aligned_with_gbd(
         mapped = sorted(
             {s.measure for _, s in matches if s.gbd_measure(registry.words.gbd_measure_for_series_measure)}
         )
+        if calls or context:
+            notes += _states_for_gbd(locations)
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
@@ -5657,6 +5693,16 @@ def _columns_named(registry: Registry, sql: str) -> dict[str, list[str]]:
     return {ds.id: [c.name for c in ds.contract.columns] for ds in registry if ds.id.casefold() in tables}
 
 
+def _bounds_read(ds: Dataset, sql: str) -> list[str]:
+    """What each interval bound a query reads is, in the semantic model's words: a column's name ('count_lower_95')
+    doesn't say which figure it bounds, or that it is a 95% limit."""
+    said: dict[str, list[str]] = {}
+    for m in ds.semantic.measures:
+        if m.kind in ("lower_bound", "upper_bound") and re.search(rf"\b{re.escape(m.column)}\b", sql):
+            said.setdefault(m.column, []).append(m.description.rstrip("."))
+    return [f"{ds.id}: {column} is: {'; or '.join(words)}." for column, words in said.items()]
+
+
 def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     from health_data_registry.sql_guard import SqlRefused
 
@@ -5727,4 +5773,5 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
                 f"{ds.id}: {m.uncertainty_reason}" for m in ds.semantic.metrics if m.uncertainty_reason
             )
         )
+        notes += _bounds_read(ds, out["sql"])
     return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])))

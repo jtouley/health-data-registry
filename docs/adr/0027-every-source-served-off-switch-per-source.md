@@ -30,11 +30,14 @@ whatever their data was like.
    what they find is fixed in the contract, the marts or the tools.
 4. **A source is switched off by name.** `HDR_SOURCES_OFF`, a server setting, lists the source ids a deployment does
    not serve, separated by commas or spaces. It is empty by default. To every tool, a source switched off is one the
-   registry doesn't have. An id that names no source is logged as a warning and changes nothing. `refresh`,
+   registry doesn't have. An id that names no source stops the server from starting, with a message naming
+   it, so a typing slip never leaves on a source someone believes is off. The start-up log names what is off. `refresh`,
    `validate` and publishing ignore the setting.
 5. **Terms still hold.** Restricted data is never published or mirrored (hard rule 10). A store whose contract allows
    only short excerpts (CROI's abstract text) is not quoted by the hosted server at all: anyone can reach that
    server, so an excerpt there would be public. It still returns each abstract's title, authors and link.
+   Abstract text whose licence allows only a private copy (`abstract_tier` is not `public`) comes back empty from
+   `query_sql` there, for the same reason.
 
 ## Consequences
 

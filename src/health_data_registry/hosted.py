@@ -72,6 +72,7 @@ from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _p
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, wire_size
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
+from health_data_registry.registry import SOURCES_OFF_ENV, Registry, RegistryError
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
@@ -922,6 +923,18 @@ def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, st
     )
 
 
+def _served(everything: Registry) -> Registry:
+    """The sources this deployment serves. An id in HDR_SOURCES_OFF that names no source stops the start; what is off
+    is logged by the one logger PrivacyFilter lets through (source ids are catalogue names, never a question)."""
+    try:
+        reg = everything.switched()
+    except RegistryError as e:
+        raise StartRefused(f"The hosted server did not start: {e}") from e
+    if off := sorted(set(everything.datasets) - set(reg.datasets)):
+        log.warning("sources switched off by %s: %s", SOURCES_OFF_ENV, ", ".join(off))
+    return reg
+
+
 def build_hosted(
     cfg: HostedConfig | None = None,
     registry: Any = None,
@@ -945,7 +958,7 @@ def build_hosted(
     from health_data_registry.server import build_server
 
     cfg = cfg or HostedConfig()
-    reg = registry or load_registry().switched()
+    reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
         hub = Hub(url=cfg.hub_url, cache=cfg.cache)

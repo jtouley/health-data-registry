@@ -24,10 +24,14 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
 - **Every source is served** ([ADR 0027](../adr/0027-every-source-served-off-switch-per-source.md)). To switch
   some off, set `HDR_SOURCES_OFF` to their ids, separated by commas (for example
-  `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off, and warns about an id
-  that names no source.
+  `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off. An
+  id that names no source stops the start, and the message says which.
 - **Browser:** the image holds headless Chromium (about 290 MB) for the sources whose catalog entry says
   `browser: true`, the Detroit and Michigan dashboards. It starts only for a question that reads one.
+  It gets none of the server's secrets in its environment. Chromium's own sandbox is off (Playwright's default): it
+  needs kernel rights a Space's container doesn't promise, so the container is the boundary. Detroit's yearly
+  dashboard, the slowest, took 63 seconds to read on 22 Dec 2026, inside the 200-second limit of a call; other
+  questions wait while it is read.
 - **Every tool is read-only** (`readOnlyHint`), as on stdio.
 - **Warm start:** at start-up a background thread resolves the release, reads its manifest and opens the
   engine, so the first question doesn't wait for that. `/healthz` answers at once with

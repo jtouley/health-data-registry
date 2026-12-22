@@ -95,6 +95,7 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: "SUM(Percent) flag"}
+          - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: share_of_ed_visits}
     quality:
       - id: shown_weeks_row_count

@@ -154,7 +154,6 @@ customProperties:
         - {alias: national, key: USA, readIn: [labels]}
         - {alias: nation, key: USA, readIn: [labels]}
         - {alias: new york state, key: US-36, readIn: [labels, questions]}
-        - {alias: pri, key: US-72, readIn: [labels]}
         - {alias: washington dc, key: US-11, readIn: [questions]}
         - {alias: "washington, dc", key: US-11, readIn: [questions]}
         - {alias: washington d.c., key: US-11, readIn: [questions]}

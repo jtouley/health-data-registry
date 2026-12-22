@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -362,10 +362,8 @@ def pages(
             check_grain(f"{entry.id}: {view.view}/{ws_name}", ws.captions, ws.by_caption())
             tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
-            unmarked = _unmarked(ws, view.suppressed_by, wanted)
             for r in ws.records:
                 rec = {
-                    **unmarked,  # empty while the dashboard shows nothing suppressed, so the contract still reads it
                     VIEW_FIELD: view.view,
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(r, view.suppressed_by),
@@ -381,20 +379,6 @@ def pages(
             break  # the row limit is used up: no more views are opened
 
 
-def _flag_fields(ws: Worksheet, suppressed_by: Mapping[str, str]) -> set[str]:
-    """The flag fields a worksheet can carry: one per aggregated field, and one per count with a declared marker."""
-    return {c.caption + FLAG_SUFFIX for c in ws.columns if COUNTING.match(c.caption)} | {
-        count + FLAG_SUFFIX for count in suppressed_by
-    }
-
-
-def _unmarked(
-    ws: Worksheet, suppressed_by: Mapping[str, str], wanted: Collection[str] | None
-) -> dict[str, None]:
-    """Every flag field the contract reads from a worksheet, empty: what a row has when nothing is suppressed."""
-    return dict.fromkeys(sorted(_flag_fields(ws, suppressed_by).intersection(wanted or ())))
-
-
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     """Every field the catalogued worksheets serve today, for the contract drift check.
 
@@ -408,6 +392,6 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
         for ws_name in view.worksheets:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)
-                out |= _flag_fields(sheets[ws_name], {})
+                out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {count + FLAG_SUFFIX for count in view.suppressed_by}
     return out

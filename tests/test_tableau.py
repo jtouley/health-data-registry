@@ -286,7 +286,7 @@ def test_a_flag_is_kept_whenever_its_field_is_read() -> None:
     (page,) = tb.pages(e, serve(body), fields=["SUM(Cases) (alias)", "SUM(Cases) flag", "YEAR(Year)"])
     assert page.records == [
         {"YEAR(Year)": 2019, "SUM(Cases) (alias)": None, "SUM(Cases) flag": "<6"},
-        {"YEAR(Year)": 2020, "SUM(Cases) (alias)": "12", "SUM(Cases) flag": None},
+        {"YEAR(Year)": 2020, "SUM(Cases) (alias)": "12"},
     ]
 
 
@@ -294,16 +294,6 @@ def test_a_flag_is_kept_whenever_its_field_is_read() -> None:
 def test_a_page_that_would_drop_a_flag_for_a_field_it_reads_is_refused(field: str) -> None:
     with pytest.raises(tb.TableauLayoutError, match=r"no flag column for it \(SUM\(Cases\) flag\)"):
         list(tb.pages(entry({"S": SMALL_HASH}), serve(boot({"S": SMALL}, SMALL_DATA)), fields=[field]))
-
-
-def test_a_week_with_nothing_suppressed_still_has_its_flag_field() -> None:
-    """The contract reads "SUM(Cases) flag"; the dashboard sends it only while a count is suppressed."""
-    data = {"integer": [2019, 2020, 120, 95, 40, 3], "cstring": ["Detroit", "Michigan", "9", "12"]}
-    fields = ["SUM(Cases) (alias)", "SUM(Cases) flag", "YEAR(Year)"]
-    (page,) = tb.pages(entry({"S": SMALL_HASH}), serve(boot({"S": SMALL}, data)), fields=fields)
-    assert [r["SUM(Cases) (alias)"] for r in page.records] == ["9", "12"]
-    assert {r.get("SUM(Cases) flag") for r in page.records} == {None}
-    assert all("SUM(Cases) flag" in r for r in page.records)
 
 
 def test_a_flag_for_a_field_not_read_is_dropped_quietly() -> None:

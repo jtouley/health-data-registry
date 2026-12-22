@@ -1140,6 +1140,9 @@ class Column:
     unit: str | None = None
     missing_codes: tuple[str, ...] = ()
     flag_for: str | None = None
+    # customProperties.displayFor: the numeric column whose figure this text column prints as the publisher shows it
+    # (WHO: '<0.01 [<0.01 - <0.1]' for 0.01). Where that text says the figure is a limit, the answer says so.
+    display_for: str | None = None
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases").
     flag_codes: tuple[tuple[str, str], ...] = ()
     # Place labels that cover only part of the place they are named after: (label, note); "*" means every label.
@@ -1236,16 +1239,24 @@ class Column:
         notes = {label_key(k): v for k, v in self.partial_places}
         return notes.get(label_key(label), notes.get("*"))
 
+    # The places the contract's conformedDimensions map this column's labels to (match: label), by dim_place name:
+    # ("Detroit Case Rate", "Detroit"). Such a label is asked for, matched and shown as its place.
+    place_names: tuple[tuple[str, str], ...] = ()
+
+    def place_name(self, label: str) -> str | None:
+        """The place the contract says this label stands for, or None when it maps none."""
+        return {label_key(a): b for a, b in self.place_names}.get(label_key(label))
+
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
-        k = label_key(label)
+        k = label_key(self.place_name(label) or label)
         return {label_key(a): label_key(b) for a, b in self.renamed_labels}.get(k, k)
 
     def display_label(self, label: str) -> str:
         """The label to show: both names of a renamed area show as the contract's earlier label, so every year
         of that area reads the same; any other label shows as published."""
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
-        return names.get(label_key(label), str(label))
+        return self.place_name(label) or names.get(label_key(label), str(label))
 
 
 # The edge characters label_key trims, in Python and in SQL alike: space, tab, newline, vertical tab, form feed,
@@ -1803,6 +1814,10 @@ class Contract:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
 
+    def display_column(self, column: str) -> Column | None:
+        """The column holding the publisher's own printed text for a measure column, if the contract declares one."""
+        return next((c for c in self.columns if c.display_for == column), None)
+
     @property
     def stored_columns(self) -> dict[str, str]:
         """For a store of contract rows (private.write_rows, each column under its own name): each source field
@@ -2095,6 +2110,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 unit=None if cp.get("unit") is None else str(cp.get("unit")),
                 missing_codes=tuple(str(m) for m in missing),
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
+                display_for=_text(cp.get("displayFor")),
                 flag_codes=pairs["flagCodes"],
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -2162,6 +2178,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         if top_custom.get("coverage") is not None
         else None
     )
+    cols = _with_place_names(cols, conformed)
     total_s = str(total).strip()
     return Contract(
         id=expected_id,
@@ -2189,6 +2206,16 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
     )
+
+
+def _with_place_names(cols: list[Column], conformed: ConformedDimensions | None) -> list[Column]:
+    """The columns, the place label column with the names of the places its contract maps its labels to."""
+    if conformed is None or conformed.match != "label":
+        return cols
+    from health_data_registry import geo  # geo loads the registry's places
+
+    names = tuple((p.label, geo.name_of(p.key)) for p in conformed.places if p.label and p.key)
+    return [replace(c, place_names=names) if c.name == conformed.column else c for c in cols]
 
 
 def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
@@ -3485,14 +3512,14 @@ class Registry:
         always see every source."""
         ids = set((os.environ.get(SOURCES_OFF_ENV, "") if off is None else off).replace(",", " ").split())
         if unknown := sorted(ids - set(self.datasets)):
-            logger.warning("%s names no catalogued source: %s", SOURCES_OFF_ENV, ", ".join(unknown))
-        if named := sorted(ids & set(self.datasets)):
-            logger.warning("sources switched off by %s: %s", SOURCES_OFF_ENV, ", ".join(named))
-        return (
-            replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids})
-            if named
-            else self
-        )
+            # Refused, never passed over: a mistyped id would leave on a source someone believes is off.
+            raise RegistryError(
+                f"{SOURCES_OFF_ENV} names no catalogued source: {', '.join(unknown)}. Next step: write each id as "
+                "list_sources gives it, separated by commas, with no quotes or brackets."
+            )
+        if not ids:
+            return self
+        return replace(self, datasets={k: v for k, v in self.datasets.items() if k not in ids})
 
     @functools.cached_property
     def gbd_scopes(self) -> ScopeDim:
@@ -3952,6 +3979,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
+    _check_display_columns(entry.id, contract)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -4037,6 +4065,16 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
 COVARIATE = "covariate"
+
+
+def _check_display_columns(where: str, contract: Contract) -> None:
+    for c in contract.columns:
+        if c.display_for is None:
+            continue
+        if c.physical_type != "VARCHAR" or c.display_for not in contract.column_names:
+            raise RegistryError(
+                f"{where}: {c.name} must be a text column that displays a declared one, not {c.display_for}"
+            )
 
 
 def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
