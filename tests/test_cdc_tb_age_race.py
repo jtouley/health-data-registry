@@ -206,8 +206,9 @@ def test_a_wider_race_group_lists_cdcs_groups_in_words(loaded: tuple[Registry, E
     reg, eng = loaded
     out = tools.get_series(reg, eng, condition="tuberculosis", locations=[], race_ethnicity="Black",
                            source_id=RACE, fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-    said = " ".join(out["nearest_served"])
+    # Everyone's figures, said to be everyone's, with CDC's own groups named.
+    assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
+    said = next(n for n in out["notes"] if n.startswith("What is held") and "None of them names" in n)
     assert "'non-Hispanic Asian (Pacific Islander persons included 1993-2002)'" in said
     assert "Asian2" not in said and "Islander3" not in said and " | " not in said
     # The per-group rate series are CDC's figures for one group each: never said not to be published by race.
@@ -221,8 +222,8 @@ def test_the_all_groups_label_is_never_read_as_one_group(loaded: tuple[Registry,
     reg, eng = loaded
     out = tools.get_series(reg, eng, condition="tuberculosis", locations=[], race_ethnicity="Total cases",
                            source_id=RACE, fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-    (listed,) = out["available"].values()
+    assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
+    listed = [n for n in out["notes"] if n.startswith("What is held")][-1]
     assert "Total cases" not in listed and "non-Hispanic White" in listed
 
 

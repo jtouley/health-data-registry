@@ -248,13 +248,16 @@ def test_get_series_refusals(lake: Path, registry: Registry) -> None:
         "No loaded source reports 'mumps'.\nWhat to do next: Open describe_dataset for a "
         "source search_datasets lists, pick one of its condition labels, and ask again with that label."
     )
-    # A source that declares no breakdown by sex says so for its own series, never that no source has one.
-    no_split = tools.get_series(registry, eng, condition="syphilis", sex="female")
-    assert (
-        tools.declined(no_split) == "no_breakdown"
-        and "refused:" not in no_split
-        and "get_series can't read Syphilis by sex" in no_split
-    )
+    # A source with no breakdown by sex answers with everyone's figures, and says first that they aren't women's.
+    with tools.nearest_in_call() as nearest:  # what the hosted counters read
+        tools.get_series(registry, eng, condition="syphilis", fmt="json")
+        assert not nearest
+        no_split = tools.get_series(registry, eng, condition="syphilis", sex="female", fmt="json")
+        assert nearest
+    assert no_split["rows"] and "refused" not in no_split
+    assert no_split["notes"][0].startswith("NOT EXACTLY WHAT WAS ASKED.")
+    assert "for everyone, not for the group asked" in no_split["notes"][0]
+    assert tools.GAP_NOTE in no_split["notes"]
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:

@@ -68,7 +68,17 @@ COPY --from=source --chown=user /src/control_plane ./control_plane
 COPY --from=source --chown=user /src/licenses ./licenses
 # uv installs into the base image's own Python; UV_PYTHON_DOWNLOADS=never makes it fail, never fetch another Python,
 # if that Python ever falls outside requires-python, so the pinned digest alone decides what runs.
-RUN uv sync --frozen --no-dev --no-editable
+RUN uv sync --frozen --no-dev --no-editable --extra browser
+
+# The headless browser that reads the Tableau dashboards (Detroit's and Michigan's: sources with browser: true), at the
+# version uv.lock's Playwright expects, with the system libraries it needs. Installed as root, run as the user.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && /home/user/app/.venv/bin/playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+USER user
 
 # app_port in README.md. The cache goes to HDR_CACHE_DIR, else /data when storage is attached there, else /tmp.
 EXPOSE 7860

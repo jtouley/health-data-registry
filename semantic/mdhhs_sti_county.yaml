@@ -1,7 +1,8 @@
+# 0.1.1: the margin MDHHS prints is given beside each rate.
 # 0.1.0: first draft. MDHHS's printed figures, read as published: cases and MDHHS's own rates, never added across
 # places, sexes or infections. Michigan's rows are MDHHS's statewide figures, never summed from the counties.
 dataset: mdhhs_sti_county
-version: 0.1.0
+version: 0.1.1
 dimensions:
 - name: place
   column: place
@@ -65,7 +66,7 @@ metrics:
   - "statistic = 'R'"
   uncertainty: none
   uncertainty_reason: "MDHHS prints a margin after each rate but doesn't say what it is, so no interval is shown here; the\
-    \ margin is kept exactly as MDHHS printed it."
+    \ margin is given beside each rate, exactly as MDHHS printed it."
 series:
 - condition: Chlamydia
   label: "Chlamydia, reported cases, Michigan residents by county of residence (MDHHS)"

@@ -394,7 +394,8 @@ def test_a_place_with_no_page_of_its_own_reads_only_the_comparison_place(
     monkeypatch.delenv(private.HF_TOKEN_ENV, raising=False)
     site = Site(site_pages())
     out = _series(reg, _hosted_like(reg, tmp_path, site), ["Detroit"])
-    assert isinstance(out, dict) and out.get("refused") == "filter_matched_nothing", out
+    assert isinstance(out, dict) and {r[0] for r in out["rows"]} == {"Michigan"}, out
+    assert "for Michigan, not the smaller place asked" in out["notes"][0]
     assert "names no place" not in json.dumps(out)
     assert len(site.calls) == 2 and all("AreaCode=0&AreaType=S" in u for u in site.calls)
 

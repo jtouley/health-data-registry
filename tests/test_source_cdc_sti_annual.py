@@ -383,8 +383,9 @@ def test_stage_counts_answer_a_question_that_asks_for_stages(real: tuple[Registr
     primary and secondary syphilis for women, named as that stage; 'syphilis by stage' gets the stage counts."""
     reg, eng = real
     plain = tools.get_series(reg, eng, condition="syphilis", sex="women", fmt="json")
-    assert isinstance(plain, dict) and plain.get("refused") == "no_breakdown", plain
-    hints = plain["nearest_served"]
+    assert isinstance(plain, dict) and "for everyone, not for the group asked" in plain["notes"][0], plain
+    assert {r["measure"] for r in _table(plain)} == {"cases"}
+    hints = [n for n in plain["notes"] if n.startswith("What is held")]
     assert any(
         "Primary and secondary syphilis, rate" in n and "ask for 'syphilis rate'" in n for n in hints
     ), hints
