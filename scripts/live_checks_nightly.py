@@ -302,6 +302,53 @@ def private_reason(root: Path, test_id: str, licences: Mapping[str, bool] | None
     return None
 
 
+def _resolve_wait(root: Path, wait_s: float | None) -> float | Report:
+    if wait_s is not None:
+        return wait_s
+    try:
+        return retry_wait(root)
+    except ConfigError as e:
+        return Report(failed={RUN_ID: str(e)})
+
+
+def _retry_failed(
+    root: Path,
+    lake: Path,
+    tmp: Path,
+    failed: dict[str, str],
+    wait_s: float,
+    sleep: Callable[[float], None],
+    report: Report,
+) -> None:
+    # The one retry, of the failed checks only, after the configured wait (a rate limit may reset by then).
+    sleep(wait_s)
+    second = attempt(root, lake, tmp, "retry", sorted(failed))
+    again = second.failed.get(RUN_ID) or _run_failure(second)
+    for test_id, message in failed.items():
+        if again or test_id in second.failed:
+            report.failed[test_id] = second.failed.get(test_id, message)
+        else:
+            report.passed_on_retry.append(test_id)
+    # A module that failed to collect the first time runs its checks now: their failures count too.
+    for test_id, message in second.failed.items():
+        if test_id not in failed and test_id != RUN_ID:
+            report.failed[test_id] = message
+    if again:
+        report.failed.setdefault(RUN_ID, f"the retry: {again}")
+
+
+def _redact_private_failures(
+    root: Path, report: Report, catalog: Callable[[Path], Mapping[str, bool] | None] | None
+) -> None:
+    if not (set(report.failed) - {RUN_ID, WRITES_ID}):
+        return
+    licences = (catalog or catalog_licences)(root)
+    for test_id in list(report.failed):
+        why = private_reason(root, test_id, licences)
+        if why:
+            report.failed[test_id] = why
+
+
 def run_checks(
     root: Path = ROOT,
     tests: str = TESTS,
@@ -315,11 +362,10 @@ def run_checks(
     `wait_s` unset reads retry_wait(root); when that config is missing or wrong, no check runs and the run fails.
     `catalog` (default catalog_licences) gives each dataset's licence, read only when a check failed: a check's
     message stays out of the report unless private_reason allows it."""
-    if wait_s is None:
-        try:
-            wait_s = retry_wait(root)
-        except ConfigError as e:
-            return Report(failed={RUN_ID: str(e)})
+    resolved = _resolve_wait(root, wait_s)
+    if isinstance(resolved, Report):
+        return resolved
+    wait_s = resolved
     before = _tree(root)
     with tempfile.TemporaryDirectory(prefix="live-checks-") as tmp_name:
         tmp = Path(tmp_name)
@@ -332,21 +378,7 @@ def run_checks(
             report.failed[RUN_ID] = why
         failed = {i: m for i, m in first.failed.items() if i != RUN_ID}
         if failed:
-            # The one retry, of the failed checks only, after the configured wait (a rate limit may reset by then).
-            sleep(wait_s)
-            second = attempt(root, lake, tmp, "retry", sorted(failed))
-            again = second.failed.get(RUN_ID) or _run_failure(second)
-            for test_id, message in failed.items():
-                if again or test_id in second.failed:
-                    report.failed[test_id] = second.failed.get(test_id, message)
-                else:
-                    report.passed_on_retry.append(test_id)
-            # A module that failed to collect the first time runs its checks now: their failures count too.
-            for test_id, message in second.failed.items():
-                if test_id not in failed and test_id != RUN_ID:
-                    report.failed[test_id] = message
-            if again:
-                report.failed.setdefault(RUN_ID, f"the retry: {again}")
+            _retry_failed(root, lake, tmp, failed, wait_s, sleep, report)
         written = sorted(str(p.relative_to(lake)) for p in lake.rglob("*"))
     changed = _tree_changes(before, _tree(root))
     if written or changed:
@@ -354,12 +386,7 @@ def run_checks(
         report.failed[WRITES_ID] = "the live checks wrote files, which they must never do: " + "; ".join(
             listed
         )
-    if set(report.failed) - {RUN_ID, WRITES_ID}:
-        licences = (catalog or catalog_licences)(root)
-        for test_id in list(report.failed):
-            why = private_reason(root, test_id, licences)
-            if why:
-                report.failed[test_id] = why
+    _redact_private_failures(root, report, catalog)
     return report
 
 
