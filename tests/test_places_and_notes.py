@@ -446,3 +446,10 @@ def test_a_margin_the_publisher_doesnt_explain_is_shown_and_never_as_an_interval
 def test_a_change_in_a_fraction_is_never_called_percentage_points() -> None:
     assert published._points("fraction of all ED visits, as published").startswith("fraction")
     assert published._points("% of adults") == "percentage points"
+
+
+def test_a_range_whose_level_the_publisher_doesnt_state_is_never_called_its_95_percent_interval() -> None:
+    reg = load_registry()
+    hiv, tb = reg.get("who_gho_hiv_incidence"), reg.get("who_gho_tb_incidence")
+    assert "level isn't stated" in published.interval_note(hiv, hiv.semantic.series[0])
+    assert published.interval_note(tb, tb.semantic.series[0]) == "the publisher's own 95% interval"

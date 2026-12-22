@@ -4216,7 +4216,7 @@ def get_series(
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
                 f"No source that reports '{condition}' publishes it for {said}"
-                + (" (the groups each one publishes are listed below)." if available else "."),
+                + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
                 fmt,
                 refused="no_breakdown",
                 available=available,
@@ -4483,7 +4483,9 @@ def matched_nothing(
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
             )
-    asked = ", ".join([*(f"'{x}'" for x in locations), *(str(y) for y in (year_start, year_end) if y)])
+    asked = ", ".join(
+        [*(f"'{x}'" for x in locations), *dict.fromkeys(str(y) for y in (year_start, year_end) if y)]
+    )
     return message(
         " ".join(
             [f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.", *not_read]

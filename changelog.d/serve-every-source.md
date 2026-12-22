@@ -19,6 +19,7 @@
 - The margin MDHHS prints beside each STI rate is shown, with a note that MDHHS doesn't say what it is.
 - A change in Detroit's emergency visit shares, published as fractions, is no longer described as percentage points.
 - Detroit's dashboards answer in about half the time, and a passing gateway error is tried again instead of failing.
+- WHO doesn't say what level its HIV range is, so answers no longer call it a 95% interval as if WHO did.
 - A WHO figure printed as "<0.01" is marked as a limit; until now it was shown as exactly 0.01.
 - A question about one source is no longer refused because the Census population file couldn't be read.
 - A comparison of two places or years uses the publisher's own rates when the counts give no ratio.

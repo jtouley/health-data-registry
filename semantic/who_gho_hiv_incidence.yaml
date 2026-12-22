@@ -26,14 +26,14 @@ metrics:
     aggregation: none
     exclude_total_rows: false
     filters: ["dim1 = 'SEX_BTSX'"]
-    uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
+    uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high, level_stated: false}
   - name: hiv_incidence_rate_by_sex
     description: "WHO's estimated new HIV infections per 1000 uninfected people per year for one sex (female or male), with its uncertainty range; never added to make both sexes."
     measure: hiv_incidence
     aggregation: none
     exclude_total_rows: false
     filters: ["dim1 IN ('SEX_FMLE', 'SEX_MLE')"]
-    uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
+    uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high, level_stated: false}
 series:
   - condition: "SDGHIV"
     label: "New HIV infections per 1000 uninfected people (WHO estimate, both sexes)"

@@ -187,10 +187,17 @@ def _points(unit: str) -> str:
     return unit if unit.startswith("fraction") else "percentage points"
 
 
+def _interval_word(ds: Dataset, s: Series, metric: str | None = None) -> str:
+    """A published interval, never called a 95% one where the publisher doesn't say so."""
+    u = ds.semantic.metric(metric or s.metric).uncertainty
+    unstated = isinstance(u, Uncertainty) and not u.level_stated
+    return "range (its level isn't stated; read here as a 95% interval)" if unstated else "95% interval"
+
+
 def interval_note(ds: Dataset, s: Series, metric: str | None = None) -> str:
     m = ds.semantic.metric(metric or s.metric)
     if isinstance(m.uncertainty, Uncertainty):
-        return "the publisher's own 95% interval"
+        return f"the publisher's own {_interval_word(ds, s, metric)}"
     return (m.uncertainty_reason or "the publisher gives no interval for this figure").rstrip(".")
 
 
@@ -624,7 +631,7 @@ def _compare_one(
     ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", s.label, what, None, None, None, "", "", ds.id]
     diff_row: list[Any] = [f"difference ({name_a} - {name_b})", s.label, what, _sig(av - bv), None, None,
                            diff_unit, "", ds.id]  # fmt: skip
-    why_none = f"no interval: {interval_note(ds, s, metric)}, and no counts are published to work one out"
+    why_none = f"no interval: {interval_note(ds, s, metric)}, and none is worked out here"
     try:
         if has_ci:
             d = stats.difference_of_estimates(av, a_ci, bv, b_ci)
@@ -662,7 +669,7 @@ def _compare_one(
         # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
         overlap = a_ci[0] <= b_ci[1] and b_ci[0] <= a_ci[1]
         rows.append([f"95% intervals overlap ({name_a}, {name_b})", s.label, what, "yes" if overlap else "no",
-                     None, None, "", OVERLAP_NOT_A_TEST, ds.id])  # fmt: skip
+                     None, None, "", f"{OVERLAP_NOT_A_TEST}; compared: {interval_note(ds, s, metric)}", ds.id])  # fmt: skip
     notes.append(
         f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
         + (
@@ -917,7 +924,7 @@ def get_trend(
         )
         if isinstance(ds.semantic.metric(s.metric).uncertainty, Uncertainty):
             notes.append(
-                f"'{s.label}': the publisher gives a 95% interval with each figure, so each point is weighted by "
+                f"'{s.label}': the publisher gives a {_interval_word(ds, s)} with each figure, so each point is weighted by "
                 "1 / SE^2, its standard error recovered from that interval on the fitted scale (Joinpoint's weighted "
                 "least squares with given standard errors), and the interval of the change is widened when the "
                 "points scatter more than their intervals allow."
@@ -1018,7 +1025,7 @@ def _published_trend_row(
                       use[-1].value if use else None, u, "; ".join(left), ds.id]  # fmt: skip
     with_ci = bool(use) and all(p.lower is not None and p.upper is not None for p in use)
     if with_ci:
-        row[7] += "; weighted by each figure's published 95% interval"
+        row[7] += f"; weighted by each figure's published {_interval_word(ds, s)}"
     try:
         fit = stats.least_squares_trend(
             times,

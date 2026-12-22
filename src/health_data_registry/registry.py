@@ -2466,6 +2466,9 @@ class Entity(_Strict):
 class Uncertainty(_Strict):
     lower: str
     upper: str
+    # False where the publisher doesn't say what level its range is (an open question in the contract). A range is
+    # then named as published, and an interval worked out from it says 95% was assumed (hard rules 1 and 2).
+    level_stated: bool = True
 
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
