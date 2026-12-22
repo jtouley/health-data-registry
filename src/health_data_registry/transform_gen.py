@@ -1662,6 +1662,23 @@ def _key_sql(col: str) -> str:
     return label_key_sql(_q(col))
 
 
+def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]:
+    """The period_status column, where the contract declares how final the publisher says its rows are, described
+    for the one case that applies to this source."""
+    status = period_status_sql(contract)
+    if not status:
+        return []
+    said = (
+        f"How final the publisher says this row is: its own provisional mark in {contract.provisional_column}, as "
+        "published, or, for an unmarked row, that the publisher marks its provisional rows and doesn't call an "
+        "unmarked one final."
+        if contract.provisional_column
+        else "How final the publisher says this row is: its statement for the whole dataset, quoted (where it says "
+        "so is in the contract and provenance)."
+    )
+    return [(PERIOD_STATUS, "varchar", status, said)]
+
+
 def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     """The intermediate columns each contract property adds: (name, dbt type, SQL, description)."""
     total = contract.total_rows
@@ -1771,23 +1788,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                         f"reported ({_lit(zero)}, its noCasesCode): the value has no number and is never a zero.",
                     )
                 )
-    status = period_status_sql(contract)
-    if status:
-        out.append(
-            (
-                PERIOD_STATUS,
-                "varchar",
-                status,
-                (
-                    f"How final the publisher says this row is: its own provisional mark in {contract.provisional_column}, "
-                    "as published, or, for an unmarked row, that the publisher marks its provisional rows and "
-                    "doesn't call an unmarked one final."
-                    if contract.provisional_column
-                    else "How final the publisher says this row is: its statement for the whole dataset, quoted (where "
-                    "it says so is in the contract and provenance)."
-                ),
-            )
-        )
+    out += _period_status_column(contract)
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
     if clash:

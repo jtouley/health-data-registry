@@ -20,7 +20,11 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline
-from health_data_registry.period_status import PERIOD_STATUS, period_status_sql, summed_period_status_sql
+from health_data_registry.period_status import (
+    period_status_sql,
+    select_period_status,
+    summed_period_status_sql,
+)
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -558,12 +562,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
-        summed_status = summed_period_status_sql(ds.contract)
-        if summed_status:
-            # The intermediate model's per-row period_status (period_status.py), told for the rows this total adds:
-            # how many the publisher marks provisional, or its statement for the whole dataset.
-            sel.append(f"{summed_status} AS {PERIOD_STATUS}")
-            out_cols.append(PERIOD_STATUS)
+        # The intermediate model's per-row period_status (period_status.py), told for the rows this total adds:
+        # how many the publisher marks provisional, or its statement for the whole dataset.
+        select_period_status(sel, out_cols, summed_period_status_sql(ds.contract))
         sql = _select(sel, table, where_sql)
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -626,12 +627,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
-        status = period_status_sql(ds.contract)
-        if status:
-            # The intermediate model's period_status column (period_status.py), read with the same
-            # generated SQL until answers read the gate-passed build (ADR 0020): never derived here.
-            sel.append(f"{status} AS {PERIOD_STATUS}")
-            out_cols.append(PERIOD_STATUS)
+        # The intermediate model's period_status column (period_status.py), read with the same generated SQL
+        # until answers read the gate-passed build (ADR 0020): never derived here.
+        select_period_status(sel, out_cols, period_status_sql(ds.contract))
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]

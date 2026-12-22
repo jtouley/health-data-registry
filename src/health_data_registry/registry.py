@@ -1730,6 +1730,52 @@ class DatasetStatus:
     source: str
 
 
+def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | None:
+    """The contract column idDimensions.provisionalFlag names, by its name or, as idDimensions' other entries may
+    be, by its publisher field; None for a mark written into the period itself ('2024*'), which is read from that
+    column's periodMarks, which quote what the mark means."""
+    if flag is None:
+        return None
+    by_name = next((c for c in cols if c.name == str(flag)), None)
+    by_field = next((c for c in cols if c.source_field == str(flag)), None)
+    if by_name is not None and by_field is not None and by_name is not by_field:
+        raise RegistryError(
+            f"{where}: idDimensions.provisionalFlag {flag!r} names column {by_name.name} and is the publisher "
+            f"field of column {by_field.name}; name the column meant, so it is never settled silently"
+        )
+    col = by_name or by_field
+    if col is None or col.physical_type != "VARCHAR":
+        raise RegistryError(
+            f"{where}: idDimensions.provisionalFlag must name a VARCHAR column of the contract, the column in "
+            f"which the publisher marks provisional rows (got {flag!r})"
+        )
+    return None if col.period_marks else col.name
+
+
+def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
+    """idDimensions.datasetStatus, checked: a status it knows, the publisher's statement quoted in plain text, and
+    the https page it was read from (hard rule 1)."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise RegistryError(f"{where}: idDimensions.datasetStatus must be a mapping")
+    st, said, src = (str(raw.get(k) or "").strip() for k in ("status", "statement", "source"))
+    if _UNSAFE_STATEMENT.search(said):
+        # The statement is written into the generated SQL that dbt renders as a template: a brace would run there
+        # and differ from the answer's own text, and a control character never belongs in a quote.
+        raise RegistryError(
+            f"{where}: idDimensions.datasetStatus.statement quotes the publisher in plain text, with no brace or "
+            "control character"
+        )
+    url = urlsplit(src)
+    if st not in DATASET_STATUSES or not said or url.scheme != "https" or not url.hostname:
+        raise RegistryError(
+            f"{where}: idDimensions.datasetStatus needs status ({' or '.join(DATASET_STATUSES)}), the publisher's "
+            "own statement quoted, and the https source it was read from (hard rule 1)"
+        )
+    return DatasetStatus(st, said, src)
+
+
 def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str | None, DatasetStatus | None]:
     """The provisional column and the dataset-wide status an idDimensions declaration names, checked: the column
     is a text column of the contract, and a dataset-wide status quotes the publisher with an https source."""
@@ -1737,57 +1783,20 @@ def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str 
         return None, None
     if not isinstance(value, Mapping):
         raise RegistryError(f"{where}: idDimensions value must be a mapping")
-    flag = value.get("provisionalFlag")
-    if flag is not None:
-        # Named by the contract's column name or, as idDimensions' other entries may be, by its publisher field.
-        by_name = next((c for c in cols if c.name == str(flag)), None)
-        by_field = next((c for c in cols if c.source_field == str(flag)), None)
-        if by_name is not None and by_field is not None and by_name is not by_field:
-            raise RegistryError(
-                f"{where}: idDimensions.provisionalFlag {flag!r} names column {by_name.name} and is the publisher "
-                f"field of column {by_field.name}; name the column meant, so it is never settled silently"
-            )
-        col = by_name or by_field
-        if col is None or col.physical_type != "VARCHAR":
-            raise RegistryError(
-                f"{where}: idDimensions.provisionalFlag must name a VARCHAR column of the contract, the column in "
-                f"which the publisher marks provisional rows (got {flag!r})"
-            )
-        # A mark written into the period itself ('2024*') is read from that column's periodMarks, which quote what
-        # the mark means; the column is not a provisional-mark column of its own.
-        flag = None if col.period_marks else col.name
-    raw = value.get("datasetStatus")
-    status: DatasetStatus | None = None
-    if raw is not None:
-        if not isinstance(raw, Mapping):
-            raise RegistryError(f"{where}: idDimensions.datasetStatus must be a mapping")
-        st, said, src = (str(raw.get(k) or "").strip() for k in ("status", "statement", "source"))
-        url = urlsplit(src)
-        if _UNSAFE_STATEMENT.search(said):
-            # The statement is written into the generated SQL that dbt renders as a template: a brace would run
-            # there and differ from the answer's own text, and a control character never belongs in a quote.
-            raise RegistryError(
-                f"{where}: idDimensions.datasetStatus.statement quotes the publisher in plain text, with no brace or "
-                "control character"
-            )
-        if st not in DATASET_STATUSES or not said or url.scheme != "https" or not url.hostname:
-            raise RegistryError(
-                f"{where}: idDimensions.datasetStatus needs status ({' or '.join(DATASET_STATUSES)}), the "
-                "publisher's own statement quoted, and the https source it was read from (hard rule 1)"
-            )
-        if flag is not None:
-            raise RegistryError(
-                f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the "
-                "publisher's per-row mark is the one to read, so declare one of them"
-            )
-        marked = next((c.name for c in cols if c.period_marks), None)
-        if marked is not None:
-            raise RegistryError(
-                f"{where}: idDimensions declares a dataset-wide status, but column {marked} has periodMarks; the "
-                "publisher's mark on each period is the one to read, so declare one of them"
-            )
-        status = DatasetStatus(st, said, src)
-    return (None if flag is None else str(flag)), status
+    flag = _provisional_flag(value.get("provisionalFlag"), where, cols)
+    status = _dataset_status(value.get("datasetStatus"), where)
+    if status is not None and flag is not None:
+        raise RegistryError(
+            f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the publisher's "
+            "per-row mark is the one to read, so declare one of them"
+        )
+    marked = next((c.name for c in cols if c.period_marks), None)
+    if status is not None and marked is not None:
+        raise RegistryError(
+            f"{where}: idDimensions declares a dataset-wide status, but column {marked} has periodMarks; the "
+            "publisher's mark on each period is the one to read, so declare one of them"
+        )
+    return flag, status
 
 
 @dataclass(frozen=True)
@@ -2349,6 +2358,54 @@ _OPEN_QUESTION_KEYS = frozenset({"question", "about", "plain", "affects"})
 _FIELD_WORD = re.compile(r"\b(?:[a-z]+[A-Z]\w*|[a-z]+_[a-z_]+)\b")
 
 
+def _affected_conditions(item: Mapping[str, Any], where: str) -> frozenset[str]:
+    """An openQuestions item's `affects: {conditions: [...]}`: the condition labels whose figures it may change;
+    empty without it (every figure of the source)."""
+    if "affects" not in item:
+        return frozenset()
+    affects = item["affects"]
+    labels = affects.get("conditions") if isinstance(affects, Mapping) else None
+    ok = (
+        isinstance(affects, Mapping)
+        and set(affects) == {"conditions"}
+        and isinstance(labels, list)
+        and labels
+    )
+    if not ok or not all(isinstance(c, str) and c.strip() for c in labels or ()):
+        raise RegistryError(
+            f"{where}: an openQuestions item's affects is {{conditions: [...]}}, a non-empty list of the condition "
+            "labels whose figures it may change"
+        )
+    return frozenset(labels or ())
+
+
+def _open_question(item: Mapping[str, Any], where: str) -> OpenQuestion:
+    """One openQuestions mapping, checked: its question, and any of about, plain and affects."""
+    texts = [item[k] for k in ("question", "about", "plain") if k in item]
+    if (
+        "question" not in item
+        or not set(item) <= _OPEN_QUESTION_KEYS
+        or not all(isinstance(v, str) and v.strip() for v in texts)
+    ):
+        raise RegistryError(
+            f"{where}: an openQuestions item is a string, or {{question}} with any of about, plain and affects, "
+            "each about and plain as text"
+        )
+    about = str(item.get("about") or "")
+    if about and about not in OPEN_QUESTION_ABOUT:
+        raise RegistryError(
+            f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, not "
+            f"{about!r}"
+        )
+    plain = " ".join(str(item.get("plain") or "").split())
+    if bad := _FIELD_WORD.search(plain):
+        raise RegistryError(
+            f"{where}: an openQuestions item's plain wording is for a physician, so it names no field or tool "
+            f"({bad.group(0)!r})"
+        )
+    return OpenQuestion(str(item["question"]), about, plain, _affected_conditions(item, where))
+
+
 def _open_questions(items: Any, where: str) -> tuple[OpenQuestion, ...]:
     """Each openQuestions item: a plain string (the question), or a mapping with `question` and any of `about` (the
     top-level customProperty the question leaves unconfirmed, one of OPEN_QUESTION_ABOUT), `plain` (the question in
@@ -2356,51 +2413,7 @@ def _open_questions(items: Any, where: str) -> tuple[OpenQuestion, ...]:
     it may change; without it, every figure of the source)."""
     if not isinstance(items, list):
         raise RegistryError(f"{where}: openQuestions is a list")
-    out: list[OpenQuestion] = []
-    for q in items:
-        if not isinstance(q, Mapping):
-            out.append(OpenQuestion(str(q)))
-            continue
-        text = {k: q.get(k) for k in ("question", "about", "plain")}
-        if (
-            "question" not in q
-            or not set(q) <= _OPEN_QUESTION_KEYS
-            or not all(isinstance(v, str) and v.strip() for k, v in text.items() if k in q)
-        ):
-            raise RegistryError(
-                f"{where}: an openQuestions item is a string, or {{question}} with any of about, plain and affects, "
-                "each about and plain as text"
-            )
-        about = str(q.get("about") or "")
-        if about and about not in OPEN_QUESTION_ABOUT:
-            raise RegistryError(
-                f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
-                f"not {about!r}"
-            )
-        plain = " ".join(str(q.get("plain") or "").split())
-        if plain and (bad := _FIELD_WORD.search(plain)):
-            raise RegistryError(
-                f"{where}: an openQuestions item's plain wording is for a physician, so it names no field or tool "
-                f"({bad.group(0)!r})"
-            )
-        conds: frozenset[str] = frozenset()
-        if "affects" in q:
-            affects = q["affects"]
-            labels = affects.get("conditions") if isinstance(affects, Mapping) else None
-            if (
-                not isinstance(affects, Mapping)
-                or set(affects) != {"conditions"}
-                or not isinstance(labels, list)
-                or not labels
-                or not all(isinstance(c, str) and c.strip() for c in labels)
-            ):
-                raise RegistryError(
-                    f"{where}: an openQuestions item's affects is {{conditions: [...]}}, a non-empty list of the "
-                    "condition labels whose figures it may change"
-                )
-            conds = frozenset(labels)
-        out.append(OpenQuestion(str(q["question"]), about, plain, conds))
-    return tuple(out)
+    return tuple(_open_question(q, where) if isinstance(q, Mapping) else OpenQuestion(str(q)) for q in items)
 
 
 def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
@@ -3872,6 +3885,17 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
 
 
+def _check_open_question_conditions(dataset: str, contract: Contract, answered: set[str]) -> None:
+    """An open question's affected conditions are matched to the conditions an answer is about, as condition
+    caveats are, so each must be one a series answers: else the question would never reach an answer (#1063)."""
+    if stray := sorted({c for q in contract.open_question_items for c in q.conditions} - answered):
+        raise RegistryError(
+            f"{dataset}: an openQuestions item's affects names {', '.join(map(repr, stray))}, which no series "
+            "answers; name a series' condition in the semantic model (or, with generic series, a label in "
+            "conditions.labels)"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -3900,14 +3924,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             "condition's caveats by a series' condition in the semantic model (or, with generic series, a label in "
             "conditions.labels)"
         )
-    # An open question's affected conditions are matched to the conditions an answer is about, as condition caveats
-    # are, so each must be one a series answers: else the question would never reach an answer (#1063).
-    if stray := sorted({c for q in contract.open_question_items for c in q.conditions} - answered):
-        raise RegistryError(
-            f"{entry.id}: an openQuestions item's affects names {', '.join(map(repr, stray))}, which no series "
-            "answers; name a series' condition in the semantic model (or, with generic series, a label in "
-            "conditions.labels)"
-        )
+    _check_open_question_conditions(entry.id, contract, answered)
     # A case status is looked up by the label a row's series carries (tools.row_case_status), so each must be one.
     labels = {s.condition for s in semantic.series} | set(entry.conditions.labels)
     if stray := sorted({s.condition for s in contract.case_status_spans} - labels):

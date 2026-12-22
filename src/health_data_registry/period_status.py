@@ -20,6 +20,13 @@ def row_status(period_mark: object, period_status: object) -> str:
     return "; ".join(s for s in (str(period_mark or "").strip(), str(period_status or "").strip()) if s)
 
 
+def select_period_status(sel: list[str], columns: list[str], expr: str | None) -> None:
+    """Add the status to a read's select list and its column names, where the contract declares one."""
+    if expr:
+        sel.append(f"{expr} AS {PERIOD_STATUS}")
+        columns.append(PERIOD_STATUS)
+
+
 def _q(ident: str) -> str:
     return '"' + ident.replace('"', '""') + '"'
 
