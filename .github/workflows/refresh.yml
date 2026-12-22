@@ -258,11 +258,11 @@ jobs:
           echo "dbt build exited ${dbt_status}; the release gate decides from its run record."
       # A content digest of every table the build wrote (equal for equal data): the gate records it in build.json
       # and checks it again at confirm, so one build id can't name two different sets of tables (#538). A failure
-      # here leaves no digest, and the gate holds the release.
+      # here fails this job, so nothing is published (the publish job needs it).
       - name: Digest the build's tables
         env:
           HDR_TRANSFORM_DB: ${{ runner.temp }}/transform.duckdb
-        run: uv run --no-sync health-data-registry digest-build --out transform/target/build-outputs.json || true
+        run: uv run --no-sync health-data-registry digest-build --out transform/target/build-outputs.json
       - name: Keep dbt's run record for the release gate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
