@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -18,6 +19,17 @@ from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import RegistryError, Supplement, load_registry
 from health_data_registry.store import RawFetch, read_fetch_log
+from tests.doi_abstracts_helpers import (
+    CC_BY,
+    WHEN,
+    FakeApis,
+    cr_item,
+    crossref_body,
+    epmc_result,
+    oa_work,
+    raw,
+    two_pages,
+)
 
 SUP = Supplement(
     year=2025,
@@ -31,74 +43,9 @@ SUP = Supplement(
     evidence="synthetic",
     verified=True,
 )
-CC_BY = "https://creativecommons.org/licenses/by/4.0/"
-WHEN = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 
 
 # ------------------------------------------------------------------------------------------------ fixtures
-
-
-def cr_item(n: int, **over: Any) -> dict[str, Any]:
-    item: dict[str, Any] = {
-        "DOI": f"10.1093/ofid/ofaf695.{n:03d}",
-        "title": [f"{n}. <i>Candida auris</i> in a cohort &amp; more"],
-        "author": [{"given": "Ana", "family": "Ruiz"}, {"name": "IDWeek Study Group"}, {"family": "Lee"}],
-        "container-title": ["Open Forum Infectious Diseases"],
-        "volume": "13",
-        "issue": "Supplement_1",
-        "page": "S1",
-        "published": {"date-parts": [[2026, 1, 9]]},
-        "license": [
-            {"URL": "https://www.elsevier.com/tdm/userlicense/1.0/", "content-version": "tdm"},
-            {"URL": CC_BY, "content-version": "vor"},
-        ],
-        "abstract": "<jats:p>Background  we studied\nMRSA.</jats:p>",
-    }
-    item.update(over)
-    return item
-
-
-def crossref_body(items: list[Any], *, cursor: str | None = "next", total: int | None = None) -> bytes:
-    msg: dict[str, Any] = {"items": items, "total-results": len(items) if total is None else total}
-    if cursor is not None:
-        msg["next-cursor"] = cursor
-    return json.dumps({"status": "ok", "message": msg}).encode()
-
-
-def oa_work(n: int, **over: Any) -> dict[str, Any]:
-    w: dict[str, Any] = {
-        "doi": f"https://doi.org/10.1093/OFID/ofaf695.{n:03d}",
-        "title": f"{n}. Candida auris in a cohort",
-        "publication_date": "2026-01-09",
-        "publication_year": 2026,
-        "authorships": [{"raw_author_name": "Ana Ruiz"}, {"author": {"display_name": "B. Lee"}}, "junk"],
-        "abstract_inverted_index": {"in": [1], "Kenya": [2], "Cohort": [0]},
-        "primary_location": {"license": "cc-by", "source": {"display_name": "OFID"}},
-        "biblio": {"volume": "13", "issue": "Supplement_1", "first_page": "S10", "last_page": "S11"},
-    }
-    w.update(over)
-    return w
-
-
-def epmc_result(n: int, **over: Any) -> dict[str, Any]:
-    r: dict[str, Any] = {
-        "doi": f"10.1093/ofid/ofaf695.{n:03d}",
-        "title": f"{n}. Candida auris in a cohort.",
-        "authorString": "Ruiz A, Lee B.",
-        "journalInfo": {"volume": "13", "issue": "Suppl 1", "journal": {"title": "Open Forum Infect Dis"}},
-        "pageInfo": "S12",
-        "firstPublicationDate": "2026-01-10",
-        "abstractText": "Europe PMC text.",
-        "license": "cc by",
-        "pmid": "41000001",
-        "pmcid": "PMC9000001",
-    }
-    r.update(over)
-    return r
-
-
-def raw(url: str, body: bytes) -> RawFetch:
-    return RawFetch(url=url, content=body, sha256=hashlib.sha256(body).hexdigest(), retrieved_at=WHEN)
 
 
 # ------------------------------------------------------------------------------------------------ small helpers
@@ -193,7 +140,10 @@ def test_abstract_tier_follows_the_licence_and_needs_text() -> None:
 # ------------------------------------------------------------------------------------------------ licence policy
 
 CC0 = "https://creativecommons.org/publicdomain/zero/1.0/"
-ROW_COLS = doi_harvest.ROW_ATTRIBUTION
+# The conference's declared column roles (its catalog entry's research_columns, #1066).
+IDWEEK_COLS = doi_harvest.columns(load_registry(Path(__file__).resolve().parents[1]).get("idweek_abstracts"))
+assert IDWEEK_COLS.attribution is not None
+ROW_COLS = IDWEEK_COLS.attribution
 
 
 def attributed(**over: Any) -> dict[str, Any]:
@@ -280,7 +230,7 @@ def test_rows_are_public_only_for_attributed_cc_by_and_cc0() -> None:
     )
 
     def tier(a: doi.Abstract) -> tuple[str, str | None]:
-        r = doi_harvest.row(a, sup=SUP, prov=prov, conference_name="IDWeek")
+        r = doi_harvest.row(a, sup=SUP, prov=prov, conference_name="IDWeek", cols=IDWEEK_COLS)
         return r["abstract_tier"], r["abstract_text"]
 
     text = "We studied MRSA."
@@ -639,42 +589,9 @@ def test_research_tags_are_fixed_word_rules() -> None:
 # ------------------------------------------------------------------------------------------------ harvest
 
 
-class FakeApis:
-    """A getter that answers like the three APIs, from synthetic records, and remembers what it was asked."""
-
-    def __init__(self, crossref_pages: list[bytes], *, epmc_fails: bool = False) -> None:
-        self.pages = list(crossref_pages)
-        self.urls: list[str] = []
-        self.epmc_fails = epmc_fails
-
-    def __call__(self, url: str) -> RawFetch:
-        self.urls.append(url)
-        host = urlsplit(url).hostname
-        if host == doi.CROSSREF_HOST:
-            return raw(url, self.pages.pop(0))
-        if host == doi.OPENALEX_HOST:
-            asked = parse_qs(urlsplit(url).query)["filter"][0].removeprefix("doi:").split("|")
-            works = [oa_work(int(d.rsplit(".", 1)[1]), doi=f"https://doi.org/{d}") for d in asked]
-            works.append(oa_work(500))  # a DOI nobody asked for is ignored
-            return raw(url, json.dumps({"results": works}).encode())
-        if self.epmc_fails:
-            raise FetchRefused("http_error", "The publisher answered with status 503.", status=503)
-        return raw(url, json.dumps({"resultList": {"result": [epmc_result(1), epmc_result(501)]}}).encode())
-
-
 @pytest.fixture
 def registry() -> Any:
     return load_registry()
-
-
-def two_pages() -> list[bytes]:
-    return [
-        crossref_body(
-            [cr_item(1), cr_item(2, volume="12"), cr_item(3, license=None, abstract=None)], total=5
-        ),
-        crossref_body([cr_item(4), cr_item(1)], cursor="last", total=5),
-        crossref_body([], cursor=None, total=5),
-    ]
 
 
 def test_harvest_reads_every_page_and_writes_one_row_per_doi(registry: Any, tmp_path: Path) -> None:
@@ -885,7 +802,10 @@ def test_conferences_and_supplements_come_from_the_catalog(registry: Any) -> Non
         ds.entry.source.supplements[:] = saved
     for ds in confs.values():
         cols = ds.contract.column_names
-        assert set(doi_harvest.RESEARCH_INDEX_COLUMNS) <= cols, ds.id
+        declared = doi_harvest.columns(ds)  # every role a harvest writes and reads, declared in the catalog
+        # Every conference's rows share one research index, and its own contract holds each column it names.
+        assert declared.index == doi_harvest.columns(next(iter(confs.values()))).index, ds.id
+        assert declared.index and set(declared.named()) <= cols, ds.id
         assert private.primary_key(ds) == ("doi",)
         assert set(ds.entry.source.enrich_hosts) == {doi.OPENALEX_HOST, doi.EUROPEPMC_HOST}
         assert ds.entry.source.host == doi.CROSSREF_HOST
@@ -921,6 +841,12 @@ def test_the_catalog_checks_doi_sources(tmp_path: Path) -> None:
             load_registry(tmp_path)
 
     broken(lambda c: c["source"].update(conference=None))
+    # Column roles name only the contract's columns (#1066).
+    broken(lambda c: c["research_columns"].update(text="abstract_body"))
+    broken(lambda c: c["research_columns"]["provenance"]["openalex"].update(source_url="openalex_url"))
+    broken(
+        lambda c: c["research_columns"].update(role="text")
+    )  # an undeclared role is refused, never ignored
     broken(lambda c: c["source"].update(conference="IDWeek"))
     broken(lambda c: c["source"].update(conference_name=None))
     broken(lambda c: c["source"].update(supplements=[]))
@@ -1044,3 +970,30 @@ def test_every_abstract_contract_checks_its_retrieval_times(dataset: str) -> Non
 def test_retrieval_time_rules(rows: list[tuple[str | None, ...]], failing: set[str]) -> None:
     for dataset in ABSTRACT_CONTRACTS:
         assert _failing(_when_rules(dataset), rows) == failing
+
+
+def test_a_harvest_needs_every_column_role_declared() -> None:
+    """#1066: which column holds the text, its tier and licence, the attribution and each enriching API's
+    provenance is the catalog's declaration; a conference that leaves one out is refused before anything is
+    fetched, in plain words."""
+    ds = load_registry().get("idweek_abstracts")
+    cols = doi_harvest.columns(ds)
+    assert set(cols.provenance) == set(doi_harvest.ENRICHERS)
+    for change, gap in (
+        ({"text_tier": None}, "text_tier"),
+        ({"attribution": None}, "attribution"),
+        ({"provenance": {"openalex": cols.provenance["openalex"]}}, "provenance.europepmc"),
+    ):
+        entry = ds.entry.model_copy(update={"research_columns": cols.model_copy(update=change)})
+        with pytest.raises(doi_harvest.HarvestRefused, match=gap):
+            doi_harvest.columns(dataclasses.replace(ds, entry=entry))
+
+
+def test_every_private_text_store_declares_its_text_column() -> None:
+    """#1066: the publish leak check searches the text column a private store declares, so a private store whose
+    contract keeps abstract text must declare it, or its text would never be checked."""
+    for ds in load_registry():
+        if ds.entry.tier == "private" and "abstract_text" in ds.contract.column_names:
+            assert (
+                ds.entry.research_columns is not None and ds.entry.research_columns.text == "abstract_text"
+            ), ds.id

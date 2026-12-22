@@ -210,6 +210,25 @@ jobs:
           # A shard whose share is empty (fewer test files than shards) passes; see tests/conftest.py.
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
           mv .coverage "coverage-${PY}-${SHARD}.db"
+      # A property of the whole test suite, not of a shard's share: every fixture some test requests
+      # (scripts/check_sprawl.py dead-fixtures, pytest-deadfixtures), against .sprawl-baseline.json. It collects the
+      # whole suite, about 45 seconds, so one shard runs it. Its own step, so PYTEST_ADDOPTS (--shard, --cov) is not
+      # set. Every shard must be one of 1..TEST_SHARDS (and the Tests step checks there are TEST_SHARDS jobs), so a
+      # renumbered matrix fails here instead of leaving no shard to run it.
+      - name: No dead fixtures (shard 1)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ env.TEST_SHARDS }}
+        run: |
+          if ! [ "${SHARD}" -ge 1 ] 2>/dev/null || [ "${SHARD}" -gt "${SHARDS}" ]; then
+            echo "Shard ${SHARD} is not one of 1..${SHARDS}, so shard 1 may not exist to check fixtures. Failing."
+            exit 1
+          fi
+          if [ "${SHARD}" = "1" ]; then
+            uv run python scripts/check_sprawl.py --only dead-fixtures
+          else
+            echo "Shard 1 checks the whole suite's fixtures."
+          fi
       # The shard's coverage data only (no timing), for CI result to combine. Kept as long as the kit, so
       # re-running CI result alone days later still finds it; overwrite for a re-run of every job.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

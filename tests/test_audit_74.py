@@ -518,8 +518,10 @@ def test_audit74_lakeDamagedPointer_refused(lake: Path, registry: Registry) -> N
 
 
 def test_audit74_hubFile_rehashedOnReconnect(tmp_path: Path) -> None:
-    from tests.test_hub import engine, export_public, load_registry, make_lake, write_hub_registry
-    from tests.test_publish import RUN
+    from health_data_registry.publish import export_public
+    from health_data_registry.registry import load_registry
+    from tests.hub_helpers import engine
+    from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     out = tmp_path / "hub-release"

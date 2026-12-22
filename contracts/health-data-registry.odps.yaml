@@ -154,7 +154,7 @@ outputPorts:
   - name: cdc_covid_variants
     description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_covid_variants
     customProperties:
       - {property: hosted, value: true}

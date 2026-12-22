@@ -210,6 +210,14 @@ At commit (`.pre-commit-config.yaml`):
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
+| `complexipy` (`complexipy --diff` against the merge base of `origin/main`, or of the pull request's base in CI; limit 15 in `[tool.complexipy]`; under a second on the whole repo) | Python | Hooks |
+
+`complexipy` fails a function the change adds that scores over 15, and an edited one over 15 that scores higher
+than at the merge base; functions the change leaves alone pass, however high they score. It matches functions by
+path and name, so a moved file or a renamed function counts as new: bring a function over 15 down to 15 before
+moving or renaming it, or in the same pull request. `COMPLEXITY_BASE` names another base (a branch or a
+commit); the hook still takes the merge base with it, and fails when there is none. A pull request's
+run with no base fails; any other run with none (a push to main, the nightly run) compares with `HEAD`.
 
 `contract-versions` compares with the merge base of `origin/main` as last fetched; it never fetches,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
@@ -289,12 +297,12 @@ when the change:
 |---|---|---|
 | threshold | lowers or removes a floor, fail-under or threshold in `pyproject.toml`, the Makefile, `scripts/`, the workflows or another tool config, or sets the coverage floor under 85 or the mutation floor under 70 anywhere there | no |
 | escape hatch | adds a skip, skipif or xfail mark (found in the syntax tree, aliases included, so a string that names one is not one), a test deselection or a pytest `-m`/`-k` filter, a no-cover or no-mutate pragma, a type-ignore or noqa comment (in `tests/`, one that names the code it silences passes without an entry), an inline mypy setting, a ruff, mypy, coverage, pytest or mutmut relaxation in `pyproject.toml`, a relaxing ruff or mypy flag, or a command whose failure is ignored | yes |
-| escape hatch (collection hooks) | adds or changes a collection hook in a `conftest.py` (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_collect_file`, `pytest_pycollect_makeitem`, `pytest_collection`, `pytest_generate_tests`), judged by its syntax tree, so a comment or a blank line is no change; an unparsable conftest fails | yes, per version: the entry names the hook and a digest, so the next change needs a new entry |
+| escape hatch (collection hooks) | adds or changes a collection hook or `pytest_plugins` binding (function, assignment, `+=`, import, or star import) in a `conftest.py` (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_collect_file`, `pytest_pycollect_makeitem`, `pytest_collection`, `pytest_generate_tests`, `pytest_plugins`), judged by its syntax tree, so a comment or a blank line is no change; an unparsable conftest fails | yes, per version: the entry names the hook and a digest, so the next change needs a new entry |
 | escape hatch (unreadable) | adds or changes a settings file beside `pyproject.toml` (`mypy.ini`, `setup.cfg`, `pytest.ini`, `tox.ini`, `.coveragerc`, a nested `ruff.toml` or `pyproject.toml`), puts a NUL byte in a script or config, or removes a TOML setting outright | no |
 | links | adds a symbolic link or a submodule, which the gate can't read through | no |
-| required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` only, from `main`'s copy |
+| required check | removes or renames a check the ruleset requires, or adds another job reporting its name or a job with an unresolvable name; removes or narrows a `pull_request` trigger (`paths`, `paths-ignore`, `branches`, `branches-ignore`, `types`) on a workflow reporting a required check; changes the `if:` of a required job or a job it needs, old or newly needed; drops a job from what a required job waits for; adds continue-on-error to one of them or their steps; adds an `if:` to one of their steps | `if:` and `pull_request` triggers only, from `main`'s copy |
 | sealed sets | touches `eval/sealed/` | no |
-| hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables in code, a workflow, the Makefile or `scripts/` (Markdown, reStructuredText and text files are prose, not read); removes a hook from `.pre-commit-config.yaml` | a removed hook only, from `main`'s copy |
+| hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables in code, a workflow, the Makefile or `scripts/` (Markdown, reStructuredText and text files are prose, not read); removes a hook, changes a hook's execution/scope config (`entry`, `args`, `files`, `exclude`, `stages`, `types`, `types_or`, `exclude_types`, `language`, `always_run`, `pass_filenames`, `repo`, `rev`), or changes top-level `exclude`, `files`, or `default_stages` in `.pre-commit-config.yaml` | removed or changed hooks and top-level keys only, from `main`'s copy |
 | gate files | changes the gate's own files with anything but tests, the allowlist, files under `docs/`, `CHANGELOG.md` and changelog fragments (`changelog.d/<short-name>.md`) | no |
 
 The gate's own files are `trusted-gate.yml` and `src/health_data_registry/ratchet.py`. Note that `SECURITY.md`,
@@ -302,6 +310,22 @@ The gate's own files are `trusted-gate.yml` and `src/health_data_registry/ratche
 change. The gate audit (the maintainer's decision of 20 Dec 2026, #1050) dropped three rules: a test count that
 could only fall, the CI time budgets and the mutation-job rule. Mutation tests gate nothing (hard rule 13), and the
 budgets are gone (#1053).
+
+**What it doesn't cover: the sprawl baselines.** `make sprawl` and its hooks (`sprawl`, `jscpd`,
+`jscpd-baseline`) ratchet against `.sprawl-baseline.json` and `.jscpd-baseline.json`, which sit outside this gate.
+The gate has no rule for either baseline or for the settings that decide what counts (`[tool.check_sprawl]` and
+`[tool.vulture]` in `pyproject.toml`, `.jscpd.json`). Like every other check, those are read from the pull
+request's own tree. The tripwires inside the tree are these:
+- `.sprawl-baseline.json` records `_settings_sha256`, a digest of those three settings blocks. Any change to them
+  fails `scripts/check_sprawl.py` until `make sprawl-accept-new` records the new digest, and so does a deleted
+  digest: `make sprawl-update` never records one.
+- `--update` (`make sprawl-update`) only ever drops entries. Adding one takes `--accept-new`, which prints
+  `NEW DEBT ACCEPTED` for each.
+- `scripts/check_jscpd_baseline.py` fails on a clone the jscpd baseline lists that the tree no longer has.
+
+So a looser setting or a grown baseline always shows up as a diff to one of those files, and spotting it is up to
+the review round. Making the gate enforce "baselines only shrink, settings only tighten" would be a change to
+`ratchet.py`, a gate file, and would land on its own.
 
 Each failure names the file and line and says what weakened. An allowlistable one prints the exact entry after
 `Allowlist entry:`; any other one prints its `Next step:`. The required checks come from the ruleset itself

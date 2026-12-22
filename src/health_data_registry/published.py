@@ -347,10 +347,6 @@ def _places_text(locations: Sequence[str]) -> str:
     return ", ".join(locations) or "the places asked"
 
 
-def _published_label(ds: Dataset) -> str:
-    return f"published by {ds.entry.agency or ds.entry.publisher}, not computed here"
-
-
 class _Run:
     """Per-series work: a series whose source can't be read just now (analysis.SOURCE_UNAVAILABLE) becomes a
     note, and the others still answer. Any other refusal is the answer's own and any other error is never hidden,

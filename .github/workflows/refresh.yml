@@ -249,7 +249,8 @@ jobs:
           [[ "$build_id" =~ ^build-[0-9a-f]{64}$ ]] || { echo "::error::pin-build printed no build id"; exit 1; }
           echo "DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$build_id" >> "$GITHUB_ENV"
       # dbt's own exit status is not used: the gate in the publish job reads its run record, and a missing or
-      # empty record holds the release.
+      # empty record holds the release. When dbt stops before it writes its database, the digest step below fails
+      # this job instead, so the publish job and the gate don't run; the run record is still kept below.
       - name: dbt build (models, tests and unit tests)
         env:
           HDR_LAKE: ${{ github.workspace }}/lake
@@ -260,12 +261,23 @@ jobs:
           dbt_status=0
           uv run --no-sync --directory transform dbt build --profiles-dir . --project-dir . || dbt_status=$?
           echo "dbt build exited ${dbt_status}; the release gate decides from its run record."
+      # A content digest of every table the build wrote (equal for equal data), naming the build and dbt run it
+      # describes: the gate checks those and that every table dbt built is in it, then records it in build.json,
+      # which is never rewritten, so one build id can't name two different sets of tables (#538). A failure here
+      # fails this job, so nothing is published (the publish job needs it).
+      - name: Digest the build's tables
+        env:
+          HDR_TRANSFORM_DB: ${{ runner.temp }}/transform.duckdb
+        run: uv run --no-sync health-data-registry digest-build --out transform/target/build-outputs.json
       - name: Keep dbt's run record for the release gate
+        # Kept even when the digest step failed, so the run record that explains it survives.
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: transform-run
           path: |
             transform/target/build-pin.json
+            transform/target/build-outputs.json
             transform/target/run_results.json
             transform/target/manifest.json
           if-no-files-found: warn
@@ -310,7 +322,7 @@ jobs:
           pattern: lake-*
           path: lake/
           merge-multiple: true
-      # Data only (three JSON files the gate parses); no code from the transform job runs here.
+      # Data only (four JSON files the gate parses); no code from the transform job runs here.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true # a missing run record is judged by the gate, which holds the release
         with:
@@ -378,6 +390,9 @@ jobs:
       # the build id is a hash of the transform job's pin (snapshots and raw hashes, contracts, $GITHUB_SHA,
       # uv.lock, engines, dbt vars), which must match this job's own checkout, lake and installed engines, so a
       # rerun on the same inputs gives the same id; the run record must name that id and be a plain `dbt build`.
+      # The pin's raw files are re-hashed when the gate makes its own pin, and a digest of the build's tables
+      # (build-outputs.json) that is missing, of another build or dbt run, or lacks a table dbt built holds the
+      # build; a pass records that digest in build.json.
       # On a pass the gate writes $HDR_LAKE/builds/<build id>/build.json and points builds/LATEST at it;
       # export-public puts that file in the release. A hold writes no build manifest. --run-date ties the pass to
       # this run's release tag.

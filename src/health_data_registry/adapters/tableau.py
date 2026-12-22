@@ -98,16 +98,24 @@ def layout_hash(columns: Sequence[Column]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+_CHUNK_LEN = re.compile(r"\s*(\d+);")
+
+
 def split_chunks(body: bytes | str) -> list[dict[str, Any]]:
     """The JSON chunks of a bootstrapSession answer (``<length>;<json><length>;<json>...``)."""
-    text = body.decode("utf-8") if isinstance(body, bytes) else body
+    try:
+        text = body.decode("utf-8") if isinstance(body, bytes) else body
+    except UnicodeDecodeError as e:
+        raise TableauLayoutError("the bootstrapSession answer is not valid UTF-8") from e
     chunks: list[dict[str, Any]] = []
     i = 0
     while i < len(text):
-        m = re.match(r"\s*(\d+);", text[i:])
+        m = _CHUNK_LEN.match(text, i)
         if not m:
             raise TableauLayoutError("the answer is not a Tableau bootstrapSession (no <length>; prefix)")
-        start = i + m.end()
+        start = m.end()
+        if len(m.group(1)) > 20:
+            raise TableauLayoutError("a bootstrapSession chunk length is out of range")
         end = start + int(m.group(1))
         if end > len(text):
             raise TableauLayoutError("the bootstrapSession answer was cut short")
@@ -132,6 +140,28 @@ def _get(d: Any, *path: str) -> Any:
     return d
 
 
+def _add_segment_column(full: dict[str, list[Any]], col: Any) -> None:
+    if not isinstance(col, Mapping) or "dataType" not in col:
+        raise TableauLayoutError("a Tableau dataColumn is missing its dataType")
+    vals = col.get("dataValues")
+    if vals is not None and not isinstance(vals, list):
+        raise TableauLayoutError("a Tableau dataColumn's dataValues is not a list")
+    full.setdefault(str(col["dataType"]), []).extend(vals or [])
+
+
+def _add_segments(full: dict[str, list[Any]], segs: Mapping[str, Any]) -> None:
+    try:
+        ordered = sorted(segs, key=lambda k: int(k))
+    except (ValueError, TypeError) as e:
+        raise TableauLayoutError("a Tableau dataSegment key is not an integer") from e
+    for key in ordered:
+        seg = segs[key]
+        if not isinstance(seg, Mapping):
+            raise TableauLayoutError("a Tableau dataSegment is not an object")
+        for col in seg.get("dataColumns") or []:
+            _add_segment_column(full, col)
+
+
 def _data_dictionary(chunks: Sequence[Mapping[str, Any]]) -> dict[str, list[Any]]:
     """Every data segment's typed value lists, concatenated per data type in segment order."""
     full: dict[str, list[Any]] = {}
@@ -143,11 +173,8 @@ def _data_dictionary(chunks: Sequence[Mapping[str, Any]]) -> dict[str, list[Any]
             segs = _get(
                 root, "dataDictionary", "presModelHolder", "genDataDictionaryPresModel", "dataSegments"
             )
-            if not isinstance(segs, Mapping):
-                continue
-            for key in sorted(segs, key=lambda k: int(k)):
-                for col in segs[key].get("dataColumns") or []:
-                    full.setdefault(str(col["dataType"]), []).extend(col.get("dataValues") or [])
+            if isinstance(segs, Mapping):
+                _add_segments(full, segs)
     return full
 
 
@@ -183,35 +210,49 @@ def _cell(value: Any) -> Any:
     return None if value is None else value
 
 
+def _parse_column_places(
+    name: str, caption: str, c: Mapping[str, Any], n_panes: int
+) -> tuple[tuple[int, int], ...]:
+    raw_panes = c.get("paneIndices")
+    raw_cols = c.get("columnIndices")
+    if not isinstance(raw_panes, list) or not isinstance(raw_cols, list) or len(raw_panes) != len(raw_cols):
+        raise TableauLayoutError(f"{name}: column {caption} has malformed paneIndices/columnIndices")
+    try:
+        places = tuple((int(p), int(x)) for p, x in zip(raw_panes, raw_cols, strict=True))
+    except (ValueError, TypeError) as e:
+        raise TableauLayoutError(f"{name}: column {caption} has a non-integer pane or column index") from e
+    if any(not 0 <= pi < n_panes for pi, _ in places):
+        raise TableauLayoutError(f"{name}: column {caption} points outside paneColumnsList")
+    return places
+
+
 def read_worksheets(body: bytes | str) -> dict[str, Worksheet]:
     """Every worksheet with data in a bootstrapSession answer, as published (suppression split into flags)."""
     chunks = split_chunks(body)
     full = _data_dictionary(chunks)
     out: dict[str, Worksheet] = {}
     for name, cd in _viz_models(chunks).items():
+        panes = cd.get("paneColumnsList") or []
         columns: list[Column] = []
         for c in cd.get("vizDataColumns") or []:
             caption = c.get("fieldCaption")
             if not caption:
                 continue  # Tableau's own tuple ids, not a published field
-            places = tuple(
-                zip((int(p) for p in c["paneIndices"]), (int(x) for x in c["columnIndices"]), strict=True)
-            )
             name_ = str(caption)
+            places = _parse_column_places(name, name_, c, len(panes))
             seen = sum(1 for x in columns if x.caption == name_ or x.caption.startswith(name_ + " #"))
             # Two fields can share a caption (the same measure as a count and as a percent): number the repeats
             # in published order so neither overwrites the other.
             columns.append(
                 Column(name_ if not seen else f"{name_} #{seen + 1}", str(c.get("dataType")), places)
             )
-        panes = cd.get("paneColumnsList") or []
         records: list[dict[str, Any]] = []
         for p, pane in enumerate(panes):
             viz = pane.get("vizPaneColumns") or []
             here = [(col, idx) for col in columns for (pi, idx) in col.places if pi == p]
             lists: dict[str, list[Any]] = {}
             for col, idx in here:
-                if idx >= len(viz):
+                if not 0 <= idx < len(viz):
                     raise TableauLayoutError(f"{name}: column {col.caption} points past its pane")
                 vals = viz[idx].get("valueIndices") or []
                 aliases = viz[idx].get("aliasIndices") or []

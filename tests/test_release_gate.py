@@ -14,70 +14,10 @@ import pytest
 from health_data_registry import cli
 from health_data_registry import release_gate as rg
 from health_data_registry.build_manifest import build_id_of
+from tests.release_gate_helpers import GOOD, TOY, target
 
 T0 = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 T1 = datetime(2026, 11, 25, 13, 0, tzinfo=UTC)
-
-
-def target(
-    tmp_path: Path,
-    results: list[tuple[str, str, Any]],
-    *,
-    invocation: str = "inv-1",
-    declared: tuple[str, ...] = (),
-    manifest_invocation: str | None = None,
-    pinned: dict[str, Any] | None = None,
-    args: dict[str, Any] | None = None,
-) -> Path:
-    """A dbt target directory: (unique_id, status, severity or None) per result, as dbt writes them. `declared`
-    adds manifest nodes the run has no result for; the manifest is from `manifest_invocation` (default: the same
-    run). The run names the build id of `pinned` (metadata.env, as dbt writes DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID) and
-    was a plain `dbt build` unless `args` says otherwise."""
-    t = tmp_path / f"target-{invocation}-{manifest_invocation}"
-    t.mkdir()
-    run = {
-        "metadata": {
-            "dbt_version": "1.12.7",
-            "generated_at": "2026-11-25T11:59:00Z",
-            "invocation_id": invocation,
-            "env": {"HDR_BUILD_ID": build_id_of(pinned)} if pinned is not None else {},
-        },
-        "args": {"which": "build", "select": [], "exclude": [], "empty": False, "vars": {}, **(args or {})},
-        "results": [
-            {
-                "unique_id": uid,
-                "status": status,
-                "failures": 3 if status in ("fail", "warn") else 0,
-                "message": "boom" if status == "error" else None,
-            }
-            for uid, status, _ in results
-        ],  # fmt: skip
-    }
-    nodes: dict[str, Any] = {}
-    unit: dict[str, Any] = {}
-    for uid, _, sev in results:
-        kind, name = uid.split(".")[0], uid.split(".")[2]
-        node = {"name": name, "resource_type": kind}
-        if kind == "test":
-            node["config"] = {"severity": sev, "meta": {"dimension": "conformity"}}
-        (unit if kind == "unit_test" else nodes)[uid] = node
-    for uid in declared:
-        nodes[uid] = {"name": uid.split(".")[2], "resource_type": uid.split(".")[0]}
-    (t / "run_results.json").write_text(json.dumps(run))
-    meta = {"invocation_id": manifest_invocation or invocation, "project_name": "p"}
-    (t / "manifest.json").write_text(json.dumps({"metadata": meta, "nodes": nodes, "unit_tests": unit}))
-
-    return t
-
-
-GOOD = [
-    ("model.p.stg_a", "success", None),
-    ("test.p.codes_a.1", "pass", "ERROR"),
-    ("test.p.fill_a.2", "warn", "warn"),
-    ("unit_test.p.queue_a.u", "pass", None),
-]
-# What the toy contracts expect of a build: GOOD's model and its two contract tests (one warn-severity).
-TOY = rg.Expected(frozenset({"stg_a"}), {"codes_a": "error", "fill_a": "warn"})
 
 
 def test_an_empty_run_with_an_empty_manifest_is_not_servable(tmp_path: Path) -> None:
@@ -553,13 +493,55 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
         run["metadata"]["env"] = {bm.BUILD_ID_ENV: build_id}
         (t / "run_results.json").write_text(json.dumps(run))
 
-    # The same inputs, run again with the pin: the earlier hold wrote nothing, so this run passes.
     ran_with_pin(good)
+    # No digest of the tables the build wrote: what it built is unknown, so it is held (#538).
+    assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 1
+    assert "the digest of the build's tables" in capsys.readouterr().err and not manifest_path.exists()
+    import duckdb
+
+    built = tmp_path / "built.duckdb"
+    with duckdb.connect(str(built)) as con:
+        con.execute("CREATE TABLE fct_toy AS SELECT 1 AS n")
+    assert (
+        cli.main(
+            ["digest-build", "--db", str(built), "--target", str(good), "--out", str(good / bm.OUTPUTS_FILE)]
+        )
+        == 0
+    )
+    assert "Digested the build's tables" in capsys.readouterr().out
+    # The same inputs, run again with the pin and its digest: the earlier holds wrote nothing, so this run passes.
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 0
     out = capsys.readouterr().out
     assert f"Build {build_id} passed the gate, with 1 warning(s); it is served once" in out
     manifest = bm.read_manifest(manifest_path)
     assert manifest["verdict"]["status"] == "pass" and bm.latest_build(lake) is not None
+    assert manifest["outputs"] == bm.recorded_outputs(bm.read_outputs(good / bm.OUTPUTS_FILE))
+    # A digest of other tables than the ones the pass recorded can't be confirmed as that build.
+    other = tmp_path / "other"
+    other.mkdir()
+    for name in ("run_results.json", "manifest.json", bm.PIN_FILE):
+        (other / name).write_bytes((good / name).read_bytes())
+    with duckdb.connect(str(built)) as con:
+        con.execute("INSERT INTO fct_toy VALUES (2)")
+    assert (
+        cli.main(
+            [
+                "digest-build",
+                "--db",
+                str(built),
+                "--target",
+                str(other),
+                "--out",
+                str(other / bm.OUTPUTS_FILE),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        cli.main(["gate", "--target", str(other), "--ops", str(ops), "--confirm", "release-2026-11-25"]) == 1
+    )
+    assert "are not the ones build" in capsys.readouterr().err and rg.serving(ops) is None
     kept = manifest_path.read_bytes()
     assert rg.read_log(ops, rg.BUILDS)[-1]["build_manifest_sha256"] == bm.sha256_file(manifest_path)
     assert (
@@ -568,6 +550,7 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert f"release-2026-11-25 is served (build {build_id}; before it: none)." in capsys.readouterr().out
     held = target(tmp_path, [*GOOD, ("test.p.z.1", "fail", "error")], invocation="inv-3")
     (held / bm.PIN_FILE).write_bytes((good / bm.PIN_FILE).read_bytes())
+    (held / bm.OUTPUTS_FILE).write_bytes((good / bm.OUTPUTS_FILE).read_bytes())
     ran_with_pin(held)
     # The same inputs, a hold: no build manifest is written for it, the kept one is untouched, and builds/LATEST
     # is removed, so export-public can't publish the earlier pass.
@@ -598,3 +581,82 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops)]) == 1
     assert "The release is held: toy_cases: the lake's LATEST pointer" in capsys.readouterr().err
     assert bm.latest_build(lake) is None
+
+
+def _with_unreached_test(t: Path, test: dict[str, Any], disabled: dict[str, Any]) -> Path:
+    """GOOD's run, with one more test node in the manifest that the run has no result for."""
+    doc = json.loads((t / "manifest.json").read_text())
+    doc["nodes"]["test.p.off_test.9"] = {"name": "off_test", "resource_type": "test", **test}
+    doc["disabled"] = disabled
+    (t / "manifest.json").write_text(json.dumps(doc))
+    return t
+
+
+OFF = {"config": {"enabled": False}, "attached_node": "model.p.live_m"}
+
+
+@pytest.mark.parametrize("tag", ["live_only", "private"])
+def test_a_disabled_test_of_a_disabled_live_only_or_private_model_is_not_a_missing_result(
+    tmp_path: Path, tag: str
+) -> None:
+    """dbt keeps a test of a disabled model in `nodes`, disabled. A lake build leaves the live-only and private-tier
+    models out, so their tests have no result and are not a check left out of the run (refresh run 51075042552)."""
+    disabled = {"model.p.live_m": [{"name": "live_m", "resource_type": "model", "config": {"tags": [tag]}}]}
+    build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), OFF, disabled), expected=TOY)
+    assert build.servable, build.reason()
+
+
+@pytest.mark.parametrize(
+    ("test", "disabled", "case"),
+    [
+        (
+            {"config": {"enabled": True}, "attached_node": "model.p.live_m"},
+            {"model.p.live_m": [{"tags": ["live_only"]}]},
+            "enabled",
+        ),
+        (OFF, {"model.p.live_m": [{"name": "live_m", "tags": []}]}, "stored model"),
+        ({"config": {"enabled": False}}, {"model.p.live_m": [{"tags": ["live_only"]}]}, "no attached node"),
+        (
+            {"config": {"enabled": False}, "attached_node": "model.p.stg_a"},
+            {"model.p.stg_a": [{"tags": ["live_only"]}]},
+            "enabled model",
+        ),
+        (OFF, {}, "model not disabled"),
+    ],
+)
+def test_any_other_test_without_a_result_still_holds_the_build(
+    tmp_path: Path, test: dict[str, Any], disabled: dict[str, Any], case: str
+) -> None:
+    """Fail closed: only a disabled test of a disabled live-only or private model is exempt."""
+    build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), test, disabled), expected=TOY)
+    assert not build.servable, case
+    assert "1 check(s) the dbt project declares have no result (off_test)" in build.reason(), case
+
+
+def test_a_test_the_contracts_expect_holds_even_when_disabled_with_a_live_only_model(tmp_path: Path) -> None:
+    disabled = {"model.p.live_m": [{"name": "live_m", "config": {"tags": ["live_only"]}}]}
+    expected = rg.Expected(TOY.models, {**TOY.tests, "off_test": "error"})
+    build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), OFF, disabled), expected=expected)
+    assert not build.servable and "the contracts expect have no result (off_test)" in build.reason()
+
+
+def _digest(build_id: str, invocation: str, tables: dict[str, Any]) -> dict[str, Any]:
+    entry = {"rows": 1, "sha256": "a" * 64, "columns_sha256": "b" * 64}
+    return {"build_id": build_id, "invocation_id": invocation, "tables": {k: entry for k in tables}}
+
+
+def test_the_digest_must_describe_this_build_its_run_and_every_table_dbt_built(tmp_path: Path) -> None:
+    """A digest left from another build or dbt run, or one lacking a table the run record says dbt built, holds
+    the build (#1091's review: a stale or wrong digest would be written into build.json for good)."""
+    t = target(tmp_path, GOOD)
+    doc = json.loads((t / "manifest.json").read_text())
+    doc["nodes"]["model.p.stg_a"] |= {"schema": "main", "alias": "stg_a", "config": {"materialized": "table"}}
+    (t / "manifest.json").write_text(json.dumps(doc))
+    build = "build-" + "c" * 64
+    assert rg.digest_problems(t, _digest(build, "inv-1", {"main.stg_a": 1}), build) == []
+    (other_build,) = rg.digest_problems(t, _digest("build-" + "d" * 64, "inv-1", {"main.stg_a": 1}), build)
+    assert f"not build {build}" in other_build
+    (other_run,) = rg.digest_problems(t, _digest(build, "inv-0", {"main.stg_a": 1}), build)
+    assert "not of run inv-1" in other_run
+    (missing,) = rg.digest_problems(t, _digest(build, "inv-1", {"main.other": 1}), build)
+    assert "lacks 1 table(s) dbt built (main.stg_a)" in missing

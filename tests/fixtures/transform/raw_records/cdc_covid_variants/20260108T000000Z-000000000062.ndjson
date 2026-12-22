@@ -4,3 +4,4 @@
 {"usa_or_hhsregion": "USA", "week_ending": "2024-01-06 00:00:00", "variant": "Other", "share": "0.7", "share_lo": "0.68", "share_hi": "0.72", "count_lt10": "0.0", "modeltype": "empiric", "time_interval": "4_week", "creation_date": "2024-01-12 00:00:00"}
 {"usa_or_hhsregion": "5", "week_ending": "2024-01-13 00:00:00", "variant": "JN.1", "share": "0.5", "share_lo": "0.2", "share_hi": "0.8", "count_lt10": "NULL", "modeltype": "smoothed", "time_interval": "biweekly", "creation_date": "2024-01-12 00:00:00"}
 {"usa_or_hhsregion": "5", "week_ending": "2023-12-30 00:00:00", "variant": "JN.1", "share": "0.1", "count_lt10": "1.0", "modeltype": "weighted", "time_interval": "weekly", "creation_date": "2024-01-12 00:00:00"}
+{"usa_or_hhsregion": "USA", "week_ending": "2024-01-13 00:00:00", "variant": "NA", "share": "0.0", "share_lo": "0.0", "share_hi": "0.0", "count_lt10": "NULL", "modeltype": "smoothed", "time_interval": "biweekly", "creation_date": "2024-01-12 00:00:00"}
