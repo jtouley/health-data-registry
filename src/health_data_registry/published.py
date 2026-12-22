@@ -543,14 +543,18 @@ def get_rate(
 # ---------------------------------------------------------------------------------- compare_rates
 
 
-def _pick(points: Sequence[Point], week: int | None) -> dict[Any, Point]:
-    """Each point by what identifies it inside a year: its MMWR week (weekly) or the year itself."""
+def _pick(points: Sequence[Point], week: int | None, key: int | None = None) -> dict[Any, Point]:
+    """Each point by what identifies it inside a year: its MMWR week (weekly) or the year itself. With `key`, the
+    one week asked for is filed under the other side's week, so two different weeks can be set side by side."""
+    if week is not None and key is not None and week != key:
+        found = _pick(points, week)
+        return {key: found[week]} if week in found else {}
     out: dict[Any, Point] = {}
     for p in points:
-        key = stats.mmwr_week(p.when.day)[1] if p.when.day else "year"
-        if week is not None and key != week:
+        k = stats.mmwr_week(p.when.day)[1] if p.when.day else "year"
+        if week is not None and k != week:
             continue
-        out[key] = p
+        out[k] = p
     return out
 
 
@@ -560,6 +564,7 @@ class _Side:
     year: int
     pin: dict[str, Any]
     group: str  # the group's value, '' for a comparison of places or years
+    week: int | None = None  # the MMWR week asked of this side, for a weekly series
 
 
 def _compare_one(
@@ -569,7 +574,6 @@ def _compare_one(
     s: Series,
     a_side: _Side,
     b_side: _Side,
-    week: int | None,
     metric: str | None,
     what: str,
 ) -> tuple[list[list[Any]], list[str]]:
@@ -586,7 +590,8 @@ def _compare_one(
         ]
         for side in (a_side, b_side)
     )
-    a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
+    week = a_side.week
+    a_by, b_by = _pick(a_pts, week), _pick(b_pts, b_side.week, key=week)
     if len(_pick(a_pts, None)) < len(a_pts) or len(_pick(b_pts, None)) < len(b_pts):
         notes.append(
             f"'{s.label}': no comparison, because one side has more than one published figure for the same "
@@ -672,11 +677,7 @@ def _compare_one(
                      None, None, "", f"{OVERLAP_NOT_A_TEST}; compared: {interval_note(ds, s, metric)}", ds.id])  # fmt: skip
     notes.append(
         f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
-        + (
-            f"MMWR week {key} on each side (the latest week both sides have, unless week= was given)"
-            if key != "year"
-            else "one figure per side"
-        )
+        + (_weeks_text(key, week, b_side.week) if key != "year" else "one figure per side")
         + "."
     )
     return rows, notes
@@ -686,6 +687,13 @@ def _group_key(ds: Dataset, s: Series, dim: str) -> tuple[str, str, str, str]:
     """A series with its filter on ``dim`` left out: series of one condition that differ only in that filter."""
     rest = sorted((k, repr(v)) for k, v in s.filters.items() if k != dim)
     return (ds.id, s.condition, s.metric, repr(rest))
+
+
+def _weeks_text(key: Any, week: int | None, other: int | None) -> str:
+    """Which MMWR weeks a comparison sets side by side."""
+    if week != other:
+        return f"MMWR week {week} against week {other}"
+    return f"MMWR week {key} on each side (the latest week both sides have, unless week= was given)"
 
 
 def _nothing_to_compare(
@@ -703,7 +711,8 @@ def _nothing_to_compare(
         )
     if not by_group and same_side:
         return message(
-            "Say what to compare with: another place (other_location), another year (other_year), or another "
+            "Say what to compare with: another place (other_location), another year (other_year), another week "
+            "(week and other_week, for a weekly series), or another "
             "group (group_by with group and other_group).",
             fmt,
             refused="nothing_to_compare",
@@ -728,12 +737,14 @@ def compare_rates(
     group_by: str | None = None,
     group: str | None = None,
     other_group: str | None = None,
+    other_week: int | None = None,
 ) -> Result | Out:
-    """Two places, two years, or two groups of a declared dimension (group_by: group vs other_group)."""
+    """Two places, two years, two weeks (week vs other_week), or two groups of a dimension (group vs other_group)."""
     loc_b = other_location or location
     year_b = other_year if other_year is not None else year
     by_group = group_by is not None
-    same_side = _place_key(loc_b) == _place_key(location) and year_b == year
+    week_b = week if other_week is None else other_week
+    same_side = _place_key(loc_b) == _place_key(location) and (year_b, week_b) == (year, week)
     other_group = other_group or (None if same_side else group)  # one group, between two places or two years
     if (unclear := _nothing_to_compare(by_group, same_side, group, other_group, fmt)) is not None:
         return unclear
@@ -778,18 +789,18 @@ def compare_rates(
                 s = s.model_copy(
                     update={"filters": rest, "label": f"{s.condition} {scale_kind(ds, s)} by {by}"}
                 )
-            a_side = _Side(location, year, {dim.name: group}, str(group))
-            b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group))
+            a_side = _Side(location, year, {dim.name: group}, str(group), week)
+            b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group), week_b)
         else:
             dim = None
-            a_side, b_side = _Side(location, year, {}, ""), _Side(loc_b, year_b, {}, "")
+            a_side, b_side = _Side(location, year, {}, "", week), _Side(loc_b, year_b, {}, "", week_b)
         crude = (
             "the publisher's crude (not age-adjusted) figure"
             if s.publisher_age_adjusted is not None
             else f"the publisher's {scale_kind(ds, s)}"
         )
         metric = s.group_metric if dim is not None else None
-        got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
+        got, said = _compare_one(run, engine, ds, s, a_side, b_side, metric, crude)
         rows += got
         notes += said
         if got and year != year_b:
@@ -808,7 +819,7 @@ def compare_rates(
         if adj is not None and dim is not None and adj.by in (None, dim.name):
             # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
             got, said = _compare_one(
-                run, engine, ds, s, a_side, b_side, week, adj.metric, "the publisher's age-adjusted figure"
+                run, engine, ds, s, a_side, b_side, adj.metric, "the publisher's age-adjusted figure"
             )
             rows += got
             notes += said

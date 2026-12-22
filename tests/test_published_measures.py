@@ -182,6 +182,20 @@ def test_compare_rates_on_weekly_rates_uses_the_same_mmwr_week(real: tuple[Regis
     assert "MMWR week 52" in _text(out)
 
 
+def test_compare_rates_sets_one_week_beside_another_in_the_same_year(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    ask: dict[str, Any] = {"condition": "FluSurv-NET", "location": "Overall", "year": 2026}
+    rows = _rows(analysis.compare_rates(reg, eng, **ask, week=46, other_week=45))
+    figures = [float(r["estimate"]) for r in rows[:2]]
+    assert figures[0] / figures[1] == pytest.approx(1.1, rel=1e-3)  # each fixture week is 1.1 times the last
+    assert "week 46" in str(rows[0]) and "week 45" in str(rows[1])
+    assert "MMWR week 46 against week 45" in _text(
+        analysis.compare_rates(reg, eng, **ask, week=46, other_week=45)
+    )
+    alone = analysis.compare_rates(reg, eng, **ask, other_week=45, fmt="json")
+    assert isinstance(alone, dict) and "week and other_week" in alone["next_step"]
+
+
 def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = analysis.compare_rates(reg, eng, condition="HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)",

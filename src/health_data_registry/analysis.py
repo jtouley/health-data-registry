@@ -2529,15 +2529,23 @@ def compare_rates(
     group_by: str | None = None,
     group: str | None = None,
     other_group: str | None = None,
+    other_week: int | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    if group_by is not None:
+    if other_week is not None and week is None:
+        return message(
+            "To compare two weeks, give both: week and other_week (MMWR weeks).",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with week and other_week; get_series lists the weeks there are.",
+        )
+    if group_by is not None or other_week is not None:
         # Two groups of one declared dimension (sex, race and ethnicity, age group): the publisher's own figures.
         # A condition published only as counts by group has no rate per group here: a group's rate needs that
         # group's own population, and a group's count is never divided by everyone's (it would understate it).
         # Only for a dimension a matched count series declares, with both groups named: anything else falls
         # through to published.compare_rates, which lists the dimensions there are and asks for both groups.
-        dim = _count_group_dimension(registry, condition, group_by, source_id)
+        dim = _count_group_dimension(registry, condition, group_by, source_id) if group_by else None
         if (
             dim is not None
             and group
@@ -2557,6 +2565,7 @@ def compare_rates(
         return published.compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group, source_id=source_id,
+            other_week=other_week,
         )  # fmt: skip
     return published.either(
         fmt,

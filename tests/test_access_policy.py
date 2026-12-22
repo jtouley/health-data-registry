@@ -412,10 +412,11 @@ def test_browser_and_portal_are_decided_per_dataset(tmp_path: Path, monkeypatch:
 
 def test_tableau_view_without_data_is_refused(tmp_path: Path) -> None:
     reg = write_registry(tmp_path / "reg")
-    get = crawl.fetcher(reg, None, sleep=lambda s: None, robots=False, browser=FakeBrowser([]))
+    browser = FakeBrowser([])
+    get = crawl.fetcher(reg, None, sleep=lambda s: None, robots=False, browser=browser)
     with pytest.raises(fetch_mod.FetchRefused) as e:
         get(VIEW)
-    assert e.value.code == "no_data"
+    assert e.value.code == "no_data" and len(browser.calls) == 2  # opened once more, then refused
 
 
 def test_a_browser_host_that_is_not_tableau_returns_the_page(tmp_path: Path) -> None:

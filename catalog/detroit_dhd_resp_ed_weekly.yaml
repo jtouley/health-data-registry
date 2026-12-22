@@ -40,6 +40,7 @@ source:
           "Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
+  - "Each figure is a fraction of all emergency department visits, as the dashboard's data carry it, though its axis reads 'Percent of All ED Visits': multiply by 100 to say it as a percent (0.01 is 1%)."
   - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else."
   - "The dashboard shows only its most recent weeks (7 weeks on 2026-11-24); older weeks drop off and are not kept here."
   - "Which emergency departments are counted, and whether a visit is placed in Detroit by the patient's residence or the hospital's address, is not stated (see the contract's open questions)."

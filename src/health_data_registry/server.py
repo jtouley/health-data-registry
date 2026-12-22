@@ -75,7 +75,7 @@ Intent → tool. Each tool's own description carries its arguments and caveats.
 locations=[...], year_start=..., year_end=..., source_id=...)
   how common per 100,000 here: get_rate(condition=..., year=..., locations=[...])
   higher here than there, or now than then: compare_rates(condition=..., location=..., year=..., \
-other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series)
+other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series, with other_week=... to compare two weeks)
   is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
   does age explain a difference: age_adjust(condition=..., location=..., year=...)
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
@@ -489,13 +489,14 @@ def build_server(
         other_group: str | None = None,
         page: int | None = None,
         pin: str | None = None,
+        other_week: int | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it higher here than there, now than then, or in one group than another? Rate ratio and rate
         difference with 95% intervals, between two places in one year (other_location), one place in two years
         (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
         publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
-        week to compare (default: the latest week both sides have). Two groups of a published rate: group_by (a
+        week to compare (default: the latest week both sides have); with other_week, that week against another. Two groups of a published rate: group_by (a
         dimension describe_dataset lists, e.g. sex), group and other_group.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
@@ -504,7 +505,7 @@ def build_server(
             lambda: analysis.compare_rates(
                 reg, eng, condition=condition, location=location, year=year, other_location=other_location,
                 other_year=other_year, source_id=source_id, week=week, group_by=group_by, group=group,
-                other_group=other_group, page=page, pin=pin, fmt=fmt,
+                other_group=other_group, other_week=other_week, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip

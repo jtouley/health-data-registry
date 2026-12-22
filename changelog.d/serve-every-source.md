@@ -23,3 +23,5 @@
 - A WHO figure printed as "<0.01" is marked as a limit; until now it was shown as exactly 0.01.
 - A question about one source is no longer refused because the Census population file couldn't be read.
 - A comparison of two places or years uses the publisher's own rates when the counts give no ratio.
+- `compare_rates` can set one week of a weekly series beside another (`week` and `other_week`).
+- A dashboard that opens without its data is opened once more before the answer says it couldn't be read.
