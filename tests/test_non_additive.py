@@ -480,17 +480,9 @@ def test_query_sql_still_refuses_a_conditional_sum_of_values(sql: str) -> None:
 
 def _ruled(sql: str) -> Any:
     """The guard on a table with every SumRules rule: total rows, per-week counts and measures (as NNDSS has)."""
-    from health_data_registry.sql_guard import SumRules
+    from tests.sql_guard_helpers import NNDSS_LIKE_RULE, NNDSS_LIKE_TABLES
 
-    rule = SumRules(
-        total_rows="location2 IS NOT NULL",
-        areas=frozenset({"states", "location2"}),
-        measures=frozenset({"m1"}),
-        per_week=frozenset({"m1"}),
-        within="week",
-    )
-    tables = {"n": frozenset({"states", "location2", "week", "m1"})}
-    return guard_sql(sql, allowed_tables=tables, sum_rules={"n": rule}, max_rows=10)
+    return guard_sql(sql, allowed_tables=NNDSS_LIKE_TABLES, sum_rules={"n": NNDSS_LIKE_RULE}, max_rows=10)
 
 
 def test_a_sum_of_ones_and_count_if_follow_the_tables_rules_alike() -> None:

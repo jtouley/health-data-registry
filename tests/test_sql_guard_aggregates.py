@@ -15,15 +15,9 @@ import duckdb
 import pytest
 
 from health_data_registry.sql_guard import GuardedQuery, SumRules, Suppressed, guard_sql
+from tests.sql_guard_helpers import NNDSS_LIKE_RULE as RULE
+from tests.sql_guard_helpers import NNDSS_LIKE_TABLES as TABLES
 
-RULE = SumRules(
-    total_rows="location2 IS NOT NULL",
-    areas=frozenset({"states", "location2"}),
-    measures=frozenset({"m1"}),
-    per_week=frozenset({"m1"}),
-    within="week",
-)
-TABLES = {"n": frozenset({"states", "location2", "week", "m1"})}
 # Two states and the national total row (location2 set), over two weeks; Ohio's week 2 has no number.
 ROWS = (
     "('Michigan', NULL, 1, 4), ('Michigan', NULL, 2, 6), ('Ohio', NULL, 1, 3), ('Ohio', NULL, 2, NULL), "

@@ -217,21 +217,32 @@ _FUNCTIONS: Final = _classes(
 )  # fmt: skip
 
 # DuckDB functions sqlglot does not type (they parse as Anonymous), by lower-case name.
-_ANONYMOUS_FUNCTIONS: Final = frozenset(
+# Aggregates other than sums (issues #214, #298). A sum is held to every SumRules rule by _apply_sum_rules; any other
+# aggregate across areas, or of a count with no number, or across weeks, is qualified here the same way: worked out as
+# asked, with a note citing the rule and, for a whole output column, the figure without that problem beside it.
+_ANONYMOUS_AGGREGATES: Final = frozenset(
     {
-        "date_part", "datepart", "make_date", "make_timestamp", "epoch", "dayname", "monthname",
-        "yearweek", "isodow", "isoyear", "century", "decade", "era", "to_years", "to_months",
-        "to_days", "age", "try_strptime", "today", "now", "current_localtimestamp",
-        "ifnull", "round_even", "even", "pi", "isfinite", "gcd", "lcm", "factorial", "fdiv", "fmod",
-        "lcase", "ucase", "ltrim", "rtrim", "instr", "strpos", "position", "prefix",
-        "suffix", "strip_accents", "regexp_split_to_array", "string_split", "str_split",
-        "bit_length", "char_length", "len", "list_value", "array_length",
-        "fsum", "favg", "sumkahan", "kahan_sum", "product", "geomean", "geometric_mean", "entropy",
-        "mad", "quantile", "quantile_disc", "quantile_cont", "bool_and", "bool_or",
-        "max_by", "min_by", "arg_max_null", "arg_min_null", "count_star", "var_samp",
-        "var_pop", "stddev_samp", "stddev_pop", "regr_avgx", "regr_avgy", "regr_sxx", "regr_syy",
+        "favg", "product", "geomean", "geometric_mean", "entropy", "mad", "quantile", "quantile_disc",
+        "quantile_cont", "bool_and", "bool_or", "max_by", "min_by", "arg_max_null", "arg_min_null", "count_star",
+        "var_samp", "var_pop", "stddev_samp", "stddev_pop", "regr_avgx", "regr_avgy", "regr_sxx", "regr_syy",
         "regr_sxy",
     }
+)  # fmt: skip
+
+_ANONYMOUS_FUNCTIONS: Final = (
+    frozenset(
+        {
+            "date_part", "datepart", "make_date", "make_timestamp", "epoch", "dayname", "monthname",
+            "yearweek", "isodow", "isoyear", "century", "decade", "era", "to_years", "to_months",
+            "to_days", "age", "try_strptime", "today", "now", "current_localtimestamp",
+            "ifnull", "round_even", "even", "pi", "isfinite", "gcd", "lcm", "factorial", "fdiv", "fmod",
+            "lcase", "ucase", "ltrim", "rtrim", "instr", "strpos", "position", "prefix",
+            "suffix", "strip_accents", "regexp_split_to_array", "string_split", "str_split",
+            "bit_length", "char_length", "len", "list_value", "array_length",
+            "fsum", "sumkahan", "kahan_sum",
+        }
+    )
+    | _ANONYMOUS_AGGREGATES
 )  # fmt: skip
 
 # Keyword arguments sqlglot keeps as Var: units, and ALL in GROUP BY ALL / ORDER BY ALL.
@@ -902,10 +913,6 @@ def _check_rewritten(node: exp.Expr) -> None:
         )
 
 
-def _is_constant(node: exp.Expr | None) -> bool:
-    return isinstance(node, exp.Literal | exp.Null | exp.Boolean)
-
-
 def _string_literal_length(node: exp.Expr | None) -> int | None:
     if isinstance(node, exp.Literal) and node.is_string:
         return len(node.name)
@@ -941,19 +948,22 @@ def _is_splitter(node: exp.Expr) -> bool:
 def _node_size(node: exp.Expr, children: list[int], column_size: int) -> int:
     """How large one node's value can be, in units of the largest value a table cell holds, from its children's.
 
-    A cell is 1 and a constant 0 (the query's own text is short). Joining values (||, concat, concat_ws, lists,
-    structs) adds their sizes; replace, regexp_replace and the splitters multiply; every other node is no larger
-    than its largest input.
+    A cell is 1, a padded string is at least 1, and a constant 0 (the query's own text is short). Joining values
+    (||, concat, concat_ws, lists, structs) adds their sizes; replace, regexp_replace (on at least 1 unit so
+    constant or padded inputs cannot multiply by 0) and the splitters multiply; every other node is no larger than
+    its largest input.
     """
     if isinstance(node, exp.Column | exp.Star):
         return column_size
+    if isinstance(node, exp.Pad):
+        return max(1, max(children, default=0))
     if isinstance(node, exp.ConcatWs):
         separator, *values = children or [0]
         return sum(values) + separator * max(0, len(values) - 1)
     if isinstance(node, exp.DPipe | exp.Concat | exp.Array | exp.Struct):  # after ConcatWs, a Concat
         return sum(children)
     if isinstance(node, exp.Replace | exp.RegexpReplace):
-        return children[0] * _factor(node) if children else 0
+        return max(1, children[0]) * _factor(node) if children else 0
     if _is_splitter(node):
         return (children[0] if children else 0) * SPLIT_GROWTH
     return max(children, default=0)
@@ -1437,14 +1447,7 @@ def _check_sums(
         cols = loose.get(source.name.casefold(), frozenset())
         excused = (across or {}).get(source.name.casefold(), {})
         for n in sums:
-            window = n.find_ancestor(exp.Window)
-            held = set(grouped)
-            if window is not None and window.find_ancestor(exp.Select) is select:
-                held |= {
-                    (p.table.casefold(), p.name.casefold())
-                    for p in (_bare(x) for x in window.args.get("partition_by") or [])
-                    if isinstance(p, exp.Column)
-                }
+            _, held = _window_held(n, select, frozenset(), grouped)
             # Only a plain sum of one of this table's columns, sum(deaths), may add across a column `across`
             # names: sum(deaths / total_deaths) adds ratios, which never add up.
             arg = _summed_column(n)
@@ -1637,10 +1640,7 @@ def _apply_sum_rules(
         # WHERE m1 IS NOT NULL (or m1 > 0) before sum(m1) can drop the counts with no number before the sum sees
         # them, so a count of them beside the sum would read 0 as fact: it is left empty instead.
         # A JOIN's ON reads rows the same way, so it counts as well.
-        filters = [
-            *([where] if where is not None else []),
-            *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
-        ]
+        filters = _select_filters(select, where)
         where_measures = {
             c.name.casefold()
             for f in filters
@@ -1648,14 +1648,7 @@ def _apply_sum_rules(
             if c.name.casefold() in rule.measures and own(c)
         }
         for n in sums:
-            held = set(pinned) | grouped
-            window = n.find_ancestor(exp.Window)
-            if window is not None and window.find_ancestor(exp.Select) is select:
-                held |= {
-                    (p.table.casefold(), p.name.casefold())
-                    for p in (_bare(x) for x in window.args.get("partition_by") or [])
-                    if isinstance(p, exp.Column)
-                }
+            _, held = _window_held(n, select, pinned, grouped)
 
             def is_held(col: str, held: set[tuple[str, str]] = held, a: str = a) -> bool:
                 return bool({("", col), (a, col)} & held)
@@ -1706,19 +1699,9 @@ def _apply_sum_rules(
                 if item is None:
                     empties_unseen |= {c.name for c in measured}
                 else:
-                    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
                     # A WHERE or the sum's own FILTER that reads the count can drop its empty values first, so a
                     # count of them would read 0 as fact: it is left empty instead.
-                    own_filter = {
-                        x.name.casefold()
-                        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
-                    }
-                    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
-                    counted = (
-                        exp.cast(exp.Null(), "BIGINT")
-                        if hidden
-                        else _filtered(item[0], exp.Count(this=exp.Star()), empty)
-                    )
+                    counted = _empty_count_expr(item[0], n, measured, where_measures)
                     empties_beside.append(_beside(select, counted, f"{item[1]}_values_with_no_number"))
         notes += _sum_notes(
             source.name,
@@ -1757,17 +1740,6 @@ def _apply_sum_rules(
     return notes
 
 
-# Aggregates other than sums (issues #214, #298). A sum is held to every SumRules rule by _apply_sum_rules; any other
-# aggregate across areas, or of a count with no number, or across weeks, is qualified here the same way: worked out as
-# asked, with a note citing the rule and, for a whole output column, the figure without that problem beside it.
-_ANONYMOUS_AGGREGATES: Final = frozenset(
-    {
-        "favg", "product", "geomean", "geometric_mean", "entropy", "mad", "quantile", "quantile_disc",
-        "quantile_cont", "bool_and", "bool_or", "max_by", "min_by", "arg_max_null", "arg_min_null", "count_star",
-        "var_samp", "var_pop", "stddev_samp", "stddev_pop", "regr_avgx", "regr_avgy", "regr_sxx", "regr_syy",
-        "regr_sxy",
-    }
-)  # fmt: skip
 # Window functions: they read the rows of their window (a rank, the row before), take no FILTER, and get the WHERE
 # that leaves total rows out as their next step.
 _WINDOW_ONLY: Final = _classes(
@@ -1839,6 +1811,24 @@ def _window_held(
     return window, held
 
 
+def _select_filters(select: exp.Select, where: exp.Expr | None) -> list[exp.Expr]:
+    return [
+        *([where] if where is not None else []),
+        *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
+    ]
+
+
+def _empty_count_expr(
+    base: exp.Expr, n: exp.Expr, measured: Sequence[exp.Column], where_measures: set[str]
+) -> exp.Expr:
+    own_filter = {
+        x.name.casefold() for x in (base.args["expression"].find_all(exp.Column) if base is not n else ())
+    }
+    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
+    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
+    return exp.cast(exp.Null(), "BIGINT") if hidden else _filtered(base, exp.Count(this=exp.Star()), empty)
+
+
 def _qualify_agg_empty(
     select: exp.Select,
     n: exp.Expr,
@@ -1852,15 +1842,7 @@ def _qualify_agg_empty(
     if item is None:
         acc.empties_unseen.setdefault(shown, set()).update(c.name for c in measured)
         return
-    own_filter = {
-        x.name.casefold()
-        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
-    }
-    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
-    empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
-    counted = (
-        exp.cast(exp.Null(), "BIGINT") if hidden else _filtered(item[0], exp.Count(this=exp.Star()), empty)
-    )
+    counted = _empty_count_expr(item[0], n, measured, where_measures)
     acc.empties_beside.append(_beside(select, counted, f"{item[1]}_values_with_no_number"))
 
 
@@ -1938,10 +1920,10 @@ def _qualify_one_aggregate(
 
 
 def _qualify_indirect_source(
+    aggregates: Sequence[exp.Expr],
     source: Scope,
     tables: Mapping[str, frozenset[str]],
     rules: Mapping[str, SumRules],
-    aggregates: Sequence[exp.Expr],
 ) -> list[str]:
     ruled = sorted(t for t in _reachable(source, tables) if rules.get(t))
     if not ruled:
@@ -1971,18 +1953,15 @@ def _qualify_aggregates(
     if not isinstance(select, exp.Select) or not rules or not aggregates:
         return []
     where = select.args.get("where")
+    filters = _select_filters(select, where)
     pinned = pinned_columns(where.this if where is not None else None)
     grouped = _grouped_columns(select)
-    sources = scope.selected_sources
     owners = _owners(scope, tables)
-    filters = [
-        *([where] if where is not None else []),
-        *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
-    ]
+    sources = scope.selected_sources
     notes: list[str] = []
     for alias, (_node, source) in sources.items():
         if not isinstance(source, exp.Table):
-            notes += _qualify_indirect_source(source, tables, rules, aggregates)
+            notes += _qualify_indirect_source(aggregates, source, tables, rules)
             continue
         rule = rules.get(source.name.casefold())
         if not rule:
