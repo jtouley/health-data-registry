@@ -317,7 +317,7 @@ def test_a_restricted_licence_check_is_named_and_its_details_stay_private(
     report = lc.run_checks(repo, "checks", sleep=lambda s: None, catalog=catalog)
     assert seen == [repo]
     who = report.failed["checks/test_who.py::test_value"]
-    assert "who_like" in who and "stay private" in who and "SECRET-VALUE-123" not in who
+    assert "who_like" in who and "not quoted" in who and "SECRET-VALUE-123" not in who
     unknown = report.failed["checks/test_unnamed.py::test_x"]
     assert "names no catalogued dataset" in unknown and "VALUE-456" not in unknown
     # An open dataset's message is still shown.
@@ -576,3 +576,23 @@ def test_the_issue_command_checks_its_arguments_and_fails_in_plain_words(
 
     assert lc.main([*args, RUN_URL], broken, api.send) == 1
     assert "::error::The tracking issue could not be updated" in capsys.readouterr().out
+
+
+def test_restricted_pytest_output_never_reaches_public_log(
+    lc: ModuleType, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(lc, tmp_path, {"test_who.py": RESTRICTED})
+    report = lc.run_checks(repo, "checks", sleep=lambda s: None, catalog=lambda _r: {"who_like": False})
+    captured = capfd.readouterr()
+    assert "SECRET-VALUE-123" not in captured.out and "SECRET-VALUE-123" not in captured.err
+    msg = report.failed["checks/test_who.py::test_value"]
+    assert "not quoted" in msg and "in the run's own pytest output" not in msg
+
+
+@pytest.mark.parametrize("raw", [".inf", "6000"])
+def test_retry_wait_rejects_non_finite_and_excessive_values(lc: ModuleType, tmp_path: Path, raw: str) -> None:
+    cfg = tmp_path / lc.LIVE_CHECKS_CONFIG
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(f"retry_wait_s: {raw}\n", encoding="utf-8")
+    with pytest.raises(lc.ConfigError):
+        lc.retry_wait(tmp_path)

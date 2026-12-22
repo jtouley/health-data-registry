@@ -395,7 +395,7 @@ the Friday drift check or the Tuesday refresh.
    assertion message can quote that much of a value the publisher sent. The live job keeps a message only for a
    check whose module names catalogued datasets that all allow redistribution, read from the catalog's licences;
    a check of a restricted source (WHO GHO, say; hard rule 10), one that names no catalogued dataset, or any
-   check when the catalog can't be read, is listed by its test id with a line saying its details stay private.
+   check when the catalog can't be read, is listed by its test id with a line saying its details are not quoted in the report or public job log.
 
 The workflow is in the weekly keep-alive list. To reproduce a failure locally, run `make test-network`; to run
 the nightly job by hand, `gh workflow run live-checks.yml` (from another branch it runs the checks but leaves the

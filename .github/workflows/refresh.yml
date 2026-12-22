@@ -73,6 +73,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -121,6 +122,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           # Nothing from another run's cache reaches a published release.
           enable-cache: false
@@ -143,6 +145,8 @@ jobs:
 
   raw:
     name: Archive raw bytes (private, optional)
+    # raw holds an HF token and runs repository code, so it waits for verify; if main hasn't passed CI yet,
+    # re-running verify and raw within 7 days recovers the load from the fetch artifact.
     needs: [plan, fetch, verify]
     if: ${{ !cancelled() && needs.verify.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
@@ -170,6 +174,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.gate.outputs.go == 'true'
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -218,6 +223,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -313,6 +319,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)

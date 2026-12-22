@@ -186,7 +186,8 @@ def attempt(root: Path, lake: Path, tmp: Path, name: str, selection: list[str]) 
         *selection,
     ]
     cmd = [sys.executable, str(Path(__file__).resolve()), "child", "--results", str(results), "--", *args]
-    done = subprocess.run(cmd, cwd=root, env=env, check=False)
+    # Capture child pytest output so restricted-licence assertion text never reaches the public Actions job log.
+    done = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True, check=False)
     try:
         data = json.loads(results.read_text("utf-8"))
         return Attempt(
@@ -239,16 +240,21 @@ class ConfigError(ValueError):
     """The control-plane config this script reads is missing a value or holds a wrong one."""
 
 
+MAX_RETRY_WAIT_S = 600.0
+
+
 def retry_wait(root: Path = ROOT) -> float:
     """Seconds to wait before the one retry: retry_wait_s in control_plane/live_checks.yaml, a positive number.
 
-    Fails closed: a missing file, section or key, or a value that is not a positive number, raises ConfigError."""
+    Fails closed: a missing file, section or key, or a value outside (0, MAX_RETRY_WAIT_S], raises ConfigError."""
+    import math
+
     import yaml  # the live job installs the project; the issue job never calls this
 
     where = f"{RETRY_WAIT_KEY} in {LIVE_CHECKS_CONFIG.as_posix()}"
     fix = (
-        f"Set {where} to the seconds to wait before retrying a failed check (a positive number), in a pull request"
-        " that changes nothing else (hard rule 16)."
+        f"Set {where} to the seconds to wait before retrying a failed check (a positive number up to "
+        f"{int(MAX_RETRY_WAIT_S)}), in a pull request that changes nothing else (hard rule 16)."
     )
     try:
         data: Any = yaml.safe_load((root / LIVE_CHECKS_CONFIG).read_text(encoding="utf-8"))
@@ -259,7 +265,12 @@ def retry_wait(root: Path = ROOT) -> float:
     if not isinstance(data, dict) or RETRY_WAIT_KEY not in data:
         raise ConfigError(f"The live checks' retry wait is not set: {where} is missing. {fix}")
     data = data[RETRY_WAIT_KEY]
-    if isinstance(data, bool) or not isinstance(data, (int, float)) or not data > 0 or data != data:
+    if (
+        isinstance(data, bool)
+        or not isinstance(data, (int, float))
+        or not math.isfinite(data)
+        or not 0 < data <= MAX_RETRY_WAIT_S
+    ):
         raise ConfigError(
             f"The live checks' retry wait is not a positive number of seconds: {where} is {data!r}. {fix}"
         )
@@ -277,7 +288,7 @@ def catalog_licences(root: Path = ROOT) -> dict[str, bool] | None:
 
         reg = load_registry(root)
         return {k: bool(ds.entry.licence.redistribution) for k, ds in reg.datasets.items()}
-    except Exception:  # unreadable catalog: every message stays private (private_reason)
+    except Exception:  # unreadable catalog: every message is withheld (private_reason)
         return None
 
 
@@ -285,7 +296,7 @@ def private_reason(root: Path, test_id: str, licences: Mapping[str, bool] | None
     """Why a failed check's message stays out of the report (hard rule 10), or None when it may be shown."""
     if test_id in (RUN_ID, WRITES_ID):
         return None
-    tail = "and its details stay private; the full message is in the run's own pytest output"
+    tail = "so its details are not quoted in the report or public job log"
     if licences is None:
         return f"the catalog could not be read to find this check's licence, {tail}"
     module = (root / test_id.split("::", 1)[0]).resolve()

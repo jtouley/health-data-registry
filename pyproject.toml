@@ -81,11 +81,10 @@ transform = [
 ]
 
 [tool.uv]
-# The one uv the project uses, pinned exactly (#521, #1031): every uv (local, and CI's setup-uv, which reads this when
-# no version is given, the Trusted gate included) refuses to run as any other version, so none rewrites uv.lock in
-# another format and the gate's uv changes only through a pull request. Bump it here, alone or with the lock, to move
-# every workflow at once.
-required-version = "==0.11.32"
+# Minimum uv version for lockfile compatibility. This is a lower bound, not an exact pin, so Dependabot (which runs
+# its own newer bundled uv) and cross-commit workflows (routing.yml, sealed-test.yml) are not refused. The exact uv
+# version pinned for CI workflows and space/Dockerfile lives in .uv-version (checked by tests/test_uv_pin.py).
+required-version = ">=0.11.32"
 default-groups = ["dev", "transform"]
 
 [build-system]
