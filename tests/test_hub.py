@@ -1223,3 +1223,76 @@ def test_a_source_that_hasnt_passed_the_go_live_checks_is_served_from_the_releas
     assert eng.manifest("toy_cases").origin == "hub"
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis"})
     assert out["rows"] and CHECKS_PENDING in out["caveats"]
+
+
+def test_warm_cache_restart_serves_pinned_tag_when_tag_lookup_is_down(
+    tmp_path: Path, reg: Registry, released: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a warm cache, restarting while the Hub's tag lookup is down still serves the pinned tag."""
+    from types import SimpleNamespace
+
+    import huggingface_hub
+
+    def fake_download(repo: str, filename: str, **kw: Any) -> str:
+        target = Path(kw["local_dir"]) / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((released / filename).read_bytes())
+        return str(target)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    tag = f"release-{RUN}"
+    commit = "a" * 40
+
+    class LiveRefs:
+        def list_repo_refs(self, repo: str, *, repo_type: str) -> Any:
+            return SimpleNamespace(tags=[SimpleNamespace(name=tag, target_commit=commit)])
+
+    cache = tmp_path / "c"
+    first = Hub(url=f"hf://datasets/org/hub@{tag}", cache=cache, api=LiveRefs())
+    _, m1 = first.snapshot(reg.get("toy_cases"))
+    assert m1.release_commit == commit
+
+    # Now both the refs API and downloads fail (Hub is down): a fresh Hub on the same cache still answers.
+    class DeadRefs:
+        def list_repo_refs(self, repo: str, *, repo_type: str) -> Any:
+            raise OSError("hub down")
+
+    def offline_download(*a: Any, **kw: Any) -> str:
+        raise OSError("hub down")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", offline_download)
+    restarted = Hub(url=f"hf://datasets/org/hub@{tag}", cache=cache, api=DeadRefs())
+    _, m2 = restarted.snapshot(reg.get("toy_cases"))
+    assert (m2.release_ref, m2.release_commit) == (tag, commit)
+
+
+def test_bad_build_warning_passes_through_privacy_filter(
+    tmp_path: Path, reg: Registry, released: Path
+) -> None:
+    import io
+    import logging
+
+    from health_data_registry import hosted
+
+    # Corrupt build.json in a local copy so checked_build logs its warning and refuses.
+    rel_copy = tmp_path / "rel"
+    shutil.copytree(released, rel_copy)
+    manifest = json.loads((rel_copy / "manifest.json").read_text(encoding="utf-8"))
+    (rel_copy / "build.json").write_text("{not json", encoding="utf-8")
+    build_ref = {"build_id": "build-" + "a" * 64, "manifest": "build.json", "sha256": "0" * 64}
+    manifest["build"] = build_ref
+    manifest["files"]["build.json"] = {"sha256": "0" * 64}
+    manifest["sources"]["toy_cases"]["build"] = build_ref
+    (rel_copy / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    buf = io.StringIO()
+    handler = hosted.configure_logging(buf)
+    try:
+        h = Hub(url=str(rel_copy), cache=tmp_path / "c")
+        with pytest.raises(HubError) as exc:
+            h.snapshot(reg.get("toy_cases"))
+        assert exc.value.code == "hub_bad_build"
+    finally:
+        logging.getLogger().removeHandler(handler)
+    logged = buf.getvalue()
+    assert "hub release build.json refused" in logged and "details withheld" not in logged

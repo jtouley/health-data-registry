@@ -151,6 +151,18 @@ def test_a_set_operation_over_a_star_gets_a_total_order(con: duckdb.DuckDBPyConn
         )
 
 
+def test_set_operation_star_with_qualified_order_by_runs_in_duckdb(con: duckdb.DuckDBPyConnection) -> None:
+    """Table-qualified ORDER BY keys over a star set operation must have their qualifier stripped on the outer query."""
+    for sql in (
+        "SELECT * FROM deaths UNION SELECT * FROM deaths ORDER BY deaths.year",
+        "SELECT * FROM deaths AS d UNION SELECT * FROM deaths AS d ORDER BY d.year DESC",
+        "SELECT * FROM deaths INTERSECT SELECT * FROM deaths ORDER BY deaths.year",
+        "SELECT * FROM deaths EXCEPT SELECT * FROM deaths ORDER BY deaths.year",
+    ):
+        q = guard_sql(sql, allowed_tables=TABLES, ordered=True)
+        run_guarded(con, q)
+
+
 def test_guard_regeneratesSqlWithoutComments() -> None:
     q = guard("SELECT /* hidden */ state -- note\nFROM deaths")
     assert "hidden" not in q.sql and "note" not in q.sql

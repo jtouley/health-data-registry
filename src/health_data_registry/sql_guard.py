@@ -383,6 +383,8 @@ def _total_order(tree: exp.Query) -> exp.Query:
         limit, offset = tree.args.get("limit"), tree.args.get("offset")
         for key in ("order", "limit", "offset"):
             tree.set(key, None)
+        for col in order.find_all(exp.Column):
+            col.set("table", None)
         outer = exp.select(exp.Star()).from_(exp.Subquery(this=tree))
         order.append("expressions", exp.Ordered(this=star, nulls_first=False))
         outer.set("order", order)

@@ -639,6 +639,8 @@ class CallGuard:
         self._state = threading.Lock()  # guards _owner and _stuck
         self._owner: object | None = None  # the call that holds _lock now
         self._free_owners: set[object] = set()  # the engine-free calls that hold a slot now
+        self._free_stuck: list[threading.Thread] = []  # overrun engine-free workers still running
+        self._free_exhausted_since: float | None = None  # clock() when every engine-free slot became stuck
         self._stuck: list[threading.Thread] = []  # workers that outlived their deadline and are still running
 
     def poison_reasons(self) -> list[str]:
@@ -656,6 +658,23 @@ class CallGuard:
             reasons.append("a query process did not stop when it was killed")
         return reasons
 
+    def _check_free_stuck(self, now: float) -> tuple[int, bool]:
+        """Prune finished engine-free stragglers; return (alive count, overdue for restart when all slots are stuck)."""
+        with self._state:
+            self._free_stuck = [t for t in self._free_stuck if t.is_alive()]
+            count = len(self._free_stuck)
+            exhausted = count >= self.cfg.engine_free_calls
+            if exhausted and self._free_exhausted_since is None:
+                self._free_exhausted_since = now
+                log.warning("every engine-free tool slot (%d) is stuck past its deadline", count)
+            elif not exhausted and self._free_exhausted_since is not None:
+                self._free_exhausted_since = None
+            overdue = (
+                self._free_exhausted_since is not None
+                and now - self._free_exhausted_since >= self.cfg.poisoned_exit_s
+            )
+        return count, overdue
+
     def poisoned(self) -> bool:
         """True while anything that outlived its call is still running; it clears itself when they end.
 
@@ -664,6 +683,7 @@ class CallGuard:
         """
         reasons = self.poison_reasons()
         now = self._clock()
+        _, free_overdue = self._check_free_stuck(now)
         with self._state:
             if reasons and self._since is None:
                 self._since = now
@@ -673,7 +693,9 @@ class CallGuard:
                 log.warning("engine no longer poisoned after %.0f s", now - self._since)
                 self._since = self._since_wall = None
             self._reasons = reasons
-            overdue = self._since is not None and now - self._since >= self.cfg.poisoned_exit_s
+            overdue = (
+                self._since is not None and now - self._since >= self.cfg.poisoned_exit_s
+            ) or free_overdue
         if overdue:
             log.warning("engine poisoned for over %.0f s; exiting so the platform restarts the server",
                         self.cfg.poisoned_exit_s)  # fmt: skip
@@ -686,11 +708,13 @@ class CallGuard:
         poisoned = self.poisoned()
         with self._state:
             since, wall, reasons = self._since, self._since_wall, list(self._reasons)
+            free_stuck = len(self._free_stuck)
         return {
             "poisoned": poisoned,
             "poisoned_since": wall if poisoned else None,
             "poisoned_for_s": round(self._clock() - since, 1) if poisoned and since is not None else None,
             "poisoned_reasons": reasons,
+            "engine_free_stuck": free_stuck,
             "restarts_after_s": self.cfg.poisoned_exit_s,
         }
 
@@ -778,13 +802,17 @@ class CallGuard:
     def _handle_stuck(
         self, worker: threading.Thread, engine_free: bool, owner: object, budget: float, fmt: Fmt
     ) -> tuple[tuple[Literal["failed"], str], Out]:
-        if not engine_free:
+        if engine_free:
+            # An engine-free call holds no engine, so nothing is poisoned or interrupted; it keeps its slot until
+            # it ends, is shown on /healthz, and triggers the restart timer if every slot stays stuck.
+            with self._state:
+                self._free_stuck.append(worker)
+        else:
             # The body ignored its deadline (e.g. inside a library call): answer anyway and poison until it ends.
             self._interrupt()
             with self._state:
                 self._stuck.append(worker)
             self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
-        # An engine-free call holds no engine, so nothing is poisoned or interrupted; it keeps its slot until it ends.
         return ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
 
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:

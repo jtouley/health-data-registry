@@ -62,7 +62,7 @@ from health_data_registry.staging import Staged, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
 # Manifest fields the read path fills from a hub release; a snapshot's own manifest.json never carries them.
-READ_PATH_ONLY = frozenset({"build_id", "build_manifest_sha256"})
+READ_PATH_ONLY = frozenset({"build_id", "build_manifest_sha256", "release_commit"})
 APP_NAME = "health-data-registry"
 # The data files of a snapshot whose sha256 the manifest records and every read checks.
 SNAPSHOT_FILES = ("data.duckdb", "data.parquet")

@@ -717,7 +717,7 @@ def test_a_poisoned_engine_is_logged_once_shown_on_health_and_restarts_after_a_w
         assert not guard.poisoned()
         assert any("no longer poisoned" in r.getMessage() for r in caplog.records)
     assert guard.poison_status() == {"poisoned": False, "poisoned_since": None, "poisoned_for_s": None,
-                                     "poisoned_reasons": [], "restarts_after_s": 60}  # fmt: skip
+                                     "poisoned_reasons": [], "engine_free_stuck": 0, "restarts_after_s": 60}  # fmt: skip
 
 
 def test_the_warm_start_measures_whether_the_memory_limit_holds(tmp_path: Path) -> None:

@@ -89,8 +89,6 @@ log = logging.getLogger(__name__)
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 4096  # address space: DuckDB's 2 GB memory_limit, its baseline (~1-1.5 GiB) and headroom
 MIN_MEMORY_MB = 1024  # under this DuckDB can't even start reliably
-# Parent-process cap on one child reply (JSON expands several-fold in json.loads; cap independently of RLIMIT_AS).
-MAX_REPLY_BYTES = 64 * MIB
 # The child's OS memory limits: RLIMIT_DATA takes the same bound as RLIMIT_AS (HDR_QUERY_MEMORY_MB), never more.
 MEMORY_LIMITS = ("RLIMIT_AS", "RLIMIT_DATA")
 PROC_STATUS = "/proc/self/status"  # Linux only; where it doesn't exist the probe reports nothing
@@ -496,7 +494,7 @@ class Isolation:
     def context(self) -> Any:
         if self._ctx is None:
             if running_as_root():
-                log.warning(
+                logging.getLogger("health_data_registry.hosted.metrics").warning(
                     "query isolation is running as root: the hub cache's read-only files don't bind root, so run "
                     "the hosted server as an unprivileged user (the Space image runs as uid 1000)"
                 )
@@ -572,7 +570,7 @@ class Isolation:
         killer.daemon = True
         killer.start()
         try:
-            data = self._read(reader, wait, killed, min(self.memory_mb * MIB, MAX_REPLY_BYTES))
+            data = self._read(reader, wait, killed, self.memory_mb * MIB)
         finally:
             with state:
                 done = True

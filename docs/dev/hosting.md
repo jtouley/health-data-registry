@@ -106,22 +106,20 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   operator who sees `poisoned_for_s` growing on `/healthz` restarts the Space from its Settings page.
   - **The check.** On a test copy of the Space (never the live one while clinicians use it), set the Space
     variable `HDR_POISONED_EXIT_S` to a short time, such as `60`, and poison the engine with a query that
-    outlives its call (or stop the process with `kill -s KILL` on the server's PID from the Space's dev mode,
-    which exits it the same way from the platform's point of view). Watch the Space's status and its container
-    logs for the next 10 minutes, and note which happens: the status goes back to "Running" with a new
-    container's start-up lines in the logs (the Space restarts exited containers), or it stays at "Runtime
-    error" until someone presses Restart. Then set `HDR_POISONED_EXIT_S` back (unset it for the 900 s default)
-    and write the result here, with the date.
+    outlives its call. Confirm in the container logs that the old process actually exited with code 70, then
+    watch the Space's status and its container logs for the next 10 minutes and note which happens: the status
+    goes back to "Running" with a new container's start-up lines in the logs (the Space restarts exited
+    containers), or it stays at "Runtime error" until someone presses Restart. Then set `HDR_POISONED_EXIT_S`
+    back (unset it for the 900 s default) and write the result here, with the date.
   - **If it restarts on its own,** replace this paragraph with that fact; nothing else changes.
   - **If it doesn't,** the exit leaves the Space down until a person restarts it, which is worse than staying
     up and refusing. Two fixes, in the order to try: first, check whether the Space acts on the image's
     `HEALTHCHECK` at all (an unhealthy container restarted while it is still running): `/healthz` already
     answers 503 while poisoned, so if it does, keep the exit and nothing else changes. If it ignores the
-    `HEALTHCHECK` too, make the process restart itself inside the container: change the image's `CMD` to a
-    loop that starts the server again when it exits with code 70 (for example
-    `CMD ["sh", "-c", "while health-data-registry serve --http --host 0.0.0.0 --port 7860; [ $? -eq 70 ]; do :; done"]`),
-    so a fresh server starts in the same container and any other exit still stops it. Either way, test it on
-    the test copy first, and add a check of the new `CMD` to `tests/test_space_image.py`.
+    `HEALTHCHECK` too, make the process restart itself inside the container via a small entrypoint script that
+    restarts the server only on exit code 70, returns the server's actual exit status on any other exit (so a
+    refused start never looks like exit 0), and forwards `SIGTERM` to the child. Either way, test it on the test
+    copy first, and add a check of the new `CMD` to `tests/test_space_image.py`.
 - **Platforms.** Linux (the Space) gets all of the above. macOS doesn't enforce `RLIMIT_AS`, and Windows has no
   `resource` module and spawns each child (slower); there the kill and the reply cap still hold, but memory is
   bounded only by DuckDB's `memory_limit` (`query_isolation.memory_limit_enforced` is false on `/healthz`: each

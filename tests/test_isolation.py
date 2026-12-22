@@ -701,7 +701,8 @@ def test_env_mb_rejects_non_ascii_digits_cleanly(monkeypatch: pytest.MonkeyPatch
         isolation._env_mb("HDR_TEST_MB", 512, 64)
 
 
-def test_parent_reply_read_cap_is_bounded_independently_of_child_memory() -> None:
+def test_parent_reply_read_cap_matches_child_memory_limit() -> None:
+    assert not hasattr(isolation, "MAX_REPLY_BYTES")
     seen: list[int] = []
 
     class Capturing(Isolation):
@@ -711,4 +712,21 @@ def test_parent_reply_read_cap_is_bounded_independently_of_child_memory() -> Non
             return Isolation._read(reader, wait, killed, max_bytes)
 
     Capturing(memory_mb=4096).run(Job((), sql="SELECT 1"))
-    assert seen and seen[0] <= isolation.MAX_REPLY_BYTES < 4096 * isolation.MIB
+    assert seen == [4096 * isolation.MIB]
+
+
+def test_running_as_root_warning_passes_through_privacy_filter(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import logging
+
+    from health_data_registry import hosted
+
+    monkeypatch.setattr(isolation, "running_as_root", lambda: True)
+    buf = io.StringIO()
+    handler = hosted.configure_logging(buf)
+    try:
+        Isolation().context()
+    finally:
+        logging.getLogger().removeHandler(handler)
+    logged = buf.getvalue()
+    assert "running as root" in logged and "details withheld" not in logged

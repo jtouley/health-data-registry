@@ -560,6 +560,36 @@ def test_the_deadline_still_applies_to_an_engine_free_call(
     assert guard("choose_output_format", lambda: "ok", "csv") == "ok"
 
 
+def test_stuck_engine_free_calls_show_in_healthz_and_trigger_restart_when_exhausted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hosted, "GRACE_S", 0.05)
+    now = [100.0]
+    exited: list[bool] = []
+    guard = CallGuard(
+        cfg(tmp_path, tool_timeout_s=0.1, engine_free_calls=2, poisoned_exit_s=60.0),
+        Metrics(),
+        clock=lambda: now[0],
+        exit_fn=lambda: exited.append(True),
+    )
+    finish = threading.Event()
+    try:
+        guard("choose_output_format", lambda: (finish.wait(5), "late")[1], "csv")
+        st1 = guard.poison_status()
+        assert st1["engine_free_stuck"] == 1
+        assert not st1["poisoned"] and not exited
+        # Second slot also hangs: all engine-free slots are now stuck; after poisoned_exit_s it triggers restart.
+        guard("get_publication_outlook", lambda: (finish.wait(5), "late")[1], "csv")
+        st2 = guard.poison_status()
+        assert st2["engine_free_stuck"] == 2
+        assert not st2["poisoned"] and not exited
+        now[0] += 61.0
+        guard.poison_status()
+        assert exited == [True]
+    finally:
+        finish.set()
+
+
 def test_live_retries_stop_at_the_call_deadline(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
     """Live WHO reads retry up to RETRIES x FETCH_TIMEOUT_S; inside a call deadline they stop at the budget."""
     asked: list[float] = []

@@ -509,6 +509,69 @@ class Hub:
             self._resolve()
         return self._commit
 
+    def _tag_cache_path(self, repo: str) -> Path:
+        return self.cache / "hub" / repo.replace("/", "--") / ".tag-commits.json"
+
+    def _read_cached_tags(self, repo: str) -> dict[str, str]:
+        path = self._tag_cache_path(repo)
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            str(k): str(v)
+            for k, v in raw.items()
+            if isinstance(k, str) and isinstance(v, str) and _COMMIT.fullmatch(v)
+        }
+
+    def _save_cached_tag(self, repo: str, tag: str, commit: str) -> None:
+        path = self._tag_cache_path(repo)
+        tags = self._read_cached_tags(repo)
+        tags[tag] = commit
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(tags, sort_keys=True), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _cached_tag_fallback(self, repo: str, rev: str | None) -> tuple[str, str] | None:
+        cached = self._read_cached_tags(repo)
+        base = self.cache / "hub" / repo.replace("/", "--")
+        if rev is not None:
+            commit = cached.get(rev)
+            return (rev, commit) if commit and (base / commit).is_dir() else None
+        available = [t for t, c in cached.items() if (base / c).is_dir()]
+        newest = newest_release(available)
+        return (newest, cached[newest]) if newest is not None else None
+
+    def _resolve_remote_tag(self, repo: str, rev: str | None) -> tuple[str, str]:
+        try:
+            tags = self._release_tags(repo, f"find release {rev}" if rev else "find its newest release")
+        except HubError as e:
+            if e.code == "hub_unreachable" and (fallback := self._cached_tag_fallback(repo, rev)) is not None:
+                return fallback
+            raise
+        newest = rev if rev is not None else newest_release(list(tags))
+        if newest is None:
+            raise HubError(
+                "no_release",
+                f"The open data hub ({self.url}) has no published release yet, so there is no data to read from "
+                "it. Nothing was guessed. Try again after the first release, or use get_provenance and "
+                "list_sources to see what this server covers.",
+            )
+        commit = tags.get(newest)
+        if not (isinstance(commit, str) and _COMMIT.fullmatch(commit)):
+            raise HubError(
+                "release_not_found",
+                f"The open data hub ({self.url}) has no release {newest}, so nothing was read from it. Run the "
+                "Something's wrong helper: it shows how to point the tool at a dated release, or at the newest "
+                "one.",
+            )
+        self._save_cached_tag(repo, newest, commit)
+        return newest, commit
+
     def _resolve(self) -> str:
         """Set the reference and its commit together, once both are known (a failed lookup leaves neither)."""
         if not self.is_remote:
@@ -529,24 +592,7 @@ class Hub:
             if _COMMIT.fullmatch(rev):  # a full commit id: read at that commit, with no tag
                 self._rev = self._commit = rev
                 return rev
-        tags = self._release_tags(repo, f"find release {rev}" if rev else "find its newest release")
-        newest = rev if rev is not None else newest_release(list(tags))
-        if newest is None:
-            raise HubError(
-                "no_release",
-                f"The open data hub ({self.url}) has no published release yet, so there is no data to read from "
-                "it. Nothing was guessed. Try again after the first release, or use get_provenance and "
-                "list_sources to see what this server covers.",
-            )
-        tag = newest
-        commit = tags.get(tag)
-        if not (isinstance(commit, str) and _COMMIT.fullmatch(commit)):
-            raise HubError(
-                "release_not_found",
-                f"The open data hub ({self.url}) has no release {tag}, so nothing was read from it. Run the "
-                "Something's wrong helper: it shows how to point the tool at a dated release, or at the newest "
-                "one.",
-            )
+        tag, commit = self._resolve_remote_tag(repo, rev)
         self._rev, self._commit = tag, commit
         return tag
 
@@ -606,11 +652,15 @@ class Hub:
             except deadline.DeadlineExceeded:
                 raise
             except Exception as e:  # noqa: BLE001 - every download failure becomes one plain refusal
-                raise HubError(
-                    "hub_unreachable",
-                    f"The open data hub ({self.url}) could not be reached to download {path_in_repo}. Check the "
-                    "internet connection and try again; nothing was changed on this computer.",
-                ) from e
+                cached = Path(local_dir) / path_in_repo
+                if cached.is_file():
+                    got = cached
+                else:
+                    raise HubError(
+                        "hub_unreachable",
+                        f"The open data hub ({self.url}) could not be reached to download {path_in_repo}. Check the "
+                        "internet connection and try again; nothing was changed on this computer.",
+                    ) from e
         else:
             src = Path(self.url) / path_in_repo
             if not src.is_file():
@@ -686,7 +736,9 @@ class Hub:
                 if doc["build_id"] != build_id or doc["verdict"].get("status") != "pass":
                     raise BuildManifestError("build.json is not the passed build the release names")
             except (BuildManifestError, OSError) as e:
-                logger.warning("hub release build.json refused: %s", type(e).__name__)
+                logging.getLogger("health_data_registry.hosted.metrics").warning(
+                    "hub release build.json refused: %s", type(e).__name__
+                )
                 with contextlib.suppress(OSError):
                     local.unlink()  # never kept: the next question downloads it afresh
                 raise HubError("hub_bad_build", BAD_BUILD) from e
