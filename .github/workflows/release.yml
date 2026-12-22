@@ -246,22 +246,12 @@ jobs:
       - name: Build sdist and wheel
         run: uv build --sdist --wheel --out-dir dist
 
-      # The SBOM describes the locked runtime dependencies (no dev group) plus the package itself.
-      - name: CycloneDX SBOM of the locked environment
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          uv sync --locked --no-dev
-          mkdir -p sbom
-          uvx --from cyclonedx-bom==8.0.1 cyclonedx-py environment \
-            --pyproject pyproject.toml --of JSON --output-reproducible \
-            -o "sbom/health-data-registry-${TAG#v}.cdx.json" .venv/bin/python
-
       # Built outside dist/ so the dist artifact stays exactly what PyPI accepts.
       - name: Claude Projects kit
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          uv sync --locked --no-dev
           make kit KIT_DIR=kit/projects-kit
           (cd kit/projects-kit && zip -X -r "../health-data-registry-projects-kit-${TAG#v}.zip" .)
           rm -r kit/projects-kit
@@ -284,6 +274,36 @@ jobs:
           path: kit/
           if-no-files-found: error
           retention-days: 7
+
+  # Isolated from build: cyclonedx-bom's transitive dependencies are resolved at runtime by uvx and must never run
+  # inside the job that builds and hashes dist/.
+  sbom:
+    name: CycloneDX SBOM
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: false
+
+      # The SBOM describes the locked runtime dependencies (no dev group) plus the package itself.
+      - name: CycloneDX SBOM of the locked environment
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          uv sync --locked --no-dev
+          mkdir -p sbom
+          uvx --from cyclonedx-bom==8.0.1 cyclonedx-py environment \
+            --pyproject pyproject.toml --of JSON --output-reproducible \
+            -o "sbom/health-data-registry-${TAG#v}.cdx.json" .venv/bin/python
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -363,7 +383,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [build, provenance, sign]
+    needs: [build, sbom, provenance, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -416,7 +436,7 @@ jobs:
   report-failure:
     name: Open or update the release-failure issue
     needs:
-      [check-ref, verify-cut, resolve, create-tag, dispatch, verify, build, slsa-pin, provenance, sign, release, pypi]
+      [check-ref, verify-cut, resolve, create-tag, dispatch, verify, build, sbom, slsa-pin, provenance, sign, release, pypi]
     if: ${{ failure() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

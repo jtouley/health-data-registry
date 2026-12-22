@@ -23,7 +23,7 @@ SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 CUT = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
 TAG_REF = "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')"
 CUT_JOBS = {"verify-cut", "resolve", "create-tag", "dispatch"}
-RELEASE_JOBS = {"verify", "build", "slsa-pin", "provenance", "sign", "release", "pypi"}
+RELEASE_JOBS = {"verify", "build", "sbom", "slsa-pin", "provenance", "sign", "release", "pypi"}
 
 
 def _load(name: str) -> dict[Any, Any]:
@@ -257,3 +257,15 @@ def test_the_slsa_generator_tag_is_checked_against_the_reviewed_commit(release: 
         f"tag {env['GENERATOR_TAG']} = {env['REVIEWED']}" in text
     )  # the comment beside uses: names the same commit
     assert 'if [ "$commit" != "$REVIEWED" ]; then' in pin["steps"][0]["run"]
+
+
+def test_sbom_runs_in_its_own_job_isolated_from_build(release: dict[Any, Any]) -> None:
+    """Unpinned transitive dependencies of cyclonedx-bom must not run inside the build job before dist hashing."""
+    jobs = release["jobs"]
+    build_runs = "\n".join(_runs(jobs["build"]))
+    assert "cyclonedx" not in build_runs and "uvx" not in build_runs
+    sbom = jobs["sbom"]
+    assert _needs(sbom) == ["verify"]
+    assert "cyclonedx" in "\n".join(_runs(sbom))
+    assert "sbom" in _needs(jobs["release"])
+    assert "sbom" in _needs(jobs["report-failure"])
