@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.9.0
+version: 0.10.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -108,7 +108,9 @@ positive_words: [positive]
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.
 question_words: [
-  about, across, adult, adults, baby, babies, child, elderly, infant, infants, newborn, newborns, older, toddler, age, aged, ages, all, among, annual, average, between, by, change, children, cdc,
+  about, across, adult, adults, adolescent, adolescents, baby, babies, child, childhood, elderly, infant, infants,
+  kindergarten, kindergartner, kindergartners, newborn, newborns, older, toddler, toddlers, age, aged, ages, all, among,
+  annual, average, between, by, change, children, cdc,
   current, daily, data, dataset, datasets, department, different, during, each, emergency, ethnicity, give, gives,
   group, groups, high, higher, hospital, hospitalisation, hospitalisations, hospitalization, hospitalizations,
   hospitals, how, kids, last, latest, level, levels, low, lower, many, men, month, monthly, most, much, nationwide,
@@ -174,3 +176,12 @@ no_subgroup_words:
 cause_ranking_phrases: ["top causes", "leading causes", "leading cause", "main causes", "biggest causes",
                         "rank causes", "ranking of causes", "causes of death", "biggest killers"]
 cause_ranking_measure: deaths  # get_top_causes' measure when a ranking question names no modelled measure
+
+# Age-group words a question uses, mapped to the group names series declare in covers_ages (#204). They say who
+# the figure is of, never which condition. "pediatric" is not here: NNDSS's pediatric mortality is a condition.
+age_groups:
+  childhood: [childhood, child, children, kids, kid, infant, infants, baby, babies, newborn, newborns, toddler,
+              toddlers]
+  teen: [teen, teens, adolescent, adolescents, teenage, teenager, teenagers]
+  adult: [adult, adults, elderly]
+  kindergarten: [kindergarten, kindergartner, kindergartners]

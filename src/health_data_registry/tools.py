@@ -62,6 +62,7 @@ from health_data_registry.registry import (
     label_key,
     labelled_caveats,
     norm_label,
+    series_covers_ages,
     spelling_key,
     standing_notes,
     unconfirmed_notes,
@@ -455,6 +456,143 @@ def _measure_words(measure: str | None) -> set[str]:
     return set(norm_label(measure or "").split()) - {"cases"}
 
 
+def _age_group_words(registry: Registry) -> set[str]:
+    """Every word _question_words.yaml lists as naming an age group."""
+    return {norm_label(w) for words in registry.words.age_groups.values() for w in words}
+
+
+def asked_age_groups(registry: Registry, text: str) -> set[str]:
+    """The age groups a question names, from the declared age-group words."""
+    said = set(norm_label(text).split())
+    return {g for g, words in registry.words.age_groups.items() if said & {norm_label(w) for w in words}}
+
+
+def _without_age_words(text: str, age_words: set[str]) -> str:
+    return " ".join(w for w in norm_label(text).split() if w not in age_words)
+
+
+def _gated_series_named(ds: Dataset, s: Series, want: str, said: set[str]) -> bool:
+    """Whether the words name this series: the label or condition as a phrase, or a gated series' disease words."""
+    if _names_match(want, {s.condition, s.label}):
+        return True
+    gate = _gate_words(s)
+    rest = said - gate - ds.matching.connectors
+    if not gate or not rest:
+        return False
+    core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
+    aliases = [
+        a.alias
+        for a in ds.entry.conditions.aliases
+        if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
+    ]
+    return any(
+        set(norm_label(text).split()) - gate - ds.matching.connectors == rest
+        for text in (s.condition, *aliases)
+    )
+
+
+def _also_named_without_ages(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
+    """Whether a series that declares covers_ages is named once the question's age words are left out (#204).
+    Age words alone never name a vaccine: something besides the gate words must remain."""
+    if series_covers_ages(ds.semantic, s) is None:
+        return False
+    stripped = _without_age_words(condition, _age_group_words(registry))
+    if not stripped or stripped == norm_label(condition):
+        return False
+    said = set(stripped.split())
+    if not (said - _gate_words(s) - ds.matching.connectors):
+        return False
+    return _gated_series_named(ds, s, stripped, said)
+
+
+def _generic_labels_asking(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """Catalog labels a question names, and when none match, the same after leaving out declared age words."""
+    labels = _generic_labels(registry, ds, condition)
+    if labels:
+        return labels
+    stripped = _without_age_words(condition, _age_group_words(registry))
+    if not stripped or stripped == norm_label(condition):
+        return []
+    if ds.semantic.covers_ages is None and not any(
+        g.covers_ages is not None for g in ds.semantic.generic_series
+    ):
+        return []
+    gate = {w for g in ds.semantic.generic_series for x in g.asked_with for w in norm_label(x).split()}
+    if not (set(stripped.split()) - gate - ds.matching.connectors):
+        return []
+    return _generic_labels(registry, ds, stripped)
+
+
+def _hits_or_asked_with(ds: Dataset, hits: set[str], specific: set[str]) -> list[str]:
+    """Condition-word hits, or the source's declared asked_with words when those are all the question shares."""
+    if hits:
+        return sorted(hits)
+    gate = {w for s in _all_series(ds) for phrase in s.asked_with for w in coverage.words(phrase)}
+    return sorted(specific & gate)
+
+
+def _level_gap_notes(geography: list[str], missing: list[str], partly_placed: bool) -> tuple[str, str]:
+    """Why a source lacks a geography level the question asked, as (rules it out, or may still answer)."""
+    if not missing:
+        return "", ""
+    said = f"goes down to {_geography_words(geography)} only, not {_geography_words(missing)}"
+    if not partly_placed:
+        return said, ""
+    return "", f"{said}, so it may answer for some of the places asked and not others"
+
+
+def _asked_age_notes(registry: Registry, ds: Dataset, question: str) -> list[str]:
+    """When a question names ages this source does not cover, a plain note; the figures are still shown."""
+    asked_ages = asked_age_groups(registry, question)
+    covered = _source_age_groups(ds)
+    if not asked_ages or covered is None or asked_ages & covered:
+        return []
+    said_ages = ds.semantic.covers_ages.said if ds.semantic.covers_ages else "other ages"
+    return [
+        f"covers {said_ages}; the question asked about {', '.join(sorted(asked_ages))}. "
+        "Its figures are still shown if asked"
+    ]
+
+
+def _source_age_groups(ds: Dataset) -> set[str] | None:
+    """The age groups this source declares, or None when any series covers every age."""
+    groups: set[str] = set()
+    declared = False
+    for g in ds.semantic.generic_series:
+        covers = g.covers_ages or ds.semantic.covers_ages
+        if covers is None:
+            return None
+        declared = True
+        groups.update(covers.groups)
+    for s in ds.semantic.series:
+        covers = series_covers_ages(ds.semantic, s)
+        if covers is None:
+            return None
+        declared = True
+        groups.update(covers.groups)
+    return groups if declared else None
+
+
+def age_mismatch_notes(
+    registry: Registry, condition: str, matches: Sequence[tuple[Dataset, Series]]
+) -> list[str]:
+    """When a question names an age group a matched series does not cover, say so; the figure is still shown."""
+    asked = asked_age_groups(registry, condition)
+    if not asked:
+        return []
+    notes: list[str] = []
+    asked_said = ", ".join(sorted(asked))
+    for ds, s in matches:
+        covers = series_covers_ages(ds.semantic, s)
+        if covers is None or asked & set(covers.groups):
+            continue
+        notes.append(
+            f"'{s.label}' covers {covers.said}. The question asked about {asked_said}. "
+            f"The figure is still shown ({ds.id})."
+        )
+    return list(dict.fromkeys(notes))
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -468,6 +606,8 @@ def series_for(
     kind "plain" (the default, used by get_series) leaves out weekly and age-specific series, so a year is never
     built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
     with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them.
+    A series that declares covers_ages is also named when the question's other words name it and the age words
+    are left out, so "childhood Tdap vaccination" still finds the Tdap series (#204).
     """
     want = norm_label(condition)
     said = set(want.split())
@@ -483,30 +623,8 @@ def series_for(
         return s_kind == kind and (measure is None or s.measure == measure)
 
     def named(ds: Dataset, s: Series) -> bool:
-        if _names_match(want, {s.condition, s.label}):
-            return True
-        # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
-        # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
-        # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
-        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
-        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
-        gate = _gate_words(s)
-        rest = said - gate - ds.matching.connectors
-        if not gate or not rest:
-            return False
-        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
-        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
-        core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
-        aliases = [
-            a.alias
-            for a in ds.entry.conditions.aliases
-            if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
-        ]
-        return any(
-            set(norm_label(text).split()) - gate - ds.matching.connectors == rest
-            for text in (s.condition, *aliases)
-        )
+        # Age words are left out only for a series that declares covers_ages (#204).
+        return _gated_series_named(ds, s, want, said) or _also_named_without_ages(registry, ds, s, condition)
 
     for ds in registry:
         if source_id and ds.id != source_id:
@@ -518,7 +636,7 @@ def series_for(
             found += [(ds, s) for s in matched if fits(s)]
             continue
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in _generic_labels(registry, ds, condition):
+        for label in _generic_labels_asking(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     return found
 
@@ -2767,7 +2885,7 @@ def suggest_datasets(
     # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
     # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
     described = {w for w in topic_words if w in said}
-    specific -= {w.lower() for w in death_words} | said
+    specific -= {w.lower() for w in death_words} | said | _age_group_words(registry)
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -2802,7 +2920,7 @@ def suggest_datasets(
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
-        hits = sorted(hits_by_source[e.id])
+        hits = _hits_or_asked_with(ds, hits_by_source[e.id], specific)
         why_not: list[str] = []
         unknown: list[str] = []
         if gbd_measure:
@@ -2864,15 +2982,10 @@ def suggest_datasets(
             if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
         ]  # fmt: skip
         partly_placed = bool(unplaced) and bool({_level(k) for k in own_places} & set(e.geography))
-        level_why = ""
-        if missing and not partly_placed:
-            level_why = f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
-            why_not.append(level_why)
-        elif missing:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
-            unknown.append(
-                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
-                "answer for some of the places asked and not others"
-            )
+        level_why, level_unknown = _level_gap_notes(e.geography, missing, partly_placed)
+        why_not += [level_why] if level_why else []
+        unknown += [level_unknown] if level_unknown else []
+        unknown.extend(_asked_age_notes(registry, ds, low))
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         elif years and (gap := cov.years_outside(y0, y1)):
@@ -4619,6 +4732,7 @@ def get_series(
     matches = with_linked(registry, matches, measure)
     hints = gated_hints(registry, condition, source_id)
     notes: list[str] = _conditions_named(condition, matches, hints)
+    notes += age_mismatch_notes(registry, condition, matches)
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)

@@ -1,4 +1,6 @@
 dataset: cdc_rsv_adult_coverage
+# Adult RSV coverage is of adults. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [adult], said: "adults 50 and older"}
 # 0.1.0: first draft. Every figure is read from its one published cell, never added and never rescaled (the
 # estimate is published as a proportion though labelled %: an open question). A vaccination coverage share names
 # RSV but is not a measure of the disease, so every series answers only a question that asks about vaccination.

@@ -215,6 +215,20 @@ def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     )
 
 
+def test_a_childhood_tdap_question_still_shows_teen_rows_and_says_they_are_of_teens(
+    built: tuple[Registry, Engine],
+) -> None:
+    """#204: a childhood vaccine question still gets the teen figure, with a note that it is of teens 13-17."""
+    reg, eng = built
+    out = tools.get_series(
+        reg, eng, condition="childhood Tdap vaccination", locations=["Michigan"], fmt="json"
+    )
+    rows = _rows(out)
+    assert rows and {r["source_id"] for r in rows} == {DS}
+    assert all("teens 13-17" in r["condition"] for r in rows)
+    assert any("teens 13-17" in n and "childhood" in n and "still shown" in n for n in out["notes"])
+
+
 def test_a_value_outside_0_to_100_blocks_the_copy(tmp_path: Path) -> None:
     with pytest.raises(QualityBlocked, match="coverage_is_a_percent"):
         _build(tmp_path, [*ROWS, row("Ohio", "2023", "101.0", "96.0 to 100.0")])

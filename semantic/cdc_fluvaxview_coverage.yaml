@@ -57,6 +57,7 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+    covers_ages: {groups: [childhood, kindergarten, teen, adult], said: "everyone 6 months and older"}
   - condition: "Influenza vaccination"
     label: "Flu vaccination coverage (seasonal influenza vaccination), children 6 months-17 years, by the end of the season (through May)"
     metric: flu_vaccination_coverage
@@ -65,6 +66,7 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+    covers_ages: {groups: [childhood, teen], said: "children 6 months to 17 years"}
   - condition: "Influenza vaccination"
     label: "Flu vaccination coverage (seasonal influenza vaccination), adults 18 years and older, by the end of the season (through May)"
     metric: flu_vaccination_coverage
@@ -73,6 +75,7 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+    covers_ages: {groups: [adult], said: "adults 18 years and older"}
   - condition: "Influenza vaccination"
     label: "Flu vaccination coverage (seasonal influenza vaccination), adults 65 years and older, by the end of the season (through May)"
     metric: flu_vaccination_coverage
@@ -81,6 +84,7 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+    covers_ages: {groups: [adult], said: "adults 65 years and older"}
   - condition: "H1N1 2009 monovalent vaccination"
     label: "H1N1 2009 monovalent vaccination coverage, everyone 6 months and older, 2009-10 season (through May)"
     metric: flu_vaccination_coverage
@@ -89,6 +93,7 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+    covers_ages: {groups: [childhood, kindergarten, teen, adult], said: "everyone 6 months and older"}
   - condition: "Vaccination with any influenza vaccine, seasonal or H1N1"
     label: "Coverage with either the seasonal or the H1N1 2009 monovalent (either one counts), everyone 6 months and older, 2009-10 season (through May)"
     metric: flu_vaccination_coverage
@@ -97,3 +102,4 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+    covers_ages: {groups: [childhood, kindergarten, teen, adult], said: "everyone 6 months and older"}

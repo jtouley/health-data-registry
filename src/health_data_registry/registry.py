@@ -2890,6 +2890,20 @@ SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 COUNT_OR_POPULATION: tuple[str, ...] = ("cases", "deaths", "hospitalized", "population")
 
 
+class CoversAges(_Strict):
+    """The ages a coverage series is of, as declared group names and the plain words an answer uses (#204).
+    `groups` are keys of _question_words.yaml age_groups, so a question's age words can be compared with them."""
+
+    groups: list[str]
+    said: str
+
+    @model_validator(mode="after")
+    def _named(self) -> CoversAges:
+        if not self.groups or any(not g.strip() for g in self.groups) or not self.said.strip():
+            raise ValueError("covers_ages needs at least one group name and the plain words for those ages")
+        return self
+
+
 class NotForComparison(_Strict):
     """A publisher's advice that this series' figure should not be used to compare places or years, with the
     series whose figure goes beside it (CDC ArboNET all-cases counts; #623). The figure is still shown."""
@@ -3020,6 +3034,9 @@ class Series(_Strict):
     # The publisher's advice that this figure should not be used to compare places or years, and the series whose
     # figure goes beside it. get_rate, compare_rates and get_trend still return this figure, with the advice (#623).
     not_for_comparison: NotForComparison | None = None
+    # The ages this series covers, where they are not everyone. A question naming another age group still gets the
+    # figure, with a note saying which ages it is of (#204). None: the model's covers_ages, else every age.
+    covers_ages: CoversAges | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -3135,6 +3152,7 @@ class GenericSeries(_Strict):
     label_template: str | None = None
     publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
     group_metric: str | None = None  # as on Series
+    covers_ages: CoversAges | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
@@ -3288,6 +3306,8 @@ class SemanticModel(_Strict):
     breakdowns: list[Breakdown] = Field(default_factory=list)
     # The keys this model shares with other models (Entity): at most one primary entity, its own.
     entities: list[Entity] = Field(default_factory=list)
+    # The ages every series of this model covers, where a series does not declare its own (#204).
+    covers_ages: CoversAges | None = None
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -3921,6 +3941,9 @@ class QuestionWords(_Strict):
     # Words for people as a rate's base ("per 100,000 people", "population"): a declared unit per anything else
     # ("per 100,000 live births") is a rate a Census population is never the denominator of (#1067).
     people_words: list[str] = Field(default_factory=list)
+    # Age-group words a question uses ("childhood", "teens") mapped to the group names series declare in
+    # covers_ages (#204). Never a condition's words: they say who the figure is of.
+    age_groups: dict[str, list[str]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _names_are_declared(self) -> QuestionWords:
@@ -3957,6 +3980,11 @@ class QuestionWords(_Strict):
         if kinds:
             raise ValueError(
                 f"_question_words.yaml: {kinds[0]} is not a breakdown kind the models can declare"
+            )
+        blank = [g for g, words in self.age_groups.items() if not g.strip() or not words]
+        if blank:
+            raise ValueError(
+                f"_question_words.yaml: age_groups {blank[0]!r} needs a name and at least one word"
             )
         return self
 
@@ -4058,6 +4086,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     _cross_check(entry, contract, semantic)
+    _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
 
@@ -4431,6 +4460,25 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
                 f"{entry.id}: coverage of {p.place_key} from {p.valid_from} to {p.valid_to or 'now'} lies outside "
                 f"the catalog's years ({first} to {last or 'now'})"
             )
+
+
+def series_covers_ages(semantic: SemanticModel, s: Series) -> CoversAges | None:
+    """The ages this series covers: its own declaration, else the model's, else None (every age)."""
+    return s.covers_ages or semantic.covers_ages
+
+
+def _check_covers_ages(dataset: str, semantic: SemanticModel, words: QuestionWords) -> None:
+    """covers_ages.groups names only groups _question_words.yaml declares."""
+    declared = [
+        semantic.covers_ages,
+        *(s.covers_ages for s in semantic.series),
+        *(g.covers_ages for g in semantic.generic_series),
+    ]
+    unknown = sorted({g for c in declared if c is not None for g in c.groups if g not in words.age_groups})
+    if unknown:
+        raise RegistryError(
+            f"{dataset}: covers_ages names {unknown[0]!r}, which _question_words.yaml age_groups doesn't declare"
+        )
 
 
 def _check_not_for_comparison(dataset: str, semantic: SemanticModel) -> None:

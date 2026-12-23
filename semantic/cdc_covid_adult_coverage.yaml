@@ -1,4 +1,6 @@
 dataset: cdc_covid_adult_coverage
+# Adult COVID-19 coverage is of adults. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [adult], said: "adults"}
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added. A vaccination coverage
 # percent names COVID-19 but is not a measure of the disease, so every series answers only a question that asks
 # about vaccination (asked_with).

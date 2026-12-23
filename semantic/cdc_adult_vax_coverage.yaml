@@ -1,4 +1,6 @@
 dataset: cdc_adult_vax_coverage
+# Adult coverage is of adults. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [adult], said: "adults"}
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added. A vaccination coverage
 # percent names a disease but is not a measure of it, so every series answers only a question that asks about
 # vaccination (asked_with). The series read the nation, HHS regions, states and local areas, never counties, whose

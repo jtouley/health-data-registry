@@ -1,4 +1,6 @@
 dataset: cdc_nis_child_coverage
+# NIS-Child is of children 0-35 months. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [childhood], said: "children 0-35 months"}
 version: 0.1.0
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Birth years and
 # birth cohorts overlap in one column, so the period dimension is non-additive too.
