@@ -5830,10 +5830,11 @@ def _unloaded_inputs(where: Path, *, hosted: bool) -> tuple[Any, Any]:
 def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topic: str | None = None,
                        limit: int = UNLOADED_LIMIT, fmt: Fmt = "csv", lake: Path | None = None,
                        today: date | None = None) -> Out:  # fmt: skip
-    """Public data the registry hasn't loaded yet: the weekly discovery run's datasets and the maintainer's index of
-    Michigan sources, each with what it is, how current it is, whether it may hold one row per person and the
-    automated screen's suggestion, labelled as such (ADR 0025). The index is read from the engine's lake, so the
-    hosted server never reads a local copy (hosted.py)."""
+    """Public data the registry hasn't loaded yet: the weekly discovery run's datasets, the maintainer's index of
+    Michigan sources, and dashboards the weekly dashboard scan found that aren't loaded, each with what it is,
+    how current it is, whether it may hold one row per person and the automated screen's suggestion, labelled as
+    such (ADR 0025). The index is read from the engine's lake, so the hosted server never reads a local copy
+    (hosted.py). Finding a dashboard never loads it."""
     from health_data_registry import discovered
     from health_data_registry.store import lake_root
 
@@ -5848,6 +5849,7 @@ def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topi
     rows = discovered.ranked(
         discovered.discovered_rows(index, config, topic=topic, today=day, agencies=agencies, titles=titles),
         discovered.michigan_rows(index, config, topic=topic),
+        discovered.dashboard_rows(index, topic=topic),
     )
     if not rows:
         return message(
