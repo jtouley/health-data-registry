@@ -325,14 +325,18 @@ def test_a_person_level_place_is_discarded_by_the_fill(
 ) -> None:
     ds = next(d for d in catalogue if ingest.kind_of(d) == "fill")
 
+    kept: list[Path] = []
+
     def refused(_ds: Any, get: Any, *_a: Any) -> Any:
-        get("u1")
+        get(f"https://{ds.entry.source.host}/place")
+        kept.extend((tmp_path / "raw").iterdir())
         raise RowLevelRefused("one row per person")
 
     monkeypatch.setattr(private_fill, "_read_part", refused)
     c = crawl(tmp_path)
     summary = private_fill.fill(tmp_path, ds, c.wrap(response), hold_host=False, sleep=lambda _s: None)
-    assert summary.failed and list((tmp_path / "raw").iterdir()) == []
+    assert summary.reason == "one row per person"
+    assert kept and list((tmp_path / "raw").iterdir()) == [] and c.units == {}
 
 
 @pytest.mark.parametrize("workflow", ["crawl-doi.yml", "fill-private.yml"])
