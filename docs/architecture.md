@@ -136,6 +136,7 @@ flowchart LR
    the grain (one raw row makes a declared number of rows, checked on load), or parse a period into one declared
    field from the values they read by a documented rule, keeping those values as sent (`mmwr_week_ending` adds the
    Saturday that ends each published MMWR week, given as its MMWR year and week number, by CDC's MMWR week rule),
+   or add columns that say what a row's printed labels stand for, by declared patterns (`label_columns`),
    but they never change a published value or filter a row; the contract's
    primary key includes any field they add to the grain. Business rules go in intermediate models (also
    generated from the contracts), review queues in `flag_*` models, and dimensions and one fact per source in

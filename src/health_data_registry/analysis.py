@@ -2521,7 +2521,7 @@ def get_rate(
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    return published.either(
+    out = published.either(
         fmt,
         condition,
         published.matches(registry, condition, source_id),
@@ -2547,6 +2547,9 @@ def get_rate(
             year_end=year_end,
         ),
     )
+    if isinstance(out, Result) and "rate_per_100k" in out.columns:
+        published.add_own_rates(registry, engine, out, condition, year, year_end, locations, source_id)
+    return out
 
 
 def _count_group_dimension(
