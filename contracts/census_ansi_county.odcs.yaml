@@ -1,0 +1,168 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census_ansi_county
+name: 2020 Census codes for counties and county equivalents
+version: 0.1.0
+status: draft
+domain: reference
+description:
+  purpose: "The Census Bureau's 2020 ANSI/FIPS list of counties and county equivalents, used only to key places (ADR 0028). Not a population denominator."
+  usage: "Join on the five-digit FIPS (state FIPS plus county FIPS). County names are used only together with the state."
+  limitations: "2020 codes. Connecticut is listed by its eight former counties (09001 to 09015), not the nine planning regions the Vintage 2025 population estimates use. This list is not a denominator."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt", description: "The file (fetched 2026-12-23: 3,235 data rows, Last-Modified 13 Feb 2023, sha256 9f6e5f6eb6ac2f5e9a36d5fd01dec77991bddc75118f748a069441a4782970d6)"}
+    - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau ANSI/FIPS code lists: field names and examples for the 2020 files (read 2026-12-23)"}
+servers:
+  - id: www2_census_gov
+    server: www2.census.gov
+    type: https
+    location: https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt
+    description: "One pipe-delimited UTF-8 text file, one header row, no paging. Read by the https_file adapter type (format csv, encoding utf-8, delimiter '|'): every publisher column is kept as published text in the raw layer; staging reads the columns below."
+schema:
+  - name: census_ansi_county
+    physicalName: census_ansi_county
+    physicalType: table
+    logicalType: object
+    description: "One row per county or county equivalent."
+    dataGranularityDescription: "One row per county or county equivalent."
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "A code list: no total row."
+      - {property: tableShape, value: registry}
+      - property: conformedDimensions
+        value:
+          place: {match: fips, stateColumn: state_fips, countyColumn: county_fips}
+        description: "How a row's place reaches dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: null
+          provisionalFlag: null
+        description: "A place-code list (ADR 0028): no condition, case definition, case status or organism, and no period column."
+    quality:
+          - id: one_row_per_state_and_county_fips
+            dimension: uniqueness
+            severity: error
+            type: sql
+            description: "Grain: one row per state FIPS and county FIPS (3,235 rows, 3,235 keys on 2026-12-23)."
+            query: "SELECT COUNT(*) FROM (SELECT state_fips, county_fips FROM {object} GROUP BY state_fips, county_fips HAVING COUNT(*) > 1)"
+            mustBe: 0
+    properties:
+      - name: postal
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "State postal abbreviation of the county's state (for example MI)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STATE}
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Two-digit state FIPS code, as text."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STATEFP}
+        quality:
+          - id: county_state_fips_is_two_digits
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "State FIPS is two digits (ANSI page examples)."
+            query: "SELECT COUNT(*) FROM {object} WHERE state_fips IS NOT NULL AND NOT regexp_full_match(state_fips, '[0-9]{2}')"
+            mustBe: 0
+      - name: county_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Three-digit county FIPS code within the state, as text so the leading zeros stay (the ANSI page's example is 041)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: COUNTYFP}
+        quality:
+          - id: county_fips_is_three_digits
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "The ANSI page's example writes the county FIPS as three digits (041)."
+            query: "SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND NOT regexp_full_match(county_fips, '[0-9]{3}')"
+            mustBe: 0
+      - name: county_ns
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "County National Standards (GNIS) code, as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: COUNTYNS}
+      - name: county_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "County name and legal/statistical area description as published (for example Wayne County). Names repeat across states."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: COUNTYNAME}
+      - name: class_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "FIPS class code (for example H1 for an active county), as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: CLASSFP}
+      - name: functional_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Functional status (for example A for an active government), as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: FUNCSTAT}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by the Census Bureau: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by the Census Bureau: the sha256 fingerprint of the file's raw bytes."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by the Census Bureau: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "The ANSI page and the developers' terms of service (read 2026-12-23) do not themselves say 'public domain'. The files are a US Census Bureau work (17 U.S.C. § 105); public-domain-us-federal follows the existing Census catalogs. A maintainer confirms (see openQuestions)."}
+  - {property: citation, value: "U.S. Census Bureau. 2020 Census codes for counties and county equivalents. https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt"}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete file as a dated, append-only load."
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of place codes, not published numbers."}}
+  - property: openQuestions
+    value:
+      - "Licence: the ANSI page and the developers' terms of service, read 2026-12-23, do not themselves say 'public domain'. public-domain-us-federal is taken from the files being a US Census Bureau work (17 U.S.C. § 105), as the existing Census population catalogs do. A maintainer confirms the wording."
+      - "Connecticut: this 2020 ANSI list names Fairfield County through Windham County (09001 to 09015). The Census Vintage 2025 population estimates use Connecticut's nine planning regions (09110 to 09190). A county rate whose denominator uses the planning regions does not join to this 2020 county list without a reviewed crosswalk."
+      - "This county list is not a denominator. Rates still use census_county_pop."

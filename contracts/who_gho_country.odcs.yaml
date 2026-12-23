@@ -1,0 +1,128 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: who_gho_country
+name: WHO GHO COUNTRY dimension
+version: 0.1.0
+status: draft
+domain: reference
+description:
+  purpose: "WHO's Global Health Observatory COUNTRY dimension: one row per country or area, with its code, title and WHO region. Used only to key places (ADR 0028). Never mirrored (hard rule 10)."
+  usage: "Join on the country code to a WHO indicator row's SpatialDim. Georgia the country is GEO. Fetched from WHO at run time."
+  limitations: "WHO's dataset terms: public health purposes, no commercial promotion, only minimal changes. Six rows had no WHO region on 2026-12-23. The list is not a denominator."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues", description: "GHO OData COUNTRY DimensionValues (fetched 2026-12-23: 234 rows, one page)"}
+    - {type: businessDefinition, url: "https://www.who.int/data/gho/info/gho-odata-api", description: "WHO GHO OData API overview"}
+servers:
+  - id: who_gho
+    server: ghoapi.azureedge.net
+    type: api
+    location: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
+    description: "OData v4 JSON; rows are under the 'value' array. The adapter keeps scalar fields as published."
+schema:
+  - name: who_gho_country
+    physicalName: who_gho_country
+    physicalType: table
+    logicalType: object
+    description: "One row per country or area in WHO's COUNTRY dimension."
+    dataGranularityDescription: "country or area"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "A code list: no total row."
+      - {property: tableShape, value: registry}
+      - property: conformedDimensions
+        value:
+          place: {match: iso3, column: country_code}
+        description: "A row's place is its country code, matched as ISO 3166-1 alpha-3 to dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: null
+          provisionalFlag: null
+        description: "A place-code list (ADR 0028): no condition and no period."
+    quality:
+      - id: one_row_per_country_code
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per country code (234 distinct codes in 234 rows on 2026-12-23)."
+        query: "SELECT COUNT(*) FROM (SELECT country_code FROM {object} GROUP BY country_code HAVING COUNT(*) > 1)"
+        mustBe: 0
+    properties:
+      - name: country_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "WHO's code for the country or area. On 2026-12-23 these were three-letter codes of the kind ISO 3166-1 alpha-3 uses (USA, GEO, ZAF)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Code}
+      - name: country_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "WHO's title for the country or area (for example United States of America, Georgia)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Title}
+      - name: who_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "WHO region code of the country (AFR, AMR, SEAR, EUR, EMR, WPR). Empty when WHO names no parent (CHI, HKG, MAC, ME1, PRS, XKX on 2026-12-23)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: ParentCode}
+          - {property: mayBeEmpty, value: true}
+      - name: who_region_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "WHO region name of the country (for example Europe). Empty when WHO names no parent."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: ParentTitle}
+          - {property: mayBeEmpty, value: true}
+      - name: dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Always COUNTRY on this endpoint (checked 2026-12-23)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Dimension}
+        quality:
+          - id: dimension_is_country
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["COUNTRY"]}
+            mustBe: 0
+            description: "The endpoint is the COUNTRY dimension; a row of another dimension would be a different list."
+      - name: parent_dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Always REGION when WHO names a parent; empty when it does not."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: ParentDimension}
+          - {property: mayBeEmpty, value: true}
+customProperties:
+  - {property: licence, value: WHO-dataset-terms}
+  - {property: redistribution, value: false}
+  - {property: citation, value: "World Health Organization. Global Health Observatory COUNTRY dimension. https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues"}
+  - {property: refresh, value: irregular}
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of place codes, not published numbers."}}
+  - property: openQuestions
+    value:
+      - "Licence: WHO's Terms and Conditions for datasets, as recorded on the other GHO catalogs (read 2026-11-25). The terms URL was reached again on 2026-12-23. Maintainer to confirm, as for the indicator sources."
+      - "ISO 3166-1: WHO's codes match the alpha-3 form, but this contract does not copy ISO's files. Whether every WHO Code is an ISO 3166-1 alpha-3 code is not stated on the DimensionValues response (read 2026-12-23)."
+      - "Rows with no WHO region (CHI, HKG, MAC, ME1, PRS, XKX on 2026-12-23): WHO does not say why ParentCode is empty. They are kept, with an empty region."
+      - "Country codes from UN M49 were not loaded: WHO's list is the one the GHO indicators use."

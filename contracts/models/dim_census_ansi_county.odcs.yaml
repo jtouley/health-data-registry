@@ -1,0 +1,97 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_census_ansi_county
+name: US counties and county equivalents, from the 2020 Census ANSI list
+version: 0.1.0
+status: draft
+domain: reference
+description:
+  purpose: "One row per county or county equivalent on the 2020 Census ANSI county list, used only to key places (ADR 0028). Not a denominator."
+  usage: "Join other tables to this list by the codes it carries. Never served as an answer of its own (ADR 0028)."
+  limitations: "The same limits as the source contract (contracts/census_ansi_county.odcs.yaml)."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/census_ansi_county.odcs.yaml", description: "The source dataset's contract"}
+schema:
+  - name: dim_census_ansi_county
+    physicalName: dim_census_ansi_county
+    physicalType: table
+    logicalType: object
+    description: "One row per row the publisher sent for census_ansi_county: every row of int_census_ansi_county, none removed."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020)."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {none: "A place-code list: it names places, not a disease (ADR 0028)."}
+          time: {none: "One published code list, not an observation year."}
+      - {property: source, value: census_ansi_county}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: postal
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "State postal abbreviation."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: postal}]
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Two-digit state FIPS code."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: state_fips}]
+      - name: county_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Three-digit county FIPS code within the state."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: county_fips}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key: US- and the five-digit county FIPS (state FIPS plus county FIPS)."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            description: "Key grammar of dim_place, read from the two FIPS columns, both required on every row."
+            value: {concat: [{text: US-}, state_fips, county_fips]}
+      - name: county_ns
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "National Standards code."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: county_ns}]
+      - name: county_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "County name as published."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: county_name}]
+      - name: class_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "FIPS class code."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: class_fips}]
+      - name: functional_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Functional status."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: functional_status}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from, or the live read's stand-in on a live-only source."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the raw bytes the row was parsed from."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of places, not published numbers."}}

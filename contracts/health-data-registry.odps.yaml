@@ -424,6 +424,27 @@ outputPorts:
     contractId: census_state_pop_age
     customProperties:
       - {property: hosted, value: true}
+  - name: census_ansi_state
+    description: Census Bureau 2020 ANSI/FIPS codes for states and state equivalents, used only to key places.
+    type: tables
+    version: 0.1.0
+    contractId: census_ansi_state
+    customProperties:
+      - {property: hosted, value: true}
+  - name: census_ansi_county
+    description: Census Bureau 2020 ANSI/FIPS codes for counties and county equivalents, used only to key places (never a denominator).
+    type: tables
+    version: 0.1.0
+    contractId: census_ansi_county
+    customProperties:
+      - {property: hosted, value: true}
+  - name: census_ansi_place
+    description: Census Bureau 2020 ANSI codes for incorporated places and census designated places. ISO 3166 has no city codes, so cities are keyed from this list.
+    type: tables
+    version: 0.1.0
+    contractId: census_ansi_place
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
@@ -464,6 +485,13 @@ outputPorts:
     type: tables
     version: 0.2.0
     contractId: who_gho_hiv_incidence
+    customProperties:
+      - {property: hosted, value: false}
+  - name: who_gho_country
+    description: WHO GHO COUNTRY dimension (country codes, names and WHO region), used only to key places. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_country
     customProperties:
       - {property: hosted, value: false}
   - name: who_gho_tb_incidence

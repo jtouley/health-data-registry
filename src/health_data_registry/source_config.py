@@ -704,6 +704,9 @@ class HttpsFileConfig(Strict):
 
     format: Literal["csv", "xlsx", "json"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
+    # csv only: the character between fields. Comma is the default and is left out of the method digest, so
+    # every existing csv source keeps its snapshot id. Census ANSI code lists are pipe-delimited.
+    delimiter: str = Field(default=",", pattern=r"^[,|\t;]$")
     zip_member: str | None = None  # the one member read from a .zip, by exact path
     # Several members of one .zip, by exact path, read in this order with the same layout settings (sheet,
     # header_row, skip_footer_rows) as one table. Without member_field, every member must have the same header labels
@@ -767,6 +770,8 @@ class HttpsFileConfig(Strict):
                 data.pop(name, None)
         if not data.get("section_rows"):
             data.pop("section_rows", None)
+        if data.get("delimiter") == ",":
+            data.pop("delimiter", None)
         return data
 
     def added_fields(self) -> list[str]:
@@ -879,6 +884,12 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _delimiter_is_csv_only(self) -> HttpsFileConfig:
+        if self.format != "csv" and self.delimiter != ",":
+            raise ValueError("delimiter applies to csv only; an xlsx or json file has no field delimiter")
         return self
 
 

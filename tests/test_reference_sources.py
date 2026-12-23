@@ -55,3 +55,32 @@ def test_a_reference_source_with_a_series_or_conditions_is_refused() -> None:
 def test_a_source_that_is_not_a_reference_list_is_left_alone() -> None:
     ds = load_registry(ROOT).get(DS)
     _check_reference(ds.entry, ds.semantic)
+
+
+REFERENCE_LISTS = (
+    "census_ansi_state",
+    "census_ansi_county",
+    "census_ansi_place",
+    "who_gho_country",
+)
+
+
+@pytest.mark.parametrize("dataset_id", REFERENCE_LISTS)
+def test_each_catalogued_place_code_list_is_a_reference_source(dataset_id: str) -> None:
+    ds = load_registry(ROOT).get(dataset_id)
+    _check_reference(ds.entry, ds.semantic)
+    assert ds.entry.research_areas == ["reference"]
+    assert not ds.semantic.series and not ds.semantic.metrics
+    assert ds.contract.conformed is not None and ds.contract.conformed.match != ""
+
+
+def test_census_place_list_says_iso_has_no_city_codes() -> None:
+    ds = load_registry(ROOT).get("census_ansi_place")
+    text = " ".join(
+        [
+            ds.entry.grain,
+            *ds.entry.caveats,
+            str(ds.contract.raw.get("description") or ""),
+        ]
+    )
+    assert "ISO" in text and "city" in text.lower()

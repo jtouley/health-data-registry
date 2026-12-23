@@ -1,0 +1,84 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_who_gho_country
+name: WHO GHO countries and areas, from the COUNTRY dimension
+version: 0.1.0
+status: draft
+domain: reference
+description:
+  purpose: "One row per country or area on WHO's GHO COUNTRY dimension, used only to key places (ADR 0028). Read live, never mirrored."
+  usage: "The table every later place key for this list reads. The source is read live and never stored (ADR 0009): the server builds this fact in memory on each live read, and dbt builds it from the intermediate model only on CI's synthetic fixtures."
+  limitations: "The same limits as the source contract (contracts/who_gho_country.odcs.yaml)."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/who_gho_country.odcs.yaml", description: "The source dataset's contract"}
+schema:
+  - name: fct_who_gho_country
+    physicalName: fct_who_gho_country
+    physicalType: table
+    logicalType: object
+    description: "One row per row the publisher sent for who_gho_country: every row of int_who_gho_country, none removed."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020)."
+        value:
+          place: {column: country_code, keyedBy: label}
+          condition: {none: "A place-code list: it names places, not a disease (ADR 0028)."}
+          time: {none: "One published code list, not an observation year."}
+      - {property: source, value: who_gho_country}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: country_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "WHO country or area code."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: country_code}]
+      - name: country_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "WHO title."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: country_name}]
+      - name: who_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "WHO region code, when named."
+
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: who_region}, {property: mayBeEmpty, value: true}]
+      - name: who_region_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "WHO region name, when named."
+
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: who_region_name}, {property: mayBeEmpty, value: true}]
+      - name: dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Always COUNTRY."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: dimension}]
+      - name: parent_dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "REGION when a parent is named."
+
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: parent_dimension}, {property: mayBeEmpty, value: true}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from, or the live read's stand-in on a live-only source."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the raw bytes the row was parsed from."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of places, not published numbers."}}

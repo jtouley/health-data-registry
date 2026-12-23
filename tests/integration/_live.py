@@ -38,15 +38,20 @@ def load(dataset_id: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any
     return cat, con, sem
 
 
-def get_json(cat: Mapping[str, Any], url: str) -> Any:
+def get_bytes(cat: Mapping[str, Any], url: str) -> bytes:
+    """The catalogued URL's body, HTTPS and the catalog host only, kept in memory."""
     parts = urllib.parse.urlsplit(url)
     assert parts.scheme == "https", url
     assert parts.hostname == cat["source"]["host"], f"{parts.hostname} is not the catalog host"
     ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
-    headers = {"Accept": "application/json", "User-Agent": "health-data-registry-tests"}
+    headers = {"User-Agent": "health-data-registry-tests"}
     req = urllib.request.Request(url, headers=headers)  # noqa: S310 (https and host asserted above)
     with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=ctx) as resp:  # noqa: S310 (https asserted)
-        return json.loads(resp.read())
+        return resp.read()
+
+
+def get_json(cat: Mapping[str, Any], url: str) -> Any:
+    return json.loads(get_bytes(cat, url))
 
 
 def with_query(base: str, params: Mapping[str, str]) -> str:

@@ -1,0 +1,52 @@
+id: census_ansi_state
+title: "2020 Census codes for states, the District of Columbia, Puerto Rico and the Island Areas"
+agency: US Census Bureau
+publisher: US Census Bureau, Geography Division
+level: federal
+country: US
+# A place-code reference list (hard rule 11, ADR 0028): used only to key places, never a topic of its own,
+# never a denominator. census_county_pop and census_state_pop_age stay the denominators.
+research_areas: [reference]
+years: {start: 2020, end: 2020}
+geography: [state]
+shape: registry
+grain: "One row is one state or state equivalent in the 2020 Census ANSI/FIPS state list: its postal abbreviation, FIPS code, National Standards code and name."
+refresh: irregular
+licence:
+  # The files are a US Census Bureau work. The ANSI page and the developers' terms (read 2026-12-23) do not
+  # themselves say 'public domain'; public-domain-us-federal follows the existing Census catalogs and
+  # 17 U.S.C. § 105. A maintainer confirms (contract openQuestions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.census.gov/data/developers/about/terms-of-service.html
+citation: "U.S. Census Bureau. 2020 Census codes for states, the District of Columbia, Puerto Rico and the Island Areas. https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt (accessed <retrieved_at>)."
+apa:
+  author: "U.S. Census Bureau"
+  publisher: "U.S. Department of Commerce"
+  url: https://www.census.gov/library/reference/code-lists/ansi.html
+source:
+  type: https_file
+  host: www2.census.gov
+  dataset: national_state2020
+  landing_url: https://www.census.gov/library/reference/code-lists/ansi.html
+  api_url: https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt
+  https_file:
+    format: csv
+    encoding: utf-8
+    delimiter: "|"
+codebook_url: https://www.census.gov/library/reference/code-lists/ansi.html
+caveats:
+  - "A place-code list, used only to key places (ADR 0028). It is never a condition, a series, a rate or a denominator."
+  - "These are 2020 Census codes. A later vintage can add, drop or rename a place; answers key from the loaded copy."
+  - "ISO 3166-2 writes a US state code as US- plus the postal abbreviation (US-MI). ISO's own files are licensed and are not copied. This list's postal abbreviations are the Census Bureau's; writing US- plus that abbreviation is the Census postal code written as ISO 3166-2 writes it (ANSI page, read 2026-12-23)."
+gbd:
+  location_column: null
+  causes: []
+conditions:
+  dimension: null
+  source: "A place-code list: this source has no conditions and answers no disease question on its own (ADR 0028)."
+  labels: []
+contract: contracts/census_ansi_state.odcs.yaml
+semantic_model: semantic/census_ansi_state.yaml
+status: draft
+hosting: public
