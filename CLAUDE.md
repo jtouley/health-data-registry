@@ -28,7 +28,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
-| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`, and the parts of `contracts/` that repeat another file (the data products' ports); CI fails if the committed files differ |
+| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`, and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
@@ -193,7 +193,7 @@ src/health_data_registry/
                   lists); the lake, the live read and the generated dbt staging models all use it
   transform_gen.py  `make contracts`: writes transform/'s raw sources, staging and intermediate models,
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue, and in contracts/
-                  the ODPS ports that repeat another file (product.py); deletes
+                  each view's columns (its mart's) and the ODPS ports that repeat another file (product.py); deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),

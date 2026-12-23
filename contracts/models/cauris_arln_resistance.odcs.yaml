@@ -64,12 +64,14 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The catalogued source every row comes from, cdc_arln_cauris (CDC''s AR Lab Network antifungal testing of
-      Candida auris isolates): name it beside every number, and never add its numbers to another source''s.'
+    description: 'The catalogued source every row comes from, cdc_arln_cauris (CDC''s AR Lab Network antifungal testing
+      of Candida auris isolates): name it beside every number, and never add its numbers to another source''s.'
     customProperties:
     - property: role
       value: attribute
@@ -101,9 +103,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What kind of place the row is: ''nation'' (the United States row), ''state'' (a state or DC), or ''no state
-      given'' (CDC''s geography 354, isolates not attributed to a state; what they are is an open question in the source contract).
-      Read from CDC''s postal code; it qualifies the row and removes nothing.'
+    description: 'What kind of place the row is: ''nation'' (the United States row), ''state'' (a state or DC), or ''no
+      state given'' (CDC''s geography 354, isolates not attributed to a state; what they are is an open question in the
+      source contract). Read from CDC''s postal code; it qualifies the row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
@@ -113,8 +115,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The AR Lab Network region (not a census region) as CDC writes it, or National on the United States row; empty
-      for DC and the rows with no state.
+    description: The AR Lab Network region (not a census region) as CDC writes it, or National on the United States row;
+      empty for DC and the rows with no state.
     customProperties:
     - property: role
       value: attribute
@@ -168,7 +170,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: Tested isolates with a minimum inhibitory concentration at or above CDC's tentative breakpoint for the drug.
+    description: Tested isolates with a minimum inhibitory concentration at or above CDC's tentative breakpoint for the
+      drug.
     customProperties:
     - property: role
       value: measure
@@ -193,8 +196,8 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: True on the United States row, which is the total of the state rows and the rows with no state (checked 2026-12-05).
-      It sits beside them and is never added to them.
+    description: True on the United States row, which is the total of the state rows and the rows with no state (checked
+      2026-12-05). It sits beside them and is never added to them.
     customProperties:
     - property: role
       value: attribute

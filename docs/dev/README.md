@@ -663,7 +663,9 @@ What repeats those files is generated or read from them, never written again: `m
 output port in `contracts/health-data-registry.odps.yaml`, and `refresh.yml` (`hosting: public`) and `fill-private.yml`
 (`private_store: records`) list their sources from the catalog. A dataset read from a host the hub's file doesn't
 describe yet needs an input port there, by hand. A topic product (`contracts/products/`) lists its output ports by
-hand, each a view; its input ports and every version are generated.
+hand, each a view; its input ports and every version are generated. A new view's contract declares its `view`, its
+own `source_id` column and, where it selects labels, its own words for that column: `make contracts` writes the
+mart's other columns into it, and keeps them current. A change they bring still needs the view's version bump.
 
 The same pull request ships the source's dbt models on every layer (the maintainer's decision of 2 Dec 2026),
 live-only sources included, whose models run in memory on each live read:

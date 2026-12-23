@@ -34,8 +34,8 @@ to a flag. Four models' rows come from the registry itself, and their SQL is gen
     intermediate/int_observed_places.sql    the places and years each stored source's rows name (coverage.observed)
     flag/flag_unmapped_labels.sql           labels missing from each source's catalog list
 
-In contracts/ it writes only what repeats another file, inside files otherwise written by hand: the data
-products' ports (product.product_files).
+In contracts/ it writes only what repeats another file, inside files otherwise written by hand: each view's columns,
+from its mart's contract (view_contract_text), and the data products' ports (product.product_files).
 
 Any other model's SQL is hand-written beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
@@ -68,6 +68,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import textwrap
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -1571,6 +1572,56 @@ def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, de
         if view_custom.get(key) != mart_custom.get(key):
             return key
     return None
+
+
+# A view contract's columns, from its `properties:` line to the next line that starts at the margin.
+_VIEW_COLUMNS = re.compile(r"(?ms)^( +)properties:\n.*?(?=^\S|\Z)")
+VIEW_NOTE = (
+    "# `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: "
+    "those, and\n# the description of the column the view's where reads."
+)
+
+
+def view_contract_text(path: str, text: str, contract: Contract, mart: Contract) -> str:
+    """A view's contract with every column of its mart carried, as the mart declares it (see VIEW), so a change to a
+    mart's column reaches each view of it. The view's own columns (derivedBy) come first; a column keeps the name
+    the view gives it, and the where column keeps the description the view gives it."""
+    custom = _custom_props((contract.raw.get("schema") or [{}])[0])
+    where = _view_where(contract, custom[VIEW])
+    mine = {str(_custom_props(p).get("sourceField") or p["name"]): p for p in _mart_properties(contract)}
+    columns = [dict(p) for p in _mart_properties(contract) if DERIVED_BY in _custom_props(p)]
+    for prop in _mart_properties(mart):
+        field = str(prop["name"])
+        kept = [
+            c for c in prop.get("customProperties") or [] if c["property"] not in ("sourceField", DERIVED_BY)
+        ]
+        column = {
+            **prop,
+            "name": mine.get(field, prop)["name"],
+            "customProperties": [*kept, {"property": "sourceField", "value": field}],
+        }
+        if where and field == where[0] and field in mine:
+            column["description"] = mine[field].get("description")
+        columns.append(column)
+    body = VIEW_NOTE + "\n" + yaml.safe_dump(columns, sort_keys=False, allow_unicode=True, width=116)
+    out = _VIEW_COLUMNS.sub(lambda m: f"{m[1]}properties:\n" + textwrap.indent(body, m[1]), text, count=1)
+    doc = load_yaml(out)
+    if doc["schema"] != [{**contract.raw["schema"][0], "properties": columns}]:
+        raise ValueError(f"{path}: properties comes last in a view's one schema object")
+    return out
+
+
+def filled_contracts(root: Path) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
+    """Every model contract, each view's with its mart's columns filled in, and the views' files as they should read."""
+    models, files = model_contracts(root), {}
+    by_id = {c.id: c for _p, c in models}
+    for n, (path, contract) in enumerate(models):
+        mart = by_id.get(str((mart_view(contract) or {}).get("model")))
+        if mart is not None:
+            text = (root / path).read_text(encoding="utf-8")
+            files[path] = view_contract_text(str(path), text, contract, mart)
+            models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
+    return models, files
 
 
 def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset) -> str:
@@ -3435,7 +3486,8 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}
     private_ids = {ds.id for ds in private_tier(registry)}
-    models = model_contracts(registry.root)
+    models, views = filled_contracts(registry.root)
+    out.update(views)
     by_id = {c.id: c for _p, c in models}
     out.update(product_files(registry, ports_of(models)))
     for path, contract in models:
@@ -3591,7 +3643,7 @@ def write(root: Path, files: Mapping[Path, str]) -> list[str]:
     old = root / SOURCES_FILE
     if old.is_file():
         check_raw_versions(old.read_text(encoding="utf-8"), files[SOURCES_FILE])
-    # Under contracts/, only the generated part of a hand-written file is new (product_files).
+    # Under contracts/, only the generated part of a hand-written file is new (filled_contracts, product_files).
     kept = [
         p
         for p in files
