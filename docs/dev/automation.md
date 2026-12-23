@@ -242,16 +242,22 @@ A catalog entry with `history` is a dashboard the publisher overwrites. `history
 source's earlier reads from its private dataset, runs `health-data-registry fill-private <source> --if-due` in
 Playwright's image, and uploads what is new. A read that changed nothing adds its date to the newest read's
 manifest. A changed one is written beside the earlier ones, which are never rewritten. Only rows as the dashboard
-shows them are stored, with each page's sha256; raw answers aren't kept. When the private copy can't be read, the
-server reads the dashboard live for that answer, without the history.
+shows them are stored, with each page's sha256; raw answers aren't kept. A read that lacks a worksheet the newest
+stored read has (or, for `latest_read` and `every_read`, has fewer rows in one) stores nothing and fails the job. A
+data check the new read fails on its own is reported as a warning, and the read is stored. When no stored read can be
+used (no store, not reached, or every read left out), the server reads the dashboard live for that answer, without
+the history. A refused token or a store that isn't private refuses instead. A running server reads a dashboard's
+store again after an hour.
 
 After the read, `health-data-registry build-private-marts <source>` rebuilds the marts over that source's stored
 reads (weekly COVID-19 totals, the change between measles reads) and saves each under `marts/` in the same private
 dataset, with a manifest naming the reads it came from. `query_sql` computes the same SQL from the same reads. A
 mart over two sources is saved in each one's dataset with that source's rows.
 
-A source with `history.blocked` is left out of the scheduled run; a run by hand still tries it, and the weekly crawl
-report lists it as not pulled, with the reason in its catalog entry.
+A source with `history.blocked` is left out of the scheduled run; a run by hand still tries it. It is never read
+live: with no stored read, an answer says its figures aren't available here. The weekly crawl report doesn't cover
+this workflow yet, because `control_plane/crawl_slo.yaml` doesn't list it (a change to that file goes in a pull
+request of its own).
 
 ### Private-store fill (`fill-private.yml`)
 

@@ -14,8 +14,15 @@ import pytest
 from health_data_registry import analysis, derived_marts, history, private, tools
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.private_fill import PersistedPace, fill
-from health_data_registry.query import Engine
-from health_data_registry.registry import Dataset, History, Registry, load_registry
+from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.registry import (
+    Dataset,
+    History,
+    Registry,
+    RegistryError,
+    _check_history_key,
+    load_registry,
+)
 from health_data_registry.store import RawFetch
 from tests.tableau_helpers import boot, col, pane, raw
 
@@ -206,10 +213,63 @@ def test_a_read_is_due_after_its_days_so_a_missed_one_is_made_up() -> None:
     assert history.is_due(weekly, "2026-12-01", date(2026, 12, 23))
 
 
-def test_an_old_copy_says_it_has_not_been_checked(dashboards: Registry, tmp_path: Path) -> None:
+def test_an_old_copy_is_said_in_provenance_and_never_in_an_answer(
+    dashboards: Registry, tmp_path: Path
+) -> None:
     reg = dashboards
     store(tmp_path, reg, ED, "2026-01-05", [week("2025-12-27", "0.1")])
-    assert "hasn't been checked since 2026-01-05" in " ".join(served(tmp_path, reg, ED).history_notes)
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    answer = str(tools.get_series(reg, eng, condition="COVID", source_id=ED, fmt="json"))
+    assert "last checked on" not in answer and "hasn't been checked" not in answer
+    assert "last checked on 2026-01-05" in str(tools.get_provenance(reg, eng, source_id=ED, fmt="json"))
+
+
+def test_revised_after_is_the_last_date_the_earlier_figure_was_seen(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    reg = dashboards
+    for read_on, share in (("2026-01-01", "0.5"), ("2026-01-08", "0.5"), ("2026-01-15", "0.6")):
+        store(tmp_path, reg, ED, read_on, [week("2025-12-27", share)])
+    (row,) = served(tmp_path, reg, ED).rows
+    assert (row["hdr_read_date"], row["hdr_revised_after"]) == ("2026-01-15", "2026-01-08")
+
+
+def test_a_partly_empty_read_stores_nothing_and_keeps_the_earlier_one(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    reg = dashboards
+    counties = [county(f"County {i:02d}", 1) for i in range(83)]
+    store(tmp_path, reg, MEASLES, "2026-12-01", counties)
+    first = files(tmp_path)
+    with pytest.raises(private.PrivateRefused, match="has 2 rows, and 83"):
+        store(tmp_path, reg, MEASLES, "2026-12-02", counties[:2])
+    assert files(tmp_path) == first
+    # A rolling dashboard may show fewer weeks (the dropped ones stay), but never lose a whole worksheet.
+    store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.1"), week("2026-11-28", "0.2")])
+    assert store(tmp_path, reg, ED, "2026-12-14", [week("2026-11-28", "0.2")]) == 1
+    with pytest.raises(private.PrivateRefused, match="has 0 rows"):
+        store(tmp_path, reg, ED, "2026-12-21", [{**week("2026-11-28", "0.2"), "worksheet": "Another"}])
+
+
+def test_a_read_that_fails_a_data_check_on_its_own_is_reported(dashboards: Registry) -> None:
+    from health_data_registry.private_fill import checked
+
+    ds = dashboards.get(COVID)
+    unflagged = {**day("2021-01-05", None), "AGG(Confirmed & Probable Case Count) flag": None}
+    failed: list[str] = []
+    assert checked(ds, [unflagged], fetched("2026-12-07"), failed) is None
+    assert any("data check" in said for said in failed)
+
+
+def test_a_history_key_names_a_field_the_contract_reads(dashboards: Registry) -> None:
+    ds = dashboards.get(ED)
+    rule = ds.entry.history
+    assert rule is not None
+    for key, why in ((["WeekEnding Date typo"], "no contract column"), (["view", "view"], "twice"),
+                     (["hdr_read_date"], "no contract column")):  # fmt: skip
+        entry = ds.entry.model_copy(update={"history": rule.model_copy(update={"key": key})})
+        with pytest.raises(RegistryError, match=why):
+            _check_history_key(entry, ds.contract)
 
 
 def test_a_new_contract_version_keeps_the_earlier_reads(dashboards: Registry, tmp_path: Path) -> None:
@@ -358,8 +418,112 @@ def test_with_no_store_to_read_the_dashboard_is_read_live(dashboards: Registry, 
     eng = engine(patched, tmp_path, fetch_at_run_time=True)
     eng.getter = lambda url: raw(url, body)
     m = eng.manifest(COVID)
-    assert m.origin == "publisher" and any("not the history" in n for n in m.notes)
+    assert m.origin == "publisher" and any("without earlier reads" in n for n in m.notes)
+    assert not any("couldn't be read" in n for n in m.notes)
     assert not files(tmp_path)
+
+
+def live_covid(reg: Registry, lake: Path) -> tuple[Engine, list[str]]:
+    """An engine that may read the synthetic COVID dashboard live, and the addresses it asked for."""
+    body = covid_answer()
+    patched = dataclasses.replace(reg, datasets={**reg.datasets, COVID: as_synthetic(reg.get(COVID), body)})
+    eng = engine(patched, lake, fetch_at_run_time=True)
+    asked: list[str] = []
+    eng.getter = lambda url: (asked.append(url), raw(url, body))[1]
+    return eng, asked
+
+
+@pytest.mark.parametrize("code", ["hub_token_refused", "hub_not_private"])
+def test_a_refused_store_is_logged_and_never_read_live(
+    dashboards: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    code: str,
+) -> None:
+    def refuse(lake: Path, ds: Dataset, **kw: Any) -> None:
+        raise private.PrivateRefused(code, "owner/some-dataset refused the token")
+
+    monkeypatch.setattr(private, "read_rows", refuse)
+    eng, asked = live_covid(dashboards, tmp_path)
+    with pytest.raises(QueryRefused) as refused:
+        eng.manifest(COVID)
+    assert refused.value.code in {"private_store_token_refused", "private_store_refused"} and not asked
+    (said,) = [r for r in caplog.records if r.name == "health_data_registry.ops"]
+    assert said.levelname == "ERROR" and COVID in said.getMessage() and "owner/" not in said.getMessage()
+
+
+def test_a_store_with_no_usable_read_is_read_live_not_answered_empty(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    two_weeks(tmp_path, dashboards)
+    (stored,) = private.area(tmp_path, COVID).glob("*.jsonl")
+    stored.write_bytes(stored.read_bytes() + b"\n")
+    assert private.read_rows(tmp_path, dashboards.get(COVID)) is None
+    eng, asked = live_covid(dashboards, tmp_path)
+    assert eng.manifest(COVID).origin == "publisher" and asked
+
+
+def test_a_blocked_dashboard_is_never_read_live(dashboards: Registry, tmp_path: Path) -> None:
+    eng = engine(dashboards, tmp_path, fetch_at_run_time=True)
+    asked: list[str] = []
+    eng.getter = lambda url: (asked.append(url), raw(url, b""))[1]
+    with pytest.raises(QueryRefused, match="aren't available here"):
+        eng.manifest(MEASLES)
+    assert not asked
+
+
+def test_a_running_server_reads_the_new_reads(
+    dashboards: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg = dashboards
+    store(tmp_path, reg, ED, "2026-12-07", [week("2026-11-21", "0.001")])
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+
+    def weeks() -> list[str]:
+        out = tools.get_series(reg, eng, condition="COVID", source_id=ED, fmt="json")
+        return [str(r[1]) for r in out["rows"]]
+
+    assert weeks() == ["2026-11-21"]
+    store(tmp_path, reg, ED, "2026-12-14", [week("2026-11-28", "0.002")])
+    assert weeks() == ["2026-11-21"]  # held as long as a downloaded copy is
+    monkeypatch.setattr(private, "HUB_TTL_S", 0.0)
+    assert weeks() == ["2026-11-21", "2026-11-28"]
+
+
+def test_a_year_of_weeks_is_the_mmwr_year(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    # MMWR 2020 runs from 29 Dec 2019 to 2 Jan 2021.
+    days = ("2019-12-28", "2019-12-29", "2020-12-31", "2021-01-02", "2021-01-03")
+    store(tmp_path, reg, COVID, "2026-12-07", [day(d, 20) for d in days])
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+
+    def weeks(year: int) -> list[str]:
+        out = tools.get_series(
+            reg, eng, condition="weekly COVID-19 cases", source_id=COVID, year_start=year, year_end=year,
+            fmt="json",
+        )  # fmt: skip
+        return [str(r[1]) for r in out["rows"]]
+
+    assert weeks(2019) == ["2019-12-28"]
+    assert weeks(2020) == ["2020-01-04", "2021-01-02"]
+    assert weeks(2021) == ["2021-01-09"]
+
+
+def test_no_rate_is_promised_for_counts_the_rate_tools_refuse(dashboards: Registry) -> None:
+    ds = dashboards.get(MEASLES)
+    assert tools._count_series(ds, ["measles"]) == []
+
+
+def test_a_mart_is_built_when_the_reads_are_only_in_the_downloaded_copy(
+    dashboards: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_weeks(tmp_path, dashboards)
+    got = served(tmp_path, dashboards, COVID)
+    for path in private.area(tmp_path, COVID).glob("*.jsonl"):
+        path.unlink()
+    monkeypatch.setattr(private, "read_rows", lambda lake, ds, **kw: got)
+    assert derived_marts.materialize(tmp_path, dashboards, COVID) == ["detroit_covid19_weekly"]
 
 
 # ------------------------------------------------------------------------------------------------ weekly and marts
@@ -455,7 +619,7 @@ def test_the_fill_job_saves_a_mart_naming_the_reads_it_came_from(
     rows = [json.loads(x) for x in (folder / "measles_county_read_changes.jsonl").read_text().splitlines()]
     assert manifest["rows"] == len(rows) == 166
     (fell,) = [r for r in rows if r["change_in_total_cases"] == -2]
-    assert "revision" in fell["change_meaning"]
+    assert fell["change_meaning"].endswith("MDHHS does not say why")
     assert derived_marts.materialize(tmp_path, reg, MEASLES) == []  # nothing changed
     assert len(served(tmp_path, reg, MEASLES).rows) == 166  # the saved mart is never read as a dashboard read
 

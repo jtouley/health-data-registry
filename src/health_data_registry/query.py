@@ -7,11 +7,14 @@ and a one-line method, so a clinician (or a grader) can check the number without
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +59,7 @@ from health_data_registry.sql_guard import (
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
+_ops_log = logging.getLogger("health_data_registry.ops")  # content passes the hosted privacy filter
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
@@ -339,6 +343,22 @@ def _week_ending_sql(column: str) -> str:
     return f"CAST({_q(column)} + CAST(6 - dayofweek({_q(column)}) AS INTEGER) AS DATE)"
 
 
+def _mmwr_year_bounds(start: Any, end: Any) -> tuple[Any, Any]:
+    """Years asked of a weekly dimension, as the Saturdays that end the MMWR year's first and last weeks. MMWR week 1
+    is the first Sunday-to-Saturday week with four or more days in the year, so it ends on the first Saturday on or
+    after 4 January. Anything that isn't a year is left as asked."""
+
+    def first(year: int) -> date:
+        fourth = date(year, 1, 4)
+        return fourth + timedelta(days=(5 - fourth.weekday()) % 7)
+
+    if isinstance(start, int):
+        start = first(start).isoformat()
+    if isinstance(end, int):
+        end = (first(end + 1) - timedelta(days=7)).isoformat()
+    return start, end
+
+
 def _dimension_sql(dimension: Dimension, column: Column) -> str:
     """A dimension's column as SQL: its MMWR week (Dimension.bucket), else its declared group or the column."""
     return (
@@ -367,7 +387,8 @@ def _with_week_mark(mark_sel: list[str], weeks: Sequence[str]) -> list[str]:
 
 
 def _week_words(weeks: Sequence[str]) -> str:
-    return " (days added into MMWR weeks, Sunday to Saturday, each named by its Saturday)" if weeks else ""
+    words = " (days added into MMWR weeks, Sunday to Saturday, each named by its Saturday; a year is its MMWR year)"
+    return words if weeks else ""
 
 
 def compile_metric(
@@ -500,6 +521,8 @@ def compile_metric(
         col = _dimension_sql(dims[pname], ds.contract.column(tcol))
         is_date = ds.contract.column(tcol).physical_type in ("DATE", "TIMESTAMP")
         start, end = period.get("start"), period.get("end")
+        if dims[pname].bucket:  # a weekly figure belongs to its MMWR year, not its Saturday's calendar year
+            start, end = _mmwr_year_bounds(start, end)
         # A year asked of a date dimension means that whole calendar year.
         if is_date and isinstance(start, int):
             start = f"{start}-01-01"
@@ -1486,6 +1509,35 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
+    """What an answer says when it reads a dashboard live because no stored read is usable. A dashboard the catalog
+    marks blocked isn't read: the question is told the figures aren't available here."""
+    e = ds.entry
+    if e.history is not None and e.history.blocked:
+        raise QueryRefused(
+            "private_store_unavailable",
+            f"The figures from {e.title} aren't available here. See {e.publisher}'s own page, {e.source.landing_url}.",
+            f"Open {e.publisher}'s page named above, or ask suggest_datasets which other sources cover the question.",
+        ) from refused
+    return (
+        f"This answer read {e.publisher}'s dashboard live, in memory only: it shows what the dashboard showed "
+        "today, without earlier reads, and nothing was kept."
+    )
+
+
+def _unreached_words(ds: Dataset, fallback: str | None) -> str:
+    """Why a live read gave nothing. `fallback` says why a private store's source was read live."""
+    publisher, title = ds.entry.publisher, ds.entry.title
+    if fallback is None:
+        return (
+            f"{publisher} could not be reached for {title}, which is read live from the publisher because its terms "
+            "don't allow us to keep a copy."
+        )
+    if ds.entry.history is not None:
+        return f"{publisher}'s dashboard could not be reached for {title}, so there are no figures to show."
+    return f"{fallback.split(', so ')[0]}, and {publisher} could not be reached either."
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1525,6 +1577,12 @@ class Engine:
     _text_manifests: dict[str, Manifest] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
+    _private_at: dict[str, float] = field(
+        default_factory=dict
+    )  # dataset id -> when its private copy was read
+    store_notes: dict[str, str] = field(
+        default_factory=dict
+    )  # about a private copy's state: get_provenance only
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
     _unchecked: dict[str, str] = field(default_factory=dict)
     _marts_read: set[str] = field(default_factory=set)  # marts over stored reads query_sql has asked for
@@ -1807,7 +1865,7 @@ class Engine:
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
-                self._private[ds.id] = self._read_private(ds)
+                self._hold_private(ds, self._read_private(ds))
                 return True
             fallback = self._store_or_why_live(ds)
             if fallback is None:
@@ -1940,12 +1998,7 @@ class Engine:
                 "a maintainer's fix, so no numbers are shown.",
             ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
-            why = (
-                f"{fallback.split(', so ')[0]}, and {ds.entry.publisher} could not be reached either."
-                if fallback is not None
-                else f"{ds.entry.publisher} could not be reached for {ds.entry.title}, which is read live from the "
-                "publisher because its terms don't allow us to keep a copy."
-            )
+            why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
 
     def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
@@ -1964,6 +2017,8 @@ class Engine:
         try:
             got = private.read_rows(self.lake, ds)
         except private.PrivateRefused as err:
+            # The ops logger passes the hosted privacy filter: a catalog id and a code, never a path or a question.
+            _ops_log.error("the private store of %s was refused (%s), so it was not read", ds.id, err.code)
             raise QueryRefused(
                 # A refused read token keeps its own code, so the hosted counters show it apart from other store
                 # settings (#769); the clinician's words are the same either way.
@@ -2160,15 +2215,11 @@ class Engine:
         try:
             held = self._read_private(ds)
         except QueryRefused as e:
+            if e.code != "private_store_unavailable":  # a refused token or a store that isn't private refuses
+                raise
             if ds.entry.history is not None:
-                # A dashboard read live before it had a store: whatever stops the store being read, the publisher
-                # still answers, without the earlier reads.
-                return (
-                    f"The private copy of {ds.entry.title}, which holds earlier reads, couldn't be read, so this "
-                    f"answer read {ds.entry.publisher}'s dashboard live, in memory only: it shows today's figures, "
-                    "not the history, and nothing was kept."
-                )
-            if e.code != "private_store_unavailable" or asked_places() is None:
+                return _dashboard_live(ds, e)
+            if asked_places() is None:
                 raise
             return (
                 f"The private copy of {ds.entry.title} couldn't be reached, so this answer read {ds.entry.publisher}'s "
@@ -2176,11 +2227,26 @@ class Engine:
             )
         lacking = self._lacking_places(ds)
         if not lacking:
-            self._private[ds.id] = held
+            self._hold_private(ds, held)
             return None
         return (
             f"The private copy of {ds.entry.title} doesn't hold {', '.join(lacking)} yet, so this answer read "
             f"{ds.entry.publisher}'s pages for its places live, in memory only, and kept nothing."
+        )
+
+    def _hold_private(self, ds: Dataset, held: tuple[list[dict[str, Any]], Manifest]) -> None:
+        self._private[ds.id] = held
+        self._private_at[ds.id] = time.monotonic()
+
+    def _private_outdated(self, ds: Dataset) -> bool:
+        """Must the private copy held be let go: it lacks a page the question's places need, or it is a dashboard's
+        dated reads, which the fill job adds to, held as long as a downloaded copy is (private.HUB_TTL_S)?"""
+        from health_data_registry.private import HUB_TTL_S
+
+        if self._store_lacks_asked(ds):
+            return True
+        return (
+            ds.entry.history is not None and time.monotonic() - self._private_at.get(ds.id, 0.0) >= HUB_TTL_S
         )
 
     def _private_pages_manifest(self, ds: Dataset, got: Any) -> Manifest:
@@ -2191,6 +2257,9 @@ class Engine:
 
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
+        self.store_notes.pop(ds.id, None)
+        if got.overdue:
+            self.store_notes[ds.id] = got.overdue
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
         times = sorted(str(pg.get("retrieved_at") or "") for pg in stored if pg.get("retrieved_at"))
         when = times[0] if times else ""  # the oldest page: never a newer date than some of the figures carry
@@ -2264,8 +2333,8 @@ class Engine:
                 dataset_id
             ]  # a fallback read of a few places: the private copy answers this question
             self._reconnect()
-        elif ds is not None and dataset_id in self._private and self._store_lacks_asked(ds):
-            del self._private[dataset_id]  # the store held lacks this question's places: read them live
+        elif ds is not None and dataset_id in self._private and self._private_outdated(ds):
+            del self._private[dataset_id]  # read the store again, or this question's places live
             self._reconnect()
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:

@@ -2818,11 +2818,16 @@ def _label_series(ds: Dataset, label: str) -> list[Series]:
 
 
 def _count_series(ds: Dataset, labels: Sequence[str]) -> list[Series]:
-    """A direct answer's series for the labels asked that count people (cases, deaths, hospitalized patients), as
-    the rate tools decide it (analysis._is_count)."""
-    from health_data_registry.analysis import _is_count  # analysis imports this module
+    """A direct answer's series for the labels asked that count people (cases, deaths, hospitalized patients) by
+    year, as the rate tools decide it (analysis._is_count, analysis._why_not_by_year)."""
+    from health_data_registry.analysis import _is_count, _why_not_by_year  # analysis imports this module
 
-    return [s for x in labels for s in _label_series(ds, x) if _is_count(ds, s)]
+    return [
+        s
+        for x in labels
+        for s in _label_series(ds, x)
+        if _is_count(ds, s) and _why_not_by_year(ds, s) is None
+    ]
 
 
 def _divided_by(
@@ -5868,6 +5873,8 @@ def get_provenance(
         "Each content hash identifies the exact bytes fetched; the same hash means the same data. Hashes, snapshot "
         "ids and contract versions are kept for the record and the registry's provenance log, not for a reply.",
     ]
+    if state := engine.store_notes.get(ds.id):
+        notes.append(state)
     prov = engine.provenance(source_id)
     notes.append(
         f"Data from: {prov['data_from']}. Contract {prov['contract_id']} version {prov['contract_version']}"
