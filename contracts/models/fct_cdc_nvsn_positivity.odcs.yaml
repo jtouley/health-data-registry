@@ -1,0 +1,136 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nvsn_positivity
+name: Fact - NVSN percent positivity in children
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of cdc_nvsn_positivity as one fact per MMWR week, virus and age group, with clinical column names.
+  usage: Read one virus, age group and week as published, or follow one over the weeks. Never add percents across viruses,
+    ages or weeks.
+  limitations: Enrolled children only; surveillance sites only; percents without numbers tested; small denominators footnoted.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nvsn_positivity.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nvsn_positivity
+  physicalName: fct_cdc_nvsn_positivity
+  physicalType: table
+  logicalType: object
+  description: 'One row per MMWR week, virus and age group: every row of int_cdc_nvsn_positivity, none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        none: Surveillance sites the table does not name.
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
+  - property: source
+    value: cdc_nvsn_positivity
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: MMWR week end date, a Saturday (column description) (mmwr_week_end in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwr_week_end
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Pathogen variable name, as published (column description) (pathogen in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pathogen
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: NVSN age group with additional sub-groups, written with '---' in front (column description) (age_group
+      in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_group
+  - name: mmwr_week
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MMWR week number (column description) (mmwr_week in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: mmwr_week
+  - name: percent_positive
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Percent of patients who tested positive for the pathogen that week in the age group: those eligible,
+      enrolled in NVSN and tested (column description) (pct_positive in the source).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_positive
+  - name: footnote
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Notes where the percent is based on fewer than 10 patients in the denominator (column description) (footnote
+      in the source).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: footnote
+  - name: _snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address,
+      retrieval time and dataset version.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the
+      exact bytes the publisher sent.'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s rules apply, and every row is kept with its value as published.'

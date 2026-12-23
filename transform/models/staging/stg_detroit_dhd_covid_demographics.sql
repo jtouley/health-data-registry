@@ -23,6 +23,8 @@ select
   CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Cumulative death rate sex (Sheet 121)) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Cumulative death rate sex (Sheet 121)) (alias)", ',', '') ELSE "AVG(Cumulative death rate sex (Sheet 121)) (alias)" END), '') AS DOUBLE) AS "death_rate_sex",
   CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Cumulative case rate race) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Cumulative case rate race) (alias)", ',', '') ELSE "AVG(Cumulative case rate race) (alias)" END), '') AS DOUBLE) AS "case_rate_race",
   CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Cumulative death rate race) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Cumulative death rate race) (alias)", ',', '') ELSE "AVG(Cumulative death rate race) (alias)" END), '') AS DOUBLE) AS "death_rate_race",
+  CAST(CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+  CAST(CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'detroit_dhd_covid_demographics') }}

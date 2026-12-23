@@ -21,6 +21,7 @@ BROWSER_JOBS = [
     ("drift-check.yml", "drift"),
     ("sitemaps.yml", "snapshot"),
     ("fill-private.yml", "fill"),
+    ("fill-dashboards.yml", "fill"),
     ("document-watch.yml", "watch"),
     ("refresh.yml", "notes"),
     ("dashboard-scan.yml", "scan"),

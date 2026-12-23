@@ -1,0 +1,61 @@
+id: detroit_dhd_covid_hospital
+title: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19
+  Dashboard)
+summary: "Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+years:
+  start: 2020
+  end: null
+geography:
+- city
+shape: rate_table
+grain: One row is the current share of inpatient beds occupied, or the current share occupied with COVID-19.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+citation: City of Detroit Health Department. Hospital inpatient bed occupancy, and occupancy with COVID-19
+  (Detroit Health Department COVID-19 Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: HospitalCapacityDashboard
+      worksheets:
+        Current Inpatient Beds Occupied: c88c661f8946707743b3265744ab3df836da41f0751ad72547fae96cca5db362
+        Current Inpatient Beds Occupied with COVID-19: 20892f4b2760f35f375b4b0ea29ca7bb9f7ba7a86e1d226bd006bdf7f139afb7
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+caveats:
+- The updated date is shown without a year. That year is not guessed, and the date is not a column of
+  this table.
+- Which hospitals are counted is not stated.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: covid19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_hospital.yaml
+status: draft

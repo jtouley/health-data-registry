@@ -1,0 +1,32 @@
+# Sizing the manual mutation run (.github/workflows/mutation.yml; scripts/mutate_changed.py). Control-plane config
+# (hard rule 16): the script reads it, and no size or time limit of the plan is written in code. It changes only in
+# a pull request that changes nothing else (contract_check.isolation), for the maintainer to approve.
+# TOML, not YAML: the plan job runs the script with the standard library only.
+#
+# The planner works out the shard size from the work: the smallest, at or above min_shard_minutes, at which the run's
+# shards number at most jobs_per_run, and never so large that a shard could pass shard_minutes.
+version = 1
+
+# A GitHub platform fact, not a tunable: the most jobs one workflow matrix can generate (256 when not set).
+github_matrix_job_limit = 256
+# The most shard jobs one run plans, at most the limit above.
+jobs_per_run = 256
+# A shard job's timeout-minutes: the plan job hands this to the shard jobs.
+shard_minutes = 90
+# The part of shard_minutes that goes to setup, before the first mutant.
+setup_minutes = 7
+# How far below mutmut's own count the estimate may fall: 1.3 means a shard can hold 1.3 times its estimate.
+estimate_error = 1.3
+# No shard is planned smaller than this many minutes of mutants, unless its module holds fewer.
+min_shard_minutes = 8
+
+# Throughput, in mutants a minute. Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615): 54 to 145
+# a minute, except the modules below. Refresh it by hand when a shard job's duration disagrees with it (mutants
+# checked, from the shard's report, over the job's minutes less setup_minutes), in a pull request of its own.
+mutants_per_minute = 54
+
+# Modules measured slower than that. crawl: its slowest shard scaled to 29 minutes at 400 estimated mutants (same
+# run). registry: most tests load it, so each of its mutants runs most of the suite.
+[slow_modules]
+"health_data_registry.crawl" = 13.8
+"health_data_registry.registry" = 13

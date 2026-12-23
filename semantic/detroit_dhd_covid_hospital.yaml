@@ -1,0 +1,24 @@
+dataset: detroit_dhd_covid_hospital
+version: 0.1.0
+dimensions:
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Which occupancy chart.
+measures:
+- name: beds_occupied
+  column: beds_occupied
+  kind: percent
+  unit: "proportion (0 to 1) as published; the dashboard shows it as a percent"
+  description: Occupancy.
+metrics:
+- name: occupancy
+  description: Current occupancy.
+  measure: beds_occupied
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Current Inpatient Beds Occupied'
+  uncertainty: none
+  uncertainty_reason: No interval.
+series: []

@@ -333,7 +333,7 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    | `visible` | The store | Nothing |
    | `token_refused` | A refusal; nothing is read | Renew `HDR_PRIVATE_HF_TOKEN`, or give it read access |
    | `not_private` | A refusal; nothing is read | Make the dataset private on the hub |
-   | `not_visible` | A live read from the publisher for a question that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
+   | `not_visible` | A live read from the publisher: for a dashboard's dated store any question (unless the catalog marks it blocked), for a store of pages one that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
    | `disabled` | As `not_visible` | Re-enable the dataset on the hub |
    | `not_configured` | As `not_visible` | Set both `HDR_PRIVATE_HF_OWNER` (a valid owner name) and `HDR_PRIVATE_HF_TOKEN` |
    | `not_reached` | As `not_visible`, or the store once the hub answers | The hub didn't answer in time; restart the Space to check again. Every store `not_reached` means the hub, not the stores |
