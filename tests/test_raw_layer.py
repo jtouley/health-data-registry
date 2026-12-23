@@ -73,6 +73,7 @@ STORED = (
     "cdc_nssp_ed_demographics",
     "cdc_nssp_ed_trajectories",
     "cdc_nssp_lab_positivity",
+    "cdc_nvsn_positivity",
     "cdc_nwss_wval",
     "cdc_respnet",
     "cdc_rsv_adult_coverage",

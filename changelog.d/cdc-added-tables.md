@@ -10,3 +10,6 @@
 - New sources, draft: `cdc_covidnet_clinical` and `cdc_rsvnet_clinical`, the underlying conditions, likely reason for
   admission, demographic make-up and monthly rates of COVID-19 and RSV hospitalizations in COVID-NET and RSV-NET. The
   weekly and cumulative rates and outcome percents already in `cdc_respnet` are not loaded a second time.
+- New source, draft: `cdc_nvsn_positivity`, CDC's New Vaccine Surveillance Network's weekly percent of enrolled
+  children with acute respiratory illness positive for RSV, influenza, SARS-CoV-2 and six other viruses, by age group,
+  since 2017. CDC's 12-month table of the same network repeats these all-ages percents and is not loaded.

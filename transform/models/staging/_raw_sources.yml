@@ -6564,6 +6564,59 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nvsn_positivity
+    description: 'Raw records of NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory
+      Illness, 2017 to Present as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nvsn_positivity.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group
+      - footnote
+      - mmwr_week
+      - mmwr_week_end
+      - pathogen
+      - pct_positive
+      live_only: false
+    columns:
+    - name: age_group
+      data_type: varchar
+      description: Publisher field age_group, as text; read into age_group (NVSN age group with additional sub-groups,
+        written with '---' in front (column description).)
+    - name: footnote
+      data_type: varchar
+      description: Publisher field footnote, as text; read into footnote (Notes where the percent is based on fewer
+        than 10 patients in the denominator (column description).)
+    - name: mmwr_week
+      data_type: varchar
+      description: Publisher field mmwr_week, as text; read into mmwr_week (MMWR week number (column description).)
+    - name: mmwr_week_end
+      data_type: varchar
+      description: Publisher field mmwr_week_end, as text; read into mmwr_week_end (MMWR week end date, a Saturday
+        (column description).)
+    - name: pathogen
+      data_type: varchar
+      description: Publisher field pathogen, as text; read into pathogen (Pathogen variable name, as published (column
+        description).)
+    - name: pct_positive
+      data_type: varchar
+      description: 'Publisher field pct_positive, as text; read into pct_positive (Percent of patients who tested
+        positive for the pathogen that week in the age group: those eligible, enrolled in NVSN and tested (column
+        description).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nwss_h5
     description: 'Raw records of CDC Wastewater Data for Avian Influenza A (H5) as the adapter hands them on, every
       value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them

@@ -1,0 +1,72 @@
+id: cdc_nvsn_positivity
+title: NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory Illness, 2017 to Present
+agency: CDC
+publisher: Centers for Disease Control and Prevention, New Vaccine Surveillance Network (NVSN)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years:
+  start: 2017
+  end: null
+geography: [surveillance_sites]
+shape: surveillance_series
+grain: One row is one MMWR week, one virus and one age group of enrolled children, holding the percent who tested positive
+  for that virus.
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: Centers for Disease Control and Prevention, New Vaccine Surveillance Network. NVSN Percent Positivity of Viral
+  Detections among Children with Acute Respiratory Illness, 2017 to Present. https://data.cdc.gov/d/kipu-qxy8 (accessed
+  <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: U.S. Department of Health and Human Services
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: kipu-qxy8
+  landing_url: https://data.cdc.gov/d/kipu-qxy8
+  api_url: https://data.cdc.gov/resource/kipu-qxy8.json
+codebook_url: https://data.cdc.gov/api/views/kipu-qxy8.json
+caveats:
+- 'Children with an acute respiratory illness who were eligible, enrolled in the New Vaccine Surveillance Network and
+  tested: not all children, and not a rate per 100,000.'
+- Percentages with fewer than 10 children in the denominator carry CDC's footnote and are shown as published.
+- Age groups written with '---' in front are sub-groups of the group above them, and All holds them all, so age groups
+  are never added.
+- The table gives no number enrolled or tested by age group. CDC's separate 12-month table (r229-z6ma) gives all-ages
+  enrolment only and repeats these all-ages percents, so it is not loaded.
+- Several viruses can be found in one child, so the viruses' percents are not added.
+- An empty percent is kept empty; CDC doesn't say why.
+gbd:
+  location_column: null
+  causes:
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+  - condition: SARS-CoV-2
+    cause: COVID-19
+    pathogen: null
+conditions:
+  dimension: virus
+  source: 'The pathogen values published in the table on 23 Dec 2026 (column description: ''Pathogen variable name'').'
+  labels:
+  - RSV
+  - Influenza
+  - Adenovirus
+  - SARS-CoV-2
+  - HMPV
+  - HCOV
+  - PIV
+  - RV/EV
+  - EV-D68
+contract: contracts/cdc_nvsn_positivity.odcs.yaml
+semantic_model: semantic/cdc_nvsn_positivity.yaml
+status: draft
+hosting: public

@@ -42,6 +42,14 @@ def built(
     return Engine(registry=registry(), lake=tmp_path / "held", hub=None, fetch_at_run_time=False), manifest
 
 
+def passing(tmp_path: Path, dataset_id: str) -> Engine:
+    """An engine over the source's fixture load, every one of its contract's quality rules passing on it."""
+    engine, manifest = built(tmp_path, dataset_id)
+    assert manifest.quality is not None and manifest.quality["rule_errors"] == []
+    assert {r["status"] for r in manifest.quality["results"]} == {"pass"}
+    return engine
+
+
 def live_engine(tmp_path: Path, dataset_id: str, records: list[dict[str, Any]] | None = None) -> Engine:
     """An engine for a source read live: the publisher's answer is the fixture records (or `records`), never stored."""
     rows_sent = fixture_records(dataset_id) if records is None else records

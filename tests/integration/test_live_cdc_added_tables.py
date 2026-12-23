@@ -18,6 +18,7 @@ pytestmark = pytest.mark.network
 SOURCES = {
     "cdc_covidnet_clinical": "season",
     "cdc_nssp_ed_demographics": "week_end",
+    "cdc_nvsn_positivity": "mmwr_week_end",
     "cdc_nwss_h5": "sample_collect_date",
     "cdc_nwss_measles": "sample_collect_date",
     "cdc_nwss_mpox": "sample_collect_date",
