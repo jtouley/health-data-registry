@@ -17,6 +17,7 @@ import pytest
 from health_data_registry import deadline
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, load_registry
+from tests.michigan_models_helpers import read_live
 
 WHO = ("who_gho_hiv_incidence", "who_gho_tb_incidence")  # one publisher host
 DETROIT = "detroit_dhd_epi_annual"
@@ -25,7 +26,9 @@ AHEAD = "ahead_ehe_indicators"
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
-    return load_registry()
+    # No source read live with the browser is left in the catalog, so a dashboard with its private store taken out
+    # stands in for one.
+    return read_live(load_registry(), DETROIT)
 
 
 class Publishers:

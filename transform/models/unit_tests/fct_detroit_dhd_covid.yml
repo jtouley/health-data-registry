@@ -11,9 +11,9 @@ unit_tests:
   - input: ref('int_detroit_dhd_covid_deaths_daily')
     format: sql
     rows: |
-      select 'T' as "view", 'Epi' as "worksheet", cast('2021-01-04' as date) as "death_date", 'Confirmed' as "case_status", cast(17 as bigint) as "deaths", cast(null as varchar) as "deaths_flag", false as "is_total_row", cast(null as varchar) as "deaths_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'T' as "view", 'Epi' as "worksheet", cast('2021-01-04' as date) as "death_date", 'Confirmed' as "case_status", cast(17 as bigint) as "deaths", cast(null as varchar) as "deaths_flag", cast('2021-01-10' as date) as "read_date", cast(null as date) as "revised_after", false as "is_total_row", cast(null as varchar) as "deaths_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'T', 'Epi', cast('2021-01-05' as date), 'Confirmed', cast(null as bigint), '<16', false, 'suppressed', 's1', 'h1'
+      select 'T', 'Epi', cast('2021-01-05' as date), 'Confirmed', cast(null as bigint), '<16', cast('2021-01-10' as date), cast(null as date), false, 'suppressed', 's1', 'h1'
   expect:
     rows:
     - {death_date: 2021-01-04, deaths: 17, deaths_flag: null, deaths_status: published}

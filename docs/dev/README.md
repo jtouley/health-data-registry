@@ -631,7 +631,11 @@ location crosswalk), so it never answers a question on its own.
    comes only from the publisher's codebook, an exact structural fact, or a maintainer's reviewed declaration;
    anything else is an open question in the contract ([ADR 0007](../adr/0007-odcs-contracts-and-semantic-models.md)).
 3. `semantic/<id>.yaml`: dimensions, measures and metrics, each with its aggregation rule. Frequency counts are
-   summed with total rows excluded; rates and estimates are never summed. Declare the other names physicians use
+   summed with total rows excluded; rates and estimates are never summed. Trends and signals
+   never join figures that share a period: declare `separates: true` on a dimension whose values are never one series
+   even when their periods differ (units, sampling sites, clinical items), `per_figure: true` on a fact of one figure
+   (a sample's identifier), and `week_ends: sunday` on a weekly time dimension dated by the Sunday that ends it.
+   A live-only Socrata table too large to read whole declares `socrata.ask_by`. Declare the other names physicians use
    for the publisher's condition labels under `condition_synonyms`: an older or common name, an abbreviation, the
    organism, or a wider label that holds the condition asked for (`kind: part_of`, such as Legionnaires' disease
    within legionellosis). Each synonym needs the `source` page from the publisher's own codebook or case

@@ -91,7 +91,7 @@ inputPorts:
     tags: [detroit, tableau]
     customProperties:
       - property: description
-        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser) read live per request only; never mirrored or stored.
+        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (no terms of reuse stated).
       - property: license
         value: no-terms-stated
     authoritativeDefinitions:
@@ -124,7 +124,7 @@ inputPorts:
     tags: [michigan, tableau]
     customProperties:
       - property: description
-        value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
+        value: MDHHS public dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (michigan.gov's terms forbid copying without written permission).
       - property: license
         value: michigan-gov-policies
     authoritativeDefinitions:
@@ -297,6 +297,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_covidnet_clinical
+    description: COVID-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_covidnet_clinical
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
@@ -417,6 +425,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nhsn_admission_levels
+    description: NHSN weekly COVID-19, influenza and RSV admission rates and CDC's admission levels by state and nation, as first reported.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_admission_levels
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
@@ -430,6 +446,14 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_nhsn_hrd
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_nhsn_nursing_home_resp
+    description: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents, by state and nation.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_nursing_home_resp
     customProperties:
     - property: hosted
       value: true
@@ -481,6 +505,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nssp_ed_demographics
+    description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nssp_ed_demographics
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
@@ -497,6 +529,44 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nvsn_positivity
+    description: NVSN weekly percent of enrolled children with acute respiratory illness positive for each virus, by age group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nvsn_positivity
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_nwss_h5
+    description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_h5
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: cdc_nwss_measles
+    description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_measles
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: cdc_nwss_mpox
+    description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_mpox
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: cdc_nwss_wval
     description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
     type: tables
@@ -518,6 +588,14 @@ outputPorts:
     type: tables
     version: 0.2.1
     contractId: cdc_rsv_adult_coverage
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_rsvnet_clinical
+    description: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_rsvnet_clinical
     customProperties:
     - property: hosted
       value: true
@@ -609,36 +687,6 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
-  - name: detroit_dhd_covid_archive_daily
-    description: Detroit Health Department COVID-19 Archived Dashboard, daily cases by disease date, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_covid_archive_daily
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_covid_deaths_daily
-    description: Detroit Health Department COVID-19 Archived Dashboard, daily deaths by date of death, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.1.0
-    contractId: detroit_dhd_covid_deaths_daily
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_covid_demographics
-    description: Detroit Health Department COVID-19 Archived Dashboard, all-time cases and deaths by age, sex, race and ethnicity, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.1.0
-    contractId: detroit_dhd_covid_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
   - name: detroit_dhd_covid_hospital
     description: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
@@ -709,16 +757,6 @@ outputPorts:
       value: false
     - property: tier
       value: live
-  - name: detroit_dhd_epi_annual
-    description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.3.0
-    contractId: detroit_dhd_epi_annual
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
   - name: detroit_dhd_measles_cases
     description: Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
@@ -744,16 +782,6 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: detroit_dhd_resp_ed_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_resp_ed_weekly
-    description: Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_resp_ed_weekly
     customProperties:
     - property: hosted
       value: false
@@ -812,16 +840,6 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: mdhhs_hiv_mortality_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Listed, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.4.0
-    contractId: mdhhs_measles_county
     customProperties:
     - property: hosted
       value: false

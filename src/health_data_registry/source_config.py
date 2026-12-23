@@ -215,6 +215,15 @@ def match_whole(pattern: str, text: str) -> Any:
 # --------------------------------------------------------------------------------------------- per-type blocks
 
 
+class SocrataAskBy(Strict):
+    """A table too big to read whole on a question (a source read live): each read asks SODA only for the rows of the
+    states the question names, and of its years where it gives them. A question naming no state reads nothing."""
+
+    place_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # the publisher's column holding the state
+    place_values: Literal["postal_lower"]  # how that column writes a state: its two-letter code, lower case
+    date_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # a text or date column written YYYY-MM-DD...
+
+
 class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
@@ -225,6 +234,7 @@ class SocrataConfig(Strict):
     # sees it and it is part of the source's method digest.
     select: Literal["contract", "all"] = "contract"
     max_pages: int = cap(10_000, ceiling=10_000)
+    ask_by: SocrataAskBy | None = None
 
     @model_serializer(mode="wrap")
     def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -235,6 +245,8 @@ class SocrataConfig(Strict):
             data.pop("select", None)
         if self.max_pages == 10_000:
             data.pop("max_pages", None)
+        if self.ask_by is None:
+            data.pop("ask_by", None)
         return data
 
 
