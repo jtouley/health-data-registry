@@ -64,6 +64,7 @@ STORED = (
     "cdc_lyme_county_2008_2021",
     "cdc_nhanes_id_prevalence",
     "cdc_nhsn_ar_hai",
+    "cdc_nhsn_nursing_home_resp",
     "cdc_nis_child_coverage",
     "cdc_nis_teen_coverage",
     "cdc_nndss_annual_tables",

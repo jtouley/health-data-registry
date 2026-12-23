@@ -1,0 +1,185 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added or averaged.
+dataset: cdc_nhsn_nursing_home_resp
+version: 0.1.0
+dimensions:
+- name: week_ending
+  column: survweekend
+  type: time
+  grain: period_end
+  non_additive: true
+  non_additive_reason: residents are counted again each week
+  description: The Sunday that ends NHSN's Monday to Sunday week.
+- name: place
+  column: jurisdiction
+  type: categorical
+  non_additive: true
+  non_additive_reason: the USA and Region rows are totals beside the states
+  description: USA, Region 1 to 10, or a state or territory.
+measures:
+- name: c19_positive_residents
+  column: numresc19postest
+  kind: count
+  unit: residents
+  description: Nursing home residents with a positive COVID-19 test in the week.
+- name: c19_hospitalized_residents
+  column: numresc19hosppos
+  kind: count
+  unit: residents
+  description: Nursing home residents hospitalized in the week with a positive COVID-19 test in the last 10 days.
+- name: flu_positive_residents
+  column: numresflupostest
+  kind: count
+  unit: residents
+  description: Nursing home residents with a positive Influenza test in the week.
+- name: flu_hospitalized_residents
+  column: numresfluhosppos
+  kind: count
+  unit: residents
+  description: Nursing home residents hospitalized in the week with a positive Influenza test in the last 10 days.
+- name: rsv_positive_residents
+  column: numresrsvpostest
+  kind: count
+  unit: residents
+  description: Nursing home residents with a positive RSV test in the week.
+- name: rsv_hospitalized_residents
+  column: numresrsvhosppos
+  kind: count
+  unit: residents
+  description: Nursing home residents hospitalized in the week with a positive RSV test in the last 10 days.
+- name: c19_vaccinated_percent
+  column: pct_totresuptodate
+  kind: percent
+  unit: '% of residents'
+  description: Percent of nursing home residents up to date with COVID-19 vaccines.
+- name: flu_vaccinated_percent
+  column: pct_numresfluvacc
+  kind: percent
+  unit: '% of residents'
+  description: Percent of nursing home residents given the season's influenza vaccine.
+- name: rsv_vaccinated_percent
+  column: pct_numresrsvvacc
+  kind: percent
+  unit: '% of residents'
+  description: Percent of nursing home residents given an RSV vaccine.
+metrics:
+- name: weekly_c19_positive_residents
+  description: Nursing home residents with a positive COVID-19 test in the week.
+  measure: c19_positive_residents
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_c19_hospitalized_residents
+  description: Nursing home residents hospitalized in the week with a positive COVID-19 test in the last 10 days.
+  measure: c19_hospitalized_residents
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_flu_positive_residents
+  description: Nursing home residents with a positive Influenza test in the week.
+  measure: flu_positive_residents
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_flu_hospitalized_residents
+  description: Nursing home residents hospitalized in the week with a positive Influenza test in the last 10 days.
+  measure: flu_hospitalized_residents
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_rsv_positive_residents
+  description: Nursing home residents with a positive RSV test in the week.
+  measure: rsv_positive_residents
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_rsv_hospitalized_residents
+  description: Nursing home residents hospitalized in the week with a positive RSV test in the last 10 days.
+  measure: rsv_hospitalized_residents
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_c19_vaccinated_percent
+  description: Percent of nursing home residents up to date with COVID-19 vaccines.
+  measure: c19_vaccinated_percent
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for it.
+- name: weekly_flu_vaccinated_percent
+  description: Percent of nursing home residents given the season's influenza vaccine.
+  measure: flu_vaccinated_percent
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for it.
+- name: weekly_rsv_vaccinated_percent
+  description: Percent of nursing home residents given an RSV vaccine.
+  measure: rsv_vaccinated_percent
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for it.
+series:
+- condition: COVID-19 in nursing home residents
+  label: 'COVID-19: nursing home residents with a positive test, by week (NHSN)'
+  metric: weekly_c19_positive_residents
+  measure: cases
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: &id001 [nursing home, nursing homes, long-term care, NHSN]
+  count_of_group: nursing home residents
+- condition: COVID-19 in nursing home residents
+  label: 'COVID-19: nursing home residents hospitalized with a positive test, by week (NHSN)'
+  metric: weekly_c19_hospitalized_residents
+  measure: hospitalized
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  count_of_group: nursing home residents
+- condition: Influenza in nursing home residents
+  label: 'Influenza: nursing home residents with a positive test, by week (NHSN)'
+  metric: weekly_flu_positive_residents
+  measure: cases
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  count_of_group: nursing home residents
+- condition: Influenza in nursing home residents
+  label: 'Influenza: nursing home residents hospitalized with a positive test, by week (NHSN)'
+  metric: weekly_flu_hospitalized_residents
+  measure: hospitalized
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  count_of_group: nursing home residents
+- condition: RSV in nursing home residents
+  label: 'RSV: nursing home residents with a positive test, by week (NHSN)'
+  metric: weekly_rsv_positive_residents
+  measure: cases
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  count_of_group: nursing home residents
+- condition: RSV in nursing home residents
+  label: 'RSV: nursing home residents hospitalized with a positive test, by week (NHSN)'
+  metric: weekly_rsv_hospitalized_residents
+  measure: hospitalized
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id001
+  count_of_group: nursing home residents
+- condition: COVID-19 vaccination in nursing home residents
+  label: Percent of nursing home residents up to date with COVID-19 vaccines, by week (NHSN)
+  metric: weekly_c19_vaccinated_percent
+  measure: percent
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: &id002 [vaccination, vaccine, vaccinated, coverage, up to date]
+- condition: Influenza vaccination in nursing home residents
+  label: Percent of nursing home residents given the season's influenza vaccine, by week (NHSN)
+  metric: weekly_flu_vaccinated_percent
+  measure: percent
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id002
+- condition: RSV vaccination in nursing home residents
+  label: Percent of nursing home residents given an RSV vaccine, by week (NHSN)
+  metric: weekly_rsv_vaccinated_percent
+  measure: percent
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with: *id002

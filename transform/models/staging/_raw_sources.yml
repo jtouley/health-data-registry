@@ -5704,6 +5704,139 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nhsn_nursing_home_resp
+    description: 'Raw records of Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents
+      by Jurisdiction (NHSN) as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - faccount
+      - jurisdiction
+      - numres
+      - numresc19hosppos
+      - numresc19hosputd
+      - numresc19postest
+      - numresc19posutd
+      - numresfluhosppos
+      - numresfluhospvacc
+      - numresflupostest
+      - numresfluposvacc
+      - numresfluvacc
+      - numresrsvhosppos
+      - numresrsvhospvacc
+      - numresrsvpostest
+      - numresrsvposvacc
+      - numresrsvvacc
+      - pct_numresfluvacc
+      - pct_numresrsvvacc
+      - pct_totresuptodate
+      - survweekend
+      - totresuptodate
+      live_only: false
+    columns:
+    - name: faccount
+      data_type: varchar
+      description: Publisher field faccount, as text; read into faccount (Number of nursing homes reporting resident
+        data during the week (column description); this column counts homes, not residents.)
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (Name of country, region or state
+        (column description): USA, Region 1 to 10, or a state or territory code.)'
+    - name: numres
+      data_type: varchar
+      description: Publisher field numres, as text; read into numres (Total number of residents residing in a nursing
+        home for at least 1 day during the week (column description).)
+    - name: numresc19hosppos
+      data_type: varchar
+      description: Publisher field numresc19hosppos, as text; read into numresc19hosppos (Residents hospitalized
+        during the week who had a positive COVID-19 test in the last 10 days (column description).)
+    - name: numresc19hosputd
+      data_type: varchar
+      description: Publisher field numresc19hosputd, as text; read into numresc19hosputd (Residents hospitalized
+        during the week who had an up to date vaccine 14 days or more before the positive test (column description).)
+    - name: numresc19postest
+      data_type: varchar
+      description: Publisher field numresc19postest, as text; read into numresc19postest (Residents with a positive
+        test for COVID-19 during the week (column description).)
+    - name: numresc19posutd
+      data_type: varchar
+      description: Publisher field numresc19posutd, as text; read into numresc19posutd (Residents positive for COVID-19
+        during the week who had an up to date vaccine 14 days or more before the test (column description).)
+    - name: numresfluhosppos
+      data_type: varchar
+      description: Publisher field numresfluhosppos, as text; read into numresfluhosppos (Residents hospitalized
+        during the week with a positive influenza test in the last 10 days (column description).)
+    - name: numresfluhospvacc
+      data_type: varchar
+      description: Publisher field numresfluhospvacc, as text; read into numresfluhospvacc (Residents hospitalized
+        who had received the season's influenza vaccine 14 days or more before the positive test (column description).)
+    - name: numresflupostest
+      data_type: varchar
+      description: Publisher field numresflupostest, as text; read into numresflupostest (Residents with a positive
+        test for influenza during the week (column description).)
+    - name: numresfluposvacc
+      data_type: varchar
+      description: Publisher field numresfluposvacc, as text; read into numresfluposvacc (Residents positive for
+        influenza who had received the season's vaccine 14 days or more before (column description).)
+    - name: numresfluvacc
+      data_type: varchar
+      description: Publisher field numresfluvacc, as text; read into numresfluvacc (Residents who have received
+        the season's influenza vaccine (column description). Empty before influenza reporting was required.)
+    - name: numresrsvhosppos
+      data_type: varchar
+      description: Publisher field numresrsvhosppos, as text; read into numresrsvhosppos (Residents hospitalized
+        during the week with a positive RSV test in the last 10 days (column description).)
+    - name: numresrsvhospvacc
+      data_type: varchar
+      description: Publisher field numresrsvhospvacc, as text; read into numresrsvhospvacc (Residents hospitalized
+        who had received an RSV vaccine 14 days or more before the positive RSV test (column description).)
+    - name: numresrsvpostest
+      data_type: varchar
+      description: Publisher field numresrsvpostest, as text; read into numresrsvpostest (Residents with a positive
+        test for RSV during the week (column description).)
+    - name: numresrsvposvacc
+      data_type: varchar
+      description: Publisher field numresrsvposvacc, as text; read into numresrsvposvacc (Residents positive for
+        RSV who had received an RSV vaccine 14 days or more before (column description).)
+    - name: numresrsvvacc
+      data_type: varchar
+      description: Publisher field numresrsvvacc, as text; read into numresrsvvacc (Residents who have received
+        an RSV vaccine during the week (column description).)
+    - name: pct_numresfluvacc
+      data_type: varchar
+      description: Publisher field pct_numresfluvacc, as text; read into pct_numresfluvacc (Percentage of residents
+        who have received the season's influenza vaccine during the week (column description).)
+    - name: pct_numresrsvvacc
+      data_type: varchar
+      description: Publisher field pct_numresrsvvacc, as text; read into pct_numresrsvvacc (Percentage of residents
+        who have received an RSV vaccine during the week (column description).)
+    - name: pct_totresuptodate
+      data_type: varchar
+      description: Publisher field pct_totresuptodate, as text; read into pct_totresuptodate (Percentage of residents
+        up to date with COVID-19 vaccines during the week (column description).)
+    - name: survweekend
+      data_type: varchar
+      description: Publisher field survweekend, as text; read into survweekend (Week of data collection, its end
+        date, a Sunday (column description); NHSN's week runs Monday to Sunday (dataset description).)
+    - name: totresuptodate
+      data_type: varchar
+      description: Publisher field totresuptodate, as text; read into totresuptodate (Residents up to date with
+        COVID-19 vaccines during the week (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nis_child_coverage
     description: 'Raw records of Vaccination Coverage among Young Children (0-35 Months) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping

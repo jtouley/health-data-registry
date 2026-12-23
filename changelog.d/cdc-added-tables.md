@@ -13,3 +13,5 @@
 - New source, draft: `cdc_nvsn_positivity`, CDC's New Vaccine Surveillance Network's weekly percent of enrolled
   children with acute respiratory illness positive for RSV, influenza, SARS-CoV-2 and six other viruses, by age group,
   since 2017. CDC's 12-month table of the same network repeats these all-ages percents and is not loaded.
+- New source, draft: `cdc_nhsn_nursing_home_resp`, weekly COVID-19, influenza and RSV infections, hospitalizations
+  and vaccination among nursing home residents from CDC's National Healthcare Safety Network, by state and nation.
