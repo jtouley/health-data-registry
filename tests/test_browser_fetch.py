@@ -150,6 +150,8 @@ class FakePage:
         self.session: FakeSession | None = None
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
+        # As Playwright does to every handler: a built-in such as list.append refuses it.
+        handler._pw_impl_instance_ = self
         if event == "download":
             self.download_handler = handler
             return

@@ -448,6 +448,11 @@ def browser_fetch(
     downloads: list[Any] = []
     kept_file = False
 
+    def on_download(
+        download: Any,
+    ) -> None:  # Playwright marks its handlers, which a bound list method can't be
+        downloads.append(download)
+
     def route(r: Any) -> None:
         req = r.request
         if req.resource_type in SKIPPED_RESOURCES:
@@ -523,7 +528,7 @@ def browser_fetch(
             page = context.new_page()
             large = _LargeBodies(context, page, capture, max_bytes) if capture else None
             page.on("response", on_response)
-            page.on("download", downloads.append)
+            page.on("download", on_download)
             response, started_download = _open_page(page, url, capture, timeout, host, downloads)
             kept_file = _finish_load(
                 page,
