@@ -1,0 +1,199 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_resp_ed_demographics
+name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
+  Illness)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits by age
+    band and by race and ethnicity.
+  usage: Read one diagnosis and one group. Never add shares. The weekly share of all visits is detroit_dhd_resp_ed_weekly.
+    Read live; never stored.
+  limitations: 'A dashboard, not a dataset: the period is not on these charts, and the layout hash stops
+    the load if columns change.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard
+  description: Tableau Server guest view (Illness), read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_resp_ed_demographics
+  physicalName: detroit_dhd_resp_ed_demographics
+  physicalType: table
+  logicalType: object
+  description: One row per chart, diagnosis and demographic group.
+  dataGranularityDescription: worksheet x diagnosis x demographic
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26163/detroit
+          level: city
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: 'These charts have no total row: 21 age rows and 12 race and ethnicity rows on 2026-12-23.'
+  - property: tableShape
+    value: frequency_table
+  - property: idDimensions
+    value:
+      condition: diagnosis
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: Diagnosis1 names the condition. The period is not on these charts.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: demographic
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The age band or the race and ethnicity group the chart splits the visits into, as the
+      dashboard labels it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Demographic1
+  - name: diagnosis
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The respiratory illness, as the dashboard codes it: COVID (shown as COVID-19), Influenza
+      or RSV.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Diagnosis1
+  - name: share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The share the demographic chart carries for this diagnosis and group, exactly as published.
+      Never recomputed.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Count)
+    - property: unit
+      value: fraction as published (see openQuestions)
+  - name: share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on the share, exactly as the dashboard would show it. None was shown
+      on 2026-12-23.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Count) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: share
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per chart, diagnosis and demographic group.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic FROM {object} GROUP BY worksheet,
+      diagnosis, demographic HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_share_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty share column would pass every value check, so at least one row
+      must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE TRUE AND share IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_share_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A share is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE TRUE AND share IS NULL AND share_flag IS NULL
+    mustBe: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. Detroit emergency department visit shares by age and by race
+    and ethnicity (Respiratory Virus Dashboard, Illness). https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
+      columns are still read so a marker that appears later is kept.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T01:28:14Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: 22d6387813fb196c27885225e70fd50fb6a399b8f3a48e6fbe8562cb04f1523f
+    worksheets_seen:
+    - Case Timestamp
+    - Dash Title
+    - Diagnoses by Age
+    - Diagnoses by RaceEth
+    - Diagnoses by Week
+    - How To
+    - Logo
+    read: 'Diagnoses by Age and Diagnoses by RaceEth share one layout: Demographic1, Diagnosis1, SUM(Count)
+      as fractions. Age bands: 0-1 years, 2-4 years, 5-17 years, 18-49 years, 50-64 years, 65-74 years,
+      75+ years. Race and ethnicity: Hispanic, NH Black/African American, NH White, NH Other. No suppression
+      markers. Case Timestamp shows a date with a year; it is not a column of these charts.'
+    not_read: Diagnoses by Week is detroit_dhd_resp_ed_weekly. Geometry is not on these charts.
+- property: openQuestions
+  value:
+  - 'Unit: SUM(Count) is a fraction. Is it each diagnosis''s visits split across the group, or a share
+    of all emergency department visits? Until that is confirmed, the figure is returned as published and
+    never turned into a count.'
+  - 'Period: these charts have no week. The Illness tab''s Case Timestamp showed a date with a year on
+    2026-12-23; that date is not on these rows, so no time series is defined.'
+  - 'Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution
+    are acceptable.'

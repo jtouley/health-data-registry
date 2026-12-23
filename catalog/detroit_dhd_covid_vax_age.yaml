@@ -1,0 +1,59 @@
+id: detroit_dhd_covid_vax_age
+title: COVID-19 vaccination coverage by age group (Detroit Health Department COVID-19 Dashboard)
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2020
+  end: null
+geography:
+- city
+shape: rate_table
+grain: One row is one age group and one administration level on the citywide vaccination age chart, with
+  the coverage figure.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+citation: City of Detroit Health Department. COVID-19 vaccination coverage by age group (Detroit Health
+  Department COVID-19 Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: CitywideStats
+      worksheets:
+        Vaccines Administered Age Chart (3): c165f7459b2ef70d5ee9f7a9f9bc5bb873ec04f129b5cbf672cb1c1230d8a6d1
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+caveats:
+- Label columns that show %null% are not read. Coverage is read from the chart's coverage figure.
+- The as-of date has no year.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: covid19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_vax_age.yaml
+status: draft

@@ -1,0 +1,28 @@
+dataset: detroit_dhd_covid_vax_sex
+version: 0.1.0
+dimensions:
+- name: sex
+  column: sex
+  type: categorical
+  description: Sex label.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Initiation or completion.
+measures:
+- name: initiation_share
+  column: initiation_share
+  kind: percent
+  unit: as published
+  description: Initiation figure by sex.
+metrics:
+- name: by_sex
+  description: The published figure for one sex.
+  measure: initiation_share
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Initiation by Sex (2)'
+  uncertainty: none
+  uncertainty_reason: No interval.
+series: []

@@ -301,7 +301,20 @@ def test_the_words_that_name_one_city(asked: str, same: bool) -> None:
 def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
     """The Detroit Health Department's sources have one figure, for Detroit, as their contracts declare."""
     reg = load_registry()
-    for source in ("detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily"):
+    for source in (
+        "detroit_dhd_resp_ed_weekly",
+        "detroit_dhd_covid_archive_daily",
+        "detroit_dhd_resp_ed_demographics",
+        "detroit_dhd_resp_immunization",
+        "detroit_dhd_measles_cases",
+        "detroit_dhd_measles_vaccination",
+        "detroit_dhd_covid_zip",
+        "detroit_dhd_covid_vax_age",
+        "detroit_dhd_covid_vax_sex",
+        "detroit_dhd_covid_hospital",
+        "detroit_dhd_ehe",
+        "detroit_dhd_ryan_white",
+    ):
         ds = reg.get(source)
         assert {p.key for p in ds.contract.conformed_places} == {"US-26163/detroit"}
         for s in ds.semantic.series:

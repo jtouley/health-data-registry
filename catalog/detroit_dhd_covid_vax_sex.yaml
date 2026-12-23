@@ -1,0 +1,60 @@
+id: detroit_dhd_covid_vax_sex
+title: COVID-19 vaccination initiation and completion by sex (Detroit Health Department COVID-19 Dashboard)
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2020
+  end: null
+geography:
+- city
+shape: frequency_table
+grain: One row is one sex label, or the chart's unlabelled row, on the initiation-by-sex or completion-by-sex
+  chart.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+citation: City of Detroit Health Department. COVID-19 vaccination initiation and completion by sex (Detroit
+  Health Department COVID-19 Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: CitywideStats
+      worksheets:
+        Initiation by Sex (2): fbd45a3d74ed3c0088c4888fecef349a39dc32af7eaa42daad6a51c6bdad049c
+        Completion by Sex (2): 3f9563a73a506c204d141fa29364f3128c5621b96fe88072b99956bbf9396cc1
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+caveats:
+- A share the chart shows as '< 0.1' is kept as that marker, never as zero.
+- A row with no sex label is kept; whether it is a total is not stated.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: covid19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_vax_sex.yaml
+status: draft

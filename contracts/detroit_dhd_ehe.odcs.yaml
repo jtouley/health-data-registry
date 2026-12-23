@@ -1,0 +1,183 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_ehe
+name: Ending the HIV Epidemic cascade, Detroit
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: EHE figures from the Detroit HIV dashboard.
+  usage: Read one chart's figure. Do not treat a gender or race fraction as a count. Read live; never
+    stored.
+  limitations: No period on the rows.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1
+  description: Tableau Server guest view (EHEDashboard), read in a browser; the data come from the view's
+    bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_ehe
+  physicalName: detroit_dhd_ehe
+  physicalType: table
+  logicalType: object
+  description: One row per chart and step or group.
+  dataGranularityDescription: worksheet x cascade step or group
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26163/detroit
+          level: city
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row declared.
+  - property: tableShape
+    value: frequency_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: Every row is HIV care.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: cascade_step
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The cascade step, as labelled. Empty on other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Aggregate Metric1
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: group_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Gender or race and ethnicity, as labelled. Empty on other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Race/Gender1 (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: individuals
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Number of individuals, or the fraction the gender and race charts carry, as the served
+      field publishes it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Number of Individuals) (alias)
+    - property: unit
+      value: as published
+  - name: individuals_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Number of Individuals) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: individuals
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: Grain.
+    query: SELECT COUNT(*) FROM (SELECT worksheet, cascade_step, group_label FROM {object} GROUP BY worksheet,
+      cascade_step, group_label HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_individuals_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty individuals column would pass every value check, so at least
+      one row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE TRUE AND individuals IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_individuals_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A individuals is empty only where the dashboard shows a suppression marker, or where
+      this chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE TRUE AND individuals IS NULL AND individuals_flag IS NULL
+    mustBe: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. Ending the HIV Epidemic cascade, Detroit. https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
+      columns are still read so a marker that appears later is kept.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
+    read: Cascade steps, gender labels Female/Male/Transgender, race labels as published. Headline charts
+      hold one count.
+- property: openQuestions
+  value:
+  - What period do these figures cover?
+  - Are gender and race figures shares of clients in care?
+  - 'Licence: no terms of use are stated.'

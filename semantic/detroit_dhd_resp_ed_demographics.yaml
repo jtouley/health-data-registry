@@ -1,0 +1,36 @@
+dataset: detroit_dhd_resp_ed_demographics
+version: 0.1.0
+dimensions:
+- name: diagnosis
+  column: diagnosis
+  type: categorical
+  non_additive: false
+  description: COVID-19, influenza or RSV, as the dashboard codes it.
+- name: demographic
+  column: demographic
+  type: categorical
+  non_additive: true
+  non_additive_reason: age bands and race groups split the same visits
+  description: Age band or race and ethnicity group, as labelled.
+- name: chart
+  column: worksheet
+  type: categorical
+  non_additive: true
+  non_additive_reason: the age chart and the race chart split the same visits
+  description: Diagnoses by Age or Diagnoses by RaceEth.
+measures:
+- name: share
+  column: share
+  kind: percent
+  unit: fraction as published
+  description: The demographic chart's share for this diagnosis and group.
+metrics:
+- name: demographic_share
+  description: The published share for one diagnosis and group, never added up.
+  measure: share
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval for these shares.
+series: []

@@ -1,0 +1,283 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_measles_cases
+name: Measles cases in Detroit by age, year and ZIP code
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Measles case counts from the Detroit Measles Dashboard Cases tab, by age, year and ZIP.
+  usage: Read one age band, one year, or one ZIP. Never add a ZIP count to a yearly count. Read live;
+    never stored.
+  limitations: A dashboard. The Cases by Zip map's geometry is not read.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard
+  description: Tableau Server guest view (Cases), read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_measles_cases
+  physicalName: detroit_dhd_measles_cases
+  physicalType: table
+  logicalType: object
+  description: One row per chart and age band, year, or ZIP code.
+  dataGranularityDescription: worksheet x age band, year or ZIP
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26163/detroit
+          level: city
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on these charts on 2026-12-23.
+  - property: tableShape
+    value: frequency_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+    description: Every row is measles. Only Cases by Year carries a year.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: age_band
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The age band on Cases by Age, as labelled (0-4, 5-17, 18+). Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Measure Names (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: age_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Measles cases in the age band.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Measure Values
+    - property: unit
+      value: cases
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: age_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on the age-band count, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Measure Values flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: age_cases
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The calendar year on Cases by Year, as labelled. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: YEAR(Year) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: year_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Measles cases in the year.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Total)
+    - property: unit
+      value: cases
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: year_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on the year's count, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Total) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: year_cases
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The Detroit ZIP code on Cases by Zip. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Zip Code (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: zip_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Measles cases in the ZIP code.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cases) (alias)
+    - property: unit
+      value: cases
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: zip_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on the ZIP count, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cases) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: zip_cases
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per chart and age band, year, or ZIP.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, age_band, year, zip_code FROM {object} GROUP BY worksheet,
+      age_band, year, zip_code HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_year_cases_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty year_cases column would pass every value check, so at least
+      one row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Cases by Year' AND year_cases IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_age_cases_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A age_cases is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Cases by Age' AND age_cases IS NULL AND age_cases_flag
+      IS NULL
+    mustBe: 0
+  - id: empty_year_cases_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A year_cases is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Cases by Year' AND year_cases IS NULL AND
+      year_cases_flag IS NULL
+    mustBe: 0
+  - id: empty_zip_cases_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A zip_cases is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Cases by Zip' AND zip_cases IS NULL AND zip_cases_flag
+      IS NULL
+    mustBe: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. Measles cases in Detroit by age, year and ZIP code. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
+      columns are still read so a marker that appears later is kept.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T01:28:48Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases?:embed=y&:showVizHome=no
+    raw_sha256: 34956b364312083ed81fa534ec42e176732b2389a061f116431a827fbbe030e3
+    read: 'Cases by Age: Measure Names shown as 0-4, 5-17, 18+, Measure Values. Cases by Year: YEAR(Year)
+      2019-2026, SUM(Total). Cases by Zip: Zip Code and SUM(Cases); geometry, latitude and longitude are
+      on the worksheet and are not catalogued. Case Timestamp showed a date with a year.'
+- property: openQuestions
+  value:
+  - Case definition and status are not in the data.
+  - Whether a case is placed by residence in the ZIP is not stated.
+  - 'Licence: no terms of use are stated.'

@@ -1,0 +1,82 @@
+id: detroit_dhd_resp_immunization
+title: Detroit respiratory virus immunization coverage and doses (Detroit Health Department Respiratory
+  Virus Dashboard)
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2026
+  end: null
+geography:
+- city
+shape: surveillance_series
+grain: One row is one vaccine and either one age group (coverage) or one week (coverage or doses), as
+  the Immunization tab charts them.
+refresh: weekly
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
+citation: City of Detroit Health Department. Detroit respiratory virus immunization coverage and doses
+  (Detroit Health Department Respiratory Virus Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: RespiratoryVirusDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Immunization
+      worksheets:
+        Coverage by Age: 715f9316c3a5f3a541d6f99e2dfbe92a16cd2630f68ab93915fe232b63730c22
+        Coverage by Week: 8ddee2b0473cb171517bcf1f3af5e34cd8c2162e16df11e4adf6a9823b235190
+        Doses by Week: 010365ee8416d5c88cce522a1c2b613f8262fca96ca0648c4dcb29cb24f3ab19
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
+caveats:
+- Coverage is the fraction the chart's data carry; the chart labels it as a percent. Coverage is cumulative
+  and is never added across weeks or age groups.
+- Doses in a week are counts of doses, not of people.
+- The Coverage by Age chart uses different age bands from the Illness tab, and does not show the infant
+  RSV antibody.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: Influenza
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: COVID-19
+    cause: COVID-19
+    pathogen: null
+  - condition: RSV-50+
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+  - condition: RSV-Infant
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
+semantic_model: semantic/detroit_dhd_resp_immunization.yaml
+status: draft
+conditions:
+  dimension: vaccine
+  source: Vaccine Type on the Immunization tab, read 2026-12-23
+  labels:
+  - Influenza
+  - COVID-19
+  - RSV-50+
+  - RSV-Infant

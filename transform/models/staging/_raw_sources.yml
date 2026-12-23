@@ -7739,6 +7739,474 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_hospital
+    description: 'Raw records of Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department
+      COVID-19 Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for
+      a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never
+      in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
+      reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - SUM(Percent Inpatient Beds Occupied) (alias)
+      - SUM(Percent Inpatient Beds Occupied) flag
+      - SUM(Percent Inpatient Beds with COVID) (alias)
+      - SUM(Percent Inpatient Beds with COVID) flag
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: SUM(Percent Inpatient Beds Occupied) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Percent Inpatient Beds Occupied) (alias), as text; read into beds_occupied
+        (Share of inpatient beds occupied, as published.)
+    - name: SUM(Percent Inpatient Beds Occupied) flag
+      data_type: varchar
+      description: Publisher field SUM(Percent Inpatient Beds Occupied) flag, as text; read into beds_occupied_flag
+        (Suppression marker on occupancy.)
+    - name: SUM(Percent Inpatient Beds with COVID) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Percent Inpatient Beds with COVID) (alias), as text; read into beds_occupied_covid
+        (Share of inpatient beds occupied with COVID-19, as published.)
+    - name: SUM(Percent Inpatient Beds with COVID) flag
+      data_type: varchar
+      description: Publisher field SUM(Percent Inpatient Beds with COVID) flag, as text; read into beds_occupied_covid_flag
+        (Suppression marker on COVID occupancy.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_vax_age
+    description: 'Raw records of COVID-19 vaccination coverage by age group (Detroit Health Department COVID-19
+      Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake.
+      The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Coverage NEW)
+      - AGG(Coverage NEW) flag
+      - Administration Level1
+      - Age Group1
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Coverage NEW)
+      data_type: varchar
+      description: Publisher field AGG(Coverage NEW), as text; read into coverage (Coverage as published.)
+    - name: AGG(Coverage NEW) flag
+      data_type: varchar
+      description: Publisher field AGG(Coverage NEW) flag, as text; read into coverage_flag (Suppression marker
+        on coverage.)
+    - name: Administration Level1
+      data_type: varchar
+      description: 'Publisher field Administration Level1, as text; read into administration_level (The administration
+        level, as coded: At Least One Dose, Updated 2024-2025, or %all%.)'
+    - name: Age Group1
+      data_type: varchar
+      description: Publisher field Age Group1, as text; read into age_group (The age group, as coded.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_vax_michigan
+    description: 'Raw records of COVID-19 vaccination initiation and completion for Michigan, as the Detroit citywide
+      stats tab shows them as the adapter hands them on, every value as text: the publisher''s own fields, or for
+      a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never
+      in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
+      reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AVG(Michigan Pop All Ages) (alias)
+      - AVG(Michigan Pop All Ages) flag
+      - Person's Residence in County (group) (alias)
+      - SUM(Initiation Doses % of Population Michigan) (alias)
+      - SUM(Initiation Doses % of Population Michigan) flag
+      - SUM(Initiation Doses Michigan) (alias)
+      - SUM(Initiation Doses Michigan) flag
+      - SUM(UpToDate % Population Michigan) (alias)
+      - SUM(UpToDate % Population Michigan) flag
+      - SUM(UpToDate Doses Michigan) (alias)
+      - SUM(UpToDate Doses Michigan) flag
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AVG(Michigan Pop All Ages) (alias)
+      data_type: varchar
+      description: Publisher field AVG(Michigan Pop All Ages) (alias), as text; read into population (Michigan population
+        as published, which may carry a thousands separator.)
+    - name: AVG(Michigan Pop All Ages) flag
+      data_type: varchar
+      description: Publisher field AVG(Michigan Pop All Ages) flag, as text; read into population_flag (Suppression
+        marker on population.)
+    - name: Person's Residence in County (group) (alias)
+      data_type: varchar
+      description: Publisher field Person's Residence in County (group) (alias), as text; read into place_label
+        (Michigan, as the chart labels it.)
+    - name: SUM(Initiation Doses % of Population Michigan) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Initiation Doses % of Population Michigan) (alias), as text; read into initiation_percent
+        (Michigan initiation percent.)
+    - name: SUM(Initiation Doses % of Population Michigan) flag
+      data_type: varchar
+      description: Publisher field SUM(Initiation Doses % of Population Michigan) flag, as text; read into initiation_percent_flag
+        (Suppression marker on initiation_percent.)
+    - name: SUM(Initiation Doses Michigan) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Initiation Doses Michigan) (alias), as text; read into initiation_doses (Michigan
+        initiation doses.)
+    - name: SUM(Initiation Doses Michigan) flag
+      data_type: varchar
+      description: Publisher field SUM(Initiation Doses Michigan) flag, as text; read into initiation_doses_flag
+        (Suppression marker on initiation_doses.)
+    - name: SUM(UpToDate % Population Michigan) (alias)
+      data_type: varchar
+      description: Publisher field SUM(UpToDate % Population Michigan) (alias), as text; read into completion_percent
+        (Michigan completion percent.)
+    - name: SUM(UpToDate % Population Michigan) flag
+      data_type: varchar
+      description: Publisher field SUM(UpToDate % Population Michigan) flag, as text; read into completion_percent_flag
+        (Suppression marker on completion_percent.)
+    - name: SUM(UpToDate Doses Michigan) (alias)
+      data_type: varchar
+      description: Publisher field SUM(UpToDate Doses Michigan) (alias), as text; read into completion_doses (Michigan
+        completion doses.)
+    - name: SUM(UpToDate Doses Michigan) flag
+      data_type: varchar
+      description: Publisher field SUM(UpToDate Doses Michigan) flag, as text; read into completion_doses_flag (Suppression
+        marker on completion_doses.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_vax_places
+    description: 'Raw records of COVID-19 vaccination initiation and completion for Detroit and nearby counties
+      (Detroit Health Department COVID-19 Dashboard) as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only
+      (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
+      in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Initiation %) (alias)
+      - AGG(Initiation %) flag
+      - AGG(Population All Ages) (alias)
+      - AGG(Population All Ages) flag
+      - AGG(UpToDate %) (alias)
+      - AGG(UpToDate %) flag
+      - Person's Residence in County1 (alias)
+      - SUM(Doses Administered % Detroit Pop 65+ Initial) (alias)
+      - SUM(Doses Administered % Detroit Pop 65+ Initial) flag
+      - SUM(Doses Administered % Detroit Pop 65+ UpToDate) (alias)
+      - SUM(Doses Administered % Detroit Pop 65+ UpToDate) flag
+      - SUM(Initiation Doses) (alias)
+      - SUM(Initiation Doses) flag
+      - SUM(UpToDate Doses) (alias)
+      - SUM(UpToDate Doses) flag
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Initiation %) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Initiation %) (alias), as text; read into initiation_percent (Initiation
+        percent on the ages 5 and older chart, as published.)
+    - name: AGG(Initiation %) flag
+      data_type: varchar
+      description: Publisher field AGG(Initiation %) flag, as text; read into initiation_percent_flag (Suppression
+        marker on the initiation percent.)
+    - name: AGG(Population All Ages) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Population All Ages) (alias), as text; read into population (The population
+        the ages 5 and older chart uses.)
+    - name: AGG(Population All Ages) flag
+      data_type: varchar
+      description: Publisher field AGG(Population All Ages) flag, as text; read into population_flag (Suppression
+        marker on the population.)
+    - name: AGG(UpToDate %) (alias)
+      data_type: varchar
+      description: Publisher field AGG(UpToDate %) (alias), as text; read into completion_percent (Completion percent
+        on the ages 5 and older chart, as published.)
+    - name: AGG(UpToDate %) flag
+      data_type: varchar
+      description: Publisher field AGG(UpToDate %) flag, as text; read into completion_percent_flag (Suppression
+        marker on the completion percent.)
+    - name: Person's Residence in County1 (alias)
+      data_type: varchar
+      description: 'Publisher field Person''s Residence in County1 (alias), as text; read into place_label (The
+        place the chart labels: Detroit, Wayne, Oakland, Macomb or Washtenaw.)'
+    - name: SUM(Doses Administered % Detroit Pop 65+ Initial) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Doses Administered % Detroit Pop 65+ Initial) (alias), as text; read into
+        initiation_65_percent (Initiation percent for Detroit residents aged 65 and older, as published.)
+    - name: SUM(Doses Administered % Detroit Pop 65+ Initial) flag
+      data_type: varchar
+      description: Publisher field SUM(Doses Administered % Detroit Pop 65+ Initial) flag, as text; read into initiation_65_percent_flag
+        (Suppression marker on the 65 and older initiation percent.)
+    - name: SUM(Doses Administered % Detroit Pop 65+ UpToDate) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Doses Administered % Detroit Pop 65+ UpToDate) (alias), as text; read into
+        completion_65_percent (Completion percent for Detroit residents aged 65 and older, as published.)
+    - name: SUM(Doses Administered % Detroit Pop 65+ UpToDate) flag
+      data_type: varchar
+      description: Publisher field SUM(Doses Administered % Detroit Pop 65+ UpToDate) flag, as text; read into completion_65_percent_flag
+        (Suppression marker on the 65 and older completion percent.)
+    - name: SUM(Initiation Doses) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Initiation Doses) (alias), as text; read into initiation_doses (Initiation
+        doses on the ages 5 and older chart.)
+    - name: SUM(Initiation Doses) flag
+      data_type: varchar
+      description: Publisher field SUM(Initiation Doses) flag, as text; read into initiation_doses_flag (Suppression
+        marker on initiation doses.)
+    - name: SUM(UpToDate Doses) (alias)
+      data_type: varchar
+      description: Publisher field SUM(UpToDate Doses) (alias), as text; read into completion_doses (Completion
+        (up to date) doses on the ages 5 and older chart.)
+    - name: SUM(UpToDate Doses) flag
+      data_type: varchar
+      description: Publisher field SUM(UpToDate Doses) flag, as text; read into completion_doses_flag (Suppression
+        marker on completion doses.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_vax_sex
+    description: 'Raw records of COVID-19 vaccination initiation and completion by sex (Detroit Health Department
+      COVID-19 Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for
+      a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never
+      in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
+      reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Completion less than 0) (alias)
+      - AGG(Completion less than 0) flag
+      - AGG(Initiation less than 0) (alias)
+      - AGG(Initiation less than 0) flag
+      - Sex1 (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Completion less than 0) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Completion less than 0) (alias), as text; read into completion_share (The
+        completion-by-sex figure the chart shows.)
+    - name: AGG(Completion less than 0) flag
+      data_type: varchar
+      description: Publisher field AGG(Completion less than 0) flag, as text; read into completion_share_flag (The
+        marker shown in place of a small share, exactly as shown ('< 0.1').)
+    - name: AGG(Initiation less than 0) (alias)
+      data_type: varchar
+      description: Publisher field AGG(Initiation less than 0) (alias), as text; read into initiation_share (The
+        initiation-by-sex figure the chart shows, which can be a share.)
+    - name: AGG(Initiation less than 0) flag
+      data_type: varchar
+      description: Publisher field AGG(Initiation less than 0) flag, as text; read into initiation_share_flag (The
+        marker shown in place of a small share, exactly as shown ('< 0.1').)
+    - name: Sex1 (alias)
+      data_type: varchar
+      description: 'Publisher field Sex1 (alias), as text; read into sex (Sex as labelled: Female, Male, Unknown,
+        O, or empty.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_zip
+    description: 'Raw records of COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19
+      Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake.
+      The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_zip.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - SUM(Zip case count All) (alias)
+      - SUM(Zip case count All) flag
+      - SUM(Zip case rate All) (alias)
+      - SUM(Zip case rate All) flag
+      - view
+      - worksheet
+      - zip_code
+      live_only: true
+    columns:
+    - name: SUM(Zip case count All) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Zip case count All) (alias), as text; read into cases (COVID-19 cases in
+        the ZIP, as published.)
+    - name: SUM(Zip case count All) flag
+      data_type: varchar
+      description: Publisher field SUM(Zip case count All) flag, as text; read into cases_flag (A suppression marker
+        on the ZIP count, exactly as shown.)
+    - name: SUM(Zip case rate All) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Zip case rate All) (alias), as text; read into case_rate (The ZIP case rate
+        as published, including thousands separators on the display text when that is the field served.)
+    - name: SUM(Zip case rate All) flag
+      data_type: varchar
+      description: Publisher field SUM(Zip case rate All) flag, as text; read into case_rate_flag (A suppression
+        marker on the ZIP rate, exactly as shown.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: zip_code
+      data_type: varchar
+      description: Publisher field zip_code, as text; read into zip_code (The ZIP code, as labelled.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_ehe
+    description: 'Raw records of Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard)
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
+      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
+      synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_ehe.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Aggregate Metric1
+      - Race/Gender1 (alias)
+      - SUM(Number of Individuals) (alias)
+      - SUM(Number of Individuals) flag
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Aggregate Metric1
+      data_type: varchar
+      description: Publisher field Aggregate Metric1, as text; read into cascade_step (The cascade step, as labelled.
+        Empty on other charts.)
+    - name: Race/Gender1 (alias)
+      data_type: varchar
+      description: Publisher field Race/Gender1 (alias), as text; read into group_label (Gender or race and ethnicity,
+        as labelled. Empty on other charts.)
+    - name: SUM(Number of Individuals) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Number of Individuals) (alias), as text; read into individuals (Number of
+        individuals, or the fraction the gender and race charts carry, as the served field publishes it.)
+    - name: SUM(Number of Individuals) flag
+      data_type: varchar
+      description: Publisher field SUM(Number of Individuals) flag, as text; read into individuals_flag (Suppression
+        marker, exactly as shown.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: detroit_dhd_epi_annual
     description: 'Raw records of Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and
       syphilis (Detroit Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text:
@@ -7803,6 +8271,188 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: detroit_dhd_measles_cases
+    description: 'Raw records of Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles
+      Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table
+      the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake.
+      The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_measles_cases.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Measure Names (alias)
+      - Measure Values
+      - Measure Values flag
+      - SUM(Cases) (alias)
+      - SUM(Cases) flag
+      - SUM(Total)
+      - SUM(Total) flag
+      - YEAR(Year) (alias)
+      - Zip Code (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Measure Names (alias)
+      data_type: varchar
+      description: Publisher field Measure Names (alias), as text; read into age_band (The age band on Cases by
+        Age, as labelled (0-4, 5-17, 18+). Empty on the other charts.)
+    - name: Measure Values
+      data_type: varchar
+      description: Publisher field Measure Values, as text; read into age_cases (Measles cases in the age band.)
+    - name: Measure Values flag
+      data_type: varchar
+      description: Publisher field Measure Values flag, as text; read into age_cases_flag (A suppression marker
+        on the age-band count, exactly as shown.)
+    - name: SUM(Cases) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Cases) (alias), as text; read into zip_cases (Measles cases in the ZIP code.)
+    - name: SUM(Cases) flag
+      data_type: varchar
+      description: Publisher field SUM(Cases) flag, as text; read into zip_cases_flag (A suppression marker on the
+        ZIP count, exactly as shown.)
+    - name: SUM(Total)
+      data_type: varchar
+      description: Publisher field SUM(Total), as text; read into year_cases (Measles cases in the year.)
+    - name: SUM(Total) flag
+      data_type: varchar
+      description: Publisher field SUM(Total) flag, as text; read into year_cases_flag (A suppression marker on
+        the year's count, exactly as shown.)
+    - name: YEAR(Year) (alias)
+      data_type: varchar
+      description: Publisher field YEAR(Year) (alias), as text; read into year (The calendar year on Cases by Year,
+        as labelled. Empty on the other charts.)
+    - name: Zip Code (alias)
+      data_type: varchar
+      description: Publisher field Zip Code (alias), as text; read into zip_code (The Detroit ZIP code on Cases
+        by Zip. Empty on the other charts.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_measles_vaccination
+    description: 'Raw records of MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department
+      Measles Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for
+      a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never
+      in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
+      reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Measure Names (alias)
+      - Measure Values
+      - Measure Values flag
+      - YEAR(Year) (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Measure Names (alias)
+      data_type: varchar
+      description: Publisher field Measure Names (alias), as text; read into group_label (The age group or coverage
+        series, as labelled. Empty when the yearly chart's measure name is read separately.)
+    - name: Measure Values
+      data_type: varchar
+      description: Publisher field Measure Values, as text; read into coverage (Coverage as the chart's data carry
+        it, a fraction.)
+    - name: Measure Values flag
+      data_type: varchar
+      description: Publisher field Measure Values flag, as text; read into coverage_flag (A suppression marker on
+        coverage, exactly as shown.)
+    - name: YEAR(Year) (alias)
+      data_type: varchar
+      description: Publisher field YEAR(Year) (alias), as text; read into year (The calendar year on MMR by Year.
+        Empty on the age charts.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_resp_ed_demographics
+    description: 'Raw records of Share of Detroit emergency department visits for COVID-19, influenza or RSV, by
+      age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard) as the adapter hands
+      them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Demographic1
+      - Diagnosis1
+      - SUM(Count)
+      - SUM(Count) flag
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Demographic1
+      data_type: varchar
+      description: Publisher field Demographic1, as text; read into demographic (The age band or the race and ethnicity
+        group the chart splits the visits into, as the dashboard labels it.)
+    - name: Diagnosis1
+      data_type: varchar
+      description: 'Publisher field Diagnosis1, as text; read into diagnosis (The respiratory illness, as the dashboard
+        codes it: COVID (shown as COVID-19), Influenza or RSV.)'
+    - name: SUM(Count)
+      data_type: varchar
+      description: Publisher field SUM(Count), as text; read into share (The share the demographic chart carries
+        for this diagnosis and group, exactly as published. Never recomputed.)
+    - name: SUM(Count) flag
+      data_type: varchar
+      description: Publisher field SUM(Count) flag, as text; read into share_flag (A suppression marker on the share,
+        exactly as the dashboard would show it. None was shown on 2026-12-23.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: detroit_dhd_resp_ed_weekly
     description: 'Raw records of Share of Detroit emergency department visits diagnosed as COVID-19, influenza or
       RSV, by week (Detroit Health Department Respiratory Virus Dashboard) as the adapter hands them on, every value
@@ -7855,6 +8505,127 @@ sources:
       data_type: varchar
       description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from (Diagnoses
         by Week); for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_resp_immunization
+    description: 'Raw records of Detroit respiratory virus immunization coverage and doses (Detroit Health Department
+      Respiratory Virus Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields,
+      or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009):
+      never in the lake. The server reads it from the publisher on each question and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Demographic
+      - SUM(Cumulative Cvg)
+      - SUM(Cumulative Cvg) flag
+      - SUM(Doses)
+      - SUM(Doses) flag
+      - Vaccine Type
+      - Week End Date
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Demographic
+      data_type: varchar
+      description: Publisher field Demographic, as text; read into age_group (The age group on the Coverage by Age
+        chart, as labelled. Empty on the weekly charts.)
+    - name: SUM(Cumulative Cvg)
+      data_type: varchar
+      description: Publisher field SUM(Cumulative Cvg), as text; read into coverage (Cumulative coverage as the
+        chart's data carry it, a fraction. Empty on Doses by Week.)
+    - name: SUM(Cumulative Cvg) flag
+      data_type: varchar
+      description: Publisher field SUM(Cumulative Cvg) flag, as text; read into coverage_flag (A suppression marker
+        on coverage, exactly as shown. None was shown on 2026-12-23.)
+    - name: SUM(Doses)
+      data_type: varchar
+      description: Publisher field SUM(Doses), as text; read into doses (Doses administered in the week. Empty on
+        the coverage charts.)
+    - name: SUM(Doses) flag
+      data_type: varchar
+      description: Publisher field SUM(Doses) flag, as text; read into doses_flag (A suppression marker on the week's
+        doses, exactly as shown. None was shown on 2026-12-23.)
+    - name: Vaccine Type
+      data_type: varchar
+      description: 'Publisher field Vaccine Type, as text; read into vaccine (The vaccine, as the dashboard codes
+        it: Influenza, COVID-19, RSV-50+ (shown as RSV-Adult Vaccine) or RSV-Infant (shown as RSV-Infant Antibody).)'
+    - name: Week End Date
+      data_type: varchar
+      description: Publisher field Week End Date, as text; read into week_ending (The week-ending date on the weekly
+        charts. Empty on Coverage by Age.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_ryan_white
+    description: 'Raw records of Ryan White Part A clients, Detroit (Detroit Health Department HIV dashboard) as
+      the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
+      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
+      synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_ryan_white.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Aggregate Metric1
+      - Race/Gender1 (alias)
+      - SUM(Number of Individuals) (alias)
+      - SUM(Number of Individuals) flag
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Aggregate Metric1
+      data_type: varchar
+      description: Publisher field Aggregate Metric1, as text; read into cascade_step (The cascade step, as labelled.
+        Empty on other charts.)
+    - name: Race/Gender1 (alias)
+      data_type: varchar
+      description: Publisher field Race/Gender1 (alias), as text; read into group_label (Gender or race and ethnicity,
+        as labelled. Empty on other charts.)
+    - name: SUM(Number of Individuals) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Number of Individuals) (alias), as text; read into individuals (Number of
+        individuals, or the fraction the gender and race charts carry, as the served field publishes it.)
+    - name: SUM(Number of Individuals) flag
+      data_type: varchar
+      description: Publisher field SUM(Number of Individuals) flag, as text; read into individuals_flag (Suppression
+        marker, exactly as shown.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

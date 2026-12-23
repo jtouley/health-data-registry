@@ -1,0 +1,60 @@
+id: detroit_dhd_covid_vax_michigan
+title: COVID-19 vaccination initiation and completion for Michigan, as the Detroit citywide stats tab
+  shows them
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2020
+  end: null
+geography:
+- state
+shape: rate_table
+grain: One row is Michigan's initiation or completion figure on the Detroit COVID-19 citywide stats tab.
+refresh: irregular
+licence:
+  id: no-terms-stated
+  name: no reuse terms stated by the publisher, so it is read live and never copied
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+citation: City of Detroit Health Department. COVID-19 vaccination initiation and completion for Michigan,
+  as the Detroit citywide stats tab shows them. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  (accessed <retrieved_at>).
+apa:
+  author: City of Detroit Health Department
+  publisher: City of Detroit
+source:
+  portal: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: CitywideStats
+      worksheets:
+        Michigan Initiation Citywide: 2eb57a613f312fdf9c82f7acb26c0ba46cb2e1c6655832fd142f2f434058229a
+        Michigan Completion: 160f06ee0209946035c860c61fbcf911cbf8da29fe725bd713aac829f370a728
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+caveats:
+- These are the Detroit dashboard's Michigan comparison figures, not an MDHHS table.
+- The as-of date has no year and is not guessed.
+- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
+  never stored or published.
+gbd:
+  location_column: null
+  causes:
+  - condition: covid19
+    cause: COVID-19
+    pathogen: null
+contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_vax_michigan.yaml
+status: draft

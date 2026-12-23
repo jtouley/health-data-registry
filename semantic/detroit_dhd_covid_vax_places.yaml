@@ -1,0 +1,36 @@
+dataset: detroit_dhd_covid_vax_places
+version: 0.1.0
+dimensions:
+- name: place
+  column: place_label
+  type: categorical
+  non_additive: true
+  non_additive_reason: counties and Detroit overlap or sit side by side; figures are never added
+  description: Detroit or a named county.
+- name: chart
+  column: worksheet
+  type: categorical
+  non_additive: true
+  non_additive_reason: initiation and completion, and the 5+ and 65+ charts, describe the same people
+  description: Which citywide chart.
+measures:
+- name: initiation_percent
+  column: initiation_percent
+  kind: percent
+  unit: as published
+  description: Initiation percent, ages 5 and older.
+- name: completion_percent
+  column: completion_percent
+  kind: percent
+  unit: as published
+  description: Completion percent, ages 5 and older.
+metrics:
+- name: initiation
+  description: Initiation percent for one place.
+  measure: initiation_percent
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: No interval is published.
+series: []

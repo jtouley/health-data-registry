@@ -1,0 +1,103 @@
+dataset: detroit_dhd_resp_immunization
+version: 0.1.0
+dimensions:
+- name: vaccine
+  column: vaccine
+  type: categorical
+  description: Influenza, COVID-19, RSV adult vaccine or RSV infant antibody, by the dashboard's code.
+- name: age_group
+  column: age_group
+  type: categorical
+  description: Age group on the coverage-by-age chart.
+- name: week_ending
+  column: week_ending
+  type: time
+  grain: week
+  description: Week-ending date on the weekly charts.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Which Immunization chart the row came from.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: fraction as published
+  description: Cumulative coverage.
+- name: doses
+  column: doses
+  kind: count
+  unit: doses
+  description: Doses in the week.
+metrics:
+- name: weekly_coverage
+  description: Cumulative coverage for one vaccine and week, never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Coverage by Week'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+- name: weekly_doses
+  description: Doses for one vaccine and week, never added across vaccines.
+  measure: doses
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Doses by Week'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series:
+- condition: Influenza
+  label: Influenza immunization coverage in Detroit by week
+  metric: weekly_coverage
+  measure: percent
+  filters:
+    vaccine: Influenza
+  place_coverage: City of Detroit (as the Detroit Health Department reports it)
+  place_is: Detroit
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+- condition: COVID-19
+  label: COVID-19 immunization coverage in Detroit by week
+  metric: weekly_coverage
+  measure: percent
+  filters:
+    vaccine: COVID-19
+  place_coverage: City of Detroit (as the Detroit Health Department reports it)
+  place_is: Detroit
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+- condition: RSV-50+
+  label: RSV-50+ immunization coverage in Detroit by week
+  metric: weekly_coverage
+  measure: percent
+  filters:
+    vaccine: RSV-50+
+  place_coverage: City of Detroit (as the Detroit Health Department reports it)
+  place_is: Detroit
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+- condition: RSV-Infant
+  label: RSV-Infant immunization coverage in Detroit by week
+  metric: weekly_coverage
+  measure: percent
+  filters:
+    vaccine: RSV-Infant
+  place_coverage: City of Detroit (as the Detroit Health Department reports it)
+  place_is: Detroit
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

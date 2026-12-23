@@ -20,8 +20,24 @@ from health_data_registry.registry import Dataset, Registry, load_registry, pars
 from tests.conftest import CATALOG, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_dhd_resp_ed_weekly",
-         "mdhhs_measles_county")  # fmt: skip
+LOCAL = (
+    "detroit_dhd_epi_annual",
+    "detroit_dhd_covid_archive_daily",
+    "detroit_dhd_resp_ed_weekly",
+    "detroit_dhd_resp_ed_demographics",
+    "detroit_dhd_resp_immunization",
+    "detroit_dhd_measles_cases",
+    "detroit_dhd_measles_vaccination",
+    "detroit_dhd_covid_zip",
+    "detroit_dhd_covid_vax_places",
+    "detroit_dhd_covid_vax_michigan",
+    "detroit_dhd_covid_vax_age",
+    "detroit_dhd_covid_vax_sex",
+    "detroit_dhd_covid_hospital",
+    "detroit_dhd_ehe",
+    "detroit_dhd_ryan_white",
+    "mdhhs_measles_county",
+)  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
@@ -371,6 +387,18 @@ DECLARES_PLACES = frozenset(
         "census_county_pop",
         "detroit_dhd_covid_archive_daily",
         "detroit_dhd_resp_ed_weekly",
+        "detroit_dhd_resp_ed_demographics",
+        "detroit_dhd_resp_immunization",
+        "detroit_dhd_measles_cases",
+        "detroit_dhd_measles_vaccination",
+        "detroit_dhd_covid_zip",
+        "detroit_dhd_covid_vax_places",
+        "detroit_dhd_covid_vax_michigan",
+        "detroit_dhd_covid_vax_age",
+        "detroit_dhd_covid_vax_sex",
+        "detroit_dhd_covid_hospital",
+        "detroit_dhd_ehe",
+        "detroit_dhd_ryan_white",
         "mdhhs_measles_county",
     }
 )
@@ -392,6 +420,8 @@ DECLARES_PLACES = frozenset(
         ("Tuberculosis in Detroit 2023", "detroit_dhd_epi_annual", "Detroit"),
         ("COVID-19 cases in Detroit 2021", "detroit_dhd_covid_archive_daily", "Detroit"),
         ("Influenza emergency department visits in Detroit 2026", "detroit_dhd_resp_ed_weekly", "Detroit"),
+        ("Measles cases in Detroit 2025", "detroit_dhd_measles_cases", "Detroit"),
+        ("Influenza immunization coverage in Detroit 2026", "detroit_dhd_resp_immunization", "Detroit"),
         ("Measles in Michigan 2026", "mdhhs_measles_county", "Michigan"),
     ],
 )

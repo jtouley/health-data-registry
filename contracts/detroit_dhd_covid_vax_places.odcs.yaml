@@ -1,0 +1,362 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_covid_vax_places
+name: COVID-19 vaccination by place on the Detroit citywide stats tab
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Initiation and completion figures for Detroit and nearby counties.
+  usage: Read one place and one chart. Never add percentages. Read live; never stored.
+  limitations: The as-of date has no year and is not read. Sex and age charts are separate sources.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  description: Tableau Server guest view (CitywideStats), read in a browser; the data come from the view's
+    bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_covid_vax_places
+  physicalName: detroit_dhd_covid_vax_places
+  physicalType: table
+  logicalType: object
+  description: One row per place chart.
+  dataGranularityDescription: worksheet x place
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: label
+        column: place_label
+        places:
+          Detroit:
+            key: US-26163/detroit
+            level: city
+          Wayne:
+            key: US-26163
+            level: county
+          Oakland:
+            key: US-26125
+            level: county
+          Macomb:
+            key: US-26099
+            level: county
+          Washtenaw:
+            key: US-26161
+            level: county
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: Each catalogued chart has one place row and no total row.
+  - property: tableShape
+    value: rate_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: Every row is COVID-19 vaccination. The period is an open question.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The place the chart labels: Detroit, Wayne, Oakland, Macomb or Washtenaw.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Person's Residence in County1 (alias)
+  - name: initiation_doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Initiation doses on the ages 5 and older chart.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Initiation Doses) (alias)
+    - property: unit
+      value: doses
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: initiation_doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on initiation doses.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Initiation Doses) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: initiation_doses
+  - name: population
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The population the ages 5 and older chart uses.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AGG(Population All Ages) (alias)
+    - property: unit
+      value: people
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: population_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on the population.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Population All Ages) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: population
+  - name: initiation_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Initiation percent on the ages 5 and older chart, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AGG(Initiation %) (alias)
+    - property: unit
+      value: percent as published
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: initiation_percent_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on the initiation percent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Initiation %) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: initiation_percent
+  - name: completion_doses
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Completion (up to date) doses on the ages 5 and older chart.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(UpToDate Doses) (alias)
+    - property: unit
+      value: doses
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: completion_doses_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on completion doses.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(UpToDate Doses) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: completion_doses
+  - name: completion_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Completion percent on the ages 5 and older chart, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AGG(UpToDate %) (alias)
+    - property: unit
+      value: percent as published
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: completion_percent_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on the completion percent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(UpToDate %) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: completion_percent
+  - name: initiation_65_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Initiation percent for Detroit residents aged 65 and older, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Doses Administered % Detroit Pop 65+ Initial) (alias)
+    - property: unit
+      value: percent as published
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: initiation_65_percent_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on the 65 and older initiation percent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Doses Administered % Detroit Pop 65+ Initial) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: initiation_65_percent
+  - name: completion_65_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Completion percent for Detroit residents aged 65 and older, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Doses Administered % Detroit Pop 65+ UpToDate) (alias)
+    - property: unit
+      value: percent as published
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: completion_65_percent_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on the 65 and older completion percent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Doses Administered % Detroit Pop 65+ UpToDate) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: completion_65_percent
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per chart and place.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, place_label FROM {object} GROUP BY worksheet, place_label
+      HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figure_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: at least one catalogued figure is present.'
+    query: SELECT COUNT(*) FROM {object} WHERE initiation_percent IS NOT NULL OR completion_percent IS
+      NOT NULL OR initiation_65_percent IS NOT NULL OR completion_65_percent IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. COVID-19 vaccination by place on the Detroit citywide stats
+    tab. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place
+    named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag
+      columns are still read so a marker that appears later is kept.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T01:29:26Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats?:embed=y&:showVizHome=no
+    raw_sha256: 16b7d1d553438b6bc0d0f924280812f31d9c3d0bd1605c09086b44131064a900
+    read: 'Place labels: Detroit, Wayne, Oakland, Macomb, Washtenaw. Vax Updated Date showed a weekday
+      and month and day with no year. Michigan charts use other fields. Age chart label columns include
+      %null% and are not read.'
+- property: openQuestions
+  value:
+  - The as-of date has no year.
+  - Does Wayne on Outer Wayne Completion include Detroit?
+  - 'Licence: no terms of use are stated.'
