@@ -1,19 +1,22 @@
 # Weekly dashboard scan: `health-data-registry dashboard-scan --settings PATH` reads this week's sitemap copies,
 # opens the health pages the settings file names, lists Tableau workbook tabs, and writes the private
 # source-index dataset. Finding a dashboard never loads it. The settings file is not stored in this repository.
-# The workflow step that supplies that file is a separate change.
+#
+# NOT SCHEDULED YET: the step that downloads the settings from the private dataset is not in this workflow, so a
+# run stops at "Read the scan settings". Add the schedule (and keep the run order: after the sitemap copies)
+# together with that step.
 #
 # Fetcher: headless Chromium (browser_fetch.py) with the repo's honest user agent, at least 10 s between
-# requests to a host (ADR 0013). A challenge page, a 401, 403 or 429, or a refused robots.txt stops that host
-# for the run and is recorded.
+# requests to a host (ADR 0013). A challenge page or a 401, 403 or 429 stops that host for the run and is
+# recorded. On government hosts a robots.txt disallow is not followed (ADR 0016).
+#
+# A run that is refused, loads nothing or matches no page fails and opens its issue. A failed or timed-out scan
+# still uploads what it recorded.
 #
 # Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the download and upload steps.
-name: Weekly Michigan dashboard scan
+name: Weekly dashboard scan
 
 on:
-  schedule:
-    # Monday 05:17 UTC, after the sitemap copies at 04:43.
-    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -47,6 +50,13 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --extra browser
 
+      # Replaced by the download of the private settings into settings/ (dashboard_scan.yaml and
+      # settings_record.json) once the reader for it is on main.
+      - name: Read the scan settings
+        run: |
+          echo "::error::The step that downloads the scan settings is not in this workflow yet, so nothing was opened."
+          exit 1
+
       - name: Read this week's sitemap copies and the last scan
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
@@ -59,24 +69,35 @@ jobs:
           index=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$sitemaps"
           uv run --no-sync python -m health_data_registry.naming assert-private "$index"
+          # --quiet: the file paths name the sitemap hosts, and this log is public.
           uv run --no-sync hf download "$sitemaps" --repo-type dataset --include "sitemaps/**/latest.json" \
-            --local-dir copies
+            --local-dir copies --quiet > /dev/null
           mkdir -p previous
           uv run --no-sync hf download "$index" --repo-type dataset --include "dashboards/**" \
-            --local-dir previous
+            --local-dir previous --quiet > /dev/null
 
       - name: Scan
+        # Longer than the scan's own time budget (dashboard_scan.MAX_RUN_S), shorter than the job's, so a hang
+        # fails this step and the upload still runs.
+        timeout-minutes: 100
         run: |
-          uv run --no-sync health-data-registry dashboard-scan --sitemaps copies --out run --previous previous
+          commit=$(uv run --no-sync python -c \
+            'import json; print(json.load(open("settings/settings_record.json"))["dashboard_scan.yaml"]["commit"])')
+          uv run --no-sync health-data-registry dashboard-scan --settings settings/dashboard_scan.yaml --settings-commit "$commit" --sitemaps copies --out run --previous previous
 
       - name: Upload to the source index
+        if: ${{ !cancelled() }}
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
+          if [ ! -d run/dashboards ]; then
+            echo "The scan recorded nothing, so there is nothing to upload."
+            exit 0
+          fi
           repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
-            --commit-message "Michigan dashboard scan ${GITHUB_RUN_ID}"
+            --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}"
 
   report-failed:
     name: Open or update the dashboard-scan issue
@@ -91,14 +112,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "Michigan dashboard scan needs attention"
+          TITLE: "Dashboard scan needs attention"
           LABELS: "type: data,area: data,priority: p2"
         run: |
           {
-            echo "This week's Michigan dashboard scan failed: $RUN_URL"
+            echo "The dashboard scan failed: $RUN_URL"
             echo
-            echo "A refusal is recorded and not worked around. Failed pages are listed in the private"
-            echo "source-index dataset under dashboards/latest/failures.json."
+            echo "The run log says why. A refusal is recorded and not worked around. Failed pages are listed in"
+            echo "the private source-index dataset under dashboards/latest/failures.json."
           } > body.md
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search "\"$TITLE\" in:title" --json number,title \

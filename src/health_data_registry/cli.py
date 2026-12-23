@@ -1023,7 +1023,6 @@ def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | No
             a.sitemaps,
             a.out,
             a.previous,
-            error,
         )
     return None
 

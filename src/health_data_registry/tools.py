@@ -5625,7 +5625,7 @@ def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topi
                        limit: int = UNLOADED_LIMIT, fmt: Fmt = "csv", lake: Path | None = None,
                        today: date | None = None) -> Out:  # fmt: skip
     """Public data the registry hasn't loaded yet: the weekly discovery run's datasets, the maintainer's index of
-    Michigan sources, and dashboards the weekly michigan.gov scan found that aren't loaded, each with what it is,
+    Michigan sources, and dashboards the weekly dashboard scan found that aren't loaded, each with what it is,
     how current it is, whether it may hold one row per person and the automated screen's suggestion, labelled as
     such (ADR 0025). The index is read from the engine's lake, so the hosted server never reads a local copy
     (hosted.py). Finding a dashboard never loads it."""

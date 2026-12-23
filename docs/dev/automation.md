@@ -11,7 +11,7 @@ our own.
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
-| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | By hand only, until it can read its settings | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -285,25 +285,33 @@ pages). The crawlers read that diff as their queue.
 
 Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice.
 
-### Michigan dashboard scan (`dashboard-scan.yml`)
+### Dashboard scan (`dashboard-scan.yml`)
 
-`health-data-registry dashboard-scan --settings PATH` reads this week's sitemap copies, keeps the health pages
-the settings file names, opens each kept page in the browser fetcher (honest user agent, at least 10 s apart,
-cap and resume from that file), and records Tableau, Power BI and ArcGIS addresses. Tableau hosts the settings
-name are opened again to list every workbook tab. The scan writes the publisher's name on each record. A
-dashboard the catalog already holds is marked; the rest appear in `find_unloaded_data`, which shows the
-publisher the record names. Finding a dashboard never loads it. The settings file is not stored in this
-repository. A missing or unusable settings file stops the run. The run records the dataset commit and the
-file's sha256. Safety limits stay in the code: HTTPS only, at least 10 seconds between page loads, and pages
-opened only on government hosts. Settings may tighten those limits and never loosen them. The workflow step
-that supplies the settings file is a separate change.
+`health-data-registry dashboard-scan --settings PATH --settings-commit SHA --sitemaps DIR --out DIR
+[--previous DIR]` reads this week's sitemap copies, keeps the health pages the settings file names, opens each in
+the browser fetcher (honest user agent; the page as its scripts left it) and records Tableau, Power BI and ArcGIS
+addresses. Each Tableau workbook on a host the settings name is also opened, and its tabs are read from the data
+its server sends; the least recently listed go first, so a tab added later is found. The publisher's name is
+written only where the settings give it. A dashboard the catalog already holds is marked; the rest appear in
+`find_unloaded_data`, one row per workbook. Finding a dashboard never loads it.
 
+The settings file is not stored in this repository, and the step that downloads it is not in the workflow yet.
+Until it is, the workflow has no schedule and a run by hand stops with that reason.
+
+- **Limits fixed in code:** HTTPS only, government hosts only, at least 10 seconds between page loads, at most
+  500 page loads and 90 minutes a run. Settings can only tighten them.
+- **robots.txt:** on government hosts a disallow is not followed
+  ([ADR 0016](../adr/0016-crawler-factory.md)'s government-host policy) and the address is recorded; a
+  Crawl-delay is kept.
+- **Refused:** a challenge page or a 401, 403 or 429 stops that host for the run.
+- **Order:** pages never tried, then changed pages, then failed ones (the longest-waiting first).
 - **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, as `dashboards/latest/`
-  (`dashboards.csv`, `failures.json`, `settings.json`) and `dashboards/checkpoint.json`. The Michigan source
-  index (`latest/sources.csv`) and the discovery run are never touched.
-- **Refused:** a challenge page, a 401, 403 or 429, or a refused robots.txt stops that host for the run and is
-  recorded. A host the settings say not to open stays closed. Failures stay in the private index for the
-  maintainer.
+  (`dashboards.csv`, `failures.json`, `settings.json`, `robots_overridden.json`) and
+  `dashboards/checkpoint.json`, written after every page. The Michigan source index (`latest/sources.csv`) and
+  the discovery run are never touched.
+- **When it fails:** a refusal, no page matching the settings, or nothing loading ends the run with an error and
+  opens the issue "Dashboard scan needs attention". What was recorded is uploaded all the same. The log is
+  public, so it never quotes a settings value.
 
 ### Dataset discovery (`discovery.yml`)
 

@@ -242,10 +242,25 @@ def test_an_unloaded_dashboard_is_listed_and_a_held_one_is_not(registry: Registr
     assert toy["published_by"] == "Example state health department"
     assert "weekly dashboard scan" in toy["automated_suggestion"]
     assert rows["Toy city dashboard"]["published_by"] == "Example city health department"
-    assert rows["Toy path dashboard"]["published_by"] == "Example state health department"
+    assert toy["last_updated"] is None and toy["first_seen"] == "2026-12-16"
+    assert toy["how_current"].startswith("Not known")
     assert "Held dashboard" not in rows
     text = tools.find_unloaded_data(registry, fmt="csv", lake=lake, today=TODAY)
     assert isinstance(text, str) and "failures.json" not in text and "held_by" not in text
+
+
+def test_the_views_of_one_workbook_are_one_row_with_its_tabs(registry: Registry, lake: Path) -> None:
+    folder = lake / discovered.LOCAL_DIR / "dashboards" / "latest"
+    folder.mkdir(parents=True)
+    book = "https://tableau.example.gov/views/ToyDashboard"
+    with (folder / "dashboards.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["page_title", "dashboard_url", "platform", "workbook", "tabs"])
+        w.writeheader()
+        for view in ("Main", "Notes"):
+            row = {"page_title": "Toy", "dashboard_url": f"{book}/{view}", "platform": "tableau"}
+            w.writerow(row | {"workbook": book, "tabs": "Main; Zoonoses"})
+    [row] = _rows(tools.find_unloaded_data(registry, topic="zoonoses", fmt="json", lake=lake, today=TODAY))
+    assert "Its tabs: Main; Zoonoses." in row["what_it_is"] and "2 views" in row["what_it_is"]
 
 
 def test_the_michigan_list_is_labelled_as_the_maintainers(registry: Registry, lake: Path) -> None:

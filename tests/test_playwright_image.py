@@ -1,8 +1,8 @@
 """The browser jobs (drift-check.yml, sitemaps.yml, fill-private.yml, dashboard-scan.yml) run in Playwright's own
 container image, pinned by digest, so
-Chromium comes with the image and `playwright install` never downloads an unverified browser (#348). The image's
-tag must be the Playwright version uv.lock pins: the Python package looks for the Chromium revision of its own
-version in PLAYWRIGHT_BROWSERS_PATH."""
+Chromium comes with the image and `playwright install` never downloads an unverified browser (#348). The image's tag
+must be the Playwright version uv.lock pins: the Python package looks for the Chromium revision of its own version in
+ PLAYWRIGHT_BROWSERS_PATH."""
 
 from __future__ import annotations
 

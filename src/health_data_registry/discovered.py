@@ -72,6 +72,7 @@ CODE_COLUMNS: Final = [
     "portal",
     "dataset_id",
     "last_updated",
+    "first_seen",
     "stated_frequency",
     "currency",
     "overlap_source",
@@ -484,18 +485,21 @@ def michigan_rows(index: Index, config: discovery.Config, *, topic: str | None) 
     return out
 
 
-def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
+def _dashboard_row(records: Sequence[Mapping[str, str]], hits: int) -> Row:
+    """One row for a dashboard: every view of one Tableau workbook together, with its tabs."""
+    r = records[0]
     title = r.get("page_title", "").strip() or r.get("dashboard_url", "")
     platform = r.get("platform", "").strip() or "dashboard"
     page = r.get("page_url", "").strip()
-    seen = r.get("first_seen", "").strip()
+    seen = min((v for x in records if (v := x.get("first_seen", "").strip())), default="")
     what = f"A {platform} dashboard found on a health page the weekly scan opened"
     what = f"{what} ({page})." if page else f"{what}."
-    current = (
-        f"First seen on {day_words(seen)}."
-        if day_words(seen)
-        else "The scan doesn't say when it was first seen."
-    )
+    tabs = dict.fromkeys(t for x in records for t in x.get("tabs", "").split("; ") if t.strip())
+    if tabs:
+        what = f"{what} Its tabs: {'; '.join(tabs)}."
+    if len(records) > 1:
+        what = f"{what} The scan found {len(records)} views of it; the link is one of them."
+    first = f" It first saw the link on {day_words(seen)}." if day_words(seen) else ""
     return Row(
         hits,
         0.0,
@@ -503,7 +507,7 @@ def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
             "source": title,
             "published_by": r.get("publisher", "").strip() or "The scan record doesn't name the publisher.",
             "what_it_is": what,
-            "how_current": current,
+            "how_current": f"Not known: the scan doesn't read the publisher's own date.{first}",
             "loaded_here": "No.",
             "one_row_per_person": f"Not checked: the scan records the dashboard's address only. {CHECK_PAGE}",
             "small_counts": "",
@@ -513,26 +517,29 @@ def _dashboard_row(r: Mapping[str, str], hits: int) -> Row:
         {
             "portal": "dashboard_scan",
             "dataset_id": r.get("dashboard_url", ""),
-            "last_updated": seen,
+            "first_seen": seen,
             "possibly_person_level": None,
         },
     )
 
 
 def dashboard_rows(index: Index, *, topic: str | None) -> list[Row]:
-    """Dashboards the weekly scan found that the catalog does not already hold. Finding one never loads it.
-    The publisher is the name the scan wrote on the record. Failures stay in the private index for the
-    maintainer, not in this answer."""
+    """Dashboards the weekly scan found that the catalog does not already hold, one row per Tableau workbook.
+    Finding one never loads it. The publisher is the name the scan wrote on the record, and the scan states no
+    publisher date, so none is given. Failures stay in the private index for the maintainer."""
     words = topic_words(topic)
-    out: list[Row] = []
+    books: dict[str, list[Mapping[str, str]]] = {}
     for r in index.dashboards:
-        if r.get("held_by", "").strip():
-            continue
-        text = " ".join(r.get(k, "") for k in ("page_title", "dashboard_url", "page_url", "platform"))
+        if not r.get("held_by", "").strip():
+            books.setdefault(r.get("workbook", "").strip() or r.get("dashboard_url", ""), []).append(r)
+    out: list[Row] = []
+    for records in books.values():
+        fields = ("page_title", "dashboard_url", "page_url", "platform", "tabs")
+        text = " ".join(r.get(k, "") for r in records for k in fields)
         hits = _hits(words, text) if words else 0
         if words and not hits:
             continue
-        out.append(_dashboard_row(r, hits))
+        out.append(_dashboard_row(records, hits))
     return out
 
 
