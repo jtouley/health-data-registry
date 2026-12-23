@@ -73,6 +73,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -121,6 +122,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           # Nothing from another run's cache reaches a published release.
           enable-cache: false
@@ -128,7 +130,11 @@ jobs:
         run: uv sync --locked --no-dev
       - name: Fetch the source into a fresh lake
         run: uv run --no-sync health-data-registry fetch "$SOURCE"
+      # Also after a blocked or failed load (`fetch` exits 1): the raw job archives that load's raw bytes,
+      # raw_records and fetch log for a maintainer to inspect. transform and publish need every fetch job's
+      # success(), so a blocked source's lake is never published.
       - name: Keep this source's lake for the publish job
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lake-${{ matrix.source }}
@@ -139,8 +145,10 @@ jobs:
 
   raw:
     name: Archive raw bytes (private, optional)
-    needs: [plan, fetch]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    # raw holds an HF token and runs repository code, so it waits for verify; if main hasn't passed CI yet,
+    # re-running verify and raw within 7 days recovers the load from the fetch artifact.
+    needs: [plan, fetch, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -166,6 +174,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.gate.outputs.go == 'true'
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -214,6 +223,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -281,7 +291,7 @@ jobs:
 
   verify:
     name: Commit on main that passed CI
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.source }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the commit with main
@@ -309,6 +319,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
@@ -460,6 +471,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Weekly refresh failed"
+          LABELS: "type: data,area: refresh,priority: p1"
         run: |
           body="The weekly refresh, contract check or publish failed: $RUN_URL
 
@@ -471,5 +483,5 @@ jobs:
           if [ -n "$number" ]; then
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Failed again: $RUN_URL"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label "$LABELS"
           fi

@@ -944,32 +944,44 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
 
 def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> Manifest:
     from health_data_registry.adapters import pages
+    from health_data_registry.adapters.row_guard import RowLevelRefused
 
     with tempfile.TemporaryDirectory() as tmp:
         fetches, files = [], []
+        written_raw: list[Path] = []
         layouts: dict[str, str] = {}
         provenance: dict[str, str] = {}
         fields = sorted({c.source_field for c in ds.contract.columns})
-        for i, page in enumerate(pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake)):
-            refuse_method_keys(
-                ds.entry, page.provenance
-            )  # at the first page that clashes, before its bytes land
-            write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
-            f = page.fetch
-            layouts.update(page.layout)
-            provenance.update(page.provenance)
-            fetches.append(without_bytes(f))
-            nd = Path(tmp) / f"page-{i:05d}.ndjson"
-            write_ndjson(nd, page.records)
-            files.append(nd)
-        return build_snapshot(
-            lake,
-            ds,
-            fetches,
-            files,
-            partial=max_rows is not None,
-            layouts=layouts,
-            notes=override_notes(get),
-            provenance=provenance,
-            robots_overrides=list(getattr(get, "overridden", []) or []),
-        )
+        try:
+            for i, page in enumerate(pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake)):
+                refuse_method_keys(
+                    ds.entry, page.provenance
+                )  # at the first page that clashes, before its bytes land
+                raw_target = lake / "raw" / page.fetch.sha256
+                existed = raw_target.exists()
+                write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
+                if not existed:
+                    written_raw.append(raw_target)
+                f = page.fetch
+                layouts.update(page.layout)
+                provenance.update(page.provenance)
+                fetches.append(without_bytes(f))
+                nd = Path(tmp) / f"page-{i:05d}.ndjson"
+                write_ndjson(nd, page.records)
+                files.append(nd)
+            return build_snapshot(
+                lake,
+                ds,
+                fetches,
+                files,
+                partial=max_rows is not None,
+                layouts=layouts,
+                notes=override_notes(get),
+                provenance=provenance,
+                robots_overrides=list(getattr(get, "overridden", []) or []),
+            )
+        except RowLevelRefused:
+            # Hard rule 4: never leave raw bytes from a person-level-refused load on disk to be archived.
+            for p in written_raw:
+                p.unlink(missing_ok=True)
+            raise

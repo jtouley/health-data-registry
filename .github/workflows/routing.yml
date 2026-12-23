@@ -34,11 +34,13 @@
 # - The code under test runs only inside Docker (scripts/routing_container.sh): its dependencies are installed as
 #   wheels only (no build code runs) in a confined container that ends before anything is decrypted; it ranks in a
 #   second container with no network, a read-only root and no capabilities, given the questions file alone (never
-#   the labels), writing one JSON file that the harness reads as untrusted data: bounded, its catalog checked
-#   against the checkout's catalog/ folder, a run that scores nothing failed. On the sealed run, both commits are on
-#   main and reviewed; the containers still keep the questions off the network and out of the log. On DEV they
-#   are not a security boundary (a branch can edit this file), but they run the same path the sealed run uses, so
-#   a break in it shows on the pull request rather than after merge.
+#   the labels), writing one JSON file to a size-capped tmpfs that the harness reads as untrusted data: bounded,
+#   its catalog checked against the checkout's catalog/ folder, a run that scores nothing failed. On the sealed
+#   run, both commits are on main and reviewed; the containers still keep the questions off the network and out
+#   of the log. On DEV they are not a security boundary (a branch can edit this file), but they run the same path
+#   the sealed run uses, so a break in it shows on the pull request rather than after merge.
+# - age is one pinned release, checked against its sha256 (scripts/install_age.sh, shared with sealed-test.yml),
+#   never whatever the Ubuntu archive has.
 # - Every checkout of a compared commit has links as plain files and Git LFS off.
 # - EVAL_TEST_KEY is set only on the decrypt step, EVAL_HF_TOKEN only on the fetch step, and both run main's code
 #   (eval/sealed_run.py). The sealed run's container output is never printed, and the plaintext and every file
@@ -158,6 +160,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.impact.outputs.routing == 'true'
         with:
+          version: "0.11.32"
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
@@ -239,6 +244,9 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
@@ -339,6 +347,9 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
+          # The checkout is in harness/, so setup-uv reads [tool.uv] required-version from there, not the workspace root.
+          working-directory: harness
           python-version: "3.13"
           enable-cache: false
 
@@ -348,8 +359,7 @@ jobs:
           BASE: ${{ needs.plan.outputs.base }}
           HEAD_SHA: ${{ needs.plan.outputs.head }}
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends age
+          scripts/install_age.sh
           uv sync --locked --no-dev --quiet
           # Links as plain files and Git LFS off, as in the plan job.
           safe=(-c core.symlinks=false -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false)
@@ -428,9 +438,17 @@ jobs:
           fi
           exit "$rc"
 
+      # The rank containers' output folders are tmpfs mounts (scripts/routing_container.sh): unmounted first, so
+      # the folder can be removed.
       - name: Remove the plaintext and every file made from it
         if: always()
-        run: rm -rf "$RUNNER_TEMP/sealed"
+        run: |
+          for d in "$RUNNER_TEMP"/sealed/out-*; do
+            if mountpoint -q "$d"; then
+              sudo umount "$d" || echo "::warning::Could not unmount $d."
+            fi
+          done
+          rm -rf "$RUNNER_TEMP/sealed"
 
   notify:
     name: Report a failed run on main
@@ -464,6 +482,7 @@ jobs:
           issue=${found%%$'\n'*}
           if [ -z "$issue" ]; then
             issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
+              -f "labels[]=type: bug" -f "labels[]=area: routing" -f "labels[]=priority: p2" \
               -f body="One comment per failed run of the routing check (routing.yml) on main, after a merge or at night. Open the run for the totals; per-question rows exist for DEV only, and a sealed result is never a reason to change tools, synonyms or the catalog (hard rule 14). Close this issue once the failures are dealt with; the next failure opens a new one." \
               --jq .number)
           fi

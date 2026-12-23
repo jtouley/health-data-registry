@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -331,3 +334,24 @@ def test_tableau_pages_are_guarded_per_worksheet_and_again_by_the_core(
     _serve(monkeypatch, "tableau", projected)
     with pytest.raises(RowLevelRefused):
         list(adapters.pages(_entry("tableau"), lambda u: page.fetch))
+
+
+def test_row_level_refused_removes_earlier_raw_pages_from_lake(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, registry: Any
+) -> None:
+    """Hard rule 4: a load refused by the person-level guard leaves no raw bytes in the lake to be archived."""
+    from health_data_registry import adapters, crawl
+    from tests.tableau_helpers import raw
+
+    ds = registry.get("toy_cases")
+    page1 = adapters.Page(fetch=raw("https://dash.example.gov/p1", b"page-one"), records=[{"year": "2024"}])
+
+    def two_pages(*_a: Any, **_k: Any) -> Any:
+        yield page1
+        raise RowLevelRefused("page 2 has person-level rows")
+
+    monkeypatch.setattr(adapters, "pages", two_pages)
+    lake = tmp_path / "lake"
+    with pytest.raises(RowLevelRefused):
+        crawl._refresh(ds, lake, lambda u: page1.fetch, max_rows=None)
+    assert not (lake / "raw" / page1.fetch.sha256).exists()

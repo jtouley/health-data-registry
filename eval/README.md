@@ -647,13 +647,14 @@ Beyond that:
 - The code under test's dependencies are installed as wheels only (`uv sync --no-build`: no build code of the project
   or of any dependency runs) in a container with the runner's uid and no capabilities, which ends before anything is
   decrypted. It ranks in a second container with no network, a read-only root and no capabilities, given the
-  questions alone, never the labels (`scripts/routing_container.sh`). The harness reads the one file it writes as
-  untrusted data: a regular file, size-capped, with at most one error per tool call and exactly the labels'
-  questions. Its output is never printed on the sealed run; on DEV it is printed with workflow commands stopped. On
-  a pull request the containers are not a security boundary (a branch can edit the workflow), but DEV runs the same
-  path the sealed run uses, so a break shows before merge.
+  questions alone, never the labels (`scripts/routing_container.sh`), writing to a 16 MiB tmpfs so it can't fill
+  the runner's disk. The harness reads the one file it writes as untrusted data: a regular file, size-capped, with
+  at most one error per tool call and exactly the labels' questions. Its output is never printed on the sealed run;
+  on DEV it is printed with workflow commands stopped. On a pull request the containers are not a security boundary
+  (a branch can edit the workflow), but DEV runs the same path the sealed run uses, so a break shows before merge.
 - `EVAL_TEST_KEY` is set only on the decrypt step and `EVAL_HF_TOKEN` only on the fetch step; both run main's
   `sealed_run.py`. The plaintext and everything made from it are deleted at the end.
+- `age` is one pinned release checked against its sha256 (`scripts/install_age.sh`), as in `sealed-test.yml`.
 
 What the sealed run reports, and to whom: pass or fail and totals, in the run summary, for the maintainer. Never
 per question, and nothing reaches a clinician-facing tool or doc. Every number in it is the harness's own tally of
