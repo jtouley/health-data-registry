@@ -422,7 +422,10 @@ def test_a_daily_count_is_read_by_year_and_a_part_year_says_so(monkeypatch: pyte
         "source": {},
         "method": "",
     }
-    eng = cast(Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out))
+    fetched = SimpleNamespace(retrieved_at="2026-11-24T12:00:00+00:00")
+    eng = cast(
+        Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out, manifest=lambda _id: fetched)
+    )
     rows, missing = analysis.read_series(eng, ds, s, ["Detroit"], None, None)
     assert missing == [] and [(o.year, o.value, o.suppressed) for o in rows] == [
         (2021, 50, 1),

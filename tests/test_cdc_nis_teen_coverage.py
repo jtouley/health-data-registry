@@ -199,11 +199,11 @@ def test_naming_the_source_still_takes_a_vaccination_question() -> None:
 def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     built: tuple[Registry, Engine],
 ) -> None:
-    """After DEV trial-d75afb70 (#175): a bare 'vaccination' names no vaccine and gets no coverage series (#256); a
+    """After DEV trial-d75afb70 (#175): a childhood vaccination question that names no vaccine gets no teen rows; a
     vaccine's vaccination question in Michigan, Detroit and Wayne County reads only this teen source, every row says
     teens 13-17, and the city and county are said to have no rows."""
     reg, eng = built
-    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "vaccination")}
+    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "childhood vaccination")}
     out = tools.get_series(
         reg, eng, condition="Tdap vaccination", locations=["Michigan", "Detroit", "Wayne County"], fmt="json"
     )
@@ -213,6 +213,20 @@ def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     assert any(
         f"{DS} has no rows for: " in n and "Detroit" in n and "Wayne County" in n for n in out["notes"]
     )
+
+
+def test_a_childhood_tdap_question_still_shows_teen_rows_and_says_they_are_of_teens(
+    built: tuple[Registry, Engine],
+) -> None:
+    """#204: a childhood vaccine question still gets the teen figure, with a note that it is of teens 13-17."""
+    reg, eng = built
+    out = tools.get_series(
+        reg, eng, condition="childhood Tdap vaccination", locations=["Michigan"], fmt="json"
+    )
+    rows = _rows(out)
+    assert rows and {r["source_id"] for r in rows} == {DS}
+    assert all("teens 13-17" in r["condition"] for r in rows)
+    assert any("teens 13-17" in n and "childhood" in n and "still shown" in n for n in out["notes"])
 
 
 def test_a_value_outside_0_to_100_blocks_the_copy(tmp_path: Path) -> None:

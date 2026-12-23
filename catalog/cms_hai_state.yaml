@@ -1,5 +1,6 @@
 id: cms_hai_state
 title: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
+summary: "CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits."
 agency: CMS
 publisher: Centers for Medicare & Medicaid Services (CMS), Provider Data Catalog (Care Compare); measures developed by CDC and collected through the National Healthcare Safety Network (NHSN)
 level: federal

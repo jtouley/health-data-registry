@@ -2,7 +2,8 @@
 # earlier edition: every series answers only a question that asks for it (asked_with) or names this source, so no
 # answer mixes it with the current one (mdhhs_hiv_trends).
 dataset: mdhhs_hiv_trends_2015_2024
-version: 0.1.0
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
+version: 0.2.0
 dimensions:
 - name: place
   column: place
@@ -708,3 +709,9 @@ breakdowns:
   note: "MDHHS prints two overlapping sets of ages, never to be added together: ten-year groups, and Under 20, 20-39 (Black/AA\
     \ men, and everyone else) and 40+. For Detroit it prints only the second set, and only for the Detroit Health Department\
     \ jurisdiction, not the city."
+publisher_advice:
+  - limits: [trend]
+    kind: leaves_out
+    years: [2020]
+    quote: "During 2020, new HIV diagnoses were significantly lower than expected, likely to due to an interruption of testing. Therefore, 2020 was excluded from the statistical calculations."
+    source: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/HIV-Diagnosis-Trends-Tables-2015-2024.pdf

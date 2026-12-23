@@ -133,6 +133,9 @@ class Manifest:
     # The sha256 of the contract file the snapshot was built with (registry.Dataset.contract_sha256): the exact
     # text a maintainer's compatibility decision names. None on snapshots made before it was recorded.
     contract_sha256: str | None = None
+    # The snapshot this one was rebuilt from, out of that load's saved bytes with nothing fetched
+    # (crawl.rebuild_dataset); None for a load that was fetched.
+    rebuilt_from: str | None = None
 
     @staticmethod
     def read(path: Path) -> Manifest:
@@ -433,6 +436,7 @@ def build_snapshot(
     notes: Sequence[str] = (),
     provenance: dict[str, str] | None = None,
     robots_overrides: Sequence[str] = (),
+    rebuilt_from: str | None = None,
 ) -> Manifest:
     """Normalise newline-delimited JSON record files (publisher field names, raw values) into a snapshot.
 
@@ -512,6 +516,7 @@ def build_snapshot(
             partial=partial,
             layouts=dict(layouts or {}),
             method=method,
+            rebuilt_from=rebuilt_from,
             notes=[*notes, *staged.notes()],
             quality=staged.quality.as_dict(),
             silver=staged.staging.as_dict(),

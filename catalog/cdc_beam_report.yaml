@@ -1,5 +1,6 @@
 id: cdc_beam_report
 title: BEAM Dashboard - Report Data
+summary: "BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases (DFWED), BEAM (Bacteria, Enterics, Ameba, and Mycotics) Dashboard, from the System for Enteric Disease Response, Investigation, and Coordination (SEDRIC)"
 level: federal

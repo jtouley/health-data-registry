@@ -1,4 +1,6 @@
 dataset: cdc_rsv_adult_coverage
+# Adult RSV coverage is of adults. A question naming another age group still gets these figures, with a note (#204).
+covers_ages: {groups: [adult], said: "adults 50 and older"}
 # 0.1.0: first draft. Every figure is read from its one published cell, never added and never rescaled (the
 # estimate is published as a proportion though labelled %: an open question). A vaccination coverage share names
 # RSV but is not a measure of the disease, so every series answers only a question that asks about vaccination.
@@ -7,7 +9,9 @@ dataset: cdc_rsv_adult_coverage
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
 # 0.3.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
 # or names the groups held, and never calls a narrower group's figure everyone's.
-version: 0.3.0
+# 0.4.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
+version: 0.4.0
+vaccination_coverage: [weekly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
   - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "each age group's coverage is its own share", description: "75+ years, or 50-74 years (high risk)."}

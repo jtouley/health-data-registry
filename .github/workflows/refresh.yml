@@ -6,7 +6,7 @@
 #            contract and uploaded as an artifact; nothing is restored from the Actions cache
 #   last-good  for each public source with no new pull (its fetch failed, or the run asked for other sources), its
 #            last good pull from a refresh of main that was published (scripts/last_good.py), dated as it was pulled;
-#            one made under an earlier contract is pulled again
+#            one made under an earlier contract is rebuilt from its own raw bytes, else pulled again
 #   raw      the raw publisher bytes, fetch logs and parsed raw records with their load metadata go to the private
 #            dataset <owner>/health-data-registry-ops-raw-archive, never to the public release
 #   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the owner-decision export,
@@ -186,22 +186,34 @@ jobs:
             unzip -qo pull.zip -d kept < /dev/null
             rm pull.zip
           done < kept.txt
-          # A pull made under an earlier contract can't be published. It is pulled again under the current one, so a
-          # contract change never holds a run that asked for another source.
+          # A pull made under an earlier contract can't be published. It is rebuilt under the current one from its own
+          # raw bytes, dated as it was pulled, and pulled again only when that can't be done. A kept pull refused as
+          # person-level (hard rule 4) stops the run for a maintainer to look.
           names=$(cut -d ' ' -f 1 kept.txt | jq -Rnc '[inputs]')
           uv run --no-sync python scripts/last_good.py stale --lake kept --sources "$names" > stale.txt
           while read -r source; do
-            echo "::warning::$source's kept pull doesn't fit its current contract, so it is pulled again."
+            status=0
+            uv run --no-sync python scripts/last_good.py rebuild --lake kept --out again \
+              --sources "[\"$source\"]" < /dev/null || status=$?
+            if [ "$status" -eq 3 ]; then
+              exit 1
+            fi
+            if [ "$status" -eq 0 ]; then
+              echo "::warning::$source's kept pull was rebuilt under its current contract; it keeps its pull date."
+              rm -rf "kept/datasets/$source"
+              continue
+            fi
+            echo "::warning::$source's kept pull couldn't be rebuilt (see 'not rebuilt' in this log); pulling it again."
             rm -rf "kept/datasets/$source"
             export HDR_LAKE="$PWD/again"
             if ! uv run --no-sync health-data-registry fetch "$source" < /dev/null \
               || ! uv run --no-sync health-data-registry check-contracts --source "$source" < /dev/null; then
-              echo "::error::$source's contract changed and it can't be pulled now, so nothing is published. Run this workflow again when its publisher answers."
+              echo "::error::$source's kept pull couldn't be rebuilt (see 'not rebuilt' in this log) and can't be pulled now, so nothing is published."
               exit 1
             fi
           done < stale.txt
           mkdir -p kept/kept && mv kept.txt "kept/kept/$GITHUB_RUN_ID.txt" # so the artifact is never empty
-      - name: Hand on what was pulled again, as a pull of this run
+      - name: Hand on what was rebuilt or pulled again
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lake-pulled-again

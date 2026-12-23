@@ -17,7 +17,7 @@ unstaged changes to tracked files aside, so tracked files are what is being comm
 was last fetched and never fetch: run `git fetch origin main` when main has moved.
 
 generated takes the files being committed and runs, side by side, each check those files can affect (GENERATED):
-`make contracts` would change nothing in transform/ (transform_gen --check), `make docs` would change none of
+`make contracts` would change nothing in transform/ or the generated parts of contracts/ (transform_gen --check), `make docs` would change none of
 its files (write_template.py --check), and `health-data-registry validate` passes. Each of them loads the whole
 registry, a few seconds apiece, so running them at once keeps a commit of Python source to about the time of the
 slowest. They read the working tree, and pre-commit leaves untracked files in it: a file `make docs` or

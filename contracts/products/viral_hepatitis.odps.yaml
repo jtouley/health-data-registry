@@ -28,6 +28,7 @@ description:
     in this product, since a death is not a case; they stay in fct_cdc_heptracker. Every contract is a draft until
     the maintainer reviews it.
 tags: [infectious-disease, hepatitis, hepatitis-a, hepatitis-b, hepatitis-c, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_heptracker
     version: 0.2.0
@@ -35,6 +36,7 @@ inputPorts:
   - name: fct_cdc_nndss_weekly
     version: 0.3.0
     contractId: fct_cdc_nndss_weekly
+# END generated ports
 outputPorts:
   - name: us_hepatitis_cases
     description: >-

@@ -25,6 +25,7 @@ description:
     Provisional weekly counts only: CDC's finalized annual tables (cdc_nndss_annual_tables, #374) join when that
     source merges. Every contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, notifiable-diseases, nndss, surveillance, weekly]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
     version: 0.3.0
@@ -32,6 +33,7 @@ inputPorts:
   - name: fct_cdc_nndss_annual
     version: 0.3.0
     contractId: fct_cdc_nndss_annual
+# END generated ports
 outputPorts:
   - name: nndss_weekly_cases
     description: >-

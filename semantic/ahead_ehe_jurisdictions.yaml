@@ -1,5 +1,6 @@
 dataset: ahead_ehe_jurisdictions
-version: 0.2.1
+# 0.3.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
+version: 0.3.0
 # 0.2.1: linkage to care says a person is placed by residence at diagnosis (AHEAD notes VII.a, VII.b), as the diagnoses do.
 # 0.2.0 (#817): the diagnoses count declares ages 13 and over (AHEAD note II.a), so a rate computed from it divides
 # by the Census population of those ages where one is loaded.
@@ -91,3 +92,16 @@ series:
   - {condition: HIV, label: "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", metric: linkage_to_care, measure: percent, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "HIV viral suppression (%), by EHE county (AHEAD)", metric: viral_suppression, measure: percent, location_dimension: county, time_dimension: year}
   - {condition: HIV, label: "PrEP coverage (%), by EHE county (AHEAD; IQVIA-based estimate, CDC advises against citing specific points)", metric: prep_coverage, measure: percent, location_dimension: county, time_dimension: year}
+publisher_advice:
+  - limits: [years, trend]
+    series: ["New HIV diagnoses, by EHE county (AHEAD)", "HIV diagnosis rate per 100,000, by EHE county (AHEAD)", "Estimated new HIV infections (incidence), by EHE county (AHEAD)", "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD)", "Knowledge of HIV status (%), by EHE county (AHEAD)", "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by EHE county (AHEAD)"]
+    # The years in the workbook the notes were read from; in any other, the rule itself says which.
+    years: [2025, 2026]
+    raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577
+    incomplete_for_months: 12
+    quote: "data should be considered incomplete until at least 12 months have passed since the year ended and should not be used to assess trends, evaluate changes over time, or compare counts with previous years."
+    source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+  - limits: [trend]
+    years: [2020]
+    quote: "Inclusion of 2020 data in trend assessments is discouraged."
+    source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
