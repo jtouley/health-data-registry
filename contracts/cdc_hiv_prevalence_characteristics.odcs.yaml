@@ -1,0 +1,237 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_hiv_prevalence_characteristics
+name: "Persons living with diagnosed HIV by year and selected characteristics (sex, age, race/ethnicity, transmission category, region), United States, 2020-2024 (NHSS Table 12a)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Persons living with diagnosed HIV in the United States at the end of each year from 2020 to 2024 by sex, age at the end of the year, race/ethnicity, transmission category and region of residence, as counts and CDC's rates per 100,000, from CDC's National HIV Surveillance System data release."
+  usage: "Read one group's count or rate in one year: a sex, an age group, a race/ethnicity group, a transmission category under its sex and age heading, a region, or the United States total. Never add CDC's subtotal or Total rows to the groups beside them, never add groups from different sections (each section counts the same people again), and never add transmission categories to make a subtotal (CDC adjusts them for missing risk factors)."
+  limitations: "National only (the territories are in Table 12b); 2020 is read with caution (COVID-19); 2024 uses preliminary death data; no rate by transmission category; the Total includes persons of unknown sex and race/ethnicity."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html", description: "The data release page (read 2026-12-12)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx", description: "The workbook: Table 12a's notes and the Technical Notes sheet (read 2026-12-12)"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
+    description: "One sheet of CDC's data release workbook, Table 12a, read by name. The workbook's bytes are kept unchanged. The https_file adapter reads every cell as stored (a number as stored, so 18.6 reads as '18.600000000000001'), a header over two rows joined by ' | ' ('2021 | No.', '2021 | Rateb'), the unlabelled column A as characteristic, CDC's section headings in column A as metadata on the rows under them (characteristic_group, and transmission_group inside the transmission section), each row's sheet row, and the place printed in the title. Staging then pivots the table from wide to long (the wide_to_long extension) as a purely structural step: each printed row becomes five rows, one per year, carrying that year's count and rate; year_label keeps the year as printed and year its four digits. No value is changed, computed, rounded or dropped."
+schema:
+  - name: cdc_hiv_prevalence_characteristics
+    physicalName: cdc_hiv_prevalence_characteristics
+    physicalType: table
+    logicalType: object
+    description: "One row per printed row of Table 12a and year (after the structural wide-to-long pivot described under servers): 44 printed rows on 2026-12-12 (2 sexes, 15 age groups, 7 race/ethnicity groups, 15 transmission rows under 3 sex and age headings including CDC's 3 subtotals, 4 regions and the Total), each for 2020 to 2024, so 220 rows. CDC's heading rows are not records; their text is on the rows under them."
+    dataGranularityDescription: "printed row (sheet row) x year"
+    customProperties:
+      - property: totalRows
+        value: "trim(characteristic) IN ('Subtotal', 'Totalk')"
+        description: "CDC's three transmission Subtotal rows (males aged 13 and older, females aged 13 and older, children under 13) and its Totalk row, the United States. Read from the sheet's layout on 2026-12-12: each '     Subtotal' ends its sex and age heading, and 'Totalk' is the last printed row, after the regions, so it carries the Region of residencej heading as printed (#796); it is the total of every section, never a region."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The whole table is HIV infection. A diagnosis is 'a diagnosis of HIV infection regardless of stage of disease (stage 0, 1, 2, 3 [AIDS], or unknown)' (Technical Notes). Period: the year printed above each pair of columns."
+    quality:
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update; a warning, never a hold."
+      - id: one_row_per_sheet_row_and_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Each printed row and year is one record (an exact structural fact of the adapter's row number and the pivot)."
+        query: "SELECT COUNT(*) FROM (SELECT sheet_row, year_label FROM {object} GROUP BY sheet_row, year_label HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: total_is_the_last_printed_row
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The 'Totalk' row is printed once, as the table's last row, after the regions (read 2026-12-12). It carries the Region of residencej heading only because it is printed under it: a 'Totalk' row anywhere else means the layout changed, and a section read could take the national total for one of its groups (#796)."
+        query: "SELECT COUNT(*) FROM {object} WHERE trim(characteristic) = 'Totalk' AND sheet_row <> (SELECT max(sheet_row) FROM {object})"
+        mustBe: 0
+      - id: one_total_and_three_subtotals_each_year
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Each year has exactly one 'Totalk' row and exactly three '     Subtotal' rows (males and females aged 13 and older, children under 13), as the sheet prints them (read 2026-12-12). A missing or relabelled total would otherwise load as an ordinary group under the Region heading (#796) and pass every other rule; a partial load (--max-rows) cuts the Total and fails here, as it should."
+        query: "SELECT COUNT(*) FROM (SELECT year_label, sum(CASE WHEN trim(characteristic) = 'Totalk' THEN 1 ELSE 0 END) AS totals, sum(CASE WHEN trim(characteristic) = 'Subtotal' THEN 1 ELSE 0 END) AS subtotals FROM {object} GROUP BY year_label) WHERE totals <> 1 OR subtotals <> 3"
+        mustBe: 0
+      - id: regions_add_up_to_the_total
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "In each year, the four regions (Northeast, Midwest, South, West) add up to the Totalk row: held exactly for every year on 2026-12-12. A warning, since CDC states no such rule and a partial load (--max-rows) can't add up."
+        query: "SELECT COUNT(*) FROM (SELECT year_label, sum(CASE WHEN characteristic_group = 'Region of residencej' AND trim(characteristic) <> 'Totalk' THEN persons_living_with_hiv END) AS regions, max(CASE WHEN trim(characteristic) = 'Totalk' THEN persons_living_with_hiv END) AS total FROM {object} GROUP BY year_label) WHERE regions <> total"
+        mustBe: 0
+    properties:
+      - name: sheet_row
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Added by the adapter, not by CDC: the row's 1-based row in the sheet. It keeps apart the rows CDC prints alike ('     Subtotal' three times, and the transmission categories printed under both the male and the female heading)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: sheet_row}
+      - name: year_label
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The year exactly as printed above its two columns, footnote included: '2020 (COVID-19 pandemic)a', then '2021' to '2024'. Footnote a: 'The data for 2020, which coincided with the onset of the COVID-19 pandemic, should be interpreted with caution.'"
+        examples: ["2020 (COVID-19 pandemic)a", "2024"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: year_label}
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The year of the year at whose end prevalence is counted: the four digits of year_label (an exact structural fact of the header, read by the wide_to_long step's key_part)."
+        examples: [2020, 2024]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: area
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter from the table's title, not a column of CDC's: the place every row covers, 'United States' (the 50 states and DC; the territories are in Table 1b and 12b, not read here)."
+        examples: ["United States"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: area}
+      - name: characteristic
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The row's label as CDC prints it in column A, spaces and footnote letters kept: a sex ('Male' and 'Female'), an age group ('< 13', '13–14' to '70–74', '≥ 75', with thin spaces), a race/ethnicity group, a transmission category (indented, such as '     Heterosexual contactg'), '     Subtotal', a region, or 'Totalk'."
+        examples: ["Male", "25–29", "Black/African American", "     Subtotal", "Totalk"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: characteristic}
+      - name: characteristic_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter from CDC's heading above the row, as printed: 'Sex', 'Age at end of year', 'Race/ethnicityc', 'Transmission categoryd' or 'Region of residencej'. Each section counts the same people again, so rows of different sections are never added. The Totalk row, printed last, carries 'Region of residencej' but is the total of every section."
+        examples: ["Sex", "Age at end of year", "Race/ethnicityc"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: characteristic_group}
+      - name: transmission_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Added by the adapter from CDC's sex and age heading inside the transmission section, as printed ('     Male (≥ 13 yrs at end of year)', indented as printed and the female and child headings); empty on every row outside that section. Transmission categories depend on sex (footnote d), so a category is read under its heading."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: transmission_group}
+      - name: persons_living_with_hiv
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Persons living with diagnosed HIV at the end of the year in the row's group, as published."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: persons_living_with_hiv}
+          - {property: unit, value: "persons"}
+          - property: measureMeaning
+            value:
+              is: "CDC's count of people living with diagnosed HIV at the end of the year in the row's group (a sex, an age group at the end of the year, a race/ethnicity group, a transmission category under its sex and age heading, a region by most recent known address, or the whole United States), as CDC published it in Table 12a; CDC says 2024 prevalence should be read with caution because it uses preliminary death data."
+              isNot: "Not new diagnoses or infections in the year, and not everyone living with HIV: people with undiagnosed HIV are not counted. Never added across sections, to CDC's subtotals or Total, or to diagnoses."
+        quality:
+          - id: total_persons_living_with_hiv_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of persons_living_with_hiv, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: persons_living_with_hiv_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: prevalence_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of persons living with diagnosed HIV at the end of the year per 100,000 population in the row's group, as published; empty on the transmission categories, where CDC prints '—'."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: prevalence_rate}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: ["—"], description: "CDC prints an em dash where it calculates no rate: on every transmission category, 'because of the lack of denominator data' (footnote b). Read as empty, never as zero."}
+          - property: measureMeaning
+            value:
+              is: "CDC's rate of people living with diagnosed HIV at the end of the year per 100,000 people in the row's group (CDC's own denominator), as CDC published it in Table 12a."
+              isNot: "Not a rate of new diagnoses or infections, not of everyone living with HIV (undiagnosed HIV is not counted), and not a rate computed here on another denominator. Never added across groups or years."
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the file's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. HIV diagnoses, deaths, and prevalence, 2020-2024. Published May 18, 2026. https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete workbook as a dated, append-only load: CDC revises earlier years in each release as reports arrive."
+  - {property: geographyBasis, value: "residence: persons living with diagnosed HIV by most recent known address at the end of the year (Table 12a footnote j and the Technical Notes)"}
+  - {property: unreliableRule, value: {kind: none, description: "CDC withholds nothing; its note says 'Numbers less than 12, and rates and trends based on these numbers, should be interpreted with caution' (a caveat on every answer, and the mart's caution column on every row; whether to declare it as a rule is an open question)."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
+      - "Licence: the workbook and page state no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Next release: the 2025 data release will be a new workbook at a new address. Its years (expected_keys), title pattern, headings and footer rows are a maintainer's update; the adapter refuses a title, heading or year it doesn't recognise."
+      - "Which Subtotal is which: read from the heading above it (transmission_group), not from a label of its own."
+      - "Race/ethnicity groups are CDC's own seven, as CDC labels them (persons who did not report Hispanic or Latino ethnicity were categorized by race; Hispanic/Latino persons can be of any race, footnote c); so each race label is the non-Hispanic group (the semantic model's label_groups) and Hispanic/Latino is of any race; a question's words match a group only through semantic/_question_words.yaml, never re-grouped."
+      - "Territories (Table 12b) and sex by characteristic (Table 14a) are not read here; each needs its own catalog entry and contract."
+      - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
+      - "Proposed GBD key (catalog gbd.causes): HIV to 'HIV/AIDS'. Maintainer to confirm."
