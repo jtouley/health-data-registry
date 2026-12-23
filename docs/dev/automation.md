@@ -141,7 +141,8 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 ### Crawl retry and report (`crawl-report.yml`)
 
 `scripts/crawl_slo.py` reads the crawls' own runs, so a crawl that never started counts as a miss. Its settings are in
-`control_plane/crawl_slo.yaml`, and it never blocks a release.
+`control_plane/crawl_slo.yaml`, and it never blocks a release. There a workflow's `sources` can be catalog fields and
+their values (`{private_store: records}`), so the report follows the catalog.
 
 - **Retries happen at two levels.** Within a job, the fetcher waits for the publisher's `Retry-After`, or else backs off
   2, 4, 8 ... seconds with jitter. Across a run, the second pass reruns only the failed jobs, an hour after the run
@@ -244,7 +245,7 @@ summary then names the dataset to create, e.g. `jtouley/health-data-registry-pri
 ### Private-store fill (`fill-private.yml`)
 
 A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
-dataset. Today that is `mdhhs_sti_county` and the two editions of MDHHS's HIV tables (`mdhhs_hiv_trends`,
+dataset. The job lists them from the catalog (`private_store: records`): today `mdhhs_sti_county` and the two editions of MDHHS's HIV tables (`mdhhs_hiv_trends`,
 `mdhhs_hiv_trends_2015_2024`; one PDF each, read in a browser, so the job runs in Playwright's image):
 michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source

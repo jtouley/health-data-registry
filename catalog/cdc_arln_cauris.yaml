@@ -1,5 +1,6 @@
 id: cdc_arln_cauris
 title: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
+summary: "AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases)."
 agency: CDC
 publisher: Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, Antimicrobial Resistance Laboratory Network (AR & Patient Safety Portal)
 level: federal

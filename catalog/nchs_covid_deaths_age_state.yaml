@@ -1,5 +1,6 @@
 id: nchs_covid_deaths_age_state
 title: Provisional COVID-19 Deaths by Sex and Age (discontinued 27 September 2023)
+summary: "NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza by state, sex and age group, January 2020 to September 2023 (NCHS stopped updating the table on 27 September 2023)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Health Statistics (NCHS), National Vital Statistics System"
 level: federal
