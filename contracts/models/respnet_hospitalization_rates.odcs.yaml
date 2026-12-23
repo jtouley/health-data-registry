@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: respnet_hospitalization_rates
 name: Data product view - RESP-NET hospitalization rates
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -276,6 +276,17 @@ schema:
       value: attribute
     - property: sourceField
       value: value_status
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final CDC says the row is: its statement for the whole dataset, "Data are preliminary and subject
+      to change as more data become available.", quoted on every row. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: period_status
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string

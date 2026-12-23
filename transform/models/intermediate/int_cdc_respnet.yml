@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -250,3 +250,11 @@ models:
       empty for a whole place.
     meta:
       derived_from_contract: true
+  - name: period_status
+    data_type: varchar
+    description: 'How final the publisher says this row is: its statement for the whole dataset, quoted (where it
+      says so is in the contract and provenance).'
+    meta:
+      derived_from_contract: true
+    data_tests:
+    - not_null
