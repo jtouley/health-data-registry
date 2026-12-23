@@ -16,7 +16,10 @@
 # - rank: a second container with no network (--network none), a read-only root, no capabilities, the runner's own
 #   uid, the checkout, the venv and the ranker read-only, the questions file alone (never the labels) read-only,
 #   and one writable output folder. The ranker writes rankings.json there; the workflow's main-side code reads it
-#   as untrusted data (eval/routing.py read_run). With "quiet", the container's output goes nowhere, because code
+#   as untrusted data (eval/routing.py read_run). The output folder is a tmpfs of OUT_CAP on the runner, owned by
+#   the runner's uid (mounted with sudo, as GitHub's runners allow), so code under test can't fill the runner's
+#   disk; read_run reads no more than MAX_RUN_BYTES of it, which is below the cap. The workflow unmounts it when
+#   it removes its files. With "quiet", the container's output goes nowhere, because code
 #   under test can print whatever it was given (the sealed set). Without it (DEV, public) it is shown, between
 #   ::stop-commands:: markers with a random token, so nothing the code under test prints is read as a workflow
 #   command (an annotation, a mask or an output).
@@ -26,6 +29,9 @@
 set -euo pipefail
 
 IMAGE="python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
+# The rank container's output folder: a size-capped tmpfs (#484). eval/routing.py MAX_RUN_BYTES (8 MiB) is the most
+# the harness reads; tests/test_routing_workflow.py keeps the cap above it.
+OUT_CAP="16m"
 
 usage() {
   echo "usage: $0 install <checkout> <venv dir> | rank <checkout> <venv dir> <ranker.py> <questions.jsonl> <out dir> [quiet]" >&2
@@ -59,6 +65,9 @@ case "$cmd" in
     questions=$(realpath "$4")
     out=$(realpath "$5")
     quiet=${6:-}
+    if ! mountpoint -q "$out"; then
+      sudo mount -t tmpfs -o "size=$OUT_CAP,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" tmpfs "$out"
+    fi
     args=(
       --rm --network none --read-only --tmpfs "/tmp:rw,size=256m" "${confine[@]}" --pids-limit 256 --memory 2g
       -v "$checkout:/src:ro" -v "$venv:/venv:ro" -v "$ranker:/check/routing_rank.py:ro"

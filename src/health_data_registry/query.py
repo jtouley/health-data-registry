@@ -42,6 +42,7 @@ from health_data_registry.registry import (
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
 from health_data_registry.sql_guard import (
     GuardedQuery,
+    GuardedResult,
     SumRules,
     Suppressed,
     guard_sql,
@@ -1671,8 +1672,8 @@ class Engine:
         con = self.connect()
         if self.isolation is None:
             if guarded is not None:
-                cols, got = run_guarded(con, guarded)
-                return cols, list(got)
+                result = run_guarded(con, guarded)
+                return result.columns, result.rows
             cur = con.execute(sql, list(params))
             cols = [d[0] for d in cur.description or []]
             return cols, cur.fetchall() if limit is None else cur.fetchmany(limit)
@@ -1689,6 +1690,12 @@ class Engine:
             if e.code == "too_slow" and left is not None and left <= 0:
                 raise deadline.DeadlineExceeded() from e  # the call's own budget ran out: its own message
             raise QueryRefused(e.code, e.message) from e
+
+    def run_guarded(self, q: GuardedQuery) -> GuardedResult:
+        """Run a query that passed sql_guard (in a child process when this engine has an Isolation) and return its
+        rows with the guard's notes on it, so the notes travel with the rows on both paths (issue #546)."""
+        cols, rows = self._run(q.sql, guarded=q)
+        return GuardedResult(columns=list(cols), rows=list(rows), notes=q.notes)
 
     def _reconnect(self) -> None:
         self._distinct.clear()
@@ -2611,7 +2618,8 @@ class Engine:
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         q = replace(q, sql=self._without_private_text(q))
-        cols, rows = self._run(q.sql, guarded=q)
+        result = self.run_guarded(q)
+        cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
         _note_read(
             [t for t in q.tables if t in self.registry.datasets], len(rows)
@@ -2620,8 +2628,9 @@ class Engine:
             ds = self.registry.get(ids[0])
             out = envelope(
                 ds, self.manifests[ids[0]], cols, rows, sql=q.sql, params=[],
-                method=" ".join(["Read-only SQL.", *q.notes]),
+                method=" ".join(["Read-only SQL.", *guard_notes]),
             )  # fmt: skip
+            out["caveats"] += not_incidence_caveats(ds, q.sql)
             return out
         caveats: list[str] = []
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
@@ -2632,18 +2641,125 @@ class Engine:
             caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
             caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
+            caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
             "columns": cols,
             "rows": [list(r) for r in rows],
             "sql": q.sql,
             "sources": [_source(self.registry.get(i), self.manifests[i]) for i in ids],
-            "method": " ".join(["Read-only SQL across datasets.", *q.notes]),
+            "method": " ".join(["Read-only SQL across datasets.", *guard_notes]),
             "caveats": caveats,
         }
 
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+def not_incidence_caveats(ds: Dataset, sql: str) -> list[str]:
+    """For a query_sql answer that may read rows of a label the contract declares notIncidence (NNDSS: C. auris
+    screening), that declaration's reason, so it travels with any SQL figure from those rows, a rate over a Census
+    population included (issue #217). A query is taken to read them unless every SELECT that reads the table keeps
+    its condition column to other labels (= or IN with quoted labels); the reason is never guessed, only read from
+    the contract (registry.Dataset.not_incidence)."""
+    dim = ds.entry.conditions.dimension
+    if dim is None:
+        return []
+    column = ds.semantic.dimension(dim).column
+    declared = [label for label in ds.entry.conditions.labels if ds.not_incidence(label)]
+    if not declared:
+        return []
+    state = _label_read_state(sql, ds.id, column, {label_key(x) for x in declared})
+    if state == "no":
+        return []
+    out: list[str] = []
+    for label in declared:
+        beside = ds.incidence_counterpart(label)
+        if state == "named":
+            also = f" The incidence figure is '{beside}'; ask for it beside this one." if beside else ""
+            out.append(
+                f"'{label}' counts {ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} "
+                "contract's notIncidence), so a figure worked out from these rows, such as a rate per 100,000 "
+                f"people, is not new cases of disease.{also}"
+            )
+        else:
+            also = f" If your figure includes them, ask for '{beside}' as well." if beside else ""
+            out.append(
+                f"This query isn't limited to named conditions, so it may include '{label}' rows. Those count "
+                f"{ds.not_incidence(label)} ({ds.not_incidence_label(label)}; the {ds.id} contract's "
+                f"notIncidence), not new cases of disease.{also} To leave them out, name the conditions with "
+                f"{column} = '...' or {column} IN (...)."
+            )
+    return out
+
+
+def _label_read_state(sql: str, table: str, column: str, labels: set[str]) -> str:
+    """'named' when a SELECT explicitly names a label in `labels`, 'may' when a reference is unrestricted, else 'no'."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return "may"
+    saw_may = False
+    for select in tree.find_all(exp.Select):
+        all_tables = [t for t in select.find_all(exp.Table) if t.find_ancestor(exp.Select) is select]
+        reads = [t for t in all_tables if t.name.casefold() == table.casefold()]
+        if not reads:
+            continue
+        single = len(all_tables) == 1
+        where = select.args.get("where")
+        cond = where.this if where is not None else None
+        for ref in reads:
+            alias = (ref.alias or ref.name).casefold()
+            kept = _kept_labels(cond, column, alias, single)
+            if kept is None:
+                saw_may = True
+            elif kept & labels:
+                return "named"
+    return "may" if saw_may else "no"
+
+
+def _may_read_labels(sql: str, table: str, column: str, labels: set[str]) -> bool:
+    """Whether some SELECT that reads `table` may take in rows whose `column` holds one of `labels` (label keys)."""
+    return _label_read_state(sql, table, column, labels) != "no"
+
+
+def _eq_or_in_labels(c: exp.Expr, column: str, alias: str, single_source: bool) -> set[str] | None:
+    if isinstance(c, exp.EQ):
+        col, values = (c.left, [c.right]) if isinstance(c.left, exp.Column) else (c.right, [c.left])
+    elif isinstance(c, exp.In) and not c.args.get("query"):
+        col, values = c.this, list(c.expressions)
+    else:
+        return None
+    if not (isinstance(col, exp.Column) and col.name.casefold() == column.casefold() and values):
+        return None
+    qualifier = col.table.casefold()
+    if qualifier:
+        if qualifier != alias:
+            return None
+    elif not single_source:
+        return None
+    if not all(isinstance(v, exp.Literal) and v.is_string for v in values):
+        return None
+    return {label_key(v.name) for v in values}
+
+
+def _kept_labels(
+    condition: exp.Expr | None, column: str, alias: str = "", single_source: bool = True
+) -> set[str] | None:
+    """The label keys an AND of conditions keeps `column` to (column = 'x', or column IN ('x', 'y')), or None."""
+    if condition is None:
+        return None
+    kept: set[str] | None = None
+    parts = [condition]
+    while parts:
+        c = parts.pop().unnest()
+        if isinstance(c, exp.And):
+            parts += [c.left, c.right]
+            continue
+        these = _eq_or_in_labels(c, column, alias, single_source)
+        if these is not None:
+            kept = these if kept is None else kept & these
+    return kept
 
 
 EXCERPT_ONLY_NEXT_STEP = (

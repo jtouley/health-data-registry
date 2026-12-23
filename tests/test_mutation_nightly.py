@@ -193,7 +193,7 @@ def test_issues_are_updated_left_closed_or_opened(mn: ModuleType) -> None:
     ]
     assert "`a.x_f__mutmut_1`" in sent[0][2]["body"] and RUN_URL in sent[0][2]["body"]
     assert (
-        sent[1][2]["labels"] == ["mutation-survivors"]
+        sent[1][2]["labels"] == ["mutation-survivors", "needs-triage"]
         and sent[1][2]["title"] == "Mutation survivors from #14"
     )
 
