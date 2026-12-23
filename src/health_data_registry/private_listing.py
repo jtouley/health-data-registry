@@ -11,10 +11,14 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   kept apart from it). The crawl's checkpoints, its pace and the raw pages it read live in the private area
   (``lake/private/_crawl/``), never in the public lake.
 - **One partition per year, complete or nothing.** Each year is crawled on its own, in order. A year is stored
-  only when the core says its items match the listing's own total, the total is not zero, and no two item pages
-  share a key; otherwise nothing of it is stored, its checkpoint is kept, and the run stops. A stored year's
+  only when the core says every listed page is saved, as many as the listing's own total, and the total is not
+  zero; otherwise nothing of it is stored and its checkpoint is kept. A stored year's
   manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't held as
   "nothing presented": it isn't there at all, and the answer says which years were not searched.
+- **Downstream of the crawl.** Rows are read from the saved pages (listing.saved_pages), and built again from
+  them on every later run, so a parsing fix reaches stored years with no request. A page that didn't parse in full
+  is stored with what it printed, its unread fields empty; the run's report names those pages and counts them, and
+  the contract's quality rules count them too. They qualify the rows and never hold a year back.
 - **Slices.** ``max_requests`` (access.RequestBudget) caps the requests one run sends, across every year; when it
   is spent the crawl stops between two requests, everything read kept, and the next run carries on. A year already
   stored whole is skipped without a request.
@@ -26,7 +30,7 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   conference (research_tags.tag_record over the title and the text), never a model's reading. Only contract
   columns are written (private.write_rows refuses any other), so the text stays out of the metadata index.
 
-Crash-safe: item data are written before their checkpoint (listing.py), and a year's rows are written whole
+Crash-safe: item pages are written before their checkpoint (listing.py), and a year's rows are written whole
 (temporary file, then rename) with their manifest last. A crash at any point leaves at worst a year that is
 rebuilt from the kept items on the next run, with identical rows. This never runs inside the MCP server.
 """
@@ -34,6 +38,7 @@ rebuilt from the kept items on the next run, with identical rows. This never run
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,8 +57,9 @@ RESUMABLE: Final = frozenset({"slice_spent", "crawl_incomplete", "host_locked"})
 # Stops that hold for every year of the run (the budget is spent, the host is locked or has blocked this client):
 # the run ends there. Any other stop belongs to its year alone, which is recorded, and the next year is crawled, so
 # one year that can't finish never holds the others back (listing.py's rule).
-RUN_STOPS: Final = frozenset({"slice_spent", "host_locked", "blocked"})
+RUN_STOPS: Final = frozenset({"slice_spent", "host_locked", "blocked", "challenge_page"})
 CARRY_ON: Final = "run the same command again to carry on"
+NAMED_PAGES: Final = 5  # unread pages the report names; the rows' parse_problems holds them all
 
 
 class NotAListing(ValueError):
@@ -70,11 +76,33 @@ class YearRun:
     complete: bool = False
     skipped: bool = False  # already stored whole: no request sent
     stopped: str | None = None  # why the year isn't complete, in plain words
-    code: str | None = None  # slice_spent, crawl_incomplete, host_locked, collision, empty_listing, ...
+    code: str | None = None  # slice_spent, crawl_incomplete, host_locked, challenge_page, empty_listing, ...
+    saved: int = 0  # item pages saved and read into records, this run
+    unread: list[str] = field(default_factory=list)  # "<page>: <what didn't parse>", one per such page
+    shared: list[str] = field(default_factory=list)  # item numbers printed by more than one page of the year
+
+    def checks(self) -> list[str]:
+        """What the pages saved so far didn't yield: said the day they are read, complete year or not."""
+        out = []
+        if self.unread:
+            more = f"; and {len(self.unread) - NAMED_PAGES} more" if len(self.unread) > NAMED_PAGES else ""
+            out.append(
+                f"{self.source} {self.year}: {len(self.unread)} of {self.saved} saved pages didn't parse in full "
+                f"(kept as sent, unread fields empty): {'; '.join(self.unread[:NAMED_PAGES])}{more}"
+            )
+        if self.shared:
+            out.append(
+                f"{self.source} {self.year}: {len(self.shared)} item number(s) are printed by more than one page: "
+                + ", ".join(self.shared[:NAMED_PAGES])
+            )
+        return out
 
     def lines(self) -> list[str]:
         if self.skipped:
-            return [f"{self.source} {self.year}: already stored whole ({self.stored} rows); nothing read"]
+            return [
+                f"{self.source} {self.year}: already stored whole ({self.stored} rows); nothing read",
+                *self.checks(),
+            ]
         out = [
             f"{self.source} {self.year}: {self.stored} stored, {self.crawled} of "
             f"{self.total if self.total is not None else '?'} item pages read"
@@ -87,7 +115,7 @@ class YearRun:
             out.append(f"{self.source} {self.year}: a maintainer needs to look before this year can go on")
         if self.stopped:
             out.append(f"stopped: {self.stopped}")
-        return out
+        return out + self.checks()
 
 
 @dataclass
@@ -153,8 +181,7 @@ def years_of(entry: CatalogEntry) -> list[int]:
 
 
 def one_year(entry: CatalogEntry, year: int) -> CatalogEntry:
-    """The entry with its listing narrowed to one year: one partition, crawled and judged on its own. Every run
-    narrows it the same way, so each year's checkpoint is always read under the same method digest."""
+    """The entry with its listing narrowed to one year: one partition, crawled and judged on its own."""
     cfg = entry.source.config()
     if not isinstance(cfg, HtmlTableConfig) or cfg.listing is None:
         raise NotAListing(f"{entry.id} is not a listing")
@@ -256,10 +283,86 @@ def _refuse_text_outside_text_store(members: list[Dataset], text_field: str | No
             )
 
 
-def _duplicates(ds: Dataset, rows: list[dict[str, Any]]) -> int:
-    keys = private.primary_key(ds)
-    seen = {tuple(str(r.get(k)) for k in keys) for r in rows}
-    return len(rows) - len(seen)
+def _check(yr: YearRun, records: list[dict[str, Any]], number_field: str | None) -> None:
+    """Note on the year's report the pages that didn't parse in full and the numbers two pages share."""
+    from health_data_registry.adapters.html_table import PARSE_PROBLEMS
+
+    yr.saved = len(records)
+    yr.unread = [f"{r['document_url']}: {r[PARSE_PROBLEMS]}" for r in records if r.get(PARSE_PROBLEMS)]
+    if number_field is not None:
+        counts = Counter(str(r[number_field]) for r in records if r.get(number_field))
+        yr.shared = sorted(n for n, times in counts.items() if times > 1)
+
+
+def _saved(entry: CatalogEntry, root: Path, year: int) -> tuple[list[dict[str, Any]], bool]:
+    """The year's records read again from its saved pages, with no request, each page through the row guard (hard
+    rule 4), and whether its crawl is complete."""
+    from health_data_registry.adapters import guard_page
+    from health_data_registry.listing import ListingState, saved_pages
+
+    state = ListingState(root, entry.id)
+    ck = state.checkpoint(str(year))
+    if ck is None:
+        return [], False
+    pages = saved_pages(entry, listing_config(entry), state, ck.partition, list(ck.listed_done().values()))
+    name = f"{entry.id} ({entry.source.host})"
+    guarded = (guard_page(name, page) for page in pages)
+    return records_of(guarded, year, entry.source.conference_name), ck.complete
+
+
+def _rows_of(members: list[Dataset], records: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Every member's rows, each checked before any is written, so the stores never disagree about a year."""
+    text_field = _text_field(members)
+    out = {}
+    for d in members:
+        out[d.id] = [private._clean(d, r) for r in rows_for(d, records, text_field)]
+    return out
+
+
+def _changed(lake: Path, members: list[Dataset], year: int, staged: dict[str, list[dict[str, Any]]]) -> bool:
+    def texts(rows: Iterable[Mapping[str, Any]]) -> list[str]:
+        return sorted(json.dumps(r, sort_keys=True) for r in rows)
+
+    return any(
+        texts(private.stored_rows(lake, d, partition(year)).values()) != texts(staged[d.id]) for d in members
+    )
+
+
+def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path, year: int,
+             number_field: str | None, yr: YearRun) -> None:  # fmt: skip
+    """A stored year built again from its saved pages, with no request, so a parsing fix reaches it; written only
+    when its rows changed. When the pages can't be read, the rows already stored stand and the run says why."""
+    from health_data_registry.adapters import LayoutError
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    try:
+        records, whole = _saved(entry, root, year)
+        _check(yr, records, number_field)
+        if not (whole and records):
+            return
+        staged = _rows_of(members, records)
+        if _changed(lake, members, year, staged):
+            for d in members:
+                rows = staged[d.id]
+                yr.stored = private.write_rows(lake, d, partition(year), rows, complete=True, replace=True)
+    except (LayoutError, RowLevelRefused, private.PrivateRefused) as e:
+        yr.skipped, yr.complete = False, False
+        yr.stopped, yr.code = str(e), "row_refused"
+
+
+def _report(yr: YearRun, records: list[dict[str, Any]], entry: CatalogEntry, root: Path, year: int,
+            number_field: str | None) -> None:  # fmt: skip
+    """Name what didn't parse among the year's saved pages: the records just built, or, for a year that stopped,
+    what is saved so far."""
+    from health_data_registry.adapters import LayoutError
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    try:
+        _check(yr, records or _saved(entry, root, year)[0], number_field)
+    except LayoutError as e:
+        yr.stopped, yr.code = str(e), "layout_changed"
+    except RowLevelRefused as e:
+        yr.stopped, yr.code = str(e), "row_level_refused"
 
 
 def crawl_into_private(
@@ -300,13 +403,16 @@ def crawl_into_private(
 
         get = fetcher(registry, FetchLog(lake, owner.id), robots=shared_robots(registry))
     conference = owner.entry.source.conference_name
-    text_field = _text_field(members)
-    _refuse_text_outside_text_store(members, text_field)
+    rule = listing_config(owner.entry).item_number
+    number_field = None if rule is None else rule.field
+    _refuse_text_outside_text_store(members, _text_field(members))
     run = CrawlRun(source_id, requests=None if budget is None else 0)
     for year in wanted:
         held = _stored_whole(lake, members, year)
         if held is not None:
-            run.years.append(YearRun(source_id, year, stored=held, complete=True, skipped=True))
+            yr = YearRun(source_id, year, stored=held, complete=True, skipped=True)
+            run.years.append(yr)
+            _rebuild(lake, members, one_year(owner.entry, year), root, year, number_field, yr)
             continue
         yr = YearRun(source_id, year)
         run.years.append(yr)
@@ -316,7 +422,9 @@ def crawl_into_private(
             yr.stopped, yr.code = str(e), e.code
         except (LayoutError, ExtensionRefused, ScopeRefused) as e:
             yr.stopped, yr.code = str(e), "layout_changed"
-        except RowLevelRefused as e:  # a page that reads as one person's record is never kept (hard rule 4)
+        except (
+            RowLevelRefused
+        ) as e:  # a page that reads as one person's record never becomes a row (hard rule 4)
             yr.stopped, yr.code = str(e), "row_level_refused"
         except FetchRefused as e:
             # A page that couldn't be read leaves the year incomplete (its checkpoint kept, resumed next run); a host
@@ -326,19 +434,11 @@ def crawl_into_private(
         if budget is not None:
             run.requests = budget.sent
         yr.total, yr.crawled = _progress(root, owner.id, year)
+        records = records_of(got, year, conference) if yr.code is None else []
+        _report(yr, records, one_year(owner.entry, year), root, year, number_field)
         if yr.code is not None:
             if yr.code in RUN_STOPS:
                 break
-            continue
-        records = records_of(got, year, conference)
-        staged = {d.id: rows_for(d, records, text_field) for d in members}
-        dupes = max(_duplicates(d, staged[d.id]) for d in members)
-        if dupes:
-            yr.stopped = (
-                f"{dupes} item page(s) share a key with another page of the year, so nothing of the year was "
-                "stored; the maintainer decides how to key them"
-            )
-            yr.code = "collision"
             continue
         if not yr.total or not records:
             yr.stopped, yr.code = (
@@ -346,11 +446,8 @@ def crawl_into_private(
                 "empty_listing",
             )
             continue
-        # Every member's rows are checked before any is written, so the stores never disagree about a year.
         try:
-            for d in members:
-                for r in staged[d.id]:
-                    private._clean(d, r)
+            staged = _rows_of(members, records)
         except private.PrivateRefused as e:
             yr.stopped = f"{e}; nothing of the year was stored (the maintainer looks at the page)"
             yr.code = "row_refused"

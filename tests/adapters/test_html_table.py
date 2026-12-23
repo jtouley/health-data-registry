@@ -297,14 +297,14 @@ def test_a_table_page_follows_a_redirect_only_inside_its_scope() -> None:
 
 
 def test_an_item_page_with_none_of_its_fields_is_refused() -> None:
-    from health_data_registry.adapters.html_table import item_records
+    from health_data_registry.adapters.html_table import check_access
     from tests.adapters.listing_helpers import item, listing_entry
 
     e = listing_entry()
     cfg = config_of(e, HtmlTableConfig).listing
     assert cfg is not None
-    with pytest.raises(LayoutError, match="none of the fields the catalog names"):
-        item_records(e, cfg, b"<main><h2>Redesigned</h2></main>", item("a"))
+    with pytest.raises(LayoutError, match="not one of the publisher's item pages"):
+        check_access(e, cfg, b"<main><h2>Redesigned</h2></main>", item("a"))
 
 
 def test_row_field_is_a_publisher_field_only_when_named() -> None:

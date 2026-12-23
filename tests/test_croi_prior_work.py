@@ -332,7 +332,7 @@ def test_a_croi_word_matched_in_titles_only_says_so(reg: Registry, tmp_path: Pat
 # ------------------------------------------------------------------------------------------------ semantics
 
 
-def test_croi_abstracts_are_counted_by_number_and_year_and_by_each_tag(reg: Registry, tmp_path: Path) -> None:
+def test_croi_abstracts_are_counted_by_page_and_by_each_tag(reg: Registry, tmp_path: Path) -> None:
     eng = _lake(reg, tmp_path)
     whole = eng.query_metric(INDEX, "abstract_count")
     assert whole["rows"][0][0] == 3  # 101 of 2025 and 101 of 2026 are two abstracts
@@ -370,11 +370,11 @@ def test_a_key_with_an_empty_part_is_a_suppressed_row_never_an_abstract(reg: Reg
     types = ", ".join(f'"{c.name}" {c.physical_type}' for c in ds.contract.columns)
     con.execute(f'CREATE TABLE "{INDEX}" ({types})')
     cols = [c.name for c in ds.contract.columns]
-    for n, y in (("101", 2025), ("102", 2025), ("102", 2025), ("103", None), (None, 2026)):
+    for page in ("p/101", "p/102", "p/102", None, None):
         con.execute(
-            f'INSERT INTO "{INDEX}" ("abstract_number", "year", "conference") VALUES (?, ?, ?)', [n, y, CROI]
+            f'INSERT INTO "{INDEX}" ("page_url", "year", "conference") VALUES (?, 2025, ?)', [page, CROI]
         )
-    assert {"abstract_number", "year"} <= set(cols)
+    assert {"page_url", "year"} <= set(cols)
     row = dict(
         zip(compiled.columns, con.execute(compiled.sql, compiled.params).fetchone() or (), strict=False)
     )
@@ -404,9 +404,9 @@ def test_a_multi_valued_dimension_is_never_read_as_one_value(reg: Registry) -> N
 def test_the_croi_abstract_entity_is_checked_at_both_ends(reg: Registry) -> None:
     index, text = reg.get(INDEX), reg.get(TEXT)
     own = index.semantic.primary_entity()
-    assert own is not None and own.columns == ["abstract_number", "year"]
+    assert own is not None and own.columns == ["page_url"]
     wrong = index.semantic.model_dump()
-    wrong["entities"][0]["columns"] = ["abstract_number"]
+    wrong["entities"][0]["columns"] = ["abstract_number", "year"]
     wrong["measures"][0]["entity"] = None
     with pytest.raises(RegistryError, match="primary key"):
         _cross_check(index.entry, index.contract, SemanticModel.model_validate(wrong))
@@ -415,7 +415,7 @@ def test_the_croi_abstract_entity_is_checked_at_both_ends(reg: Registry) -> None
     with pytest.raises(RegistryError, match="names no other model's primary entity"):
         _check_entities([index, replace(text, semantic=SemanticModel.model_validate(orphan))])
     swapped = text.semantic.model_dump()
-    swapped["entities"][0]["columns"] = ["year", "abstract_number"]
+    swapped["entities"][0]["columns"] = ["year"]
     with pytest.raises(RegistryError, match="same types, in the same order"):
         _check_entities([index, replace(text, semantic=SemanticModel.model_validate(swapped))])
     twice = index.semantic.model_dump()
@@ -427,7 +427,7 @@ def test_the_croi_abstract_entity_is_checked_at_both_ends(reg: Registry) -> None
     with pytest.raises(ValueError, match="primary entity"):
         SemanticModel.model_validate(loose)
     plain = index.semantic.model_dump()
-    plain["measures"][0]["entity"] = None
+    plain["measures"][0].update(entity=None, column="abstract_number")  # not the one-column key
     with pytest.raises(RegistryError, match="one-column primary key"):
         _cross_check(index.entry, index.contract, SemanticModel.model_validate(plain))
 

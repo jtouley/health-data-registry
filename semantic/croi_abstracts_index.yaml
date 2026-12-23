@@ -1,10 +1,10 @@
 dataset: croi_abstracts_index
-version: 0.2.0
+version: 0.3.0
 entities:
 - name: croi_abstract
   type: primary
-  columns: [abstract_number, year]
-  description: One CROI abstract in one meeting, its number and the meeting year (the contract's key). croi_abstracts_text points at it, and find_prior_work reads each abstract's excerpt through it.
+  columns: [page_url]
+  description: One CROI abstract, by the address of its page (the contract's key). croi_abstracts_text points at it, and find_prior_work reads each abstract's excerpt through it.
 dimensions:
 - name: abstract_number
   column: abstract_number
@@ -53,15 +53,15 @@ dimensions:
   separator: '; '
 measures:
 - name: abstracts
-  column: abstract_number
+  column: page_url
   entity: croi_abstract
   kind: record_count
   unit: abstracts
-  description: Abstracts in the index, each abstract number and meeting year counted once.
-  added_up: "abstracts, each abstract number and year counted once; a year the index doesn't hold is missing, never 0"
+  description: Abstracts in the index, each abstract page counted once.
+  added_up: "abstracts, each abstract page counted once; a year the index doesn't hold is missing, never 0"
 metrics:
 - name: abstract_count
-  description: Abstracts in the index by year, session type or tag; each abstract number and year counted once.
+  description: Abstracts in the index by year, session type or tag; each abstract page counted once.
   measure: abstracts
   aggregation: sum
   exclude_total_rows: false

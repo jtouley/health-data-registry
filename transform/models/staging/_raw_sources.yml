@@ -10479,7 +10479,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/croi_abstracts_index.odcs.yaml
       load: snapshot
       load_key: []
@@ -10498,6 +10498,7 @@ sources:
       - document_sha256
       - document_url
       - geography_tags
+      - parse_problems
       - poster_url
       - session_type
       - title
@@ -10515,9 +10516,9 @@ sources:
     - name: Abstract Number
       data_type: varchar
       description: Publisher field Abstract Number, as text; read into abstract_number (The abstract or electronic
-        poster number CROI gives it, as the abstract page's sidebar prints it (e.g. 957); the listing's number and
-        the heading's must be the same, or the crawl stops. Numbers restart each meeting, so read it with the year.
-        Not CROI's internal page id.)
+        poster number CROI gives it, as the abstract page's sidebar prints it (e.g. 957), as printed; empty when
+        the page shows none. A listing link or heading that prints another number is named in parse_problems. Numbers
+        restart each meeting, so read it with the year. Not CROI's internal page id.)
     - name: Authors
       data_type: varchar
       description: Publisher field Authors, as text; read into authors (Authors' names exactly as CROI lists them
@@ -10569,6 +10570,11 @@ sources:
       data_type: varchar
       description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
         in the title or text by our fixed word rules.)
+    - name: parse_problems
+      data_type: varchar
+      description: Publisher field parse_problems, as text; read into parse_problems (What the registry couldn't
+        read from this abstract's page, field by field, in plain words; empty when everything was read. Metadata
+        the registry adds; it holds no text from the page.)
     - name: poster_url
       data_type: varchar
       description: Publisher field poster_url, as text; read into poster_url (Link to the poster PDF on CROI's site,
@@ -10580,7 +10586,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as its page's heading prints
-        it, after the number and dash.)
+        it, without the abstract's own number and dash where the heading starts with them (2025 on); empty when
+        the page has no heading.)
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (The year of the CROI meeting the abstract was
@@ -10601,7 +10608,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/croi_abstracts_text.odcs.yaml
       load: snapshot
       load_key: []

@@ -6262,6 +6262,20 @@ def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | 
     return None
 
 
+def _unread_note(engine: Engine, ds: Dataset, name: str, lo: int, hi: int) -> list[str]:
+    """Where a source reads abstracts from its own pages, how many of the years searched didn't parse in full."""
+    if "parse_problems" not in ds.contract.column_names:
+        return []
+    sql = _sql("SELECT count(*) FROM", _q(ds.id), "WHERE parse_problems IS NOT NULL AND year BETWEEN ? AND ?")
+    unread = int(engine.select(ds.id, sql, [lo, hi])[1][0][0])
+    if not unread:
+        return []
+    return [
+        f"{name}: {unread} abstract(s) in the years searched couldn't be read in full from the conference's page (a "
+        "title, number or text may be blank), so a search can miss them; read them at the link."
+    ]
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -6399,6 +6413,7 @@ def find_prior_work(
         held_text = _abstract_col(ds, "abstract_text")
         if asked and held_text == "NULL":
             titles_only.append(name)
+        notes += _unread_note(engine, ds, name, lo, hi)
         for _, term in asked:
             pred, ps, ruled[term] = _term_sql(term, held_text)
             where.append(pred)

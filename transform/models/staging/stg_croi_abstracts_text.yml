@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: stg_croi_abstracts_text
-  description: One row per abstract and conference year.
+  description: One row per abstract page of a conference year.
   config:
     materialized: table
     contract:
@@ -13,14 +13,13 @@ models:
   meta:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
-    - abstract_number
-    - year
+    - page_url
   data_tests:
   - one_row_per_key:
-      name: stg_croi_abstracts_text_one_row_per_abstract_number_year
+      name: stg_croi_abstracts_text_one_row_per_page_url
       arguments:
         columns: *id001
   columns:
@@ -35,8 +34,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_croi_abstracts_text_abstract_number_filled
+        config:
+          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at.
@@ -61,8 +63,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_croi_abstracts_text_abstract_text_filled
+        config:
+          severity: warn
   - name: page_url
     data_type: varchar
     description: The abstract's page on CROI's site.
