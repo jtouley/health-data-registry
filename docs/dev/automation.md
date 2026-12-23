@@ -6,7 +6,7 @@ our own.
 
 | Workflow | What it does | Schedule (UTC) | Writes to |
 |---|---|---|---|
-| [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job; when every source passes, publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; optional private raw archive; an issue on failure |
+| [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
@@ -15,6 +15,7 @@ our own.
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
+| [`crawl-report.yml`](../../.github/workflows/crawl-report.yml) | Reruns only the failed jobs of the weekly crawls, then reports which sources were pulled on time and why the others weren't ([Crawl retry and report](#crawl-retry-and-report-crawl-reportyml)) | Retry: hourly at :47; report: Thursday 13:23 | The crawls' own runs; the issue "Weekly crawl report" |
 | [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; tags a merged PR's head ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR merges | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
@@ -63,28 +64,33 @@ ends green with a notice and does nothing. Each starts working on its next run a
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
    restricted sources are never fetched here; the server reads them live.
 2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
-   others). Each job starts from an empty lake, fetches fresh from the publisher and uploads its lake as an
-   artifact kept 7 days, a blocked or failed load's too, so the raw archive keeps the load a maintainer most
-   needs to inspect (a failed fetch job still stops the transform and the publish). Nothing is restored from the Actions cache, and `setup-uv` caching is off, so a
-   release never depends on, or is poisoned by, another run's cache.
-3. **raw** (optional) uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load metadata (`raw_records/`) to a maintainer-only
-   PRIVATE dataset named by the `HDR_RAW_DATASET` variable, which must be
-   `<owner>/health-data-registry-ops-raw-archive` ([naming.md](naming.md)). They never go in the public release.
-   Skipped with a notice if the variable or token is missing; fails if the variable names any other dataset
-   (the owner must be `HDR_PRIVATE_HF_OWNER`, never the variable's own) or if that dataset is public.
-4. **verify** (main only, full runs only) checks through the GitHub API, with `verify-main-ci.yml`, that the
+   others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
+   serves every field the contract reads, and uploads its lake as an artifact kept 90 days. A blocked or failed
+   load is uploaded too, as `blocked-<source>`: the raw archive keeps it for a maintainer to inspect, and it is
+   never built, published or kept as a last good pull. Nothing is restored from the Actions cache, and `setup-uv`
+   caching is off.
+3. **raw** uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load
+   metadata (`raw_records/`) to the private dataset `<owner>/health-data-registry-ops-raw-archive`
+   ([naming.md](naming.md)). They never go in the public release. It waits for
+   **verify**, and fails if the token is missing or that dataset is public.
+
+   **last-good** (main only) finds, for each public source with no new pull in this run, its newest pull from a
+   refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
+   that was down and a run that asked for only some sources. A pull the gate held is never used. One made under an
+   earlier contract is pulled again. The kept pull goes through the same build, tests and gate as a new one, and its
+   own retrieval date shows in every answer. A public source with no published pull still holds the release.
+4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
    main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run
    the failed jobs once CI is green.
-5. **publish** (main only, full runs only, in the GitHub environment `hub-publish`) runs only when every fetch
-   job and **verify** passed. It checks that each planned
-   source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts --hosting public` (publishers still
-   serve every contract field, for exactly the sources the plan listed), stages the release locally (all pre-publish checks, including that every
+5. **publish** (main only, in the GitHub environment `hub-publish`) runs once **last-good**, **transform** and
+   **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`,
+   stages the release locally (all pre-publish checks, including that every
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
-   publishes a correction for the same date as `release-<date>.2`. A release is never partial: if any source
-   fails, nothing is published or tagged. Without a token, the release is staged and checked and the job ends
-   with a notice instead of publishing, and nothing is recorded as served.
+   publishes a correction for the same date as `release-<date>.2`. A release always holds
+   every public source, new or kept. Without a token, the job fails, so the week is never reported as
+   published, and nothing is recorded as served.
 
    Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build
    (`pin-build`: each source's `LATEST` load and its sha256, with every raw file it cites re-hashed, the contracts,
@@ -116,9 +122,38 @@ ends green with a notice and does nothing. Each starts working on its next run a
    restore fails the job, so an empty state never overwrites the real one. Not an Actions artifact: artifacts
    expire, and a later run can't read an earlier run's artifacts without a broader token.
 6. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, whenever any job
-   fails, so a week with no release always has an issue.
+   fails, so a source that wasn't pulled always has an issue. `crawl-report.yml` retries it within hours.
 
-A manual run can name one source (`source` input) to test a fetch; such a run never publishes.
+To pull one source, or a few, at any time: run the workflow with their ids in the `source` input, separated by
+commas. It pulls those, keeps every other source at its last good pull, and publishes. Name every source you want in
+one run: refreshes run one at a time, and GitHub keeps only one waiting, so a third run cancels the second.
+
+### Crawl retry and report (`crawl-report.yml`)
+
+`scripts/crawl_slo.py` reads the crawls' own runs, so a crawl that never started counts as a miss. Its settings are in
+`control_plane/crawl_slo.yaml`, and it never blocks a release.
+
+- **Retries happen at two levels.** Within a job, the fetcher waits for the publisher's `Retry-After`, or else backs off
+  2, 4, 8 ... seconds with jitter. Across a run, the second pass reruns only the failed jobs, an hour after the run
+  ended and then four hours after the rerun ended, up to three attempts in all. Each source already pulled is reused
+  from that run, so the publisher isn't asked for it again.
+- **The second pass looks every hour,** because GitHub starts scheduled runs up to a day late. It covers scheduled and
+  manual runs of the last two days. It skips a run whose failed jobs a later run has passed, one that someone
+  cancelled, and any crawl with a run under way or waiting. The CROI crawl runs daily and resumes from its own
+  checkpoints, so it isn't retried.
+- **On time** means that a source's fetch, and the job that keeps what was fetched, both passed in a run since the
+  workflow was last due. Each due time comes from the workflow's own schedule, and one less than a day old doesn't
+  count yet. For the weekly refresh the second job is the publish, so a held release counts against every
+  source in it. A run of chosen years (CROI or DOI) says so in its
+  title, and is neither counted nor retried. A CROI pass means one slice of the crawl ran, not
+  that a year is finished, and the report says so.
+- **The target** is that more than 99% of scheduled sources are on time. The error budget is the misses that target
+  allows over four weekly reports.
+- **The report** gives each miss's reason in the job's own words, the state of the other scheduled jobs, and the
+  catalogued sources that no workflow pulls. The latest report is the body of one open issue, and each week's is a
+  comment on it.
+
+To run either part now: Actions, "Crawl retry and weekly report", Run workflow.
 
 ### CROI crawl (`crawl-croi.yml`)
 
@@ -493,7 +528,6 @@ secrets can override it for one use each, if the maintainer later wants narrower
 |---|---|---|
 | `HDR_HF_OWNER` | `jtouley` | Owner of the public dataset and the Space (`naming.py`) |
 | `HDR_PRIVATE_HF_OWNER` | `jtouley` | Owner of every private and ops dataset (`naming.py`); every private upload is checked against it |
-| `HDR_RAW_DATASET` | unset (no archive) | PRIVATE dataset for raw bytes and fetch logs; only `<owner>/health-data-registry-ops-raw-archive` is accepted |
 | `HDR_CROI_YEAR` | unset (every year the catalog lists) | CROI year or years to crawl, e.g. `2025` or `2022-2026` |
 
 Repository names are never set by hand: they come from `naming.py` ([naming.md](naming.md)).
@@ -509,7 +543,7 @@ From the Actions tab (Run workflow), or with the GitHub CLI:
 
 ```bash
 gh workflow run refresh.yml                                  # full refresh and publish (from main)
-gh workflow run refresh.yml -f source=cdc_respnet            # one source, never publishes
+gh workflow run refresh.yml -f source=cdc_respnet            # one source now, then publish
 gh workflow run crawl-croi.yml -f years=2025 -f max_requests=10  # a short CROI slice
 gh workflow run crawl-doi.yml                                # every conference
 gh workflow run sitemaps.yml                                 # this week's sitemap snapshots

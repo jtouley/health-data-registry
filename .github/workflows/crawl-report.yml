@@ -1,0 +1,105 @@
+# The scheduled crawls' second pass and their weekly report (scripts/crawl_slo.py, control_plane/crawl_slo.yaml).
+#
+#   retry   Every hour, looks for a crawl that failed and reruns only its failed jobs; what was already pulled is kept.
+#           The waits, counted from when each try ended, are in the config and grow, so a publisher that is down gets
+#           time. Hourly, because GitHub starts scheduled runs up to a day late: a fixed time can come before the crawl.
+#   report  Thursday, a day after the weekly pulls are due: which sources were pulled on time against the target, and why each of
+#           the others was not. One open issue holds the latest report; every week's is added as a comment.
+#
+# It reads this repository's own runs and holds no Hugging Face token. It never blocks a release.
+# Docs: docs/dev/automation.md.
+name: Crawl retry and weekly report
+
+on:
+  schedule:
+    - cron: "47 * * * *" # the retry
+    - cron: "23 13 * * 4" # Thursday: the report
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "What to run now"
+        type: choice
+        options: [report, retry]
+        default: report
+
+permissions:
+  contents: read
+
+# One group per part, so a waiting report is never dropped for a retry.
+concurrency:
+  group: crawl-report-${{ inputs.job || (github.event.schedule == '23 13 * * 4' && 'report' || 'retry') }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Rerun the failed crawl jobs
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.job == 'retry' || (github.event_name == 'schedule' && github.event.schedule != '23 13 * * 4'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # rerun a run's failed jobs
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Rerun what failed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail # a failed retry fails the step, not tee's exit code
+          uv run --no-sync python scripts/crawl_slo.py retry --repo "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: Write the weekly crawl report
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.job == 'report' || github.event.schedule == '23 13 * * 4')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # the crawls' runs and jobs
+      checks: read # the reason a failed job gave
+      contents: read
+      issues: write # the report's one issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Measure the crawls
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-sync python scripts/crawl_slo.py report --repo "$GITHUB_REPOSITORY" --out report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post it on the report's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Weekly crawl report
+          LABELS: "type: data,area: refresh,priority: p2"
+        run: |
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --author "app/github-actions" \
+            --search "\"$TITLE\" in:title" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file report.md
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file report.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file report.md --label "$LABELS"
+          fi
