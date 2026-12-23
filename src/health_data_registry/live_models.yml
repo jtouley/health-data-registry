@@ -3969,7 +3969,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_county_coverage" as stg
     - name: fct_mdhhs_resp_imm_county_coverage
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_county_coverage.sql
@@ -4101,7 +4102,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_covid_state_coverage" as stg
     - name: fct_mdhhs_resp_imm_covid_state_coverage
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_covid_state_coverage.sql
@@ -4212,7 +4214,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_covid_state_doses" as stg
     - name: fct_mdhhs_resp_imm_covid_state_doses
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_covid_state_doses.sql
@@ -4322,7 +4325,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_flu_state_coverage" as stg
     - name: fct_mdhhs_resp_imm_flu_state_coverage
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_flu_state_coverage.sql
@@ -4433,7 +4437,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_flu_state_doses" as stg
     - name: fct_mdhhs_resp_imm_flu_state_doses
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_flu_state_doses.sql
@@ -4549,7 +4554,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_lhd_coverage" as stg
     - name: fct_mdhhs_resp_imm_lhd_coverage
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_lhd_coverage.sql
@@ -4685,7 +4691,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_region_coverage" as stg
     - name: fct_mdhhs_resp_imm_region_coverage
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_region_coverage.sql
@@ -4821,7 +4828,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_rsv_infant" as stg
     - name: fct_mdhhs_resp_imm_rsv_infant
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_rsv_infant.sql
@@ -4941,7 +4949,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_rsv_older" as stg
     - name: fct_mdhhs_resp_imm_rsv_older
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_rsv_older.sql
@@ -5057,7 +5066,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_state_age" as stg
     - name: fct_mdhhs_resp_imm_state_age
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_state_age.sql
@@ -5160,7 +5170,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_summary" as stg
     - name: fct_mdhhs_resp_imm_summary
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_summary.sql
@@ -5264,7 +5275,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
         from "stg_mdhhs_resp_imm_summary_places" as stg
     - name: fct_mdhhs_resp_imm_summary_places
       dbt_model: transform/models/marts/fct_mdhhs_resp_imm_summary_places.sql

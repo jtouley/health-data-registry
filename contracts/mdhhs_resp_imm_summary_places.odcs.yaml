@@ -304,6 +304,10 @@ schema:
       organismResistance: null
       period: null
       provisionalFlag: null
+      datasetStatus:
+        status: may be revised
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR.'
+        source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
     description: The worksheet names the vaccine map. The maps carry a season label and no week.
   properties:
   - name: view

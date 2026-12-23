@@ -51,6 +51,10 @@ schema:
       organismResistance: null
       period: week_ending
       provisionalFlag: null
+      datasetStatus:
+        status: may be revised
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR.'
+        source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
     description: Every row is infant RSV antibody. The trend carries a week. The map carries a season.
   properties:
   - name: view

@@ -4,5 +4,6 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  'may be revised: the publisher says of the whole dataset "Please note: dose counts may increase retroactively if there is a delay between when a vaccine is given and when it is reported to MCIR."' AS "period_status"
 from {{ ref('stg_mdhhs_resp_imm_covid_state_coverage') }} as stg
