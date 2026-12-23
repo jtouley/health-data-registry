@@ -387,7 +387,7 @@ def guard_sql(
         _refuse_shared_names(asked)
     limit = _apply_limit(tree, max_rows)
     if ordered:
-        _total_order(tree)
+        tree = _total_order(tree)
 
     generated = _render_guarded_sql(tree)
     _require_single_select(generated)
@@ -453,30 +453,50 @@ def _refuse_shared_names(asked: Sequence[str]) -> None:
         )
 
 
-def _total_order(tree: exp.Query) -> None:
+def _total_order(tree: exp.Query) -> exp.Query:
     """Make the outer ORDER BY a total order, so ties never come back in a different order on another run.
 
     No ORDER BY: ``ORDER BY ALL``. An ORDER BY of its own (which may have ties, e.g. ``ORDER BY year`` over many
     places): its keys first, then every output column by position, or, when the select list has a star, every
-    input column (``COLUMNS(*)``), which decides every output column.
+    input column (``COLUMNS(*)``), which decides every output column. A set operation (UNION, INTERSECT, EXCEPT)
+    over a star has output columns that can't be counted here, so it becomes the one input of an outer
+    ``SELECT *`` that carries its ORDER BY keys, then ``COLUMNS(*)``, then its LIMIT and OFFSET. The set
+    operation itself is unchanged and already checked; the wrapper adds no table, column or function.
+
+    Returns the query to run: ``tree`` itself, changed in place, or the outer query around it.
     """
     order = tree.args.get("order")
     if order is None:
         tree.set("order", exp.Order(expressions=[exp.Ordered(this=exp.var("ALL"), nulls_first=False)]))
-        return
+        return tree
     if any(isinstance(o.this, exp.Var) and o.this.name.upper() == "ALL" for o in order.expressions):
-        return  # already total
+        return tree  # already total
     selects = tree.selects
+    star = exp.Anonymous(this="COLUMNS", expressions=[exp.Star()])
     if any(
         isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star))
         for e in selects
     ):
         if isinstance(tree, exp.Select):
-            star = exp.Anonymous(this="COLUMNS", expressions=[exp.Star()])
             order.append("expressions", exp.Ordered(this=star, nulls_first=False))
-        return  # a set operation over a star: its own order stands (its output columns can't be counted here)
+            return tree
+        if any(c.table for c in order.find_all(exp.Column)):
+            return (
+                tree  # a key such as a.n names one of several inputs; outside, "n" could be another's column
+            )
+        # A set operation over a star: order its output from outside, by its own keys and then every column.
+        limit, offset = tree.args.get("limit"), tree.args.get("offset")
+        for key in ("order", "limit", "offset"):
+            tree.set(key, None)
+        outer = exp.select(exp.Star()).from_(exp.Subquery(this=tree))
+        order.append("expressions", exp.Ordered(this=star, nulls_first=False))
+        outer.set("order", order)
+        outer.set("limit", limit)
+        outer.set("offset", offset)
+        return outer
     for i in range(1, len(selects) + 1):
         order.append("expressions", exp.Ordered(this=exp.Literal.number(i), nulls_first=False))
+    return tree
 
 
 def _parse(sql: str) -> exp.Query:
