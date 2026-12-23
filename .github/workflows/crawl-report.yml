@@ -1,8 +1,9 @@
 # The scheduled crawls' second pass and their weekly report (scripts/crawl_slo.py, control_plane/crawl_slo.yaml).
 #
-#   retry   A few hours after the weekly crawls, reruns only their failed jobs; what was already pulled is kept. The
-#           spacing grows (about 4, 12 and 25 hours after the refresh starts), so a publisher that is down gets time.
-#   report  Wednesday, after the weekly pulls: which sources were pulled on time against the target, and why each of
+#   retry   Every hour, looks for a crawl that failed and reruns only its failed jobs; what was already pulled is kept.
+#           The waits, counted from when each try ended, are in the config and grow, so a publisher that is down gets
+#           time. Hourly, because GitHub starts scheduled runs up to a day late: a fixed time can come before the crawl.
+#   report  Thursday, a day after the weekly pulls are due: which sources were pulled on time against the target, and why each of
 #           the others was not. One open issue holds the latest report; every week's is added as a comment.
 #
 # It reads this repository's own runs and holds no Hugging Face token. It never blocks a release.
@@ -11,10 +12,8 @@ name: Crawl retry and weekly report
 
 on:
   schedule:
-    - cron: "47 10 * * 2" # Tuesday, after the refresh (06:17)
-    - cron: "47 18 * * 2"
-    - cron: "47 7 * * 3" # Wednesday, also after the abstract harvest (03:41)
-    - cron: "23 13 * * 3" # Wednesday: the report
+    - cron: "47 * * * *" # the retry
+    - cron: "23 13 * * 4" # Thursday: the report
   workflow_dispatch:
     inputs:
       job:
@@ -26,8 +25,9 @@ on:
 permissions:
   contents: read
 
+# One group per part, so a waiting report is never dropped for a retry.
 concurrency:
-  group: crawl-report
+  group: crawl-report-${{ inputs.job || (github.event.schedule == '23 13 * * 4' && 'report' || 'retry') }}
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
     name: Rerun the failed crawl jobs
     if: >-
       github.ref == 'refs/heads/main' &&
-      (inputs.job == 'retry' || (github.event_name == 'schedule' && github.event.schedule != '23 13 * * 3'))
+      (inputs.job == 'retry' || (github.event_name == 'schedule' && github.event.schedule != '23 13 * * 4'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,13 +54,15 @@ jobs:
       - name: Rerun what failed
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --no-sync python scripts/crawl_slo.py retry --repo "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail # a failed retry fails the step, not tee's exit code
+          uv run --no-sync python scripts/crawl_slo.py retry --repo "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"
 
   report:
     name: Write the weekly crawl report
     if: >-
       github.ref == 'refs/heads/main' &&
-      (inputs.job == 'report' || github.event.schedule == '23 13 * * 3')
+      (inputs.job == 'report' || github.event.schedule == '23 13 * * 4')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -41,7 +41,8 @@ permissions:
 
 jobs:
   harvest:
-    name: Harvest ${{ matrix.source }}
+    # A run of one chosen year has its own name, so the crawl report never takes it for the weekly harvest.
+    name: Harvest ${{ matrix.source }}${{ inputs.year && inputs.year != 'all' && format(' ({0} only)', inputs.year) || '' }}
     runs-on: ubuntu-latest
     # One year is minutes to about half an hour (Europe PMC's crawl delay in 100-DOI batches); `all` is up to twelve
     # years, so it gets most of the 6-hour job limit. The harvest step's own limit is shorter, so the upload still

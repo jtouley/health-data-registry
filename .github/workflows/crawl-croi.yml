@@ -58,7 +58,8 @@ concurrency:
 
 jobs:
   crawl:
-    name: Index a CROI slice
+    # A run of chosen years has its own name, so the crawl report never takes it for the scheduled slice.
+    name: Index a CROI slice${{ inputs.years && format(' ({0} only)', inputs.years) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:

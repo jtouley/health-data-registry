@@ -3,15 +3,18 @@
     uv run python scripts/crawl_slo.py retry --repo OWNER/NAME
     uv run python scripts/crawl_slo.py report --repo OWNER/NAME [--out report.md]
 
-retry: reruns only the failed jobs of each crawl's latest run. The sources already pulled are kept from that run, so
-one publisher being down doesn't cost the week's release. A crawl run daily or more often resumes by itself.
+retry: reruns only the failed jobs of a crawl's recent failed run, scheduled or manual, unless a later run has since
+passed them. The sources already pulled are kept from that run. Run hourly, it goes by when each run ended, because
+GitHub starts scheduled runs hours late. It leaves a crawl alone while a run of it is under way or waiting (GitHub
+would drop the waiting one), and never restarts a run someone cancelled. A daily crawl resumes by itself.
 
 report: which scheduled sources were pulled on time, and why each of the others was not. It reads the workflows' own
 runs on main and the catalog, so nothing has to be recorded by a crawl, and a crawl that never started counts as
 missed. What is measured is in control_plane/crawl_slo.yaml:
 
 - A source is ok when its pull job, and the job that keeps what was fetched, both passed in a scheduled or manual
-  run within its workflow's interval plus the grace.
+  run since the workflow was last due, counting only due times at least the grace ago. Last week's pull is never
+  this week's.
 - Every other scheduled source is a miss, with the reason the job itself gave (its error annotations).
 - The share of ok sources is met above the target. The error budget is the misses the target allows over the
   window's weekly reports; below 0 it is overspent.
@@ -24,6 +27,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import urllib.error
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -38,6 +42,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "control_plane" / "crawl_slo.yaml"
+FLOWS = ROOT / ".github" / "workflows"
+FAILED = ("failure", "timed_out")
 Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
 REASON_CHARS = 300
@@ -53,7 +59,7 @@ class Pull:
 
 
 def reader(repo: str, token: str) -> Get:
-    get = _github_api.get_json(token)
+    get = _github_api.retrying(_github_api.get_json(token))
     return cache(lambda path: get(f"/repos/{repo}/{path}"))
 
 
@@ -61,23 +67,69 @@ def _time(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
+def settings(path: Path, catalog: Path) -> dict[str, Any]:
+    """The config, checked: a wrong value stops the run instead of giving a wrong report."""
+    config: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    whole = {"window_weeks": 1, "grace_days": 0, "attempts": 1, "retry_days": 1}
+    wrong = [f"{k} must be a whole number, {low} or more" for k, low in whole.items()
+             if type(config[k]) is not int or config[k] < low]  # fmt: skip
+    if type(config["target"]) is not float or not 0 < config["target"] < 1:
+        wrong.append("target must be a share between 0 and 1, such as 0.99")
+    waits = config["retry_after_hours"]
+    if not isinstance(waits, list) or not all(type(w) is int and w >= 0 for w in waits):
+        wrong.append("retry_after_hours must be a list of whole hours")
+    elif len(waits) + 1 != config["attempts"]:
+        wrong.append("retry_after_hours needs one wait before each attempt after the first")
+    for name, rule in config["workflows"].items():
+        sources = rule["sources"]
+        if sources != "public" and not (
+            isinstance(sources, list) and sources and all((catalog / f"{s}.yaml").is_file() for s in sources)
+        ):
+            wrong.append(f"{name}: sources must be public or a list of catalog ids")
+    wrong += [f"{w}: no such workflow" for w in (*config["workflows"], *config["checks"])
+              if not (FLOWS / w).is_file()]  # fmt: skip
+    if wrong:
+        raise ValueError(f"{path.name}: " + "; ".join(wrong))
+    return config
+
+
+def crons(workflow: str) -> list[list[str]]:
+    """The workflow's own schedules, each split into its five fields."""
+    flow = yaml.safe_load((FLOWS / workflow).read_text(encoding="utf-8"))
+    on = flow.get("on", flow.get(True))  # YAML 1.1 reads the key `on` as true
+    return [s["cron"].split() for s in on["schedule"]]
+
+
+def daily(workflow: str) -> bool:
+    return any(dom == dow == "*" for _, _, dom, _, dow in crons(workflow))
+
+
+def last_due(workflow: str, at: datetime) -> datetime:
+    """The newest time at or before `at` that the workflow was scheduled for. Reads the plain schedules the crawls
+    use (one minute, listed hours, any day or one day of the week or month); int() refuses any other."""
+    slots = []
+    for minute, hours, dom, month, dow in crons(workflow):
+        if month != "*":
+            raise ValueError(f"{workflow}: a schedule by month isn't read")
+        for back in range(32):
+            day = at - timedelta(days=back)
+            if (dom != "*" and day.day != int(dom)) or (dow != "*" and day.isoweekday() % 7 != int(dow) % 7):
+                continue
+            slots += [day.replace(hour=int(h), minute=int(minute), second=0, microsecond=0)
+                      for h in hours.split(",")]  # fmt: skip
+    return max(s for s in slots if s <= at)
+
+
 def runs(get: Get, workflow: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
-    """The workflow's finished runs on main created in the interval, newest first."""
-    query = urlencode({"branch": "main", "status": "completed", "per_page": 100,
+    """The workflow's runs on main created in the interval, newest first."""
+    query = urlencode({"branch": "main", "per_page": 100,
                        "created": f"{since:%Y-%m-%dT%H:%M:%SZ}..{until:%Y-%m-%dT%H:%M:%SZ}"})  # fmt: skip
     found: list[dict[str, Any]] = get(f"actions/workflows/{workflow}/runs?{query}")["workflow_runs"]
     return sorted(found, key=lambda r: _time(r["created_at"]), reverse=True)
 
 
 def jobs(get: Get, run: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
-    page = 1
-    while True:
-        got = get(f"actions/runs/{run['id']}/jobs?per_page=100&page={page}")
-        out |= {j["name"]: j for j in got["jobs"]}
-        if len(got["jobs"]) < 100:
-            return out
-        page += 1
+    return {j["name"]: j for j in _github_api.pages(get, f"actions/runs/{run['id']}/jobs", "jobs")}
 
 
 def why(get: Get, job: Mapping[str, Any]) -> str:
@@ -91,20 +143,27 @@ def why(get: Get, job: Mapping[str, Any]) -> str:
     return f'the step "{failed[0]}" failed' if failed else f"the job ended as {job['conclusion']}"
 
 
+def finished(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in found if r["status"] == "completed"]
+
+
 def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: list[dict[str, Any]]) -> Pull:
-    """Whether one source was pulled in any of the runs, and if not, why the newest run didn't."""
+    """Whether one source was pulled in any of the runs, and if not, why the newest run that tried it didn't."""
     if not found:
         return Pull(source, workflow, False, "the workflow did not run in this interval")
+    if not finished(found):
+        return Pull(source, workflow, False, "its run had not finished", found[0]["html_url"])
     named = [rule["job"].format(source=source.removesuffix(rule.get("trim", "")))]
     named += [rule["also"]] if "also" in rule else []
     misses = []
-    for run in found:
+    for run in finished(found):
         done = jobs(get, run)
         bad = next((n for n in named if done.get(n, {}).get("conclusion") != "success"), None)
         if bad is None:
             return Pull(source, workflow, True, url=run["html_url"])
         misses.append((run, bad))
-    run, bad = misses[0]
+    # A run that asked for other sources has no job for this one, so it says nothing about why it was missed.
+    run, bad = next(((r, b) for r, b in misses if named[0] in jobs(get, r)), misses[0])
     job = jobs(get, run).get(bad)
     if job is None:
         reason = f'the run had no job "{bad}"'
@@ -115,24 +174,54 @@ def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: l
     return Pull(source, workflow, False, reason, run["html_url"])
 
 
-def retry(
-    get: Get, send: _github_api.SendJson, repo: str, config: Mapping[str, Any], at: datetime
-) -> list[str]:
-    """Rerun the failed jobs of each weekly or rarer crawl's latest run, up to the config's attempts in all."""
+def unpassed(get: Get, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The failed runs with a failed job that no later run has passed, newest first."""
+    passed: set[str] = set()
     out = []
-    for workflow, rule in config["workflows"].items():
-        if rule["every_days"] <= 1:
+    for run in found:
+        ended = {name: j["conclusion"] for name, j in jobs(get, run).items()}
+        if run["conclusion"] in FAILED and {n for n, c in ended.items() if c in FAILED} - passed:
+            out.append(run)
+        passed |= {n for n, c in ended.items() if c == "success"}
+    return out
+
+
+def retry_one(
+    get: Get, send: _github_api.SendJson, repo: str, config: Mapping[str, Any], workflow: str, at: datetime
+) -> list[str]:
+    found = runs(get, workflow, at - timedelta(days=config["retry_days"]), at)
+    if len(finished(found)) < len(found):
+        return [f"{workflow}: a run is under way or waiting, so nothing is rerun now"]
+    out = []
+    for run in unpassed(get, found):
+        tried, url = run["run_attempt"], run["html_url"]
+        if tried >= config["attempts"]:
+            out.append(f"{workflow}: still failing after {tried} attempts ({url})")
             continue
-        found = runs(get, workflow, at - timedelta(days=config["retry_days"]), at)
-        if not found or found[0]["conclusion"] == "success":
-            continue
-        run = found[0]
-        if run["run_attempt"] >= config["attempts"]:
-            out.append(f"{workflow}: still failing after {run['run_attempt']} attempts ({run['html_url']})")
+        due = _time(run["updated_at"]) + timedelta(hours=config["retry_after_hours"][tried - 1])
+        if at < due:
+            out.append(f"{workflow}: {url} is tried again after {due:%a %H:%M} UTC")
             continue
         send("POST", f"/repos/{repo}/actions/runs/{run['id']}/rerun-failed-jobs", {})
-        out.append(f"{workflow}: reran the failed jobs of {run['html_url']}")
+        return [*out, f"{workflow}: reran the failed jobs of {url}"]  # one at a time: they would queue
     return out
+
+
+def retry(
+    get: Get, send: _github_api.SendJson, repo: str, config: Mapping[str, Any], at: datetime
+) -> tuple[list[str], bool]:
+    """Rerun what failed in each crawl that isn't daily: what was done, and whether GitHub took every request. One
+    refused request doesn't stop the crawls after it."""
+    out, ok = [], True
+    for workflow in config["workflows"]:
+        if daily(workflow):
+            continue
+        try:
+            out += retry_one(get, send, repo, config, workflow, at)
+        except (urllib.error.URLError, TimeoutError) as e:
+            out.append(f"::error::{workflow}: GitHub refused the rerun or its lookup ({e})")
+            ok = False
+    return out, ok
 
 
 def public_sources(catalog: Path) -> list[str]:
@@ -143,8 +232,7 @@ def public_sources(catalog: Path) -> list[str]:
 def measure(get: Get, config: Mapping[str, Any], public: list[str], at: datetime) -> list[Pull]:
     out = []
     for workflow, rule in config["workflows"].items():
-        since = at - timedelta(days=rule["every_days"] + config["grace_days"])
-        found = runs(get, workflow, since, at)
+        found = runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at)
         sources = public if rule["sources"] == "public" else rule["sources"]
         out += [pull(get, workflow, rule, s, found) for s in sources]
     return out
@@ -156,10 +244,10 @@ def budget_left(weeks: list[list[Pull]], target: float) -> float:
     return 1 - sum(not p.ok for w in weeks for p in w) / allowed
 
 
-def check_line(get: Get, workflow: str, at: datetime) -> str:
-    found = runs(get, workflow, at - timedelta(days=8), at)
+def check_line(get: Get, workflow: str, since: datetime, at: datetime) -> str:
+    found = finished(runs(get, workflow, since, at))
     if not found:
-        return f"- `{workflow}`: did not run this week"
+        return f"- `{workflow}`: has no finished run since it was due"
     run = found[0]
     if run["conclusion"] == "success":
         return f"- `{workflow}`: passed"
@@ -176,7 +264,7 @@ def _plain(text: str) -> str:
 def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> str:
     public = public_sources(catalog)
     weeks = [measure(get, config, public, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
-    now = weeks[0]
+    now, grace = weeks[0], timedelta(days=config["grace_days"])
     ok = sum(p.ok for p in now)
     share, target = ok / len(now), config["target"]
     left = budget_left(weeks, target)
@@ -199,7 +287,14 @@ def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> 
     for (workflow, reason, url), sources in missed.items():
         link = f" ([run]({url}))" if url else ""
         lines.append(f"- **{', '.join(sources)}** (`{workflow}`): {_plain(reason)}{link}")
-    lines += ["", "### Other scheduled jobs", "", *(check_line(get, w, at) for w in config["checks"])]
+    lines += [
+        "",
+        "### Other scheduled jobs",
+        "",
+        *(check_line(get, w, last_due(w, at - grace), at) for w in config["checks"]),
+    ]
+    if counts := [(w, r["counts"]) for w, r in config["workflows"].items() if "counts" in r]:
+        lines += ["", "### What a pull means here", "", *(f"- `{w}`: {said}." for w, said in counts)]
     scheduled = {p.source for p in now}
     live = [p.stem for p in sorted(catalog.glob("*.yaml")) if p.stem not in scheduled]
     if live:
@@ -214,13 +309,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", required=True)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
-    config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    config = settings(CONFIG, ROOT / "catalog")
     token = os.environ.get("GITHUB_TOKEN", "")
     get, now = reader(args.repo, token), datetime.now(UTC)
     if args.command == "retry":
-        lines = retry(get, _github_api.send_json(token), args.repo, config, now)
+        lines, ok = retry(get, _github_api.send_json(token), args.repo, config, now)
         print("\n".join(lines) or "No crawl to retry.")
-        return 0
+        return 0 if ok else 1
     text = report(get, config, ROOT / "catalog", now)
     if args.out:
         args.out.write_text(text, encoding="utf-8")

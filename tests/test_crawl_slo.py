@@ -3,35 +3,44 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import sys
-from datetime import UTC, datetime
+import urllib.error
+from datetime import UTC, datetime, timedelta
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import parse_qs
 
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-AT = datetime(2026, 12, 23, 13, 23, tzinfo=UTC)
+AT = datetime(2026, 12, 24, 13, 23, tzinfo=UTC)  # a Thursday
 CONFIG: dict[str, Any] = {
-    "target": 0.9, "window_weeks": 1, "grace_days": 1, "attempts": 3, "retry_days": 2, "checks": ["check.yml"],
+    "target": 0.9, "window_weeks": 1, "grace_days": 1, "attempts": 3, "retry_days": 2,
+    "retry_after_hours": [1, 4], "checks": ["check.yml"],
     "workflows": {
-        "weekly.yml": {"every_days": 7, "job": "Fetch {source}", "also": "Publish", "sources": "public"},
-        "daily.yml": {"every_days": 1, "job": "Read {source}", "trim": "_x", "sources": ["two_x"]},
+        "weekly.yml": {"job": "Fetch {source}", "also": "Publish", "sources": "public"},
+        "daily.yml": {"job": "Read {source}", "trim": "_x", "sources": ["two_x"], "counts": "one slice"},
     },
 }  # fmt: skip
 
 
 @pytest.fixture
-def slo(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def slo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     spec = importlib.util.spec_from_file_location("crawl_slo", ROOT / "scripts" / "crawl_slo.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "crawl_slo", module)
     spec.loader.exec_module(module)
+    flows = tmp_path / "flows"
+    flows.mkdir()
+    for name, cron in (("weekly", "17 6 * * 2"), ("daily", "23 0,12 * * *"), ("check", "37 5 * * 5")):
+        text = f'on:\n  schedule:\n    - cron: "{cron}"\n'
+        (flows / f"{name}.yml").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(module, "FLOWS", flows)
     return module
 
 
@@ -41,11 +50,15 @@ class Hub:
     def __init__(self, **runs: list[dict[str, Any]]) -> None:
         self.runs = {f"{k}.yml": v for k, v in runs.items()}
         self.sent: list[str] = []
+        self.refuse = ""
 
     def __call__(self, path: str) -> Any:
         parts = path.split("?")[0].split("/")
         if parts[1] == "workflows":
-            return {"workflow_runs": self.runs.get(parts[2], [])}
+            since, until = parse_qs(path)["created"][0].split("..")
+            return {
+                "workflow_runs": [r for r in self.runs.get(parts[2], []) if since <= r["created_at"] <= until]
+            }
         every = [r for rs in self.runs.values() for r in rs]
         if parts[0] == "check-runs":
             notes = [j["notes"] for r in every for j in r["jobs"] if str(j["id"]) == parts[1]][0]
@@ -53,10 +66,12 @@ class Hub:
         return {"jobs": next(r["jobs"] for r in every if str(r["id"]) == parts[2])}
 
     def send(self, method: str, path: str, body: dict[str, Any]) -> None:
+        if self.refuse and self.refuse in path:
+            raise urllib.error.HTTPError(path, 403, "Forbidden", Message(), None)
         self.sent.append(f"{method} {path}")
 
 
-def run(number: int, attempt: int = 1, day: int = 22, **jobs: str) -> dict[str, Any]:
+def run(number: int, attempt: int = 1, day: int = 23, hour: int = 6, **jobs: str) -> dict[str, Any]:
     """One finished run: job="success", or job="<conclusion>: <the reason it gave>"."""
     made = []
     for i, (name, said) in enumerate(jobs.items()):
@@ -65,7 +80,8 @@ def run(number: int, attempt: int = 1, day: int = 22, **jobs: str) -> dict[str, 
                      "notes": [note, "Process completed with exit code 1."] if note else [],
                      "steps": [{"name": "Get the page", "conclusion": conclusion}]})  # fmt: skip
     ok = all(j["conclusion"] == "success" for j in made)
-    return {"id": number, "run_attempt": attempt, "created_at": f"2026-12-{day}T06:17:00Z", "jobs": made,
+    return {"id": number, "run_attempt": attempt, "created_at": f"2026-12-{day:02}T{hour:02}:17:00Z", "jobs": made,
+            "updated_at": f"2026-12-{day:02}T{hour:02}:47:00Z", "status": "completed",
             "conclusion": "success" if ok else "failure", "html_url": f"https://example.org/{number}"}  # fmt: skip
 
 
@@ -79,20 +95,21 @@ def catalog(tmp_path: Path) -> Path:
 def test_every_source_pulled_meets_the_target(slo: ModuleType, catalog: Path) -> None:
     hub = Hub(
         weekly=[run(1, Fetch_one="success", Publish="success")],
-        daily=[run(2, Read_two="success")],
-        check=[run(3, c="success")],
+        daily=[run(2, hour=14, Read_two="success")],
+        check=[run(3, day=18, c="success")],
     )
     text = slo.report(hub, CONFIG, catalog, AT)
     assert "**Met:** 2 of 2 scheduled sources were pulled on time (100.0%" in text
     assert "100% left" in text and "Not pulled" not in text and "`check.yml`: passed" in text
     assert "kept: live." in text  # catalogued, and no workflow pulls it
+    assert "`daily.yml`: one slice." in text
 
 
 def test_a_miss_gives_the_jobs_own_reason_and_spends_the_budget(slo: ModuleType, catalog: Path) -> None:
     hub = Hub(
         weekly=[run(1, Fetch_one="failure: the `publisher` answered 503 @someone", Publish="skipped")],
-        daily=[run(2, Read_two="failure")],
-        check=[run(3, c="failure")],
+        daily=[run(2, hour=14, Read_two="failure")],
+        check=[run(3, day=18, c="failure")],
     )
     text = slo.report(hub, CONFIG, catalog, AT)
     assert "**Missed:** 0 of 2" in text and "overspent, 10.0 times" in text
@@ -117,37 +134,107 @@ def test_a_source_fetched_but_not_kept_or_never_started_is_a_miss(slo: ModuleTyp
     assert "did not run" in slo.pull(held, "weekly.yml", rule, "one", []).reason
 
 
-def test_an_earlier_good_run_in_the_interval_counts(slo: ModuleType, catalog: Path) -> None:
-    hub = Hub(weekly=[run(1, day=17, Fetch_one="success", Publish="success"),
-                      run(2, day=22, Fetch_one="failure", Publish="skipped")])  # fmt: skip
+def test_a_run_for_another_source_doesnt_hide_the_reason(slo: ModuleType) -> None:
+    hub = Hub(weekly=[run(1, day=22, Fetch_one="failure: it answered 503", Publish="success"),
+                      run(2, day=23, Fetch_new="success", Publish="success")])  # fmt: skip
+    pulls = {p.source: p for p in slo.measure(hub, CONFIG, ["one", "new"], AT)}
+    assert pulls["new"].ok and pulls["one"].reason == "it answered 503" and pulls["one"].url.endswith("/1")
+
+
+def test_last_weeks_pull_is_never_this_weeks(slo: ModuleType) -> None:
+    """Wednesday's late run is within eight days of the next report, and is still last week's."""
+    late = run(1, day=16, hour=23, Fetch_one="success", Publish="success")
+    hub = Hub(weekly=[late], daily=[run(2, hour=14, Read_two="success")])
+    got = [slo.measure(hub, CONFIG, ["one"], AT.replace(day=day))[0].ok for day in (17, 24)]
+    assert got == [True, False]
+
+
+def test_an_earlier_good_run_since_it_was_due_counts(slo: ModuleType) -> None:
+    hub = Hub(weekly=[run(1, day=22, Fetch_one="success", Publish="success"),
+                      run(2, day=23, Fetch_one="failure", Publish="skipped")])  # fmt: skip
     pulls = {p.source: p for p in slo.measure(hub, CONFIG, ["one"], AT)}
     assert pulls["one"].ok and not pulls["two_x"].ok
 
 
-@pytest.mark.parametrize(("attempt", "sent"), [(1, 1), (3, 0)])
-def test_retry_reruns_failed_jobs_until_the_attempts_are_spent(
-    slo: ModuleType, attempt: int, sent: int
+@pytest.mark.parametrize(("cron", "due"), [("17 6 * * 2", 22), ("23 0,12 * * *", 24), ("13 9 17 * *", 17),
+                                           ("23 14 * * 4", 17), ("0 1 * * 0", 20)])  # fmt: skip
+def test_the_last_due_time_comes_from_the_workflows_schedule(slo: ModuleType, cron: str, due: int) -> None:
+    (slo.FLOWS / "x.yml").write_text(f'on:\n  schedule:\n    - cron: "{cron}"\n', encoding="utf-8")
+    assert slo.last_due("x.yml", AT).day == due
+
+
+@pytest.mark.parametrize(
+    ("attempt", "hours", "sent"), [(1, 0, 0), (1, 1, 1), (2, 3, 0), (2, 4, 1), (3, 24, 0)]
+)
+def test_retry_waits_longer_each_time_until_the_attempts_are_spent(
+    slo: ModuleType, attempt: int, hours: int, sent: int
 ) -> None:
-    hub = Hub(weekly=[run(1, attempt=attempt, Fetch_one="failure")], daily=[run(2, Read_two="failure")])
-    lines = slo.retry(hub, hub.send, "o/r", CONFIG, AT)
-    assert len(lines) == 1 and len(hub.sent) == sent  # the daily crawl resumes by itself
+    hub = Hub(
+        weekly=[run(1, attempt=attempt, Fetch_one="failure")], daily=[run(2, hour=14, Read_two="failure")]
+    )
+    at = datetime(2026, 12, 23, 6, 50, tzinfo=UTC) + timedelta(hours=hours)  # the run ended at 06:47
+    lines, ok = slo.retry(hub, hub.send, "o/r", CONFIG, at)
+    assert ok and len(lines) == 1  # the daily crawl resumes by itself
     assert hub.sent == ["POST /repos/o/r/actions/runs/1/rerun-failed-jobs"] * sent
 
 
-def test_retry_leaves_a_good_run_alone(slo: ModuleType) -> None:
-    hub = Hub(weekly=[run(1, Fetch_one="success")])
-    assert slo.retry(hub, hub.send, "o/r", CONFIG, AT) == [] and hub.sent == []
+def test_a_good_run_for_one_source_leaves_the_others_to_be_retried(slo: ModuleType) -> None:
+    failed = run(1, day=22, hour=14, Fetch_one="failure", Fetch_two="failure", Publish="success")
+    other = run(2, Fetch_two="success", Publish="success")
+    hub = Hub(weekly=[other, failed])
+    slo.retry(hub, hub.send, "o/r", CONFIG, AT.replace(hour=5))
+    assert len(hub.sent) == 1 and "/runs/1/" in hub.sent[0]
+    hub = Hub(weekly=[run(3, hour=9, Fetch_one="success", Publish="success"), other, failed])
+    assert slo.retry(hub, hub.send, "o/r", CONFIG, AT.replace(hour=5)) == ([], True) and hub.sent == []
 
 
-@pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason=".github/ is not in mutants/")
-def test_the_config_names_jobs_and_sources_that_exist(slo: ModuleType) -> None:
+@pytest.mark.parametrize("changed", [{"conclusion": "cancelled"}, {"conclusion": "success"}])
+def test_retry_leaves_a_good_or_a_cancelled_run_alone(slo: ModuleType, changed: dict[str, str]) -> None:
+    hub = Hub(weekly=[run(1, Fetch_one="failure") | changed])
+    assert slo.retry(hub, hub.send, "o/r", CONFIG, AT) == ([], True) and hub.sent == []
+
+
+def test_retry_never_pushes_out_a_run_that_is_waiting(slo: ModuleType) -> None:
+    hub = Hub(weekly=[run(2, hour=9) | {"status": "queued"}, run(1, Fetch_one="failure")])
+    lines, _ = slo.retry(hub, hub.send, "o/r", CONFIG, AT)
+    assert "under way or waiting" in lines[0] and hub.sent == []
+
+
+def test_a_refused_rerun_is_an_error_and_the_next_crawl_is_still_tried(slo: ModuleType) -> None:
+    (slo.FLOWS / "second.yml").write_bytes((slo.FLOWS / "weekly.yml").read_bytes())
+    config = CONFIG | {"workflows": {"weekly.yml": {}, "second.yml": {}}}
+    hub = Hub(weekly=[run(1, Fetch_one="failure")], second=[run(2, Fetch_one="failure")])
+    hub.refuse = "/runs/1/"
+    lines, ok = slo.retry(hub, hub.send, "o/r", config, AT)
+    assert not ok and lines[0].startswith("::error::weekly.yml") and "/runs/2/" in hub.sent[0]
+
+
+@pytest.mark.parametrize(("key", "value", "said"), [("target", 99, "target"), ("target", 1.0, "target"),
+    ("attempts", 0, "attempts"), ("attempts", 2, "one wait"), ("retry_after_hours", 1, "list"),
+    ("sources", "pubic", "sources"), ("sources", ["nope"], "sources"), ("checks", ["gone.yml"], "gone.yml")])  # fmt: skip
+def test_a_wrong_setting_stops_the_run(
+    slo: ModuleType, catalog: Path, tmp_path: Path, key: str, value: Any, said: str
+) -> None:
+    config = yaml.safe_load(yaml.safe_dump(CONFIG))
+    path = tmp_path / "slo.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert slo.settings(path, catalog) == CONFIG
+    (config["workflows"]["weekly.yml"] if key == "sources" else config)[key] = value
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    with pytest.raises(ValueError, match=said):
+        slo.settings(path, catalog)
+
+
+def test_the_config_is_valid_and_names_jobs_that_exist(
+    slo: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A renamed job would otherwise be reported as a miss every week."""
-    config = yaml.safe_load(slo.CONFIG.read_text(encoding="utf-8"))
-    flows = ROOT / ".github" / "workflows"
+    monkeypatch.setattr(slo, "FLOWS", ROOT / ".github" / "workflows")
+    config = slo.settings(slo.CONFIG, ROOT / "catalog")
     for name, rule in config["workflows"].items():
-        jobs = yaml.safe_load((flows / name).read_text(encoding="utf-8"))["jobs"].values()
-        names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
+        jobs = yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values()
+        names = {j["name"].replace("${{ matrix.source }}", "{source}").split("${{")[0] for j in jobs}
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
-        if rule["sources"] != "public":
-            assert all((ROOT / "catalog" / f"{s}.yaml").is_file() for s in rule["sources"])
-    assert all((flows / c).is_file() for c in config["checks"])
+    for name in (*config["workflows"], *config["checks"]):
+        assert slo.last_due(name, AT) <= AT
+    assert [w for w in config["workflows"] if slo.daily(w)] == ["crawl-croi.yml"]
