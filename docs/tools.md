@@ -469,9 +469,10 @@ Every abstract comes with the text held for it (the maintainer's decision of 23 
 public websites, and researchers cite and paraphrase them). Cite any abstract you use and put its findings in your own
 words; conference abstracts are usually preliminary. Where no text is held, the row says so and gives the link.
 
-CROI's abstract text sits in a second private store, read and searched together with its titles. Each conference's
-abstracts have their own private store and are never in the public data release. When a store can't be reached, the
-answer names it and gives that conference's own page.
+CROI's abstract text sits in a second private store, read and searched together with its titles; CROI Foundation
+owns that text and shows it on its public website. Each conference's abstracts have their own private store and are
+never in the public data release. When a store can't be reached, the answer names it and gives that conference's own
+page.
 
 ### `get_publication_outlook`
 

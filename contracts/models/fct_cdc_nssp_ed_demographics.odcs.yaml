@@ -1,0 +1,145 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nssp_ed_demographics
+name: Fact - NSSP ED visit percents by demographic group
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of cdc_nssp_ed_demographics as one fact per week, virus and demographic group (United States), with
+    clinical column names.
+  usage: Read one virus, group and week as published, or follow one group over the weeks. Never add percents across groups,
+    viruses or weeks.
+  limitations: National only; percents of visits, not counts or rates; coded discharge diagnoses; CDC states no suppression
+    rule and no revision policy in this table.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nssp_ed_demographics.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nssp_ed_demographics
+  physicalName: fct_cdc_nssp_ed_demographics
+  physicalType: table
+  logicalType: object
+  description: 'One row per week, virus and demographic group (United States): every row of int_cdc_nssp_ed_demographics,
+    none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        column: place
+        keyedBy: name
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
+  - property: source
+    value: cdc_nssp_ed_demographics
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: MMWR week ending on day (column description) (week_end in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: week_end
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Jurisdiction for summary value; 'United States' only so far (column description) (geography in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: geography
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: COVID-19, Influenza, RSV or Combined (unduplicated patient visits for any one or more of the three),
+      from coded ED discharge diagnoses (column description) (pathogen in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pathogen
+  - name: group_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+    description: 'Demographic category: age group, sex or race and ethnicity (column description) (demographics_type in
+      the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: demographics_type
+  - name: group_value
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 5
+    description: Value for age, sex, or race/ethnicity, as CDC labels it (column description) (demographics_values in
+      the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: demographics_values
+  - name: percent_of_group_visits
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of visits with the specified pathogen and demographic category, of all visits for the specified
+      geography and demographic category and week (column description) (percent_visits in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_visits
+  - name: _snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address,
+      retrieval time and dataset version.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the
+      exact bytes the publisher sent.'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s rules apply, and every row is kept with its value as published.'

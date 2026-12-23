@@ -1,0 +1,209 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nvsn_positivity
+name: NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory Illness, 2017 to Present
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly percent of enrolled children with acute respiratory illness who tested positive for each of nine viruses,
+    by age group, since 2017, from CDC's New Vaccine Surveillance Network (dataset description, https://data.cdc.gov/api/views/kipu-qxy8.json).
+  usage: Read one virus, age group and week as published, or follow one over the weeks. Never add percents across viruses,
+    ages or weeks.
+  limitations: Enrolled children only; surveillance sites only; percents without numbers tested; small denominators footnoted.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/kipu-qxy8
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/kipu-qxy8.json
+    description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/kipu-qxy8.json
+  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+schema:
+- name: cdc_nvsn_positivity
+  physicalName: cdc_nvsn_positivity
+  physicalType: table
+  logicalType: object
+  description: 'Long table: one row per week, virus and age group.'
+  dataGranularityDescription: MMWR week, virus and age group
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/kipu-qxy8.json
+  customProperties:
+  - property: totalRows
+    value: none
+    description: All is the publisher's own all-ages percent, not a sum; no row is ever added.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: pathogen
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: mmwr_week_end
+      provisionalFlag: null
+    description: Condition is the virus in pathogen. A positive test is a laboratory detection, not a case definition.
+      Period is the MMWR week by its end date.
+  properties:
+  - name: mmwr_week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: MMWR week end date, a Saturday (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwr_week_end
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Pathogen variable name, as published (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pathogen
+    quality:
+    - id: pathogen_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - RSV
+        - Influenza
+        - Adenovirus
+        - SARS-CoV-2
+        - HMPV
+        - HCOV
+        - PIV
+        - RV/EV
+        - EV-D68
+      mustBe: 0
+      description: The nine names published on 2026-12-23.
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: NVSN age group with additional sub-groups, written with '---' in front (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_group
+    quality:
+    - id: age_group_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - All
+        - 0-11 months
+        - '--- 0-2 months'
+        - '--- 3-5 months'
+        - '--- 6-11 months'
+        - 12-59 months
+        - '--- 12-23 months'
+        - '--- 24-59 months'
+        - 5-17 years
+        - '--- 5-11 years'
+        - '--- 12-17 years'
+      mustBe: 0
+      description: The age groups published on 2026-12-23.
+  - name: mmwr_week
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MMWR week number (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: mmwr_week
+  - name: pct_positive
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Percent of patients who tested positive for the pathogen that week in the age group: those eligible,
+      enrolled in NVSN and tested (column description).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_positive
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: The percent of enrolled, tested children with acute respiratory illness in one age group who tested positive
+          for the virus that week.
+        isNot: Not a share of all children and not a rate per 100,000.
+    quality:
+    - id: percent_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE pct_positive < 0 OR pct_positive > 100
+      mustBe: 0
+      description: A percent lies between 0 and 100.
+  - name: footnote
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Notes where the percent is based on fewer than 10 patients in the denominator (column description).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: footnote
+    - property: flagFor
+      value: pct_positive
+    - property: flagCodes
+      value:
+        Calculation is based on fewer than 10 patients in the denominator: fewer than 10 children in the denominator
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: Socrata metadata licence 'Public Domain U.S. Government' (read 2026-12-23).
+- property: citation
+  value: Centers for Disease Control and Prevention, New Vaccine Surveillance Network. NVSN Percent Positivity of Viral
+    Detections among Children with Acute Respiratory Illness, 2017 to Present. https://data.cdc.gov/d/kipu-qxy8 (accessed
+    <date>).
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the complete table as a dated, append-only load.
+- property: geographyBasis
+  value: New Vaccine Surveillance Network sites, which the table does not name
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC footnotes percents with fewer than 10 patients in the denominator; the footnote is kept and no value
+      is withheld here.
+- property: openQuestions
+  value:
+  - Why is pct_positive empty on some rows (1,386 of 47,223 on 2026-12-23)?
+  - Which sites does NVSN cover, and does CDC call recent weeks preliminary? The table states neither.
+  - What do HCOV, PIV, HMPV and RV/EV stand for? The column descriptions give only the variable names, so no synonym is
+    declared for them.
+dataset: cdc_nvsn_positivity

@@ -116,10 +116,42 @@ def test_the_base_command_writes_the_step_output(
     mn: ModuleType, repo: dict[str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "out"
-    get = lambda p: {"workflow_runs": [{"head_sha": repo["pr"], "conclusion": "success"}]}  # noqa: E731
+
+    def get(path: str) -> Any:
+        if path.endswith("artifacts?name=left-out-modules"):
+            return {"artifacts": [{"name": "left-out-modules", "expired": False}]}
+        return {"workflow_runs": [{"id": 7, "head_sha": repo["pr"], "conclusion": "success"}]}
+
     assert mn.main(["base", "--repo", REPO, "--github-output", str(out)], get, lambda *a: None) == 0
-    assert out.read_text(encoding="utf-8") == f"base={repo['pr']}\n"
+    assert out.read_text(encoding="utf-8") == f"base={repo['pr']}\nqueue_run=7\n"
     assert capsys.readouterr().out.strip() == repo["pr"]
+
+
+def test_the_queue_comes_from_the_newest_run_that_left_a_record(mn: ModuleType) -> None:
+    runs = [
+        {"id": 5, "path": ".github/workflows/other.yml"},
+        {"id": "5/../x", "path": mn.WORKFLOW},
+        {"id": 4, "path": mn.WORKFLOW},  # cancelled before its shards: no record
+        {"id": 3, "path": mn.WORKFLOW},  # its record expired
+        {"id": 2, "path": mn.WORKFLOW},
+        {"id": 1, "path": mn.WORKFLOW},
+    ]
+    records = {"3": True, "2": False, "1": False}
+    asked: list[str] = []
+
+    def get(path: str) -> Any:
+        asked.append(path)
+        if "/workflows/" in path:
+            return {"workflow_runs": runs}
+        run = path.split("/runs/")[1].split("/")[0]
+        if run not in records:
+            return {"artifacts": []}
+        return {"artifacts": [{"name": "left-out-modules", "expired": records[run]}]}
+
+    assert mn.last_queue_run(get, REPO) == "2"
+    assert "branch=main&status=completed" in asked[0]
+    assert [p.split("/runs/")[1].split("/")[0] for p in asked[1:]] == ["4", "3", "2"]
+    assert mn.last_queue_run(lambda p: {"workflow_runs": []}, REPO) == ""
 
 
 # issues ----------------------------------------------------------------------------------------------------------

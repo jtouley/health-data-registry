@@ -6295,6 +6295,12 @@ def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | 
     return None
 
 
+def _attribution(store: Dataset) -> list[str]:
+    """The attribution line a text store's contract declares (customProperties.attribution), if it declares one."""
+    props = store.contract.raw.get("customProperties") or []
+    return [str(p["value"]) for p in props if p.get("property") == "attribution"]
+
+
 def _linked_text(
     registry: Registry, engine: Engine, ds: Dataset, terms: Sequence[str], notes: list[str]
 ) -> tuple[tuple[Dataset, list[str]] | None, dict[str, str] | None, list[list[str]]]:
@@ -6307,7 +6313,9 @@ def _linked_text(
         return None, None, []
     name = _conference_name(ds)
     try:
-        return linked, *_store_text(engine, linked[0], linked[1], terms)
+        held = _store_text(engine, linked[0], linked[1], terms)
+        notes += _attribution(linked[0])  # the line the text is always given with
+        return linked, *held
     except DeadlineExceeded:
         raise  # out of time: the call's own plain message (DeadlineExceeded is an OSError)
     except QueryRefused as unsearched:
@@ -6318,6 +6326,20 @@ def _linked_text(
             "now. Read each abstract at its link."
         )
     return linked, None, []
+
+
+def _unread_note(engine: Engine, ds: Dataset, name: str, lo: int, hi: int) -> list[str]:
+    """Where a source reads abstracts from its own pages, how many of the years searched didn't parse in full."""
+    if "parse_problems" not in ds.contract.column_names:
+        return []
+    sql = _sql("SELECT count(*) FROM", _q(ds.id), "WHERE parse_problems IS NOT NULL AND year BETWEEN ? AND ?")
+    unread = int(engine.select(ds.id, sql, [lo, hi])[1][0][0])
+    if not unread:
+        return []
+    return [
+        f"{name}: {unread} abstract(s) in the years searched couldn't be read in full from the conference's page (a "
+        "title, number or text may be blank), so a search can miss them; read them at the link."
+    ]
 
 
 @paged("find_prior_work")
@@ -6458,6 +6480,7 @@ def find_prior_work(
         linked, store_text, in_text = _linked_text(registry, engine, ds, [term for _, term in asked], notes)
         if asked and held_text == "NULL" and store_text is None:
             titles_only.append(name)
+        notes += _unread_note(engine, ds, name, lo, hi)
         for i, (_, term) in enumerate(asked):
             pred, ps, ruled[term] = _term_sql(term, held_text)
             if store_text is not None and linked is not None:
@@ -6465,7 +6488,7 @@ def find_prior_work(
             where.append(pred)
             params += ps
         entity = ", ".join(_q(c) for c in linked[1]) if linked else "NULL"  # the key into the text store
-        # One abstract: its DOI, or its contract's key where it has none (CROI: abstract number and year), so the
+        # One abstract: its DOI, or its contract's key where it has none (CROI: its page's address), so the
         # count follows the declared grain whatever page the abstract was read from; its link is its page.
         abstract = _abstract_col(ds, "doi", _key_sql(ds))
         sql = _sql(
@@ -6607,7 +6630,7 @@ def find_prior_work(
         out = [[*k, len(v)] for k, v in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
         notes.insert(
             0,
-            "Counts of abstracts, each counted once (by its DOI, or by its abstract number and year where it has "
+            "Counts of abstracts, each counted once (by its DOI, or by its page's address where it has "
             "none), worked out here from the abstracts that matched. A year the "
             "index holds with no match counts 0; a year it doesn't hold has no row, never 0."
             + (

@@ -1,0 +1,312 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nhsn_nursing_home_resp
+name: Fact - NHSN nursing home respiratory infections and vaccination
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of cdc_nhsn_nursing_home_resp as one fact per week and place, with clinical column names.
+  usage: Read one figure for one place and week. Never add weeks, or the USA or Region rows to states.
+  limitations: Reporting CMS-certified homes only; flu and RSV from January 2025; counts without population rates.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nhsn_nursing_home_resp
+  physicalName: fct_cdc_nhsn_nursing_home_resp
+  physicalType: table
+  logicalType: object
+  description: 'One row per week and place: every row of int_cdc_nhsn_nursing_home_resp, none removed, none added.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        column: jurisdiction
+        keyedBy: name
+      condition:
+        none: One column per virus.
+      time:
+        column: week_end
+        grain: week
+  - property: source
+    value: cdc_nhsn_nursing_home_resp
+  - property: totalRows
+    value: jurisdiction = 'USA' OR jurisdiction LIKE 'Region %'
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'Name of country, region or state (column description): USA, Region 1 to 10, or a state or territory
+      code (jurisdiction in the source).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: jurisdiction
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: Week of data collection, its end date, a Sunday (column description); NHSN's week runs Monday to Sunday
+      (dataset description) (survweekend in the source).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: survweekend
+  - name: residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Total number of residents residing in a nursing home for at least 1 day during the week (column description)
+      (numres in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numres
+  - name: reporting_nursing_homes
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of nursing homes reporting resident data during the week (column description); this column counts
+      homes, not residents (faccount in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: faccount
+  - name: residents_up_to_date_covid
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents up to date with COVID-19 vaccines during the week (column description) (totresuptodate in the
+      source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: totresuptodate
+  - name: percent_up_to_date_covid
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percentage of residents up to date with COVID-19 vaccines during the week (column description) (pct_totresuptodate
+      in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_totresuptodate
+  - name: covid_positive_residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents with a positive test for COVID-19 during the week (column description) (numresc19postest in
+      the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19postest
+  - name: covid_positive_up_to_date
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents positive for COVID-19 during the week who had an up to date vaccine 14 days or more before
+      the test (column description) (numresc19posutd in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19posutd
+  - name: covid_hospitalized_residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week who had a positive COVID-19 test in the last 10 days (column description)
+      (numresc19hosppos in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19hosppos
+  - name: covid_hospitalized_up_to_date
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week who had an up to date vaccine 14 days or more before the positive
+      test (column description) (numresc19hosputd in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresc19hosputd
+  - name: residents_vaccinated_flu
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents who have received the season's influenza vaccine (column description). Empty before influenza
+      reporting was required (numresfluvacc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluvacc
+  - name: percent_vaccinated_flu
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percentage of residents who have received the season's influenza vaccine during the week (column description)
+      (pct_numresfluvacc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_numresfluvacc
+  - name: flu_positive_residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents with a positive test for influenza during the week (column description) (numresflupostest in
+      the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresflupostest
+  - name: flu_positive_vaccinated
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents positive for influenza who had received the season's vaccine 14 days or more before (column
+      description) (numresfluposvacc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluposvacc
+  - name: flu_hospitalized_residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week with a positive influenza test in the last 10 days (column description)
+      (numresfluhosppos in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluhosppos
+  - name: flu_hospitalized_vaccinated
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized who had received the season's influenza vaccine 14 days or more before the positive
+      test (column description) (numresfluhospvacc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresfluhospvacc
+  - name: residents_vaccinated_rsv
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents who have received an RSV vaccine during the week (column description) (numresrsvvacc in the
+      source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvvacc
+  - name: percent_vaccinated_rsv
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percentage of residents who have received an RSV vaccine during the week (column description) (pct_numresrsvvacc
+      in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pct_numresrsvvacc
+  - name: rsv_positive_residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents with a positive test for RSV during the week (column description) (numresrsvpostest in the
+      source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvpostest
+  - name: rsv_positive_vaccinated
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents positive for RSV who had received an RSV vaccine 14 days or more before (column description)
+      (numresrsvposvacc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvposvacc
+  - name: rsv_hospitalized_residents
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized during the week with a positive RSV test in the last 10 days (column description)
+      (numresrsvhosppos in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvhosppos
+  - name: rsv_hospitalized_vaccinated
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Residents hospitalized who had received an RSV vaccine 14 days or more before the positive RSV test (column
+      description) (numresrsvhospvacc in the source).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: numresrsvhospvacc
+  - name: _snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address,
+      retrieval time and dataset version.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: _raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the
+      exact bytes the publisher sent.'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s rules apply, and every row is kept with its value as published.'
