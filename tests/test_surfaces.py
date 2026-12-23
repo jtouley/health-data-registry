@@ -1,4 +1,4 @@
-"""The MCP server, the hosted HTTP server and the CLI are thin adapters over one core (ADR 0027, #51).
+"""The MCP server, the hosted HTTP server and the CLI are thin adapters over one core (ADR 0028, #51).
 
 Statically, no surface module imports the engine's own machinery (duckdb, sqlglot, the SQL guard, the statistics),
 asks the query engine for rows itself, or names a provenance field: those live in the core (registry, query, tools,

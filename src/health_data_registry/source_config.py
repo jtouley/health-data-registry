@@ -1281,6 +1281,52 @@ class HtmlTableConfig(Strict):
 GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "Group", "YTD")
 
 
+# What a pdf_table row read by ``cells: lines`` holds beside LONG_FIELDS, each as printed (adapters/pdf_lines.py): the
+# table's title, the heading above the block, the label the block's own is set in under, the block's label, the
+# line's measure, the note at the right, the page's footnotes, and (metadata) the page's number in the file and the
+# line's place among the report's lines of values, from 1.
+LINE_FIELDS: Final[tuple[str, ...]] = (
+    "table_title", "section", "parent_label", "row_label", "measure", "row_note", "page_notes", "page_number",
+    "row_number",
+)  # fmt: skip
+
+
+class PdfLines(Strict):
+    """The reviewed facts of a table that prints one measure to a line (``cells: lines``): each pattern matches a
+    whole printed text. A block of lines starts at ``first_measure``; ``strata`` are the measures printed under a
+    ``strata_heading`` inside a block, where the measure column is empty, and read as "<heading>: <measure>"."""
+
+    title: str  # the line naming the table; words above the first one are not read
+    # the word heading the measure column; None where no word does, and a line of column headers alone heads a table
+    measure_header: str | None = Field(min_length=1)  # null, said outright: the measure column has no header
+    column_pattern: str  # each value column's header
+    measures: str
+    first_measure: str = Field(min_length=1)
+    strata_heading: str | None = None
+    strata: str | None = None
+    # add the PDF's character spacing after every glyph (pdf_tables.read_pdf): for a report that spaces a row of
+    # figures out to its columns that way, which otherwise reads as one number
+    char_spacing: bool = False
+    # don't read characters painted white (pdf_tables.read_pdf): for a report that hides leftover text that way
+    skip_white_text: bool = False
+    # a line of words that finishes the label of the block above it (a label's explanation in parentheses, printed
+    # under its one line of values), where it would otherwise head the block below
+    label_below: str | None = None
+
+    @field_validator("title", "column_pattern", "measures", "strata_heading", "strata", "label_below")
+    @classmethod
+    def _patterns(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> PdfLines:
+        if not match_whole(self.measures, self.first_measure):
+            raise ValueError("lines.first_measure must be one of lines.measures")
+        if (self.strata_heading is None) != (self.strata is None):
+            raise ValueError("lines.strata_heading and lines.strata are declared together")
+        return self
+
+
 class PdfTableSpec(Strict):
     """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1).
 
@@ -1291,9 +1337,13 @@ class PdfTableSpec(Strict):
     joined with a space, and a header of several levels gives each column its stacked cells joined with
     ``header_separator``. A ruled table may have no group column (``group_header: null``); its rows are then
     grouped, for reconciliation only, by ``section_rows``: a row whose label matches heads the rows under it,
-    up to the next such row (a region and its states)."""
+    up to the next such row (a region and its states).
+    ``lines``: nothing is drawn, and each place or group is a block of lines, one measure to a line, with the
+    periods across (pdf_lines.parse_lines); what its lines look like is declared in ``lines``, its rows are always
+    long and hold LINE_FIELDS, and of the settings below only ``suppression_marks`` applies."""
 
-    cells: Literal["geometry", "ruled"] = "geometry"
+    cells: Literal["geometry", "ruled", "lines"] = "geometry"
+    lines: PdfLines | None = None
     group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])
@@ -1321,6 +1371,13 @@ class PdfTableSpec(Strict):
 
     @model_validator(mode="after")
     def _cells(self) -> PdfTableSpec:
+        if (self.cells == "lines") != (self.lines is not None):
+            raise ValueError(
+                "a table read by lines (cells: lines) declares them in table.lines, and no other does"
+            )
+        unused = self.model_fields_set - {"cells", "lines", "suppression_marks"}
+        if self.cells == "lines" and unused:
+            raise ValueError(f"a table read by lines takes no {sorted(unused)[0]}")
         if self.cells == "geometry" and (
             self.group_header is None or self.section_rows is not None or self.header_separator is not None
         ):
@@ -1412,6 +1469,10 @@ class PdfTableConfig(Strict):
     max_pdf_bytes: int = cap(10_000_000, ceiling=50_000_000)
     max_pdf_pages: int = cap(30, ceiling=200)
 
+    def added_fields(self) -> list[str]:
+        """The metadata this source's table adds to each row, which the contract must declare."""
+        return ["page_number", "row_number"] if self.table.cells == "lines" else []
+
     @field_validator("index_link_pattern")
     @classmethod
     def _pattern(cls, v: str) -> str:
@@ -1452,6 +1513,15 @@ class PdfTableConfig(Strict):
             raise ValueError(
                 "a ruled table with no group column checks its subtotals only within sections; with "
                 "reconcile.total_rows, declare the rows heading them in table.section_rows"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _by_lines(self) -> PdfTableConfig:
+        if self.table.cells == "lines" and (self.layout != "long" or self.reconcile is not None):
+            raise ValueError(
+                "a table read by lines has layout: long, and no reconcile block: check its printed totals with the "
+                "contract's quality rules"
             )
         return self
 

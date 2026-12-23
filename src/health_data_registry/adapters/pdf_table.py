@@ -24,7 +24,8 @@ columns printing the same header are refused: one would overwrite the other.
 With ``item_pages``, the catalog declares each report's landing page instead (a reviewed list, for a publisher
 whose own listings leave part of the series out, as CDC Stacks does for the NNDSS annual tables): each page is
 fetched and must link exactly one report matching ``index_link_pattern`` inside the source's scope, and is kept
-like the index page. ``table.cells: ruled`` reads a table whose every cell is a drawn box from the grid itself.
+like the index page. ``table.cells: ruled`` reads a table whose every cell is a drawn box from the grid itself;
+``table.cells: lines`` reads one that prints a measure to a line with nothing drawn (pdf_lines.py), always long.
 
 The index page is kept as a fetch of the snapshot with no records of its own (its bytes in the raw store, its
 sha256 in the snapshot's identity and manifest), so a snapshot shows which index chose its reports. Every field a
@@ -37,7 +38,7 @@ catalog says so), and never more than the hosted deadline leaves time for (acces
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -54,6 +55,7 @@ from health_data_registry.adapters import (
     with_document,
 )
 from health_data_registry.adapters.extensions import resolved
+from health_data_registry.adapters.pdf_lines import LineSpec, parse_lines
 from health_data_registry.adapters.pdf_tables import (
     PageGeometry,
     TableSpec,
@@ -65,8 +67,10 @@ from health_data_registry.adapters.pdf_tables import (
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import (
+    LINE_FIELDS,
     LONG_FIELDS,
     ExtensionUse,
+    PdfLines,
     PdfTableConfig,
     compile_pattern,
     match_whole,
@@ -194,9 +198,65 @@ class Document:
     table: GuardTable
 
 
+def _facts(uses: Sequence[ExtensionUse], geometry: Sequence[PageGeometry], url: str) -> dict[str, str | None]:
+    return printed_facts(uses, document_text(geometry), url) if uses else {}
+
+
+def _no_clash(facts: Mapping[str, str | None], fields: Collection[str]) -> None:
+    clash = sorted(set(facts) & set(fields))
+    if clash:
+        raise LayoutError(f"a printed fact is named like a table column ({', '.join(clash)})")
+
+
+def line_spec(cfg: PdfTableConfig, declared: PdfLines) -> LineSpec:
+    return LineSpec(
+        title=compile_pattern(declared.title),
+        measure_header=declared.measure_header,
+        column=compile_pattern(declared.column_pattern),
+        measures=compile_pattern(declared.measures),
+        first_measure=declared.first_measure,
+        strata_heading=compile_pattern(declared.strata_heading) if declared.strata_heading else None,
+        strata=compile_pattern(declared.strata) if declared.strata else None,
+        marks=frozenset(cfg.table.suppression_marks),
+        label_below=compile_pattern(declared.label_below) if declared.label_below else None,
+    )
+
+
+def _read_lines(
+    cfg: PdfTableConfig, declared: PdfLines, content: bytes, uses: Sequence[ExtensionUse], url: str
+) -> Document:
+    """A report whose tables print one measure to a line: a record per printed value, with what is printed about it."""
+    geometry = read_pdf(
+        content,
+        max_bytes=cfg.max_pdf_bytes,
+        max_pages=cfg.max_pdf_pages,
+        char_spacing=declared.char_spacing,
+        skip_white_text=declared.skip_white_text,
+    )
+    rows = parse_lines(geometry, line_spec(cfg, declared))
+    if not rows:
+        raise LayoutError(
+            "the report has no table the catalog declares, under a title it declares and with "
+            f"{declared.measure_header or 'column'!r} headers; its layout changed"
+        )
+    facts = _facts(uses, geometry, url)
+    _no_clash(facts, {*LINE_FIELDS, *LONG_FIELDS})
+    out: list[dict[str, str | None]] = []
+    wide: list[dict[str, str | None]] = []
+    for n, r in enumerate(rows, 1):
+        said = (r.title, r.heading, r.parent, r.label, r.measure, r.note, r.footnotes, str(r.page), str(n))
+        rec: dict[str, str | None] = {k: v or None for k, v in zip(LINE_FIELDS, said, strict=True)}
+        wide.append({**rec, **dict(r.cells)})
+        out += [{**rec, LONG_FIELDS[0]: column, LONG_FIELDS[1]: value, **facts} for column, value in r.cells]
+    fields = [*LINE_FIELDS, *dict.fromkeys(c for r in rows for c, _v in r.cells)]
+    return Document(records=out, table=GuardTable(url or "report", fields, wide))
+
+
 def read_document(
     cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionUse] = (), url: str = ""
 ) -> Document:
+    if cfg.table.lines is not None:
+        return _read_lines(cfg, cfg.table.lines, content, uses, url)
     spec = spec_of(cfg)
     ruled = cfg.table.cells == "ruled"
     geometry = read_pdf(content, max_bytes=cfg.max_pdf_bytes, max_pages=cfg.max_pdf_pages, ruled=ruled)
@@ -247,10 +307,8 @@ def read_document(
             ],
             headers,
         )
-    facts = printed_facts(uses, document_text(geometry), url) if uses else {}
-    clash = sorted(set(facts) & ({k for r in wide for k in r} | reserved | set(LONG_FIELDS)))
-    if clash:
-        raise LayoutError(f"a printed fact is named like a table column ({', '.join(clash)})")
+    facts = _facts(uses, geometry, url)
+    _no_clash(facts, {k for r in wide for k in r} | reserved | set(LONG_FIELDS))
     out: list[dict[str, str | None]] = []
     for row, rec, found in zip(rows, wide, checks, strict=True):
         if cfg.layout == "wide":

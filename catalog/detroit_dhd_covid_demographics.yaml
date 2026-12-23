@@ -1,0 +1,73 @@
+id: detroit_dhd_covid_demographics
+title: COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity, all-time totals 2020 to 2026 (Detroit Health Department COVID-19 Archived Dashboard)
+summary: "Detroit Health Department COVID-19 Archived Dashboard, all-time cases and deaths by age, sex, race and ethnicity, 2020-2026. Listed, not hosted (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years: {start: 2020, end: 2026}
+geography: [city]
+shape: surveillance_series
+grain: "One row is one group on one chart of the dashboard's demographic tab (an age group, sex, race or ethnicity, or everyone), with the confirmed or probable COVID-19 cases or deaths counted in Detroit over the whole period."
+refresh: irregular
+licence:
+  # Neither the dashboard nor detroitmi.gov's dashboard pages state terms for reuse of the data (checked
+  # 2026-11-24 on the dashboard). With no terms, nothing is mirrored: read live, never stored or published
+  # (ADR 0009).
+  id: no-terms-stated
+  name: "no reuse terms stated by the publisher, so it is read live and never copied"
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard
+citation: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Demographic Cases. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard (accessed <retrieved_at>)."
+apa:
+  author: "City of Detroit Health Department"
+  publisher: "City of Detroit"
+source:
+  type: tableau
+  host: codtableau.detroitmi.gov
+  dataset: CityofDetroit-PublicCOVIDDashboard
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  # The city's own Tableau Server: a government host under the maintainer's access policy (robots.txt was 404
+  # on 2026-11-24 in any case). Tableau Server builds the data session in JavaScript, so a browser reads it.
+  government_host: true
+  browser: true
+  tableau:
+    views:
+      - view: DemographicCasesDashboard
+        # The tab opens on its selector's 'All Time' (the other choice is the last 90 days); no chart carries a date.
+        period: "All Time"
+        worksheets:
+          "Cases": bbd19e7b20fc339e25dabbd05367fbbe5cb382ec7670be325b1260a9df8ca36c
+          "Cases (probable) (2)": a3ad94a424fbf4fea53ed4a3733fc154ca0cf66cb07bd3892f83ada72d87ccd3
+          "Cases Age bars": 8eb3d87236351f967b9cc19ce3efa25cd7dc0cf2f569d2c199296aa4a8eb6660
+          "Sex Donut": 65d026f5ec7c602736396aee2bf6579021507e169773d5a2c46295220cb2e70f
+          "Race Case Donut": 0e12f42d328e01c2cfb4116b9721e1c0a2a883b6310642d188c18b4555e518b5
+          "Ethnicity Donut": 80f86248268ebd644b7260d6034f9135cf86ea059032d3da94fc08ee5c1ee1fc
+          "Deaths": 224a4cb2222834e2747cea4d101696d39e9d82bc6f35353f3cfa211bf3854f66
+          "Deaths (probable) (3)": 921dfb984268968f99d7e93960e61238a18c75f9abce98e68c98e1d4170e1cbd
+          "Deaths Age Bars": a0ff49f974a77533fc5758d35d70d156da228d96ed93fa1463bbcb95e426bd83
+          "Sex Donut of Death": 0232806e38af500c47f84922e4a668980cb4907cce9d7502a4d0791b62d563ed
+          "Race Death Donut": 6a46075d1f4df2c1a25fc3cadfef46f576587f82d2ec5af2b2b698c7bee956c3
+          "Ethnicity Donut of Death": 84f8181177cf0375bdddf853654b01dc7cdfffbb9cdbafb25bc0e94d60a405cc
+        # A small count of deaths is replaced by a marker in the first field while others can carry the number behind it.
+        suppressed_by:
+          "AGG(Total Records)": "AGG(Tot Records Suppressed)"
+          "AGG(Total Records Probable)": "AGG(Tot Rec Prob Suppressed)"
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes
+caveats:
+  - "All-time totals only: each figure covers the whole pandemic up to the archive (the first case shown is 2020-03-01, the timestamp reads 'Wednesday, May 27', and the last case shown is 2026-05-23). There is no figure for one year."
+  - "Race is unknown for 45,330 of the 188,357 confirmed cases (24%) and ethnicity for 64,369 (34%), read 2026-12-22, so the numbers for the known groups are too low by an unknown amount. Among deaths, race is unknown for 31 of 3,855 and ethnicity for 160."
+  - "The age groups add up to 188,296 confirmed cases, 61 fewer than the total; the dashboard doesn't say why."
+  - "These are counts, not rates, and Detroit's age groups differ in size: a larger count doesn't mean a higher risk."
+  - "Race and ethnicity are two separate splits of the same people, so they are never added together, and a race group can include Hispanic people."
+  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."
+gbd:
+  location_column: null
+  causes:
+    - {condition: covid19, cause: "COVID-19", pathogen: null}
+contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
+semantic_model: semantic/detroit_dhd_covid_demographics.yaml
+status: draft

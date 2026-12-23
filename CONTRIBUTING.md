@@ -101,6 +101,11 @@ A dataset is added in one pull request with four parts:
    computed twice (Polars and independent SQL), sealed with a hash under `eval/sealed/`. The author of the contract
    does not write them.
 
+Each fact about a dataset is written in one of the first three files, once. `make contracts` writes everything that
+repeats it: the staging and intermediate models, the condition lists and the dataset's port in the hub's data product.
+A mart's columns need one more file, its model contract
+([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
+
 `make check-contracts` must pass against the live source. A dataset is merged only after the maintainer has reviewed
 the contract against the publisher's documentation, and the maintainer records that review with
 `health-data-registry decide review` ([docs/dev/README.md](docs/dev/README.md#contract-versions-and-owner-decisions)),

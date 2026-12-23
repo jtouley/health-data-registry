@@ -21,12 +21,16 @@ from sqlglot import exp
 
 from health_data_registry import deadline
 from health_data_registry.period_status import (
+    PART_YEAR,
+    PART_YEARS,
+    PERIOD_END_UNSTATED,
     period_status_sql,
     select_period_status,
     summed_period_status_sql,
 )
 from health_data_registry.registry import (
     Column,
+    Contract,
     Dataset,
     Dimension,
     Metric,
@@ -99,6 +103,8 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "no_discovery_settings": "Use suggest_datasets or search_datasets for the sources that are loaded. To have "
+    "this list set up here, run the Something's wrong helper and mention this message.",
     "no_discovery_index": "Use suggest_datasets or search_datasets for the sources that are loaded; to see what else "
     "a publisher offers, open its own data portal (CDC's is data.cdc.gov).",
     "discovery_index_refused": "Use suggest_datasets or search_datasets for the sources that are loaded, and tell the "
@@ -290,9 +296,11 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
     )
 
 
-def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None]:
-    """The columns that qualify a published figure: its text as printed, and the number printed beside it."""
-    return ds.contract.display_column(column), ds.contract.margin_column(column)
+def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, *tuple[Column, ...]]:
+    """The columns that qualify a published figure: its text as printed, the number printed beside it, and its
+    notes."""
+    c = ds.contract
+    return c.display_column(column), c.margin_column(column), *c.note_columns(column)
 
 
 def _cell_flag_sql(
@@ -301,6 +309,7 @@ def _cell_flag_sql(
     note: Column | None,
     shown_as: Column | None = None,
     margin: Column | None = None,
+    *said: Column,
 ) -> str:
     """What a published cell's flag column says, as SQL: the publisher's flag; its row note, where the cell is empty;
     and, where the text it prints for the figure ('<0.01 [<0.01 - <0.1]') makes it a limit, that text and what it
@@ -321,6 +330,7 @@ def _cell_flag_sql(
             f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
             f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
         )
+    parts += [_q(c.name) for c in said]
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
 
 
@@ -473,6 +483,7 @@ def compile_metric(
         if end is not None:
             period_where.append(f"{col} <= {cast}")
             period_params.append(end)
+        period_where, period_params = _or_spans(ds.contract.column(tcol), period_where, period_params)
 
     group_cols = [dim(g) for g in group_by]
     # A sum never adds across a dimension the semantic model declares non-additive (its values overlap or count
@@ -548,6 +559,7 @@ def compile_metric(
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
+    mark_sel += _span_marks(ds, dims, group_by)
     # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
     through = [
         ds.contract.column(dims[g].column)
@@ -966,6 +978,32 @@ def period_mark_sql(column: Column, expr: str) -> str:
     return f"CASE {whens} END" if whens else "NULL"
 
 
+def _or_spans(column: Column, where: list[str], params: list[Any]) -> tuple[list[str], list[Any]]:
+    """A year filter that also keeps the column's whole spans ("All Time"): no year to compare, so each is kept for
+    any years asked, and its row says what it covers (period_span_sql)."""
+    spans = [label for label, _ in column.period_spans]
+    if not (spans and where):
+        return where, params
+    holds = ", ".join("?" for _ in spans)
+    return [f"(({' AND '.join(where)}) OR {_q(column.name)} IN ({holds}))"], [*params, *spans]
+
+
+def _span_marks(ds: Dataset, dims: Mapping[str, Any], group_by: Sequence[str]) -> list[str]:
+    """The period_mark of each time dimension grouped by that holds whole spans."""
+    columns = (ds.contract.column(dims[g].column) for g in group_by if g in dims and dims[g].type == "time")
+    return [period_span_sql(c, _q(c.name)) + " AS period_mark" for c in columns if c.period_spans]
+
+
+def period_span_sql(column: Column, expr: str) -> str:
+    """SQL for what a whole-span period covers, from the contract's periodSpans, else NULL."""
+    whens = " ".join(
+        f"WHEN CAST({expr} AS VARCHAR) = {_lit(label)} THEN "
+        f"{_lit(f'one total for the whole period {label!r} ({covers}), not a figure for any one year or range of years')}"
+        for label, covers in column.period_spans
+    )
+    return f"CASE {whens} END"
+
+
 # The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or
 # put in a neighbouring group. The dbt marts that label the same column use the same words.
 NOT_IN_A_BAND = "not in a declared group"
@@ -1016,13 +1054,7 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 # through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
-# The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
-# stated: every analysis treats either as a period still in progress, as it does a running total.
-PART_YEAR = "provisional: covers only through"
-PERIOD_END_UNSTATED = (
-    "provisional: the last day this figure covers is not stated, so it may not be the whole year"
-)
-PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED)
+PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, *PART_YEARS)
 PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
 
@@ -1122,6 +1154,12 @@ def newest_release_gaps_sql(
 def _one(value: FilterValue) -> Any:
     """The one value a single-value filter holds, whether it came alone or as a one-item list."""
     return value[0] if isinstance(value, list | tuple) else value
+
+
+def _with_table_status(status: str, contract: Contract) -> str:
+    """A running total's status, then the publisher's statement for the whole table, when it makes one."""
+    wide = period_status_sql(contract)
+    return f"{status} || '; ' || {wide}" if wide else status
 
 
 def _compile_cumulative(
@@ -1242,6 +1280,7 @@ def _compile_cumulative(
         f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
         f"{final_words}' END"
     )
+    status = _with_table_status(status, ds.contract)
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
     ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
     sel = [*(f"c.{_q(g)}" for g in group_by), f"c.v AS {_q(metric.name)}"]

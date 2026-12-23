@@ -1,5 +1,6 @@
 id: nchs_resp_deaths_pct
 title: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
+summary: "NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Health Statistics (NCHS), National Vital Statistics System"
 level: federal

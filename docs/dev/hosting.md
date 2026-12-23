@@ -320,7 +320,9 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart or a wake from sleep
    (without it, `serve --http` on any address but loopback logs a warning at start that it is unset);
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
-   (read-only) for the private stores; `HDR_SOURCES_OFF` to switch sources off. Never put a token or key in a file.
+   (read-only) for the private stores and the
+   [private settings](automation.md#private-settings); `HDR_SOURCES_OFF` to switch sources off. Never put a token or
+   key in a file.
 
    When the server serves a private store, the warm start logs one line after it is done:
    `private stores at start-up: {"<source id>": "<state>", ...}`. It is info when every store is `visible`, and a

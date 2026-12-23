@@ -891,8 +891,12 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
+        "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
+        "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
     }  # fmt: skip
-    assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {"mdhhs_sti_county"}
+    assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {
+        i for i, k in kinds.items() if k == "records"
+    }
 
 
 def test_a_dbt_models_entry_never_moves_a_store_of_rows_to_records(reg: Registry) -> None:

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import textwrap
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,12 @@ from tests import (
     registry_cache,  # caches the real registry before any test module imports it (#1001)
     sharding,
 )
+
+# The discovery settings and the sitemap list are private (private_settings.py): tests read invented ones from a
+# folder, and no token of the developer's or the runner's can send a test to the private dataset. Set here, before
+# any test module reads.
+os.environ["HDR_SETTINGS_DIR"] = str(Path(__file__).resolve().parent / "fixtures" / "settings")
+os.environ.pop("HDR_PRIVATE_HF_TOKEN", None)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -282,6 +290,14 @@ def write_registry(
         rules.read_text(encoding="utf-8"), encoding="utf-8"
     )
     return root
+
+
+def without_whole_load(reg: Registry, dataset_id: str) -> Registry:
+    """A few synthetic rows are never a publisher's whole load: the contract's wholeLoad rules are set aside."""
+    ds = reg.get(dataset_id)
+    quality = tuple(r for r in ds.contract.quality if not r.whole_load)
+    held = replace(ds, contract=replace(ds.contract, quality=quality))
+    return replace(reg, datasets={**reg.datasets, dataset_id: held})
 
 
 def raw_fetch(url: str, payload: object, when: datetime | None = None) -> RawFetch:

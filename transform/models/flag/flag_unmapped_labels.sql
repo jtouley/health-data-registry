@@ -31,6 +31,11 @@ from {{ ref('int_cdc_adult_vax_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('Pneumococcal', 'Tetanus', 'Zoster (Shingles)')
 group by "vaccine"
 union all
+select 'cdc_atlasplus_sti' as dataset, "indicator" as label, count(*) as row_count
+from {{ ref('int_cdc_atlasplus_sti') }}
+where "indicator" is not null and "indicator" not in ('Chlamydia', 'Gonorrhea', 'Primary and Secondary Syphilis', 'Early Non-Primary, Non-Secondary Syphilis', 'Unknown Duration or Late Syphilis', 'Congenital Syphilis')
+group by "indicator"
+union all
 select 'cdc_beam_report' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_cdc_beam_report') }}
 where "pathogen" is not null and "pathogen" not in ('Salmonella', 'STEC', 'Campylobacter', 'Shigella', 'Vibrio')

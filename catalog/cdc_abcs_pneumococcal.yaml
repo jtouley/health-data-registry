@@ -1,5 +1,6 @@
 id: cdc_abcs_pneumococcal
 title: Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae
+summary: "ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Active Bacterial Core surveillance (ABCs)"
 level: federal

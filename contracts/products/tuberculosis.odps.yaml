@@ -26,20 +26,22 @@ description:
     views yet (#589). WHO's figures, when they join, are read per question, kept in memory only, and shown with
     WHO's terms. Every contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, tuberculosis, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.3.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_tb_reporting_areas
     version: 0.2.0
     contractId: fct_cdc_tb_reporting_areas
+# END generated ports
 outputPorts:
   - name: tb_nndss_weekly
     description: >-
       Weekly provisional TB cases by state, New York City and territory (CDC NNDSS), with CDC's flag and what it
       means.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: tb_nndss_weekly
     customProperties:
       - {property: firstPort, value: true}

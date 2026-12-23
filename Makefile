@@ -94,7 +94,7 @@ serve: ## Run the MCP server locally
 serve-http: ## Run the hosted read-only server over Streamable HTTP on port 7860 (docs/dev/hosting.md)
 	$(UV) run health-data-registry serve --http --host 127.0.0.1 --port 7860
 
-contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/
+contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/, and the data products' ports and views' columns in contracts/
 	$(UV) run python -m health_data_registry.transform_gen
 
 transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then pin the build and dbt build (models and tests, the live-only and private-tier sources' too) on the synthetic fixtures in tests/fixtures/transform, then the bad-fixture, live-parity and corrupt-raw checks, as CI runs it

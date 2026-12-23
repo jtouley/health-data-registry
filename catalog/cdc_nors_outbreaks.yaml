@@ -1,5 +1,6 @@
 id: cdc_nors_outbreaks
 title: National Outbreak Reporting System (NORS)
+summary: "CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Emerging and Zoonotic Infectious Diseases, National Outbreak Reporting System (NORS)"
 level: federal

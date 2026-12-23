@@ -115,6 +115,7 @@ class FetchRefused(Exception):
         status: int | None = None,
         location: str | None = None,
         retry_after: float | None = None,
+        final: bool = False,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -122,6 +123,9 @@ class FetchRefused(Exception):
         self.status = status
         self.location = location  # where a redirect pointed, when the fetch stopped at one
         self.retry_after = retry_after  # seconds the publisher asked us to wait (Retry-After on 429 or 503)
+        self.final = (
+            final  # never asked again, whatever the status (a file refused to the browser, a 429 included)
+        )
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,8 @@ class FetchResult:
     retrieved_at: datetime  # UTC
     method: str = "GET"
     request_sha256: str | None = None  # a POST: the sha256 of the exact body bytes sent (hard rule 8)
+    etag: str | None = None  # the publisher's validators, for a conditional request next time
+    last_modified: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -670,6 +676,7 @@ def fetch(
                     else None,
                 )
             content_type = response.getheader("Content-Type")
+            etag, modified = response.getheader("ETag"), response.getheader("Last-Modified")
             content = _read_body(response, connection.live_socket, deadline, max_bytes, read_timeout)
             if watchdog.fired:  # the read ended because the watchdog cut it, not at the end
                 raise _timed_out()
@@ -711,4 +718,6 @@ def fetch(
             retrieved_at=datetime.now(UTC),
             method=method,
             request_sha256=hashlib.sha256(body).hexdigest() if body is not None else None,
+            etag=etag,
+            last_modified=modified,
         )

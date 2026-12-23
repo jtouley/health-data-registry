@@ -19,6 +19,7 @@ select
   "rate_type" as "rate_type",
   "estimate" as "estimate",
   case when "estimate" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "value_status",
+  "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_respnet') }}

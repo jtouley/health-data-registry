@@ -64,12 +64,14 @@ schema:
       later declaration shows here; the mart's singular test in transform/tests checks that no row is one, and this view
       keeps the mart's rows exactly (its row-count test).
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The catalogued source every row comes from, cdc_lyme_county (CDC''s Lyme disease cases by county, 2022 onward):
-      name it beside every number, and never add its counts to another source''s.'
+    description: 'The catalogued source every row comes from, cdc_lyme_county (CDC''s Lyme disease cases by county, 2022
+      onward): name it beside every number, and never add its counts to another source''s.'
     customProperties:
     - property: role
       value: attribute
@@ -118,8 +120,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 2
-    description: 'State of residence as published: a two-letter postal abbreviation, ''Suppressed'' when CDC withheld it to
-      protect privacy, or ''Unknown'' when it was not reported. state_status says which.'
+    description: 'State of residence as published: a two-letter postal abbreviation, ''Suppressed'' when CDC withheld it
+      to protect privacy, or ''Unknown'' when it was not reported. state_status says which.'
     customProperties:
     - property: role
       value: dimension
@@ -132,9 +134,9 @@ schema:
     primaryKey: true
     primaryKeyPosition: 3
     description: 'County of residence as published: a five-digit FIPS code, two digits for the state and three for the county,
-      kept as text so the leading zero stays; ''Suppressed'' when CDC withheld it, ''Unknown'' when it was not reported. Connecticut''s
-      codes change to its planning regions from 2023, so its counties don''t line up across 2022 and 2023. county_status says
-      which.'
+      kept as text so the leading zero stays; ''Suppressed'' when CDC withheld it, ''Unknown'' when it was not reported.
+      Connecticut''s codes change to its planning regions from 2023, so its counties don''t line up across 2022 and 2023.
+      county_status says which.'
     customProperties:
     - property: role
       value: dimension
@@ -146,8 +148,8 @@ schema:
     required: true
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): US- and the county''s five-digit FIPS code where
       fips holds one exactly as sent, for example US-26163. Any other row says ''not keyed'' and why: a suppressed or unknown
-      county is not keyed, even where state names the state, so a figure built on this key counts those rows in no state (state
-      and state_status still say where they belong).'
+      county is not keyed, even where state names the state, so a figure built on this key counts those rows in no state
+      (state and state_status still say where they belong).'
     customProperties:
     - property: role
       value: dimension
@@ -159,8 +161,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 4
-    description: 'Surveillance case classification by local and state public health authorities: Confirmed or Probable, as
-      published.'
+    description: 'Surveillance case classification by local and state public health authorities: Confirmed or Probable,
+      as published.'
     customProperties:
     - property: role
       value: dimension
@@ -172,7 +174,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 5
-    description: 'Patient sex as reported to health authorities: Female, Male, Unknown, or Suppressed when CDC withheld it.'
+    description: 'Patient sex as reported to health authorities: Female, Male, Unknown, or Suppressed when CDC withheld
+      it.'
     customProperties:
     - property: role
       value: dimension
@@ -206,7 +209,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether CDC published a count for the row: ''published'', or ''not published: the publisher''s cell is empty''.'
+    description: 'Whether CDC published a count for the row: ''published'', or ''not published: the publisher''s cell is
+      empty''.'
     customProperties:
     - property: role
       value: attribute
@@ -217,8 +221,8 @@ schema:
     logicalType: string
     required: true
     description: 'What the state column holds, in words: ''two-letter state postal code''; ''suppressed by CDC (fewer than
-      5 records share the group)''; ''not reported (Unknown)''; or ''not a two-letter state postal code or a CDC marker: a
-      label to review''. Only a postal code places the cases in a state; the others count in the nation only.'
+      5 records share the group)''; ''not reported (Unknown)''; or ''not a two-letter state postal code or a CDC marker:
+      a label to review''. Only a postal code places the cases in a state; the others count in the nation only.'
     customProperties:
     - property: role
       value: attribute
@@ -228,11 +232,11 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What the fips column holds, in words: ''five-digit county FIPS code''; ''suppressed by CDC (fewer than 5
-      records share the group)''; ''not reported (Unknown)''; or ''not a five-digit county FIPS code or a CDC marker: a label
-      to review''. A row with a county code but an unknown or suppressed state counts in that county when rows are added by
-      fips, yet in no state''s figure, so county and state sums can disagree for those rows (an open question in the source
-      contract).'
+    description: 'What the fips column holds, in words: ''five-digit county FIPS code''; ''suppressed by CDC (fewer than
+      5 records share the group)''; ''not reported (Unknown)''; or ''not a five-digit county FIPS code or a CDC marker:
+      a label to review''. A row with a county code but an unknown or suppressed state counts in that county when rows are
+      added by fips, yet in no state''s figure, so county and state sums can disagree for those rows (an open question in
+      the source contract).'
     customProperties:
     - property: role
       value: attribute
@@ -242,8 +246,8 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: True for a row the source contract declares a total of other rows. The contract declares none, so every row
-      is one group of cases and rows add up.
+    description: True for a row the source contract declares a total of other rows. The contract declares none, so every
+      row is one group of cases and rows add up.
     customProperties:
     - property: role
       value: attribute

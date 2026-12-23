@@ -26,20 +26,22 @@ description:
     product views yet. CDC's STI rates by state (cdc_sti_state_rates, #376) join when that source merges. Every
     contract is a draft until the maintainer reviews it.
 tags: [infectious-disease, sti, syphilis, gonorrhea, chlamydia, surveillance]
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.2.1
+    version: 0.3.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_sti_annual
     version: 0.2.0
     contractId: fct_cdc_sti_annual
+# END generated ports
 outputPorts:
   - name: sti_nndss_weekly
     description: >-
       Weekly provisional cases of chancroid, chlamydia, gonorrhea, mpox, primary and secondary syphilis and congenital
       syphilis by state, New York City and territory (CDC NNDSS), each with CDC's flag and what it means.
     type: tables
-    version: 0.1.3
+    version: 0.2.0
     contractId: sti_nndss_weekly
     customProperties:
       - {property: firstPort, value: true}

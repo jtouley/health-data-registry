@@ -37,7 +37,7 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place), hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
@@ -52,7 +52,7 @@ The same list, as the server itself describes each tool to Claude:
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came from. |
-| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, and the maintainer's own list of Michigan sources. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -573,7 +573,7 @@ its percents, weighted by the published intervals where they exist.
 | `condition` | yes | A condition, reported as counts or as the publisher's own rate, percent or estimate |
 | `location` | yes | One place |
 | `year_start`, `year_end` | no | The years to fit; all years by default |
-| `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly or yearly figures: `true` also fits a period still in progress, which is left out by default |
+| `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly figures: `true` also fits a week still in progress, which is left out by default. A part year is never fitted as a whole one |
 | `weeks` | no | For a weekly series: how many of the latest weeks to fit (default 8, at least 3) |
 | `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other. A trend in rates that may mislead (screening counts, animal counts, part of a place) is fitted with a note, as in [`get_rate`](#get_rate) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
@@ -583,7 +583,8 @@ its percents, weighted by the published intervals where they exist.
 `observation_type`, `computed`. The fit is split where the contract records a case-definition change; the parts
 are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
 open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
-change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
+change. Where the publisher advises against putting some years in a trend, a second row gives the same trend without
+them. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
 (Student's t replaces the normal there), so read the `dispersion` column beside it. A count of some ages only
 (as under [`get_rate`](#get_rate)) is fitted on the population of those ages when every year fitted has one;
