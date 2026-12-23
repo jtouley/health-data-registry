@@ -1,9 +1,12 @@
-"""scripts/last_good.py: which earlier pull stands in for a source this refresh didn't pull."""
+"""scripts/last_good.py: which earlier pull stands in for a source this refresh didn't pull, and how one made under
+an earlier contract is rebuilt from its own raw bytes."""
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import urllib.error
+from datetime import UTC, datetime
 from email.message import Message
 from pathlib import Path
 from types import ModuleType
@@ -11,6 +14,12 @@ from typing import Any
 
 import pytest
 import yaml
+
+import health_data_registry.registry as registry_module
+from health_data_registry.crawl import rebuild_dataset, refresh_dataset
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.store import RawFetch, latest_snapshot
+from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 REFRESH = ".github/workflows/refresh.yml"
@@ -121,3 +130,85 @@ def test_a_brief_github_error_is_asked_again_and_a_refusal_is_not(lg: ModuleType
     with pytest.raises(urllib.error.HTTPError):
         fails(404)("/x")
     assert len(asked) == 1
+
+
+PULLED = datetime(2026, 12, 8, 6, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def kept(tmp_path: Path, registry: Registry) -> Path:
+    def get(url: str) -> RawFetch:
+        return raw_fetch(url, RECORDS if "offset=0" in url else [], PULLED)
+
+    refresh_dataset(registry.get("toy_cases"), tmp_path / "kept", get)
+    return tmp_path / "kept"
+
+
+def later(tmp_path: Path, contract: str) -> Registry:
+    return load_registry(write_registry(tmp_path / "later", contract=contract))
+
+
+def test_a_rebuild_keeps_the_pull_date_urls_and_hashes(tmp_path: Path, kept: Path) -> None:
+    before = latest_snapshot(kept, "toy_cases")
+    assert before is not None
+    reg = later(tmp_path, CONTRACT.replace("version: 0.1.0", "version: 0.2.0"))
+    new = rebuild_dataset(reg.get("toy_cases"), kept, tmp_path / "again")
+    old = before[1]
+    assert new.contract_version == "0.2.0" and new.snapshot_id != old.snapshot_id
+    assert new.retrieved_at == old.retrieved_at == PULLED.isoformat()
+    assert (new.source_urls, new.raw_sha256) == (old.source_urls, old.raw_sha256)
+    assert new.row_count == old.row_count == len(RECORDS)
+    meta = tmp_path / "again" / "raw_records" / "toy_cases" / f"{new.snapshot_id}.meta.json"
+    assert [f["retrieved_at"] for f in json.loads(meta.read_text())["fetches"]] == [PULLED.isoformat()]
+    assert latest_snapshot(kept, "toy_cases") == before  # the kept pull is only read
+
+
+def rebuild(lg: ModuleType, monkeypatch: pytest.MonkeyPatch, reg: Registry, kept: Path) -> int:
+    monkeypatch.setattr(registry_module, "load_registry", lambda: reg)
+    out = str(kept.parent / "again")
+    return int(lg.main(["rebuild", "--lake", str(kept), "--out", out, "--sources", '["toy_cases"]']))
+
+
+def test_the_command_hands_on_the_rebuilt_lake(
+    lg: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kept: Path, registry: Registry
+) -> None:
+    assert rebuild(lg, monkeypatch, registry, kept) == 0
+    assert latest_snapshot(tmp_path / "again", "toy_cases") is not None
+
+
+@pytest.mark.parametrize(
+    "contract",
+    [
+        # A field the saved bytes don't carry, and a required value they leave empty.
+        CONTRACT.replace("sourceField, value: m2", "sourceField, value: m9"),
+        CONTRACT.replace("logicalType: integer\n        description: Confirmed", "logicalType: integer\n"
+                         "        required: true\n        description: Confirmed"),
+    ],
+)  # fmt: skip
+def test_a_rebuild_that_fails_a_check_is_left_to_a_fetch(
+    lg: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kept: Path, contract: str
+) -> None:
+    assert contract != CONTRACT
+    assert rebuild(lg, monkeypatch, later(tmp_path, contract), kept) == 1
+    assert not (tmp_path / "again").exists()
+
+
+@pytest.mark.parametrize("damage", ["raw", "meta"])
+def test_a_pull_without_its_bytes_or_fetch_dates_is_not_rebuilt(
+    lg: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    kept: Path,
+    registry: Registry,
+    damage: str,
+) -> None:
+    path = next((kept / "raw").iterdir()) if damage == "raw" else next(kept.glob("raw_records/*/*.meta.json"))
+    path.unlink()
+    assert rebuild(lg, monkeypatch, registry, kept) == 1
+    assert not (tmp_path / "again").exists()
+
+
+def test_the_workflow_asks_the_publisher_only_when_a_rebuild_fails() -> None:
+    text = (ROOT / ".github/workflows/refresh.yml").read_text(encoding="utf-8")
+    tried = text.index("if uv run --no-sync python scripts/last_good.py rebuild")
+    assert tried < text.index('if ! uv run --no-sync health-data-registry fetch "$source"')

@@ -78,7 +78,10 @@ ends green with a notice and does nothing. Each starts working on its next run a
    **last-good** (main only) finds, for each public source with no new pull in this run, its newest pull from a
    refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
    that was down and a run that asked for only some sources. A pull the gate held is never used. One made under an
-   earlier contract is pulled again. The kept pull goes through the same build, tests and gate as a new one, and its
+   earlier contract is rebuilt under the current one from the pull's own raw bytes (`raw/<sha256>`), with no
+   network: a new snapshot with the same URLs, hashes and retrieval dates, so it never looks freshly fetched.
+   Every check a refresh and a release make runs on it. If it can't be rebuilt (the bytes don't answer what the
+   source now asks, or a check fails), it is pulled again, and the run stops if that fails too. The kept pull goes through the same build, tests and gate as a new one, and its
    own retrieval date shows in every answer. A public source with no published pull still holds the release.
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on

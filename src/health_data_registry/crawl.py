@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import logging
 import random
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,7 +34,9 @@ from health_data_registry.store import (
     Manifest,
     RawFetch,
     build_snapshot,
+    latest_snapshot,
     refuse_method_keys,
+    verify_raw,
     write_ndjson,
     write_raw,
 )
@@ -945,6 +948,72 @@ def refresh_dataset(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | Non
         close("the load finished without asking for it")
     streaks.succeeded(ds.id)
     return manifest
+
+
+class CantRebuild(ValueError):
+    """A kept load can't be read again from its own saved bytes."""
+
+
+def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
+    """A new snapshot in ``out`` of the load ``kept``'s LATEST names, read again under the current contract from
+    that load's own raw bytes: nothing is fetched. Each fetch keeps its URL, sha256 and retrieved_at, so the copy
+    is dated as it was pulled, and every check a refresh makes runs on it. ``kept`` is only read. Raises when the
+    load can't answer a request the current catalog entry makes, or a check fails."""
+    if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
+        raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+    found = latest_snapshot(kept, ds.id)
+    if found is None:
+        raise CantRebuild(f"{ds.id}: there is no kept load to read again")
+    old = found[1]
+    meta_file = kept / "raw_records" / ds.id / f"{old.snapshot_id}.meta.json"
+    if old.partial or not meta_file.is_file():
+        raise CantRebuild(
+            f"{ds.id}: the kept load is partial or doesn't record when each of its files was fetched"
+        )
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
+        raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
+    verify_raw(kept, old.raw_sha256)
+    return _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None)
+
+
+def _replay(ds: Dataset, kept: Path, meta: Mapping[str, Any], notes: Sequence[str]) -> PoliteGetter:
+    """A getter that answers only from one kept load's saved fetches, each once, and refuses anything else."""
+    from health_data_registry.access import redact_url
+    from health_data_registry.fetch import FetchRefused
+
+    saved: dict[tuple[str, int | None], list[Mapping[str, Any]]] = {}
+    for f in meta["fetches"]:
+        saved.setdefault((f["url"], f.get("request_index")), []).append(f)
+
+    def get(url: str, request: int | None = None) -> RawFetch:
+        shown = redact_url(url)
+        left = saved.get((shown, request))
+        sent = (
+            None
+            if request is None
+            else hashlib.sha256(_declared(ds.entry.source, url, request)[0]).hexdigest()
+        )
+        if not left or left[0].get("request_sha256") != sent:
+            raise FetchRefused("not_saved", f"{shown} is not among the kept load's saved fetches")
+        f = left.pop(0)
+        return RawFetch(url=shown, content=(kept / "raw" / f["sha256"]).read_bytes(), sha256=f["sha256"],
+                        retrieved_at=datetime.fromisoformat(f["retrieved_at"]), capture_url=f.get("capture_url"),
+                        method=f.get("method", "GET"), request_sha256=sent, request_index=request)  # fmt: skip
+
+    def declarer(source: Source) -> Callable[[str], Iterator[RawFetch]]:
+        request = getattr(source.config(), "request", None)
+        count = 0 if request is None else len(request.payloads())
+        return lambda url: (get(url, i) for i in range(count))
+
+    # The access notes of the original pull are part of its provenance, so the new snapshot carries them too.
+    return PoliteGetter(
+        get=get,
+        overridden=list(meta.get("robots_overrides") or []),
+        robots_overrides=[n for n in notes if n.startswith("robots_overridden")],
+        bound=lambda _source: get,
+        declarer=declarer,
+    )
 
 
 def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> Manifest:
