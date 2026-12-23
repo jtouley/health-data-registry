@@ -2,7 +2,7 @@
 
 Usage:
   python scripts/mutate_changed.py [--base origin/main] [--floor 70] [--all]       # local: `make mutate`
-  python scripts/mutate_changed.py --list [--base origin/main] [--all]             # CI: shard ids as JSON
+  python scripts/mutate_changed.py --list [--base origin/main] [--all] [--left-out F]  # CI: shard ids as JSON
   python scripts/mutate_changed.py --module SHARD --base SHA --report out.json     # CI: one shard
   python scripts/mutate_changed.py --aggregate DIR --expect '["m", ...]'           # CI: floor on the total
 
@@ -24,6 +24,10 @@ The split is computed from the module's source and the changed functions alone, 
 module now splits differently (the source or the scope changed, or another Python's ast) is refused. A
 shard of a split module checks that every mutant of the module matches exactly one shard of the split, and fails
 if one does not. A shard none of whose names matches a generated mutant has nothing to mutate, and passes.
+
+One CI matrix runs at most 256 jobs. --list never fails for the size of the work: a plan that does not fit is
+partial (plan_shards), says on stderr which modules it leaves out, and writes them to --left-out. The workflow
+ends such a run red, so what was left out stays in the next run's range. A local run has no limit.
 
 It fails closed: a shard whose baseline failed, whose run left mutants not checked, interrupted or crashed
 (segfault), whose module has a mutant no shard covers, or that left no report fails the whole check, and so does
@@ -48,7 +52,7 @@ import subprocess
 import sys
 import threading
 import tokenize
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -90,8 +94,8 @@ SEP = "ǁ"
 # Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count).
 # SHARD_TARGET is the size a shard starts from, and plan_shards grows it only as far as the run needs to fit one CI
 # matrix: from SHARD_TARGET in steps of SHARD_TARGET_STEP up to MAX_SHARD_TARGET, the first size whose shards number
-# at most MAX_SHARDS. Every mutant still runs; only the shards are fewer and larger. The size is chosen per run, from
-# the modules it mutates, so a growing codebase never needs a hand-raised SHARD_TARGET (that cycle, 40 to 440 in
+# at most MAX_SHARDS. Up to there every mutant still runs; only the shards are fewer and larger. The size is chosen
+# per run, from the modules it mutates, so a growing codebase never needs a hand-raised SHARD_TARGET (that cycle, 40 to 440 in
 # PRs of their own, ended with #918). A shard job finds its size again from its id's split hash
 # (listed_split), so shard ids do not change format.
 #
@@ -99,21 +103,25 @@ SEP = "ǁ"
 # registry.py's at 13 a minute (most tests load the registry, so each of its mutants runs most of the suite). Setup
 # comes on top (3.5 to 6.5 minutes then; with mutmut_scope about 7 minutes for sql_guard, most of it mutmut's stats
 # and clean test runs). crawl.py's shards ran slowest: its slowest shard scaled to about 29 minutes at 400 (32 at 440).
-# The shard job's timeout-minutes in .github/workflows/mutation.yml (60) is the hard stop, so MAX_SHARD_TARGET is
-# the timing guard, and it leaves room for setup and the estimate's error: at 560 crawl.py's slowest shard scales to
-# about 41 minutes of mutants, 53 if the estimate is 1.3 times low, and with 7 minutes of setup about 60, only just
-# inside 60: the next growth needs a second matrix or a longer timeout. An ordinary shard takes about 10 minutes at
-# 560 (560 / 54). Past it plan_shards fails and says so,
-# rather than plan shards that would hit the stop; the fix then is a second matrix, or a longer timeout with a
-# larger MAX_SHARD_TARGET (tests/test_mutate_changed.py checks the two together).
+# The shard job's timeout-minutes in .github/workflows/mutation.yml (90) is the hard stop, so MAX_SHARD_TARGET is
+# the timing guard, and it leaves room for setup and the estimate's error: at 800 crawl.py's slowest shard scales to
+# about 58 minutes of mutants, 75 if the estimate is 1.3 times low, and with 7 minutes of setup about 82, inside 90.
+# An ordinary shard takes about 15 minutes at 800 (800 / 54). A run that does not fit even at 800 is partial:
+# plan_shards keeps the whole modules that fit one matrix and names the ones it leaves out, and the workflow's run
+# ends red, so the next one covers the same range. Planning them all again takes a second matrix, or a longer timeout
+# with a larger MAX_SHARD_TARGET (tests/test_mutate_changed.py checks the two together).
+#
+# 800 is the smallest step that planned every module (--list --all) in under 200 shards on 23 Dec 2026 (198, from
+# about 92,000 estimated mutants; at 560 it took all 256). Larger sizes buy little: 83 of those 198 shards are
+# already one whole module each, so the next large growth needs a second matrix.
 SHARD_TARGET = 440
 SHARD_TARGET_STEP = 20
-MAX_SHARD_TARGET = 560
+MAX_SHARD_TARGET = 800
 # registry.py's own size at SHARD_TARGET (440); it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
 # Its parse_contract is about 416 estimated mutants, and a function splits into at most ten last-digit parts, so a
 # size under a tenth of the heaviest function gives every part its own shard; above about 83 two parts can share a
 # shard. A shard of 110 estimated mutants holds about 77 to 143 real ones, so at registry.py's 13 a minute it takes
-# about 6 to 11 minutes plus setup (about 7 to 13 at 130, its size when SHARD_TARGET reaches 520), well inside the 60.
+# about 6 to 11 minutes plus setup (about 11 to 20 at 200, its size when SHARD_TARGET reaches 800), well inside the 90.
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 110}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
@@ -719,26 +727,57 @@ def unassigned_mutants(names: list[str], module: str, bins: list[list[Unit]]) ->
     return out
 
 
-def plan_shards(mods: list[str]) -> tuple[int, list[str]]:
-    """The run's shard size and every shard of the modules to mutate, module by module, shards in order: at the
-    smallest size of shard_targets whose shards fit one CI matrix (MAX_SHARDS). A ValueError when none does."""
+@dataclass
+class Plan:
+    """The shards of one run: their size, their ids, and the modules one CI matrix had no room for (name to the
+    shards it would have taken). left_out is empty when the plan is complete."""
+
+    target: int
+    shards: list[str]
+    left_out: dict[str, int] = field(default_factory=dict)
+
+
+def plan_shards(mods: list[str], changed: Collection[str] = (), limit: int | None = None) -> Plan:
+    """The plan for the modules to mutate, shards module by module and in order: at the smallest size of
+    shard_targets whose shards number at most `limit` (default MAX_SHARDS, what one CI matrix runs). When none
+    does, the plan at the largest size is partial: whole modules only (aggregate refuses part of one), taken while
+    they fit, those in `changed` first and then the rest, each group by name."""
+    limit = MAX_SHARDS if limit is None else limit
     picked = select_modules(mods)
-    out: list[str] = []
+    per_module: dict[str, list[str]] = {}
+    target = SHARD_TARGET
     for target in shard_targets():
-        out = [s for m in picked for s in shard_ids(m, module_shards(m, target))]
-        if len(out) <= MAX_SHARDS:
-            return target, out
-    raise ValueError(
-        f"The run needs {len(out)} shards even at the largest shard size ({MAX_SHARD_TARGET} estimated mutants),"
-        f" more than the {MAX_SHARDS} jobs one CI matrix can run. Larger shards would run into the shard job's"
-        " timeout-minutes in .github/workflows/mutation.yml, so MAX_SHARD_TARGET in scripts/mutate_changed.py is"
-        " the limit: split the run across two matrices, or raise that timeout and MAX_SHARD_TARGET together."
+        per_module = {m: shard_ids(m, module_shards(m, target)) for m in picked}
+        if sum(map(len, per_module.values())) <= limit:
+            break
+    kept: set[str] = set()
+    room = limit
+    for m in sorted(picked, key=lambda m: (m not in changed, m)):
+        if len(per_module[m]) <= room:
+            kept.add(m)
+            room -= len(per_module[m])
+    return Plan(
+        target,
+        [s for m in picked if m in kept for s in per_module[m]],
+        {m: len(per_module[m]) for m in picked if m not in kept},
+    )
+
+
+def partial_report(plan: Plan) -> str:
+    """What a partial plan says about itself: how much it runs, and every module it leaves out."""
+    planned = len({parse_shard_id(s)[0] for s in plan.shards})
+    left = "".join(f"\n  left out: {m} ({n} shard{'s' if n > 1 else ''})" for m, n in plan.left_out.items())
+    return (
+        f"PARTIAL RUN: the work does not fit the {MAX_SHARDS} jobs one CI matrix can run, even at the largest shard"
+        f" size ({plan.target} estimated mutants). Planned {len(plan.shards)} shards of {planned} modules, changed"
+        f" modules first and then by name. Not mutated by this run: {len(plan.left_out)} modules."
+        f"{left}"
     )
 
 
 def list_shards(mods: list[str]) -> list[str]:
-    """Every shard of the modules to mutate, at the run's shard size (plan_shards)."""
-    return plan_shards(mods)[1]
+    """Every shard one CI matrix runs for the modules to mutate (plan_shards)."""
+    return plan_shards(mods).shards
 
 
 def all_modules() -> list[str]:
@@ -751,7 +790,32 @@ def all_modules() -> list[str]:
 
 def list_json(mods: list[str]) -> str:
     """The `--list` output: one JSON array of shard ids on one line, ready for a CI matrix."""
-    return json.dumps(list_shards(mods), separators=(",", ":"))
+    return _one_line(list_shards(mods))
+
+
+def _one_line(items: list[str]) -> str:
+    return json.dumps(items, separators=(",", ":"))
+
+
+def print_plan(mods: list[str], every_module: bool, base: str, left_out: Path | None) -> int:
+    """`--list`: the matrix on stdout, what a partial plan leaves out on stderr and in `left_out`. With --all, a
+    partial plan puts the modules changed since `base` first; when git can't say which those are, it says so and
+    goes by name."""
+    plan = plan_shards(mods, () if every_module else mods)
+    if every_module and plan.left_out:
+        try:
+            plan = plan_shards(mods, changed_modules(base))
+        except (ValueError, subprocess.CalledProcessError):
+            print(
+                f"The modules changed since {base} are unknown (no merge base): planned by name.",
+                file=sys.stderr,
+            )
+    if plan.left_out:
+        print(partial_report(plan), file=sys.stderr)
+    if left_out:
+        left_out.write_text(_one_line(list(plan.left_out)) + "\n", encoding="utf-8")
+    print(_one_line(plan.shards))
+    return 0
 
 
 def select_shards(ids: list[str]) -> list[str]:
@@ -1201,6 +1265,12 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FILE",
         help="nightly CI: mutmut's stats over every test, to FILE",
     )
+    ap.add_argument(
+        "--left-out",
+        type=Path,
+        metavar="FILE",
+        help="with --list: write the modules the plan leaves out to FILE, as a JSON array ([] when complete)",
+    )
     ap.add_argument("--report", type=Path, help="with --module: write the shard's counts here as JSON")
     ap.add_argument(
         "--stats",
@@ -1257,10 +1327,10 @@ def main(argv: list[str] | None = None) -> int:
         if not a.all:
             set_scope(mods, base)  # only the functions the change touches (--all: every function)
         if a.list:
-            print(list_json(mods))
-            return 0
-        shards = list_shards(mods)
-    except ValueError as e:  # no merge base, a strange file name, too many shards: say so, never a traceback
+            return print_plan(mods, a.all, base, a.left_out)
+        # A local run has no matrix, so no limit: every module runs.
+        shards = plan_shards(mods, limit=sys.maxsize).shards
+    except ValueError as e:  # no merge base or a strange file name: say so, never a traceback
         print(e, file=sys.stderr)
         return 1
     if not shards:

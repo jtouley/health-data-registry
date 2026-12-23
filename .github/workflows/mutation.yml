@@ -6,7 +6,8 @@ name: Mutation
 # base), in shards of the changed functions (scripts/mutate_changed.py), all starting from mutmut stats taken once,
 # in this run, on the commit it mutates. "Mutation result" applies the 70% floor to the total and fails closed: a
 # shard whose baseline failed, that left mutants unchecked or a mutant in no shard, or that left no report fails
-# the run, and a red run never moves the base, so the next run covers its range again. Survivors open or update
+# the run, as does a partial plan (more shards than one matrix runs; the plan job lists what it left out), and a red
+# run never moves the base, so the next run covers its range again. Survivors open or update
 # one issue per originating pull request or commit (label mutation-survivors). No release, refresh, hub publish,
 # Space deploy or pull request waits for a run or for a survivor issue.
 on:
@@ -52,6 +53,7 @@ jobs:
     outputs:
       base: ${{ steps.base.outputs.base }}
       modules: ${{ steps.shards.outputs.modules }}
+      left_out: ${{ steps.shards.outputs.left_out }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,9 +81,11 @@ jobs:
             echo "No base commit, so what changed is unknown. Failing."
             exit 1
           fi
-          modules="$(uv run --no-project python scripts/mutate_changed.py --list --base "${BASE}")"
+          modules="$(uv run --no-project python scripts/mutate_changed.py --list --base "${BASE}" \
+            --left-out "${RUNNER_TEMP}/left-out.json")"
           echo "Shards of the functions changed since ${BASE}: ${modules}"
           echo "modules=${modules}" >> "$GITHUB_OUTPUT"
+          echo "left_out=$(cat "${RUNNER_TEMP}/left-out.json")" >> "$GITHUB_OUTPUT"
 
   # mutmut's map of which tests call which function, over every test, on this run's commit. Every shard starts
   # from it, so mutmut collects stats again only for the tests of the changed functions and changed test files.
@@ -115,7 +119,7 @@ jobs:
     name: Mutation tests (${{ matrix.module }})
     needs: [plan, stats]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       # At most 6 shards at a time, so the run leaves the account's other runners free.
@@ -216,3 +220,14 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 scripts/mutation_nightly.py issues --repo "${REPO}" --reports mutation-reports --base "${BASE}" --run-url "${RUN_URL}"
+      # A partial plan (more work than one matrix runs) scored only part of the range. A green run would move the
+      # base past what was left out, so it ends red.
+      - name: A partial run does not move the base
+        if: always()
+        env:
+          LEFT_OUT: ${{ needs.plan.outputs.left_out }}
+        run: |
+          if [ -n "${LEFT_OUT}" ] && [ "${LEFT_OUT}" != "[]" ]; then
+            echo "::error::Partial run: one matrix could not hold these modules, so they were not mutated: ${LEFT_OUT}"
+            exit 1
+          fi
