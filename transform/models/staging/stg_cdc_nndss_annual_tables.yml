@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - table_year
@@ -116,7 +116,9 @@ models:
   - name: cases
     data_type: bigint
     description: Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234'
-      is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero.
+      is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero. Under
+      influenza-associated pediatric mortality (deaths of children under 18) and varicella mortality (deaths at
+      any age), this counts deaths, not cases.
     meta:
       logical_type: integer
       physical_type: BIGINT
