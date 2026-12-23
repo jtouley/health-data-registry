@@ -40,8 +40,9 @@ source:
           "Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
+  - "Each figure is shown as the dashboard's data carry it (0.0042, for example), though its axis reads 'Percent of All ED Visits'. Whether 0.0042 means 0.42% of visits is not yet confirmed with the Detroit Health Department, so no percent is worked out here."
   - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else."
-  - "The dashboard shows only its most recent weeks (7 weeks on 2026-11-24); older weeks drop off and are not kept here."
+  - "The dashboard shows only its most recent weeks; older weeks drop off and are not kept here. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
   - "Which emergency departments are counted, and whether a visit is placed in Detroit by the patient's residence or the hospital's address, is not stated (see the contract's open questions)."
   - "Shares are never added across diagnoses or weeks."
   - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."

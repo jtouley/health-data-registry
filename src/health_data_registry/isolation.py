@@ -14,12 +14,22 @@ every allocation, and a worker the server gave up on could keep running after th
   (never to disk), locks the connection down (sql_guard.harden) and runs the query. It shares no memory with the
   server, and it never starts a process of its own (DuckDB has no way to, and the guard allows one SELECT only).
 - **An OS memory limit.** Before it touches DuckDB the child sets RLIMIT_AS (HDR_QUERY_MEMORY_MB, default 4,096
-  MiB of address space: DuckDB's own 2 GB memory_limit plus its baseline), so an allocation past the limit fails
+  MiB of address space: DuckDB's own 2 GB memory_limit plus its baseline) and RLIMIT_DATA to the same bound (on
+  Linux it counts the private writable mappings malloc and DuckDB's buffers make, a part of the address space, so a
+  limit that RLIMIT_AS alone might miss on a kernel or libc that counts differently still holds), so an allocation past the limit fails
   inside the child (DuckDB reports out of memory, or the child aborts) and the server says so in plain words; the
   server itself never runs out. The child checks that the limit took effect and says so in its reply (/healthz
-  shows it). RLIMIT_FSIZE 0 means the child can't grow a file by one byte (it can still open one: the views read
+  shows it). After the query the child reads its own VmSize and VmPeak from /proc/self/status (Linux) and sends
+  them back with the reply, two numbers and nothing of the question, so the address space a query really took,
+  however many cores DuckDB saw, is measured rather than assumed (issue #93). RLIMIT_FSIZE 0 means the child can't grow a file by one byte (it can still open one: the views read
   hub files the server made read-only after their sha256 check, and the guard allows SELECT only), and
   RLIMIT_CORE 0 means a crash leaves no core dump with data in it.
+- **Not as root.** Read-only hub files bind only a process that isn't root: root ignores file modes. The child
+  can't be handed read-only descriptors instead, because DuckDB opens every file by its path (ATTACH, read_parquet)
+  and root could reopen /proc/self/fd/N, or the path itself, for writing anyway. So an Isolation that finds itself
+  running as root logs one warning, with no request content, and /healthz shows it (`runs_as_root`). It doesn't
+  refuse: the Space runs as uid 1000 (space/Dockerfile), and the test suite and developers' containers often run
+  as root, where the child still holds RLIMIT_FSIZE 0, READ_ONLY attaches and the guard's one SELECT.
 - **A hard kill at the deadline.** The parent waits for the reply until the call's deadline (deadline.py) or the
   job's own limit, whichever comes first, then SIGKILLs the child, through a pidfd on Linux so the signal can
   reach only that child, never a process that later got its PID. A kill stops anything: a function call that
@@ -56,6 +66,7 @@ import contextlib
 import datetime as dt
 import decimal
 import json
+import logging
 import multiprocessing
 import os
 import signal
@@ -64,6 +75,7 @@ import threading
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -72,9 +84,15 @@ if TYPE_CHECKING:
     from health_data_registry.registry import Dataset
     from health_data_registry.sql_guard import GuardedQuery
 
+log = logging.getLogger(__name__)
+
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 4096  # address space: DuckDB's 2 GB memory_limit, its baseline (~1-1.5 GiB) and headroom
 MIN_MEMORY_MB = 1024  # under this DuckDB can't even start reliably
+# The child's OS memory limits: RLIMIT_DATA takes the same bound as RLIMIT_AS (HDR_QUERY_MEMORY_MB), never more.
+MEMORY_LIMITS = ("RLIMIT_AS", "RLIMIT_DATA")
+PROC_STATUS = "/proc/self/status"  # Linux only; where it doesn't exist the probe reports nothing
+PROBE_FIELDS = {"VmSize": "vm_size_kb", "VmPeak": "vm_peak_kb"}
 DEFAULT_JOB_TIMEOUT_S = 200.0  # outside a call deadline (the CLI, tests); hosted calls use their own budget
 KILL_MARGIN_S = 1.0  # past a job's own timeout before the kill, so a guarded query can say it timed out
 KILL_WAIT_S = 2.0  # after SIGKILL, how long to wait for the child to be reaped before calling it stuck
@@ -169,7 +187,17 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
 
     # Threads and memory are set as the connection opens, so DuckDB never starts one thread per CPU (each with its
     # own stack and allocator arena) and uses up RLIMIT_AS before a query runs; harden() sets them again.
-    con = duckdb.connect(":memory:", config={"threads": str(DEFAULT_THREADS), "memory_limit": memory_limit})
+    con = duckdb.connect(
+        ":memory:",
+        config={
+            "threads": str(DEFAULT_THREADS),
+            "memory_limit": memory_limit,
+            "autoinstall_known_extensions": "false",
+            "autoload_known_extensions": "false",
+            "allow_community_extensions": "false",
+            "allow_unsigned_extensions": "false",
+        },
+    )
     parquet: list[str] = []
     for s in sources:
         if s.kind == "attach" and s.path is not None:
@@ -199,7 +227,9 @@ def execute(job: Job) -> tuple[str, Any, Any]:
         con = build_connection(job.sources, job.memory_limit)
         try:
             if job.guarded is not None:
-                cols, rows = run_guarded(con, job.guarded, timeout_s=job.timeout_s)
+                # The notes stay with the parent's GuardedQuery (Engine.run_guarded): the child returns rows only.
+                result = run_guarded(con, job.guarded, timeout_s=job.timeout_s)
+                cols, rows = result.columns, result.rows
             else:
                 cur = con.execute(job.sql, list(job.params))
                 cols = [d[0] for d in cur.description or []]
@@ -276,21 +306,41 @@ def _hashable(k: Any) -> Any:
     return tuple(k) if isinstance(k, list) else k
 
 
-def encode(reply: tuple[str, Any, Any], enforced: bool | None = None) -> bytes:
-    """One reply as JSON; `enforced` (did the child's memory limit take effect?) travels with it when given."""
-    body = [reply[0], _enc(reply[1]), _enc(reply[2])]
-    return json.dumps(body if enforced is None else [*body, bool(enforced)], separators=(",", ":")).encode()
+def encode(
+    reply: tuple[str, Any, Any], enforced: bool | None = None, probe: dict[str, int | None] | None = None
+) -> bytes:
+    """One reply as JSON; `enforced` (did the child's memory limit take effect?) and the child's `probe` (content-free
+    numbers: its VmSize, VmPeak and RLIMIT_DATA) travel with it when given."""
+    body: list[Any] = [reply[0], _enc(reply[1]), _enc(reply[2])]
+    if enforced is not None or probe is not None:
+        body.append(None if enforced is None else bool(enforced))
+    if probe is not None:
+        body.append(probe)
+    return json.dumps(body, separators=(",", ":")).encode()
+
+
+def decode_full(data: bytes) -> tuple[tuple[str, Any, Any], bool | None, dict[str, int | None] | None]:
+    """A reply, whether the child's memory limit was enforced and the child's probe (None where the reply hasn't one)."""
+    got = json.loads(data, object_hook=_dec)
+    if not isinstance(got, list) or len(got) not in (3, 4, 5):
+        raise ValueError("a query reply is a list of 3 to 5 items")
+    enforced = got[3] if len(got) >= 4 else None
+    if enforced is not None and not isinstance(enforced, bool):
+        raise ValueError("a query reply's memory flag is true or false")
+    probe = got[4] if len(got) == 5 else None
+    if probe is not None and not (
+        isinstance(probe, dict)
+        and all(isinstance(k, str) and (v is None or (isinstance(v, int) and not isinstance(v, bool)))
+                for k, v in probe.items())
+    ):  # fmt: skip
+        raise ValueError("a query reply's probe is names and whole numbers")
+    return (str(got[0]), got[1], got[2]), enforced, probe
 
 
 def decode_reply(data: bytes) -> tuple[tuple[str, Any, Any], bool | None]:
     """A reply and whether the child's memory limit was enforced (None when the reply doesn't say)."""
-    got = json.loads(data, object_hook=_dec)
-    if not isinstance(got, list) or len(got) not in (3, 4):
-        raise ValueError("a query reply is a list of 3 or 4 items")
-    enforced = got[3] if len(got) == 4 else None
-    if enforced is not None and not isinstance(enforced, bool):
-        raise ValueError("a query reply's memory flag is true or false")
-    return (str(got[0]), got[1], got[2]), enforced
+    reply, enforced, _ = decode_full(data)
+    return reply, enforced
 
 
 def decode(data: bytes) -> tuple[str, Any, Any]:
@@ -313,12 +363,38 @@ def limit_child(memory_bytes: int | None) -> bool:
                 resource.setrlimit(limit, (value, value))
     if memory_bytes is None or not hasattr(resource, "RLIMIT_AS"):
         return False
-    try:
-        resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
-        took = resource.getrlimit(resource.RLIMIT_AS)[0] == memory_bytes  # measured, not assumed
-    except (ValueError, OSError):  # macOS refuses or ignores it; a container's hard limit may be lower
-        return False
+    took = True
+    for name in MEMORY_LIMITS:  # RLIMIT_AS first: it is the one the platform must have
+        limit = getattr(resource, name, None)
+        if limit is None:
+            continue
+        try:
+            resource.setrlimit(limit, (memory_bytes, memory_bytes))
+            took = took and resource.getrlimit(limit)[0] == memory_bytes  # measured, not assumed
+        except (ValueError, OSError):  # macOS refuses or ignores it; a container's hard limit may be lower
+            took = False
     return took and sys.platform.startswith("linux")
+
+
+def probe_child(status_path: str = PROC_STATUS) -> dict[str, int | None]:
+    """The child's own address space (VmSize, VmPeak, in KiB) and its RLIMIT_DATA soft limit, in bytes.
+
+    Content-free numbers, never anything of the question. Each is None where the platform has no such thing
+    (no /proc on macOS and Windows, no resource module on Windows), so the probe never fails a query.
+    """
+    probe: dict[str, int | None] = {key: None for key in PROBE_FIELDS.values()}
+    with contextlib.suppress(OSError, ValueError, IndexError):
+        for line in Path(status_path).read_text(encoding="ascii", errors="replace").splitlines():
+            name, _, rest = line.partition(":")
+            if name in PROBE_FIELDS:
+                probe[PROBE_FIELDS[name]] = int(rest.split()[0])  # "VmSize:   123456 kB"
+    probe["data_limit_bytes"] = None
+    with contextlib.suppress(Exception):
+        import resource
+
+        soft = resource.getrlimit(resource.RLIMIT_DATA)[0]
+        probe["data_limit_bytes"] = None if soft == resource.RLIM_INFINITY else int(soft)
+    return probe
 
 
 def scrub_environment(keep: Sequence[str] = CHILD_ENV) -> None:
@@ -362,7 +438,8 @@ def child_main(job: Job, conn: Connection, memory_bytes: int | None) -> None:
     limit_arenas()
     enforced = limit_child(memory_bytes)
     try:
-        payload = encode(execute(job), enforced)
+        reply = execute(job)
+        payload = encode(reply, enforced, probe_child())
     except MemoryError:
         payload = encode(("refused", "too_much_memory", TOO_MUCH_MEMORY), enforced)
     conn.send_bytes(payload)
@@ -372,16 +449,28 @@ def child_main(job: Job, conn: Connection, memory_bytes: int | None) -> None:
 # ------------------------------------------------------------------------------------------- the parent
 
 
-def _env_mb(name: str, default: int, minimum: int) -> int:
+def _env_min_int(name: str, default: int, minimum: int, unit: str = "") -> int:
     raw = os.environ.get(name)
     if not raw:
         return default
-    value = int(raw) if raw.strip().isdigit() else 0
+    s = raw.strip()
+    value = int(s) if s.isascii() and s.isdigit() else 0
     if value < minimum:
+        qual = f" of {unit}, at least" if unit else " of at least"
         raise ValueError(
-            f"{name} must be a whole number of MiB, at least {minimum:,}; got {raw!r}. Unset it to use {default:,}."
+            f"{name} must be a whole number{qual} {minimum:,}; got {raw!r}. Unset it to use {default:,}."
         )
     return value
+
+
+def _env_mb(name: str, default: int, minimum: int) -> int:
+    return _env_min_int(name, default, minimum, unit="MiB")
+
+
+def running_as_root() -> bool:
+    """True where the server's effective user is root, which file modes don't bind; False where there is no euid."""
+    geteuid = getattr(os, "geteuid", None)
+    return geteuid is not None and geteuid() == 0
 
 
 def start_method() -> str:
@@ -402,9 +491,15 @@ class Isolation:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _ctx: Any = None
     _enforced: bool | None = None  # what the last child measured (limit_child); None before any child ran
+    _probe: dict[str, int | None] | None = None  # what the last child reported of itself (probe_child)
 
     def context(self) -> Any:
         if self._ctx is None:
+            if running_as_root():
+                logging.getLogger("health_data_registry.ops").warning(
+                    "query isolation is running as root: the hub cache's read-only files don't bind root, so run "
+                    "the hosted server as an unprivileged user (the Space image runs as uid 1000)"
+                )
             ctx = multiprocessing.get_context(self.method)
             if self.method == "forkserver":
                 ctx.set_forkserver_preload(PRELOAD)
@@ -415,6 +510,11 @@ class Isolation:
     def memory_enforced(self) -> bool | None:
         """Did the OS memory limit take effect in the last child? As that child measured it; None before any ran."""
         return self._enforced
+
+    @property
+    def last_probe(self) -> dict[str, int | None] | None:
+        """The last child's VmSize and VmPeak (KiB) and RLIMIT_DATA (bytes), as it read them; None before any ran."""
+        return self._probe
 
     def measure(self) -> bool | None:
         """Run one tiny query (once, at warm start) so /healthz can say whether the memory limit is enforced."""
@@ -435,6 +535,7 @@ class Isolation:
             "memory_limit_mb": self.memory_mb,
             "memory_limit_enforced": self.memory_enforced,  # null until a child has measured it
             "start_method": self.method,
+            "runs_as_root": running_as_root(),
         }
 
     def run(self, job: Job, timeout_s: float | None = None) -> tuple[list[str], list[list[Any]]]:
@@ -482,12 +583,16 @@ class Isolation:
         if data is None or killed.is_set():  # a reply that raced the kill is never used
             raise IsolationRefused(*self._why(code, killed.is_set(), forced))
         try:
-            (status, a, b), enforced = decode_reply(data)
+            (status, a, b), enforced, probe = decode_full(data)
             answer = ([str(c) for c in a], list(b)) if status == "ok" else None
         except Exception:  # noqa: BLE001 - the child is the untrusted side: any reply it can't decode is refused
             raise IsolationRefused("engine_failed", UNREADABLE) from None
         if enforced is not None:
             self._enforced = enforced
+        if probe is not None:
+            self._probe = probe
+            log.debug("query child: vm_size_kb=%s vm_peak_kb=%s data_limit_bytes=%s",
+                      probe.get("vm_size_kb"), probe.get("vm_peak_kb"), probe.get("data_limit_bytes"))  # fmt: skip
         if answer is None:
             raise IsolationRefused(str(a), str(b))
         return answer

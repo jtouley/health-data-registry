@@ -86,11 +86,13 @@ class Args(Strict):
 
 
 def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
+    """A DuckDB identifier, with every quote doubled."""
+    return '"' + '""'.join(ident.split('"')) + '"'
 
 
 def _lit(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+    """A SQL string literal, with every apostrophe doubled."""
+    return "'" + "''".join(value.split("'")) + "'"
 
 
 def input_fields(args: Args) -> list[str]:

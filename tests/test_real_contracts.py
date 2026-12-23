@@ -19,18 +19,9 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.real_contracts_helpers import nndss
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def nndss(area: str, m1: Any, *, summary: bool = False, flag: str | None = None, week: int = 52,
-          m3: Any = None, year: int = 2024, label: str = "Legionellosis") -> dict[str, Any]:  # fmt: skip
-    return {
-        "states": area, "year": str(year), "week": str(week), "label": label, "m1": m1, "m1_flag": flag,
-        "m2": None, "m2_flag": None, "m3": m3, "m3_flag": flag if m3 is None else None, "m4": None,
-        "m4_flag": None, "location1": None if summary else area, "location2": area if summary else None,
-        "sort_order": None,
-    }  # fmt: skip
 
 
 ROWS = [
@@ -228,11 +219,11 @@ def _at_0_1_3(text: str) -> str:
     label crosswalk (0.3.0 on main, a schema change of its own that no decision can make compatible), #226's schema
     properties (0.3.0 on its branch; the two together were 0.4.0) and #223's coverage declaration (0.4.0 on main, a
     schema change too; all three together are 0.5.0) and #299's caseStatusByCondition, caseDefinitions, licence
-    description and geographyBasis (0.6.0: schema, terms and rules changes) taken out, so this test still checks the
-    metadata changes from 0.1.0 to 0.1.3 alone. #913's gbdScope (0.6.1) is metadata (#950) and is taken out too, as
-    it isn't part of 0.1.3."""
+    description and geographyBasis (0.6.0: schema, terms and rules changes) and #471's countsDeaths with its open
+    question (0.7.0) taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone. #913's
+    gbdScope (0.6.1) is metadata (#950) and is taken out too, as it isn't part of 0.1.3."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.6.1"
+    assert doc["version"] == "0.7.0"
     top = [
         p
         for p in doc["customProperties"]
@@ -254,13 +245,21 @@ def _at_0_1_3(text: str) -> str:
     # #226's schema changes (notIncidenceLabel, incidenceCounterpart and the notIncidence value) and the label
     # crosswalk undone; #226's descriptions are kept (metadata only).
     (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
-    later = ("notIncidenceLabel", "incidenceCounterpart", "labelCrosswalk")
+    later = (
+        "notIncidenceLabel",
+        "incidenceCounterpart",
+        "countsDeaths",
+        "countsDeathsAges",
+        "labelCrosswalk",
+    )
     kept = [p for p in label["customProperties"] if p["property"] not in later]
     assert len(kept) == len(label["customProperties"]) - len(later)
     label["customProperties"] = kept
     (ni,) = [p for p in label["customProperties"] if p["property"] == "notIncidence"]
     ni["value"] = {"Candida auris, screening": PRE_226_NOT_INCIDENCE}
     doc["customProperties"] = [p for p in doc["customProperties"] if p["property"] != "coverage"]
+    (questions,) = [p for p in doc["customProperties"] if p["property"] == "openQuestions"]
+    questions["value"] = [q for q in questions["value"] if not q.startswith("countsDeaths ")]
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 
@@ -275,7 +274,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     import hashlib
 
     from health_data_registry.hub import Hub, HubError
-    from tests.test_contract_compatibility import _commit, _decide, _release, _repo
+    from tests.contract_compatibility_helpers import _commit, _decide, _release, _repo
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"

@@ -472,6 +472,67 @@ def made_fields(entry: CatalogEntry) -> set[str]:
     return fields
 
 
+def _refuse_unpicked_raw_rows(
+    con: duckdb.DuckDBPyConnection,
+    contract: Contract,
+    source: str,
+    split: tuple[str, str | None],
+) -> str:
+    """The relation of rows the first staging step stages. Every other raw record (another kind, or none) refuses
+    the load: it is neither a data row nor a record the step keeps in the raw layer."""
+    # Predicates a registered extension built from validated arguments.
+    stages, aside = split
+    other = f"NOT coalesce(({stages}), false)" + (f" AND NOT coalesce(({aside}), false)" if aside else "")
+    row = con.execute(" ".join(["SELECT count(*) FROM", source, "WHERE", other])).fetchone()
+    if row and row[0]:
+        raise ContractLayoutRefused(
+            f"{contract.id}: {row[0]} raw record{'s are' if row[0] != 1 else ' is'} neither a data row nor a "
+            "record the staging step keeps in the raw layer (another kind, or none); nothing was kept"
+        )
+    return " ".join(["(SELECT * FROM", source, "WHERE", stages, ")"])
+
+
+def _stage_refusing_codebook(
+    con: duckdb.DuckDBPyConnection,
+    contract: Contract,
+    source: str,
+    *,
+    table: str,
+    temp: bool,
+    present: set[str] | None,
+    query: str | None,
+) -> StagingReport:
+    """``stage``, turning codebook_decode's DuckDB error into a layout refusal and dropping the table it was
+    building."""
+    try:
+        return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
+    except duckdb.InvalidInputException as e:
+        if "codebook_decode:" not in str(e):
+            raise
+        con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
+        raise ContractLayoutRefused(f"{contract.id}: {str(e).split('codebook_decode: ', 1)[1]}") from e
+
+
+def _refuse_wrong_cardinality(
+    con: duckdb.DuckDBPyConnection,
+    contract: Contract,
+    table: str,
+    *,
+    row_count: int,
+    raw_rows: int,
+    rows_per_row: int,
+    data_only: bool,
+) -> None:
+    """Refuse a load whose staged row count is not raw rows times the steps' declared rows_per_row."""
+    if row_count != raw_rows * rows_per_row:
+        con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
+        raise ContractLayoutRefused(
+            f"{contract.id}: staging made {row_count} rows from {raw_rows}{' data' if data_only else ''}, not the "
+            f"{raw_rows * rows_per_row} "
+            "its declared steps make; nothing was kept"
+        )
+
+
 def stage_entry(
     con: duckdb.DuckDBPyConnection,
     entry: CatalogEntry,
@@ -497,33 +558,18 @@ def stage_entry(
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
     check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
     split = _raw_split(entry)
-    where = split[0] if split else None
     if split:
-        # Predicates a registered extension built from validated arguments: the rows the step stages, the rows it
-        # keeps in the raw layer, and every other raw record (another kind, or none), which refuses the load.
-        stages, aside = split
-        other = f"NOT coalesce(({stages}), false)" + (f" AND NOT coalesce(({aside}), false)" if aside else "")
-        row = con.execute(" ".join(["SELECT count(*) FROM", source, "WHERE", other])).fetchone()
-        if row and row[0]:
-            raise ContractLayoutRefused(
-                f"{contract.id}: {row[0]} raw record{'s are' if row[0] != 1 else ' is'} neither a data row nor a "
-                "record the staging step keeps in the raw layer (another kind, or none); nothing was kept"
-            )
-        source = " ".join(["(SELECT * FROM", source, "WHERE", stages, ")"])
+        source = _refuse_unpicked_raw_rows(con, contract, source, split)
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
     raw_rows = int(row[0]) if row else 0
-    try:
-        report = stage(con, contract, sql, table=table, temp=temp, present=fields, query=query)
-    except duckdb.InvalidInputException as e:
-        if "codebook_decode:" not in str(e):
-            raise
-        con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
-        raise ContractLayoutRefused(f"{contract.id}: {str(e).split('codebook_decode: ', 1)[1]}") from e
-    if report.row_count != raw_rows * rows_per_row:
-        con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
-        raise ContractLayoutRefused(
-            f"{contract.id}: staging made {report.row_count} rows from {raw_rows}{' data' if where else ''}, not the "
-            f"{raw_rows * rows_per_row} "
-            "its declared steps make; nothing was kept"
-        )
+    report = _stage_refusing_codebook(con, contract, sql, table=table, temp=temp, present=fields, query=query)
+    _refuse_wrong_cardinality(
+        con,
+        contract,
+        table,
+        row_count=report.row_count,
+        raw_rows=raw_rows,
+        rows_per_row=rows_per_row,
+        data_only=split is not None,
+    )
     return report

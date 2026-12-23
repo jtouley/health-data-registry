@@ -25,13 +25,24 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
+from health_data_registry.period_status import row_status
 from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty, standing_notes
+from health_data_registry.registry import (
+    Dataset,
+    Registry,
+    Series,
+    Uncertainty,
+    standing_notes,
+    unconfirmed_notes,
+)
 from health_data_registry.tools import (
     Fmt,
     Out,
     Result,
     _match_places,
+    elsewhere,
+    in_percent,
+    is_share,
     message,
     not_listed_words,
     provenance_note,
@@ -180,11 +191,31 @@ def scale_kind(ds: Dataset, s: Series) -> str:
     return ds.semantic.measure(ds.semantic.metric(s.metric).measure).kind
 
 
+def _points(unit: str) -> str:
+    """What a change in a published share is counted in: percentage points, or, where the publisher's figures are
+    shares of 1, their own unit, so a change of 0.01 is never read as 0.01 percentage points."""
+    return unit if is_share(unit) else "percentage points"
+
+
+def _interval_word(ds: Dataset, s: Series, metric: str | None = None) -> str:
+    """A published interval, never called a 95% one where the publisher doesn't say so."""
+    u = ds.semantic.metric(metric or s.metric).uncertainty
+    unstated = isinstance(u, Uncertainty) and not u.level_stated
+    return "range (its level isn't stated; read here as a 95% interval)" if unstated else "95% interval"
+
+
 def interval_note(ds: Dataset, s: Series, metric: str | None = None) -> str:
     m = ds.semantic.metric(metric or s.metric)
     if isinstance(m.uncertainty, Uncertainty):
-        return "the publisher's own 95% interval"
+        return f"the publisher's own {_interval_word(ds, s, metric)}"
     return (m.uncertainty_reason or "the publisher gives no interval for this figure").rstrip(".")
+
+
+def _other_places(s: Series, locations: Sequence[str], area: str | None) -> list[str]:
+    """The places asked that a series with one figure for `area` is not the figure for."""
+    if s.place_is is not None:
+        return elsewhere(s, locations)
+    return [p for p in locations if geo.key_for(p) is not None and _place_key(p) != area]
 
 
 def read(
@@ -212,25 +243,28 @@ def read(
     area = None
     if s.location_dimension:
         places, unmatched = _match_places(engine, ds, s, locations)
+        unmatched = [f"{u} ({ds.id} has no rows for it)" for u in unmatched]
         if not places:
-            return [], [f"{u} ({ds.id} has no rows for it)" for u in unmatched]
+            return [], unmatched
         filters[s.location_dimension] = list(places)
         group_by = [s.location_dimension, s.time_dimension]
     else:
         # One figure for the area the series declares (place_coverage). A place asked that is a known place other
         # than that area gets nothing; words that name no known place (e.g. the area's own name) read the figure.
         area = _whole_area(ds)
-        other = [p for p in locations if geo.place(p) is not None and _place_key(p) != area]
-        if other:
-            return [], [
-                f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "
-                + (
-                    f"so {unconfirmed_clause(maybe)})"
-                    if (maybe := split_unconfirmed([s], [p])[1])
-                    else f"not for {p})"
-                )
-                for p in other
-            ]
+        other = _other_places(s, locations, area)
+        elsewhere_why = [
+            f"{p} ({ds.id} gives one figure for {s.place_coverage or 'its whole area'}, "
+            + (
+                f"so {unconfirmed_clause(maybe)})"
+                if (maybe := split_unconfirmed([s], [p])[1])
+                else f"not for {p})"
+            )
+            for p in other
+        ]
+        if other and (s.place_is is None or len(other) == len(locations)):
+            return [], elsewhere_why
+        unmatched = elsewhere_why
     if by:
         group_by.append(by)
     out = engine.query_metric(
@@ -265,14 +299,14 @@ def read(
                 None if v is None else float(v),
                 None if lo is None else float(lo),
                 None if hi is None else float(hi),
-                str(get(r, "period_status") or get(r, "period_mark") or ""),
+                row_status(get(r, "period_mark"), get(r, "period_status")),
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
                 str(get(r, "release"))[:10] if get(r, "not_listed") else "",
             )
         )
     points.sort(key=lambda p: (p.place, p.group, p.when.day or date.min, p.when.year or 0.0, p.when.label))
-    return points, []
+    return points, unmatched
 
 
 # ---------------------------------------------------------------------------------- shared answer parts
@@ -306,11 +340,11 @@ def _source_notes(
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
-        general = ds.entry.caveats[:3]
-        notes += [f"{ds.id}: {c}" for c in general]
-        # Every caveat about the conditions this source answered for, beside its figures (#763).
+        # Every general caveat, never the first few (#289), and every caveat about the conditions this source
+        # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
-        notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of(own, said=general)]
+        notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(own)]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, own)]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
@@ -345,10 +379,6 @@ def _nothing(condition: str, where: str, when: str) -> str:
 
 def _places_text(locations: Sequence[str]) -> str:
     return ", ".join(locations) or "the places asked"
-
-
-def _published_label(ds: Dataset) -> str:
-    return f"published by {ds.entry.agency or ds.entry.publisher}, not computed here"
 
 
 class _Run:
@@ -410,6 +440,28 @@ def _when_text(p: Point) -> str:
 # ---------------------------------------------------------------------------------- dispatch
 
 
+def _count_rows_note(condition: str, out: Result) -> str:
+    """The count analysis' own rows, as a note beside the publisher's figures that answer in their place."""
+    rows = " | ".join(
+        ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
+        for r in out.rows[:5]
+    )
+    more = f" (and {len(out.rows) - 5} more)" if len(out.rows) > 5 else ""
+    return (
+        f"The counts held for '{condition}' don't give the figure asked for; the publisher's own figures follow. The "
+        f"count rows, as the count analysis gave them: {rows}{more}"
+    )
+
+
+def _age_groups_note(declined: dict[str, Any]) -> list[str]:
+    """The publisher's own figures by age group (declared breakdowns) that the count decline named: they stay in the
+    answer, so it never reads as if no source gives age groups."""
+    if declined["refused"] != "no_age_groups" or not declined.get("nearest_served"):
+        return []
+    groups = "; ".join(declined["nearest_served"])
+    return [f"The publisher's own figures by age group are read with get_series and age_group: {groups}."]
+
+
 def either(
     fmt: Fmt,
     condition: str,
@@ -430,18 +482,7 @@ def either(
         # When no count series matches at all, the count analysis' decline says only that, and the answer below
         # says what the series is; any other decline is kept as a note, in its own words.
         none = out["refused"] in _NO_COUNT_SERIES
-        # The publisher's own figures by age group (declared breakdowns) that the count decline named stay in the
-        # answer, so it never reads as if no source gives age groups.
-        by_age = (
-            [
-                "The publisher's own figures by age group are read with get_series and age_group: "
-                + "; ".join(out["nearest_served"])
-                + "."
-            ]
-            if out["refused"] == "no_age_groups" and out.get("nearest_served")
-            else []
-        )
-        answer = published(by_age if none else [f"Counts for '{condition}': {out['message']}"])
+        answer = published(_age_groups_note(out) if none else [f"Counts for '{condition}': {out['message']}"])
         if none or not isinstance(answer, Result) or answer.rows:
             return answer
         # Neither answered: the count analysis' own refusal says what to do next (a source not loaded, say).
@@ -453,17 +494,9 @@ def either(
         "names to analyse them."
     )
     if isinstance(out, Result) and not answered(out):
-        return published(
-            [
-                f"Counts for '{condition}' were found but no figure could be worked out from them here; the "
-                "publisher's own figures follow. The count rows, as the count analysis gave them: "
-                + " | ".join(
-                    ", ".join(f"{c}={v}" for c, v in zip(out.columns, r, strict=False) if v not in (None, ""))
-                    for r in out.rows[:5]
-                )
-                + (f" (and {len(out.rows) - 5} more)" if len(out.rows) > 5 else "")
-            ]
-        )
+        own = published([_count_rows_note(condition, out)])
+        if isinstance(own, Result) and own.rows:
+            return own  # with nothing of the publisher's own to give, the count rows below stand
     if isinstance(out, Result):
         out.notes.append(also)
         return out
@@ -520,14 +553,18 @@ def get_rate(
 # ---------------------------------------------------------------------------------- compare_rates
 
 
-def _pick(points: Sequence[Point], week: int | None) -> dict[Any, Point]:
-    """Each point by what identifies it inside a year: its MMWR week (weekly) or the year itself."""
+def _pick(points: Sequence[Point], week: int | None, key: int | None = None) -> dict[Any, Point]:
+    """Each point by what identifies it inside a year: its MMWR week (weekly) or the year itself. With `key`, the
+    one week asked for is filed under the other side's week, so two different weeks can be set side by side."""
+    if week is not None and key is not None and week != key:
+        found = _pick(points, week)
+        return {key: found[week]} if week in found else {}
     out: dict[Any, Point] = {}
     for p in points:
-        key = stats.mmwr_week(p.when.day)[1] if p.when.day else "year"
-        if week is not None and key != week:
+        k = stats.mmwr_week(p.when.day)[1] if p.when.day else "year"
+        if week is not None and k != week:
             continue
-        out[key] = p
+        out[k] = p
     return out
 
 
@@ -537,6 +574,7 @@ class _Side:
     year: int
     pin: dict[str, Any]
     group: str  # the group's value, '' for a comparison of places or years
+    week: int | None = None  # the MMWR week asked of this side, for a weekly series
 
 
 def _compare_one(
@@ -546,7 +584,6 @@ def _compare_one(
     s: Series,
     a_side: _Side,
     b_side: _Side,
-    week: int | None,
     metric: str | None,
     what: str,
 ) -> tuple[list[list[Any]], list[str]]:
@@ -563,7 +600,8 @@ def _compare_one(
         ]
         for side in (a_side, b_side)
     )
-    a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
+    week = a_side.week
+    a_by, b_by = _pick(a_pts, week), _pick(b_pts, b_side.week, key=week)
     if len(_pick(a_pts, None)) < len(a_pts) or len(_pick(b_pts, None)) < len(b_pts):
         notes.append(
             f"'{s.label}': no comparison, because one side has more than one published figure for the same "
@@ -574,16 +612,20 @@ def _compare_one(
     both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
     u = unit(ds, s, metric)
     # A difference of two percents is in percentage points, never a percent (get_trend says the same).
-    diff_unit = "percentage points" if scale_kind(ds, s) == "percent" else u
+    diff_unit = _points(u) if scale_kind(ds, s) == "percent" else u
 
     def name(p: Point, side: _Side) -> str:
         return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
+
+    def figure(p: Point, side: _Side) -> list[Any]:
+        said = "; ".join(filter(None, (in_percent(u, p.value, p.lower, p.upper), _flags(p, ds))))
+        return [name(p, side), s.label, what, p.value, p.lower, p.upper, u, said, ds.id]
 
     if not a_pts and not b_pts:
         return rows, notes  # nothing read on either side; the run's notes say why
     if not both:
         for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]:
-            rows.append([name(p, side), s.label, what, p.value, p.lower, p.upper, u, _flags(p, ds), ds.id])
+            rows.append(figure(p, side))
         which = f"MMWR week {week}" if week is not None else "period"
         notes.append(
             f"'{s.label}': no comparison, because the two sides share no {which} with a figure on both sides. The "
@@ -599,7 +641,7 @@ def _compare_one(
     a, b = a_by[key], b_by[key]
     part = [why for p in (a, b) if (why := incomplete_period(p.status))]
     for p, side in ((a, a_side), (b, b_side)):
-        rows.append([name(p, side), s.label, what, p.value, p.lower, p.upper, u, _flags(p, ds), ds.id])
+        rows.append(figure(p, side))
     name_a, name_b = name(a, a_side), name(b, b_side)
     has_ci = all(x is not None for x in (a.lower, a.upper, b.lower, b.upper))
     av, bv = float(a.value or 0), float(b.value or 0)
@@ -608,7 +650,7 @@ def _compare_one(
     ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", s.label, what, None, None, None, "", "", ds.id]
     diff_row: list[Any] = [f"difference ({name_a} - {name_b})", s.label, what, _sig(av - bv), None, None,
                            diff_unit, "", ds.id]  # fmt: skip
-    why_none = f"no interval: {interval_note(ds, s, metric)}, and no counts are published to work one out"
+    why_none = f"no interval: {interval_note(ds, s, metric)}, and none is worked out here"
     try:
         if has_ci:
             d = stats.difference_of_estimates(av, a_ci, bv, b_ci)
@@ -629,6 +671,7 @@ def _compare_one(
                 ratio_row[7] = why_none
         except stats.StatsError as e:
             ratio_row[7] = f"no interval: {e}"
+    diff_row[7] = "; ".join(filter(None, (in_percent(diff_unit, *diff_row[3:6], points=True), diff_row[7])))
     if part:
         ratio_row[7] = "; ".join(x for x in (ratio_row[7], *part) if x)
         diff_row[7] = "; ".join(x for x in (diff_row[7], *part) if x)
@@ -646,14 +689,10 @@ def _compare_one(
         # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
         overlap = a_ci[0] <= b_ci[1] and b_ci[0] <= a_ci[1]
         rows.append([f"95% intervals overlap ({name_a}, {name_b})", s.label, what, "yes" if overlap else "no",
-                     None, None, "", OVERLAP_NOT_A_TEST, ds.id])  # fmt: skip
+                     None, None, "", f"{OVERLAP_NOT_A_TEST}; compared: {interval_note(ds, s, metric)}", ds.id])  # fmt: skip
     notes.append(
         f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
-        + (
-            f"MMWR week {key} on each side (the latest week both sides have, unless week= was given)"
-            if key != "year"
-            else "one figure per side"
-        )
+        + (_weeks_text(key, week, b_side.week) if key != "year" else "one figure per side")
         + "."
     )
     return rows, notes
@@ -663,6 +702,38 @@ def _group_key(ds: Dataset, s: Series, dim: str) -> tuple[str, str, str, str]:
     """A series with its filter on ``dim`` left out: series of one condition that differ only in that filter."""
     rest = sorted((k, repr(v)) for k, v in s.filters.items() if k != dim)
     return (ds.id, s.condition, s.metric, repr(rest))
+
+
+def _weeks_text(key: Any, week: int | None, other: int | None) -> str:
+    """Which MMWR weeks a comparison sets side by side."""
+    if week != other:
+        return f"MMWR week {week} against week {other}"
+    return f"MMWR week {key} on each side (the latest week both sides have, unless week= was given)"
+
+
+def _nothing_to_compare(
+    by_group: bool, same_side: bool, group: str | None, other_group: str | None, fmt: Fmt
+) -> Out | None:
+    """What is missing from a comparison that doesn't say what to compare, or None."""
+    if by_group and not (group and other_group):
+        return message(
+            "To compare two groups, give group_by (a dimension describe_dataset lists), group and other_group; to "
+            "compare one group between two places or two years, give group_by, group and other_location or "
+            "other_year.",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with group_by, group and other_group; describe_dataset lists each source's groups.",
+        )
+    if not by_group and same_side:
+        return message(
+            "Say what to compare with: another place (other_location), another year (other_year), another week "
+            "(week and other_week, for a weekly series), or another "
+            "group (group_by with group and other_group).",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with other_location, other_year, or group_by with group and other_group.",
+        )
+    return None
 
 
 def compare_rates(
@@ -681,26 +752,17 @@ def compare_rates(
     group_by: str | None = None,
     group: str | None = None,
     other_group: str | None = None,
+    other_week: int | None = None,
 ) -> Result | Out:
-    """Two places, two years, or two groups of a declared dimension (group_by: group vs other_group)."""
+    """Two places, two years, two weeks (week vs other_week), or two groups of a dimension (group vs other_group)."""
     loc_b = other_location or location
     year_b = other_year if other_year is not None else year
     by_group = group_by is not None
-    if by_group and not (group and other_group):
-        return message(
-            "To compare two groups, give group_by (a dimension describe_dataset lists), group and other_group.",
-            fmt,
-            refused="nothing_to_compare",
-            next_step="Ask again with group_by, group and other_group; describe_dataset lists each source's groups.",
-        )
-    if not by_group and _place_key(loc_b) == _place_key(location) and year_b == year:
-        return message(
-            "Say what to compare with: another place (other_location), another year (other_year), or another "
-            "group (group_by with group and other_group).",
-            fmt,
-            refused="nothing_to_compare",
-            next_step="Ask again with other_location, other_year, or group_by with group and other_group.",
-        )
+    week_b = week if other_week is None else other_week
+    same_side = _place_key(loc_b) == _place_key(location) and (year_b, week_b) == (year, week)
+    other_group = other_group or (None if same_side else group)  # one group, between two places or two years
+    if (unclear := _nothing_to_compare(by_group, same_side, group, other_group, fmt)) is not None:
+        return unclear
     run = _Run()
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
@@ -742,18 +804,18 @@ def compare_rates(
                 s = s.model_copy(
                     update={"filters": rest, "label": f"{s.condition} {scale_kind(ds, s)} by {by}"}
                 )
-            a_side = _Side(location, year, {dim.name: group}, str(group))
-            b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group))
+            a_side = _Side(location, year, {dim.name: group}, str(group), week)
+            b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group), week_b)
         else:
             dim = None
-            a_side, b_side = _Side(location, year, {}, ""), _Side(loc_b, year_b, {}, "")
+            a_side, b_side = _Side(location, year, {}, "", week), _Side(loc_b, year_b, {}, "", week_b)
         crude = (
             "the publisher's crude (not age-adjusted) figure"
             if s.publisher_age_adjusted is not None
             else f"the publisher's {scale_kind(ds, s)}"
         )
         metric = s.group_metric if dim is not None else None
-        got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
+        got, said = _compare_one(run, engine, ds, s, a_side, b_side, metric, crude)
         rows += got
         notes += said
         if got and year != year_b:
@@ -772,7 +834,7 @@ def compare_rates(
         if adj is not None and dim is not None and adj.by in (None, dim.name):
             # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
             got, said = _compare_one(
-                run, engine, ds, s, a_side, b_side, week, adj.metric, "the publisher's age-adjusted figure"
+                run, engine, ds, s, a_side, b_side, adj.metric, "the publisher's age-adjusted figure"
             )
             rows += got
             notes += said
@@ -881,14 +943,14 @@ def get_trend(
                 "per period = 100 (e^b - 1), with a t-distribution 95% interval (the method NCI SEER*Stat uses for "
                 "the annual percent change of rates)."
                 if log_scale
-                else "Method: the change in percentage points per period from a least-squares line through the "
+                else f"Method: the change in {_points(u)} per period from a least-squares line through the "
                 "published percents, with a t-distribution 95% interval (the linear model of NCI's Joinpoint "
                 "program). A percent is a bounded share, not a count of events, so a Poisson fit doesn't apply."
             )
         )
         if isinstance(ds.semantic.metric(s.metric).uncertainty, Uncertainty):
             notes.append(
-                f"'{s.label}': the publisher gives a 95% interval with each figure, so each point is weighted by "
+                f"'{s.label}': the publisher gives a {_interval_word(ds, s)} with each figure, so each point is weighted by "
                 "1 / SE^2, its standard error recovered from that interval on the fitted scale (Joinpoint's weighted "
                 "least squares with given standard errors), and the interval of the change is widened when the "
                 "points scatter more than their intervals allow."
@@ -946,6 +1008,12 @@ def _definition_parts(
     return [parts[k] for k in sorted(parts, key=lambda k: -1 if k is None else k)]
 
 
+def _slope_in_points(unit: str, per: str, fit: Any, log_scale: bool, said: str) -> str:
+    """The row's remarks, led by a share's change in percentage points (a log-linear change is a percent already)."""
+    points = "" if log_scale else in_percent(unit, fit.change, fit.lower, fit.upper, points=True)
+    return "; ".join(filter(None, (points and f"change per {per} {points}", said)))
+
+
 def _published_trend_row(
     ds: Dataset,
     s: Series,
@@ -989,7 +1057,7 @@ def _published_trend_row(
                       use[-1].value if use else None, u, "; ".join(left), ds.id]  # fmt: skip
     with_ci = bool(use) and all(p.lower is not None and p.upper is not None for p in use)
     if with_ci:
-        row[7] += "; weighted by each figure's published 95% interval"
+        row[7] += f"; weighted by each figure's published {_interval_word(ds, s)}"
     try:
         fit = stats.least_squares_trend(
             times,
@@ -998,6 +1066,7 @@ def _published_trend_row(
             intervals=[(float(p.lower or 0), float(p.upper or 0)) for p in use] if with_ci else None,
         )
         row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
+        row[11] = _slope_in_points(u, per, fit, log_scale, row[11])
     except stats.StatsError as e:
         row[7] = f"not fitted: {e}"
     return row

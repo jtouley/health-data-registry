@@ -62,7 +62,7 @@ from health_data_registry.staging import Staged, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
 # Manifest fields the read path fills from a hub release; a snapshot's own manifest.json never carries them.
-READ_PATH_ONLY = frozenset({"build_id", "build_manifest_sha256"})
+READ_PATH_ONLY = frozenset({"build_id", "build_manifest_sha256", "release_commit"})
 APP_NAME = "health-data-registry"
 # The data files of a snapshot whose sha256 the manifest records and every read checks.
 SNAPSHOT_FILES = ("data.duckdb", "data.parquet")
@@ -106,6 +106,9 @@ class Manifest:
     origin: str = "lake"
     release_id: str | None = None
     release_ref: str | None = None  # the immutable hub reference read (release-<run date> tag or commit)
+    # The full commit id release_ref named when it was read (a Hub tag can be moved; #6); None for a lake, a live
+    # read or a local release directory.
+    release_commit: str | None = None
     run_date: str | None = None
     release_contract_version: str | None = None
     release_files: dict[str, str] = field(default_factory=dict)  # path in the release -> sha256

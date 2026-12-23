@@ -101,6 +101,18 @@ Recent surveillance counts change as late reports arrive. Every row from a runni
   are kept, as separate rows: this one never replaces or merges with the year-end figure, and neither is final
   until a domain reviewer approves them as the same count (`resolution_policy: require_domain_review`).
 
+Rows read as published (a weekly percent, a rate) carry the status the publisher gives them. The contract records
+where the publisher states it:
+
+- **`provisional: the publisher marks this row "(provisional)"`.** The publisher marks provisional rows in a column
+  of their own (NCHS's weekly percent of deaths, column "Is this data provisional"), and this row has the mark.
+- **`not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final`.**
+  The same publisher left this row unmarked. It doesn't say an unmarked row is final, so neither does the tool.
+- **`provisional: the publisher says of the whole dataset "All data are provisional and subject to change."`.**
+  NREVSS test positivity has no per-row mark, but CDC says this of the whole table. Where it says so is in the
+  source's provenance.
+- **`the publisher marks no provisional or final status for this row`.** The publisher says neither.
+
 How NNDSS annual counts are read: the tool takes CDC's running year-to-date column at the last week published for
 that year. Adding up weekly counts undercounts the year, because late reports land in the running total, not in
 the week they happened: for Michigan in 2023, adding the weekly column gives 62 cases, the year-end running total
@@ -111,8 +123,10 @@ number), with the week it was read at and how many places had none; in `query_sq
 year-to-date column to read at the year's last week. `get_series` reads each year at its last week already. A sum of year-to-date counts across weeks
 says that it counts each case again in every later week. A `query_sql` sum across places that takes in CDC's
 summary rows (the US totals, US territories combined and the nine census divisions) says so and gives the sum
-without them beside it; Non-U.S. Residents is not a summary row and counts as its own bucket. These `query_sql`
-notes apply to sums only.
+without them beside it; Non-U.S. Residents is not a summary row and counts as its own bucket. A `query_sql` count,
+largest or smallest value, average, product or rank across places gets the same note (with the figure without the
+summary rows beside it, or the `WHERE` to leave them out for a rank). An average or product of weekly counts across
+weeks gets the weekly-count note ([query_sql](tools.md#last-resort-query_sql)).
 
 An empty NNDSS count flagged `-` is CDC's "no reported cases": the jurisdiction did not submit any cases (dataset
 notes). It is read as **not reported**, the maintainer's declaration of 25 Nov 2026, which reverses the earlier

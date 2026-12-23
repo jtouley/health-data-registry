@@ -90,19 +90,20 @@ RECORDS = [*_book(), *ROWS]
 
 
 @pytest.fixture
-def real(tmp_path: Path) -> tuple[Registry, Engine]:
+def atlasplus_sti_engine(tmp_path: Path) -> tuple[Registry, Engine]:
     reg = load_registry(ROOT)
     lake = tmp_path / "lake"
     lake.mkdir()
-    f = tmp_path / "a.ndjson"
-    write_ndjson(f, RECORDS)
-    build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, RECORDS)], [f])
-    return reg, Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    path = tmp_path / "atlasplus_sti.ndjson"
+    write_ndjson(path, RECORDS)
+    build_snapshot(lake, reg.get(DS), [raw_fetch(DATA, RECORDS)], [path])
+    engine = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    return reg, engine
 
 
 def _table(out: Any) -> list[dict[str, Any]]:
-    assert isinstance(out, dict) and "rows" in out, out
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert isinstance(out, dict) and "columns" in out and "rows" in out, out
+    return [dict(zip(out["columns"], row, strict=True)) for row in out["rows"]]
 
 
 def _series(
@@ -113,9 +114,9 @@ def _series(
 
 
 def test_the_load_keeps_every_data_row_decoded_and_leaves_the_codebook_out(
-    real: tuple[Registry, Engine],
+    atlasplus_sti_engine: tuple[Registry, Engine],
 ) -> None:
-    reg, eng = real
+    reg, eng = atlasplus_sti_engine
     rows = _table(tools.query_sql(eng, sql=f"SELECT indicator, year, geography, suppression, race_ethnicity, "
                                   f"sex, age_group, cases FROM {DS} ORDER BY cases", fmt="json"))  # fmt: skip
     assert len(rows) == len(ROWS)  # every data row, none of the codebook's records
@@ -137,25 +138,29 @@ def test_every_series_pins_every_group_to_cdcs_all_groups_category() -> None:
                              "transmission": "All transmission categories"}, s.label  # fmt: skip
 
 
-def test_a_plain_chlamydia_question_reads_cdcs_own_total_row(real: tuple[Registry, Engine]) -> None:
-    reg, eng = real
+def test_a_plain_chlamydia_question_reads_cdcs_own_total_row(
+    atlasplus_sti_engine: tuple[Registry, Engine],
+) -> None:
+    reg, eng = atlasplus_sti_engine
     rows = [r for r in _series(reg, eng, "Chlamydia") if r["source_id"] == DS]
     assert sorted((r["year"], r["value"]) for r in rows) == [(2022, 38000.0), (2023, 40000.0)]
     rates = {r["year"]: r["value"] for r in _series(reg, eng, "Chlamydia", "rate") if r["source_id"] == DS}
     assert rates == {2022: 380.0, 2023: 400.0}  # CDC's own rates, never recomputed
 
 
-def test_women_read_cdcs_female_row(real: tuple[Registry, Engine]) -> None:
-    reg, eng = real
+def test_women_read_cdcs_female_row(atlasplus_sti_engine: tuple[Registry, Engine]) -> None:
+    reg, eng = atlasplus_sti_engine
     rows = [r for r in _series(reg, eng, "Chlamydia", sex="women") if r["source_id"] == DS]
     assert [(r["year"], r["value"]) for r in rows] == [(2023, 30000.0)]
     assert all("sex: Female" in r["condition"] for r in rows), rows
 
 
-def test_a_race_group_reads_cdcs_non_hispanic_row_under_cdcs_label(real: tuple[Registry, Engine]) -> None:
+def test_a_race_group_reads_cdcs_non_hispanic_row_under_cdcs_label(
+    atlasplus_sti_engine: tuple[Registry, Engine],
+) -> None:
     """'non-Hispanic Black' reads CDC's 'Black/African American' row: AtlasPlus's notes say every race group but
     Hispanic/Latino is non-Hispanic."""
-    reg, eng = real
+    reg, eng = atlasplus_sti_engine
     rows = [
         r for r in _series(reg, eng, "Chlamydia", race_ethnicity="non-Hispanic Black") if r["source_id"] == DS
     ]
@@ -165,8 +170,8 @@ def test_a_race_group_reads_cdcs_non_hispanic_row_under_cdcs_label(real: tuple[R
     assert [(r["year"], r["value"]) for r in hisp] == [(2023, 1800.0)]
 
 
-def test_an_age_group_reads_cdcs_own_row_never_a_sum(real: tuple[Registry, Engine]) -> None:
-    reg, eng = real
+def test_an_age_group_reads_cdcs_own_row_never_a_sum(atlasplus_sti_engine: tuple[Registry, Engine]) -> None:
+    reg, eng = atlasplus_sti_engine
     rows = [r for r in _series(reg, eng, "Chlamydia", age_group="20-24") if r["source_id"] == DS]
     assert [(r["year"], r["value"]) for r in rows] == [(2023, 14000.0)]
 
@@ -244,16 +249,31 @@ _COLS = {"indicator": "VARCHAR", "year": "BIGINT", "year_label": "VARCHAR", "geo
 
 
 def _status(rows: list[dict[str, Any]], rule_id: str) -> str:
-    rules = [r for r in quality.rules_for(load_registry(ROOT).get(DS).contract) if r.id == rule_id]
-    assert len(rules) == 1, rule_id
+    matched = [rule for rule in quality.rules_for(load_registry(ROOT).get(DS).contract) if rule.id == rule_id]
+    assert len(matched) == 1, rule_id
     con = duckdb.connect()
-    con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in _COLS.items())})")
-    for r in rows:
-        full = {"indicator": "Chlamydia", "year": 2023, "year_label": None, "geography": "Michigan", "suppression": "Not Suppressed",
-                "race_ethnicity": "All races/ethnicities", "sex": "Both sexes", "age_group": "All age groups",
-                "transmission_category": "All transmission categories", "cases": 1, "rate": 1.0, **r}  # fmt: skip
-        con.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(_COLS))})", [full[c] for c in _COLS])
-    return str(quality.run_rules(con, "t", rules).results[0]["status"])
+    names = list(_COLS)
+    con.execute("CREATE TABLE sti_rule (" + ", ".join(f"{name} {_COLS[name]}" for name in names) + ")")
+    defaults = {
+        "indicator": "Chlamydia",
+        "year": 2023,
+        "year_label": None,
+        "geography": "Michigan",
+        "suppression": "Not Suppressed",
+        "race_ethnicity": "All races/ethnicities",
+        "sex": "Both sexes",
+        "age_group": "All age groups",
+        "transmission_category": "All transmission categories",
+        "cases": 1,
+        "rate": 1.0,
+    }
+    for override in rows:
+        rec = {**defaults, **override}
+        con.execute(
+            "INSERT INTO sti_rule VALUES (" + ", ".join("?" * len(names)) + ")",
+            [rec[name] for name in names],
+        )
+    return str(quality.run_rules(con, "sti_rule", matched).results[0]["status"])
 
 
 def test_each_rule_fires_on_the_case_it_names() -> None:

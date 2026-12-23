@@ -7,16 +7,18 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
+from health_data_registry.tools import get_series, query_sql
+from tests import conftest as snapshot_fetch
+from tests.source_cdc_atlasplus_hiv_historic_helpers import DS as ATLAS_HIV
 
 ROOT = Path(__file__).resolve().parents[1]
 DX, PV = "cdc_hiv_diagnoses_characteristics", "cdc_hiv_prevalence_characteristics"
@@ -104,14 +106,14 @@ TABLES = {
 
 
 @pytest.fixture
-def real(tmp_path: Path) -> tuple[Registry, Engine]:
+def hiv_characteristics_engine(tmp_path: Path) -> tuple[Registry, Engine]:
     reg = load_registry(ROOT)
-    lake = tmp_path / "lake"
+    lake = tmp_path / "hiv-characteristics-lake"
     lake.mkdir()
     for ds, recs in TABLES.items():
-        f = tmp_path / f"{ds}.ndjson"
-        write_ndjson(f, recs)
-        build_snapshot(lake, reg.get(ds), [raw_fetch(URL, recs)], [f])
+        path = tmp_path / f"{ds}.ndjson"
+        write_ndjson(path, recs)
+        build_snapshot(lake, reg.get(ds), [snapshot_fetch.raw_fetch(URL, recs)], [path])
     return reg, Engine(registry=reg, lake=lake)
 
 
@@ -122,14 +124,20 @@ def _rows(out: Any, ds: str) -> list[dict[str, Any]]:
     ]
 
 
+def _as_published_values(rows: Iterable[dict[str, Any]]) -> set[Any]:
+    return {r["value"] for r in rows if r.get("observation_type") == "as_published"}
+
+
 def _series(reg: Registry, eng: Engine, condition: str, **kw: Any) -> list[tuple[Any, Any]]:
     ds = kw.pop("ds", DX)
-    out = tools.get_series(reg, eng, condition=condition, locations=["United States"], fmt="json", **kw)
+    out = get_series(reg, eng, condition=condition, locations=["United States"], fmt="json", **kw)
     return [(r["year"], r["value"]) for r in _rows(out, ds)]
 
 
-def test_a_plain_hiv_question_reads_cdcs_total_for_five_years(real: tuple[Registry, Engine]) -> None:
-    reg, eng = real
+def test_a_plain_hiv_question_reads_cdcs_total_for_five_years(
+    hiv_characteristics_engine: tuple[Registry, Engine],
+) -> None:
+    reg, eng = hiv_characteristics_engine
     assert _series(reg, eng, "HIV", measure="cases") == [
         (2020, 120),
         (2021, 145),
@@ -140,39 +148,43 @@ def test_a_plain_hiv_question_reads_cdcs_total_for_five_years(real: tuple[Regist
     assert _series(reg, eng, "HIV", measure="rate")[-1] == (2024, 10.0)  # CDC's own rate, as published
 
 
-def test_a_question_about_women_reads_cdcs_female_row(real: tuple[Registry, Engine]) -> None:
-    reg, eng = real
+def test_a_question_about_women_reads_cdcs_female_row(
+    hiv_characteristics_engine: tuple[Registry, Engine],
+) -> None:
+    reg, eng = hiv_characteristics_engine
     assert _series(reg, eng, "HIV", measure="cases", sex="women") == [
         (2020, 20), (2021, 25), (2022, 30), (2023, 35), (2024, 40)
     ]  # fmt: skip
     assert _series(reg, eng, "HIV", measure="cases", sex="men")[-1] == (2024, 150)  # 'Male ' as CDC prints it
 
 
-def test_an_age_group_question_reads_cdcs_own_age_row(real: tuple[Registry, Engine]) -> None:
-    reg, eng = real
+def test_an_age_group_question_reads_cdcs_own_age_row(
+    hiv_characteristics_engine: tuple[Registry, Engine],
+) -> None:
+    reg, eng = hiv_characteristics_engine
     assert _series(reg, eng, "HIV", measure="cases", age_group="65–69")[-1] == (2024, 13)
     assert _series(reg, eng, "HIV", measure="cases", age_group="under 13")[-1] == (2024, 1)  # CDC's '< 13'
 
 
 def test_prevalence_answers_only_a_prevalence_question_and_has_the_same_breakdowns(
-    real: tuple[Registry, Engine],
+    hiv_characteristics_engine: tuple[Registry, Engine],
 ) -> None:
-    reg, eng = real
-    plain = tools.get_series(
-        reg, eng, condition="HIV", locations=["United States"], measure="cases", fmt="json"
-    )
+    reg, eng = hiv_characteristics_engine
+    plain = get_series(reg, eng, condition="HIV", locations=["United States"], measure="cases", fmt="json")
     assert _rows(plain, PV) == []  # a plain HIV question never reads prevalence as diagnoses
     assert _series(reg, eng, "HIV prevalence", measure="cases", ds=PV)[-1] == (2024, 190)  # CDC's 'Totalk'
     assert _series(reg, eng, "HIV prevalence", measure="cases", sex="female", ds=PV)[-1] == (2024, 40)
 
 
-def test_every_row_is_kept_and_a_transmission_rate_is_empty_never_zero(real: tuple[Registry, Engine]) -> None:
-    _reg, eng = real
+def test_every_row_is_kept_and_a_transmission_rate_is_empty_never_zero(
+    hiv_characteristics_engine: tuple[Registry, Engine],
+) -> None:
+    _reg, eng = hiv_characteristics_engine
     sql = (
         "SELECT sheet_row, year_label, year, characteristic, diagnoses, diagnosis_rate "
         "FROM cdc_hiv_diagnoses_characteristics ORDER BY sheet_row, year"
     )
-    out = tools.query_sql(eng, sql, fmt="json")
+    out = query_sql(eng, sql, fmt="json")
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     assert len(rows) == 12 * 5  # every printed row, once per year
     first = rows[0]
@@ -202,10 +214,12 @@ def test_the_fetch_is_https_to_the_catalogued_cdc_host() -> None:
         assert entry.source.api_url.startswith("https://www.cdc.gov/")
 
 
-def test_a_race_and_ethnicity_question_reads_cdcs_own_group_rows(real: tuple[Registry, Engine]) -> None:
+def test_a_race_and_ethnicity_question_reads_cdcs_own_group_rows(
+    hiv_characteristics_engine: tuple[Registry, Engine],
+) -> None:
     """CDC's footnote c: persons who did not report Hispanic or Latino ethnicity were categorized by race, so each
     race group is non-Hispanic (label_groups); Hispanic/Latino persons can be of any race."""
-    reg, eng = real
+    reg, eng = hiv_characteristics_engine
     assert _series(reg, eng, "HIV", measure="cases", race_ethnicity="Hispanic")[-1] == (
         2024,
         50,
@@ -219,12 +233,15 @@ def test_a_race_and_ethnicity_question_reads_cdcs_own_group_rows(real: tuple[Reg
         2024,
         50,
     )
-    any_origin = tools.get_series(
+    any_origin = get_series(
         reg, eng, condition="HIV", locations=["United States"], race_ethnicity="Black", fmt="json"
     )
-    assert "rows" not in any_origin or not _rows(
-        any_origin, DX
-    )  # Black people of any origin: not CDC's group
+    # Black people of any origin are not CDC's group. Main now answers with everyone's figures and says so first.
+    nearest = _rows(any_origin, DX)
+    assert nearest and _as_published_values(nearest) >= {120, 190}
+    assert 90 not in {r["value"] for r in nearest}  # not the Black/African American count
+    assert any_origin["notes"][0].startswith("NOT EXACTLY WHAT WAS ASKED.")
+    assert "for everyone, not for the group asked" in any_origin["notes"][0]
 
 
 def test_beside_atlasplus_both_national_series_answer_each_named_for_what_it_counts(tmp_path: Path) -> None:
@@ -232,9 +249,10 @@ def test_beside_atlasplus_both_national_series_answer_each_named_for_what_it_cou
     Table 1a (all ages, 2020-2024). Neither hides the other or refuses as ambiguous: a trend shows both, each labelled
     with the people it counts, and a comparison answers unpinned and pinned to either source."""
     from health_data_registry import analysis
-    from tests.test_source_cdc_atlasplus_hiv_historic import DS as ATLAS
-    from tests.test_source_cdc_atlasplus_hiv_historic import RECORDS as ATLAS_RECORDS
-    from tests.test_source_cdc_atlasplus_hiv_historic import URL as ATLAS_URL
+    from tests.source_cdc_atlasplus_hiv_historic_helpers import RECORDS as ATLAS_RECORDS
+    from tests.source_cdc_atlasplus_hiv_historic_helpers import URL as ATLAS_URL
+
+    ATLAS = ATLAS_HIV
 
     reg = load_registry(ROOT)
     lake = tmp_path / "lake"
@@ -242,7 +260,7 @@ def test_beside_atlasplus_both_national_series_answer_each_named_for_what_it_cou
     for ds, url, recs in ((DX, URL, TABLES[DX]), (ATLAS, ATLAS_URL, ATLAS_RECORDS)):
         f = tmp_path / f"{ds}.ndjson"
         write_ndjson(f, recs)
-        build_snapshot(lake, reg.get(ds), [raw_fetch(url, recs)], [f])
+        build_snapshot(lake, reg.get(ds), [snapshot_fetch.raw_fetch(url, recs)], [f])
     eng = Engine(registry=reg, lake=lake)
     trend = analysis.get_trend(reg, eng, condition="HIV", location="United States", fmt="json")
     rows = [dict(zip(trend["columns"], r, strict=True)) for r in trend["rows"]]

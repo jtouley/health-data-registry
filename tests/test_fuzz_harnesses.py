@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from sqlglot.errors import OptimizeError, ParseError
 
-from health_data_registry.sql_guard import GuardedQuery
+from health_data_registry.sql_guard import GuardedQuery, SqlRefused, guard_sql
 
 ROOT = Path(__file__).resolve().parents[1]
 FUZZ = ROOT / "fuzz"
@@ -44,28 +44,35 @@ def load(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Any]:
 
 # --- fuzz_sql_guard ---------------------------------------------------------------------------------------------
 
-SQL_KNOWN = {
-    "#56 lone surrogate": ("KNOWN_LONE_SURROGATE", "SELECT 1 AS \udcff"),
-    "#57 repeated alias": ("KNOWN_OPTIMIZE_ERROR", "SELECT d.state FROM deaths d JOIN deaths d ON true"),
+# Findings fixed in the guard: each reproducer is now refused with SqlRefused, so the harness passes it with no
+# allowance (its KNOWN_* flag is gone).
+SQL_FIXED = {
+    "#56 lone surrogate": "SELECT 1 AS \udcff",
+    "#57 repeated alias": "SELECT d.state FROM deaths d JOIN deaths d ON true",
     # the input the PR fuzzing run found: the same error, first read in _check_columns
     "#57 repeated alias, column check": (
-        "KNOWN_OPTIMIZE_ERROR",
         "WITH t AS (SELECT state, ye+ar FROM pop) SELECT t.s~t-ate, count(*) FROM t JOIN deaths d ON dOVERte = "
-        "t.state AND d JOIN deaths d ON dOVERte =e",
+        "t.state AND d JOIN deaths d ON dOVERte =e"
     ),
-    "#71 initcap": ("KNOWN_REWRITES", "SELECT initcap(state) FROM deaths"),
-    "#71 two-argument length": ("KNOWN_REWRITES", "SELECT length(state, year) FROM deaths"),
-    "#71 current_date(x)": ("KNOWN_REWRITES", "SELECT current_date(state) FROM deaths"),
-    "#71 current_timestamp(x, y)": ("KNOWN_REWRITES", "SELECT current_timestamp(state, NULL) FROM deaths"),
-    "#72 initcap()": ("KNOWN_GENERATE_PARSE_ERROR", "SELECT initcap() FROM deaths"),
-    "#77 minus tilde": ("KNOWN_MINUS_TILDE", "SELECT -~9PysLRECURSIVEsS"),
-    "#77 minus tilde tilde": ("KNOWN_MINUS_TILDE", "SELECT - ~ ~state FROM deaths"),
-    "#171 minus slash slash": ("KNOWN_MINUS_SLASH", "WITH t AS (SELECT state, -////op) SELECT state FROM t"),
+    "#72 initcap()": "SELECT initcap() FROM deaths",
+}
+
+# Findings where the SQL that runs differed from the tree the guard checked, now fixed: each reproducer is refused,
+# or (#77) runs with brackets that keep the two signs apart, and the harness's independent re-read passes it with no
+# allowance (KNOWN_REWRITES, KNOWN_MINUS_TILDE and KNOWN_MINUS_SLASH are gone). None means refused.
+SQL_REWRITES = {
+    "#71 initcap": ("SELECT initcap(state) FROM deaths", None),
+    "#71 two-argument length": ("SELECT length(state, year) FROM deaths", None),
+    "#71 current_date(x)": ("SELECT current_date(state) FROM deaths", None),
+    "#71 current_timestamp(x, y)": ("SELECT current_timestamp(state, NULL) FROM deaths", None),
+    "#77 minus tilde": ("SELECT -~9PysLRECURSIVEsS", "SELECT -(~9) AS PysLRECURSIVEsS"),
+    "#77 minus tilde tilde": ("SELECT - ~ ~state FROM deaths", "SELECT -(~(~state)) FROM deaths"),
+    "#171 minus slash slash": ("WITH t AS (SELECT state, -////op) SELECT state FROM t", None),
     # the input the PR fuzzing run found
     "#171 minus slash slash, found": (
-        "KNOWN_MINUS_SLASH",
         "WITH t AS (SELECT stCT Atate, -////////////////op) SELECT t.eathc d, state, count(*) FROM t JOIN deaths d "
         "ON dOVDRte = t.sta7e AND d.year = t.year GROUP BY ALL\n",
+        None,
     ),
 }
 
@@ -74,15 +81,34 @@ def _bytes(sql: str) -> bytes:
     return sql.encode("utf-8", errors="surrogateescape")
 
 
-@pytest.mark.parametrize("flag,sql", SQL_KNOWN.values(), ids=SQL_KNOWN.keys())
-def test_sql_known_findings_are_skipped_only_while_flagged(
-    load: Callable[[str], Any], flag: str, sql: str
+@pytest.mark.parametrize("sql", SQL_FIXED.values(), ids=SQL_FIXED.keys())
+def test_sql_fixed_findings_are_refused_with_no_allowance(load: Callable[[str], Any], sql: str) -> None:
+    h = load("fuzz_sql_guard")
+    assert not any(
+        hasattr(h, f) for f in ("KNOWN_LONE_SURROGATE", "KNOWN_OPTIMIZE_ERROR", "KNOWN_GENERATE_PARSE_ERROR")
+    )
+    with pytest.raises(SqlRefused) as e:
+        guard_sql(sql, allowed_tables=h.TABLES, declared_joins=h.JOINS, max_rows=h.MAX_ROWS)
+    assert e.value.code and e.value.message
+    h.TestOneInput(_bytes(sql))  # a refusal: the property holds
+
+
+@pytest.mark.parametrize("sql,runs", SQL_REWRITES.values(), ids=SQL_REWRITES.keys())
+def test_sql_rewrite_findings_are_refused_or_run_as_checked(
+    load: Callable[[str], Any], sql: str, runs: str | None
 ) -> None:
     h = load("fuzz_sql_guard")
-    h.TestOneInput(_bytes(sql))  # skipped: the issue is open
-    setattr(h, flag, False)
-    with pytest.raises(Exception):  # noqa: B017 - each issue escapes as its own type
-        h.TestOneInput(_bytes(sql))
+    assert not any(hasattr(h, f) for f in ("KNOWN_REWRITES", "KNOWN_MINUS_TILDE", "KNOWN_MINUS_SLASH"))
+    assert not hasattr(h, "known_rewrites")
+    if runs is None:
+        with pytest.raises(SqlRefused) as e:
+            guard_sql(sql, allowed_tables=h.TABLES, declared_joins=h.JOINS, max_rows=h.MAX_ROWS)
+        assert e.value.code and e.value.message
+    else:
+        q = guard_sql(sql, allowed_tables=h.TABLES, declared_joins=h.JOINS, max_rows=h.MAX_ROWS)
+        assert q.sql.startswith(runs)
+        h.check_accepted(q.sql)  # DuckDB reads exactly the functions the guard checked
+    h.TestOneInput(_bytes(sql))
 
 
 def test_sql_valid_and_refused_inputs_pass(load: Callable[[str], Any]) -> None:
@@ -118,9 +144,10 @@ def test_sql_unrelated_failures_still_fail(
         h.TestOneInput(_bytes(sql))
 
 
-def test_sql_known_rewrite_does_not_excuse_another_function(
+def test_sql_no_rewrite_is_excused_any_more(
     load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Issue #71's allowance is gone: a rewritten name is a finding even when the caller's text names initcap."""
     h = load("fuzz_sql_guard")
     accepted = GuardedQuery(
         sql="SELECT array_to_string(list_value(state), ''), version() FROM deaths LIMIT 5",
@@ -128,10 +155,13 @@ def test_sql_known_rewrite_does_not_excuse_another_function(
         limit=5,
     )
     monkeypatch.setattr(h, "guard_sql", lambda *_a, **_k: accepted)
-    with pytest.raises(h.Finding, match="'version'"):
+    with pytest.raises(h.Finding, match="'array_to_string'"):
         h.TestOneInput(b"SELECT initcap(state) FROM deaths")
     with pytest.raises(h.Finding, match="'array_to_string'"):
-        h.TestOneInput(b"SELECT state FROM deaths")  # no initcap in the text: nothing is excused
+        h.TestOneInput(b"SELECT state FROM deaths")
+    accepted = GuardedQuery(sql="SELECT version() FROM deaths LIMIT 5", tables=frozenset({"deaths"}), limit=5)
+    with pytest.raises(h.Finding, match="'version'"):
+        h.TestOneInput(b"SELECT initcap(state) FROM deaths")
 
 
 def test_sql_cte_names_resolve_per_scope(load: Callable[[str], Any]) -> None:
@@ -150,7 +180,7 @@ def test_sql_cte_names_resolve_per_scope(load: Callable[[str], Any]) -> None:
 
 # --- fuzz_json_adapters ------------------------------------------------------------------------------------------
 
-JSON_58 = [b"[1]", b"[]", b'{"columns":[1]}', b'{"columns":[{}]}', b'{"value":[1]}', b"[" * 100_000]
+JSON_58 = [b"[1]", b"[]", b'{"value":[1]}', b"[" * 100_000]
 TWELVE = b"[" + b",".join(b'{"a":1}' for _ in range(12)) + b"]"
 
 
@@ -161,6 +191,15 @@ def test_json_wrong_shape_is_skipped_only_while_flagged(load: Callable[[str], An
     h.KNOWN_WRONG_SHAPE = False
     with pytest.raises((AttributeError, TypeError, KeyError, RecursionError)):
         h.TestOneInput(body)
+
+
+@pytest.mark.parametrize("body", [b'{"columns":[1]}', b'{"columns":[{}]}'], ids=lambda b: b.decode())
+def test_json_socrata_publisher_fields_wrong_shape_now_refuses_cleanly(
+    load: Callable[[str], Any], body: bytes
+) -> None:
+    h = load("fuzz_json_adapters")
+    h.KNOWN_WRONG_SHAPE = False
+    h.TestOneInput(body)
 
 
 def test_json_socrata_over_max_rows_is_skipped_only_while_flagged(load: Callable[[str], Any]) -> None:

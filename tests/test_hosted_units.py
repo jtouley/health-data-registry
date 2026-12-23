@@ -179,6 +179,41 @@ def test_a_retired_setting_still_set_is_named_in_a_warning(caplog: pytest.LogCap
     assert hosted.warn_retired({}) == []
 
 
+def test_a_public_bind_without_a_signing_key_warns_once_without_content(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#46: on an address other machines reach, an unset HDR_SIGNING_KEY means pins die with every restart."""
+    public, other = sorted(hosted.PUBLIC_BINDS)  # "0.0.0.0" and "::", the Space's binds
+    with caplog.at_level("WARNING", logger=hosted.METRICS_LOGGER):
+        assert hosted.warn_unsigned(public, {}) is True
+        assert hosted.warn_unsigned(other, {"HDR_SIGNING_KEY": "  "}) is True  # blank counts as unset
+        assert hosted.warn_unsigned("10.1.2.3", {}) is True
+        assert hosted.warn_unsigned("server.example", {}) is True
+        for local in ("127.0.0.1", "127.0.0.2", "localhost", "::1", "[::1]"):
+            assert hosted.warn_unsigned(local, {}) is False
+        assert hosted.warn_unsigned(public, {"HDR_SIGNING_KEY": "s3cret-value"}) is False
+    said = [r.getMessage() for r in caplog.records]
+    assert len(said) == 4 and all("HDR_SIGNING_KEY is unset" in m and "restart" in m for m in said)
+    assert not any(a in m for m in said for a in (public, "10.1.2.3", "server.example"))  # no address logged
+
+
+def test_a_bounded_call_past_the_straggler_cap_gets_the_busy_answer(tmp_path: Path) -> None:
+    """#46: deadline.HelpersBusy is answered as BUSY and counted as a busy refusal, not as a timeout."""
+    from health_data_registry.deadline import HelpersBusy
+
+    metrics = Metrics()
+    guard = CallGuard(cfg(tmp_path), metrics)
+
+    def body() -> str:
+        raise HelpersBusy()
+
+    out = guard("q", body, "csv")
+    assert isinstance(out, str) and out.startswith(hosted.BUSY)
+    as_json = guard("q", body, "json")
+    assert isinstance(as_json, dict) and as_json.get("refused") == "busy"
+    assert not guard._lock.locked()
+
+
 def test_no_rate_setting_is_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The old HDR_RATE_* settings are gone: even junk in them changes nothing, and the server still starts."""
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
@@ -412,12 +447,15 @@ def test_every_decline_code_in_the_source_is_a_counter_label() -> None:
 
 def test_outcome_labels_come_only_from_the_enumerations() -> None:
     assert hosted.outcome_label("answered", "anything") == "answered"
+    assert hosted.outcome_label("answered", "nearest") == "answered:nearest"
     assert hosted.outcome_label("refused", "no_denominator") == "refused:no_denominator"
     assert hosted.outcome_label("refused", "Michigan") == "refused:other"
     assert hosted.outcome_label("refused", None) == "refused:other"
     assert hosted.outcome_label("failed", "timeout") == "failed:timeout"
     assert hosted.outcome_label("failed", "no_denominator") == "failed:error"
     assert hosted.outcome_of("a,b\n") == ("answered", None)
+    assert hosted.outcome_of("a,b\n", nearest=True) == ("answered", "nearest")
+    assert hosted.outcome_of({"refused": "timeout"}, nearest=True) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "error", "message": "x"}) == ("failed", "error")
     assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "no_denominator"}) == ("refused", "no_denominator")
@@ -510,7 +548,7 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from health_data_registry.registry import load_registry
-    from tests.test_publish import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     c = cfg(tmp_path, hub_url="hf://datasets/x/y@release-2026-11-24", cache=tmp_path / "a" / "b")
@@ -682,7 +720,7 @@ def test_a_poisoned_engine_is_logged_once_shown_on_health_and_restarts_after_a_w
         assert not guard.poisoned()
         assert any("no longer poisoned" in r.getMessage() for r in caplog.records)
     assert guard.poison_status() == {"poisoned": False, "poisoned_since": None, "poisoned_for_s": None,
-                                     "poisoned_reasons": [], "restarts_after_s": 60}  # fmt: skip
+                                     "poisoned_reasons": [], "engine_free_stuck": 0, "restarts_after_s": 60}  # fmt: skip
 
 
 def test_the_warm_start_measures_whether_the_memory_limit_holds(tmp_path: Path) -> None:
@@ -763,7 +801,7 @@ def test_a_dns_rebinding_request_to_a_local_server_is_refused(tmp_path: Path) ->
     from starlette.testclient import TestClient
 
     from health_data_registry.registry import load_registry
-    from tests.test_publish import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     c = cfg(tmp_path, hub_url="hf://datasets/x/y@release-2026-11-24", cache=tmp_path / "c")
@@ -788,6 +826,15 @@ def test_a_result_cap_below_one_page_stops_the_server(raw: str, monkeypatch: pyt
         HostedConfig()
     monkeypatch.setenv("HDR_MAX_RESULT_CHARS", "2000")
     assert HostedConfig().max_result_chars == 2000
+
+
+@pytest.mark.parametrize("raw", ["0", "abc", "-1", "1.5"])
+def test_an_engine_free_bound_below_one_stops_the_server(raw: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_ENGINE_FREE_CALLS", raw)
+    with pytest.raises(ValueError, match=r"^HDR_ENGINE_FREE_CALLS must be a whole number of at least 1"):
+        HostedConfig()
+    monkeypatch.delenv("HDR_ENGINE_FREE_CALLS")
+    assert HostedConfig().engine_free_calls == 2
 
 
 # ------------------------------------------------------------------ answer shapes (12 Dec 2026)
@@ -860,7 +907,7 @@ def test_guard_counts_the_reads_of_a_call_and_a_very_large_answer(tmp_path: Path
 def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> None:
     from health_data_registry import query
     from health_data_registry.registry import load_registry
-    from tests.test_publish import make_lake, write_hub_registry
+    from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     lake = make_lake(tmp_path / "lake", reg, tmp_path)
@@ -963,7 +1010,7 @@ def test_the_warm_start_reports_each_served_private_store_once(
     monkeypatch.setattr(private, "hub_visibility", visibility)
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
         state.warm_up()
-    assert asked == [(["s0"], state.cfg.tool_timeout_s)]  # only private stores the hosted server serves
+    assert asked == [(["s0", "s1"], state.cfg.tool_timeout_s)]  # every private store (ADR 0027)
     assert state.warm["private_stores"] == states and state.warm["done"] is True
     lines = [r for r in caplog.records if r.getMessage().startswith(hosted.PRIVATE_STORES_LINE)]
     assert [r.levelno for r in lines] == [level]
@@ -1013,3 +1060,22 @@ def test_a_failed_start_up_check_never_stops_the_warm_start(
         "server serves anyway; restart it to check again"
     ]
     assert "secret detail" not in caplog.text
+
+
+def test_non_ascii_digits_in_content_length_and_env_int_do_not_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = scope()
+    bad["headers"].append((b"content-length", "²".encode("latin-1")))
+    assert hosted._content_length(bad) is None
+    monkeypatch.setenv("HDR_TEST_INT", "²")
+    with pytest.raises(ValueError, match="whole number"):
+        hosted._env_int("HDR_TEST_INT", 4, 1)
+
+
+def test_call_guard_handles_base_exception_in_worker_without_key_error(tmp_path: Path) -> None:
+    guard = CallGuard(cfg(tmp_path), Metrics())
+
+    def boom() -> str:
+        raise SystemExit(1)
+
+    out = guard("list_sources", boom, "markdown")
+    assert isinstance(out, str) and out

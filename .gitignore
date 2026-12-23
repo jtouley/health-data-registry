@@ -27,3 +27,4 @@ sitemaps/
 # use them"). Only our own fix-round skill is versioned here.
 .claude/skills/*
 !.claude/skills/fix-round/
+tools/jscpd/node_modules/

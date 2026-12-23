@@ -209,13 +209,19 @@ FIELDS = ["characteristic", "section", "2020 (COVID-19 pandemic)a | No.", "2020 
 FIELDS += ["2021 | No.", "2021 | Rate"]
 
 
-def test_key_first_reads_the_year_printed_above_each_pair_of_columns() -> None:
-    step = wtl.staging(wtl.Args.model_validate(ARGS), "raw", FIELDS)
-    assert step.fields == ("characteristic", "section", "year", "cases", "rate")
+def _pivoted_year_pairs(args: dict[str, Any], columns: str) -> list[tuple[Any, ...]]:
+    """One printed characteristic row through wide_to_long, as the two year-pair tests read it."""
+    step = wtl.staging(wtl.Args.model_validate(args), "raw", FIELDS)
     con = duckdb.connect()
     con.execute("CREATE TABLE raw (" + ", ".join(f'"{c}" VARCHAR' for c in FIELDS) + ")")
     con.execute("INSERT INTO raw VALUES ('Male ', 'Sex', '25', '15.3', '29', '—')")
-    got = sorted(con.execute(f"SELECT * FROM {step.sql}").fetchall())  # noqa: S608 - the step's own SQL
+    return sorted(con.execute(f"SELECT {columns} FROM {step.sql}").fetchall())  # noqa: S608 - the step's own SQL
+
+
+def test_key_first_reads_the_year_printed_above_each_pair_of_columns() -> None:
+    step = wtl.staging(wtl.Args.model_validate(ARGS), "raw", FIELDS)
+    assert step.fields == ("characteristic", "section", "year", "cases", "rate")
+    got = _pivoted_year_pairs(ARGS, "*")
     assert got == [
         (
             "Male ",
@@ -367,10 +373,7 @@ PART = {**ARGS, "key_part": {"field": "year_no", "pattern": "([0-9]{4}).*"}}
 def test_key_part_gives_each_year_its_digits_and_keeps_the_key_as_printed() -> None:
     step = wtl.staging(wtl.Args.model_validate(PART), "raw", FIELDS)
     assert step.fields == ("characteristic", "section", "year", "cases", "rate", "year_no")
-    con = duckdb.connect()
-    con.execute("CREATE TABLE raw (" + ", ".join(f'"{c}" VARCHAR' for c in FIELDS) + ")")
-    con.execute("INSERT INTO raw VALUES ('Male ', 'Sex', '25', '15.3', '29', '—')")
-    got = sorted(con.execute(f"SELECT year, year_no FROM {step.sql}").fetchall())  # noqa: S608 - the step's own SQL
+    got = _pivoted_year_pairs(PART, "year, year_no")
     assert got == [("2020 (COVID-19 pandemic)a", "2020"), ("2021", "2021")]
 
 

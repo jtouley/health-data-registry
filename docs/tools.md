@@ -213,10 +213,20 @@ source adds to your question:
 - `unknown`: the source doesn't yet say enough (its places, for example) to tell.
 - `none`: it doesn't answer this question.
 
-A rate question names the population only when it uses the word "rate"; "per 100,000" alone doesn't yet.
+For a rate question, the answer names the Census population as the denominator, whether the question says "rate"
+or puts it another way, such as "per 100,000" or "how common". Those words ask for a rate; they are never read as
+the name of a condition. A rate per something other than people, such as congenital syphilis "per 100,000 live
+births", is never given a Census population as its denominator, and the answer says why.
 
 The notes say how your question was read (condition words, places, years), and repeat that public data shows what
 and where, while your hospital's own data, kept in approved systems, answers why.
+
+A place the server can't look up doesn't stop the places it can from being answered. If you name Michigan and
+"Wayne County", Michigan is answered. The notes say that Wayne County isn't a place the server can look up, and
+that if you mean the county in Michigan you can write "Wayne County, Michigan". Written that way, the question asks
+about a county of Michigan, and the answer says which sources report by county: for C. auris, none here does, so
+Michigan's figure as a whole is the closest. With two states named, the notes show both spellings and don't choose
+one.
 
 Right under how your question was read, the notes say in plain words how much of it public data here can
 answer: the best available answer and where to get it, then, where part of the question can't be answered, the
@@ -683,13 +693,36 @@ behind each note:
 
 The columns beside a sum are named after the sum's own name (`AS n` gives `n_without_total_rows`), or, for an
 unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). They come only for a sum that is
-a whole item of the outer `SELECT`; for one inside an
-expression, a window or an inner query, the note says how to get the same figure. These notes cover sums only,
-not other ways of combining values (an average, a product, a largest value). A sum that only counts matching
-rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number, so it is allowed wherever
-`count_if` is. It is still a sum, though: on a table with total rows it takes them in, says so and puts the count
-without them beside it, while `count_if` counts them without a note. Prefer the named tools: they apply
-every rule of the contract for you.
+a whole item of the outer `SELECT`; for one inside an expression, a window or an inner query, the note says how to
+get the same figure.
+
+A query is refused if one of its own column names ends in `_without_total_rows`, `_values_with_no_number` or
+`_suppressed_rows`, or if two of its columns share a name when columns are being added. The refusal says which name
+to change.
+
+Other ways of combining rows are worked out as written and qualified the same way:
+
+- A count (`count(*)`, `count_if`, `count(m1)`), a largest or smallest value, an average, a product or a rank
+  across places that takes in the publisher's total rows says so: a count counts each total row as one more place,
+  and a largest value can be the national total rather than an area. A column beside it, `…_without_total_rows`,
+  gives the same figure without them (`count(*) AS n` gives `n_without_total_rows`; an unnamed one is named after
+  the function and what it reads, as `max_m1_without_total_rows`). For one inside an expression or a window, such
+  as a rank, the note gives the `WHERE` that leaves them out.
+- An average, a largest or smallest value or a product of a count with no number reads the reported values only,
+  and a column beside it, `…_values_with_no_number`, says how many there were. A count of a column, `count(m1)`,
+  counts the reported values: that is what it asks, so it gets no such note.
+- An average or a product of weekly counts across weeks (`avg(m1) * count(m1)` is a sum in all but name) says
+  that each week's count can be low because late reports go into the year-to-date count, not their week.
+- A count, average or other such figure worked out from an inner query or `WITH` table comes with a note that total
+  rows, weeks or counts with no number may be in it.
+- An answer that may read rows of a label the contract declares is not incidence (*C. auris* screening
+  detections) carries that declaration's reason in its caveats, unless the query keeps the condition to other
+  labels (`label = '...'` or `label IN (...)`).
+
+A sum that only counts matching rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number,
+so it is allowed wherever `count_if` is. On a table with total rows both take them in, say so and put the count
+without them beside it, so the two spellings give one answer. Prefer the named tools: they apply every rule of the
+contract for you.
 
 ## When a tool says no
 

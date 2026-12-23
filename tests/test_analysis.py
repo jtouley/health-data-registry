@@ -1283,3 +1283,23 @@ def test_rates_carry_the_not_a_human_note_for_a_series_matched_by_condition_only
     compare = analysis.compare_rates(reg, eng, condition="Legionellosis, Total", location="Ohio", year=2023,
                                      other_location="Michigan", fmt="json")  # fmt: skip
     assert any("not a rate of disease in people" in n for n in compare["notes"])
+
+
+def test_the_analysis_tools_carry_the_open_questions_note(tmp_path: Path) -> None:
+    """#289: a source's open questions reach every analysis answer, as one plain note (registry.unconfirmed_notes)."""
+    asked = (
+        CASES_RULES
+        + '  - {property: openQuestions, value: ["Did CDC change the case definition in 2020?"]}\n'
+    )
+    reg, eng = build(tmp_path, rules=asked)
+    one = "One question about how this source's figures read is not yet confirmed with the publisher"
+    answers = {
+        "get_rate": analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Michigan"],
+                                      fmt="json"),
+        "compare_rates": analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023,
+                                                other_location="Michigan", fmt="json"),
+        "get_trend": analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", fmt="json"),
+    }  # fmt: skip
+    for tool, out in answers.items():
+        assert isinstance(out, dict), out
+        assert any(n.startswith(f"toy_weekly: {one}") for n in out["notes"]), (tool, out["notes"])

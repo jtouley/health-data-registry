@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_nchs_resp_deaths_pct
 name: Fact - NCHS percent of deaths involving COVID-19, influenza and RSV
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -111,6 +111,12 @@ schema:
         logicalType: string
         required: false
         description: "NCHS's provisional mark, exactly as published ('(provisional)' or empty)."
+        customProperties: [{property: role, value: attribute}]
+      - name: period_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How final NCHS says the row is: 'provisional' with its own mark quoted where the row carries one, else that NCHS marks its provisional rows and doesn't call an unmarked one final. It qualifies the row and removes nothing."
         customProperties: [{property: role, value: attribute}]
       - name: suppression_note
         physicalType: VARCHAR

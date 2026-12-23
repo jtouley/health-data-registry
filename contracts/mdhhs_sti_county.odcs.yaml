@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -410,7 +410,7 @@ schema:
       description: "Counts are printed with a comma between groups of three digits ('12,631')."
     - property: measureMeaning
       value:
-        is: "the cases MDHHS reports for the place, sex and year (the case pages), or MDHHS's own rate per 100,000 people\
+        is: "the cases MDHHS reports among residents of the place, wherever they were tested, for the sex and year (the case pages), or MDHHS's own rate per 100,000 people\
           \ of that sex in the place (the rate pages), as printed"
         isNot: "a count or rate worked out here, an age-adjusted rate, or a figure for people who live elsewhere; a rate MDHHS\
           \ marks unreliable is never shown as a number"
@@ -455,6 +455,9 @@ schema:
       value: attribute
     - property: sourceField
       value: cell_margin
+    - property: printedBeside
+      value: value
+      description: "Printed after each rate and not explained in MDHHS's notes (openQuestions), so answers show it in those words."
   - name: value_margin_flag
     physicalType: VARCHAR
     logicalType: string

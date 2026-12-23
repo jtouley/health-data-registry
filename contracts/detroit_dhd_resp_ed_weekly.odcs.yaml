@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV that the Detroit Health Department's Respiratory Virus Dashboard charts on its Illness tab."
   usage: "Read one diagnosis and week, or follow one diagnosis over the weeks shown; never add shares across diagnoses or weeks. Read live from the city; never stored."
-  limitations: "A dashboard, not a dataset: only the most recent weeks are shown, the ED network and the diagnosis definitions are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  limitations: "A dashboard, not a dataset: only the most recent weeks are shown, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness", description: "Dashboard view read (fetched 2026-11-24)"}
 servers:
@@ -25,6 +25,12 @@ schema:
     description: "One row per diagnosis and week."
     dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date"
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+        description: "Every row is the Detroit Health Department's own figure for the City of Detroit (dim_place US-26163/detroit), so a question about Detroit reads it. Whether a person is counted by residence stays open (geographyBasis)."
       - property: totalRows
         value: none
         description: "The Diagnoses by Week worksheet has no total row: 21 rows, 3 diagnoses x 7 weeks, on 2026-11-24."
@@ -76,7 +82,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The share of all emergency department visits in the week that were diagnosed with this illness, exactly as the chart's data carry it: a fraction (e.g. 0.0042), which the chart's axis labels 'Percent of All ED Visits' (so 0.0042 would show as 0.42%). Never recomputed."
+        description: "The share of all emergency department visits in the week that were diagnosed with this illness, exactly as the chart's data carry it: a fraction, which the chart's axis labels 'Percent of All ED Visits'. Never recomputed."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: "SUM(Percent)"}
@@ -85,19 +91,20 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "A suppression marker on the week's share, exactly as the dashboard would show it. The chart showed none on 2026-11-24, so no marker is quoted; this column is read so that a share the dashboard starts to suppress comes back empty with its marker, never as a number."
+        description: "A suppression marker on the week's share, exactly as the dashboard would show it. The dashboard sends this field only while a share is suppressed (it sent none on 2026-11-24 or 2026-12-22), so a read without it leaves the column empty; it is read so that a share the dashboard starts to suppress comes back empty with its marker, never as a number."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: "SUM(Percent) flag"}
+          - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
           - {property: flagFor, value: share_of_ed_visits}
     quality:
-      - id: shown_weeks_row_count
+      - id: every_diagnosis_every_week
         dimension: completeness
         severity: warn
-        type: library
-        metric: rowCount
-        description: "3 diagnoses x the 7 most recent weeks the dashboard shows: 21 rows on 2026-11-24. A different count means the dashboard shows another span of weeks and the contract needs review."
-        mustBeBetween: [21, 21]
+        type: sql
+        description: "Every week the dashboard shows has a row for each of the 3 diagnoses. How many weeks it shows changes (7 on 2026-11-24), so no number of rows is asserted."
+        query: "SELECT COUNT(*) FROM (SELECT week_ending FROM {object} GROUP BY week_ending HAVING COUNT(DISTINCT diagnosis) <> 3)"
+        mustBe: 0
       - id: one_row_per_diagnosis_week
         dimension: uniqueness
         severity: error
@@ -149,9 +156,9 @@ customProperties:
         settles: "How a visit is classed (discharge diagnoses) and the data source (MSSS). The diagnosis codes, the EDs counted and the denominator stay open."
   - property: openQuestions
     value:
-      - "Unit: the chart's axis says 'Percent of All ED Visits' but the data are fractions (0.0042). Read as a fraction of all ED visits; a maintainer to confirm from DHD that 0.0042 means 0.42% before the value is shown as a percent."
+      - "Unit: the chart's axis says 'Percent of All ED Visits' but the data are fractions (0.0042). Read as a fraction of all ED visits; a maintainer to confirm from DHD that 0.0042 means 0.42% before the value is shown as a percent. Evidence read 2026-12-22: the dashboard's own number format for this field is a percent with two decimals (formatStrings p, 2)."
       - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."
       - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
-      - "History: the dashboard shows the latest 7 weeks only. Are earlier weeks published anywhere by DHD? A weekly live read keeps no history (nothing is stored)."
+      - "History: the dashboard shows only its latest weeks (7 on 2026-11-24, 10 on 2026-12-22). Are earlier weeks published anywhere by DHD? A weekly live read keeps no history (nothing is stored)."
       - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
       - "GBD alignment: an ED-visit share is not an incidence; COVID-19, influenza and RSV map to GBD causes for keying only, and no comparison with GBD estimates is implied."

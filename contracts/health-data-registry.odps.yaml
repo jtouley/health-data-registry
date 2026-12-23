@@ -154,7 +154,7 @@ outputPorts:
   - name: cdc_covid_variants
     description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_covid_variants
     customProperties:
       - {property: hosted, value: true}
@@ -294,14 +294,14 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.6.1
+    version: 0.7.0
     contractId: cdc_nndss_weekly
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_nndss_annual_tables
     customProperties:
       - {property: hosted, value: true}
@@ -350,7 +350,7 @@ outputPorts:
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_nrevss_positivity
     customProperties:
       - {property: hosted, value: true}
@@ -483,21 +483,21 @@ outputPorts:
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hiv_incidence
     customProperties:
       - {property: hosted, value: false}
   - name: who_gho_tb_incidence
     description: WHO estimated tuberculosis incidence. Listed, not hosted (non-commercial terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_tb_incidence
     customProperties:
       - {property: hosted, value: false}
   - name: detroit_dhd_epi_annual
     description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: detroit_dhd_epi_annual
     customProperties:
       - {property: hosted, value: false}
@@ -505,7 +505,7 @@ outputPorts:
   - name: detroit_dhd_resp_ed_weekly
     description: Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: detroit_dhd_resp_ed_weekly
     customProperties:
       - {property: hosted, value: false}
@@ -513,7 +513,7 @@ outputPorts:
   - name: detroit_dhd_covid_archive_daily
     description: Detroit Health Department COVID-19 Archived Dashboard, daily cases by disease date, 2020-2026. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: detroit_dhd_covid_archive_daily
     customProperties:
       - {property: hosted, value: false}

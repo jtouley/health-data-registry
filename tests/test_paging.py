@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import inspect
 import io
 import json
@@ -25,7 +26,7 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.sql_guard import guard_sql
 from health_data_registry.store import build_snapshot, latest_snapshot, write_ndjson
 from tests.conftest import raw_fetch, write_registry
-from tests.test_publish import write_hub_registry
+from tests.publish_helpers import write_hub_registry
 
 STATES = [p.name for p in geo.PLACES if p.level == "state"]
 RUN, RUN2 = "2026-11-24", "2026-11-25"
@@ -284,24 +285,43 @@ def releases(tmp_path: Path) -> tuple[Registry, dict[str, Path]]:
 @pytest.fixture
 def fake_hf(monkeypatch: pytest.MonkeyPatch, releases: tuple[Registry, dict[str, Path]]) -> set[str]:
     """hf_hub_download served from local release directories; drop a tag from the returned set to 'delete' it."""
+    from types import SimpleNamespace
+
     import huggingface_hub
 
     live = set(releases[1])
+    tag_of = {commit_of(t): t for t in releases[1]}
+
+    class Api:  # list_repo_refs: each live tag with the commit it names
+        def __init__(self, **kw: Any) -> None:
+            pass
+
+        def list_repo_refs(self, repo: str, **kw: Any) -> Any:
+            return SimpleNamespace(
+                tags=[SimpleNamespace(name=t, target_commit=commit_of(t)) for t in sorted(live)]
+            )
 
     def download(repo: str, filename: str, **kw: Any) -> str:
-        if kw["revision"] not in live:
+        tag = tag_of.get(kw["revision"])  # the hub reads every file at the commit its tag named
+        if tag not in live:
             raise OSError("404")
         target = Path(kw["local_dir"]) / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         part = target.with_name(
             target.name + ".incomplete"
         )  # as huggingface_hub does: a temp file, then a move
-        shutil.copyfile(releases[1][kw["revision"]] / filename, part)
+        shutil.copyfile(releases[1][tag] / filename, part)
         part.replace(target)  # replaces a read-only verified copy too, as a rename does
         return str(target)
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    monkeypatch.setattr(huggingface_hub, "HfApi", Api)
     return live
+
+
+def commit_of(tag: str) -> str:
+    """The commit a release tag names in fake_hf: a full 40-character id."""
+    return hashlib.sha256(tag.encode()).hexdigest()[:40]
 
 
 def hub_engine(reg: Registry, tmp_path: Path, tag: str, **kw: Any) -> Engine:
@@ -387,7 +407,7 @@ def test_a_new_hub_release_keeps_old_pages_on_the_pinned_release(
     assert tools.get_series(reg, new, condition="legionellosis", page=2, pin=nxt[1]) == page2
     assert tools.get_series(reg, new, condition="legionellosis", page=2, pin=nxt[1]) == page2  # kept engine
     fake_hf.discard(f"release-{RUN}")
-    shutil.rmtree(tmp_path / "hubcache" / "hub" / "org--hub" / f"release-{RUN}")
+    shutil.rmtree(tmp_path / "hubcache" / "hub" / "org--hub" / commit_of(f"release-{RUN}"))
     gone = tools.get_series(
         reg, hub_engine(reg, tmp_path, f"release-{RUN2}"), condition="legionellosis", page=2, pin=nxt[1],
         fmt="json",
@@ -469,7 +489,9 @@ def test_query_sql_rows_come_in_a_fixed_order() -> None:
     total = guard_sql("SELECT a FROM t ORDER BY ALL", allowed_tables=cols, ordered=True).sql
     assert total == "SELECT a FROM t ORDER BY ALL"
     union = "SELECT * FROM t UNION ALL SELECT * FROM t ORDER BY a"
-    assert guard_sql(union, allowed_tables=cols, ordered=True).sql == union + ""
+    assert guard_sql(union, allowed_tables=cols, ordered=True).sql == (
+        "SELECT * FROM (SELECT * FROM t UNION ALL SELECT * FROM t) ORDER BY a, COLUMNS(*)"
+    )  # #46: a set operation over a star is ordered from outside, its own keys first, then every column
     assert guard_sql("SELECT a FROM t ORDER BY b", allowed_tables=cols).sql == "SELECT a FROM t ORDER BY b"
 
 
@@ -776,7 +798,13 @@ def test_a_missing_pinned_lake_snapshot_reads_as_no_data(
 
 
 def test_hub_at_reads_one_immutable_release_of_a_remote_hub(tmp_path: Path, registry: Registry) -> None:
-    api = object()
+    from types import SimpleNamespace
+
+    class Api:
+        def list_repo_refs(self, repo: str, **kw: Any) -> Any:
+            return SimpleNamespace(tags=[SimpleNamespace(name=f"release-{RUN2}", target_commit="e" * 40)])
+
+    api = Api()
     remote = Hub(url=f"hf://datasets/org/hub@release-{RUN2}", cache=tmp_path / "h", api=api, max_bytes=12345)
     e = Engine(registry=registry, lake=tmp_path / "none", hub=remote, cache=tmp_path / "h")
     old = e._hub_at({"toy_cases": ("s", f"release-{RUN}")})

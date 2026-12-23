@@ -1750,7 +1750,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -1824,8 +1824,9 @@ sources:
       description: 'Publisher field variant, as text; read into variant (The SARS-CoV-2 variant the estimate is
         for, by CDC''s name (column description: ''The name of the variant that the estimate is for. (Note that
         some variants are aggregates of all that variant''s subvariants.)''), such as XFG or JN.1, or ''Other''.
-        A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC''s variants page),
-        so a parent''s share falls when a child is split out.)'
+        Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as CDC writes it; CDC doesn''t say
+        what it means (open question ''NA variant''). A lineage is listed on its own once it crosses 1% and has
+        spike changes of concern (CDC''s variants page), so a parent''s share falls when a child is split out.)'
     - name: week_ending
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The last day (Saturday) of the period
@@ -5816,7 +5817,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nndss_annual_tables.odcs.yaml
       load: snapshot
       load_key: []
@@ -5902,7 +5903,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.6.1
+      raw_contract_version: 0.7.0
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -6157,7 +6158,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -8121,7 +8122,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -8177,7 +8178,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -8241,7 +8242,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -8265,14 +8266,14 @@ sources:
       data_type: varchar
       description: 'Publisher field SUM(Percent), as text; read into share_of_ed_visits (The share of all emergency
         department visits in the week that were diagnosed with this illness, exactly as the chart''s data carry
-        it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent of All ED Visits'' (so 0.0042 would
-        show as 0.42%). Never recomputed.)'
+        it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''. Never recomputed.)'
     - name: SUM(Percent) flag
       data_type: varchar
       description: Publisher field SUM(Percent) flag, as text; read into share_flag (A suppression marker on the
-        week's share, exactly as the dashboard would show it. The chart showed none on 2026-11-24, so no marker
-        is quoted; this column is read so that a share the dashboard starts to suppress comes back empty with its
-        marker, never as a number.)
+        week's share, exactly as the dashboard would show it. The dashboard sends this field only while a share
+        is suppressed (it sent none on 2026-11-24 or 2026-12-22), so a read without it leaves the column empty;
+        it is read so that a share the dashboard starts to suppress comes back empty with its marker, never as a
+        number.)
     - name: WeekEnding Date
       data_type: varchar
       description: 'Publisher field WeekEnding Date, as text; read into week_ending (The last day of the week the
@@ -8368,7 +8369,7 @@ sources:
       from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
       every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/mdhhs_sti_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -9075,7 +9076,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -9171,7 +9172,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []

@@ -14,7 +14,7 @@ mirroring are fetched from the publisher onto the user's own machine and never p
 ```mermaid
 flowchart TB
     clients["Claude | ChatGPT or another MCP client"]
-    server["MCP server: read-only tools and helper prompts<br/>list_sources, search_datasets, describe_dataset, suggest_datasets,<br/>get_series, get_aligned_with_gbd, get_rate, get_provenance,<br/>list_caveats, find_prior_work; query_sql as a guarded escape hatch<br/>Every result: a CSV table, its source and version,<br/>the SQL run, a plain method line"]
+    server["MCP server: read-only tools and helper prompts<br/>data tools (sources, series, GBD alignment, provenance, caveats, prior work),<br/>analysis tools (rates, comparisons, trends, age adjustment, signals),<br/>publication tools; query_sql as a guarded escape hatch<br/>Every result: a CSV table, its source and version,<br/>the SQL run, a plain method line"]
     catalog["Catalog<br/>infectious disease datasets;<br/>agency, years, licence, citation"]
     semantic["Semantic layer<br/>ODCS contracts and metrics;<br/>ICD, GBD causes, FIPS, UCUM"]
     evaluation["Evaluation<br/>blind questions per dataset;<br/>held-out agencies, run in CI;<br/>gates each release"]
@@ -34,27 +34,38 @@ flowchart TB
 Evaluation is not called by the server at question time. It runs in CI and gates each release; it sits in this
 layer because it checks the same catalog and semantic layer the tools use.
 
+The tools themselves, with what each gives a clinician, are listed in [tools.md](tools.md), which is generated
+from the server's own registry, so it can't drift from what the server serves.
+
 | Module | Role |
 |---|---|
 | `server.py` | The MCP server over stdio; registers the tools and helper prompts; turns any failure into a plain-words refusal |
-| `tools.py` | `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`, `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (the conference abstract index), `query_sql`; CSV by default |
+| `tools.py` | The data tools: sources, datasets, series, GBD alignment, provenance, caveats, prior work (the conference abstract index), unloaded data and guarded SQL; CSV by default ([tools.md](tools.md) lists every tool) |
+| `analysis.py` | The analysis tools: rates, comparisons, trends, age adjustment and signals, with the source's own flags carried through |
+| `stats.py` | The statistics `analysis.py` uses, standard library only, each method with its published source |
+| `revisions.py`, `worksheet.py` | `compare_publications`: one year's running total as two weekly tables printed it, and its opt-in review worksheet |
+| `publication.py` | `get_publication_outlook`: per-conference base rates from `publication_base_rates.yaml` |
+| `format_choice.py` | `choose_output_format`: a repeatable choice over output formats from `format_rubric.yaml` (a draft awaiting the maintainer's review) |
 | `helpers.py` | The clinician helpers, one per step from setup to pitch, served as MCP prompts; [helpers.md](helpers.md) is generated from it |
 | `registry.py` | Loads and cross-checks `catalog/<id>.yaml`, `contracts/<id>.odcs.yaml` (ODCS v3.2.0) and `semantic/<id>.yaml` |
 | `query.py` | The read path: attaches snapshots read-only, compiles semantic-model metrics to SQL, runs guarded SQL, wraps every answer with its provenance |
 | `sql_guard.py` | Checks `query_sql` statements: one read-only SELECT, allowlisted functions, declared joins only |
+| `staging.py`, `transform_gen.py` | The one contract-driven typed projection, and `make contracts`, which writes the dbt project's staging and intermediate models and tests from the contracts |
+| `quality.py`, `release_gate.py` | Each contract's quality rules on every snapshot and live read; the gate that serves a hub release only after a clean dbt build of its pinned inputs |
 | `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log; the gate adds `builds/<build_id>/build.json` and `builds/LATEST` |
-| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict; export-public publishes it as the release's `build.json` |
+| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs, re-hashing every raw file a snapshot cites, and `digest-build` digests the tables dbt wrote; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict and that digest; export-public publishes it as the release's `build.json` |
 | `crawl.py` | Fetch one source into a lake: every attempt logged, raw bytes kept, one snapshot |
 | `publish.py` | `export-public`: hub release with cards, licence texts, Parquet and `manifest.json`; listed-not-hosted cards; pre-publish checks; upload and `release-<run date>` tag |
 | `hub.py` | The hosted read path: immutable hub release, sha256 check, fail-closed contract check, bounded cache |
+| `hosted.py`, `deadline.py`, `isolation.py`, `paging.py` | `serve --http` for the claude.ai connector: one deadline per call, queries in a resource-limited child process, long answers in pages, content-free counters |
 | `live.py` | Restricted-licence sources (WHO GHO): read live from the publisher per question and run through their compiled dbt models (`live_models.yml`), in memory only, never written to disk |
 | `product.py` | Reads the ODPS data product (`contracts/health-data-registry.odps.yaml`) and its output ports |
 | `fetch.py` | HTTPS-only fetches to catalogued, publicly routable publisher hosts |
 | `geo.py` | One place whatever the publisher calls it; GBD location names |
 | `evaluation.py` | Sealed blind sets, the scorer and the release gate |
-| `adapters/socrata.py`, `adapters/who_gho.py` | Per-portal fetch and column metadata |
+| `adapters/` | The generic adapter types ([ADR 0016](adr/0016-crawler-factory.md)): `socrata`, `odata` (WHO GHO), `https_csv`, `https_file`, `html_table`, `pdf_table`, `tableau`, `doi` and `dashboard_export`, each registered with its declared capabilities |
 | `ratchet.py` | CI only, not used by the server: the Trusted gate's ratchet, which fails a pull request that weakens the checks guarding `main` ([dev docs](dev/README.md#the-trusted-gate)) |
-| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `gate` |
+| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `digest-build`, `gate`, and one command per tool; `health-data-registry --help` lists them all |
 
 ## Data flow
 
@@ -108,7 +119,8 @@ flowchart LR
    times, thread count and dbt's run id go to the gate's run log (`ops/builds.jsonl`). The file is written once
    and never rewritten; a hold writes none and removes `builds/LATEST`. The hub release carries it as
    `build.json`, `manifest.json` and each source's manifest name its build id and sha256, and `get_provenance`
-   reports them. The private-tier sources (catalog `models: private_tier`: the four conference abstract indexes)
+   reports them. The server reading a hub release downloads `build.json` once, checks its sha256, its layout and
+   that its build id is the hash of its pinned part, and refuses the release's sources if any check fails. The private-tier sources (catalog `models: private_tier`: the four conference abstract indexes)
    get the same generated staging and intermediate models and two generated marts: `fct_research_abstracts`,
    which never carries an abstract's text, and `fct_research_abstract_tags`. They read each source's private
    store (`lake/private/<id>/`, complete partitions only) through the `private_raw` source. Each of these
@@ -131,7 +143,7 @@ flowchart LR
    `<snapshot_id>.meta.json` naming its fetches (URL, route, the browser capture URL for a dashboard, time,
    sha256), robots overrides and its load mode (`rawLoad`: snapshot; an incremental load is refused until
    staging supports it). In the weekly refresh each run starts from a fresh lake, so the records and their
-   metadata outlive the run only in the private raw archive (`HDR_RAW_DATASET`), beside the raw bytes and fetch
+   metadata outlive the run only in the private raw archive, beside the raw bytes and fetch
    logs.
    Each contract's quality rules run on every snapshot and live read (`quality.py`) and, as named dbt tests,
    in the transform build. Contract SQL passes the same single-SELECT guard as `query_sql` when the contract

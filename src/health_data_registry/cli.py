@@ -1,6 +1,6 @@
 """Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
-publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, gate, decide,
-caps-report, and the analysis tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, digest-build, gate,
+decide, caps-report, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -307,6 +307,47 @@ def pin_build(a: Any) -> int:
     return 0
 
 
+def digest_build(a: Any) -> int:
+    """After dbt runs: write the content digest of every table the build wrote (build_manifest.output_digest), which
+    the gate records in build.json and checks again at confirm (#538)."""
+    from health_data_registry import build_manifest as bm
+
+    try:
+        run = bm.run_identity(a.target)
+        digest = bm.write_outputs(a.out, bm.output_digest(_transform_db(a.db), **run))
+    except (OSError, bm.BuildManifestError) as e:
+        print(f"The build's tables were not digested: {e}.", file=sys.stderr)
+        return 1
+    print(f"Digested the build's tables in {a.out} (sha256 {digest}).")
+    return 0
+
+
+def _transform_db(given: Path | None) -> Path:
+    """The build's DuckDB file: --db, else $HDR_TRANSFORM_DB as dbt reads it (dbt runs in transform/, so a relative
+    value is relative to transform/), else dbt's default, transform/target/transform.duckdb."""
+    if given is not None:
+        return given
+    value = os.environ.get("HDR_TRANSFORM_DB", "target/transform.duckdb")
+    path = Path(value)
+    return path if path.is_absolute() else Path("transform") / path
+
+
+def _outputs_or_problem(a: Any, problems: list[str], build_id: str) -> dict[str, Any] | None:
+    """The digest of the tables the build wrote (`digest-build`), checked against this build and its run record
+    (release_gate.digest_problems), or None with the reason in `problems`, which holds the build."""
+    from health_data_registry import build_manifest as bm
+    from health_data_registry.release_gate import digest_problems
+
+    try:
+        outputs = bm.read_outputs(a.outputs or a.target / bm.OUTPUTS_FILE)
+    except bm.BuildManifestError as e:
+        problems.append(str(e))
+        return None
+    found = digest_problems(a.target, outputs, build_id)
+    problems.extend(found)
+    return None if found else outputs
+
+
 def gate(a: Any) -> int:
     """The release gate: the expected models and tests come from the contracts; the build id from the pin made
     before dbt ran, which must match the pin made here from this checkout and lake. Anything unreadable holds the
@@ -356,9 +397,17 @@ def gate(a: Any) -> int:
     ]
     if pinned["code"]["uncommitted_sha256"]:
         problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
+    outputs = _outputs_or_problem(a, problems, bm.build_id_of(pinned))
     if a.confirm:
         ok, message = run_confirm(
-            a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
+            a.target,
+            ops,
+            a.confirm,
+            expected=expected,
+            inputs=pinned,
+            problems=problems,
+            lake=lake,
+            outputs=outputs,
         )
     else:
         from health_data_registry.release_gate import golive_summary
@@ -372,6 +421,7 @@ def gate(a: Any) -> int:
             problems=problems,
             lake=lake,
             golive=golive_summary(registry),
+            outputs=outputs,
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
@@ -400,18 +450,21 @@ def export_public(
     return 0
 
 
-def check_contracts(registry: Registry, hosting: str | None = None) -> int:
+def check_contracts(registry: Registry, hosting: str | None = None, source: str | None = None) -> int:
     """Does each publisher still serve every field its contract reads? (The weekly drift check.)
 
-    With `hosting`, only the sources whose catalog entry declares that hosting: the weekly refresh's publish job
-    checks `public`, exactly the sources its plan job fetched, and not the live-only ones it never reads (which
-    need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
+    With `hosting`, only the sources whose catalog entry declares that hosting. With `source`, only that one: the
+    weekly refresh checks each source beside its own fetch, so one that changed costs only its own pull; one whose
+    adapter checks the layout on every read was checked by that fetch, so it passes here. Otherwise a run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
     from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
+    if source is not None:
+        datasets = [ds for ds in datasets if ds.id == source]
+        which = f"named {source}"
     if not datasets:
         print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
         return 1
@@ -438,7 +491,7 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
             print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
-    if not read:
+    if not read and source is None:
         print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
         return 1
     return 1 if bad else 0
@@ -561,7 +614,8 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
                      ("--location", {"action": "append"}), ("--source-id", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
-                          ("--other-location", {}), ("--other-year", {"type": int}), ("--source-id", {})],
+                          ("--other-location", {}), ("--other-year", {"type": int}), ("--week", {"type": int}),
+                          ("--other-week", {"type": int}), ("--source-id", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
                       ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
@@ -602,7 +656,8 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
-            other_location=a.other_location, other_year=a.other_year, source_id=a.source_id, **pg,
+            other_location=a.other_location, other_year=a.other_year, week=a.week, other_week=a.other_week,
+            source_id=a.source_id, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,
@@ -1015,7 +1070,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--hosting",
         choices=get_args(Hosting),
         default=None,
-        help="only the sources whose catalog entry declares this hosting (the refresh checks public)",
+        help="only the sources whose catalog entry declares this hosting",
+    )
+    cc.add_argument(
+        "--source", default=None, help="only this source id (the refresh checks each beside its fetch)"
     )
     sub.add_parser("validate", help="load and cross-check every catalog entry, contract and semantic model")
     ev = sub.add_parser(
@@ -1114,6 +1172,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         default=None,
         help="the pin `pin-build` wrote before dbt ran (default: <target>/build-pin.json)",
+    )
+    g.add_argument(
+        "--outputs",
+        type=Path,
+        default=None,
+        help="the digest `digest-build` wrote after dbt ran (default: <target>/build-outputs.json)",
+    )
+    db = sub.add_parser(
+        "digest-build",
+        help="after dbt runs: write a content digest of every table the build wrote, for the release gate",
+    )
+    db.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="the build's DuckDB file (default: $HDR_TRANSFORM_DB as dbt reads it, relative to transform/, else "
+        "transform/target/transform.duckdb)",
+    )
+    db.add_argument(
+        "--target",
+        type=Path,
+        default=Path("transform/target"),
+        help="dbt's target directory, whose run record names the build and the dbt run the digest describes",
+    )
+    db.add_argument(
+        "--out",
+        type=Path,
+        default=Path("transform/target") / "build-outputs.json",
+        help="where to write the digest",
     )
     pb = sub.add_parser(
         "pin-build",
@@ -1243,16 +1330,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="a saved copy of the server's log (default: standard input)",
     )
     a = p.parse_args(argv)
-    if a.cmd == "caps-report":  # reads only the log it is given, not the registry
-        return caps_report(a)
-    if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
-        return publication_outlook(a)
-    if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates
-        return choose_output_format(a)
-    if a.cmd == "gate":
-        return gate(a)
-    if a.cmd == "pin-build":
-        return pin_build(a)
+    # Commands that load what they need themselves: caps-report reads only the log it is given,
+    # publication-outlook and choose-output-format only the packaged base rates and rubric, and the build
+    # commands (gate, pin-build, digest-build) their own inputs.
+    own_inputs: dict[str, Callable[[Any], int]] = {
+        "caps-report": caps_report,
+        "publication-outlook": publication_outlook,
+        "choose-output-format": choose_output_format,
+        "gate": gate,
+        "pin-build": pin_build,
+        "digest-build": digest_build,
+    }
+    if (command := own_inputs.get(a.cmd)) is not None:
+        return command(a)
 
     if (
         a.cmd == "access-audit"
@@ -1310,7 +1400,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
         return run_analysis(registry, a)
     if a.cmd == "check-contracts":
-        return check_contracts(registry, a.hosting)
+        return check_contracts(registry, a.hosting, a.source)
     if a.cmd == "harvest-doi":
         return harvest_doi(
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,

@@ -28,7 +28,7 @@ Live = dict[str, tuple[list[str], list[dict[str, Any]]]]
 
 
 @pytest.fixture(scope="module")
-def live() -> Live:
+def hiv_characteristics_live() -> Live:
     out: Live = {}
     content: bytes | None = None
     for ds in TABLES:
@@ -44,9 +44,11 @@ def live() -> Live:
 
 
 @pytest.mark.parametrize("ds", list(TABLES))
-def test_the_contract_stages_the_live_sheet_and_every_rule_holds(live: Live, ds: str) -> None:
+def test_the_contract_stages_the_live_sheet_and_every_rule_holds(
+    hiv_characteristics_live: Live, ds: str
+) -> None:
     """Staged in memory through the contract (the wide_to_long pivot included), as the lake would stage it."""
-    _header, records = live[ds]
+    _header, records = hiv_characteristics_live[ds]
     doc = {"document_url": "live-test", "document_sha256": "0" * 64,
            "document_retrieved_at": "2026-12-12T00:00:00+00:00"}  # fmt: skip
     con = duckdb.connect(":memory:")
@@ -61,8 +63,8 @@ def test_the_contract_stages_the_live_sheet_and_every_rule_holds(live: Live, ds:
 
 
 @pytest.mark.parametrize("ds", list(TABLES))
-def test_the_sections_years_and_the_total_printed_last(live: Live, ds: str) -> None:
-    header, records = live[ds]
+def test_the_sections_years_and_the_total_printed_last(hiv_characteristics_live: Live, ds: str) -> None:
+    header, records = hiv_characteristics_live[ds]
     assert [h for h in header if h.endswith(" | No.")] == [f"{y} | No." for y in YEARS]
     assert len(records) == 44
     assert records[-1]["characteristic"] == TABLES[ds]
@@ -75,8 +77,8 @@ def test_the_sections_years_and_the_total_printed_last(live: Live, ds: str) -> N
 
 
 @pytest.mark.parametrize("ds", list(TABLES))
-def test_the_regions_add_up_to_the_total_each_year(live: Live, ds: str) -> None:
-    _header, records = live[ds]
+def test_the_regions_add_up_to_the_total_each_year(hiv_characteristics_live: Live, ds: str) -> None:
+    _header, records = hiv_characteristics_live[ds]
     regions = [r for r in records if r["characteristic_group"] == "Region of residencej"][:-1]
     assert [r["characteristic"] for r in regions] == ["Northeast", "Midwest", "South", "West"]
     for y in YEARS:
