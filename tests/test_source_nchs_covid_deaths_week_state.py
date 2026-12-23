@@ -16,7 +16,8 @@ import duckdb
 import pytest
 
 from health_data_registry import analysis, quality
-from health_data_registry.query import PERIOD_END_UNSTATED, Engine, period_through_sql
+from health_data_registry.period_status import PERIOD_END_UNSTATED
+from health_data_registry.query import Engine, period_through_sql
 from health_data_registry.registry import Registry, RegistryError, _cross_check, load_registry, parse_contract
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import get_series, series_for

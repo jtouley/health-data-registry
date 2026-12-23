@@ -333,7 +333,7 @@ def _with_workbook_hash(reg: Registry, body: bytes) -> None:
 def test_a_part_year_from_the_notes_is_kept_and_qualified(tmp_path: Path) -> None:
     """#594: 2026 is a part year in AHEAD's notes, not in the year cell. The figure stays; the trend does not
     read half a year as a full year."""
-    from health_data_registry.query import PART_YEAR
+    from health_data_registry.period_status import PART_YEAR
 
     body = _workbook(_diagnoses_years())
     reg, eng, _ = _store(tmp_path, body)
@@ -378,11 +378,26 @@ def test_a_part_year_from_the_notes_is_kept_and_qualified(tmp_path: Path) -> Non
     said = " ".join(str(x) for row in compared["rows"] for x in row) + " ".join(compared["notes"])
     assert "covers only through" in said.lower()
     assert years  # the count trend returned rows
+    # The publisher's advice about 2020 and 2025, once each, and the same trend without those years beside the first.
+    assert [str(r[9]).split(";")[0] for r in fitted][1] == "the same trend without 2020 and 2025"
+    assert [r[3] for r in fitted] == [9, 7]
+    said_once = [n for n in trend["notes"] if n.startswith("HHS advises against")]
+    assert len(said_once) == 2
+    assert any("2020" in n and "is discouraged" in n for n in said_once)
+    assert any("2025" in n and "2026" not in n for n in said_once)
+    assert "the publisher calls" in str(by_year[2026]["period_status"])
+    # include_provisional never puts half a year in a fit of whole years.
+    forced = analysis.get_trend(
+        reg, eng, condition="HIV diagnosis rate per 100,000", location="Michigan", source_id=DS,
+        include_provisional=True, fmt="json",
+    )  # fmt: skip
+    assert isinstance(forced, dict) and [r[3] for r in forced["rows"]] == [r[3] for r in rate_trend["rows"]]
+    assert "4.1" in str(forced["rows"][0][11]) and "never fitted" in str(forced["rows"][0][11])
 
 
 def test_a_later_workbook_does_not_inherit_the_earlier_part_year_label(tmp_path: Path) -> None:
     """The declaration is tied to the file's sha256: a different file is not labelled from the earlier notes."""
-    from health_data_registry.query import PART_YEAR
+    from health_data_registry.period_status import PART_YEAR, PERIOD_END_UNSTATED
 
     body = _workbook(_diagnoses_years())
     reg, eng, _ = _store(tmp_path, body)
@@ -391,4 +406,9 @@ def test_a_later_workbook_does_not_inherit_the_earlier_part_year_label(tmp_path:
     )
     status = str(_table(series)[0]["period_status"])
     assert not status.lower().startswith(PART_YEAR)
-    assert "earlier copy" in status
+    assert status == PERIOD_END_UNSTATED
+    trend = analysis.get_trend(
+        reg, eng, condition="HIV diagnoses", location="Michigan", fit_on="counts", source_id=DS, fmt="json"
+    )
+    assert isinstance(trend, dict)
+    assert all("2026" not in str(r[2]) for r in trend["rows"] if r[3])  # still never fitted as a whole year

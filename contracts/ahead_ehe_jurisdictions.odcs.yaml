@@ -45,9 +45,16 @@ schema:
             rawSha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577
             source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
             byPeriod:
-              "2025": "provisional: AHEAD note I.a says data for 2025 are considered preliminary. Note I.b: preliminary data should not be used to assess trends or compare counts with previous years until a 12-month reporting delay has passed."
-              "2026": "provisional: covers only through June 2026: AHEAD note I.a says diagnoses data are preliminary through June 2026, and linkage to HIV medical care through March 2026. Notes I.a and I.b: 2025 and 2026 are preliminary and should not be used to assess trends or compare counts with previous years until a 12-month reporting delay has passed."
-        description: "The condition is HIV throughout; indicator names which EHE measure the row holds. Period is the calendar year. No provisional column: AHEAD's note I marks 2025 and 2026 preliminary and 2026 a part year, and periodStatuses quotes those notes for this workbook's sha256, so a later file cannot inherit a stale label. The year is kept and qualified, never dropped."
+              "2025": "provisional: the publisher calls 2025 data preliminary"
+              "2026": "provisional: covers only through June 2026, and the publisher calls 2026 data preliminary"
+            byValue:
+              - column: indicator
+                value: Linkage to care
+                byPeriod: {"2026": "provisional: covers only through March 2026, and the publisher calls 2026 data preliminary"}
+              - column: indicator
+                value: PrEP coverage
+                byPeriod: {"2023": "provisional: covers only through June 2023"}
+        description: "The condition is HIV throughout; indicator names which EHE measure the row holds. Period is the calendar year. No provisional column: AHEAD's note I.a calls 2025 and 2026 preliminary, with diagnoses through June 2026, linkage to care through March 2026 and PrEP coverage through June 2023; periodStatuses holds those notes for this workbook's sha256, so a later file cannot inherit a stale label. The year is kept and qualified, never dropped."
     quality:
       - id: one_row_per_county_year_and_indicator
         dimension: uniqueness

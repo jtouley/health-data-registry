@@ -14,9 +14,18 @@ MARKED_STATUS = "provisional: the publisher marks this row"
 UNMARKED_STATUS = "not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final"
 NO_PERIOD_STATUS = "the publisher marks no provisional or final status for this row"
 STALE_PERIOD_NOTES = (
-    "the publisher's notes naming which years are preliminary or a part year were recorded for an earlier copy "
-    "of this file; this copy is a different file, so those notes are not applied to these rows"
+    "the publisher's notes on which years are preliminary were read in an earlier version of this file, so they "
+    "are not applied here"
 )
+# The status of a year whose figure stops before 31 December (a contract's periodThrough, or a publisher's note),
+# whose last day is not stated, or that had not ended when it was fetched: every analysis treats each as a period
+# still in progress, as it does a running total, and never fits it as a whole year.
+PART_YEAR = "provisional: covers only through"
+PERIOD_END_UNSTATED = (
+    "provisional: the last day this figure covers is not stated, so it may not be the whole year"
+)
+YEAR_NOT_OVER = "provisional: the year had not ended when this figure was fetched"
+PART_YEARS = (PART_YEAR, PERIOD_END_UNSTATED, YEAR_NOT_OVER)
 HASH_COLUMN = "document_sha256"
 
 
@@ -25,6 +34,15 @@ def row_status(period_mark: object, period_status: object) -> str:
     from the start of the text, or a footnote mark like '2024*'), then how final the publisher says it is. Neither
     hides the other."""
     return "; ".join(s for s in (str(period_mark or "").strip(), str(period_status or "").strip()) if s)
+
+
+def year_not_over(status: str, year: int | None, retrieved_at: str) -> str:
+    """The status, with a year that had not ended when the copy was fetched marked as a part year, whatever the
+    publisher marks. One the status already marks as a part of its year keeps its own, more exact, words."""
+    fetched = retrieved_at[:4]
+    if year is None or not fetched.isdigit() or year < int(fetched) or status.lower().startswith(PART_YEARS):
+        return status
+    return row_status(YEAR_NOT_OVER, status)
 
 
 def select_period_status(sel: list[str], columns: list[str], expr: str | None) -> None:
@@ -67,11 +85,21 @@ def _notes_period_status(contract: Contract) -> str | None:
         return None
     year = f"CAST({_q(notes.period_column)} AS VARCHAR)"
     hash_ok = f"lower(CAST({_q(HASH_COLUMN)} AS VARCHAR)) = {_lit(notes.raw_sha256)}"
-    named = " ".join(
-        f"WHEN {year} = {_lit(period)} THEN {_lit(status)}" for period, status in notes.by_period
+    given = [
+        (f"CAST({_q(column)} AS VARCHAR) = {_lit(value)} AND {year} = {_lit(period)}", status)
+        for column, value, pairs in notes.by_value
+        for period, status in pairs
+    ] + [(f"{year} = {_lit(period)}", status) for period, status in notes.by_period]
+    # In a later file a year these notes call a part year may still be one: nothing says it is whole.
+    stale = " ".join(
+        f"WHEN {when} THEN {_lit(PERIOD_END_UNSTATED)}" for when, said in given if said.startswith(PART_YEAR)
     )
+    if stale:
+        stale = f"CASE {stale} ELSE {_lit(STALE_PERIOD_NOTES)} END"
+    named = " ".join(f"WHEN {when} THEN {_lit(status)}" for when, status in given)
     return (
-        f"CASE WHEN NOT ({hash_ok}) THEN {_lit(STALE_PERIOD_NOTES)} {named} ELSE {_lit(NO_PERIOD_STATUS)} END"
+        f"CASE WHEN NOT ({hash_ok}) THEN {stale or _lit(STALE_PERIOD_NOTES)} {named} "
+        f"ELSE {_lit(NO_PERIOD_STATUS)} END"
     )
 
 

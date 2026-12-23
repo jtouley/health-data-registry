@@ -113,6 +113,14 @@ where the publisher states it:
   source's provenance.
 - **`the publisher marks no provisional or final status for this row`.** The publisher says neither.
 
+- **`provisional: covers only through …`.** The publisher says this year's figure stops part way (AHEAD's 2026 HIV
+  diagnoses run through June).
+- **`provisional: the year had not ended when this figure was fetched`.** The publisher says nothing, but the year
+  was still running, so its figure can't be the whole year's.
+
+The analysis tools never fit a part year in a trend as a whole one. `get_trend` shows what was counted so far beside
+the trend.
+
 How NNDSS annual counts are read: the tool takes CDC's running year-to-date column at the last week published for
 that year. Adding up weekly counts undercounts the year, because late reports land in the running total, not in
 the week they happened: for Michigan in 2023, adding the weekly column gives 62 cases, the year-end running total
@@ -267,6 +275,18 @@ like it rose or fell.
 - `describe_dataset` and `get_provenance` show the case definition where the contract records one. Where the
   contract records the year a definition took effect (`caseDefinitions`), `get_trend` splits the trend there and
   `compare_rates` says so; no real contract records one yet.
+
+## What the publisher advises against
+
+Some publishers say how their figures should not be used. CDC says non-neuroinvasive West Nile counts should not be
+used to compare places or years, and AHEAD discourages putting 2020 in an HIV trend. `get_rate`, `compare_rates`,
+`get_trend`, `age_adjust` and `check_signal` still give the figure, and say so in one sentence with the publisher's
+own words. The sentence comes only when it bears on the question: advice about places is said when two places are
+compared, and advice about 2020 when 2020 is in the answer. Where the publisher points to a better series, its figure
+is shown beside the first in `get_rate`, `compare_rates` and `get_trend`.
+
+Each source's semantic model declares this once (`publisher_advice`): the uses it limits (places, years, trend), the
+series, conditions or years it covers, the quote and where it is published.
 
 ## Using it with GBD
 

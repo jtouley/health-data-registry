@@ -13,7 +13,7 @@ import hashlib
 import logging
 import os
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
@@ -1827,6 +1827,9 @@ class PeriodStatuses:
     source: str
     period_column: str
     by_period: tuple[tuple[str, str], ...]
+    # Statuses the notes give only the rows with one value of a column (an indicator whose data stop earlier than
+    # the others'): (column, value, its named periods). These are read before by_period.
+    by_value: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = ()
 
 
 def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | None:
@@ -1900,6 +1903,21 @@ def _period_status_pairs(by: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple(pairs)
 
 
+def _statuses_by_value(
+    raw: Any, where: str, names: Collection[str]
+) -> tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]:
+    """periodStatuses.byValue: the statuses given to the rows holding one value of a column, read first."""
+    out: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
+    for item in raw or []:
+        column, value = str(item.get("column") or ""), str(item.get("value") or "")
+        if column not in names or not value or _UNSAFE_STATEMENT.search(value):
+            raise RegistryError(
+                f"{where}: idDimensions.periodStatuses.byValue names a column of the contract and one value of it"
+            )
+        out.append((column, value, _period_status_pairs(item.get("byPeriod"), where)))
+    return tuple(out)
+
+
 def _period_statuses(raw: Any, where: str, cols: Sequence[Column], period: Any) -> PeriodStatuses | None:
     """idDimensions.periodStatuses: named periods' statuses from the publisher's notes, tied to the file's sha256."""
     if raw is None:
@@ -1925,7 +1943,8 @@ def _period_statuses(raw: Any, where: str, cols: Sequence[Column], period: Any) 
             f"{where}: idDimensions.periodStatuses needs the document_sha256 column, so a later file cannot "
             "inherit a status recorded for an earlier one"
         )
-    return PeriodStatuses(sha, src, period_col, _period_status_pairs(raw.get("byPeriod"), where))
+    pairs = _period_status_pairs(raw.get("byPeriod"), where)
+    return PeriodStatuses(sha, src, period_col, pairs, _statuses_by_value(raw.get("byValue"), where, names))
 
 
 def _id_dimensions(
@@ -2999,23 +3018,50 @@ class CoversAges(_Strict):
         return self
 
 
-class NotForComparison(_Strict):
-    """A publisher's advice that this series' figure should not be used to compare places or years, with the
-    series whose figure goes beside it (CDC ArboNET all-cases counts; #623). The figure is still shown."""
+AdviceUse = Literal["places", "years", "trend"]
 
-    advice: str
-    source: str
-    beside: str
+
+class PublisherAdvice(_Strict):
+    """A publisher's own advice on how its figures should not be used, or should be used with care: comparing places,
+    comparing years, or reading a trend. The analysis tools say it beside the figure, which is always still given
+    (publisher_advice.py; hard rule 2). Declared once for the source, never repeated in code."""
+
+    limits: list[AdviceUse] = Field(min_length=1)
+    # against: the publisher says not to. caution: it says to do it with care. leaves_out: it leaves these years out
+    # of its own trends (years needed).
+    kind: Literal["against", "caution", "leaves_out"] = "against"
+    quote: str  # the publisher's exact words
+    source: str  # the https page or file those words are published in
+    # What it covers: these series (by label) and conditions; neither named means every series of the source.
+    series: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    years: list[int] = Field(
+        default_factory=list
+    )  # only the figures of these years; none named means every year
+    since: int | None = None  # figures from this year on are not to be set against earlier ones
+    beside: str | None = None  # the series of this source the publisher points to instead, shown beside these
 
     @model_validator(mode="after")
-    def _quoted(self) -> NotForComparison:
-        if not self.advice.strip() or not self.beside.strip():
+    def _quoted(self) -> PublisherAdvice:
+        if not self.quote.strip() or not _https_source(self.source):
+            raise ValueError("publisher_advice needs the publisher's words and the https page they are from")
+        if len(set(self.limits)) != len(self.limits):
+            raise ValueError("publisher_advice.limits names a use twice")
+        if self.years and self.since is not None:
+            raise ValueError("publisher_advice covers named years or the years since one, not both")
+        if self.since is not None and "places" in self.limits:
             raise ValueError(
-                "not_for_comparison needs the publisher's advice and the series to show beside it"
+                "publisher_advice.since is about earlier years, so it can't limit comparing places"
             )
-        if not self.source.startswith("https://"):
-            raise ValueError("not_for_comparison.source is the https page the advice was read from")
+        if self.kind == "leaves_out" and not (self.years and self.limits == ["trend"]):
+            raise ValueError("publisher_advice leaves_out names the years left out of the publisher's trends")
         return self
+
+    def covers(self, s: Series) -> bool:
+        """Whether this advice is about the series: one it names, one of a condition it names, or any."""
+        if not self.series and not self.conditions:
+            return True
+        return s.label in self.series or s.condition in self.conditions
 
 
 class AgeBand(_Strict):
@@ -3130,9 +3176,6 @@ class Series(_Strict):
     # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
     # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
     place_is: str | None = None
-    # The publisher's advice that this figure should not be used to compare places or years, and the series whose
-    # figure goes beside it. get_rate, compare_rates and get_trend still return this figure, with the advice (#623).
-    not_for_comparison: NotForComparison | None = None
     # The ages this series covers, where they are not everyone. A question naming another age group still gets the
     # figure, with a note saying which ages it is of (#204). None: the model's covers_ages, else every age.
     covers_ages: CoversAges | None = None
@@ -3407,6 +3450,8 @@ class SemanticModel(_Strict):
     entities: list[Entity] = Field(default_factory=list)
     # The ages every series of this model covers, where a series does not declare its own (#204).
     covers_ages: CoversAges | None = None
+    # What the publisher advises against, or urges care with, when its figures are compared or read as a trend.
+    publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -4461,7 +4506,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_period_status_readable(entry.id, contract, semantic)
-    _check_not_for_comparison(entry.id, semantic)
+    _check_publisher_advice(entry.id, entry, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
@@ -4583,22 +4628,23 @@ def _check_covers_ages(dataset: str, semantic: SemanticModel, words: QuestionWor
         )
 
 
-def _check_not_for_comparison(dataset: str, semantic: SemanticModel) -> None:
-    """not_for_comparison.beside names another series of this model, so the figure it points to can be read."""
+def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """Every series, condition and year publisher_advice names exists, so no advice is declared and never said."""
     labels = {s.label for s in semantic.series}
-    for s in semantic.series:
-        rule = s.not_for_comparison
-        if rule is None:
-            continue
-        if rule.beside == s.label:
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    for a in semantic.publisher_advice:
+        unknown = [x for x in a.series if x not in labels] + [x for x in a.conditions if x not in conditions]
+        if a.beside is not None and (a.beside not in labels or a.beside in a.series or not a.series):
+            unknown.append(a.beside)
+        if unknown:
             raise RegistryError(
-                f"{dataset}: series {s.label!r} names itself as not_for_comparison.beside; name the series to "
-                "show beside it"
+                f"{dataset}: publisher_advice names {unknown[0]!r}, which is not a series or condition of this "
+                "source (beside names a series the advice doesn't cover)"
             )
-        if rule.beside not in labels:
+        early = [y for y in a.years if y < entry.years.start]
+        if early:
             raise RegistryError(
-                f"{dataset}: series {s.label!r} not_for_comparison.beside {rule.beside!r} is not a series of "
-                "this model"
+                f"{dataset}: publisher_advice names {early[0]}, before this source's first year"
             )
 
 

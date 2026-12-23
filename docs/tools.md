@@ -573,7 +573,7 @@ its percents, weighted by the published intervals where they exist.
 | `condition` | yes | A condition, reported as counts or as the publisher's own rate, percent or estimate |
 | `location` | yes | One place |
 | `year_start`, `year_end` | no | The years to fit; all years by default |
-| `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly or yearly figures: `true` also fits a period still in progress, which is left out by default |
+| `include_provisional` | no | Case counts: kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own. A publisher's own weekly figures: `true` also fits a week still in progress, which is left out by default. A part year is never fitted as a whole one |
 | `weeks` | no | For a weekly series: how many of the latest weeks to fit (default 8, at least 3) |
 | `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other. A trend in rates that may mislead (screening counts, animal counts, part of a place) is fitted with a note, as in [`get_rate`](#get_rate) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
@@ -583,7 +583,8 @@ its percents, weighted by the published intervals where they exist.
 `observation_type`, `computed`. The fit is split where the contract records a case-definition change; the parts
 are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
 open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
-change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
+change. Where the publisher advises against putting some years in a trend, a second row gives the same trend without
+them. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
 (Student's t replaces the normal there), so read the `dispersion` column beside it. A count of some ages only
 (as under [`get_rate`](#get_rate)) is fitted on the population of those ages when every year fitted has one;

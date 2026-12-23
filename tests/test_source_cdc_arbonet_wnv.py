@@ -145,8 +145,6 @@ def test_all_cases_comparisons_carry_cdc_advice_and_the_neuroinvasive_figure(
     """#623: CDC says all-cases counts are not for comparing places or years. The figure stays; the advice and
     the neuroinvasive figure go beside it."""
     reg, eng = real
-    all_cases = next(s for s in reg.get(DS).semantic.series if s.filters == {"type_of_case": ALL})
-    assert all_cases.not_for_comparison is not None
     rate = analysis.get_rate(
         reg, eng, condition=ALL_CASES, year=2025, locations=["Michigan"], source_id=DS, fmt="json"
     )
@@ -156,8 +154,11 @@ def test_all_cases_comparisons_carry_cdc_advice_and_the_neuroinvasive_figure(
     assert any("Neuroinvasive" in str(x) for x in labels)
     said = " ".join(rate["notes"])
     assert "should not be used to make comparisons" in said
-    advice = next(n for n in rate["notes"] if "should not be used to make comparisons" in n)
-    assert "https://" not in advice
+    (advice,) = [n for n in rate["notes"] if "should not be used to make comparisons" in n]
+    assert advice.startswith(
+        "CDC advises against comparing places or years, or reading a trend with the figures of "
+    )
+    assert "https://" not in advice and "semantic" not in advice and DS not in advice
     trend = analysis.get_trend(
         reg, eng, condition=ALL_CASES, location="Michigan", fit_on="counts", source_id=DS, fmt="json"
     )

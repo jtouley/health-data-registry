@@ -1,0 +1,181 @@
+"""What a publisher advises about comparing its figures is declared once per source and said once per answer.
+
+The sentences are generic: every case here is a declaration put on a real source's model, never a rule about one
+source (hard rules 2 and 16).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import replace
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from health_data_registry.publisher_advice import (
+    PLACES,
+    TREND,
+    YEARS,
+    Read,
+    advice_notes,
+    beside_series,
+    compared_uses,
+    shown_uses,
+    years_out_of_trends,
+)
+from health_data_registry.registry import (
+    AdviceUse,
+    Dataset,
+    PublisherAdvice,
+    Registry,
+    RegistryError,
+    _check_publisher_advice,
+    load_registry,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+DS = "cdc_arbonet_wnv"
+SAID = "Use these figures with care."
+
+
+@cache
+def _registry() -> Registry:
+    return load_registry(ROOT)
+
+
+def _with(*advice: dict[str, Any]) -> Dataset:
+    ds = _registry().get(DS)
+    made = [PublisherAdvice(**{"quote": SAID, "source": "https://example.gov/a", **a}) for a in advice]
+    return replace(ds, semantic=ds.semantic.model_copy(update={"publisher_advice": made}))
+
+
+def _notes(
+    ds: Dataset, years: Sequence[int], uses: Sequence[AdviceUse], *, together: bool = False, series: int = 1
+) -> list[str]:
+    reads = [Read(ds, s, frozenset(years)) for s in ds.semantic.series[:series]]
+    return advice_notes(reads, uses, together=together)
+
+
+def test_the_uses_an_answer_makes_of_its_figures() -> None:
+    assert compared_uses(["Michigan", "Ohio"], [2024, 2024]) == [PLACES]
+    assert compared_uses(["Michigan", "Michigan"], [2024, 2023]) == [YEARS, TREND]
+    assert compared_uses(["Michigan", "Michigan"], [2024, 2024]) == []  # two groups
+    assert shown_uses([2024]) == [PLACES, YEARS]
+    assert shown_uses([2023, 2024]) == [PLACES, YEARS, TREND]
+
+
+@pytest.mark.parametrize(
+    ("advice", "said"),
+    [
+        ({"limits": ["places"]}, "CDC advises against comparing places with these figures"),
+        ({"limits": ["places", "years"]}, "CDC advises against comparing places or years with these figures"),
+        (
+            {"limits": ["places", "years", "trend"]},
+            "CDC advises against comparing places or years, or reading a trend with these figures",
+        ),
+        (
+            {"limits": ["trend"], "kind": "caution"},
+            "CDC urges caution when reading a trend with these figures",
+        ),
+        (
+            {"limits": ["trend"], "years": [2020, 2021]},
+            "CDC advises against reading a trend with these 2020 and 2021 figures",
+        ),
+        (
+            {"limits": ["years", "trend"], "since": 2021},
+            "CDC advises against comparing these figures from 2021 on with earlier years",
+        ),
+        (
+            {"limits": ["trend"], "kind": "leaves_out", "years": [2020]},
+            "CDC leaves these 2020 figures out of its own trend calculations",
+        ),
+    ],
+)
+def test_each_piece_of_advice_is_one_plain_sentence_with_the_publishers_words(
+    advice: dict[str, Any], said: str
+) -> None:
+    got = _notes(_with(advice), range(2018, 2024), [PLACES, YEARS, TREND])
+    assert got == [f'{said}: "{SAID}"']
+
+
+def test_advice_is_said_only_where_it_bears_on_the_question() -> None:
+    places = _with({"limits": ["places"]})
+    assert _notes(places, [2023], [PLACES]) and not _notes(places, [2022, 2023], [YEARS, TREND])
+    one_year = _with({"limits": ["trend"], "years": [2020]})
+    assert _notes(one_year, [2019, 2020], [TREND]) and not _notes(one_year, [2021, 2022], [TREND])
+    since = _with({"limits": ["years"], "since": 2022})
+    assert _notes(since, [2021, 2023], [YEARS], together=True)
+    assert not _notes(since, [2022, 2023], [YEARS], together=True)  # both from after the change
+    assert not _notes(since, [2020, 2021], [YEARS], together=True)
+    assert _notes(since, [2023], [YEARS])  # one figure, which a reader may set beside an earlier one
+
+
+def test_advice_about_one_series_names_it_beside_the_others() -> None:
+    first, second = (s.label for s in _registry().get(DS).semantic.series[:2])
+    ds = _with({"limits": ["places"], "series": [first], "beside": second})
+    (alone,) = _notes(ds, [2023], [PLACES])
+    assert "these figures" in alone and alone.endswith(f"'{second}' can be asked for instead.")
+    (both,) = _notes(ds, [2023], [PLACES], series=2)
+    assert f"the figures of '{first}'" in both and both.endswith(f"'{second}' are beside them.")
+
+
+def test_only_advice_against_a_trend_takes_years_out_of_the_second_fit() -> None:
+    s = _registry().get(DS).semantic.series[0]
+    years = range(2018, 2024)
+    assert years_out_of_trends(_with({"limits": ["trend"], "years": [2020]}), s, years) == [2020]
+    assert (
+        years_out_of_trends(_with({"limits": ["trend"], "years": [2020], "kind": "caution"}), s, years) == []
+    )
+    assert years_out_of_trends(_with({"limits": ["years"], "years": [2020]}), s, years) == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"quote": " "},
+        {"source": "http://example.gov/a"},
+        {"limits": []},
+        {"limits": ["years", "years"]},
+        {"years": [2020], "since": 2021},
+        {"limits": ["places"], "since": 2021},
+        {"kind": "leaves_out"},
+    ],
+)
+def test_a_declaration_that_cannot_be_said_is_refused(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        _with({"limits": ["years"], **bad})
+
+
+@pytest.mark.parametrize(
+    "bad", [{"series": ["Nothing"]}, {"conditions": ["Nothing"]}, {"beside": "Nothing"}, {"years": [1900]}]
+)
+def test_a_declaration_about_nothing_in_the_source_is_refused(bad: dict[str, Any]) -> None:
+    ds = _with({"limits": ["trend"], **bad})
+    with pytest.raises(RegistryError, match="publisher_advice names"):
+        _check_publisher_advice(DS, ds.entry, ds.semantic)
+
+
+def test_every_declared_sentence_is_free_of_internal_names() -> None:
+    declared = [ds for ds in _registry() if ds.semantic.publisher_advice]
+    assert declared
+    for ds in declared:
+        years = {y for a in ds.semantic.publisher_advice for y in a.years} | {2000, 2023, 2024}
+        got = advice_notes(
+            [Read(ds, s, frozenset(years)) for s in ds.semantic.series] or [], [PLACES, YEARS, TREND]
+        )
+        assert all(ds.id not in n and "https://" not in n and "semantic" not in n for n in got), ds.id
+
+
+@pytest.mark.parametrize("virus", ["eee", "jcv", "lac", "pow", "sle", "wnv"])
+def test_every_arbonet_source_points_from_all_cases_to_the_neuroinvasive_ones(virus: str) -> None:
+    ds = _registry().get(f"cdc_arbonet_{virus}")
+    every, neuro = (
+        next(s for s in ds.semantic.series if s.filters["type_of_case"] == kind)
+        for kind in ("All disease cases", "Neuroinvasive disease cases")
+    )
+    (advice,) = ds.semantic.publisher_advice
+    assert advice.covers(every) and not advice.covers(neuro)
+    assert set(advice.limits) == {PLACES, YEARS, TREND}
+    assert beside_series(ds, every) == neuro and beside_series(ds, neuro) is None

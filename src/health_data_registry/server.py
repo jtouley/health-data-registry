@@ -534,7 +534,7 @@ def build_server(
         change. Rates from counts that are not incidence (C. auris screening) are fitted when asked and labelled
         so, with the clinical trend beside. weeks: for a weekly series, how many of the latest weeks to fit
         (default 8). include_provisional: for counts, kept for older calls (it adds nothing); for a publisher's own
-        figures, true also fits a period still in progress.
+        weekly figures, true also fits a week still in progress; a part year is never fitted.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(

@@ -23,13 +23,16 @@ import yaml
 from health_data_registry import transform_gen as tg
 from health_data_registry.period_status import (
     NO_PERIOD_STATUS,
+    PART_YEAR,
+    PERIOD_END_UNSTATED,
     PERIOD_STATUS,
     STALE_PERIOD_NOTES,
     UNMARKED_STATUS,
+    YEAR_NOT_OVER,
     period_status_sql,
     summed_period_status_sql,
+    year_not_over,
 )
-from health_data_registry.query import PART_YEAR
 from health_data_registry.registry import (
     Registry,
     RegistryError,
@@ -178,15 +181,59 @@ def test_notes_period_statuses_apply_only_when_the_file_hash_matches() -> None:
         for r in duckdb.connect()
         .execute(
             f"SELECT {sql} FROM (VALUES (2023, '{sha}'), (2025, '{sha}'), (2026, '{sha}'), "
-            f"(2026, '{'0' * 64}')) t(year, document_sha256)"
+            f"(2026, '{'0' * 64}'), (2025, '{'0' * 64}')) r(year, document_sha256), (SELECT 'Diagnoses' AS indicator)"
         )
         .fetchall()
     ]
     assert got[0] == NO_PERIOD_STATUS
-    assert got[1].startswith("provisional:") and "2025" in got[1]
+    assert got[1].startswith("provisional:") and "2025" in got[1] and not got[1].startswith(PART_YEAR)
     assert got[2].lower().startswith(PART_YEAR)
-    assert got[3] == STALE_PERIOD_NOTES
+    # A later file may still hold a part of 2026: it is never taken for a whole year without the notes saying so.
+    assert got[3] == PERIOD_END_UNSTATED
+    assert got[4] == STALE_PERIOD_NOTES
     assert "https://" not in "".join(got)
+
+
+def test_a_status_for_one_value_of_a_column_is_read_before_the_years_own() -> None:
+    """AHEAD's PrEP coverage stops in June 2023 and linkage in March 2026, not where its diagnoses do."""
+    ds = _registry().get("ahead_ehe_indicators")
+    sql, notes = period_status_sql(ds.contract), ds.contract.period_statuses
+    assert sql is not None and notes is not None
+    rows = [("Diagnoses", 2023), ("PrEP coverage", 2023), ("Linkage to care", 2026), ("Diagnoses", 2026)]
+    values = ", ".join(f"('{i}', {y}, '{notes.raw_sha256}')" for i, y in rows)
+    got = [
+        str(r[0])
+        for r in duckdb.connect()
+        .execute(f"SELECT {sql} FROM (VALUES {values}) t(indicator, year, document_sha256)")
+        .fetchall()
+    ]
+    assert got[0] == NO_PERIOD_STATUS
+    assert got[1].startswith(f"{PART_YEAR} June 2023")
+    assert got[2].startswith(f"{PART_YEAR} March 2026")
+    assert got[3].startswith(f"{PART_YEAR} June 2026")
+
+
+@pytest.mark.parametrize(
+    ("status", "year", "fetched", "part"),
+    [
+        ("", 2026, "2026-12-01T00:00:00+00:00", True),
+        ("", 2025, "2026-01-02T00:00:00+00:00", False),
+        ("provisional: may change", 2026, "2026-12-01", True),
+        ("", None, "2026-12-01", False),
+        ("", 2026, "", False),
+    ],
+)
+def test_a_year_that_had_not_ended_when_fetched_is_a_part_year(
+    status: str, year: int | None, fetched: str, part: bool
+) -> None:
+    got = year_not_over(status, year, fetched)
+    assert got.startswith(YEAR_NOT_OVER) is part
+    assert got.endswith(status)
+
+
+def test_a_part_years_own_words_are_kept_when_it_had_not_ended() -> None:
+    said = f"{PART_YEAR} June 2026"
+    assert year_not_over(said, 2026, "2026-12-01") == said
 
 
 def test_a_dataset_wide_statement_is_quoted_on_every_row_without_its_url() -> None:

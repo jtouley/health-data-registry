@@ -1,9 +1,10 @@
 dataset: cdc_fluview_ilinet
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every metric reads one published figure for one place type, place and week (aggregation
 # none): nothing is added up, a percent never is, and a week's visit counts are never added into a season (they
 # depend on which providers reported that week). The week is read by week_end, the Saturday that ends the published
 # MMWR year and week (worked out in staging by CDC's rule), so get_series, get_trend and check_signal read it as a week.
-version: 0.1.0
+version: 0.2.0
 dimensions:
   - {name: place_type, column: region_type, type: categorical, non_additive: true, non_additive_reason: "the national and HHS region figures cover the same visits as the states inside them", description: "National, HHS Regions or States."}
   - {name: place, column: region, type: categorical, non_additive: true, non_additive_reason: "HHS regions hold their states, and percents and visit counts are never added across places", description: "An HHS region ('Region 1' to 'Region 10') or a state or jurisdiction by name; X on national rows (the United States)."}
@@ -72,3 +73,7 @@ series:
     place_coverage: "the United States as a whole (CDC's national percent, weighted by state population)"
     time_dimension: week_ending
     case_definition: "CDC's ILI: fever (100°F [37.8°C] or greater) and a cough and/or a sore throat; since 2021-22 without 'without a known cause other than influenza'"
+publisher_advice:
+  - limits: [places, years]
+    quote: "it is not appropriate to compare the magnitude of the percent of visits due to ILI between regions and seasons"
+    source: https://www.cdc.gov/fluview/overview/index.html
