@@ -108,14 +108,14 @@ def test_a_race_question_reads_the_publishers_own_row_under_its_own_label(
 def test_a_wider_group_never_matches_a_narrower_label(reg: Registry, eng: Engine) -> None:
     # "Black" counts Hispanic Black people too; NCHS's "Black only, non-Hispanic" doesn't, and is one race alone.
     out = tools.get_series(reg, eng, condition="HSV-1", race_ethnicity="Black", fmt="json")
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown"
-    assert "the race and ethnicity group 'Black'" in out["message"]
-    said = " ".join(out["nearest_served"])
+    assert isinstance(out, dict) and [r["value"] for r in _rows(out)] == [48.1]  # everyone's, and said to be
+    assert "for everyone, not for the group asked" in out["notes"][0]
+    assert "the race and ethnicity group 'Black'" in out["notes"][0]
+    said = " ".join(n for n in out["notes"] if n.startswith("What is held"))
     assert "'Black only, non-Hispanic'" in said and "'All races, Hispanic'" in said and "ask again" in said
     assert "None of them names the same group as 'Black'" in said
     # Only this series' race and Hispanic origin labels are listed: never its sex or age labels, nor HSV-2's.
-    assert "Female" not in said and "Female" not in str(out["available"])
-    assert "'Other'" not in said and "Other" not in str(out["available"])
+    assert "Female" not in said and "Other" not in said
 
 
 def test_the_publishers_exact_label_is_always_matched(reg: Registry, eng: Engine) -> None:
@@ -131,7 +131,7 @@ def test_all_races_asks_for_no_subgroup(reg: Registry, eng: Engine, asked: str) 
 
 def test_all_races_is_no_subgroup_for_race_only(reg: Registry, eng: Engine) -> None:
     out = tools.get_series(reg, eng, condition="HSV-1", sex="all races", fmt="json")
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown"
+    assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0]
 
 
 def test_two_breakdowns_on_one_column_are_never_read_as_both_together(reg: Registry, eng: Engine) -> None:
@@ -140,8 +140,8 @@ def test_two_breakdowns_on_one_column_are_never_read_as_both_together(reg: Regis
     # of what NCHS has.
     for extra in ({"age_group": "20-29"}, {"race_ethnicity": "Hispanic"}):
         out = tools.get_series(reg, eng, condition="HSV-1", sex="Female", fmt="json", **extra)
-        assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-        said = " ".join(out["nearest_served"])
+        assert isinstance(out, dict) and [r["value"] for r in _rows(out)] == [48.1], out
+        said = next(n for n in out["notes"] if n.startswith("What is held"))
         assert "get_series can't read" in said and "together yet" in said and "never" not in said
 
 
@@ -151,8 +151,8 @@ def test_a_source_with_no_race_breakdown_says_so_with_a_next_step(reg: Registry,
     got, notes, _ = tools.with_breakdowns(reg, eng, [(ds, s)], {BREAKDOWN_RACE_ETHNICITY: "Hispanic"})
     assert got == []
     assert notes == [
-        f"cdc_respnet: get_series can't read {s.label} by race and ethnicity, so it isn't shown. Next step: ask again "
-        "without race_ethnicity to see it for everyone."
+        f"cdc_respnet: get_series can't read {s.label} by race and ethnicity, so it isn't shown. What to do next: "
+        "Ask again without race_ethnicity to see it for everyone."
     ]
 
 

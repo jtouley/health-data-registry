@@ -73,15 +73,16 @@ def test_a_local_source_never_fits_a_place_it_does_not_cover(reg: Registry, ques
 @pytest.mark.parametrize(
     ("question", "place"),
     [
-        ("Mpox cases in Nigeria since 2022", "Nigeria"),
-        ("Tuberculosis incidence in Brazil, 2015 to 2022", "Brazil"),
+        ("Mpox cases in Lagos since 2022", "Lagos"),
+        ("Tuberculosis incidence in Mordor, 2015 to 2022", "Mordor"),
     ],
 )
 def test_a_place_that_cant_be_read_is_unknown_never_a_fit(reg: Registry, question: str, place: str) -> None:
     out = _json(tools.suggest_datasets(reg, question, fmt="json"))
     assert not [r for r in out["rows"] if r[1] == "yes"]
     assert any(
-        n.startswith(f"Next step: '{place}' isn't a place this server can look up") for n in out["notes"]
+        n.startswith(f"'{place}' isn't a place this server can look up") and "What to do next:" in n
+        for n in out["notes"]
     )
     nndss = verdicts(reg, question)["cdc_nndss_weekly"]
     assert nndss[0] != "yes" and f"'{place}'" in nndss[1]
@@ -107,20 +108,20 @@ def test_lyme_is_a_condition_not_an_unreadable_place(reg: Registry) -> None:
 
 
 def test_two_unreadable_places_are_named_in_plain_words(reg: Registry) -> None:
-    out = _json(tools.suggest_datasets(reg, "Compare legionellosis in Lagos and Brazil", fmt="json"))
-    assert verdicts(reg, "Compare legionellosis in Lagos and Brazil")["cdc_nndss_weekly"][1].startswith(
-        "'Lagos' and 'Brazil' aren't places this server can look up"
+    out = _json(tools.suggest_datasets(reg, "Compare legionellosis in Lagos and Mordor", fmt="json"))
+    assert verdicts(reg, "Compare legionellosis in Lagos and Mordor")["cdc_nndss_weekly"][1].startswith(
+        "'Lagos' and 'Mordor' aren't places this server can look up"
     )
-    steps = [n for n in out["notes"] if n.startswith("Next step:")]
-    assert len(steps) == 1 and "US places only" in steps[0]
+    steps = [n for n in out["notes"] if "What to do next:" in n]
+    assert len(steps) == 1 and "US places and countries only" in steps[0]
 
 
 def test_a_question_that_names_no_condition_says_so(reg: Registry) -> None:
     out = _json(tools.suggest_datasets(reg, "How many cases in Michigan?", fmt="json"))
     assert out["notes"][0] == "Read as: condition words none, places Michigan, years any."
     assert not any(r[2].startswith("doesn't cover this condition") for r in out["rows"])
-    assert [n for n in out["notes"] if n.startswith("Next step:")] == [
-        "Next step: name the condition (a disease or pathogen) and ask again."
+    assert [n for n in out["notes"] if "What to do next:" in n] == [
+        "No condition was named. What to do next: Name the condition (a disease or pathogen) and ask again."
     ]
 
 
@@ -129,11 +130,12 @@ def test_tb_reaches_the_who_tuberculosis_source(reg: Registry) -> None:
     assert got["who_gho_tb_incidence"][0] == "unknown"
     for ds_id in (*ABSTRACTS, "census_county_pop"):
         assert got[ds_id][0] == "no", (ds_id, got[ds_id])
-    assert (
-        got["census_county_pop"][1]
-        == "counts people, not cases: use it as the denominator of a rate (get_rate)"
+    assert got["census_county_pop"][1].startswith(
+        "counts people, not cases: use it as the denominator of a rate (get_rate)"
     )
-    assert got["idweek_abstracts"][1] == "lists conference abstracts, not counts or rates"
+    assert got["idweek_abstracts"][1].startswith("lists conference abstracts, not counts or rates")
+    # Nigeria is a country the server knows, so a US source is a plain no, never "can't look it up".
+    assert got["cdc_nndss_weekly"][0] == "no" and "Nigeria" in got["cdc_nndss_weekly"][1]
 
 
 def test_sti_and_hiv_is_a_data_question_not_the_world_congress(reg: Registry) -> None:
@@ -193,7 +195,7 @@ def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:
     for ds_id in ABSTRACTS:
         assert "years of life lost is a modelled GBD estimate" in rows[ds_id][2]
     # The IHME call is the first next step, then one line on what this registry holds (#185, 4 Dec baselines).
-    assert out["notes"][0].startswith("Next step: YLLs come from the Global Burden of Disease study")
+    assert out["notes"][0].startswith("YLLs come from the Global Burden of Disease study")
     assert out["notes"][1].startswith("This registry holds observed figures only")
     assert any("measure='ylls'" in c for c in out["outside_registry"])
 
@@ -280,7 +282,12 @@ def test_how_often_abstracts_became_papers_points_to_the_outlook(reg: Registry) 
 
 def test_the_hand_off_shows_in_csv_too(reg: Registry) -> None:
     out = tools.suggest_datasets(reg, "Prior work on C. auris", fmt="csv")
-    assert isinstance(out, str) and "hand_off_to: pubmed" in out and "hand_off_to: openalex" in out
+    assert (
+        isinstance(out, str)
+        and "# Literature connectors to search:\n#   PubMed\n" in out
+        and "hand_off_to" not in out
+    )
+    assert "#   OpenAlex\n" in out
 
 
 @pytest.mark.parametrize(
@@ -313,6 +320,19 @@ def _declaring(registry: Registry, ds_id: str, place: dict[str, Any]) -> Registr
     return replace(registry, datasets={**registry.datasets, ds_id: _conforming(registry.get(ds_id), place)})
 
 
+def _undeclaring(registry: Registry, ds_id: str) -> Registry:
+    """The registry with one source's contract declaring no places."""
+    from dataclasses import replace
+
+    ds = registry.get(ds_id)
+    schema = dict(ds.contract.raw["schema"][0])
+    schema["customProperties"] = [
+        p for p in schema["customProperties"] if p["property"] != "conformedDimensions"
+    ]
+    bare = replace(ds, contract=parse_contract({**ds.contract.raw, "schema": [schema]}, expected_id=ds.id))
+    return replace(registry, datasets={**registry.datasets, ds_id: bare})
+
+
 def _conforming(ds: Dataset, place: dict[str, Any]) -> Dataset:
     """The source with its contract also declaring conformedDimensions.place, parsed by the registry (#247): the
     same checks a contract file gets when the registry loads, never a patched `raw`."""
@@ -327,23 +347,33 @@ def _conforming(ds: Dataset, place: dict[str, Any]) -> Dataset:
 
 
 def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) -> None:
-    declared = _declaring(reg, "detroit_dhd_epi_annual", CONFORMED["value"]["place"])
-    got = verdicts(declared, "Tuberculosis in Detroit 2023")
+    got = verdicts(reg, "Tuberculosis in Detroit 2023")
     assert got["detroit_dhd_epi_annual"] == ("yes", "fits")
-    assert verdicts(declared, "Tuberculosis in Ohio 2023")["detroit_dhd_epi_annual"] == (
+    assert verdicts(reg, "Tuberculosis in Ohio 2023")["detroit_dhd_epi_annual"] == (
         "no",
         "covers Detroit and Michigan only, not Ohio",
     )
-    # The same question against the contract as it is on main: unknown, never a fit.
-    assert verdicts(reg, "Tuberculosis in Detroit 2023")["detroit_dhd_epi_annual"] == (
+    # The same question against a contract that declares no places: unknown, never a fit.
+    assert verdicts(_undeclaring(reg, "detroit_dhd_epi_annual"), "Tuberculosis in Detroit 2023")[
+        "detroit_dhd_epi_annual"
+    ] == (
         "unknown",
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Detroit",
     )
 
 
 # Sources whose contracts declare their places from an exact structural fact (#223): NNDSS's reporting areas, the
-# Census file's states and counties, and the MDHHS dashboard's 83 Michigan counties.
-DECLARES_PLACES = frozenset({"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"})
+# Census file's states and counties, the MDHHS dashboard's 83 Michigan counties, and the city of two Detroit dashboards.
+DECLARES_PLACES = frozenset(
+    {
+        "detroit_dhd_epi_annual",
+        "cdc_nndss_weekly",
+        "census_county_pop",
+        "detroit_dhd_covid_archive_daily",
+        "detroit_dhd_resp_ed_weekly",
+        "mdhhs_measles_county",
+    }
+)
 
 
 @pytest.mark.parametrize(
@@ -460,7 +490,7 @@ CONFORMED = {
 def test_declared_coverage_reads_the_contracts_conformed_places(reg: Registry) -> None:
 
     ds = reg.get("detroit_dhd_epi_annual")
-    undeclared = coverage.declared_coverage(ds)  # main's contract declares no places yet
+    undeclared = coverage.declared_coverage(_undeclaring(reg, ds.id).get(ds.id))
     assert undeclared.place_keys is None and undeclared.place_words == "no places declared yet"
     assert undeclared.holds("US-26") is None and not undeclared.nationwide
     cov = coverage.declared_coverage(_conforming(ds, CONFORMED["value"]["place"]))
@@ -578,6 +608,7 @@ def test_a_live_source_with_no_declared_places_is_read(
     reg: Registry, tmp_path: Path, places: list[str]
 ) -> None:
     """Undeclared coverage is unknown, never "not covered": the source is read (#185 review)."""
+    reg = _undeclaring(reg, "detroit_dhd_epi_annual")
     assert tools.not_read_live(reg.get("detroit_dhd_epi_annual"), places) is None
     assert tools.not_read_live(reg.get("who_gho_tb_incidence"), ["United States"]) is None
     eng, get = live_engine(reg, tmp_path)
@@ -717,7 +748,11 @@ def test_a_city_source_is_not_ruled_out_by_a_county_named_beside_its_city(reg: R
     source that reports at one level the question names stays in the answer, saying which level it lacks."""
     q = "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County, 2014-2024"
     can, why = verdicts(reg, q)["detroit_dhd_epi_annual"]
-    assert can == "unknown" and "goes down to city, state only, not county, so it may answer for some" in why
+    assert (
+        can == "yes"
+        and "goes down to city, state only, not county, so it answers for Detroit and not for Wayne County"
+        in why
+    )
     # A source holding none of the levels asked is still a no.
     assert verdicts(reg, "syphilis in Wayne County")["detroit_dhd_epi_annual"][0] == "no"
     # Review of #725: a breakdown of a named place ("Michigan counties") still rules out a source without it.

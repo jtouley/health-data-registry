@@ -19,18 +19,9 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.real_contracts_helpers import nndss
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def nndss(area: str, m1: Any, *, summary: bool = False, flag: str | None = None, week: int = 52,
-          m3: Any = None, year: int = 2024, label: str = "Legionellosis") -> dict[str, Any]:  # fmt: skip
-    return {
-        "states": area, "year": str(year), "week": str(week), "label": label, "m1": m1, "m1_flag": flag,
-        "m2": None, "m2_flag": None, "m3": m3, "m3_flag": flag if m3 is None else None, "m4": None,
-        "m4_flag": None, "location1": None if summary else area, "location2": area if summary else None,
-        "sort_order": None,
-    }  # fmt: skip
 
 
 ROWS = [
@@ -283,7 +274,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     import hashlib
 
     from health_data_registry.hub import Hub, HubError
-    from tests.test_contract_compatibility import _commit, _decide, _release, _repo
+    from tests.contract_compatibility_helpers import _commit, _decide, _release, _repo
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"

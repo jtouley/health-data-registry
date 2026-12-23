@@ -298,7 +298,7 @@ def test_a_table_page_follows_a_redirect_only_inside_its_scope() -> None:
 
 def test_an_item_page_with_none_of_its_fields_is_refused() -> None:
     from health_data_registry.adapters.html_table import item_records
-    from tests.adapters.test_listing import item, listing_entry
+    from tests.adapters.listing_helpers import item, listing_entry
 
     e = listing_entry()
     cfg = config_of(e, HtmlTableConfig).listing
@@ -320,7 +320,7 @@ def test_row_field_is_a_publisher_field_only_when_named() -> None:
 
 
 def test_row_field_is_for_tables_only() -> None:
-    from tests.adapters.test_listing import LISTING
+    from tests.adapters.listing_helpers import LISTING
 
     with pytest.raises(ValidationError, match="shape table only"):
         HtmlTableConfig.model_validate({"shape": "listing", "row_field": "table_row", "listing": LISTING})

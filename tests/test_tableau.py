@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -14,8 +13,9 @@ from hypothesis import strategies as st
 from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
-from health_data_registry.registry import CatalogEntry, TableauView
+from health_data_registry.registry import TableauView
 from health_data_registry.store import RawFetch
+from tests.tableau_helpers import entry, raw
 
 DATA = {
     "integer": [2019, 2020, 120, 95, 40, 3],
@@ -72,7 +72,9 @@ PERSONS = {
 }
 
 
-def boot(sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: list[str] = ()) -> bytes:
+def boot(
+    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
+) -> bytes:
     first = {
         "sheetName": "TB",
         "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
@@ -222,30 +224,6 @@ def test_segments_are_joined_in_numeric_order() -> None:
 
 
 # --------------------------------------------------------------------------------------------- pages
-
-
-def entry(
-    worksheets: dict[str, str], views: tuple[str, ...] = ("TB",), suppressed_by: dict[str, str] | None = None
-) -> CatalogEntry:
-    return CatalogEntry.model_validate({
-        "id": "toy_dashboard", "title": "Toy dashboard", "agency": "City", "publisher": "City health department",
-        "level": "city", "research_areas": ["infectious_disease"], "years": {"start": 2019},
-        "geography": ["city"], "shape": "rate_table", "grain": "One row per place and year.", "refresh": "annual",
-        "licence": {"id": "no-terms-stated", "redistribution": False, "terms_url": "https://example.gov/"},
-        "citation": "City.", "codebook_url": "https://example.gov/",
-        "source": {"portal": "tableau", "host": "dash.example.gov", "dataset": "Toy", "government_host": True,
-                   "browser": True, "landing_url": "https://dash.example.gov/views/Toy/Main",
-                   "api_url": "https://dash.example.gov/views/Toy",
-                   "tableau": {"views": [{"view": v, "worksheets": worksheets,
-                                          "suppressed_by": suppressed_by or {}} for v in views]}},
-        "contract": "contracts/toy_dashboard.odcs.yaml", "semantic_model": "semantic/toy_dashboard.yaml",
-        "status": "draft",
-    })  # fmt: skip
-
-
-def raw(url: str, body: bytes) -> RawFetch:
-    return RawFetch(url=url, content=body, sha256=hashlib.sha256(body).hexdigest(),
-                    retrieved_at=datetime(2026, 11, 24, tzinfo=UTC))  # fmt: skip
 
 
 YEARLY_HASH = tb.read_worksheets(boot({"TByear": YEARLY}))["TByear"].layout_hash

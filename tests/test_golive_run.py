@@ -462,6 +462,8 @@ def test_a_priority_list_with_a_repeated_or_malformed_id_is_refused() -> None:
 def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, registry: Registry) -> None:
     rec = record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)})
     quoting = 'Add an alias so "How many legionellosis cases in Michigan in 2023?" @maintainer maps'
+    (tmp_path / "catalog").mkdir(exist_ok=True)
+    (tmp_path / "catalog" / "c.yaml").write_text("id: c\n")
     fixes = ci.redact(
         rec,
         [
@@ -483,10 +485,21 @@ def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, reg
                 "file": "../x\n@someone",
                 "item": "other words",
             },
+            {
+                # A plain path the repository doesn't hold: the judge could spell a question with one.
+                "question_ids": ["q06"],
+                "where": "catalog",
+                "file": "catalog/how_many_legionellosis_cases_in_michigan.yaml",
+                "item": "more words",
+            },
         ],
+        kept=True,
+        root=tmp_path,
     )
-    assert all(set(f) == {"key", "where", "file", "questions", "dataset_id", "set_sha256"} for f in fixes)
+    keys = {"key", "where", "file", "questions", "dataset_id", "set_sha256", "kept"}
+    assert all(set(f) == keys and f["kept"] is True for f in fixes)
     assert fixes[2]["where"] == "unknown" and fixes[2]["file"] == ""
+    assert fixes[0]["file"] == "catalog/c.yaml" and fixes[3]["file"] == ""
     text = ci.summarize([rec], fixes, golive.Config.model_validate(config_doc()))
     out = ci.issues(fixes, limit=10)
     published = text + json.dumps(out)
@@ -494,9 +507,24 @@ def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, reg
     rows = [line for line in text.splitlines() if line.startswith(run_row)]
     assert len(rows) == 1 and "| pass |" in rows[0]
     assert "legionellosis" not in published and "@" not in published and "other words" not in published
-    assert len(out) == 2 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
+    assert len(out) == 3 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
     assert ci.ops_path("toy_cases", rec["set_sha256"]) in out[0]["body"]
+    assert ci.ops_path("toy_cases", rec["set_sha256"]).endswith(".json.age")
     assert len(ci.issues(fixes, limit=1)) == 1 and ci.issues(fixes, limit=0) == []
+
+
+def test_fix_items_not_kept_point_nowhere(tmp_path: Path, registry: Registry) -> None:
+    # Without an age recipient the full items are deleted with the run: the summary and issues say so, and name no
+    # path in the ops dataset.
+    rec = record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)})
+    fixes = ci.redact(
+        rec, [{"question_ids": ["q01"], "where": "catalog", "file": "", "item": "x"}], kept=False
+    )
+    assert fixes[0]["kept"] is False
+    text = ci.summarize([rec], fixes, golive.Config.model_validate(config_doc()))
+    out = ci.issues(fixes, limit=10)
+    for published in (text, out[0]["body"]):
+        assert ci.NOT_KEPT in published and ci.ops_path("toy_cases", rec["set_sha256"]) not in published
 
 
 def test_summarize_with_no_run_files_writes_an_empty_summary(tmp_path: Path, registry: Registry) -> None:
@@ -516,6 +544,19 @@ def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> N
     assert h.next_seq(log) == 1
     h.append(log, {"seq": 1})
     assert h.next_seq(log) == 2
+
+
+def test_the_harness_logs_whether_a_real_call_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Through a real server, so the MCP client's own field names are read (is_error, once isError)."""
+    from eval import mcp_harness as h
+
+    monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
+    calls = tmp_path / "calls.json"
+    answered = {"tool": "search_datasets", "args": {"topic": "legionella"}}
+    calls.write_text(json.dumps([answered, {"tool": "no_such_tool", "args": {}}]))
+    log = tmp_path / "log.jsonl"
+    assert h.main(["--server-dir", str(REPO), "--log", str(log), "batch", str(calls)]) == 0
+    assert [json.loads(x)["is_error"] for x in log.read_text().splitlines()] == [False, True]
 
 
 def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: Registry, lake: Path) -> None:
@@ -591,3 +632,32 @@ def test_sealing_deletes_the_plaintext(
     entry = g.seal(plaintext, "age1example", tmp_path / "set.age", tmp_path / "questions.jsonl")
     assert not plaintext.exists() and (tmp_path / "set.age").is_file()
     assert entry["questions"] == 15 and (tmp_path / "questions.jsonl").is_file()
+    assert entry["ciphertext_sha256"] == g.sha256_bytes(b"sealed")
+
+
+def test_sealing_without_a_recipient_keeps_only_the_sha256(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plaintext = tmp_path / "set.jsonl"
+    data = a_set(registry)
+    plaintext.write_bytes(data)
+    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (registry.root / golive.CONFIG_PATH).write_text(config_text())
+    monkeypatch.setattr(g, "load_registry", lambda: registry)
+
+    def no_age(argv: list[str], **kw: Any) -> Any:
+        raise AssertionError("age must not run without a recipient")
+
+    monkeypatch.setattr(g, "_run", no_age)
+    with pytest.raises(g.RunError, match="both an age recipient and a ciphertext path, or neither"):
+        g.seal(plaintext, "age1example", None, tmp_path / "q0.jsonl")
+    with pytest.raises(g.RunError, match="or neither"):
+        g.seal(plaintext, None, tmp_path / "set.age", tmp_path / "q0.jsonl")
+    entry = g.seal(plaintext, None, None, tmp_path / "questions.jsonl", keep_plaintext=True)
+    # CI keeps the file for the judge and record (its temporary directory is deleted after); no ciphertext exists.
+    assert plaintext.read_bytes() == data and not list(tmp_path.glob("*.age"))
+    assert entry["ciphertext_sha256"] is None and entry["set_sha256"] == g.sha256_bytes(data)
+    assert g.registered()[entry["set_sha256"]]["ciphertext_sha256"] is None
+    (tmp_path / "set.age").write_bytes(b"anything")
+    with pytest.raises(g.RunError, match="without an age recipient"):
+        g.unseal(tmp_path / "set.age", entry["set_sha256"], tmp_path / "open.jsonl", "AGE-SECRET-KEY-1")

@@ -12,7 +12,6 @@ from health_data_registry.adapters.row_guard import (
     check_grain,
     is_identifier,
     is_measure_field,
-    is_person_field,
     is_population_field,
     person_kind,
     unwrap,
@@ -157,7 +156,7 @@ def test_a_text_count_is_not_a_one() -> None:
      ("ZIP code, age >= 65", True), ("Date of birth (age < 1)", True), ("Sex, All ages", True)],
 )  # fmt: skip
 def test_person_fields(field: str, person: bool) -> None:
-    assert is_person_field(field) is person
+    assert (person_kind(field) is not None) is person
 
 
 @pytest.mark.parametrize(
@@ -278,7 +277,7 @@ def test_person_kinds(field: str, kind: str | None) -> None:
 
 
 def _entry(portal: str):  # type: ignore[no-untyped-def]
-    from tests.test_tableau import entry
+    from tests.tableau_helpers import entry
 
     e = entry({"TByear": "a" * 64})
     return e.model_copy(update={"source": e.source.model_copy(update={"portal": portal})})
@@ -297,7 +296,7 @@ def _serve(monkeypatch: pytest.MonkeyPatch, kind: str, page: object) -> None:
 @pytest.mark.parametrize("portal", ["socrata", "https_csv", "who_gho", "tableau"])
 def test_every_portals_pages_pass_the_guard(portal: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from health_data_registry import adapters
-    from tests.test_tableau import raw
+    from tests.tableau_helpers import raw
 
     entry = _entry(portal)
     rows = [{"age": "40", "sex": "F", "onset_date": "2026-01-02", "cases": "1"}]
@@ -314,7 +313,7 @@ def test_tableau_pages_are_guarded_per_worksheet_and_again_by_the_core(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from health_data_registry import adapters
-    from tests.test_tableau import raw
+    from tests.tableau_helpers import raw
 
     # Hard rule 4 has no opt-out (ADR 0016): the core guards each worksheet a page declares, and the page itself.
     sheet = adapters.GuardTable(

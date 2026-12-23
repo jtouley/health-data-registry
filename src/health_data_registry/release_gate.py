@@ -209,6 +209,34 @@ def _kind(uid: str, node: Mapping[str, Any]) -> str:
     return str(node.get("resource_type") or uid.split(".", 1)[0])
 
 
+def _unreached(
+    nodes: Mapping[str, Any],
+    seen: set[str],
+    manifest: Mapping[str, Any],
+    model_errors: list[dict[str, str]],
+    unjudged: list[dict[str, str]],
+) -> None:
+    """Each node the project declares but the run never reached: a model not built, or a test with no result (one
+    left out of the run with --exclude is never a pass), except a disabled test of a left-out live-only or private
+    model (_off_with_its_model)."""
+    for uid, node in nodes.items():
+        if uid in seen or _off_with_its_model(node, nodes, manifest):
+            continue
+        kind, name = _kind(uid, node), str(node.get("name") or uid)
+        if kind in BUILT_TYPES:
+            model_errors.append({"model": name, "type": kind, "error": "not built"})
+        elif kind in TEST_TYPES:
+            unjudged.append(
+                {
+                    "test": name,
+                    "node": uid,
+                    "type": kind,
+                    "error": "declared by the project, no result",
+                    "reason": "not_run",
+                }
+            )
+
+
 def read_build(
     target: Path,
     *,
@@ -286,23 +314,7 @@ def read_build(
                 rule_errors.append({"test": name, "node": uid, "type": kind, "error": message or status})
         elif status != "success":  # any other resource type: fail closed on anything but success
             model_errors.append({"model": name, "type": kind, "error": message or status})
-    for uid, node in nodes.items():  # a node the project declares but the run never reached
-        if uid in seen:
-            continue
-        if _kind(uid, node) in BUILT_TYPES:
-            model_errors.append(
-                {"model": str(node.get("name") or uid), "type": _kind(uid, node), "error": "not built"}
-            )
-        elif _kind(uid, node) in TEST_TYPES:  # a test left out of the run (--exclude) is never a pass
-            unjudged.append(
-                {
-                    "test": str(node.get("name") or uid),
-                    "node": uid,
-                    "type": _kind(uid, node),
-                    "error": "declared by the project, no result",
-                    "reason": "not_run",
-                }
-            )
+    _unreached(nodes, seen, manifest, model_errors, unjudged)
     incomplete = []
     if not rows:
         incomplete.append("dbt's run record lists nothing built or tested")
@@ -437,6 +449,32 @@ PRIVATE_TAG = "private"
 PRIVATE_VAR = "private_tier"
 
 
+def _tags(node: Any) -> set[str]:
+    if not isinstance(node, Mapping):
+        return set()
+    config = node.get("config") or {}
+    return {str(t) for t in [*(node.get("tags") or []), *(config.get("tags") or [])]}
+
+
+def _off_with_its_model(node: Any, nodes: Mapping[str, Any], manifest: Mapping[str, Any]) -> bool:
+    """A test dbt lists but never runs because it is disabled with the model it tests: a live-only or private-tier
+    model, which a lake build leaves out (dbt keeps a test of a disabled model in `nodes`, disabled, and the model
+    under `disabled`). Only that case is exempt: an enabled test, a test with no attached model, a test of a model
+    that is enabled or not tagged live-only or private, and a test the contracts expect (_check_expected) still have
+    no result, and hold the build."""
+    if not isinstance(node, Mapping) or _kind("", node) not in TEST_TYPES:
+        return False
+    if (node.get("config") or {}).get("enabled") is not False:
+        return False
+    attached = node.get("attached_node")
+    if not isinstance(attached, str) or attached in nodes:
+        return False
+    versions = (manifest.get("disabled") or {}).get(attached)
+    if not isinstance(versions, list) or not versions:
+        return False
+    return all((_tags(m) & {LIVE_TAG, PRIVATE_TAG}) for m in versions)
+
+
 def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
     """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), nor a
     private-tier source's (hard rule 10: its rows never go in a release), so a run whose manifest declares any,
@@ -506,6 +544,49 @@ def _check_expected(
             failures.append(
                 {"test": name, "type": "test", "severity": severity, "dimension": None, "failures": None}
             )
+
+
+TABLE_MATERIALIZATIONS = ("table", "incremental")
+
+
+def _built_tables(results: Mapping[str, Any], manifest: Mapping[str, Any]) -> list[str]:
+    """schema.table of each model the run record says dbt built as a table, as DuckDB names it."""
+    nodes = manifest.get("nodes") or {}
+    out = []
+    for r in results.get("results") or []:
+        node = nodes.get(str(r.get("unique_id")))
+        if str(r.get("status")) != "success" or not isinstance(node, Mapping):
+            continue
+        config = node.get("config") or {}
+        if node.get("resource_type") == "model" and config.get("materialized") in TABLE_MATERIALIZATIONS:
+            out.append(f"{node.get('schema')}.{node.get('alias') or node.get('name')}")
+    return out
+
+
+def digest_problems(target: Path, outputs: Mapping[str, Any], build_id: str) -> list[str]:
+    """Why the digest of the build's tables (digest-build) may not describe this run: it names another build or
+    another dbt run, or it lacks a table the run record says dbt built. Unreadable run records are left to
+    read_build, which holds the build for them."""
+    try:
+        results, manifest = _read(target / "run_results.json"), _read(target / "manifest.json")
+    except GateInputMissing:
+        return []
+    out = []
+    if outputs.get("build_id") != build_id:
+        out.append(
+            f"the digest of the build's tables describes {outputs.get('build_id')}, not build {build_id}"
+        )
+    invocation = str((results.get("metadata") or {}).get("invocation_id") or "")
+    if outputs.get("invocation_id") != invocation:
+        out.append(
+            f"the digest of the build's tables is of dbt run {outputs.get('invocation_id')}, not of run "
+            f"{invocation or '(none)'}, the one judged"
+        )
+    missing = sorted(set(_built_tables(results, manifest)) - set(outputs.get("tables") or {}))
+    if missing:
+        shown = ", ".join(missing[:5]) + (", ..." if len(missing) > 5 else "")
+        out.append(f"the digest of the build's tables lacks {len(missing)} table(s) dbt built ({shown})")
+    return out
 
 
 def _append(path: Path, row: Mapping[str, Any]) -> None:
@@ -669,8 +750,10 @@ def run(
     problems: Sequence[str] = (),
     lake: Path | None = None,
     golive: Mapping[str, Any] | None = None,
+    outputs: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
+    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release. `outputs` is the
+    digest of the tables the build wrote (build_manifest.output_digest), recorded in its build manifest.
 
     With `inputs` (the pin) and `lake`, a build that passed is written to builds/<build_id>/build.json and
     builds/LATEST points at it. A hold writes no build manifest (the run log records it), so a hold for a passing
@@ -687,7 +770,7 @@ def run(
     sha = None
     if inputs is not None and lake is not None and build.servable:
         try:
-            written = bm.write_manifest(lake, bm.manifest_of(inputs, build))
+            written = bm.write_manifest(lake, bm.manifest_of(inputs, build, outputs))
             sha = bm.sha256_file(written)
         except bm.BuildManifestError as e:
             build = replace(build, input_problems=[*build.input_problems, str(e)])
@@ -733,15 +816,22 @@ def run_confirm(
     inputs: Mapping[str, Any] | None = None,
     problems: Sequence[str] = (),
     lake: Path | None = None,
+    outputs: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's confirm, after the upload: (recorded, plain-words message). With `lake`, the build's manifest must
-    be on disk with a passing verdict."""
+    be on disk with a passing verdict and, with `outputs`, the same digest of the tables the build wrote."""
     try:
         build = read_build(target, expected=expected, inputs=inputs, problems=problems)
         if lake is not None and build.servable:
             recorded = bm.read_manifest(bm.build_dir(lake, build.build_id) / bm.MANIFEST_FILE)
             if recorded["verdict"]["status"] != "pass":
                 raise ValueError(f"build {build.build_id}'s build manifest records a hold, not a pass")
+            if outputs is not None and recorded.get("outputs") != bm.recorded_outputs(outputs):
+                raise ValueError(
+                    f"the tables this run's digest describes are not the ones build {build.build_id}'s manifest "
+                    "records, so the build that passed is not the one being confirmed; run the transform and the "
+                    "gate again"
+                )
         row = confirm(ops, build, release_ref)
     except (GateInputMissing, GateStateUnreadable, ValueError) as e:
         return False, f"{release_ref} was not recorded as served: {e}."

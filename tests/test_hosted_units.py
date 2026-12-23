@@ -412,12 +412,15 @@ def test_every_decline_code_in_the_source_is_a_counter_label() -> None:
 
 def test_outcome_labels_come_only_from_the_enumerations() -> None:
     assert hosted.outcome_label("answered", "anything") == "answered"
+    assert hosted.outcome_label("answered", "nearest") == "answered:nearest"
     assert hosted.outcome_label("refused", "no_denominator") == "refused:no_denominator"
     assert hosted.outcome_label("refused", "Michigan") == "refused:other"
     assert hosted.outcome_label("refused", None) == "refused:other"
     assert hosted.outcome_label("failed", "timeout") == "failed:timeout"
     assert hosted.outcome_label("failed", "no_denominator") == "failed:error"
     assert hosted.outcome_of("a,b\n") == ("answered", None)
+    assert hosted.outcome_of("a,b\n", nearest=True) == ("answered", "nearest")
+    assert hosted.outcome_of({"refused": "timeout"}, nearest=True) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "error", "message": "x"}) == ("failed", "error")
     assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "no_denominator"}) == ("refused", "no_denominator")
@@ -510,7 +513,7 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from health_data_registry.registry import load_registry
-    from tests.test_publish import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     c = cfg(tmp_path, hub_url="hf://datasets/x/y@release-2026-11-24", cache=tmp_path / "a" / "b")
@@ -763,7 +766,7 @@ def test_a_dns_rebinding_request_to_a_local_server_is_refused(tmp_path: Path) ->
     from starlette.testclient import TestClient
 
     from health_data_registry.registry import load_registry
-    from tests.test_publish import write_hub_registry
+    from tests.publish_helpers import write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     c = cfg(tmp_path, hub_url="hf://datasets/x/y@release-2026-11-24", cache=tmp_path / "c")
@@ -860,7 +863,7 @@ def test_guard_counts_the_reads_of_a_call_and_a_very_large_answer(tmp_path: Path
 def test_query_metric_and_query_sql_note_every_row_they_read(tmp_path: Path) -> None:
     from health_data_registry import query
     from health_data_registry.registry import load_registry
-    from tests.test_publish import make_lake, write_hub_registry
+    from tests.publish_helpers import make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     lake = make_lake(tmp_path / "lake", reg, tmp_path)
@@ -963,7 +966,7 @@ def test_the_warm_start_reports_each_served_private_store_once(
     monkeypatch.setattr(private, "hub_visibility", visibility)
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
         state.warm_up()
-    assert asked == [(["s0"], state.cfg.tool_timeout_s)]  # only private stores the hosted server serves
+    assert asked == [(["s0", "s1"], state.cfg.tool_timeout_s)]  # every private store (ADR 0027)
     assert state.warm["private_stores"] == states and state.warm["done"] is True
     lines = [r for r in caplog.records if r.getMessage().startswith(hosted.PRIVATE_STORES_LINE)]
     assert [r.levelno for r in lines] == [level]

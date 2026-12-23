@@ -23,10 +23,10 @@ from health_data_registry.registry import Registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 from tests.smoke.fixtures import CENSUS_URL
-from tests.test_source_cdc_lyme_county import NOW, RECORDS, _lake, _rows
-from tests.test_source_census_state_pop_age import DS as POP_AGE
-from tests.test_source_census_state_pop_age import URL as POP_AGE_URL
-from tests.test_source_census_state_pop_age import _csv_bytes
+from tests.source_cdc_lyme_county_helpers import NOW, RECORDS, _lake, _rows
+from tests.source_census_state_pop_age_helpers import DS as POP_AGE
+from tests.source_census_state_pop_age_helpers import URL as POP_AGE_URL
+from tests.source_census_state_pop_age_helpers import _csv_bytes
 
 
 @pytest.fixture
@@ -89,7 +89,7 @@ def test_age_adjust_without_population_by_age_gives_counts_by_age_and_the_crude_
     )
     assert all("not age-adjusted" in r["flags"] and float(r["rate_per_100k"]) > 0 for r in crude)
     text = str(out)
-    assert "No age-adjusted rate" in text and "Next step" in text
+    assert "No age-adjusted rate" in text and "What to do next:" in text and "Next step" not in text
 
 
 def test_no_source_with_population_by_age_still_shows_the_counts_and_the_crude_rate(

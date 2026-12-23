@@ -152,9 +152,8 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
     none = _json(tools.list_sources(registry, eng, condition="mumps", fmt="json"))
     assert none["rows"] == [] and none["notes"] == [
-        "No source matches; try without a condition or geography.",
-        "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
-        "and ask again with that label.",
+        "No source matches. What to do next: Try again without a condition or geography, or open describe_dataset "
+        "for a source search_datasets lists, pick one of its condition labels, and ask again with that label.",
         tools.NO_DATA_HERE,
     ]
     assert _json(tools.list_sources(registry, eng, geography_level="county", fmt="json"))["rows"] == []
@@ -331,8 +330,13 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
 def test_query_sql_tool_exact(registry: Registry, lake: Path) -> None:
     eng = Engine(registry=registry, lake=lake)
     out = _json(tools.query_sql(eng, "SELECT count(*) AS n FROM toy_cases", fmt="json"))
-    assert out["columns"] == ["n"] and out["rows"] == [[6]]
-    assert out["notes"][:2] == ["SQL run: " + out["notes"][0][9:], "Method: Read-only SQL."]
+    # The count across states takes in the toy's total row, so the same count without it comes beside it (#298).
+    assert out["columns"] == ["n", "n_without_total_rows"] and out["rows"] == [[6, 5]]
+    assert out["notes"][:2] == [
+        "SQL run: " + out["notes"][0][9:],
+        "Method: Read-only SQL. " + out["notes"][1][23:],
+    ]
+    assert "n_without_total_rows beside it gives the same figure without them." in out["notes"][1]
     assert out["notes"][0].startswith("SQL run: SELECT")
     assert out["notes"][2] == (
         "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year (toy_cases)"

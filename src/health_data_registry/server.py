@@ -75,7 +75,7 @@ Intent → tool. Each tool's own description carries its arguments and caveats.
 locations=[...], year_start=..., year_end=..., source_id=...)
   how common per 100,000 here: get_rate(condition=..., year=..., locations=[...])
   higher here than there, or now than then: compare_rates(condition=..., location=..., year=..., \
-other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series)
+other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series, with other_week=... to compare two weeks)
   is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
   does age explain a difference: age_adjust(condition=..., location=..., year=...)
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
@@ -108,8 +108,8 @@ can't mean.
 source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
 → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON) or suggested_gbd_call; name only a GBD cause \
-a response names, never one of your own.
+listed under "Outside this registry" (outside_registry in JSON), in the suggested_gbd_call column or under "IHME \
+GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
 then ask for it by that name. Rows of a chosen series are never hidden.
@@ -305,7 +305,7 @@ Guard = Callable[[str, Callable[[], Out], Fmt], Out]
 def build_server(
     registry: Registry | None = None, engine: Engine | None = None, *, guard: Guard | None = None
 ) -> MCPServer:
-    reg = registry or load_registry()
+    reg = registry or load_registry().switched()
     # Built at start, so a missing or broken dim_gbd_scope model contract stops the server here, never mid-answer.
     _ = reg.gbd_scopes
     eng = engine or Engine(registry=reg, lake=lake_root())
@@ -489,13 +489,14 @@ def build_server(
         other_group: str | None = None,
         page: int | None = None,
         pin: str | None = None,
+        other_week: int | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it higher here than there, now than then, or in one group than another? Rate ratio and rate
         difference with 95% intervals, between two places in one year (other_location), one place in two years
         (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
         publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
-        week to compare (default: the latest week both sides have). Two groups of a published rate: group_by (a
+        week to compare (default: the latest week both sides have); with other_week, that week against another. Two groups of a published rate: group_by (a
         dimension describe_dataset lists, e.g. sex), group and other_group.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
@@ -504,7 +505,7 @@ def build_server(
             lambda: analysis.compare_rates(
                 reg, eng, condition=condition, location=location, year=year, other_location=other_location,
                 other_year=other_year, source_id=source_id, week=week, group_by=group_by, group=group,
-                other_group=other_group, page=page, pin=pin, fmt=fmt,
+                other_group=other_group, other_week=other_week, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -638,14 +639,14 @@ def build_server(
         another week. Both are weekly provisional figures, neither is final, and no reason for a change is given.
         For a whole-year comparison, the publisher's finalized annual figure, where the registry holds one for that
         condition and year, is shown beside both (final_value, with its own source), never in place of either.
-        worksheet=true adds review_worksheet (on page 1 of a long answer): the national row apart, the areas'
+        worksheet=true adds a review worksheet (on page 1 of a long answer): the national row apart, the areas'
         changes and ranks, the same figures with each area left out in turn, what was kept apart, and what the data
         cannot establish. drop_largest (e.g. [1, 3]) also shows the figures without the 1 and the 3 areas with the
         largest changes. For a whole year it sets the publisher's finalized annual count beside both printings.
         fmt="json" adds review_candidates (each area's change, ranks, a summary without it, and its publisher rows in trace) and
         review_replay (the step and sources to ask again in a new session). It describes; it concludes nothing.
-        The national row and the summary rows are shown separately from the areas; pairing_summary counts the areas
-        by what changed.
+        The national row and the summary rows are shown separately from the areas, and the counts over the reporting
+        areas say how many changed and how.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(

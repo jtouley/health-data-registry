@@ -23,7 +23,7 @@ SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 CUT = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
 TAG_REF = "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')"
 CUT_JOBS = {"verify-cut", "resolve", "create-tag", "dispatch"}
-RELEASE_JOBS = {"verify", "build", "provenance", "sign", "release", "pypi"}
+RELEASE_JOBS = {"verify", "build", "slsa-pin", "provenance", "sign", "release", "pypi"}
 
 
 def _load(name: str) -> dict[Any, Any]:
@@ -224,3 +224,22 @@ def test_npm_first_publish_token_is_optional_scoped_and_announced() -> None:
     assert reminder["if"] == "always() && steps.first-publish.outputs.used == 'true'"
     assert "::warning::" in reminder["run"]
     assert steps.index(first) < steps.index(publish) < steps.index(reminder)
+
+
+def test_the_slsa_generator_tag_is_checked_against_the_reviewed_commit(release: dict[Any, Any]) -> None:
+    """The generator is called by tag (it verifies its own ref), so provenance waits for a check that the tag still
+    names the commit in the uses: line's comment (#1046)."""
+    jobs = release["jobs"]
+    pin = jobs["slsa-pin"]
+    assert pin["permissions"] == {} and _needs(pin) == ["verify"] and "if" not in pin
+    assert "slsa-pin" in _needs(jobs["provenance"])
+    env = pin["steps"][0]["env"]
+    uses = jobs["provenance"]["uses"]
+    assert uses.endswith("@" + env["GENERATOR_TAG"]) and env["REPO"].endswith(
+        "slsa-framework/slsa-github-generator"
+    )
+    text = (WF / "release.yml").read_text(encoding="utf-8")
+    assert (
+        f"tag {env['GENERATOR_TAG']} = {env['REVIEWED']}" in text
+    )  # the comment beside uses: names the same commit
+    assert 'if [ "$commit" != "$REVIEWED" ]; then' in pin["steps"][0]["run"]

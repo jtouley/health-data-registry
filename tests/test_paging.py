@@ -25,7 +25,7 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.sql_guard import guard_sql
 from health_data_registry.store import build_snapshot, latest_snapshot, write_ndjson
 from tests.conftest import raw_fetch, write_registry
-from tests.test_publish import write_hub_registry
+from tests.publish_helpers import write_hub_registry
 
 STATES = [p.name for p in geo.PLACES if p.level == "state"]
 RUN, RUN2 = "2026-11-24", "2026-11-25"
@@ -933,7 +933,7 @@ def test_pages_keep_named_parts_and_declines_keep_their_fields(registry: Registr
     assert any(n.startswith("Provenance for toy_cases:") for n in page["notes"])
     text = paging.respond("get_series", {"condition": "legionellosis"}, eng, body, page=None, pin=None,
                           fmt="csv", budget=30_000)  # fmt: skip
-    assert "# presentation_rules: Never add up rates." in text
+    assert "# How to present these figures: Never add up rates." in text
     # A decline from the tool body passes through unpaged, with every structured field.
     declined = tools.get_series(registry, eng, condition="no such thing", fmt="json")
     assert declined["refused"] and declined["next_step"]

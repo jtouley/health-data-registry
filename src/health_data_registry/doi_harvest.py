@@ -42,10 +42,10 @@ from health_data_registry.adapters import capabilities
 from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import (
-    Attribution,
     AttributionMissing,
     Dataset,
     Registry,
+    ResearchColumns,
     Supplement,
     require_attribution,
 )
@@ -57,27 +57,8 @@ Getter = Callable[[str], RawFetch]
 # batches; an hour leaves room for that and stops a run that a huge Crawl-delay would otherwise stall.
 CRAWL_DELAY_BUDGET_S = 3600.0
 ENRICHERS: tuple[doi.ApiName, ...] = ("openalex", "europepmc")
-# Per enriching API, the row columns that record the answer a row's values came from (hard rule 8).
-PROVENANCE_COLUMNS: dict[str, tuple[str, str, str]] = {
-    api: (f"{api}_source_url", f"{api}_raw_sha256", f"{api}_retrieved_at") for api in ENRICHERS
-}
-# What a stored row keeps from an enriching API that couldn't be read this run.
-_TEXT_COLUMNS = ("abstract_text", "abstract_tier", "abstract_licence")
-_ID_COLUMNS = ("pubmed_pmid", "pmcid")
-# The columns every research-index row shares with the CROI index (croi_index.records on the CROI branch), so
-# all conferences land in one index: the abstract's id, year, title, authors as published, session, links and
-# our rule-based tags.
-RESEARCH_INDEX_COLUMNS: tuple[str, ...] = (
-    "abstract_number", "year", "title", "authors", "session_type", "session_title", "category", "page_url",
-    "poster_url", "condition_tags", "design_tags", "data_source_tags", "geography_tags", "pubmed_pmid",
-    "retrieved_at",
-)  # fmt: skip
-
-
-# The row columns that carry each attribution field a CC BY or CC0 abstract must keep to be shared publicly.
-ROW_ATTRIBUTION = Attribution(
-    authors="authors", title="title", journal="journal", doi_url="doi_url", licence="abstract_licence"
-)
+# Which column holds each role (the text, its tier and licence, the PubMed ids, the attribution and each enriching
+# API's provenance) is declared in the conference's catalog entry (research_columns, #1066), never written here.
 
 
 class HarvestRefused(ValueError):
@@ -100,6 +81,24 @@ def conference_dataset(registry: Registry, conference: str) -> Dataset:
             f"{conference!r} is not a DOI-harvested conference; choose one of {', '.join(sorted(known))}"
         )
     return known[conference]
+
+
+def columns(ds: Dataset) -> ResearchColumns:
+    """The conference's declared column roles (its catalog entry's research_columns), refused unless they name every
+    role a harvest writes and reads: the text with its tier and licence, the attribution, and the provenance of each
+    enriching API."""
+    cols = ds.entry.research_columns
+    missing = (
+        ["research_columns"]
+        if cols is None
+        else [
+            *(r for r in ("text_tier", "text_licence", "attribution") if getattr(cols, r) is None),
+            *(f"provenance.{api}" for api in ENRICHERS if api not in cols.provenance),
+        ]
+    )
+    if missing or cols is None:
+        raise HarvestRefused(f"{ds.id}'s catalog entry doesn't declare {', '.join(missing)}")
+    return cols
 
 
 def supplement(ds: Dataset, year: int | None) -> Supplement:
@@ -177,6 +176,7 @@ def row(
     sup: Supplement,
     prov: Provenance,
     conference_name: str,
+    cols: ResearchColumns,
     enriched: dict[str, Provenance] | None = None,
 ) -> dict[str, Any]:
     """The research-index row for one merged abstract (the contract's columns, nothing else).
@@ -210,32 +210,37 @@ def row(
         "published": a.published,
         "doi_url": link,
         **research_tags.tag_record(a.title, a.abstract),
-        "abstract_text": a.abstract if tier != "link_only" else None,
-        "abstract_tier": tier,
-        "abstract_licence": a.licence,
+        cols.text: a.abstract if tier != "link_only" else None,
+        str(cols.text_tier): tier,
+        str(cols.text_licence): a.licence,
         "metadata_sources": "; ".join(a.apis),
         "metadata_terms": "; ".join(doi.METADATA_TERMS[api] for api in a.apis),
-        "pubmed_pmid": a.pmid,
-        "pmcid": a.pmcid,
+        **dict(zip(cols.ids, (a.pmid, a.pmcid), strict=True)),
         "source_url": prov.url,
         "raw_sha256": prov.sha256,
         "retrieved_at": prov.retrieved_at,
     }
-    for api, (url_col, sha_col, when_col) in PROVENANCE_COLUMNS.items():
+    for api in ENRICHERS:
         got = (enriched or {}).get(api) if api in a.apis else None
-        out[url_col] = got.url if got else None
-        out[sha_col] = got.sha256 if got else None
-        out[when_col] = got.retrieved_at if got else None
-    if tier == "public":
+        c = cols.provenance[api]
+        out[c.source_url] = got.url if got else None
+        out[c.raw_sha256] = got.sha256 if got else None
+        out[c.retrieved_at] = got.retrieved_at if got else None
+    if tier == "public" and cols.attribution is not None:
         try:
-            require_attribution(out, ROW_ATTRIBUTION)
+            require_attribution(out, cols.attribution)
         except AttributionMissing:
-            out["abstract_tier"] = "private"
+            out[str(cols.text_tier)] = "private"
     return out
 
 
 def keep_stored(
-    new: dict[str, Any], old: dict[str, Any] | None, *, sup: Supplement, missed: set[str]
+    new: dict[str, Any],
+    old: dict[str, Any] | None,
+    *,
+    sup: Supplement,
+    missed: set[str],
+    cols: ResearchColumns,
 ) -> dict[str, Any]:
     """A new row, with what an API that couldn't be read this run (``missed``) gave the stored row kept: its
     provenance, the PubMed ids and, unless the year is link only, the text with its tier and licence (taken
@@ -243,21 +248,22 @@ def keep_stored(
     if old is None or not missed:
         return new
     out = dict(new)
-    kept = [api for api in ENRICHERS if api in missed and old.get(PROVENANCE_COLUMNS[api][0])]
+    kept = [api for api in ENRICHERS if api in missed and old.get(cols.provenance[api].source_url)]
     for api in kept:
-        for c in PROVENANCE_COLUMNS[api]:
+        p = cols.provenance[api]
+        for c in (p.source_url, p.raw_sha256, p.retrieved_at):
             out[c] = out.get(c) or old.get(c)
-    for c in _ID_COLUMNS:
+    for c in cols.ids:
         out[c] = out.get(c) or old.get(c)
     if (
-        out.get("abstract_text") is None
-        and old.get("abstract_text")
+        out.get(cols.text) is None
+        and old.get(cols.text)
         and sup.text_policy != "link_only"
-        and old.get("abstract_tier") in ("public", "private")
+        and old.get(str(cols.text_tier)) in ("public", "private")
     ):
-        for c in _TEXT_COLUMNS:
-            out[c] = old.get(c)
-        out.update(research_tags.tag_record(str(out["title"]), str(out["abstract_text"])))
+        for col in (cols.text, str(cols.text_tier), str(cols.text_licence)):
+            out[col] = old.get(col)
+        out.update(research_tags.tag_record(str(out["title"]), str(out[cols.text])))
     apis = [a for a in doi.API_ORDER if a in str(out.get("metadata_sources") or "").split("; ") or a in kept]
     out["metadata_sources"] = "; ".join(apis)
     out["metadata_terms"] = "; ".join(doi.METADATA_TERMS[a] for a in apis)
@@ -280,6 +286,7 @@ def harvest(
     ds = conference_dataset(registry, conference)
     private.require_private(ds)
     sup = supplement(ds, year)
+    cols = columns(ds)
     if max_records is not None and max_records < 1:
         raise HarvestRefused("--max-records must be at least 1")
     if not sup.verified:
@@ -347,16 +354,17 @@ def harvest(
     stored = private.stored_rows(lake, ds, partition) if missed else {}
     out = [
         keep_stored(
-            row(a, sup=sup, prov=origin[d], conference_name=name, enriched=enriched.get(d)),
+            row(a, sup=sup, prov=origin[d], conference_name=name, cols=cols, enriched=enriched.get(d)),
             stored.get((d,)),
             sup=sup,
             missed=missed,
+            cols=cols,
         )
         for d, a in merged.items()
     ]
     for written in out:
-        summary.tiers[written["abstract_tier"]] = summary.tiers.get(written["abstract_tier"], 0) + 1
-        lic = written["abstract_licence"] or "none given"
+        summary.tiers[written[str(cols.text_tier)]] = summary.tiers.get(written[str(cols.text_tier)], 0) + 1
+        lic = written[str(cols.text_licence)] or "none given"
         summary.licences[lic] = summary.licences.get(lic, 0) + 1
     summary.rows = len(out)
     if out:
