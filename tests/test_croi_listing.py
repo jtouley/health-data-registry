@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import access, listing, private, private_listing, tools
+from health_data_registry.adapters import html_table
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
@@ -207,6 +208,27 @@ def test_a_year_is_stored_whole_in_both_stores(
     for sid in (INDEX, TEXT):
         m = manifest(tmp_path, sid)
         assert m is not None and m["complete"] is True and m["rows"] == n
+
+
+def test_an_abstract_address_may_carry_no_year(registry: Registry) -> None:
+    """One page addressed by its title (or by a number, a year and a counter) used to stop its whole year."""
+    entry = registry.get(INDEX).entry
+    assert entry.source.html_table and entry.source.html_table.listing
+    cfg = entry.source.html_table.listing
+    paths = [
+        "2457-2025",
+        "1739-2025-td",
+        "2469-2025-2",
+        "controversies-in-hepatitis-b",
+        "hiv-incidence-in-2019",
+    ]
+    links = "".join(
+        f'<div class="post-entry-content"><h3 class="entry-title"><a href="{BASE}/abstract/{p}/">1 – T</a></h3></div>'
+        for p in paths
+    )
+    page = f'<p class="abstract-search-results-count">5 Results</p><div id="abstract-search-results-list">{links}</div>'
+    _, items = html_table.listing_page(entry, cfg, page.encode(), listing_url(1))
+    assert [i.year for i in items] == [2025, 2025, 2025, None, None]
 
 
 def test_the_index_rows_carry_the_page_as_printed_and_the_word_rule_tags(

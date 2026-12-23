@@ -37,7 +37,7 @@ source:
   min_interval_s: 120
   # The only paths read: the search listing (api_url) and the abstract pages. Poster PDFs (/wp-content/...) are
   # outside this scope, so they are linked (poster_url) and never fetched.
-  scope_paths: ["/abstract/[a-z0-9][a-z0-9-]*-[0-9]{4}(-[a-z]+)?/"]
+  scope_paths: ["/abstract/[a-z0-9][a-z0-9-]*/"]
   # One crawl builds both private stores: croi_abstracts_index and croi_abstracts_text share this block exactly
   # (private_listing.group). Structure read 24 Nov 2026: 10 results a listing page, "1277 Results" above them; on
   # each abstract page the heading "<number> - <title>", the body in the article's entry-content, and a sidebar of
@@ -49,8 +49,8 @@ source:
       years: {first: 2022, last: 2026}  # the owner's rule: at least the five most recent conference years
       page_size: 10
       item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
-      item_path_pattern: "/abstract/[a-z0-9][a-z0-9-]*-([0-9]{4})(-[a-z]+)?/"
-      item_year_group: 1  # every listed abstract page is of the listing's own year
+      item_path_pattern: "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9][a-z0-9-]*)/"
+      item_year_group: 1  # <number>-<year> must be of the listing's own year; a title address carries none
       # The listing's link reads "<number> - <title>"; that number must be the page's own Abstract Number, and the
       # number at the start of its heading.
       item_number:

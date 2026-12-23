@@ -18,6 +18,8 @@
 # never reports success when nothing could be kept. A private dataset that doesn't exist yet is created private
 # when the token may create repos; otherwise the upload fails and its summary names the dataset to create.
 name: DOI conference crawl
+# A run of chosen years says so in its title, so the crawl report never takes it for a scheduled one (crawl_slo.py).
+run-name: DOI conference crawl${{ inputs.year && inputs.year != 'all' && format(' ({0} only)', inputs.year) || '' }}
 
 on:
   schedule:
@@ -25,6 +27,11 @@ on:
     - cron: "41 3 * * 3"
   workflow_dispatch:
     inputs:
+      source:
+        description: "Harvest only this conference (all: every one)"
+        type: choice
+        options: [all, idweek, shea, apic, icid]
+        default: all
       year:
         description: "Year to harvest: blank for each conference's latest, `all` for every catalogued year, or YYYY"
         required: false
@@ -48,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [idweek, shea, apic, icid]
+        source: ${{ fromJSON((inputs.source || 'all') == 'all' && '["idweek", "shea", "apic", "icid"]' || format('["{0}"]', inputs.source)) }}
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"

@@ -157,6 +157,27 @@ def test_check_contracts_fails_when_every_selected_source_is_skipped(
     assert "every source in the catalog was skipped" in capsys.readouterr().err
 
 
+def test_check_contracts_reads_only_the_named_source(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    import types
+
+    from health_data_registry import adapters
+
+    reg = load_registry(env)
+    first, *others = sorted(ds.id for ds in reg)
+    assert others
+    asked: list[str] = []
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: asked.append(entry.id) or set())
+    assert cli.main(["check-contracts", "--source", first]) == 1 and asked == [first]  # it serves no field
+    assert cli.main(["check-contracts", "--source", "nothing_here"]) == 1
+    assert "no source named nothing_here" in capsys.readouterr().err
+    # A source whose adapter checks its layout on every read was checked by the fetch beside this command.
+    skip = types.SimpleNamespace(checks_layout_on_read=True)
+    monkeypatch.setattr(adapters, "capabilities", lambda entry: skip)
+    assert cli.main(["check-contracts", "--source", first]) == 0
+
+
 def test_check_contracts_hosting_choices_are_the_catalog_values() -> None:
     # argparse needs plain values; if `Hosting` stopped being a bare Literal, `--hosting public` would be refused.
     from typing import get_args
