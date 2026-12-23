@@ -4,3 +4,5 @@
   are used only to key places, never as an answer of their own.
 - The place list (`dim_place`) keeps every existing key and now also carries ISO alpha-3, ISO 3166-2, FIPS and
   WHO region, filled from those Census and WHO lists when they are loaded.
+- Census Gazetteer files are not loaded as a separate list: ANSI already carries the codes dim_place uses to
+  key places, and the national Gazetteer leaves out the Island Areas.
