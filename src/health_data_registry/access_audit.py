@@ -97,7 +97,7 @@ _CODE: Final = re.compile(r"^[a-z0-9_]+$")
 # raised in the package is in one of these). Our own access policy kept the request from being sent:
 POLICY_CODES: Final = frozenset(
     {"robots_disallowed", "crawl_delay_budget", "host_not_allowed", "redirect_refused", "blocked_address",
-     "insecure_scheme", "undeclared_request", "invalid_url", "out_of_scope"}
+     "insecure_scheme", "undeclared_request", "invalid_url", "out_of_scope", "only_host_unavailable"}
 )  # fmt: skip
 # The request failed on the way, or the answer was unusable: fetch_failed.
 FAILED_CODES: Final = frozenset(

@@ -285,6 +285,66 @@ jobs:
             --include "raw/*" --include "fetch_log/*" --include "raw_records/*" --exclude "*.tmp" \
             --commit-message "Raw bytes, fetch logs and raw records, run ${GITHUB_RUN_ID}"
 
+  # Each source's own notes (codebook, technical notes, footnotes), as the catalog and contracts declare them, saved
+  # to the private raw archive under notes/ (source_notes.py). Nothing waits for this job, so a notes page that
+  # fails never holds the data. It runs after the fetches, so the two never read one publisher at once. The step that
+  # reads publishers holds no token. Its annotations are what the weekly crawl report shows.
+  notes:
+    name: Save the publishers' notes
+    needs: [plan, fetch, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      options: --shm-size=1g
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked) with the browser extra
+        run: uv sync --locked --no-dev --extra browser
+      - name: Read what was saved before (private)
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops raw-archive)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          mkdir -p "$RUNNER_TEMP/previous"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "notes/log/*" \
+            --local-dir "$RUNNER_TEMP/previous" > /dev/null 2>&1 \
+            || { echo "::error::The earlier notes log could not be read."; exit 1; }
+      - name: Save each source's notes
+        timeout-minutes: 70
+        env:
+          SOURCES: ${{ inputs.source && needs.plan.outputs.sources || '' }} # blank: every catalogued source
+        run: |
+          uv run --no-sync python -m health_data_registry.source_notes --previous "$RUNNER_TEMP/previous" \
+            --out "$RUNNER_TEMP/notes" --sources "$SOURCES"
+      - name: Keep the copies (private)
+        if: ${{ !cancelled() }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          if [ ! -d "$RUNNER_TEMP/notes" ]; then
+            echo "Nothing was saved, so there is nothing to keep."
+            exit 0
+          fi
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops raw-archive)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" "$RUNNER_TEMP/notes" notes --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Publishers' notes, run ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The notes could not be uploaded."; exit 1; }
+
   transform:
     name: Transform build (no secrets)
     needs: [plan, last-good]
@@ -395,6 +455,8 @@ jobs:
     environment: hub-publish
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
+    outputs:
+      tag: ${{ steps.served.outputs.tag }} # the release published by this run, if one was
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -502,12 +564,14 @@ jobs:
           uv run --no-sync health-data-registry export-public --to "hf://datasets/$hub_repo" \
             --run-date "$RUN_DATE" --tag-file "$RUNNER_TEMP/release-tag"
       - name: Record the uploaded release as served
+        id: served
         run: |
           if [ ! -s "$RUNNER_TEMP/release-tag" ]; then
             echo "Nothing was uploaded, so nothing is recorded as served."
             exit 0
           fi
           tag=$(cat "$RUNNER_TEMP/release-tag")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           uv run --no-sync health-data-registry gate --target transform/target --ops "$HDR_LAKE/ops" --confirm "$tag"
       # Runs after a hold too, so the hold is kept in the log; only when the state was restored first.
       - name: Keep the release gate's state (private ops dataset)
@@ -538,9 +602,28 @@ jobs:
           overwrite: true
           retention-days: 30
 
+  # Reports, never blocks: after a release is published, check that every source in it can be read
+  # (crawl-report.yml comments on the weekly report's issue).
+  read-check:
+    name: Start the read check of the release
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.tag != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start crawl-report.yml
+    steps:
+      - name: Start it
+        continue-on-error: true # the release is out either way; Thursday's report checks again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          gh workflow run crawl-report.yml --repo "$GITHUB_REPOSITORY" --ref main -f job=check -f release="$TAG"
+
   report-failure:
     name: Open or update the failure issue
-    needs: [plan, fetch, raw, last-good, transform, verify, publish]
+    needs: [plan, fetch, raw, notes, last-good, transform, verify, publish]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -523,6 +523,21 @@ def _pin_rule(host: str, address: str) -> str:
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
 
 
+def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
+    """How Chromium is started: through the operator's proxy, else with the page's host pinned to the address
+    checked here, and with ``only_host`` no other name resolving at all."""
+    proxy = _proxy_server()
+    if proxy and only_host:
+        raise FetchRefused(
+            "only_host_unavailable",
+            f"Under an egress proxy the browser can't be kept to {host} alone, so nothing was opened.",
+        )
+    if proxy:
+        return {"proxy": {"server": proxy}}
+    rules = _pin_rule(host, address) + (",MAP * ~NOTFOUND" if only_host else "")
+    return {"args": [f"--host-resolver-rules={rules}"]}
+
+
 def browser_fetch(
     url: str,
     *,
@@ -535,6 +550,7 @@ def browser_fetch(
     allow: Callable[[str], bool] | None = None,
     resolve: Resolver | None = None,
     playwright: PlaywrightFactory = _default_factory,
+    only_host: bool = False,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -552,6 +568,9 @@ def browser_fetch(
         resolve: checks a host's addresses and returns them, raising FetchRefused when one isn't public
             (default ``fetch.public_addresses``; tests pass a fake).
         playwright: factory for the Playwright context manager (tests pass a fake).
+        only_host: no name but the page's own resolves, so a redirect to another host is never requested (a
+            redirect does not pass through the request handler). Refused under an egress proxy, which resolves
+            names itself.
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -639,12 +658,7 @@ def browser_fetch(
                          resp.headers.get("content-type"))  # fmt: skip
         (documents if is_document else captured).append(result)
 
-    proxy = _proxy_server()
-    launch: dict[str, Any] = (
-        {"proxy": {"server": proxy}}
-        if proxy
-        else {"args": [f"--host-resolver-rules={_pin_rule(host, main_addresses[0])}"]}
-    )
+    launch = _launch_options(host, main_addresses[0], only_host)
     # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
     # is ever in its environment.
     launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}

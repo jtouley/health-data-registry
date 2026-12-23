@@ -68,12 +68,22 @@ _WIDTHS = {",": 278, ".": 278, "%": 889}
 
 
 def render_words(
-    words: Sequence[tuple[float, float, str]], *, ends: Sequence[tuple[float, float, str]]
+    words: Sequence[tuple[float, float, str]],
+    *,
+    ends: Sequence[tuple[float, float, str]],
+    raw: Sequence[str] = (),
 ) -> bytes:
-    """A one-page PDF of texts at (x, y down from the top): ``words`` start at x, the numbers of ``ends`` end at it."""
+    """A one-page PDF of texts at (x, y down from the top): ``words`` start at x, the numbers of ``ends`` end at it.
+    ``raw`` adds page operators as written, for what a plain word can't say (its colour, its character spacing)."""
     placed = [*words, *((x - sum(_WIDTHS.get(c, 556) for c in t) * SIZE / 1000, y, t) for x, y, t in ends)]
     return _pdf(
-        [f"BT /F1 {SIZE:g} Tf {x:.2f} {HEIGHT - y - SIZE:.2f} Td ({_esc(t)}) Tj ET" for x, y, t in placed]
+        [
+            *(
+                f"BT /F1 {SIZE:g} Tf {x:.2f} {HEIGHT - y - SIZE:.2f} Td ({_esc(t)}) Tj ET"
+                for x, y, t in placed
+            ),
+            *raw,
+        ]
     )
 
 

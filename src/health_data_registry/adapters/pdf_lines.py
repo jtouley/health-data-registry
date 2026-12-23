@@ -6,10 +6,12 @@ right. Nothing is drawn between the cells, so the table is read from where its w
 
 1. The header line holds the declared measure header and the period columns; each value belongs to the column whose
    right edge it ends at (the values are right-aligned). A later table on the same page without a header of its own
-   is under the last header printed.
+   is under the last header printed. A report that prints no word over its measure column declares no measure header:
+   the header line is then the column headers themselves.
 2. A block starts at the declared first measure. The words left of the measure column, from the block's first line to
    its last, are its label, however many lines they wrap over; a label set further in than the ones above it belongs
-   to the last label printed at the margin (its parent).
+   to the last label printed at the margin (its parent). A block with no words beside it takes the line printed just
+   above it as its label, and a line the catalog declares (label_below) finishes the label of the block above.
 3. A line of words between blocks is the heading of the blocks under it, on its page.
 4. The words right of the last column are the block's note. A note wrapped over lines that don't line up with the
    values can cover several blocks, and is then given to each.
@@ -44,13 +46,14 @@ class LineSpec:
     """The declared facts of the layout (source_config.PdfLines), as compiled patterns; each matches a whole text."""
 
     title: re.Pattern[str]
-    measure_header: str
+    measure_header: str | None
     column: re.Pattern[str]
     measures: re.Pattern[str]
     first_measure: str
     strata_heading: re.Pattern[str] | None = None
     strata: re.Pattern[str] | None = None
     marks: frozenset[str] = frozenset()
+    label_below: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -141,20 +144,42 @@ def _middle(w: Word) -> float:
     return (w.top + w.bottom) / 2
 
 
-def _header(line: Sequence[Word], spec: LineSpec) -> _Header | None:
-    at = next((i for i, w in enumerate(line) if w.text == spec.measure_header), None)
-    if at is None:
-        return None
+def _columns(words: Sequence[Word], spec: LineSpec) -> list[Word]:
+    """The column headers the words start with."""
     cols: list[Word] = []
-    for w in line[at + 1 :]:
+    for w in words:
         if not spec.column.fullmatch(w.text):
             break
         cols.append(w)
+    return cols
+
+
+def _header(line: Sequence[Word], spec: LineSpec, page: Sequence[Word]) -> _Header | None:
+    """The table header a line is, or None. A table that names its measure column does so on the header line. One
+    that doesn't is headed by its column headers alone, and its measure column starts where the page's measure
+    words do, left of the first column."""
+    if spec.measure_header is None:
+        if any(spec.measures.fullmatch(w.text) for w in line):
+            return None  # a line of values, whose four-digit counts can read like column headers
+        at = next((i for i, w in enumerate(line) if spec.column.fullmatch(w.text)), None)
+        if at is None:
+            return None
+        cols = _columns(line[at:], spec)
+    else:
+        at = next((i for i, w in enumerate(line) if w.text == spec.measure_header), None)
+        if at is None:
+            return None
+        cols = _columns(line[at + 1 :], spec)
     if len(cols) < 2:
         return None
     if len({c.text for c in cols}) != len(cols):
         raise PdfLayoutError("the table's header prints a column twice")
-    return _Header(line[at].x0 - _TOLERANCE, tuple(cols))
+    if spec.measure_header is not None:
+        return _Header(line[at].x0 - _TOLERANCE, tuple(cols))
+    head = _Header(0.0, tuple(cols))
+    starts = [w.x0 for w in page if w.x1 <= head.values_from and spec.measures.fullmatch(w.text)]
+    # a header over a table with no measure word left of it isn't one of these tables (a chart's years, say)
+    return _Header(min(starts) - _TOLERANCE, tuple(cols)) if starts else None
 
 
 def _cell(parts: Sequence[Word], name: str, spec: LineSpec, where: str) -> str:
@@ -253,6 +278,7 @@ class _Page:
             tuple[int, list[Word]]
         ] = []  # (how many blocks were above it, a line with no values)
         self.notes: dict[str, list[Sequence[Word]]] = {}
+        self.words = page.words
         for line in _lines(page.words):
             self._line(line)
 
@@ -260,7 +286,7 @@ class _Page:
         text = _text(line)
         if self.spec.title.fullmatch(text):
             self.title = text
-        elif (found := _header(line, self.spec)) is not None:
+        elif (found := _header(line, self.spec, self.words)) is not None:
             self.head = found
         elif self.head is not None and self.title:
             self._under(self.head, line, f"page {self.number}: the line {text[:60]!r}")
@@ -319,8 +345,12 @@ class _Page:
         footnotes: list[str] = []
         headings: dict[int, list[str]] = {}
         mark = ""
-        for above, line in self.loose:
+        for above, line in self._labels_above(left):
             y, text = _middle(line[0]), _text(line)
+            below = self.spec.label_below
+            if above and below is not None and below.fullmatch(text) and all(w.x1 <= left for w in line):
+                self.blocks[above - 1].label += line  # the rest of the label of the block over it
+                continue
             near = min(self.blocks, key=lambda b: b.away(y))
             # A block's own wrapped words sit left of the measure column; a heading runs on, or sits clear of it.
             if near.away(y) <= _TOLERANCE and all(w.x1 <= left for w in line):
@@ -333,6 +363,28 @@ class _Page:
                 headings.setdefault(above, []).append(f"{text} {mark}".strip())
                 mark = ""
         return {at: " ".join(words) for at, words in headings.items()}, " ".join(footnotes)
+
+    def _labels_above(self, left: float) -> list[tuple[int, list[Word]]]:
+        """The lines of words still to place. A label can be printed on a line of its own just above its block's
+        first line of values; where a block has no other words to be its label, that line is given to it here."""
+        rest = list(self.loose)
+        beside = [(line, min(self.blocks, key=lambda b: b.away(_middle(line[0])))) for _, line in self.loose]
+        named = [
+            b
+            for line, b in beside
+            if b.away(_middle(line[0])) <= _TOLERANCE and all(w.x1 <= left for w in line)
+        ]
+        below = self.spec.label_below
+        for at, line in self.loose:
+            if at >= len(self.blocks) or not all(w.x1 <= left for w in line):
+                continue
+            if at and below is not None and below.fullmatch(_text(line)):
+                continue  # the rest of the label of the block over it, never this one's
+            b = self.blocks[at]
+            if not b.label and b not in named and 0 <= b.top - max(w.bottom for w in line) <= _TOLERANCE:
+                b.label += line
+                rest.remove((at, line))
+        return rest
 
     def _name_blocks(self, headings: dict[int, str]) -> None:
         """Each block's heading, its label in reading order, and the label it is set in under."""

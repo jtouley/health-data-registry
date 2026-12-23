@@ -463,7 +463,7 @@ def test_a_note_for_a_figure_is_said_beside_it_with_any_flag() -> None:
     note = SimpleNamespace(name="figure_note")
     flag = SimpleNamespace(name="flag")
     for given, want in (((None, None), ["fell"]), ((flag, None), ["*; fell"])):
-        said = _cell_flag_sql("n", cast(Any, given[0]), None, said=cast(Any, note))
+        said = _cell_flag_sql("n", cast(Any, given[0]), None, None, None, cast(Any, note))
         rows = duckdb.sql(f"SELECT {said} FROM (VALUES (5, '*', 'fell')) t(n, flag, figure_note)").fetchall()
         assert [r[0] for r in rows] == want
 
