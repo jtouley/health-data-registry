@@ -1,0 +1,73 @@
+id: mdhhs_resp_imm_rsv_infant
+title: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS)
+summary: "RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying)."
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+- vaccine_preventable
+years:
+  start: 2026
+  end: null
+geography:
+- state
+- county
+shape: surveillance_series
+grain: One row is one statewide week, or one county on the infant RSV antibody map.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
+    live and never stored
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. RSV antibody coverage for infants. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MIRespiratoryImmunizationsDashboard
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: RSVmAb-Covg
+      worksheets:
+        mAb Covg - All: 1a880b35fd19c4062492ddcaefdcd185607945bcfd4cdd62e7954147c5ad6981
+        mAb Map: 01bca4a5dfaf0c41e849cf3b909b8ac6e307c32e5402e7277cfc96be6710ea0a
+      suppressed_by:
+        SUM(Cumulative Cvg): AGG(Censor cvg text)
+        SUM(Censor cvg): AGG(Censor cvg text)
+      suppression_words:
+      - SUPRESSED
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
+caveats:
+- 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
+- The county map has 83 counties and no Detroit row.
+- A marked figure is stored empty, with its mark shown.
+- michigan.gov's terms forbid copying its content without the State's written permission, so this source
+  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+  answer.
+gbd:
+  location_column: null
+  causes:
+  - condition: RSV
+    cause: Lower respiratory infections
+    pathogen: Respiratory syncytial virus
+contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_rsv_infant.yaml
+status: draft
+conditions:
+  dimension: null
+  source: RSVmAb-Covg, read 2026-12-23
+  labels:
+  - RSV

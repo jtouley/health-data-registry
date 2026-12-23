@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
-from health_data_registry.registry import TableauView
+from health_data_registry.registry import CatalogEntry, TableauView
 from health_data_registry.store import RawFetch
 from tests.tableau_helpers import entry, raw
 
@@ -395,6 +395,50 @@ def test_a_count_shown_suppressed_on_its_mark_is_never_read_as_a_number() -> Non
     assert "AGG(Case Count) flag" in tb.publisher_fields(e, serve(boot({"Curve": CURVE}, CURVE_DATA)))
 
 
+def _curve_marked(mark: str) -> tuple[CatalogEntry, Any]:
+    data = {**CURVE_DATA, "cstring": ["Detroit", "Michigan", mark, "12"]}
+    e = entry(
+        {"Curve": CURVE_HASH},
+        suppressed_by={"AGG(Case Count)": "AGG(Tooltip Cases)"},
+        suppression_words=["HIDDEN"],
+    )
+    return e, serve(boot({"Curve": CURVE}, data))
+
+
+@pytest.mark.parametrize("mark", ["HIDDEN", "hidden", " Hidden ", "<16"])
+def test_a_declared_mark_stores_the_figure_empty_whatever_its_case(mark: str) -> None:
+    e, get = _curve_marked(mark)
+    (page,) = tb.pages(e, get)
+    first, second = page.records
+    assert first["AGG(Case Count)"] is None and first["AGG(Case Count) flag"] == mark.strip()
+    assert first["AGG(Tooltip Cases) (alias)"] is None and first["AGG(Tooltip Cases) flag"] == mark.strip()
+    assert second["AGG(Case Count)"] == 3 and "AGG(Case Count) flag" not in second
+
+
+@pytest.mark.parametrize("mark", ["HIDEN", "HIDDEN*", "Suppressed", "n/a", "-", "%", "-%", "."])
+def test_a_corrected_spelling_or_a_new_word_stops_the_read(mark: str) -> None:
+    e, get = _curve_marked(mark)
+    with pytest.raises(tb.TableauLayoutError, match="neither a figure nor a mark"):
+        list(tb.pages(e, get))
+
+
+@pytest.mark.parametrize("shown", ["12", "1,234", "3.5", ".5", "-2", "12.5%", " 7 ", "", "%null%"])
+def test_a_shown_figure_or_no_value_is_not_a_mark(shown: str) -> None:
+    rec = {"AGG(N)": 4, "AGG(T) (alias)": shown}
+    assert tb.apply_suppressed_by(rec, {"AGG(N)": "AGG(T)"}, ["HIDDEN"]) == rec
+
+
+@pytest.mark.parametrize("words", [[], [""], [" HIDDEN"], ["HIDDEN "]])
+def test_a_marker_field_needs_declared_words_with_no_padding(words: list[str]) -> None:
+    with pytest.raises(ValueError, match="suppression_words"):
+        TableauView(
+            view="V",
+            worksheets={"S": "a" * 64},
+            suppressed_by={"AGG(N)": "AGG(T)"},
+            suppression_words=words,
+        )
+
+
 def test_without_a_declaration_the_count_is_read_as_published() -> None:
     (page,) = tb.pages(entry({"Curve": CURVE_HASH}), serve(boot({"Curve": CURVE}, CURVE_DATA)))
     assert [r["AGG(Case Count)"] for r in page.records] == [120, 3]
@@ -466,7 +510,9 @@ def test_view_url_joins_a_base_with_a_trailing_slash() -> None:
 
 
 def test_suppressed_by_accepts_two_different_fields() -> None:
-    v = TableauView(view="V", worksheets={"S": "a" * 64}, suppressed_by={"AGG(N)": "AGG(T)"})
+    v = TableauView(
+        view="V", worksheets={"S": "a" * 64}, suppressed_by={"AGG(N)": "AGG(T)"}, suppression_words=["<16"]
+    )
     assert v.suppressed_by == {"AGG(N)": "AGG(T)"}
 
 
