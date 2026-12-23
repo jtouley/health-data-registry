@@ -1,11 +1,12 @@
 dataset: cdc_lyme_county
+# 0.4.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every row is one group of cases (no total rows), so counts add up across counties, states,
 # case status, sex and age group. Nothing here is a rate: rates are computed by get_rate with the Census denominator.
 # 0.2.0: an age-specific series (age_dimension: age_group, CDC's 0-19 and 20+ years groups), so age_adjust can
 # show each age group's count beside the crude rate; the other series are unchanged.
 # 0.3.0: CDC's sex and age group columns declared as breakdowns, so get_series answers a question about
 # women or an age group by adding only the cases CDC records in that group.
-version: 0.3.0
+version: 0.4.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Reporting year."}
   - {name: state, column: state, type: categorical, non_additive: false, description: "State of residence (postal code), or Suppressed or Unknown."}
@@ -78,3 +79,8 @@ breakdowns:
     label: "{label}, ages {value}"
     source: "the contract's age_cat_yrs column (0-19, 20+; Unknown and Suppressed are kept as CDC labels them)"
     note: "CDC records some cases' age group as Unknown or Suppressed. Those cases are in no age group, so the counts for 0-19 and 20+ can add up to less than all cases; ask without age_group for every case."
+publisher_advice:
+  - limits: [years, trend]
+    since: 2022
+    quote: "In 2022, states with a high incidence of Lyme disease started reporting cases based on laboratory evidence alone without requirement for a clinical investigation, precluding comparison with historical data"
+    source: https://data.cdc.gov/api/views/x5j9-wybp.json
