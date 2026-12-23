@@ -390,6 +390,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
      allowed: tool, outcome, latency, the catalogued source id, and row-count and answer-size bands only, never a
      question's text or a parameter's value (the maintainer's decisions of 9 and 12 Dec 2026; #804).
+   - One narrow exception (the maintainer's decision of 23 Dec 2026): the crawl list (the sitemap list and the
+     discovery portals) is a private setting changed without a PR, so the hosts it names aren't catalogued. It
+     covers only finding data (sitemaps and portal catalog listings) on government hosts that pass
+     `registry.is_government_host`. Any data loaded, stored or used in an answer still needs a catalogued host and a
+     reviewed contract ([ADR 0013](docs/adr/0013-browser-fetcher-on-government-hosts.md)).
 7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
    observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version

@@ -75,7 +75,9 @@ scored as current), so how current a dataset is has to come from the publisher's
 7. **Config, not code** (hard rule 16). The portals, the catalog and screen URLs, the model, the questions, the
    per-run cap, the retries, the longest single wait and the run's minutes, the person-level cut-off and terms and
    the currency day counts are in `discovery.yaml` (#910), read strictly. Since 23 Dec 2026 it is a private setting that
-   changes without a pull request, so the limits are fixed in code (`discovery.py`). A wait longer than the config allows, or a run that reaches
+   changes without a pull request, so the limits are fixed in code (`discovery.py`): the number of portals, the catalog
+   API's path, the person-level cut-off's floor (0.5), its base terms and the wording of its question (the settings can
+   only make the safeguard stricter). A wait longer than the config allows, or a run that reaches
    its minutes, stops the run's screening and says so; the rest wait for the next run. No wait runs past the run's
    minutes, and the workflow's job timeout leaves room beyond them for setup, the listing and the upload (a test
    checks it against the longest run the code allows), so a slow week is cut short and kept, never killed unsaved. A screen still busy

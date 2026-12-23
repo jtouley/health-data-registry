@@ -17,13 +17,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
+import logging
 import os
 import sys
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -40,6 +43,12 @@ DASHBOARD_SCAN: Final = "dashboard_scan.yaml"
 FILES: Final = (DISCOVERY, DASHBOARD_SCAN)
 RECORD: Final = "settings_record.json"
 TTL_S: Final = 3600.0
+RETRY_S: Final = 60.0  # after a read that failed, when the dataset is asked again
+SETTINGS_FAILED: Final = (
+    3  # the exit code of a command that stopped because its settings or token can't be used
+)
+
+_log = logging.getLogger(__name__)
 
 
 class SettingsUnavailable(ValueError):
@@ -61,8 +70,9 @@ class Settings:
     def text(self) -> str:
         try:
             return self.data.decode("utf-8")
-        except UnicodeDecodeError as e:
-            raise SettingsUnavailable(f"the settings file {self.name} is not readable text") from e
+        except UnicodeDecodeError:
+            # from None: the decoding error holds the file's bytes.
+            raise SettingsUnavailable(f"the settings file {self.name} is not readable text") from None
 
     def record(self) -> dict[str, str | None]:
         """What a run's output says about the settings it used."""
@@ -75,8 +85,10 @@ def read(
     folder: Path | None = None,
     token_env: str = TOKEN_ENV,
     downloader: private.Downloader | None = None,
+    stored_login: bool = False,
 ) -> Settings:
-    """One settings file, from the local folder when one is given, else from the private dataset."""
+    """One settings file, from the local folder when one is given, else from the private dataset. `stored_login`:
+    with no token in `token_env`, use the machine's own Hugging Face login (a maintainer running --from-file)."""
     if name not in FILES:
         raise ValueError(f"{name!r} is not a settings file")
     env = os.environ.get(DIR_ENV, "").strip()
@@ -84,6 +96,10 @@ def read(
     if local is not None:
         return _from_folder(local, name)
     token = os.environ.get(token_env, "").strip()
+    if not token and stored_login:
+        from huggingface_hub import get_token
+
+        token = get_token() or ""
     if not token:
         raise SettingsUnavailable(
             f"the settings file {name} is kept privately and isn't set up here: set {DIR_ENV} to a folder that "
@@ -117,8 +133,19 @@ def _download(repo: str, token: str, local_dir: Path) -> str | None:
 
 
 _lock = threading.Lock()
-# By dataset and a digest of the token (never the token): when it was last read, and what came of it.
-_cache: dict[tuple[str, str], tuple[float, dict[str, Settings] | SettingsUnavailable]] = {}
+
+
+@dataclass
+class _Held:
+    """What the last reads of the dataset came to: the last good copy, and when to read again."""
+
+    files: dict[str, Settings] | None = None
+    failure: str = ""
+    again_at: float = 0.0
+
+
+# By dataset and a digest of the token (never the token).
+_cache: dict[tuple[str, str], _Held] = {}
 
 
 def forget() -> None:
@@ -128,29 +155,43 @@ def forget() -> None:
 
 
 def _from_dataset(token: str, downloader: private.Downloader) -> dict[str, Settings]:
-    """Every settings file of the dataset, read into memory and held for TTL_S (a failure too, so a hub that
-    fails isn't asked again on every question). Nothing is left on disk."""
-    repo = naming.ops_dataset(JOB, naming.private_owner())
+    """Every settings file of the dataset, read into memory and held for TTL_S. A read that fails keeps the last
+    good copy and is tried again after RETRY_S (not on every question). Nothing is left on disk."""
+    try:
+        repo = naming.ops_dataset(JOB, naming.private_owner())
+    except naming.BadName as e:
+        raise SettingsUnavailable(str(e)) from None
     key = (repo, hashlib.sha256(token.encode()).hexdigest())
     with _lock:
-        held = _cache.get(key)
-        if held is None or time.monotonic() - held[0] >= TTL_S:
-            got: dict[str, Settings] | SettingsUnavailable
-            try:
-                got = _read_dataset(repo, token, downloader)
-            except private.PrivateRefused as e:
-                got = SettingsUnavailable(str(e))
-            except deadline.DeadlineExceeded:
-                raise
-            except Exception as e:  # huggingface_hub's and httpx's errors; only the type is repeated
-                got = SettingsUnavailable(
-                    f"the private settings dataset couldn't be read ({naming._why(e)}): the token may have no "
-                    "read access to it, or Hugging Face couldn't be reached"
-                )
-            held = _cache[key] = (time.monotonic(), got)
-    if isinstance(held[1], SettingsUnavailable):
-        raise SettingsUnavailable(str(held[1]))
-    return held[1]
+        held = _cache.setdefault(key, _Held())
+        if time.monotonic() >= held.again_at:
+            _refresh(held, repo, token, downloader)
+        if held.files is None:
+            raise SettingsUnavailable(held.failure)
+        return held.files
+
+
+def _refresh(held: _Held, repo: str, token: str, downloader: private.Downloader) -> None:
+    try:
+        got = _read_dataset(repo, token, downloader)
+        if not got:
+            raise SettingsUnavailable("the private settings dataset holds no settings file")
+    except deadline.DeadlineExceeded:
+        raise
+    except (SettingsUnavailable, private.PrivateRefused) as e:
+        held.failure = str(e)
+    except Exception as e:  # huggingface_hub's and httpx's errors; only the type and status are repeated
+        held.failure = (
+            f"the private settings dataset couldn't be read ({naming._why(e)}): the token may have no read access "
+            "to it, or Hugging Face couldn't be reached"
+        )
+    else:
+        held.files, held.failure, held.again_at = got, "", time.monotonic() + TTL_S
+        return
+    held.again_at = time.monotonic() + RETRY_S
+    _log.warning(
+        "%s; %s", held.failure, "the last good copy is used" if held.files is not None else "none is held"
+    )
 
 
 def _read_dataset(repo: str, token: str, downloader: private.Downloader) -> dict[str, Settings]:
@@ -162,6 +203,38 @@ def _read_dataset(repo: str, token: str, downloader: private.Downloader) -> dict
             for n in FILES
             if (cache / REMOTE_DIR / n).is_file()
         }
+
+
+@contextmanager
+def quiet_logs() -> Iterator[None]:
+    """For a command whose log is public and that names no sitemap or portal: while it runs, the package's own
+    warnings, which quote hosts and addresses, are not printed."""
+    # huggingface_hub logs a retried request's address. It sets its own level when first imported, so it is
+    # imported before the level is raised.
+    importlib.import_module("huggingface_hub.utils.logging")
+    package, hub = logging.getLogger("health_data_registry"), logging.getLogger("huggingface_hub")
+    handler, propagate, level = logging.NullHandler(), package.propagate, hub.level
+    package.addHandler(handler)
+    package.propagate = False
+    hub.setLevel(logging.CRITICAL + 1)
+    try:
+        yield
+    finally:
+        package.removeHandler(handler)
+        package.propagate = propagate
+        hub.setLevel(level)
+
+
+def where(e: BaseException) -> str:
+    """An unexpected error's type and the line it was raised on, and nothing it says: its message could quote a
+    setting, and this goes into a public log."""
+    last = e.__traceback__
+    while last is not None and last.tb_next is not None:
+        last = last.tb_next
+    at = (
+        f" at {Path(last.tb_frame.f_code.co_filename).name} line {last.tb_lineno}" if last is not None else ""
+    )
+    return f"an unexpected {type(e).__name__}{at}"
 
 
 def write_folder(files: Sequence[Settings], to: Path) -> None:

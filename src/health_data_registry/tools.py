@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import functools
 import io
+import logging
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -5636,7 +5637,10 @@ def _unloaded_inputs(where: Path, *, hosted: bool) -> tuple[Any, Any]:
         )
     try:
         return index, discovery.load_config()
-    except (private_settings.SettingsUnavailable, discovery.DiscoveryError):
+    except (private_settings.SettingsUnavailable, discovery.DiscoveryError) as err:
+        logging.getLogger(__name__).warning(
+            "find_unloaded_data: %s", err
+        )  # names no token and quotes no setting
         return (
             "The list of public data that isn't loaded here can't be shown here: the settings it is ranked and "
             "checked with are kept privately and can't be used here right now.",

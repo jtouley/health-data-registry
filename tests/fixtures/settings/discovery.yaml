@@ -27,7 +27,8 @@ screen:
         unrelated: Not related.
     population_level:
       type: noul
-      instructions: Aggregated to places or groups?
+      instructions: Is the data aggregated to places or groups (nation, state, county, facility, age group), rather
+        than one row per individual person?
     suppression:
       type: noul
       instructions: Small counts suppressed?

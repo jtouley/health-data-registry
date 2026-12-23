@@ -56,12 +56,18 @@ with `sitemaps snapshot --from-file`.
 ([automation.md](../dev/automation.md#private-settings)), and the sitemap job fetches only government hosts,
 whatever it names. Child sitemaps must be HTTPS on the seed's own host.
 
+This is one narrow exception to hard rule 6 (the maintainer's decision of 23 Dec 2026): the crawl list is a private
+setting changed without a pull request, so the hosts it names aren't catalogued. It covers only finding data
+(sitemaps and portal catalog listings) on government hosts that pass `registry.is_government_host`. Any data
+loaded, stored or used in an answer still needs a catalogued host and a reviewed contract.
+
 ## Consequences
 
 - The sitemap job and the Michigan adapters can read michigan.gov from GitHub's runners. Until
   `browser_fetch.py` is on main, the sitemap job uses plain HTTPS and the Michigan seeds are refused, which
   opens the blocked issue.
-- A crawl with 10 s spacing is slow. The sitemap job's timeout allows for up to 201 sitemaps per seed.
+- A crawl with 10 s spacing is slow. The sitemap job takes at most 10 seeds, stops asking after 90 minutes, inside
+  its 120-minute timeout, and uploads what it has.
 - If a government host starts showing challenge pages or 403s to the browser, the job stops for that host and
   says so; nothing changes client to get past it. The maintainer then asks the publisher, or uses
   `--from-file`.

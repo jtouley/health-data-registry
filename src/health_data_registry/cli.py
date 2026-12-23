@@ -51,6 +51,15 @@ def refresh(registry: Registry, ids: Sequence[str], *, max_rows: int | None, lak
 
 
 def discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None = None) -> int:
+    from health_data_registry import private_settings
+
+    with (
+        private_settings.quiet_logs()
+    ):  # the fetch code's warnings quote hosts, and this command's log is public
+        return _discover(registry, out, previous, settings)
+
+
+def _discover(registry: Registry, out: Path, previous: Path | None, settings: Path | None) -> int:
     """The weekly discovery job (discovery.py, ADR 0025): list the portals, mark what the catalog holds, screen what
     is new or changed when GEMINI_API_KEY is set, and write the run to ``out``. The key is never printed."""
     from health_data_registry import discovery, private_settings
@@ -65,8 +74,14 @@ def discover(registry: Registry, out: Path, previous: Path | None, settings: Pat
             os.environ.get(discovery.KEY_ENV) or None,
             fields=discovery.catalog_fields(registry),
         )
-    except (discovery.DiscoveryError, private_settings.SettingsUnavailable, FetchRefused) as e:
-        print(f"Discovery stopped: {e}", file=sys.stderr)
+    except (discovery.DiscoveryError, private_settings.SettingsUnavailable) as e:
+        print(f"Discovery stopped: {e}", file=sys.stderr)  # neither quotes a setting
+        return private_settings.SETTINGS_FAILED
+    except FetchRefused as e:
+        print(f"Discovery stopped: a fetch was refused ({e.code}).", file=sys.stderr)
+        return 1
+    except Exception as e:  # a traceback's message could quote a setting: the type and the line only
+        print(f"Discovery stopped: {private_settings.where(e)}.", file=sys.stderr)
         return 1
     discovery.write_run(out, config, candidates, rows, report)
     print(
@@ -74,22 +89,14 @@ def discover(registry: Registry, out: Path, previous: Path | None, settings: Pat
         f"{report.kept_from_last_run} earlier answers, {report.not_screened} not screened yet, {report.screen_errors} "
         f"with no usable answer; {report.tokens} tokens. Written to {out}."
     )
-    if report.no_key:
-        print("No GEMINI_API_KEY: nothing was screened this run.", file=sys.stderr)
-    if report.screen_stopped:
-        print(f"Screening stopped early: {report.screen_stopped}.", file=sys.stderr)
     if report.listing_wait_seconds:
         print(
             f"The listings waited {report.listing_wait_seconds:g} s for busy catalog pages, out of the run's "
             f"{config.max_run_minutes} minutes.",
             file=sys.stderr,
         )
-    for domain in report.listings_cut_short:
-        print(f"The listing of {domain} reached catalog_api.max_pages and was cut short.", file=sys.stderr)
-    for domain, why in report.listings_failed.items():
-        print(
-            f"The listing of {domain} failed ({why}); its rows from the last run are kept.", file=sys.stderr
-        )
+    for note in report.public_notes:
+        print(note, file=sys.stderr)
     return 0
 
 
