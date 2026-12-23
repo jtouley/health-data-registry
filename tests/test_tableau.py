@@ -395,6 +395,22 @@ def test_a_count_shown_suppressed_on_its_mark_is_never_read_as_a_number() -> Non
     assert "AGG(Case Count) flag" in tb.publisher_fields(e, serve(boot({"Curve": CURVE}, CURVE_DATA)))
 
 
+def test_a_figure_hidden_behind_a_declared_word_is_never_read_as_a_number() -> None:
+    data = {**CURVE_DATA, "cstring": ["Detroit", "Michigan", "HIDDEN", "12"]}
+    declared = entry(
+        {"Curve": CURVE_HASH},
+        suppressed_by={"AGG(Case Count)": "AGG(Tooltip Cases)"},
+        suppression_words=["HIDDEN"],
+    )
+    (page,) = tb.pages(declared, serve(boot({"Curve": CURVE}, data)))
+    assert page.records[0]["AGG(Case Count)"] is None and page.records[0]["AGG(Case Count) flag"] == "HIDDEN"
+    assert page.records[1]["AGG(Case Count)"] == 3
+    # a word nobody declared is text like any other
+    undeclared = entry({"Curve": CURVE_HASH}, suppressed_by={"AGG(Case Count)": "AGG(Tooltip Cases)"})
+    (page,) = tb.pages(undeclared, serve(boot({"Curve": CURVE}, data)))
+    assert page.records[0]["AGG(Case Count)"] == 120
+
+
 def test_without_a_declaration_the_count_is_read_as_published() -> None:
     (page,) = tb.pages(entry({"Curve": CURVE_HASH}), serve(boot({"Curve": CURVE}, CURVE_DATA)))
     assert [r["AGG(Case Count)"] for r in page.records] == [120, 3]

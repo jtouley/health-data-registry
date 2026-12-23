@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_region_coverage
 name: Michigan respiratory immunization coverage by emergency preparedness region
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -193,6 +193,22 @@ schema:
       value: true
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
+  - name: coverage_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: coverage_shown
   - name: doses
     physicalType: BIGINT
     logicalType: integer

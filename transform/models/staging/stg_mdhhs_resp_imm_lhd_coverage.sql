@@ -17,7 +17,9 @@ select
   CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
   "SUM(Population) flag" AS "population_flag",
   "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+  "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
   "AGG(Censor cvg label) (alias)" AS "coverage_label",
+  "AGG(Censor cvg label) flag" AS "coverage_label_flag",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_resp_imm_lhd_coverage') }}

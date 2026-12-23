@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
     contract_id: mdhhs_resp_imm_state_age
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
@@ -84,6 +84,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: coverage_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: AGG(Censor cvg text) flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: doses_shown
     data_type: varchar
     description: The dose text the chart shows, as published. A suppressed figure stays as shown.
@@ -94,6 +105,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: doses_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly as
+      shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: AGG(Censor total doses) flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: population_shown
     data_type: varchar
     description: The population text the chart shows, as published.
@@ -101,6 +123,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: AGG(Censor population) (alias)
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: population_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: AGG(Censor population) flag
       unit: null
       codes: []
       missing_codes: []

@@ -117,6 +117,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: coverage_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
   - name: doses
     physicalType: BIGINT
     logicalType: integer

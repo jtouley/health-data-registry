@@ -51,6 +51,14 @@ def _title(page: Any, name: str) -> Any:
     return loc
 
 
+def _wait_for_filter(page: Any, name: str) -> None:
+    """Give the dashboard time to draw the filter: its data can arrive before its controls do."""
+    for _ in range(SCROLL_STEPS):
+        if page.locator(f'h3.FilterTitle[title="{name}"]').count():
+            return
+        page.wait_for_timeout(250)
+
+
 def _root(page: Any, name: str) -> Any:
     return _title(page, name).locator("xpath=ancestor::div[contains(@class,'CategoricalFilter')]")
 
@@ -170,6 +178,7 @@ def walk_filter(
             captured.append(body)
 
     page.on("response", on_response)
+    _wait_for_filter(page, name)
     choices = list_choices(page, name)
     bodies: list[bytes] = []
     shown: list[str] = []

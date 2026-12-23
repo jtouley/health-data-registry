@@ -97,6 +97,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: coverage_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: coverage_shown_flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: doses_shown
     data_type: varchar
     description: The dose text the chart shows, as published. A suppressed figure stays as shown.
@@ -107,6 +118,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: doses_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly as
+      shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: doses_shown_flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: population_shown
     data_type: varchar
     description: The population text the chart shows, as published.
@@ -114,6 +136,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: population_shown
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: population_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: population_shown_flag
       unit: null
       codes: []
       missing_codes: []

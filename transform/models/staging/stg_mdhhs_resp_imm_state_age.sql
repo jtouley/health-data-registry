@@ -10,8 +10,11 @@ select
   CAST(NULLIF(trim("SUM(Censor cvg)"), '') AS DOUBLE) AS "coverage",
   "SUM(Censor cvg) flag" AS "coverage_flag",
   "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+  "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
   "AGG(Censor total doses) (alias)" AS "doses_shown",
+  "AGG(Censor total doses) flag" AS "doses_shown_flag",
   "AGG(Censor population) (alias)" AS "population_shown",
+  "AGG(Censor population) flag" AS "population_shown_flag",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_resp_imm_state_age') }}

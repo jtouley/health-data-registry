@@ -9664,7 +9664,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_county_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -9672,6 +9672,7 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - ATTR(Geography) (alias)
       - ATTR(Season) (alias)
       - SUM(Cumulative Cvg)
@@ -9690,6 +9691,11 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text the chart shows. The health-department COVID chart uses its own label field.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Geography) (alias)
       data_type: varchar
       description: Publisher field ATTR(Geography) (alias), as text; read into place (The place the chart names
@@ -9752,7 +9758,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -9760,6 +9766,7 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - ATTR(Season) (alias)
       - COVIDPast
       - SUM(Cumulative Cvg) (alias)
@@ -9777,6 +9784,11 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text the chart shows, as published.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Season) (alias)
       data_type: varchar
       description: Publisher field ATTR(Season) (alias), as text; read into season (The season label on the row.)
@@ -9901,7 +9913,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -9909,6 +9921,7 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - ATTR(Season) (alias)
       - FluPast
       - SUM(Cumulative Cvg) (alias)
@@ -9926,6 +9939,11 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text the chart shows, as published.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Season) (alias)
       data_type: varchar
       description: Publisher field ATTR(Season) (alias), as text; read into season (The season label on the row.)
@@ -10050,7 +10068,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_lhd_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -10058,7 +10076,9 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg label) (alias)
+      - AGG(Censor cvg label) flag
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - ATTR(Geography) (alias)
       - ATTR(Season) (alias)
       - SUM(Cumulative Cvg)
@@ -10077,10 +10097,20 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg label) (alias), as text; read into coverage_label (The coverage
         text on the COVID-19 health-department chart, as published.)
+    - name: AGG(Censor cvg label) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg label) flag, as text; read into coverage_label_flag (The mark
+        the dashboard shows in place of coverage_label, such as "<10" or "SUPRESSED", exactly as shown. The pages
+        read state no rule for it.)
     - name: AGG(Censor cvg text) (alias)
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text on the influenza chart, as published.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Geography) (alias)
       data_type: varchar
       description: Publisher field ATTR(Geography) (alias), as text; read into place (The place the chart names
@@ -10143,7 +10173,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_region_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -10151,6 +10181,7 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - ATTR(Geography) (alias)
       - ATTR(Season) (alias)
       - SUM(Cumulative Cvg)
@@ -10169,6 +10200,11 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text the chart shows. The health-department COVID chart uses its own label field.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Geography) (alias)
       data_type: varchar
       description: Publisher field ATTR(Geography) (alias), as text; read into place (The place the chart names
@@ -10231,7 +10267,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
       load: snapshot
       load_key: []
@@ -10239,7 +10275,9 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor population) (alias)
+      - AGG(Censor population) flag
       - AGG(Censor total doses) (alias)
+      - AGG(Censor total doses) flag
       - ATTR(Geography) (alias)
       - ATTR(Season) (alias)
       - County (alias)
@@ -10257,10 +10295,20 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor population) (alias), as text; read into population_shown (The population
         text the map shows. A suppressed figure stays as shown.)
+    - name: AGG(Censor population) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor population) flag, as text; read into population_shown_flag (The mark
+        the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages
+        read state no rule for it.)
     - name: AGG(Censor total doses) (alias)
       data_type: varchar
       description: Publisher field AGG(Censor total doses) (alias), as text; read into doses_shown (The dose text
         the map shows. A suppressed figure stays as shown.)
+    - name: AGG(Censor total doses) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor total doses) flag, as text; read into doses_shown_flag (The mark the
+        dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Geography) (alias)
       data_type: varchar
       description: Publisher field ATTR(Geography) (alias), as text; read into place (County plain name on the map.
@@ -10318,7 +10366,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
       load: snapshot
       load_key: []
@@ -10326,8 +10374,11 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - AGG(Censor population) (alias)
+      - AGG(Censor population) flag
       - AGG(Censor total doses) (alias)
+      - AGG(Censor total doses) flag
       - ATTR(Geography) (alias)
       - County (alias)
       - SUM(Censor cvg) (alias)
@@ -10343,14 +10394,29 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text the chart shows, as published.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: AGG(Censor population) (alias)
       data_type: varchar
       description: Publisher field AGG(Censor population) (alias), as text; read into population_shown (The population
         text the map shows, as published.)
+    - name: AGG(Censor population) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor population) flag, as text; read into population_shown_flag (The mark
+        the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages
+        read state no rule for it.)
     - name: AGG(Censor total doses) (alias)
       data_type: varchar
       description: Publisher field AGG(Censor total doses) (alias), as text; read into doses_shown (The dose text
         the chart shows. A suppressed figure stays as shown, including "<16".)
+    - name: AGG(Censor total doses) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor total doses) flag, as text; read into doses_shown_flag (The mark the
+        dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: ATTR(Geography) (alias)
       data_type: varchar
       description: Publisher field ATTR(Geography) (alias), as text; read into place (Michigan on the statewide
@@ -10401,7 +10467,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -10409,8 +10475,11 @@ sources:
       plugin: hdr_raw
       source_fields:
       - AGG(Censor cvg text) (alias)
+      - AGG(Censor cvg text) flag
       - AGG(Censor population) (alias)
+      - AGG(Censor population) flag
       - AGG(Censor total doses) (alias)
+      - AGG(Censor total doses) flag
       - Demographic
       - SUM(Censor cvg)
       - SUM(Censor cvg) flag
@@ -10422,14 +10491,29 @@ sources:
       data_type: varchar
       description: Publisher field AGG(Censor cvg text) (alias), as text; read into coverage_shown (The coverage
         text the chart shows, as published.)
+    - name: AGG(Censor cvg text) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor cvg text) flag, as text; read into coverage_shown_flag (The mark the
+        dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: AGG(Censor population) (alias)
       data_type: varchar
       description: Publisher field AGG(Censor population) (alias), as text; read into population_shown (The population
         text the chart shows, as published.)
+    - name: AGG(Censor population) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor population) flag, as text; read into population_shown_flag (The mark
+        the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages
+        read state no rule for it.)
     - name: AGG(Censor total doses) (alias)
       data_type: varchar
       description: Publisher field AGG(Censor total doses) (alias), as text; read into doses_shown (The dose text
         the chart shows, as published. A suppressed figure stays as shown.)
+    - name: AGG(Censor total doses) flag
+      data_type: varchar
+      description: Publisher field AGG(Censor total doses) flag, as text; read into doses_shown_flag (The mark the
+        dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly as shown. The pages read
+        state no rule for it.)
     - name: Demographic
       data_type: varchar
       description: Publisher field Demographic, as text; read into age_group (The age group, as labelled.)

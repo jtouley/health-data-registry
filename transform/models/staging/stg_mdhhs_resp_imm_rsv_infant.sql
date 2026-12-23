@@ -15,7 +15,9 @@ select
   CAST(NULLIF(trim("SUM(Censor cvg) (alias)"), '') AS DOUBLE) AS "map_coverage",
   "SUM(Censor cvg) flag" AS "map_coverage_flag",
   "AGG(Censor total doses) (alias)" AS "doses_shown",
+  "AGG(Censor total doses) flag" AS "doses_shown_flag",
   "AGG(Censor population) (alias)" AS "population_shown",
+  "AGG(Censor population) flag" AS "population_shown_flag",
   "ATTR(Season) (alias)" AS "map_season",
   "_snapshot_id",
   "_raw_sha256"

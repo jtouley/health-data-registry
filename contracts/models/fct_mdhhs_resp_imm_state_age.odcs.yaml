@@ -90,6 +90,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: coverage_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
   - name: doses_shown
     physicalType: VARCHAR
     logicalType: string
@@ -98,11 +107,29 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: doses_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
   - name: population_shown
     physicalType: VARCHAR
     logicalType: string
     required: false
     description: The population text the chart shows, as published.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: population_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
     customProperties:
     - property: role
       value: attribute

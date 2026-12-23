@@ -368,11 +368,16 @@ def merge_worksheets(base: Mapping[str, Worksheet], update: Mapping[str, Workshe
     return out
 
 
-def _flag_suppressed(record: dict[str, Any]) -> dict[str, Any]:
+def _flag_suppressed(record: dict[str, Any], words: Sequence[str] = ()) -> dict[str, Any]:
     """A cell the dashboard shows as "<6" stays "<6", in a flag field; its own field is left empty, never a number."""
     out = dict(record)
     for k, v in record.items():
-        if isinstance(v, str) and AGGREGATED.match(k) and SUPPRESSED.match(v):
+        if (
+            isinstance(v, str)
+            and AGGREGATED.match(k)
+            and not k.endswith(FLAG_SUFFIX)
+            and (SUPPRESSED.match(v) or v.strip() in words)
+        ):
             base = k.removesuffix(ALIAS_SUFFIX)
             out[base + FLAG_SUFFIX] = v.strip()
             # Both the value and its display text are emptied, whatever the value field holds: a number behind a
@@ -597,7 +602,7 @@ def _sheet_records(
         rec = {
             **_view_tags(view),
             WORKSHEET_FIELD: ws_name,
-            **apply_suppressed_by(r, view.suppressed_by),
+            **apply_suppressed_by(_flag_suppressed(dict(r), view.suppression_words), view.suppressed_by),
         }
         if view.walk_filter:
             rec[FILTER_FIELD] = choice

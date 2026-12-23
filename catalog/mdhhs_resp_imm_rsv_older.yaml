@@ -42,6 +42,11 @@ source:
       worksheets:
         Elder Trend - Covg: 111f5c85b3dcd7a35879391f7244d43b21a90d7dcaa3bc7f26fe9e82e77dac04
         ElderMap: 32b36308e277b3a70db2f4a3a6c4c40a75e23fd4efdc2b1307acaa360c746bec
+      suppressed_by:
+        SUM(Cumulative Cvg): AGG(Censor cvg text)
+        SUM(Censor cvg): AGG(Censor cvg text)
+      suppression_words:
+      - SUPRESSED
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg
 caveats:
 - The county map has 83 counties and no Detroit row.

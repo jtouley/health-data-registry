@@ -117,6 +117,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: coverage_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: coverage_shown_flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: doses
     data_type: bigint
     description: Cumulative doses as the chart's data carry them.

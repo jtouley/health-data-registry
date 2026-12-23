@@ -3543,9 +3543,10 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_county_coverage:
     contract: contracts/mdhhs_resp_imm_county_coverage.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - ATTR(Geography) (alias)
     - ATTR(Season) (alias)
     - SUM(Cumulative Cvg)
@@ -3577,6 +3578,7 @@ datasets:
           CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
           "SUM(Cumulative Cvg) flag" AS "coverage_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in doses that has a fraction, so it isn''t a whole count') END AS "doses",
           "SUM(Cumulative) flag" AS "doses_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
@@ -3612,6 +3614,7 @@ datasets:
           "coverage" as "coverage",
           "coverage_flag" as "coverage_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "doses" as "doses",
           "doses_flag" as "doses_flag",
           "population" as "population",
@@ -3674,9 +3677,10 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_covid_state_coverage:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - ATTR(Season) (alias)
     - COVIDPast
     - SUM(Cumulative Cvg) (alias)
@@ -3706,6 +3710,7 @@ datasets:
           CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
           "SUM(Cumulative Cvg) flag" AS "coverage_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in doses that has a fraction, so it isn''t a whole count') END AS "doses",
           "SUM(Cumulative) flag" AS "doses_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
@@ -3740,6 +3745,7 @@ datasets:
           "coverage" as "coverage",
           "coverage_flag" as "coverage_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "doses" as "doses",
           "doses_flag" as "doses_flag",
           "population" as "population",
@@ -3892,9 +3898,10 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_flu_state_coverage:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - ATTR(Season) (alias)
     - FluPast
     - SUM(Cumulative Cvg) (alias)
@@ -3924,6 +3931,7 @@ datasets:
           CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
           "SUM(Cumulative Cvg) flag" AS "coverage_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in doses that has a fraction, so it isn''t a whole count') END AS "doses",
           "SUM(Cumulative) flag" AS "doses_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
@@ -3958,6 +3966,7 @@ datasets:
           "coverage" as "coverage",
           "coverage_flag" as "coverage_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "doses" as "doses",
           "doses_flag" as "doses_flag",
           "population" as "population",
@@ -4110,10 +4119,12 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_lhd_coverage:
     contract: contracts/mdhhs_resp_imm_lhd_coverage.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg label) (alias)
+    - AGG(Censor cvg label) flag
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - ATTR(Geography) (alias)
     - ATTR(Season) (alias)
     - SUM(Cumulative Cvg)
@@ -4149,7 +4160,9 @@ datasets:
           CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
           "SUM(Population) flag" AS "population_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           "AGG(Censor cvg label) (alias)" AS "coverage_label",
+          "AGG(Censor cvg label) flag" AS "coverage_label_flag",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_mdhhs_resp_imm_lhd_coverage"
@@ -4185,7 +4198,9 @@ datasets:
           "population" as "population",
           "population_flag" as "population_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "coverage_label" as "coverage_label",
+          "coverage_label_flag" as "coverage_label_flag",
           "is_total_row" as "is_total_row",
           case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
           case when "doses" is not null then 'published' when nullif(trim(cast("doses_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "doses_flag" || ''' in its place, a code the contract quotes no meaning for' end as "doses_status",
@@ -4244,9 +4259,10 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_region_coverage:
     contract: contracts/mdhhs_resp_imm_region_coverage.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - ATTR(Geography) (alias)
     - ATTR(Season) (alias)
     - SUM(Cumulative Cvg)
@@ -4278,6 +4294,7 @@ datasets:
           CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
           "SUM(Cumulative Cvg) flag" AS "coverage_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in doses that has a fraction, so it isn''t a whole count') END AS "doses",
           "SUM(Cumulative) flag" AS "doses_flag",
           CASE WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("SUM(Population) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) ELSE error('the publisher''s data has a value in population that has a fraction, so it isn''t a whole count') END AS "population",
@@ -4313,6 +4330,7 @@ datasets:
           "coverage" as "coverage",
           "coverage_flag" as "coverage_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "doses" as "doses",
           "doses_flag" as "doses_flag",
           "population" as "population",
@@ -4375,10 +4393,12 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_rsv_infant:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor population) (alias)
+    - AGG(Censor population) flag
     - AGG(Censor total doses) (alias)
+    - AGG(Censor total doses) flag
     - ATTR(Geography) (alias)
     - ATTR(Season) (alias)
     - County (alias)
@@ -4411,7 +4431,9 @@ datasets:
           CAST(NULLIF(trim("SUM(Censor cvg) (alias)"), '') AS DOUBLE) AS "map_coverage",
           "SUM(Censor cvg) flag" AS "map_coverage_flag",
           "AGG(Censor total doses) (alias)" AS "doses_shown",
+          "AGG(Censor total doses) flag" AS "doses_shown_flag",
           "AGG(Censor population) (alias)" AS "population_shown",
+          "AGG(Censor population) flag" AS "population_shown_flag",
           "ATTR(Season) (alias)" AS "map_season",
           "_snapshot_id",
           "_raw_sha256"
@@ -4446,7 +4468,9 @@ datasets:
           "map_coverage" as "map_coverage",
           "map_coverage_flag" as "map_coverage_flag",
           "doses_shown" as "doses_shown",
+          "doses_shown_flag" as "doses_shown_flag",
           "population_shown" as "population_shown",
+          "population_shown_flag" as "population_shown_flag",
           "map_season" as "map_season",
           "is_total_row" as "is_total_row",
           case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
@@ -4489,11 +4513,14 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_rsv_older:
     contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - AGG(Censor population) (alias)
+    - AGG(Censor population) flag
     - AGG(Censor total doses) (alias)
+    - AGG(Censor total doses) flag
     - ATTR(Geography) (alias)
     - County (alias)
     - SUM(Censor cvg) (alias)
@@ -4523,8 +4550,11 @@ datasets:
           CAST(NULLIF(trim("SUM(Censor cvg) (alias)"), '') AS DOUBLE) AS "map_coverage",
           "SUM(Censor cvg) flag" AS "map_coverage_flag",
           "AGG(Censor total doses) (alias)" AS "doses_shown",
+          "AGG(Censor total doses) flag" AS "doses_shown_flag",
           "AGG(Censor population) (alias)" AS "population_shown",
+          "AGG(Censor population) flag" AS "population_shown_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_mdhhs_resp_imm_rsv_older"
@@ -4557,8 +4587,11 @@ datasets:
           "map_coverage" as "map_coverage",
           "map_coverage_flag" as "map_coverage_flag",
           "doses_shown" as "doses_shown",
+          "doses_shown_flag" as "doses_shown_flag",
           "population_shown" as "population_shown",
+          "population_shown_flag" as "population_shown_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "is_total_row" as "is_total_row",
           case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
           case when "map_coverage" is not null then 'published' when nullif(trim(cast("map_coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "map_coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "map_coverage_status",
@@ -4604,11 +4637,14 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_state_age:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - AGG(Censor cvg text) (alias)
+    - AGG(Censor cvg text) flag
     - AGG(Censor population) (alias)
+    - AGG(Censor population) flag
     - AGG(Censor total doses) (alias)
+    - AGG(Censor total doses) flag
     - Demographic
     - SUM(Censor cvg)
     - SUM(Censor cvg) flag
@@ -4630,8 +4666,11 @@ datasets:
           CAST(NULLIF(trim("SUM(Censor cvg)"), '') AS DOUBLE) AS "coverage",
           "SUM(Censor cvg) flag" AS "coverage_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
+          "AGG(Censor cvg text) flag" AS "coverage_shown_flag",
           "AGG(Censor total doses) (alias)" AS "doses_shown",
+          "AGG(Censor total doses) flag" AS "doses_shown_flag",
           "AGG(Censor population) (alias)" AS "population_shown",
+          "AGG(Censor population) flag" AS "population_shown_flag",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_mdhhs_resp_imm_state_age"
@@ -4660,8 +4699,11 @@ datasets:
           "coverage" as "coverage",
           "coverage_flag" as "coverage_flag",
           "coverage_shown" as "coverage_shown",
+          "coverage_shown_flag" as "coverage_shown_flag",
           "doses_shown" as "doses_shown",
+          "doses_shown_flag" as "doses_shown_flag",
           "population_shown" as "population_shown",
+          "population_shown_flag" as "population_shown_flag",
           "is_total_row" as "is_total_row",
           case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
           "_snapshot_id" as "snapshot_id",

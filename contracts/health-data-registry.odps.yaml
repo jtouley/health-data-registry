@@ -665,7 +665,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_coverage
     description: MDHHS statewide COVID-19 immunization coverage by week. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_covid_state_coverage
     customProperties:
       - {property: hosted, value: false}
@@ -673,7 +673,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_coverage
     description: MDHHS statewide influenza immunization coverage by week. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_flu_state_coverage
     customProperties:
       - {property: hosted, value: false}
@@ -697,7 +697,7 @@ outputPorts:
   - name: mdhhs_resp_imm_state_age
     description: MDHHS statewide respiratory immunization coverage by age. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_state_age
     customProperties:
       - {property: hosted, value: false}
@@ -705,7 +705,7 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_older
     description: MDHHS older-adult RSV vaccine coverage, statewide and by county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_rsv_older
     customProperties:
       - {property: hosted, value: false}
@@ -713,7 +713,7 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_infant
     description: MDHHS infant RSV antibody coverage, statewide and by county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_rsv_infant
     customProperties:
       - {property: hosted, value: false}
@@ -721,7 +721,7 @@ outputPorts:
   - name: mdhhs_resp_imm_county_coverage
     description: MDHHS respiratory immunization coverage by county and Detroit. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_county_coverage
     customProperties:
       - {property: hosted, value: false}
@@ -729,7 +729,7 @@ outputPorts:
   - name: mdhhs_resp_imm_lhd_coverage
     description: MDHHS respiratory immunization coverage by local health department. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_lhd_coverage
     customProperties:
       - {property: hosted, value: false}
@@ -737,7 +737,7 @@ outputPorts:
   - name: mdhhs_resp_imm_region_coverage
     description: MDHHS respiratory immunization coverage by emergency preparedness region. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_region_coverage
     customProperties:
       - {property: hosted, value: false}

@@ -333,3 +333,19 @@ def test_a_missing_filter_stops_the_walk() -> None:
     page = FakePage(["Alcona"], has_filter=False)
     with pytest.raises(FetchRefused, match="County"):
         list_choices(page, "County")
+
+
+def test_the_walk_waits_for_a_filter_drawn_after_the_data() -> None:
+    class DrawnLate(FakePage):
+        waits = 0
+
+        def wait_for_timeout(self, _ms: float) -> None:
+            self.waits += 1
+            self.has_filter = self.waits >= 3
+            super().wait_for_timeout(_ms)
+
+    page = DrawnLate(["Alcona", "Alger"], window=2, has_filter=False)
+    view = TableauView(
+        view="TB", worksheets={"Cases": HASH}, walk_filter="County", walk_place_field="Location"
+    )
+    assert walk_filter(page, view, sleep=lambda _s: None).choices == ("Alcona", "Alger")

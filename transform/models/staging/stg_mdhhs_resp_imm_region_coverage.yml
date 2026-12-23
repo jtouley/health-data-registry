@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_region_coverage.odcs.yaml
     contract_id: mdhhs_resp_imm_region_coverage
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
@@ -115,6 +115,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: AGG(Censor cvg text) (alias)
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: coverage_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: AGG(Censor cvg text) flag
       unit: null
       codes: []
       missing_codes: []

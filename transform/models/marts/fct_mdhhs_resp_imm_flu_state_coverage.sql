@@ -11,6 +11,7 @@ select
   "coverage" as "coverage",
   "coverage_flag" as "coverage_flag",
   "coverage_shown" as "coverage_shown",
+  "coverage_shown_flag" as "coverage_shown_flag",
   "doses" as "doses",
   "doses_flag" as "doses_flag",
   "population" as "population",

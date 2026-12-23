@@ -42,6 +42,10 @@ source:
       worksheets:
         COVID Age: b0d3de55e24a4edb7bcbd8435468093e1795d832a69e1f662cde6df5e213252c
         Flu Age: 2208d4da16e7af6aac8c7aa78dfd9b2dba4ce87ea100c1ced5feed701deac994
+      suppressed_by:
+        SUM(Censor cvg): AGG(Censor cvg text)
+      suppression_words:
+      - SUPRESSED
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age
 caveats:
 - 'Age groups are kept as labelled: 0 through 4 years, 5 through 17 years, 18 through 49 years, 50 through

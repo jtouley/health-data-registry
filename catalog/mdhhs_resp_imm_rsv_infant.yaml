@@ -42,6 +42,11 @@ source:
       worksheets:
         mAb Covg - All: 1a880b35fd19c4062492ddcaefdcd185607945bcfd4cdd62e7954147c5ad6981
         mAb Map: 01bca4a5dfaf0c41e849cf3b909b8ac6e307c32e5402e7277cfc96be6710ea0a
+      suppressed_by:
+        SUM(Cumulative Cvg): AGG(Censor cvg text)
+        SUM(Censor cvg): AGG(Censor cvg text)
+      suppression_words:
+      - SUPRESSED
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
 caveats:
 - The county map has 83 counties and no Detroit row.

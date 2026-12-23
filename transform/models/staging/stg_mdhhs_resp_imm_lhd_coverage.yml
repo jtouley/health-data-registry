@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_lhd_coverage.odcs.yaml
     contract_id: mdhhs_resp_imm_lhd_coverage
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
@@ -160,6 +160,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: coverage_shown_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: AGG(Censor cvg text) flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: coverage_label
     data_type: varchar
     description: The coverage text on the COVID-19 health-department chart, as published.
@@ -167,6 +178,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: AGG(Censor cvg label) (alias)
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: coverage_label_flag
+    data_type: varchar
+    description: The mark the dashboard shows in place of coverage_label, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: AGG(Censor cvg label) flag
       unit: null
       codes: []
       missing_codes: []

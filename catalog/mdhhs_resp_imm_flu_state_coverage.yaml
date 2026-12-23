@@ -43,6 +43,11 @@ source:
       worksheets:
         Flu Trend Covg State - Current: 50d3a1c98ec5d62117f873475874c4a778dda919ca9c1a1362f3d768f099a6e7
         Flu Trend Covg State - All: 0c93d7eda7cec285901e3ef101f3dde9701b7c260bd28012eec1ef503707af43
+      suppressed_by:
+        SUM(Cumulative Cvg): AGG(Censor cvg text)
+        SUM(Cumulative): AGG(Censor cvg text)
+      suppression_words:
+      - SUPRESSED
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg
 caveats:
 - The week used here includes a year. A week label without a year is not used.
