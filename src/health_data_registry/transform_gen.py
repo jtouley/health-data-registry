@@ -74,6 +74,7 @@ import yaml
 from health_data_registry import geo
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
+from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
@@ -497,6 +498,22 @@ def _tags(ds: Dataset, layer: str) -> list[str]:
     return [layer, LIVE_TAG] if is_live_only(ds) else [layer]
 
 
+def _counts_deaths_description(column: Any) -> str:
+    if not column.counts_deaths:
+        return ""
+    reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.counts_deaths)
+    return f" Labels whose counts are deaths, not cases: {reasons}."
+
+
+def _counts_deaths_meta(column: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if column.counts_deaths:
+        out["counts_deaths"] = dict(column.counts_deaths)
+    if column.counts_deaths_ages:
+        out["counts_deaths_ages"] = {label: ages.key for label, ages in column.counts_deaths_ages}
+    return out
+
+
 def _columns(
     contract: Contract,
     model: str,
@@ -529,6 +546,7 @@ def _columns(
                 for label, why in column.not_incidence
             )
             description = f"{description} Labels whose counts are not new cases of disease: {reasons}."
+        description += _counts_deaths_description(column)
         col: dict[str, Any] = {
             "name": c.name,
             "data_type": DBT_TYPES[c.physical_type],
@@ -541,6 +559,7 @@ def _columns(
                 "codes": list(c.codes),
                 "missing_codes": list(c.missing_codes),
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
+                **_counts_deaths_meta(column),
                 **(
                     {"not_incidence_label": dict(column.not_incidence_label)}
                     if column.not_incidence_label
@@ -1661,6 +1680,23 @@ def _key_sql(col: str) -> str:
     return label_key_sql(_q(col))
 
 
+def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]:
+    """The period_status column, where the contract declares how final the publisher says its rows are, described
+    for the one case that applies to this source."""
+    status = period_status_sql(contract)
+    if not status:
+        return []
+    said = (
+        f"How final the publisher says this row is: its own provisional mark in {contract.provisional_column}, as "
+        "published, or, for an unmarked row, that the publisher marks its provisional rows and doesn't call an "
+        "unmarked one final."
+        if contract.provisional_column
+        else "How final the publisher says this row is: its statement for the whole dataset, quoted (where it says "
+        "so is in the contract and provenance)."
+    )
+    return [(PERIOD_STATUS, "varchar", status, said)]
+
+
 def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     """The intermediate columns each contract property adds: (name, dbt type, SQL, description)."""
     total = contract.total_rows
@@ -1770,6 +1806,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                         f"reported ({_lit(zero)}, its noCasesCode): the value has no number and is never a zero.",
                     )
                 )
+    out += _period_status_column(contract)
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
     if clash:
@@ -2189,6 +2226,9 @@ def intermediate_yml(ds: Dataset) -> str:
     ]
     columns += [
         {"name": name, "data_type": typ, "description": desc, "meta": {"derived_from_contract": True}}
+        # Non-null by construction today (a literal, or a CASE with a literal ELSE): kept as a guard so a later
+        # change to period_status_sql can never leave a declaring source's row without a status.
+        | ({"data_tests": ["not_null"]} if name == PERIOD_STATUS else {})
         for name, typ, _sql, desc in derived_columns(ds.contract)
     ]
     entry = {

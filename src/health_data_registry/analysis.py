@@ -16,6 +16,7 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
+from health_data_registry.period_status import MARKED_STATUS, row_status
 from health_data_registry.query import (
     PART_COUNT_PERIODS,
     PART_YEAR,
@@ -33,6 +34,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     standing_notes,
+    unconfirmed_notes,
 )
 from health_data_registry.tools import (
     NEXT_STEP_HEADING,
@@ -157,8 +159,22 @@ def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -
         if not part and first > f"{key[when]}-01-01":
             part = f"covers only from {first}"
         rows.append([*key, sum(values) if values else None, len(got) - len(values),
-                     flags[0] if flags and not values else None, part or None])  # fmt: skip
-    return {**out, "columns": [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark"], "rows": rows}
+                     flags[0] if flags and not values else None, part or None, _summed_status(got, at)])  # fmt: skip
+    cols = [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark", "period_status"]
+    return {**out, "columns": cols, "rows": rows}
+
+
+def _summed_status(got: Sequence[Sequence[Any]], at: Mapping[str, int]) -> str | None:
+    """How final the publisher says a year added up from its days or weeks is, from each row's period_status
+    (period_status.py): the one status they share, else how many of them the publisher marks provisional, as
+    summed_period_status_sql says it for a total read in SQL. None where the source declares no status."""
+    if "period_status" not in at:
+        return None
+    said = [str(r[at["period_status"]] or "") for r in got]
+    if len(set(said)) == 1:
+        return said[0] or None
+    marked = sum(1 for s in said if s.startswith(MARKED_STATUS))
+    return f"provisional: the publisher marks {marked} of the {len(said)} rows in this total provisional"
 
 
 def read_series(
@@ -207,11 +223,14 @@ def read_series(
     )
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     rows: list[Obs] = []
+    # A running total by its metric's aggregation: as-published and summed rows carry period_status too.
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     told = breakdown_notes(out["rows"], out["columns"], n)
     for r, apart in zip(out["rows"], told, strict=True):
-        status = str(r[at["period_status"]] or "") if "period_status" in at else ""
-        if not status and "period_mark" in at:
-            status = str(r[at["period_mark"]] or "")
+        status = row_status(
+            r[at["period_mark"]] if "period_mark" in at else None,
+            r[at["period_status"]] if "period_status" in at else None,
+        )
         status = (
             f"{status}{apart}" if status else apart.removeprefix("; ")
         )  # which of two figures for one group
@@ -227,7 +246,6 @@ def read_series(
         value = r[n]
         not_total = status if status.startswith(("incomplete", "no number")) else ""
         suppressed = int(r[at["suppressed_rows"]] or 0) if "suppressed_rows" in at else 0
-        running = "period_status" in at
         rows.append(
             Obs(
                 place,
@@ -471,6 +489,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nrevss_positivity.odcs.yaml
     contract_id: fct_cdc_nrevss_positivity
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - week_end
@@ -192,6 +192,19 @@ models:
           - '''published'''
           - '''not published: the publisher''''s cell is empty'''
           quote: false
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "All data are provisional
+      and subject to change.", quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,

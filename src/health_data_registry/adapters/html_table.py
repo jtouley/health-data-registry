@@ -384,7 +384,8 @@ def listing_page(
         m = match_whole(cfg.item_path_pattern, unquote(urlsplit(link).path))
         if m is None:
             raise LayoutError(f"{entry.id}: the listing at {url} links {link}, which is not an item page")
-        year = int(m.group(cfg.item_year_group)) if cfg.item_year_group is not None else None
+        named = m.group(cfg.item_year_group) if cfg.item_year_group is not None else None
+        year = int(named) if named is not None else None  # an item whose address carries no year
         if link not in [i.url for i in items]:
             items.append(ListingItem(link, a.text(), year))
     return total, items

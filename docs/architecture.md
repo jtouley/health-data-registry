@@ -143,7 +143,7 @@ flowchart LR
    `<snapshot_id>.meta.json` naming its fetches (URL, route, the browser capture URL for a dashboard, time,
    sha256), robots overrides and its load mode (`rawLoad`: snapshot; an incremental load is refused until
    staging supports it). In the weekly refresh each run starts from a fresh lake, so the records and their
-   metadata outlive the run only in the private raw archive (`HDR_RAW_DATASET`), beside the raw bytes and fetch
+   metadata outlive the run only in the private raw archive, beside the raw bytes and fetch
    logs.
    Each contract's quality rules run on every snapshot and live read (`quality.py`) and, as named dbt tests,
    in the transform build. Contract SQL passes the same single-SELECT guard as `query_sql` when the contract
