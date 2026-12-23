@@ -10,7 +10,7 @@ our own.
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
-| [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -53,7 +53,7 @@ ends green with a notice and does nothing. Each starts working on its next run a
 
 | Workflow | Waits for | Check |
 |---|---|---|
-| `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which michigan.gov refuses from cloud servers, so expect the "Sitemap refresh blocked" issue |
+| `sitemaps.yml` | `browser_fetch.py` (browser fetcher, `feat/michigan-tableau`) | the module imports; until then it uses plain HTTPS, which some hosts refuse from cloud servers, so expect the "Sitemap refresh blocked" issue |
 | `deploy-space.yml` | `space/` (the hosted server) at the release tag | `space/README.md` exists at the tag |
 
 ## What each workflow does
@@ -253,8 +253,8 @@ dashboard) are paced in that server's memory, not by the fill's lock, so the two
 
 ### Sitemap snapshots (`sitemaps.yml`)
 
-`health-data-registry sitemaps snapshot` takes a copy of each seed sitemap (`www.michigan.gov/mdhhs/sitemap.xml`,
-`www.michigan.gov/emergingdiseases/sitemap.xml`, `www.kentcountymi.gov/sitemap.xml`), follows a sitemap index to
+`health-data-registry sitemaps snapshot` takes a copy of each seed sitemap (listed in the private settings,
+[below](#private-settings)), follows a sitemap index to
 its children on the same host, and uploads in one commit, per seed, the gzipped sitemap, `latest.json` (every
 page and its lastmod, with sha256 and `retrieved_at`) and the diff against last week (new, changed and removed
 pages). The crawlers read that diff as their queue.
@@ -263,20 +263,25 @@ pages). The crawlers read that diff as their queue.
   it private on its first run if it is missing, and refuses to write if an existing one is public. Sitemap files
   are never written to git.
 - **How:** headless Chromium (`browser_fetch.py`, Playwright) with the repo's honest user agent
-  (`health-data-registry/<version> (+repo URL)`). michigan.gov's edge network (Akamai) refuses plain HTTPS from
+  (`health-data-registry/<version> (+repo URL)`). Some government sites' edge network refuses plain HTTPS from
   cloud IPs and serves the same public sitemap to a browser. The maintainer allowed the browser fetcher on
   government hosts under stop conditions: [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md).
   robots.txt is read first, by the same browser, and its Disallow and Crawl-delay rules are obeyed; requests to
   one host are at least 10 s apart. `--fetcher http` uses the guarded plain fetcher instead. The job runs in
   Playwright's container image for the Playwright version `uv.lock` pins, pinned by digest, so Chromium comes with
   the image and nothing is downloaded outside the lockfile (`tests/test_playwright_image.py` keeps the two equal).
-- **Hosts:** only seed hosts a catalog entry names, plus the two ADR 0013 records as exceptions until the
-  Michigan catalog entries land (`www.michigan.gov`, `www.kentcountymi.gov`). Child sitemaps must be HTTPS on
-  the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
+- **Hosts:** only government hosts (`registry.is_government_host`), whatever the settings name. Child sitemaps
+  must be HTTPS on the seed's own host; a gzipped sitemap is never expanded past 50 MB (the sitemaps protocol's limit).
+- **Limits, fixed in code:** at most 10 seeds; no request is made after 90 minutes (`sitemaps.RUN_MINUTES`, inside
+  the job's 120), and what was taken is uploaded.
+- **Public output:** the log, step summary, artifact and issue name a seed only by its position in the settings,
+  with a plain reason. Names, addresses and the refusals' own text are in the private dataset, in `runs/<time>.json`
+  beside the sitemaps.
 - **Refused:** a 401, 403 or 429, an edge challenge or access-denied page, a CAPTCHA, or a robots.txt that
   disallows the path or that the host refuses to show (only a 404 or 410 for robots.txt means "no rules") is
   final. The seed is not taken, the others are still uploaded, the job fails, and **report-blocked** opens the
-  issue "Sitemap refresh blocked" (or comments on the open one) with the reasons. The job never retries another
+  issue "Sitemap refresh blocked" (or comments on the open one) with the reasons. Settings or a token that can't be
+  used open "Sitemap settings can't be used" instead: no publisher was asked. The job never retries another
   way. A maintainer can download the sitemap in their own browser and run
   `health-data-registry sitemaps snapshot --seed NAME --from-file NAME=PATH` instead.
 - **Same-day re-runs:** each day's diff is against the last run on an earlier day, so a second run the same day
@@ -287,7 +292,7 @@ Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice
 ### Dataset discovery (`discovery.yml`)
 
 `health-data-registry discover` ([ADR 0025](../adr/0025-dataset-discovery.md), `discovery.py`) lists each portal
-in `control_plane/discovery.yaml` through its own catalog API, marks the datasets the catalog already holds, and
+in the private settings' `discovery.yaml` ([below](#private-settings)) through its own catalog API, marks the datasets the catalog already holds, and
 sends each new or changed one to the automated screen. Its answers are a suggestion for a reviewer (hard rule 9);
 nothing is loaded.
 
@@ -296,9 +301,14 @@ nothing is loaded.
   earlier answers from `latest/`, and the upload removes any file of `latest/` the run didn't write. The Michigan
   source index in the same dataset (`latest/sources.csv`) is never touched.
 - **Secrets:** `DISCOVERY_SCREEN_KEY` and `DISCOVERY_HF_TOKEN`, in the `discovery` environment only (below).
-- **Limits:** the run stops screening at the config's `screen.max_run_minutes` and never waits past it; the job's
-  timeout is 30 minutes longer, so a slow week is kept, not killed. A download error from the Hub stops the job
-  before anything is screened; only an empty `latest/` means "no earlier run".
+- **Limits:** the run stops listing and screening at the config's `screen.max_run_minutes`, never above
+  `discovery.MAX_RUN_MINUTES` (130), and never waits past it; the job's 150-minute timeout is at least 20 minutes
+  longer, so a slow week is kept, not killed. A download error from the Hub stops the job
+  before anything is screened; only an empty `latest/` means "no earlier run". At most 10 portals, each named once,
+  one 10-second pace per host for the run, and no catalog page is asked for after the run's minutes: the listing is
+  reported cut short and its unread rows are kept from the last run. The public log and issue name a portal only by
+  its position; `run.json` in the private dataset has the names. Settings that can't be used get their own issue
+  text.
 - **Busy listings:** a catalog page that answers 429 or 503 is asked for again only when the config's `catalog_api`
   names both `max_retries` and `max_wait_seconds` (the config is refused if it names only one). It waits as the
   page's Retry-After asks, or 5 s doubling to at most 60 s when the page gives none, at most `max_retries` times per
@@ -310,6 +320,27 @@ nothing is loaded.
   key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
+
+### Private settings
+
+By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`) and the sitemap list
+(`sitemaps:` in `dashboard_scan.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
+and `private_settings.py` reads them: from the folder `HDR_SETTINGS_DIR` (or a command's `--settings`) when set,
+else from the dataset, which must be private. A job that can't have them stops and says why; each run's output
+records the file's sha256 and the dataset commit.
+
+Anyone holding a token with write access to that dataset can change these files, with no pull request, and so
+change what the jobs list and take. What the settings can't change is fixed in code: government hosts only, the
+catalog API's path, the pace and the caps, the floor of the person-level cut-off, its base terms and its question.
+`control_plane/discovery.yaml`, still in this repository, is read by nothing; the next pull request removes it.
+
+The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
+token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
+their stored Hugging Face login.
+
+Each token needs read access to that dataset:
+`DISCOVERY_HF_TOKEN`, `HF_CRAWL_TOKEN` or `HF_TOKEN` (`sitemaps.yml`), and the Space's `HDR_PRIVATE_HF_TOKEN`
+(the list of data not yet loaded).
 
 ### Deploy the Space (`deploy-space.yml`)
 
@@ -474,7 +505,7 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 
 | Limit | Value | How the workflows fit |
 |---|---|---|
-| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 45 min (350 min for `year=all`), sitemap jobs 30 min |
+| Job time, GitHub-hosted runner | 6 h per job | CROI slices stop at 140 requests (~4.7 h), step timeout 330 min, job timeout 360 min; DOI jobs 45 min (350 min for `year=all`), the sitemap job 120 min (it stops asking at 90) |
 | Workflow run time | 35 days per run (the older 72 h limit no longer applies) | No run is near it |
 | Concurrent jobs, free plan | 20 (5 macOS) | The refresh matrix is 5 jobs; the DOI matrix 4 |
 | Matrix size | 256 jobs per run | 5 |

@@ -573,7 +573,12 @@ def require_private_repo(repo_id: str, api: Any) -> str | None:
     return str(sha) if sha else None
 
 
-def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:  # pragma: no cover - network
+def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:
+    return download_private(repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}"])
+
+
+def download_private(repo_id: str, token: str, local_dir: Path, patterns: list[str]) -> str | None:
+    """The files matching `patterns` of a dataset that must be private, at the commit returned."""
     from huggingface_hub import HfApi, snapshot_download
 
     revision = require_private_repo(repo_id, HfApi(token=token))
@@ -583,7 +588,7 @@ def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:  # pr
         token=token,
         local_dir=str(local_dir),
         revision=revision,
-        allow_patterns=["*.jsonl", f"*{MANIFEST_SUFFIX}"],
+        allow_patterns=patterns,
     )
     return revision
 

@@ -125,18 +125,7 @@ def _read_folder(folder: Path, where: str) -> Index | None:
 def _hf_download(
     repo: str, token: str, local_dir: Path
 ) -> str | None:  # the network: tests pass a downloader
-    from huggingface_hub import HfApi, snapshot_download
-
-    revision = private.require_private_repo(repo, HfApi(token=token))
-    snapshot_download(
-        repo,
-        repo_type="dataset",
-        token=token,
-        local_dir=str(local_dir),
-        revision=revision,
-        allow_patterns=list(FILES),
-    )
-    return revision
+    return private.download_private(repo, token, local_dir, list(FILES))
 
 
 # One refresh at a time (two calls after the cache's hour share one fixed fresh folder), and no read of the cache
