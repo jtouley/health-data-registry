@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -124,7 +124,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234' is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero."
+        description: "Annual reported cases of the condition in the area, as printed, its digit grouping removed ('1,234' is 1234). Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero. Under influenza-associated pediatric mortality (deaths of children under 18) and varicella mortality (deaths at any age), this counts deaths, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: cell_text}

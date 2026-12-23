@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -248,12 +248,24 @@ schema:
       value: dimension
     - property: sourceField
       value: label
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What the row's counts count: 'deaths' where the condition is COVID-19-associated pediatric mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else 'cases'. It names what is counted; it changes no number."
+    customProperties:
+      - {property: role, value: attribute}
+      - property: derivedBy
+        description: "The labels are the keys of contracts/cdc_nndss_weekly.odcs.yaml's countsDeaths, word for word (a test keeps them the same, #1019)."
+        value:
+          cases: [{when: {column: condition, oneOf: ["COVID-19-associated pediatric mortality", "Influenza-associated pediatric mortality"]}, then: deaths}]
+          otherwise: cases
   - name: week_cases
     physicalType: BIGINT
     logicalType: integer
     required: false
     description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published. Empty
-      where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases.'
+      where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -362,7 +374,7 @@ schema:
     required: false
     description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only weeks when
       it was reportable there (CDC''s footnote), as published. A maximum: never add it up. Empty where CDC wrote a flag instead,
-      never a zero.'
+      never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -435,7 +447,7 @@ schema:
     required: false
     description: 'Cases of the condition reported in the area so far this MMWR year, up to and including this week, as published.
       Cumulative: take the latest week of the year, never add weeks. Can be incomplete where the condition was reportable
-      for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a zero.'
+      for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
     customProperties:
     - property: role
       value: measure
@@ -539,7 +551,7 @@ schema:
     description: Cases of the condition in the area in the previous MMWR year up to the same week, as printed in this week's
       table. CDC does not say it counts the same as that year's own year-to-date, and for some conditions the two differ widely
       (Candida auris, clinical), so it is shown beside ytd_cases, never in its place. Empty where CDC wrote a flag instead,
-      never a zero.
+      never a zero. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.
     customProperties:
     - property: role
       value: measure
