@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import functools
 import io
+import logging
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -5795,6 +5796,37 @@ def list_caveats(
 UNLOADED_LIMIT = 25
 
 
+def _unloaded_inputs(where: Path, *, hosted: bool) -> tuple[Any, Any]:
+    """What find_unloaded_data reads: (the discovery index, the discovery settings), or (the plain words why it
+    can't be shown, the refusal's code)."""
+    from health_data_registry import discovered, discovery, private, private_settings
+
+    try:
+        index = discovered.read_index(where, hosted=hosted)
+    except private.PrivateRefused as err:
+        return (
+            "The list of public data that isn't loaded here is kept in a private store that isn't set up safely "
+            "right now, so nothing was read from it.",
+            "discovery_index_token_refused" if err.code == "hub_token_refused" else "discovery_index_refused",
+        )
+    if index is None:
+        return (
+            "The list of public data that isn't loaded here isn't available on this server right now.",
+            "no_discovery_index",
+        )
+    try:
+        return index, discovery.load_config()
+    except (private_settings.SettingsUnavailable, discovery.DiscoveryError) as err:
+        logging.getLogger(__name__).warning(
+            "find_unloaded_data: %s", err
+        )  # names no token and quotes no setting
+        return (
+            "The list of public data that isn't loaded here can't be shown here: the settings it is ranked and "
+            "checked with are kept privately and can't be used here right now.",
+            "no_discovery_settings",
+        )
+
+
 def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topic: str | None = None,
                        limit: int = UNLOADED_LIMIT, fmt: Fmt = "csv", lake: Path | None = None,
                        today: date | None = None) -> Out:  # fmt: skip
@@ -5802,28 +5834,14 @@ def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topi
     Michigan sources, each with what it is, how current it is, whether it may hold one row per person and the
     automated screen's suggestion, labelled as such (ADR 0025). The index is read from the engine's lake, so the
     hosted server never reads a local copy (hosted.py)."""
-    from health_data_registry import discovered, discovery, private
+    from health_data_registry import discovered
     from health_data_registry.store import lake_root
 
     where = lake or (engine.lake if engine is not None else lake_root())
-    try:
-        index = discovered.read_index(where, hosted=engine is not None and engine.hosted)
-    except private.PrivateRefused as err:
-        return message(
-            "The list of public data that isn't loaded here is kept in a private store that isn't set up safely "
-            "right now, so nothing was read from it.",
-            fmt,
-            refused="discovery_index_token_refused"
-            if err.code == "hub_token_refused"
-            else "discovery_index_refused",
-        )
-    if index is None:
-        return message(
-            "The list of public data that isn't loaded here isn't available on this server right now.",
-            fmt,
-            refused="no_discovery_index",
-        )
-    config = discovery.load_config(registry.root)
+    got = _unloaded_inputs(where, hosted=engine is not None and engine.hosted)
+    if isinstance(got[0], str):
+        return message(got[0], fmt, refused=got[1])
+    index, config = got
     day = today or datetime.now(UTC).date()
     agencies = {ds.entry.source.host.lower(): ds.entry.agency for ds in registry}
     titles = {ds.id: ds.entry.title for ds in registry}
