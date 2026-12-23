@@ -84,6 +84,11 @@ schema:
         required: false
         description: "COVID-19 cases in Detroit on the day, as the daily bar carries them. Empty where the dashboard shows the day as '<16' (see cases_flag), never the number behind the bar."
         customProperties:
+          - property: measureMeaning
+            value:
+              is: "COVID-19 cases in Detroit on the days the dashboard shows a number, by disease date."
+              isNot: "Not all of Detroit's COVID-19 cases where days are shown as '<16': a sum leaves those days out. Not deaths, and not a rate."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
           - {property: role, value: measure}
           - {property: sourceField, value: "AGG(Confirmed & Probable Case Count)"}
           - {property: unit, value: "cases"}

@@ -6,8 +6,7 @@
 # (`history.read_every_days`) has passed since its last stored read, so a missed or failed day is made up the next.
 # The earlier reads are downloaded first: a read that changed nothing is noted as checked, not stored again, and a
 # later read never rewrites an earlier one. One source at a time (max-parallel), one page at a time at the catalog's
-# pace. Only the rows after the dashboard's suppression is applied are stored, with each page's sha256; the raw
-# answer, which can hold a hidden number, is never written.
+# pace. Only rows as the dashboard shows them are stored, with each page's sha256; raw answers aren't kept.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN, set only on the steps that
 # download and upload, never while the fill reads the publisher.
@@ -47,14 +46,20 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
+      # A source the catalog marks blocked (history.blocked) isn't read on the schedule, so it never turns it red; the
+      # weekly crawl report says why. A run by hand, or of a pull request, still tries it.
       - name: List the catalog's dated private stores
         id: list
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           uv run --no-sync python - >> "$GITHUB_OUTPUT" <<'PY'
           import json
+          import os
           from health_data_registry.registry import load_registry
 
-          found = [ds.id for ds in load_registry() if ds.entry.history is not None]
+          manual = os.environ["EVENT"] != "schedule"
+          found = [ds.id for ds in load_registry() if (h := ds.entry.history) and (manual or not h.blocked)]
           print(f"sources={json.dumps(found)}")
           PY
 
@@ -139,6 +144,11 @@ jobs:
           DUE: ${{ github.event_name == 'schedule' && '--if-due' || '' }}
         run: uv run --no-sync health-data-registry fill-private "$SOURCE" ${DUE:+"$DUE"}
 
+      # The weekly totals and the changes between reads, from every stored read, saved beside them (marts/).
+      - name: Build the marts from the stored reads
+        if: steps.read.outcome == 'success'
+        run: uv run --no-sync health-data-registry build-private-marts "$SOURCE"
+
       - name: Report a dashboard this pull request could not read
         if: github.event_name == 'pull_request' && steps.read.outcome == 'failure'
         run: |
@@ -147,7 +157,7 @@ jobs:
 
       # Only the governed private name is accepted. Only main's code writes the copy the hosted server serves.
       - name: Upload to the source's private dataset
-        if: github.ref == 'refs/heads/main'
+        if: ${{ !cancelled() && steps.read.outcome == 'success' && github.ref == 'refs/heads/main' }}
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |

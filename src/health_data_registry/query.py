@@ -19,7 +19,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import deadline
+from health_data_registry import deadline, derived_marts
 from health_data_registry.period_status import (
     period_status_sql,
     select_period_status,
@@ -329,6 +329,42 @@ def _cell_flag_sql(
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
 
 
+def _week_ending_sql(column: str) -> str:
+    """The Saturday that ends the MMWR week (Sunday to Saturday) holding the day in `column`."""
+    return f"CAST({_q(column)} + CAST(6 - dayofweek({_q(column)}) AS INTEGER) AS DATE)"
+
+
+def _dimension_sql(dimension: Dimension, column: Column) -> str:
+    """A dimension's column as SQL: its MMWR week (Dimension.bucket), else its declared group or the column."""
+    return (
+        _week_ending_sql(column.name)
+        if dimension.bucket
+        else value_band_sql(column)
+        if column.value_bands
+        else _q(column.name)
+    )
+
+
+def _weeks_grouped(dims: Mapping[str, Dimension], group_by: Sequence[str]) -> list[str]:
+    """The day columns this query groups into weeks."""
+    return [dims[g].column for g in group_by if g in dims and dims[g].bucket]
+
+
+def _with_week_mark(mark_sel: list[str], weeks: Sequence[str]) -> list[str]:
+    """A week the source lists only part of is not a whole week's count: say so, unless a mark is already there."""
+    if not weeks or mark_sel:
+        return mark_sel
+    days = f"count(DISTINCT {_q(weeks[0])})"
+    return [
+        f"CASE WHEN {days} < 7 THEN 'incomplete week: the source lists ' || {days} || ' of its 7 days' END "
+        "AS period_mark"
+    ]
+
+
+def _week_words(weeks: Sequence[str]) -> str:
+    return " (days added into MMWR weeks, Sunday to Saturday, each named by its Saturday)" if weeks else ""
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -401,8 +437,7 @@ def compile_metric(
         label of the declared group its value falls in (valueBands)."""
         if name in multi_grouped:
             return _q(_multi_alias(name))
-        column = ds.contract.column(dim(name))
-        return value_band_sql(column) if column.value_bands else _q(column.name)
+        return _dimension_sql(dims[name], ds.contract.column(dim(name)))
 
     where: list[str] = [f"({f})" for f in metric.filters]
     params: list[Any] = []
@@ -457,7 +492,7 @@ def compile_metric(
             raise QueryRefused("no_time_dimension", f"{ds.id}: period needs a time dimension")
         tcol = dims[pname].column
         period_col = pname
-        col = _q(tcol)
+        col = _dimension_sql(dims[pname], ds.contract.column(tcol))
         is_date = ds.contract.column(tcol).physical_type in ("DATE", "TIMESTAMP")
         start, end = period.get("start"), period.get("end")
         # A year asked of a date dimension means that whole calendar year.
@@ -555,6 +590,8 @@ def compile_metric(
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
     mark_sel += _span_marks(ds, dims, group_by)
+    weeks = _weeks_grouped(dims, group_by)
+    mark_sel = _with_week_mark(mark_sel, weeks)
     # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
     through = [
         ds.contract.column(dims[g].column)
@@ -617,6 +654,7 @@ def compile_metric(
             f"{'Count' if measure.kind == 'record_count' else 'Sum'} of {measure.name} "
             f"({measure.description or measure.kind})"
             + (f" by {', '.join(group_by)}" if group_by else "")
+            + _week_words(weeks)
             + (
                 ", publisher total rows excluded"
                 if metric.exclude_total_rows and ds.contract.total_rows
@@ -1490,6 +1528,7 @@ class Engine:
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
     _unchecked: dict[str, str] = field(default_factory=dict)
+    _marts_read: set[str] = field(default_factory=set)  # marts over stored reads query_sql has asked for
     # Lake snapshots to read instead of LATEST (dataset id -> snapshot id): a later page pinned to older data.
     lake_pins: dict[str, str] = field(default_factory=dict)
     # The sources the current call has read, in order (paging.respond clears it per call and reads it after).
@@ -1623,10 +1662,22 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
+        sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
+
+    def _mart_views(self, con: duckdb.DuckDBPyConnection) -> list[Any]:  # isolation.Source each
+        """A view for each mart over stored reads that query_sql asked for and whose sources are all loaded."""
+        from health_data_registry.isolation import Source
+
+        views = []
+        for name, mart in derived_marts.marts().items():
+            if name in self._marts_read and all(source in self.manifests for source in mart["sources"]):
+                derived_marts.create_view(con, name, mart["sql"])
+                views.append(Source("view", name, path=mart["sql"]))
+        return views
 
     def _lake_refusal(self, ds: Dataset, message: str) -> QueryRefused:
         """A lake_unverified refusal whose next step names this lake's folder for the source."""
@@ -2665,23 +2716,33 @@ class Engine:
     def query_sql(self, sql: str) -> dict[str, Any]:
         self.connect()
         available = {ds.id: ds.contract.column_names for ds in self.registry}
+        # Marts over sources' stored reads are tables too (derived_marts.py), read once their sources are loaded.
+        marts = derived_marts.marts()
+        available |= {name: frozenset(m["columns"]) for name, m in marts.items()}
+        never = {name: frozenset(m["never_added_across"]) for name, m in marts.items()}
         q: GuardedQuery = guard_sql(
             sql,
             allowed_tables=available,
             declared_joins=self.declared_joins,
             max_rows=None,  # every row (the maintainer's decision of 12 Dec 2026); a LIMIT the clinician wrote stays
             ordered=True,
-            non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
+            non_additive={ds.id: non_additive_columns(ds) for ds in self.registry} | never,
             additive={ds.id: additive_across(ds) for ds in self.registry},
             sum_rules=self.sum_rules(),
         )
+        read_marts = sorted(q.tables & marts.keys())
+        q = replace(q, tables=q.tables | {source for name in read_marts for source in marts[name]["sources"]})
+        mart_notes = [f"{name}: {marts[name]['note']}" for name in read_marts]
         for t in sorted(q.tables):
             if t in self.registry.datasets and (ds := self.registry.get(t)).contract.excerpt_only:
                 # Checked before any table is brought in: such a store is never read for query_sql at all.
                 raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
+        self._marts_read.update(read_marts)
         for t in sorted(q.tables):
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
+        if read_marts and not set(read_marts) <= {s.dataset_id for s in self._sources}:
+            self._reconnect()  # its sources were already loaded, so the view is not set up yet
         q = replace(q, sql=self._without_private_text(q))
         result = self.run_guarded(q)
         cols, rows, guard_notes = result.columns, result.rows, result.notes
@@ -2695,9 +2756,9 @@ class Engine:
                 ds, self.manifests[ids[0]], cols, rows, sql=q.sql, params=[],
                 method=" ".join(["Read-only SQL.", *guard_notes]),
             )  # fmt: skip
-            out["caveats"] += not_incidence_caveats(ds, q.sql)
+            out["caveats"] += mart_notes + not_incidence_caveats(ds, q.sql)
             return out
-        caveats: list[str] = []
+        caveats: list[str] = [*mart_notes]
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
             m = self.manifests[i]

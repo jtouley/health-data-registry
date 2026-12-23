@@ -541,8 +541,9 @@ def _names_series(ds: Dataset, s: Series, want: str) -> bool:
 
 def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id: str | None) -> bool:
     """Whether a question uses one of a series' asked_with words, in the condition or by the measure it asks for. One
-    pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered."""
-    if source_id is None:
+    pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered
+    and a series that reads the source's days by week, which never sits beside the days unasked."""
+    if source_id is None or ds.semantic.dimension(s.time_dimension).bucket:
         return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching)
     return not _offered(ds, s, want, measure)
 

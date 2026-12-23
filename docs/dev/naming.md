@@ -61,12 +61,12 @@ from `naming.py`; it is created by the maintainer before its first run, except `
 | `jtouley/health-data-registry-ops-release-gate` | The release gate's `SERVING`, `builds.jsonl` and `serving_log.jsonl`; created private by `refresh.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-sitemaps` | Weekly sitemap copies, latest page lists and diffs; created by `sitemaps.yml` on its first run |
 | `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID), one per conference: `idweek`, `shea`, `apic`, `icid`. Created private on 17 Dec 2026, each holding only a dataset card until `crawl-doi.yml` uploads |
-| `jtouley/health-data-registry-private-mdhhs-measles-county` | Dated reads of that dashboard, as rows after its suppression (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
-| `jtouley/health-data-registry-private-detroit-dhd-covid-archive-daily` | Dated reads of that dashboard, as rows after its suppression (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
-| `jtouley/health-data-registry-private-detroit-dhd-covid-deaths-daily` | Dated reads of that dashboard, as rows after its suppression (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
-| `jtouley/health-data-registry-private-detroit-dhd-covid-demographics` | Dated reads of that dashboard, as rows after its suppression (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
-| `jtouley/health-data-registry-private-detroit-dhd-epi-annual` | Dated reads of that dashboard, as rows after its suppression (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
-| `jtouley/health-data-registry-private-detroit-dhd-resp-ed-weekly` | Dated reads of that dashboard, as rows after its suppression (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
+| `jtouley/health-data-registry-private-mdhhs-measles-county` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
+| `jtouley/health-data-registry-private-detroit-dhd-covid-archive-daily` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
+| `jtouley/health-data-registry-private-detroit-dhd-covid-deaths-daily` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
+| `jtouley/health-data-registry-private-detroit-dhd-covid-demographics` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
+| `jtouley/health-data-registry-private-detroit-dhd-epi-annual` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
+| `jtouley/health-data-registry-private-detroit-dhd-resp-ed-weekly` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
 
 The three CROI datasets were created private on 24 Nov 2026, each holding only a dataset card.
 

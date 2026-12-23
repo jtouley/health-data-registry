@@ -30,6 +30,16 @@ schema:
         value: none
         description: "The Case By Cty Map worksheet has no total row (83 rows, one per county, on 2026-11-24). The dashboard's separate Cases Table worksheet has a '%all%' total row; it is not read."
       - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        description: "The place this source covers: Michigan (US-26), whose 83 counties lie within it, so a county asked for with the state after it is the same county. A question about another state is not read from MDHHS."
+        value:
+          place:
+            match: label
+            column: county
+            places:
+              Michigan:
+                key: US-26
+                level: state
       - property: idDimensions
         value:
           condition: null
@@ -65,6 +75,7 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: "County (alias)"}
+          - {property: askedAs, value: {"Alcona County": "Alcona", "Alger County": "Alger", "Allegan County": "Allegan", "Alpena County": "Alpena", "Antrim County": "Antrim", "Arenac County": "Arenac", "Baraga County": "Baraga", "Barry County": "Barry", "Bay County": "Bay", "Benzie County": "Benzie", "Berrien County": "Berrien", "Branch County": "Branch", "Calhoun County": "Calhoun", "Cass County": "Cass", "Charlevoix County": "Charlevoix", "Cheboygan County": "Cheboygan", "Chippewa County": "Chippewa", "Clare County": "Clare", "Clinton County": "Clinton", "Crawford County": "Crawford", "Delta County": "Delta", "Dickinson County": "Dickinson", "Eaton County": "Eaton", "Emmet County": "Emmet", "Genesee County": "Genesee", "Gladwin County": "Gladwin", "Gogebic County": "Gogebic", "Grand Traverse County": "Grand Traverse", "Gratiot County": "Gratiot", "Hillsdale County": "Hillsdale", "Houghton County": "Houghton", "Huron County": "Huron", "Ingham County": "Ingham", "Ionia County": "Ionia", "Iosco County": "Iosco", "Iron County": "Iron", "Isabella County": "Isabella", "Jackson County": "Jackson", "Kalamazoo County": "Kalamazoo", "Kalkaska County": "Kalkaska", "Kent County": "Kent", "Keweenaw County": "Keweenaw", "Lake County": "Lake", "Lapeer County": "Lapeer", "Leelanau County": "Leelanau", "Lenawee County": "Lenawee", "Livingston County": "Livingston", "Luce County": "Luce", "Mackinac County": "Mackinac", "Macomb County": "Macomb", "Manistee County": "Manistee", "Marquette County": "Marquette", "Mason County": "Mason", "Mecosta County": "Mecosta", "Menominee County": "Menominee", "Midland County": "Midland", "Missaukee County": "Missaukee", "Monroe County": "Monroe", "Montcalm County": "Montcalm", "Montmorency County": "Montmorency", "Muskegon County": "Muskegon", "Newaygo County": "Newaygo", "Oakland County": "Oakland", "Oceana County": "Oceana", "Ogemaw County": "Ogemaw", "Ontonagon County": "Ontonagon", "Osceola County": "Osceola", "Oscoda County": "Oscoda", "Otsego County": "Otsego", "Ottawa County": "Ottawa", "Presque Isle County": "Presque Isle", "Roscommon County": "Roscommon", "Saginaw County": "Saginaw", "St. Clair County": "St. Clair", "St. Joseph County": "St. Joseph", "Sanilac County": "Sanilac", "Schoolcraft County": "Schoolcraft", "Shiawassee County": "Shiawassee", "Tuscola County": "Tuscola", "Van Buren County": "Van Buren", "Washtenaw County": "Washtenaw", "Wayne County": "Wayne", "Wexford County": "Wexford"}, description: "Each county as people name it, with 'County'."}
       - name: case_indicator
         physicalType: VARCHAR
         logicalType: string

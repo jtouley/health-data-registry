@@ -1,4 +1,4 @@
-"""Command line: serve [--http], refresh, fetch, fill-private, discover, export-public, check-contracts, validate, eval,
+"""Command line: serve [--http], refresh, fetch, fill-private, build-private-marts, discover, export-public, check-contracts, validate, eval,
 publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, crawl-listing, pin-build, digest-build, gate,
 decide, caps-report, and the analysis tools."""
 
@@ -125,6 +125,27 @@ def fill_private(
         )
         return 1
     return 0
+
+
+def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> int:
+    """Save the marts that read a private-store source, built from its stored reads (derived_marts.py)."""
+    from health_data_registry.derived_marts import materialize
+    from health_data_registry.private import PrivateRefused
+
+    try:
+        written = materialize(lake, registry, dataset_id)
+    except (PrivateRefused, KeyError, ValueError) as e:
+        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
+        return 1
+    print(f"ok   {dataset_id}: marts written: {', '.join(written) or 'none (unchanged, or none reads it)'}")
+    return 0
+
+
+def private_command(registry: Registry, a: argparse.Namespace) -> int:
+    """The private-store jobs: fill a source's reads, or build the marts over them."""
+    if a.cmd == "build-private-marts":
+        return build_private_marts(registry, a.dataset, lake=lake_root())
+    return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
 
 
 def validate(registry: Registry, lake: Path) -> int:
@@ -1044,6 +1065,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="for a source with dated reads (catalog history): read only when its declared days have passed",
     )
+    bm = sub.add_parser(
+        "build-private-marts",
+        help="save the marts over a private source's stored reads (weekly totals, changes between reads) beside them",
+    )
+    bm.add_argument("dataset")
     dc = sub.add_parser(
         "discover",
         help="the weekly discovery job: list the portals in control_plane/discovery.yaml, mark what the catalog holds "
@@ -1422,8 +1448,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if a.cmd == "discover":
         return discover(registry, registry.root, a.out, a.previous)
-    if a.cmd == "fill-private":
-        return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
+    if a.cmd in ("fill-private", "build-private-marts"):
+        return private_command(registry, a)
     if a.cmd == "fetch":
         return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)

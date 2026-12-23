@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import history, private, tools
+from health_data_registry import analysis, derived_marts, history, private, tools
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.private_fill import PersistedPace, fill
 from health_data_registry.query import Engine
@@ -77,6 +77,7 @@ def test_the_six_dashboards_keep_dated_reads_privately_on_their_declared_schedul
     reg = dashboards
     got = {d.id: d.entry.history.read_every_days for d in reg if d.entry.history is not None}
     assert got == SIX
+    assert [d.id for d in reg if d.entry.history is not None and d.entry.history.blocked] == [MEASLES]
     for ds_id in SIX:
         e = reg.get(ds_id).entry
         assert e.tier == "private" and e.private_store == "records" and e.hosting == "private"
@@ -232,7 +233,7 @@ def test_an_empty_read_and_an_undeclared_field_are_refused(dashboards: Registry,
 # ------------------------------------------------------------------------------------------------ never stored
 
 
-HIDDEN = 987654321  # a made-up number behind a day the dashboard shows as "<16"
+NOT_SHOWN = 987654321  # a made-up number that must reach no stored file
 
 
 def covid_answer() -> bytes:
@@ -245,7 +246,7 @@ def covid_answer() -> bytes:
         ],
         "paneColumnsList": [pane(([0, 1], []), ([], [2, 2]), ([0, 1], []), ([], [3, 4]))],
     }
-    data = {"date": ["2021-01-04 00:00:00", "2021-01-05 00:00:00"], "integer": [20, HIDDEN],
+    data = {"date": ["2021-01-04 00:00:00", "2021-01-05 00:00:00"], "integer": [20, NOT_SHOWN],
             "cstring": ["x", "y", "Confirmed", "20", "<16"]}  # fmt: skip
     return boot({"Epi Curve Cases by Combined": sheet}, data)
 
@@ -263,15 +264,15 @@ def as_synthetic(ds: Dataset, body: bytes) -> Dataset:
     return dataclasses.replace(ds, entry=ds.entry.model_copy(update={"source": source}))
 
 
-def test_a_hidden_number_reaches_no_stored_file(dashboards: Registry, tmp_path: Path) -> None:
+def test_a_made_up_number_not_shown_reaches_no_stored_file(dashboards: Registry, tmp_path: Path) -> None:
     reg = dashboards
     body = covid_answer()
-    assert str(HIDDEN).encode() in body  # the dashboard's answer carries it
+    assert str(NOT_SHOWN).encode() in body  # the made-up number is in the input
     ds = as_synthetic(reg.get(COVID), body)
     summary = fill(tmp_path, ds, lambda url: raw(url, body), hold_host=False, sleep=lambda s: None)
     assert summary.failed is None and summary.rows == 2
     stored = files(tmp_path)
-    assert stored and not any(str(HIDDEN).encode() in content for content in stored.values())
+    assert stored and not any(str(NOT_SHOWN).encode() in content for content in stored.values())
     assert not any("/raw/" in name for name in stored)
     records = [
         json.loads(line) for name, c in stored.items() if name.endswith(".jsonl") for line in c.splitlines()
@@ -359,3 +360,113 @@ def test_with_no_store_to_read_the_dashboard_is_read_live(dashboards: Registry, 
     m = eng.manifest(COVID)
     assert m.origin == "publisher" and any("not the history" in n for n in m.notes)
     assert not files(tmp_path)
+
+
+# ------------------------------------------------------------------------------------------------ weekly and marts
+
+
+DEATHS = "detroit_dhd_covid_deaths_daily"
+
+
+def day(date_: str, cases: int | None) -> dict[str, Any]:
+    return {
+        "view": "TimelineCasesDashboard", "worksheet": "Epi Curve Cases by Combined",
+        "Confirmed & Probably Disease Date": f"{date_} 00:00:00", "Case Status (alias)": "Confirmed",
+        "AGG(Confirmed & Probable Case Count)": None if cases is None else str(cases),
+        "AGG(Confirmed & Probable Case Count) flag": "<16" if cases is None else None,
+    }  # fmt: skip
+
+
+def two_weeks(lake: Path, reg: Registry) -> None:
+    week_one = [day(f"2021-01-{d:02d}", None if d == 5 else 20) for d in range(3, 10)]
+    store(lake, reg, COVID, "2026-12-07", [*week_one, day("2021-01-10", 30)])
+
+
+def test_get_series_by_week_counts_the_days_with_no_number(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    two_weeks(tmp_path, reg)
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    out = tools.get_series(reg, eng, condition="weekly COVID-19 cases", source_id=COVID, fmt="json")
+    first, second = out["rows"]
+    assert (str(first[1]), first[2]) == ("2021-01-09", 120)
+    assert "1 value with no number" in first[6] and "never as 0" in first[6]
+    assert (str(second[1]), second[2]) == ("2021-01-16", 30)
+    assert "lists 1 of its 7 days" in second[6]
+    yearly = tools.get_series(reg, eng, condition="COVID-19", source_id=COVID, fmt="json")
+    assert len(yearly["rows"]) == 8  # a question that doesn't say weekly still reads days
+    said = analysis.get_trend(reg, eng, condition="weekly COVID-19 cases", location="Detroit", fmt="json")
+    assert "get_series only" in json.dumps(said)
+
+
+@pytest.mark.parametrize("asked", ["Wayne County, Michigan", "Wayne County, MI", "Wayne County", "Wayne"])
+def test_a_measles_county_is_found_however_it_is_named_and_gives_no_rate(
+    dashboards: Registry, tmp_path: Path, asked: str
+) -> None:
+    reg = dashboards
+    counties = [county("Wayne", 9), *[county(f"County {i:02d}", 1) for i in range(82)]]
+    store(tmp_path, reg, MEASLES, "2026-12-01", counties)
+    store(tmp_path, reg, MEASLES, "2026-12-03", [county("Wayne", 7), *counties[1:]])
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    out = tools.get_series(reg, eng, condition="measles", source_id=MEASLES, locations=[asked], fmt="json")
+    assert [r[:3:2] for r in out["rows"]] == [["Wayne", 9], ["Wayne", 7]]
+    for said in (
+        analysis.get_rate(
+            reg, eng, condition="measles", year=2026, locations=[asked], source_id=MEASLES, fmt="json"
+        ),
+        analysis.get_trend(reg, eng, condition="measles", location=asked, source_id=MEASLES, fmt="json"),
+    ):
+        assert "running totals" in said["message"] and "get_series" in said["message"]
+
+
+def test_query_sql_reads_the_weekly_totals_from_the_stored_reads(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    reg = dashboards
+    two_weeks(tmp_path, reg)
+    store(tmp_path, reg, DEATHS, "2026-12-07", [{
+        "view": "TimelineDeathsDashboard", "worksheet": "Epi Curve Deaths by Combined",
+        **{f: v for f, v in zip(death_fields(reg), ("2021-01-04 00:00:00", "Confirmed", None, "<16"), strict=True)},
+    }])  # fmt: skip
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    out = eng.query_sql(
+        "SELECT measure, mmwr_week, total, days_without_number FROM detroit_covid19_weekly ORDER BY ALL"
+    )
+    assert out["rows"] == [["cases", 1, 120, 1], ["cases", 2, 30, 0], ["deaths", 1, None, 1]]
+    assert any("never counted as 0" in c for c in out["caveats"])
+
+
+def death_fields(reg: Registry) -> list[str]:
+    stored = reg.get(DEATHS).contract.stored_columns
+    by_column = {column: field for field, column in stored.items()}
+    return [by_column[c] for c in ("death_date", "case_status", "deaths", "deaths_flag")]
+
+
+def test_the_fill_job_saves_a_mart_naming_the_reads_it_came_from(
+    dashboards: Registry, tmp_path: Path
+) -> None:
+    reg = dashboards
+    counties = [county(f"County {i:02d}", 9) for i in range(83)]
+    store(tmp_path, reg, MEASLES, "2026-12-01", counties)
+    store(tmp_path, reg, MEASLES, "2026-12-03", [county("County 00", 7), *counties[1:]])
+    assert derived_marts.materialize(tmp_path, reg, MEASLES) == ["measles_county_read_changes"]
+    folder = private.area(tmp_path, MEASLES) / "marts"
+    manifest = json.loads((folder / "measles_county_read_changes.manifest.json").read_text())
+    assert [r["read_date"] for r in manifest["reads"]] == ["2026-12-01", "2026-12-03"]
+    rows = [json.loads(x) for x in (folder / "measles_county_read_changes.jsonl").read_text().splitlines()]
+    assert manifest["rows"] == len(rows) == 166
+    (fell,) = [r for r in rows if r["change_in_total_cases"] == -2]
+    assert "revision" in fell["change_meaning"]
+    assert derived_marts.materialize(tmp_path, reg, MEASLES) == []  # nothing changed
+    assert len(served(tmp_path, reg, MEASLES).rows) == 166  # the saved mart is never read as a dashboard read
+
+
+def test_a_mart_over_two_sources_holds_each_store_s_own_rows(dashboards: Registry, tmp_path: Path) -> None:
+    reg = dashboards
+    two_weeks(tmp_path, reg)
+    assert derived_marts.materialize(tmp_path, reg, COVID) == ["detroit_covid19_weekly"]
+    path = private.area(tmp_path, COVID) / "marts" / "detroit_covid19_weekly.jsonl"
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    assert [(r["measure"], r["week_end"], r["total"]) for r in rows] == [
+        ("cases", "2021-01-09", 120),
+        ("cases", "2021-01-16", 30),
+    ]

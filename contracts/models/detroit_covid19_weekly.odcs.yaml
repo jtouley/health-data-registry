@@ -30,6 +30,14 @@ schema:
   customProperties:
   - property: layer
     value: marts
+  # Served in query_sql and saved by the fill job, computed from these sources' stored reads (derived_marts.py).
+  - property: overStoredReads
+    value:
+      sources:
+      - detroit_dhd_covid_archive_daily
+      - detroit_dhd_covid_deaths_daily
+      neverAddedAcross:
+      - measure
   - property: conformedDimensions
     value:
       place:

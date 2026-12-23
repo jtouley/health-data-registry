@@ -867,6 +867,9 @@ class History(_Strict):
     # Which stored rows answers read: for each key the newest read that had it (a week that drops off stays), only
     # the newest read (a table replaced whole), or every read (a running total: each read is an observation).
     keep: Literal["latest_of_each", "latest_read", "every_read"]
+    # Why the source isn't read on a schedule for now, in plain words; unset when it is. The scheduled fill leaves it
+    # out (a run by hand still tries it), and the weekly crawl report gives it as a source not pulled.
+    blocked: str | None = Field(default=None, min_length=1)
 
 
 class CatalogEntry(_Strict):
@@ -2738,11 +2741,16 @@ class Dimension(_Strict):
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
     # joined text as one value (query.compile_metric). A categorical dimension on a text column only.
     separator: str | None = None
+    # For a time dimension over a DATE column of days: each value is the MMWR week (Sunday to Saturday) that holds the
+    # day, named by its Saturday, so a daily count is read by week. query.compile_metric groups and filters by it.
+    bucket: Literal["mmwr_week"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
         if self.grain is not None and self.type != "time":
             raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
+        if self.bucket is not None and self.grain != "week":
+            raise ValueError(f"dimension {self.name}: bucket goes only on a time dimension of grain week")
         if self.separator is not None and (self.type != "categorical" or not self.separator.strip()):
             raise ValueError(
                 f"dimension {self.name}: separator goes only on a categorical dimension, and is not blank"
@@ -4232,6 +4240,11 @@ def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticM
         )
 
 
+def _check_bucket(entry: CatalogEntry, contract: Contract, d: Dimension) -> None:
+    if d.bucket is not None and contract.column(d.column).physical_type != "DATE":
+        raise RegistryError(f"{entry.id}: dimension {d.name} buckets days, so its column is a DATE")
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -4306,6 +4319,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for d in semantic.dimensions:
         if d.column not in cols:
             raise RegistryError(f"{entry.id}: dimension {d.name} uses unknown column {d.column}")
+        _check_bucket(entry, contract, d)
         if d.separator is not None and contract.column(d.column).physical_type.upper() != "VARCHAR":
             raise RegistryError(
                 f"{entry.id}: dimension {d.name} holds several values a row (separator), so its column "

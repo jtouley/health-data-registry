@@ -713,8 +713,30 @@ def count_series(
     semantic model declares: the measure its metric reads is a count (cases, deaths or hospitalized patients, as
     the series' measure says), never a population, rate, percent or estimate. No source or condition is named here."""
     return [
-        (ds, s) for ds, s in series_for(registry, condition, None, source_id, kind=kind) if _is_count(ds, s)
+        (ds, s)
+        for ds, s in series_for(registry, condition, None, source_id, kind=kind)
+        if _is_count(ds, s) and not _why_not_by_year(ds, s)
     ]
+
+
+def _why_not_by_year(ds: Dataset, s: Series) -> str | None:
+    """Why the rate, trend and comparison methods, which work on a year's count, leave this count series to
+    get_series, in plain words with what to ask instead; None when they can work from it."""
+    if ds.semantic.dimension(s.time_dimension).bucket is not None:
+        # Adding its weeks up again would lose how many days had no number.
+        return (
+            "Counts by week are shown by get_series only. The rate, trend and comparison tools work year by year, "
+            "so ask them without 'weekly' for the yearly figure, or ask get_series for the weekly counts."
+        )
+    metric = ds.semantic.metric(s.metric)
+    if metric.aggregation == "sum" and ds.semantic.measure(metric.measure).kind == "running_count":
+        # Each date's figure is a total to date: a year's dates added up would count the same cases again.
+        return (
+            f"{s.label}: these are running totals as read on each date, not a year's count, and the source doesn't "
+            "say which period they cover, so no rate, trend or comparison is worked out from them. Ask get_series "
+            "for the total on each read date."
+        )
+    return None
 
 
 def _is_count(ds: Dataset, s: Series) -> bool:
@@ -727,6 +749,9 @@ def _is_count(ds: Dataset, s: Series) -> bool:
 def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id: str | None = None) -> Out:
     """No count series for the condition (in the source asked for, when one is): what is served under these words
     as other figures, from that source only, and never a count series said to be "not counts"."""
+    for ds, series in series_for(registry, condition, None, source_id):
+        if _is_count(ds, series) and (why := _why_not_by_year(ds, series)):
+            return message(why, fmt, refused="not_a_year_count")
     return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 

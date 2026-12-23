@@ -268,7 +268,12 @@ def measure(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) ->
     out = []
     for workflow, rule in config["workflows"].items():
         found = whole(runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at))
-        out += [pull(get, workflow, rule, s, found) for s in pulled(rule, catalog)]
+        # A source its catalog entry marks blocked has no job: it is a miss, with the entry's own reason.
+        held = {e["id"]: _field(e, "history.blocked") for e in entries(catalog)}
+        out += [
+            Pull(s, workflow, False, held[s]) if held.get(s) else pull(get, workflow, rule, s, found)
+            for s in pulled(rule, catalog)
+        ]
     return out
 
 

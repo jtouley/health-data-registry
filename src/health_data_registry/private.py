@@ -206,9 +206,8 @@ def stored_rows(lake: Path, ds: Dataset, partition: str) -> dict[tuple[str, ...]
 
 
 def keeps_raw(ds: Dataset) -> bool:
-    """Whether a source's raw answers may be stored. A dashboard's (tableau) may carry the number behind a
-    suppressed cell ('<16') and worksheets the source never reads, so only its records, after suppression, and each
-    answer's sha256 are kept (hard rule 4)."""
+    """Whether a source's raw answers may be stored. A dashboard's (tableau) aren't: only rows as the dashboard
+    shows them, and each answer's sha256, are kept (hard rule 4)."""
     return ds.entry.source.kind != "tableau"
 
 
@@ -429,6 +428,28 @@ def write_history(
         raise PrivateRefused("read_exists", f"{ds.id}: the read {partition} is already stored")
     _save_records(folder, ds, partition, kept, fetches, read_date=today, checked=[], fields=sorted(allowed))
     return len(kept)
+
+
+def write_mart(
+    lake: Path, dataset_id: str, name: str, body: str, manifest: Mapping[str, Any], *, built_at: str
+) -> bool:
+    """Save a mart built from a source's stored reads under its private area (marts/, which no read of the store
+    opens), with a manifest naming those reads. Left as it is when nothing but the build time would change."""
+    folder = _private_dir(_private_dir(area(lake, dataset_id)) / "marts")
+    rows, record = folder / f"{name}.jsonl", folder / f"{name}{MANIFEST_SUFFIX}"
+    if record.is_file() and rows.is_file():
+        held = json.loads(record.read_text(encoding="utf-8"))
+        if {k: v for k, v in held.items() if k != "built_at"} == dict(manifest):
+            return False
+    for path, text in (
+        (rows, body),
+        (record, json.dumps({**manifest, "built_at": built_at}, indent=2, sort_keys=True) + "\n"),
+    ):
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.chmod(0o600)
+        tmp.replace(path)
+    return True
 
 
 def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -> None:

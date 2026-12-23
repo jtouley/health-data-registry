@@ -64,6 +64,9 @@ history:
   read_every_days: 1
   key: ["view", "worksheet", "County (alias)"]
   keep: every_read
+  blocked: >-
+    MDHHS's county measles map has sent no data since at least 11 Dec 2026, and no newer address has been found
+    (michigan.gov refuses automated requests), so it isn't read on a schedule; a run by hand tries it
 contract: contracts/mdhhs_measles_county.odcs.yaml
 semantic_model: semantic/mdhhs_measles_county.yaml
 status: draft

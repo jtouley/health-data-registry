@@ -94,13 +94,16 @@ def catalog(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_every_source_pulled_meets_the_target(slo: ModuleType, catalog: Path) -> None:
-    hub = Hub(
+def all_good() -> Hub:
+    return Hub(
         weekly=[run(1, Fetch_one="success", Publish="success")],
         daily=[run(2, hour=14, Read_two="success")],
         check=[run(3, day=18, c="success")],
     )
-    text = slo.report(hub, CONFIG, catalog, AT)
+
+
+def test_every_source_pulled_meets_the_target(slo: ModuleType, catalog: Path) -> None:
+    text = slo.report(all_good(), CONFIG, catalog, AT)
     assert "**Met:** 2 of 2 scheduled sources were pulled on time (100.0%" in text
     assert "100% left" in text and "Not pulled" not in text and "`check.yml`: passed" in text
     assert "kept: live." in text  # catalogued, and no workflow pulls it
@@ -122,6 +125,14 @@ def test_a_miss_gives_the_jobs_own_reason_and_spends_the_budget(slo: ModuleType,
     )
     assert '**two_x** (`daily.yml`): `the step "Get the page" failed`' in text
     assert '`check.yml`: **failed**, `the step "Get the page" failed`' in text
+
+
+def test_a_source_the_catalog_marks_blocked_is_a_miss_with_its_reason(slo: ModuleType, catalog: Path) -> None:
+    (catalog / "two_x.yaml").write_text(
+        "id: two_x\nhosting: private\nhistory: {blocked: its dashboard sends no data}\n", encoding="utf-8"
+    )
+    text = slo.report(all_good(), CONFIG, catalog, AT)
+    assert "1 of 2" in text and "**two_x** (`daily.yml`): `its dashboard sends no data`" in text
 
 
 def test_a_source_fetched_but_not_kept_or_never_started_is_a_miss(slo: ModuleType) -> None:

@@ -2703,3 +2703,217 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+derived:
+  detroit_covid19_weekly:
+    contract_version: 0.1.0
+    sources:
+      detroit_dhd_covid_archive_daily:
+      - - view
+        - VARCHAR
+      - - worksheet
+        - VARCHAR
+      - - disease_date
+        - DATE
+      - - case_status
+        - VARCHAR
+      - - cases
+        - BIGINT
+      - - cases_flag
+        - VARCHAR
+      - - read_date
+        - DATE
+      - - revised_after
+        - DATE
+      - - is_total_row
+        - BOOLEAN
+      - - cases_flag_meaning
+        - VARCHAR
+      - - cases_status
+        - VARCHAR
+      - - snapshot_id
+        - VARCHAR
+      - - raw_sha256
+        - VARCHAR
+      detroit_dhd_covid_deaths_daily:
+      - - view
+        - VARCHAR
+      - - worksheet
+        - VARCHAR
+      - - death_date
+        - DATE
+      - - case_status
+        - VARCHAR
+      - - deaths
+        - BIGINT
+      - - deaths_flag
+        - VARCHAR
+      - - read_date
+        - DATE
+      - - revised_after
+        - DATE
+      - - is_total_row
+        - BOOLEAN
+      - - deaths_flag_meaning
+        - VARCHAR
+      - - deaths_status
+        - VARCHAR
+      - - snapshot_id
+        - VARCHAR
+      - - raw_sha256
+        - VARCHAR
+    columns:
+    - measure
+    - mmwr_year
+    - mmwr_week
+    - week_start
+    - week_end
+    - total
+    - days_with_number
+    - days_without_number
+    - days_listed
+    - latest_read_date
+    never_added_across:
+    - measure
+    note: A day the dashboard shows as '<16' has no number and is never counted as 0, so a week with any such day has a total that is at least this figure; a day with no row is not known, so days_listed below 7 means the week may be short. Deaths are almost all '<16' by day.
+    sql: |
+      -- Weekly totals of the daily Detroit COVID-19 cases and deaths, keyed to MMWR week. A day with no number ('<16')
+      -- is counted in days_without_number and never added as 0; a week none of whose days has a number has no total.
+      -- The daily bars only: the cases chart's 7-day average rows carry no case status and are never added.
+      with daily as (
+          select 'cases' as measure, "disease_date" as day, "cases" as n, "read_date" as read_date
+          from "detroit_dhd_covid_archive_daily"
+          where "case_status" = 'Confirmed'
+          union all
+          select 'deaths' as measure, "death_date" as day, "deaths" as n, "read_date" as read_date
+          from "detroit_dhd_covid_deaths_daily"
+          where "case_status" = 'Confirmed'
+      )
+
+      select
+          daily.measure,
+          cal."mmwr_year",
+          cal."mmwr_week",
+          cal."week_start",
+          cal."week_end",
+          cast(sum(daily.n) as bigint) as total,
+          count(daily.n) as days_with_number,
+          count(*) - count(daily.n) as days_without_number,
+          count(*) as days_listed,
+          max(daily.read_date) as latest_read_date
+      from daily
+      inner join (
+      -- MMWR weeks computed from CDC's rule (contracts/models/mmwr_calendar.odcs.yaml cites it): every MMWR week starts
+      -- on a Sunday, and week 1 is the first week with at least four days in the calendar year, which is the
+      -- Sunday-to-Saturday week that holds 4 January. No data file is read. The casts are arithmetic only (DuckDB adds
+      -- whole days to a DATE as INTEGER); the output types are the contract's and dbt enforces them.
+      with years as (
+          select unnest(generate_series(1997, 2030)) as mmwr_year
+      ),
+
+      bounds as (
+          select
+              mmwr_year,
+              make_date(mmwr_year, 1, 4) - cast(dayofweek(make_date(mmwr_year, 1, 4)) as integer) as week_one,
+              make_date(mmwr_year + 1, 1, 4)
+                  - cast(dayofweek(make_date(mmwr_year + 1, 1, 4)) as integer) as next_week_one
+          from years
+      ),
+
+      weeks as (
+          select
+              mmwr_year,
+              week_one,
+              unnest(generate_series(1, (next_week_one - week_one) // 7)) as mmwr_week
+          from bounds
+      )
+
+      select
+          mmwr_year,
+          mmwr_week,
+          week_one + cast(7 * (mmwr_week - 1) as integer) as week_start,
+          week_one + cast(7 * (mmwr_week - 1) + 6 as integer) as week_end
+      from weeks
+      ) as cal on daily.day between cal."week_start" and cal."week_end"
+      group by all
+  measles_county_read_changes:
+    contract_version: 0.1.0
+    sources:
+      mdhhs_measles_county:
+      - - view
+        - VARCHAR
+      - - worksheet
+        - VARCHAR
+      - - county
+        - VARCHAR
+      - - case_indicator
+        - VARCHAR
+      - - total_cases
+        - BIGINT
+      - - outbreak_cases
+        - BIGINT
+      - - total_cases_flag
+        - VARCHAR
+      - - outbreak_cases_flag
+        - VARCHAR
+      - - read_date
+        - DATE
+      - - revised_after
+        - DATE
+      - - is_total_row
+        - BOOLEAN
+      - - total_cases_status
+        - VARCHAR
+      - - outbreak_cases_status
+        - VARCHAR
+      - - snapshot_id
+        - VARCHAR
+      - - raw_sha256
+        - VARCHAR
+    columns:
+    - county
+    - read_date
+    - previous_read_date
+    - total_cases
+    - previous_total_cases
+    - change_in_total_cases
+    - outbreak_cases
+    - change_in_outbreak_cases
+    - change_meaning
+    never_added_across:
+    - read_date
+    note: Reads that found the dashboard unchanged are not repeated, so consecutive rows can be more than a day apart, and a missed day widens the gap. A total that falls is a revision by MDHHS, or the dashboard starting a new season.
+    sql: |
+      -- Each stored read of MDHHS's county measles totals beside the read before it. The change is between two read
+      -- dates, never cases by date of onset; a falling total is shown as it is, and said to be a revision.
+      with reads as (
+          select
+              "county",
+              "read_date",
+              "total_cases",
+              "outbreak_cases",
+              lag("read_date") over per_county as previous_read_date,
+              lag("total_cases") over per_county as previous_total_cases,
+              lag("outbreak_cases") over per_county as previous_outbreak_cases
+          from "mdhhs_measles_county"
+          window per_county as (partition by "county" order by "read_date")
+      )
+
+      select
+          "county",
+          "read_date",
+          previous_read_date,
+          "total_cases",
+          previous_total_cases,
+          cast("total_cases" - previous_total_cases as bigint) as change_in_total_cases,
+          "outbreak_cases",
+          cast("outbreak_cases" - previous_outbreak_cases as bigint) as change_in_outbreak_cases,
+          case
+              when previous_read_date is null then 'the first stored read: no earlier total to compare'
+              when "total_cases" is null or previous_total_cases is null then 'a total has no number, so no change is worked out'
+              when "total_cases" < previous_total_cases
+                  then 'the total fell between the two read dates: a revision by MDHHS, or a new season'
+              when "total_cases" > previous_total_cases
+                  then 'the total rose between the two read dates; not cases by date of onset'
+              else 'the total is the same on both read dates'
+          end as change_meaning
+      from reads
