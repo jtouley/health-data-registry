@@ -41,6 +41,7 @@ source:
           "Epi Curve Cases by Combined": c8f939fbdd5a34cf8794b06c75d540f56173684f25c56047d9f883467cb22c22
         # The chart's tooltip shows a day's count as "<16" while the bar's data carry the number: that day is
         # read as suppressed (an exact structural fact of the published chart: the marker is on the same mark).
+        suppression_words: ["<16"]
         suppressed_by:
           "AGG(Confirmed & Probable Case Count)": "AGG(Tooltip Number of Records)"
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes

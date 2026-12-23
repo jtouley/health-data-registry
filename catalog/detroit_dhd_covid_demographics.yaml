@@ -53,6 +53,7 @@ source:
           "Race Death Donut": 6a46075d1f4df2c1a25fc3cadfef46f576587f82d2ec5af2b2b698c7bee956c3
           "Ethnicity Donut of Death": 84f8181177cf0375bdddf853654b01dc7cdfffbb9cdbafb25bc0e94d60a405cc
         # A small count of deaths is replaced by a marker in the first field while others can carry the number behind it.
+        suppression_words: ["<16"]
         suppressed_by:
           "AGG(Total Records)": "AGG(Tot Records Suppressed)"
           "AGG(Total Records Probable)": "AGG(Tot Rec Prob Suppressed)"

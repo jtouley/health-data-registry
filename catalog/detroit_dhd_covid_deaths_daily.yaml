@@ -41,6 +41,7 @@ source:
           "Epi Curve Deaths by Combined": 37e183ae9e0bed426618756a0daee7ba9c41ccf904dd6f42a3a2a7900c499d83
         # The chart's tooltip shows a day's count as "<16" while the bar's data carry the number: that day is
         # read as suppressed (an exact structural fact of the published chart: the marker is on the same mark).
+        suppression_words: ["<16"]
         suppressed_by:
           "AGG(Confirmed & Probable Death Count ZN)": "AGG(Tooltip Number of Records)"
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes

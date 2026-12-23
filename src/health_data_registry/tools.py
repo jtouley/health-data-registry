@@ -557,10 +557,9 @@ def _hits_or_asked_with(ds: Dataset, hits: set[str], specific: set[str]) -> list
     return sorted(specific & gate)
 
 
-def _asked_age_notes(registry: Registry, ds: Dataset, question: str, *, ruled_out: bool) -> list[str]:
+def _asked_age_notes(ds: Dataset, asked_ages: set[str], *, ruled_out: bool) -> list[str]:
     """When a question names ages this source does not cover, a plain note; the figures are still shown. None for a
     source ruled out for another reason."""
-    asked_ages = asked_age_groups(registry, question)
     covered = _source_age_groups(ds)
     if ruled_out or not asked_ages or covered is None or asked_ages & covered:
         return []
@@ -3145,6 +3144,17 @@ def suggest_datasets(
     coarser: list[tuple[str, list[str]]] = []  # (source, the named places it reports as a whole): context
     rows: list[list[Any]] = []
     partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
+    # What the question's own words say is read here, once: reading a long question again for every source made
+    # the call take seconds.
+    whole_question = question.lower()
+    # A place right after "County," or "County in" only says which county ("Lehigh County, Pennsylvania"): it is not
+    # a place asked of its own, so it never keeps a source that lacks counties (#681).
+    own_places = [
+        k for n, k in named
+        if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
+    ]  # fmt: skip
+    kinds = _kinds_asked(registry, low)
+    asked_ages = asked_age_groups(registry, low)
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -3202,13 +3212,6 @@ def suggest_datasets(
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
         # A level word beside a name that can't be looked up ("Wayne County") names a place of its own; beside a
         # place that can ("Michigan counties") it asks for a breakdown of that place, which a coarser source lacks.
-        # A place right after "County," or "County in" only says which county ("Lehigh County, Pennsylvania"): it
-        # is not a place asked of its own, so it never keeps a source that lacks counties (#681).
-        whole_question = question.lower()
-        own_places = [
-            k for n, k in named
-            if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
-        ]  # fmt: skip
         partly_placed = bool(unplaced) and bool({_level(k) for k in own_places} & set(e.geography))
         level_why, level_unknown = _level_gap(registry, ds, missing, partly_placed, low)
         why_not += [level_why] if level_why else []
@@ -3256,7 +3259,6 @@ def suggest_datasets(
         # offered, never the lead (#1021).
         beside_gate = _beside_gate(registry, ds, hits, asked, gate_asked)
         why_not.extend(_gated_why(registry, ds, hits, asked, topic_words))
-        kinds = _kinds_asked(registry, low)
         for kind in kinds:
             split_why, rules_out = _subgroup_reason(registry, ds, kind, kinds, low)
             subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
@@ -3315,7 +3317,7 @@ def suggest_datasets(
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         fit = _direct_fit(ds, named_labels, picked) if role == "direct" else "fits"
         # The ages a source covers are declared, not unknown: they go in the reason and leave the verdict alone.
-        ages = _asked_age_notes(registry, ds, low, ruled_out=bool(why_not))
+        ages = _asked_age_notes(ds, asked_ages, ruled_out=bool(why_not))
         why = _with_gate_note(
             gate_note, "; ".join([*(why_not or unknown or [fit, *dict.fromkeys(partly)]), *ages])
         )

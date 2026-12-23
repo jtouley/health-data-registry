@@ -52,7 +52,9 @@ _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # A publisher field name goes into generated SQL and dbt Jinja: braces, quotes, backslashes and control
 # characters are refused rather than escaped in every place it lands.
-_UNSAFE_FIELD = re.compile(r"[{}\\'\"`\x00-\x1f\x7f]")
+# Apostrophe is allowed: DuckDB identifiers are double-quoted, and a publisher field such as "Person's Residence"
+# is a name, not SQL. A double quote, brace, backtick or backslash still cannot be carried safely.
+_UNSAFE_FIELD = re.compile(r"[{}\\\"`\x00-\x1f\x7f]")
 _UNSAFE_STATEMENT = re.compile(r"[{}\x00-\x1f\x7f]")
 # A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
 _DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
@@ -288,6 +290,9 @@ class TableauView(_Strict):
     # reads "<16"): count field -> the field whose marker suppresses it. Where that marker is shown, the count is
     # read as suppressed (empty, with the marker in "<count> flag"), never as the number behind the chart.
     suppressed_by: dict[str, str] = {}
+    # The words a marker field of this view writes for a hidden figure ("<16"), as the dashboard spells them.
+    # Required with suppressed_by. A marker field showing other text stops the read (adapters/tableau.py).
+    suppression_words: tuple[str, ...] = ()
     # The period every figure on the view covers, in the words of the dashboard's own period selector ("All Time"),
     # where no worksheet carries a date. Metadata the adapter writes on each row as "period", like the view's name.
     period: str | None = Field(default=None, min_length=1)
@@ -298,6 +303,21 @@ class TableauView(_Strict):
         if any(not k.strip() or not m.strip() or k == m for k, m in v.items()):
             raise ValueError("suppressed_by maps a count field to another field that carries its marker")
         return v
+
+    @field_validator("suppression_words")
+    @classmethod
+    def _words(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not w or w != w.strip() for w in v):
+            raise ValueError("suppression_words are the dashboard's own words, never blank or padded")
+        return v
+
+    @model_validator(mode="after")
+    def _marker_words(self) -> TableauView:
+        if self.suppressed_by and not self.suppression_words:
+            raise ValueError(
+                "a view with suppressed_by declares the suppression_words its marker fields write"
+            )
+        return self
 
     @field_validator("view")
     @classmethod
@@ -2414,7 +2434,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         source_field = str(cp.get("sourceField") or name)
         if _UNSAFE_FIELD.search(source_field):
             raise RegistryError(
-                f"{expected_id}.{name}: sourceField {source_field!r} has a brace, quote, backtick, backslash or "
+                f"{expected_id}.{name}: sourceField {source_field!r} has a brace, double quote, backtick, backslash or "
                 "control character, which generated SQL, dbt and a Socrata query can't carry safely"
             )
         may_be_empty = cp.get("mayBeEmpty", False)

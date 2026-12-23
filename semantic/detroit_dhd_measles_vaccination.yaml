@@ -1,0 +1,45 @@
+dataset: detroit_dhd_measles_vaccination
+version: 0.1.0
+dimensions:
+- name: group_label
+  column: group_label
+  type: categorical
+  description: Age group or coverage series.
+- name: year
+  column: year
+  type: time
+  grain: year
+  description: Calendar year.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Which Vaccinations chart.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: percent (0 to 100), as the dashboard shows it
+  description: Coverage.
+metrics:
+- name: yearly_mmr_coverage
+  description: MMR (1 dose) coverage for one year.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'MMR by Year'
+  - group_label = 'MMR (1 dose)'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no interval.
+series:
+- condition: measles
+  label: MMR (1 dose) coverage in Detroit by year
+  metric: yearly_mmr_coverage
+  measure: percent
+  place_coverage: City of Detroit (as the Detroit Health Department reports it)
+  place_is: Detroit
+  time_dimension: year
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

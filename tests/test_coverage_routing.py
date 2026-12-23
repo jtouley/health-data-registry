@@ -106,20 +106,26 @@ def test_a_plain_polio_question_leads_with_poliomyelitis_and_serves_no_coverage(
 
 
 @pytest.mark.parametrize(
-    ("question", "source"),
+    ("question", "lead"),
     [
-        ("polio vaccination coverage in Michigan", "Vaccination Coverage among Young Children"),
-        ("influenza vaccination coverage in Michigan", "Influenza Vaccination Coverage for All Ages"),
+        ("polio vaccination coverage in Michigan", "CDC Vaccination Coverage among Young Children may have"),
+        (
+            "influenza vaccination coverage in Michigan",
+            "Michigan Department of Health and Human Services Michigan Influenza immunization coverage",
+        ),
     ],
 )
-def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: str, source: str) -> None:
+def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: str, lead: str) -> None:
     # A question in a coverage source's gate words is led by that source; a source of the condition's own case
-    # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021).
+    # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021). Michigan
+    # influenza coverage declares Michigan, so that state source leads; CDC FluVaxView stays offered.
     out = tools.suggest_datasets(_reg(), question, fmt="json")
     assert isinstance(out, dict)
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     named = {r["source_id"]: r for r in rows}
-    assert out["notes"][1].startswith(f"CDC {source} may have"), out["notes"]
+    assert out["notes"][1].startswith(lead), out["notes"]
+    if "influenza" in question:
+        assert named["cdc_fluvaxview_coverage"]["can_answer"] != "no", named["cdc_fluvaxview_coverage"]
     assert not any(tools.NOT_ASKED in n for n in out["notes"]), out["notes"]
     nndss = named.get("cdc_nndss_weekly")
     if nndss is not None:

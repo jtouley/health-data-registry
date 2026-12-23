@@ -90,6 +90,16 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   or county, everyone for a group, another measure or other years. The answer's notes say what differs. When no source
   here publishes the figure, a note says it may be a research gap and where to check first.
 - Where a source publishes shares of 1, answers say them as percents too, and changes in percentage points.
+- MDHHS's Annual Review of STI Trends tables: chlamydia, gonorrhea, primary and secondary syphilis and latent
+  syphilis diagnoses in Michigan each year, with MDHHS's own rates, by age, race and sex, and by local health
+  department, and syphilis counts by exposure group. The 2016-2025 edition answers by default; the 2015-2024 edition
+  is a source of its own, never mixed with it.
+- Each data refresh also saves a private copy of the publisher's own notes about every source, and the weekly crawl
+  report says which notes changed or couldn't be read.
+- After each data release, the weekly crawl report says which public sources the online tool and the next release
+  of the server can't read, and what fixes each.
+- A weekly job re-reads saved health department documents, keeps each new edition beside the earlier ones, and
+  records which catalogued sources need to be pulled again. Finding a file never adds it to an answer.
 
 ### Changed
 
@@ -130,6 +140,15 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 - A `query_sql` answer that may read *C. auris* screening rows (any label the source's contract declares is not
   incidence) now carries that declaration's reason in its caveats, with the clinical cases' label to ask for
   beside it, so a rate worked out in SQL from screening detections says what it is (#217).
+- When you ask for one place by sex, race or age, `suggest_datasets` now says a source can't split its figures that
+  way even if a source for some other state could.
+- `compare_rates` on a split that MDHHS's STI trends tables print only as joined groups (race by sex) now names the
+  groups to ask for.
+- Figures from a private PDF now show every note that goes with them, such as the counties a district health
+  department serves.
+- Each fact about a dataset is written in one file. `make contracts` now writes the hub product's output ports from
+  the catalog and contracts, the topic products' input ports and versions, and each data product view's columns from
+  its mart, and the private-store fill lists its sources from the catalog.
 
 ### Fixed
 
@@ -238,6 +257,11 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 - Dashboards that send a large answer (Michigan's respiratory immunization dashboard sends about 30 MB) or answer
   slowly (Detroit's) are now read instead of looking empty, and a map with a mark that has no location is read with
   that mark's place left empty.
+- The hub's data product file called Detroit's five dashboards and MDHHS's measles dashboard "private tier". They are
+  read live and never stored, so they now read "Listed, not hosted" with the catalog's tier, `live`, as the other
+  sources read live do. MDHHS's STI tables were still described as never stored; they are kept in a private store.
+- The weekly refresh can rebuild a source's last good pull under a newer contract from the pull's own saved bytes,
+  dated as it was pulled, so a publisher outage after a contract change no longer stops the release.
 
 ## [0.1.3] - 2026-12-22
 
