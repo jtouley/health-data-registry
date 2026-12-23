@@ -784,6 +784,37 @@ class Discontinued(_Strict):
         return self
 
 
+class CopyOf(_Strict):
+    """A source read from another body's copy of the publisher's data set, because the publisher's own file can't be
+    reached (ADR 0002's dated exception, given by the maintainer for one source at a time). Every answer from the
+    source says so (tools.copy_note). It marks the entry for replacement: when the publisher's file is back, the source
+    points at it and this block goes."""
+
+    holder: str  # who keeps the copy, as an answer names it
+    title: str  # the publisher's own name for the data set
+    url: str  # the publisher's own page for it
+    approved: dt.date  # when the maintainer allowed it
+    decision: str  # the maintainer's own words
+    why: str  # why the publisher's own file can't be read, in plain words
+
+    @model_validator(mode="after")
+    def _complete(self) -> CopyOf:
+        if not all(v.strip() for v in (self.holder, self.title, self.decision, self.why)):
+            raise ValueError("copy_of names the holder, the title, the maintainer's decision and why")
+        url = urlsplit(self.url)
+        if url.scheme != "https" or not url.hostname:
+            raise ValueError("copy_of.url is the https page of the publisher's own data set")
+        return self
+
+    def statement(self, agency: str) -> str:
+        """Whose figures these are, whose copy was read and why, as answers and the hub's cards say it."""
+        return (
+            f"they are {agency}'s, from its data set \"{self.title}\" ({self.url}), read from {self.holder}'s copy "
+            f"because {self.why}. They have not been checked against {agency}'s own file, which will replace the copy "
+            "once it can be read."
+        )
+
+
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
 Hosting = Literal["public", "private"]
@@ -875,6 +906,8 @@ class CatalogEntry(_Strict):
     models: Literal["private_tier"] | None = None
     # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
     discontinued: Discontinued | None = None
+    # Set only when the figures are read from another body's copy (CopyOf); every answer then says so.
+    copy_of: CopyOf | None = None
 
     @property
     def tier(self) -> Tier:
@@ -956,6 +989,15 @@ class CatalogEntry(_Strict):
                 "a source read live and never stored is read through its models, so it can't declare dbt_models "
                 f"{self.dbt_models.status}: add its mart model contract (contracts/models/fct_<id>.odcs.yaml) "
                 "and run make contracts"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _a_copy_is_not_the_publishers_own_host(self) -> CatalogEntry:
+        if self.copy_of is not None and urlsplit(self.copy_of.url).hostname == self.source.host:
+            raise ValueError(
+                "copy_of is for a source read from someone else's copy, but source.host is the publisher's own host: "
+                "delete the copy_of block"
             )
         return self
 
@@ -1219,6 +1261,10 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.periodSpans on a text time column: a period value that is a whole span ("All Time"), not one
+    # year, each with what it covers, in plain words. A question for some years is still answered with its figure,
+    # which says it is not limited to them (query.period_span_sql): never dropped, never read as those years'.
+    period_spans: tuple[tuple[str, str], ...] = ()
     # customProperties.valueBands on a whole-number dimension column: the publisher's or a published standard's named
     # groups of its values, each label with its lowest and highest value (highest None: and over), e.g. single years
     # of age grouped into the 2000 US standard population's eleven age groups. A metric grouped or filtered by the
@@ -2020,6 +2066,17 @@ def _asked_as(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str,
     return names
 
 
+def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
+    """customProperties.periodSpans: each whole-span period of a text dimension, and what it covers."""
+    spans = _pairs(value, f"{where}.periodSpans")
+    if spans and (ptype != "VARCHAR" or role != "dimension" or any(k[:1].isdigit() for k, _ in spans)):
+        raise RegistryError(
+            f"{where}: periodSpans belongs on a text (VARCHAR) dimension column and maps each period that is a "
+            "whole span, not a year, to what it covers"
+        )
+    return spans
+
+
 def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
     """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
     if value is None:
@@ -2218,6 +2275,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        spans = _period_spans(cp.get("periodSpans"), ptype, role, f"{expected_id}.{name}")
         bands = _value_bands(cp.get("valueBands"), ptype, role, f"{expected_id}.{name}")
         date_format = cp.get("dateFormat")
         if date_format is not None and (
@@ -2286,6 +2344,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                period_spans=spans,
                 value_bands=bands,
                 date_format=date_format,
                 printed_under=printed,
@@ -3840,6 +3899,7 @@ class QuestionWords(_Strict):
     subgroup_words: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     question_words: list[str] = Field(default_factory=list)
     geography_words: dict[str, list[str]] = Field(default_factory=dict)
+    site_words: dict[str, list[str]] = Field(default_factory=dict)
     subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)

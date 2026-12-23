@@ -76,6 +76,7 @@ class Script:
     late: list[Resp] = field(default_factory=list)  # responses that arrive after goto returns
     sockets: int = 0  # WebSockets the page opens
     popups: int = 0  # popup windows the page opens
+    failed: list[Req] = field(default_factory=list)  # requests that fail with no answer
     base64_bodies: bool = False  # the DevTools session answers in base64
     download: FakeDownload | None = None
     # What Chromium says of the download, one step per wait: (bytes so far, the size stated or 0, state).
@@ -167,6 +168,9 @@ class FakePage:
         if event == "download":
             self.download_handler = handler
             return
+        if event == "requestfailed":
+            self.failed_handler = handler
+            return
         assert event == "response"
 
         def heard(r: Any) -> None:
@@ -183,6 +187,8 @@ class FakePage:
         self.record["goto"] = (url, wait_until, timeout)
         for req in self.script.requests:
             self.context.router(Route(req, self.record.setdefault("routes", [])))
+        for req in self.script.failed:
+            self.failed_handler(req)
         for _ in range(self.script.sockets):
             self.context.socket_router(FakeSocket(self.record))
         for _ in range(self.script.popups):
@@ -926,3 +932,52 @@ def test_proxy_env_validated_and_ipv6_brackets_kept(monkeypatch: pytest.MonkeyPa
     rec: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec)
     assert rec["launch"]["proxy"]["server"] == "http://[::1]:3128"
+
+
+@pytest.mark.parametrize(("load", "given_up_at"), [(60.0, 90.0), (100.0, 100.0)])
+def test_the_load_and_the_wait_for_data_share_one_budget(
+    monkeypatch: pytest.MonkeyPatch, load: float, given_up_at: float
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(bf.time, "monotonic", lambda: clock[0])
+
+    class SlowLoad(FakePage):
+        def goto(self, url: str, *, wait_until: str, timeout: float) -> Any:
+            clock[0] += load
+            return super().goto(url, wait_until=wait_until, timeout=timeout)
+
+        def wait_for_timeout(self, ms: float) -> None:
+            clock[0] += ms / 1000
+
+    monkeypatch.setitem(globals(), "FakePage", SlowLoad)
+    got = run(
+        Script(requests=[DATA.request], responses=[Resp(VIEW)]), capture=["/bootstrapSession/"], timeout=90.0
+    )
+    assert got.captured == () and clock[0] == pytest.approx(given_up_at)
+
+
+def test_a_data_request_that_failed_is_not_waited_on_for_the_whole_budget() -> None:
+    rec: dict[str, Any] = {}
+    start = time.monotonic()
+    script = Script(requests=[DATA.request], responses=[Resp(VIEW)], failed=[DATA.request])
+    run(script, rec, capture=["/bootstrapSession/"], capture_wait=0.3, timeout=60.0)
+    assert time.monotonic() - start < 10
+
+
+def test_a_dropped_answer_from_an_address_asked_twice_is_never_read_as_the_first() -> None:
+    first = Resp(DATA.url, content=b"first", request=DATA.request, evicted=True)
+    second = Resp(DATA.url, content=b"second", request=DATA.request)
+
+    class Early(FakeSession):
+        """Both answers are heard before the first one's body is read."""
+
+        def on(self, event: str, handler: Callable[[Any], None]) -> None:
+            super().on(event, handler)
+            if event == "Network.responseReceived":
+                self.seen["x"] = second
+                handler({"requestId": "x", "response": {"url": second.url}})
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setitem(globals(), "FakeSession", Early)
+        got = run(Script(responses=[Resp(VIEW), first]), capture=["/bootstrapSession/"])
+    assert [c.content for c in got.captured] == [b""]

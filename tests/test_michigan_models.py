@@ -13,9 +13,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from health_data_registry import analysis, tools
+from health_data_registry.quality import run_rules
 from health_data_registry.query import QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
@@ -238,15 +240,82 @@ def test_an_all_time_figure_is_never_given_a_year_or_a_trend(reg: Registry, tmp_
     s = next(s for s in reg.get(GROUPS).semantic.series if s.metric == "all_time_deaths")
     with pytest.raises(QueryRefused, match="one figure for its whole period") as e:
         analysis.read_series(eng, reg.get(GROUPS), s, ["Detroit"], None, None)
-    assert "Use get_series without years" in str(e.value)
+    assert "Use get_series to see the figure" in str(e.value)
     out = str(analysis.get_trend(reg, eng, condition="COVID-19 deaths", location="Detroit", source_id=GROUPS))
     assert "one figure for its whole period" in out
 
 
-def test_a_year_asked_of_the_all_time_source_is_never_answered_as_that_year(
+@pytest.mark.parametrize(
+    "years", [{"year_start": 2021, "year_end": 2021}, {"year_start": 2023}, {"year_end": 2026}]
+)
+def test_a_year_asked_of_the_all_time_source_shows_the_total_and_what_it_covers(
+    reg: Registry, tmp_path: Path, years: dict[str, int]
+) -> None:
+    """Never dropped by a range, and never read as counted from, or up to, the years asked (ADR 0018)."""
+    out = ask(reg, tmp_path, GROUPS, measure="deaths", **years)
+    assert {r["year"] for r in out["rows"]} == {"All Time"}
+    assert all("one total for the whole period 'All Time'" in r["period_status"] for r in out["rows"])
+    assert any("They are not limited to the years you asked" in n for n in out["notes"])
+    assert not any("They are not limited" in n for n in ask(reg, tmp_path, GROUPS, measure="deaths")["notes"])
+
+
+def test_the_gbd_aligned_rows_of_an_all_time_total_say_so_for_years_asked(
     reg: Registry, tmp_path: Path
 ) -> None:
-    out = ask(reg, tmp_path, GROUPS, measure="deaths", year_start=2021, year_end=2021)
-    assert not [r for r in out["rows"] if str(r["year"]).startswith("2021")]
-    if out["rows"]:
-        assert any("NOT EXACTLY WHAT WAS ASKED" in n for n in out["notes"])
+    out = tools.get_aligned_with_gbd(reg, engine(reg, tmp_path, GROUPS, rows(GROUPS)), condition="COVID-19 deaths",
+                                     locations=["Detroit"], year_start=2023, fmt="json")  # fmt: skip
+    assert "All Time" in str(out) and "They are not limited to the years you asked" in str(out)
+
+
+def test_a_yearly_trend_from_an_all_time_total_is_declined_for_any_years(
+    reg: Registry, tmp_path: Path
+) -> None:
+    out = str(analysis.get_trend(reg, engine(reg, tmp_path, GROUPS, rows(GROUPS)), condition="COVID-19 deaths",
+                                 location="Detroit", year_start=2020, year_end=2026, source_id=GROUPS))  # fmt: skip
+    assert "one figure for its whole period" in out
+
+
+def _checked(reg: Registry, records: list[dict[str, Any]]) -> set[str]:
+    """The demographics contract's own rules that fail on these rows."""
+    contract = reg.get(GROUPS).contract
+    con = duckdb.connect()
+    cols = ", ".join(f'"{c.name}" {c.physical_type}' for c in contract.columns)
+    con.execute(f"create table t ({cols})")
+    for r in records:
+        values = [r.get(c.source_field) for c in contract.columns]
+        con.execute(f"insert into t values ({', '.join('?' for _ in values)})", values)
+    return {r["test"] for r in run_rules(con, "t", contract.quality).results if r["status"] == "fail"}
+
+
+def _headline(totals: dict[str, int]) -> list[dict[str, Any]]:
+    fields = {c.name: c.source_field for c in load_registry(ROOT).get(GROUPS).contract.columns}
+    measure = {"Cases": "total_records", "Deaths": "deaths", "Cases (probable) (2)": "probable_records",
+               "Deaths (probable) (3)": "probable_deaths"}  # fmt: skip
+    return [{fields["worksheet"]: sheet, fields["view"]: "v", fields["period"]: "All Time", fields[measure[sheet]]: n}
+            for sheet, n in totals.items()]  # fmt: skip
+
+
+ARCHIVED = {"Cases": 188357, "Deaths": 3855, "Cases (probable) (2)": 18031, "Deaths (probable) (3)": 232}
+
+
+def test_a_total_below_the_archive_means_a_shorter_period_is_shown(reg: Registry) -> None:
+    assert "all_time_totals_not_below_archive" not in _checked(reg, _headline(ARCHIVED))
+    for sheet, n in ARCHIVED.items():
+        assert "all_time_totals_not_below_archive" in _checked(reg, _headline({**ARCHIVED, sheet: n - 1})), (
+            sheet
+        )
+
+
+def test_an_unread_probable_total_or_case_group_is_a_read_failure(reg: Registry) -> None:
+    fields = {c.name: c.source_field for c in reg.get(GROUPS).contract.columns}
+    short = {k: v for k, v in ARCHIVED.items() if k != "Deaths (probable) (3)"}
+    assert "headline_totals_present" in _checked(reg, _headline(short))
+    group = {
+        fields["worksheet"]: "Sex Donut",
+        fields["view"]: "v",
+        fields["period"]: "All Time",
+        fields["sex"]: "Male",
+    }
+    assert "empty_cases_only_where_flagged" in _checked(reg, [*_headline(ARCHIVED), group])
+    marked = {**group, fields["total_records_flag"]: "<16"}
+    assert "empty_cases_only_where_flagged" not in _checked(reg, [*_headline(ARCHIVED), marked])

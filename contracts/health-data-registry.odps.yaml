@@ -64,6 +64,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://www.census.gov/programs-surveys/popest.html
         description: Census Bureau Population Estimates Program.
+  - name: api-delphi-cmu-edu
+    tags: [hhs, copy, csv]
+    customProperties:
+      - property: description
+        value: Carnegie Mellon University's Delphi Epidata API, read over HTTPS for its copy of HHS's hospital-level COVID-19 data, which HHS took offline; to be replaced by HHS's own file once it can be read (ADR 0002's one exception).
+      - property: license
+        value: public-domain-us-federal
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://cmu-delphi.github.io/delphi-epidata/api/covid_hosp_facility.html
+        description: Delphi's documentation of its copy.
   - name: who-gho
     tags: [who, odata]
     customProperties:
@@ -321,6 +332,13 @@ outputPorts:
     type: tables
     version: 0.2.0
     contractId: cdc_nwss_wval
+    customProperties:
+      - {property: hosted, value: true}
+  - name: hhs_hospital_capacity_facility
+    description: HHS weekly beds, COVID-19 and influenza patients and admissions for each Michigan hospital, 2020 to 2024, read from Carnegie Mellon University's copy of HHS's file.
+    type: tables
+    version: 0.1.0
+    contractId: hhs_hospital_capacity_facility
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_respnet

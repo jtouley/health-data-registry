@@ -468,3 +468,13 @@ def test_view_url_joins_a_base_with_a_trailing_slash() -> None:
 def test_suppressed_by_accepts_two_different_fields() -> None:
     v = TableauView(view="V", worksheets={"S": "a" * 64}, suppressed_by={"AGG(N)": "AGG(T)"})
     assert v.suppressed_by == {"AGG(N)": "AGG(T)"}
+
+
+@pytest.mark.parametrize(
+    "pair", [{"AGG(Case Count)": "AGG(Tooltip Cazes)"}, {"AGG(Case Cont)": "AGG(Tooltip Cases)"}]
+)
+def test_a_misspelled_suppression_field_stops_the_load(pair: dict[str, str]) -> None:
+    """It would otherwise read as "nothing suppressed" and serve the number the dashboard hides (hard rule 4)."""
+    e = entry({"Curve": CURVE_HASH}, suppressed_by=pair)
+    with pytest.raises(tb.TableauLayoutError, match="reads suppression from"):
+        list(tb.pages(e, serve(boot({"Curve": CURVE}, CURVE_DATA))))

@@ -477,6 +477,7 @@ def compile_metric(
         if end is not None:
             period_where.append(f"{col} <= {cast}")
             period_params.append(end)
+        period_where, period_params = _or_spans(ds.contract.column(tcol), period_where, period_params)
 
     group_cols = [dim(g) for g in group_by]
     # A sum never adds across a dimension the semantic model declares non-additive (its values overlap or count
@@ -552,6 +553,7 @@ def compile_metric(
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
+    mark_sel += _span_marks(ds, dims, group_by)
     # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
     through = [
         ds.contract.column(dims[g].column)
@@ -968,6 +970,32 @@ def period_mark_sql(column: Column, expr: str) -> str:
         for m, why in column.period_marks
     )
     return f"CASE {whens} END" if whens else "NULL"
+
+
+def _or_spans(column: Column, where: list[str], params: list[Any]) -> tuple[list[str], list[Any]]:
+    """A year filter that also keeps the column's whole spans ("All Time"): no year to compare, so each is kept for
+    any years asked, and its row says what it covers (period_span_sql)."""
+    spans = [label for label, _ in column.period_spans]
+    if not (spans and where):
+        return where, params
+    holds = ", ".join("?" for _ in spans)
+    return [f"(({' AND '.join(where)}) OR {_q(column.name)} IN ({holds}))"], [*params, *spans]
+
+
+def _span_marks(ds: Dataset, dims: Mapping[str, Any], group_by: Sequence[str]) -> list[str]:
+    """The period_mark of each time dimension grouped by that holds whole spans."""
+    columns = (ds.contract.column(dims[g].column) for g in group_by if g in dims and dims[g].type == "time")
+    return [period_span_sql(c, _q(c.name)) + " AS period_mark" for c in columns if c.period_spans]
+
+
+def period_span_sql(column: Column, expr: str) -> str:
+    """SQL for what a whole-span period covers, from the contract's periodSpans, else NULL."""
+    whens = " ".join(
+        f"WHEN CAST({expr} AS VARCHAR) = {_lit(label)} THEN "
+        f"{_lit(f'one total for the whole period {label!r} ({covers}), not a figure for any one year or range of years')}"
+        for label, covers in column.period_spans
+    )
+    return f"CASE {whens} END"
 
 
 # The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or

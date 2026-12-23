@@ -331,6 +331,18 @@ def _check_flags_kept(dataset: str, where: str, record: Mapping[str, Any], wante
             )
 
 
+def _check_declared_captions(dataset: str, view: TableauView, sheets: Mapping[str, Worksheet]) -> None:
+    """Refuse a suppressed_by field that no worksheet of the view has: a misspelled or renamed marker field would
+    otherwise read as "nothing suppressed" and serve the hidden number (hard rule 4)."""
+    captions = {c for name in view.worksheets if name in sheets for c in sheets[name].captions}
+    missing = sorted({x for pair in view.suppressed_by.items() for x in pair} - captions)
+    if captions and missing:
+        raise TableauLayoutError(
+            f"{dataset}: no worksheet of view {view.view} has the field {', '.join(missing)}, which the catalog "
+            "entry reads suppression from; the catalog entry needs review before this dashboard is read"
+        )
+
+
 def view_url(entry: CatalogEntry, view: str) -> str:
     base = entry.source.api_url.rstrip("/")
     return f"{base}/{view}?:embed=y&:showVizHome=no"
@@ -354,6 +366,7 @@ def pages(
     for view in spec.views:
         raw = fetcher(view_url(entry, view.view))
         sheets = read_worksheets(raw.content)
+        _check_declared_captions(entry.id, view, sheets)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
         tables: list[GuardTable] = []

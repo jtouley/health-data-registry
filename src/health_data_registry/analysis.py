@@ -184,7 +184,7 @@ def _one_year(s: Series, period: str) -> int:
     raise QueryRefused(
         "no_time_dimension",
         f"{s.label} is one figure for its whole period ('{period}'), not one for each year, so no yearly rate or "
-        "trend can be worked out from it. What to do next: Use get_series without years to see the figure as "
+        "trend can be worked out from it. What to do next: Use get_series to see the figure as "
         "published.",
     )
 
