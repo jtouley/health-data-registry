@@ -84,6 +84,7 @@ class Script:
     # What Chromium says of the download, one step per wait: (bytes so far, the size stated or 0, state).
     progress: list[tuple[int, int, str]] = field(default_factory=lambda: [(1, 0, "completed")])
     other_download: tuple[int, int, str] | None = None  # a step of another download, heard first
+    dom: str = ""  # what page.content() answers: the document after its scripts ran
 
 
 @dataclass
@@ -219,6 +220,9 @@ class FakePage:
             if r.request.resource_type == "document" and r.request.parent is None
         ]
         return self.script.returns or (pages or [None])[-1]
+
+    def content(self) -> str:
+        return self.script.dom
 
     def wait_for_timeout(self, ms: float) -> None:
         self.record["waits"] = self.record.get("waits", 0) + 1
@@ -1059,3 +1063,21 @@ def test_a_dropped_answer_from_an_address_asked_twice_is_never_read_as_the_first
         m.setitem(globals(), "FakeSession", Early)
         got = run(Script(responses=[Resp(VIEW), first]), capture=["/bootstrapSession/"])
     assert [c.content for c in got.captured] == [b""]
+
+
+def test_rendered_returns_the_document_after_its_scripts_ran() -> None:
+    shown = '<html><body><a href="https://dash.example.gov/views/Toy/TB">added by a script</a></body></html>'
+    got = run(Script(responses=[Resp(VIEW)], dom=shown), rendered=True)
+    assert (
+        got.page.content == shown.encode() and got.page.sha256 == hashlib.sha256(shown.encode()).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    ("dom", "limit", "code"),
+    [("<title>Just a moment...</title>", 1000, "blocked"), ("x" * 2000, 1000, "too_large")],
+)
+def test_a_rendered_challenge_or_oversized_document_is_refused(dom: str, limit: int, code: str) -> None:
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW)], dom=dom), rendered=True, max_bytes=limit)
+    assert e.value.code == code

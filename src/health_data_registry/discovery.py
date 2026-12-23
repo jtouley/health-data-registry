@@ -2,7 +2,7 @@
 
 Once a week (`.github/workflows/discovery.yml`, `health-data-registry discover`) the job:
 
-1. lists each portal in ``control_plane/discovery.yaml`` through the portal's own catalog API, on the publisher's
+1. lists each portal the private discovery settings name (discovery.yaml, private_settings.py) through the portal's own catalog API, on the publisher's
    own host, keeping only its official datasets, with the publisher's own metadata for each: name, description,
    column names, the data's last-updated date, category, licence and link. GET only, through the shared fetch core
    (fetch.py) to that one host;
@@ -16,7 +16,9 @@ Once a week (`.github/workflows/discovery.yml`, `health-data-registry discover`)
    do), for the workflow to upload to the private ops dataset ``health-data-registry-ops-source-index``.
 
 Nothing here loads a dataset or reads a data row. Every value that changes what is listed or asked (portals,
-hosts, model, questions, caps, day counts) is read from the config (hard rule 16).
+hosts, model, questions, caps, day counts) is read from those settings (hard rule 16). Because they change
+without a pull request, the limits are fixed here: HTTPS only, the one screen host, government portals only, at
+least GOVERNMENT_PACE_S between requests to one, and a run of at most MAX_RUN_MINUTES.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import io
 import json
 import logging
 import math
+import re
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
@@ -35,12 +38,43 @@ from pathlib import Path
 from typing import Any, Final, Literal
 from urllib.parse import urlencode, urlsplit
 
-from health_data_registry import fetch
-from health_data_registry.registry import load_yaml
+import yaml
+
+from health_data_registry import fetch, private_settings
+from health_data_registry.access import HostPace
+from health_data_registry.registry import is_government_host, load_yaml
 
 logger = logging.getLogger(__name__)
 
-CONFIG_PATH: Final = Path("control_plane/discovery.yaml")
+CONFIG_PATH: Final = Path(private_settings.DISCOVERY)
+# The least time between two requests to a government host (ADR 0013): no setting can shorten it.
+GOVERNMENT_PACE_S: Final = 10.0
+# The longest run: the workflow's job timeout leaves at least 20 minutes beyond it for setup and the upload.
+MAX_RUN_MINUTES: Final = 130
+# The most portals one run lists, and the one path of a portal's own catalog API: neither is a setting.
+MAX_PORTALS: Final = 10
+CATALOG_PATH: Final = "/api/catalog/v1"
+# The person-level safeguard (hard rule 4) has its floor here; the private settings can only make it stricter. The
+# cut-off can't go below the floor, the settings' terms are added to these, and the question behind the mark is this
+# one, word for word, so what population_level means can't be changed from outside the code.
+PERSON_LEVEL_FLOOR: Final = 0.5
+PERSON_LEVEL_TERMS: Final = (
+    "public use",
+    "line list",
+    "line-list",
+    "case-level",
+    "case level",
+    "patient-level",
+    "individual-level",
+    "person-level",
+    "record-level",
+    "microdata",
+)
+PERSON_LEVEL_QUESTION: Final = (
+    "Is the data aggregated to places or groups (nation, state, county, facility, age group), rather than one row "
+    "per individual person?"
+)
+_PORTAL_HOST: Final = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 KEY_ENV: Final = "GEMINI_API_KEY"
 KEY_HEADER: Final = "x-goog-api-key"
 # The one host the screen's key may be sent to, pinned here as well as named in the config: ADR 0025 makes this
@@ -134,6 +168,8 @@ class Config:
     # the config names neither, and then a busy page fails that portal's listing at once.
     listing_retries: int | None = None
     listing_max_wait_seconds: int | None = None
+    # The settings file's sha256 and dataset commit (private_settings.Settings.record), kept with each run.
+    settings: Mapping[str, str | None] = field(default_factory=dict)
 
     def catalog_url_for(self, portal: str) -> str:
         """The portal's own catalog endpoint: the config's URL with {portal} as the portal's domain."""
@@ -197,36 +233,36 @@ def _count(value: object, where: str, *, low: int = 1, high: int = 100_000) -> i
 
 def _question(name: object, raw: object) -> Question:
     if not isinstance(name, str) or not name.isidentifier() or name != name.lower():
-        raise DiscoveryError(f"{CONFIG_PATH}: a question name must be a snake_case word, not {name!r}.")
+        raise DiscoveryError(f"{CONFIG_PATH}: a question name must be a snake_case word.")
     if name in BASE_COLUMNS or name in TAIL_COLUMNS or name.endswith("_p"):
-        raise DiscoveryError(f"{CONFIG_PATH}: the question name {name!r} is taken by a stored column.")
+        raise DiscoveryError(f"{CONFIG_PATH}: a question name is one a stored column already takes.")
     if not isinstance(raw, Mapping) or set(raw) - {"type", "instructions", "criteria"}:
         raise DiscoveryError(
-            f"{CONFIG_PATH}: question {name} must have type, instructions and, if needed, criteria."
+            f"{CONFIG_PATH}: every question must have type, instructions and, if needed, criteria."
         )
     kind, text, criteria = raw.get("type"), raw.get("instructions"), raw.get("criteria")
     if kind not in QUESTION_TYPES:
         raise DiscoveryError(
-            f"{CONFIG_PATH}: question {name} has type {kind!r}; use one of {sorted(QUESTION_TYPES)}."
+            f"{CONFIG_PATH}: every question's type must be one of {', '.join(sorted(QUESTION_TYPES))}."
         )
     if not isinstance(text, str) or not text.strip():
-        raise DiscoveryError(f"{CONFIG_PATH}: question {name} needs its instructions.")
+        raise DiscoveryError(f"{CONFIG_PATH}: every question needs its instructions.")
     if kind == "noul" and criteria is not None:
-        raise DiscoveryError(f"{CONFIG_PATH}: question {name} is a yes-or-no question and takes no criteria.")
+        raise DiscoveryError(f"{CONFIG_PATH}: a yes-or-no question takes no criteria.")
     if kind == "choice" and not (
         isinstance(criteria, Mapping)
         and len(criteria) >= 2
         and all(isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in criteria.items())
     ):
         raise DiscoveryError(
-            f"{CONFIG_PATH}: question {name} needs two or more named choices, each described."
+            f"{CONFIG_PATH}: a choice question needs two or more named choices, each described."
         )
     if kind == "score" and not (
         isinstance(criteria, list)
         and len(criteria) >= 2
         and all(isinstance(v, str) and v.strip() for v in criteria)
     ):
-        raise DiscoveryError(f"{CONFIG_PATH}: question {name} needs a list of two or more score levels.")
+        raise DiscoveryError(f"{CONFIG_PATH}: a score question needs a list of two or more score levels.")
     return Question(name, kind, text, criteria)
 
 
@@ -236,28 +272,49 @@ def _and(keys: Iterable[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def load_config(root: Path) -> Config:
-    """The discovery config, read strictly: a file it can't use stops the run with the reason."""
+def _yaml_doc(source: private_settings.Settings) -> Any:
     try:
-        doc = load_yaml((root / CONFIG_PATH).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise DiscoveryError(
-            f"{CONFIG_PATH} can't be read ({type(e).__name__}); restore it from main."
-        ) from e
-    if not isinstance(doc, Mapping) or set(doc) != _KEYS or doc.get("version") != 1:
-        raise DiscoveryError(
-            f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}."
-        )
-    portals = doc["portals"]
+        return load_yaml(source.text)
+    except (ValueError, yaml.YAMLError) as e:
+        # from None: a parser's own message quotes the text, and a traceback must never print a setting.
+        raise DiscoveryError(f"{CONFIG_PATH} can't be read ({type(e).__name__}).") from None
+
+
+def load_config(folder: Path | None = None) -> Config:
+    """The discovery settings, from `folder` or the private dataset (private_settings.read), read strictly: none,
+    or a file it can't use, stops the run with the reason (SettingsUnavailable, DiscoveryError). No message here
+    quotes a value of the file: it is printed in public run logs."""
+    source = private_settings.read(private_settings.DISCOVERY, folder=folder)
+    try:
+        return _parse_config(source)
+    except DiscoveryError:
+        raise
+    except (
+        Exception
+    ) as e:  # any shape the checks didn't foresee: the plain refusal, never a value or a traceback
+        raise DiscoveryError(f"{CONFIG_PATH} has a value that can't be used ({type(e).__name__}).") from None
+
+
+def _portals(portals: object) -> tuple[str, ...]:
     if (
         not isinstance(portals, list)
-        or not portals
-        or not all(isinstance(p, str) and p and "/" not in p and p == p.lower() for p in portals)
+        or not 1 <= len(portals) <= MAX_PORTALS
+        or not all(isinstance(p, str) and _PORTAL_HOST.fullmatch(p) for p in portals)
     ):
         raise DiscoveryError(
-            f"{CONFIG_PATH}: portals must list one or more portal domains, such as data.cdc.gov."
+            f"{CONFIG_PATH}: portals must list 1 to {MAX_PORTALS} portal domains, such as data.cdc.gov."
         )
-    cat, scr, cur = doc["catalog_api"], doc["screen"], doc["currency"]
+    if len(set(portals)) != len(portals):
+        raise DiscoveryError(f"{CONFIG_PATH}: portals must name each portal once.")
+    if not all(is_government_host(p) for p in portals):
+        raise DiscoveryError(
+            f"{CONFIG_PATH}: every portal must be a government host (registry.is_government_host)."
+        )
+    return tuple(portals)
+
+
+def _keys(cat: object, scr: object, cur: object) -> None:
+    """The three blocks are mappings with exactly the keys each may have."""
     if not isinstance(cat, Mapping) or not _CATALOG_KEYS <= set(cat) <= _CATALOG_KEYS | _CATALOG_RETRY_KEYS:
         raise DiscoveryError(
             f"{CONFIG_PATH}: catalog_api must have {_and(_CATALOG_KEYS)}, and may have only those and the optional "
@@ -267,52 +324,91 @@ def load_config(root: Path) -> Config:
         raise DiscoveryError(
             f"{CONFIG_PATH}: catalog_api must have either both {_and(_CATALOG_RETRY_KEYS)} or neither."
         )
-    retry = set(cat) >= _CATALOG_RETRY_KEYS
     if not isinstance(scr, Mapping) or set(scr) != _SCREEN_KEYS:
         raise DiscoveryError(f"{CONFIG_PATH}: screen must have exactly {', '.join(sorted(_SCREEN_KEYS))}.")
     if not isinstance(cur, Mapping) or set(cur) != _CURRENCY_KEYS:
         raise DiscoveryError(
             f"{CONFIG_PATH}: currency must have exactly {', '.join(sorted(_CURRENCY_KEYS))}."
         )
-    questions = scr["questions"]
-    if not isinstance(questions, Mapping) or not questions:
-        raise DiscoveryError(f"{CONFIG_PATH}: screen.questions must name one or more questions.")
-    model = scr["model"]
-    if not isinstance(model, str) or not model.strip():
-        raise DiscoveryError(f"{CONFIG_PATH}: screen.model must name the model.")
-    terms = doc["person_level_terms"]
+
+
+def _catalog_url(template: object) -> str:
+    if template != f"https://{PORTAL}{CATALOG_PATH}":
+        raise DiscoveryError(
+            f"{CONFIG_PATH}: catalog_api.url must be the https URL https://{PORTAL}{CATALOG_PATH}, on each portal's "
+            "own host, so a listing is read only from the publisher's catalog API."
+        )
+    return str(template)
+
+
+def _cutoff(cutoff: object) -> float:
+    if (
+        isinstance(cutoff, bool)
+        or not isinstance(cutoff, int | float)
+        or not PERSON_LEVEL_FLOOR <= cutoff < 1
+    ):
+        raise DiscoveryError(
+            f"{CONFIG_PATH}: person_level_below must be a probability from {PERSON_LEVEL_FLOOR} (the floor fixed in "
+            "code, hard rule 4) to below 1."
+        )
+    return float(cutoff)
+
+
+def _terms(terms: object) -> tuple[str, ...]:
+    """The code's person-level terms with the settings' added."""
     if not isinstance(terms, list) or not terms or not all(isinstance(t, str) and t.strip() for t in terms):
         raise DiscoveryError(f"{CONFIG_PATH}: person_level_terms must list one or more words or phrases.")
-    template = cat["url"]
-    if not isinstance(template, str) or urlsplit(template).netloc != PORTAL:
+    return tuple(dict.fromkeys([*PERSON_LEVEL_TERMS, *(t.strip().lower() for t in terms)]))
+
+
+def _questions(questions: object) -> tuple[Question, ...]:
+    if not isinstance(questions, Mapping) or not questions:
+        raise DiscoveryError(f"{CONFIG_PATH}: screen.questions must name one or more questions.")
+    out = tuple(_question(k, v) for k, v in questions.items())
+    if Question("population_level", "noul", PERSON_LEVEL_QUESTION) not in out:
         raise DiscoveryError(
-            f"{CONFIG_PATH}: catalog_api.url must name each portal's own host as {PORTAL}, so a listing is read only "
-            "from the publisher's host."
+            f"{CONFIG_PATH}: screen.questions must keep population_level as the yes-or-no question fixed in code "
+            "(discovery.PERSON_LEVEL_QUESTION): person_level_below reads it (hard rule 4)."
         )
-    _https_url(template.replace(PORTAL, "portal.example"), "catalog_api.url")
-    cutoff = doc["person_level_below"]
-    if isinstance(cutoff, bool) or not isinstance(cutoff, int | float) or not 0 < cutoff < 1:
-        raise DiscoveryError(f"{CONFIG_PATH}: person_level_below must be a probability between 0 and 1.")
+    return out
+
+
+def _model(model: object) -> str:
+    if not isinstance(model, str) or not model.strip():
+        raise DiscoveryError(f"{CONFIG_PATH}: screen.model must name the model.")
+    return model
+
+
+def _parse_config(source: private_settings.Settings) -> Config:
+    doc = _yaml_doc(source)
+    if not isinstance(doc, Mapping) or set(doc) != _KEYS or doc.get("version") != 1:
+        raise DiscoveryError(
+            f"{CONFIG_PATH} must be a version 1 file with exactly {', '.join(sorted(_KEYS))}."
+        )
+    portals = _portals(doc["portals"])
+    cat, scr, cur = doc["catalog_api"], doc["screen"], doc["currency"]
+    _keys(cat, scr, cur)
+    retry = set(cat) >= _CATALOG_RETRY_KEYS
     recent = _count(cur["recent_days"], "currency.recent_days", high=3650)
     stale = _count(cur["stale_days"], "currency.stale_days", high=3650)
     if recent >= stale:
         raise DiscoveryError(f"{CONFIG_PATH}: currency.recent_days must be fewer than currency.stale_days.")
-    config = Config(
-        portals=tuple(portals),
-        catalog_url=template,
+    return Config(
+        portals=portals,
+        catalog_url=_catalog_url(cat["url"]),
         page_size=_count(cat["page_size"], "catalog_api.page_size", high=1000),
         max_pages=_count(cat["max_pages"], "catalog_api.max_pages", high=1000),
         screen_url=_screen_url(scr["url"]),
-        model=model,
+        model=_model(scr["model"]),
         description_chars=_count(scr["description_chars"], "screen.description_chars", low=100, high=8000),
         max_columns=_count(scr["max_columns"], "screen.max_columns", high=500),
         max_per_run=_count(scr["max_per_run"], "screen.max_per_run", low=0, high=100_000),
         max_retries=_count(scr["max_retries"], "screen.max_retries", low=0, high=20),
         max_wait_seconds=_count(scr["max_wait_seconds"], "screen.max_wait_seconds", high=3600),
-        max_run_minutes=_count(scr["max_run_minutes"], "screen.max_run_minutes", high=24 * 60),
-        questions=tuple(_question(k, v) for k, v in questions.items()),
-        person_level_below=float(cutoff),
-        person_level_terms=tuple(t.strip().lower() for t in terms),
+        max_run_minutes=_count(scr["max_run_minutes"], "screen.max_run_minutes", high=MAX_RUN_MINUTES),
+        questions=_questions(scr["questions"]),
+        person_level_below=_cutoff(doc["person_level_below"]),
+        person_level_terms=_terms(doc["person_level_terms"]),
         recent_days=recent,
         stale_days=stale,
         listing_retries=_count(cat["max_retries"], "catalog_api.max_retries", low=0, high=20)
@@ -321,13 +417,8 @@ def load_config(root: Path) -> Config:
         listing_max_wait_seconds=_count(cat["max_wait_seconds"], "catalog_api.max_wait_seconds", high=3600)
         if retry
         else None,
+        settings=source.record(),
     )
-    if "population_level" not in {q.name for q in config.questions if q.type == "noul"}:
-        raise DiscoveryError(
-            f"{CONFIG_PATH}: screen.questions must keep population_level (a yes-or-no question): person_level_below "
-            "reads it (hard rule 4)."
-        )
-    return config
 
 
 # ------------------------------------------------------------------------------------------------ the catalog
@@ -355,8 +446,16 @@ Getter = Callable[[str], bytes]
 Poster = Callable[[str, bytes, Mapping[str, str]], bytes]
 
 
-def _get(host: str) -> Getter:
+def _pace() -> HostPace:
+    return HostPace(GOVERNMENT_PACE_S, sleep=time.sleep, clock=time.monotonic)
+
+
+def _get(host: str, pace: HostPace | None = None) -> Getter:
+    pace = pace or _pace()
+
     def get(url: str) -> bytes:
+        if is_government_host(host):
+            pace.wait(url)
         return fetch.fetch(url, allowed_hosts=frozenset({host}), max_bytes=_CATALOG_MAX_BYTES).content
 
     return get
@@ -463,6 +562,28 @@ def _get_page(
             attempt += 1
 
 
+def _page_results(raw: bytes, page: int) -> tuple[list[Any], int | None]:
+    """One page's results, and the result set's size where the page states it."""
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise DiscoveryError(f"page {page + 1} of the catalog listing was not JSON") from e
+    results = doc.get("results") if isinstance(doc, Mapping) else None
+    if not isinstance(results, list):
+        raise DiscoveryError(f"page {page + 1} of the catalog listing had no results list")
+    size = doc.get("resultSetSize")
+    return results, size if isinstance(size, int) and not isinstance(size, bool) else None
+
+
+def _out_of_time(page: int, config: Config, deadline: float | None, clock: Callable[[], float]) -> bool:
+    """Whether the run's deadline has passed before page `page`; with no page read yet, the listing has failed."""
+    if deadline is None or clock() <= deadline:
+        return False
+    if page == 0:
+        raise DiscoveryError(f"{run_minutes_reached(config)} before this listing began")
+    return True
+
+
 def list_portal(
     domain: str,
     config: Config,
@@ -472,13 +593,16 @@ def list_portal(
     clock: Callable[[], float] = time.monotonic,
     deadline: float | None,
 ) -> tuple[list[Candidate], bool]:
-    """Every dataset the publisher catalog lists for one portal, and whether the listing stopped at max_pages. A busy
-    page is retried as the config allows (_get_page). deadline has no default: a caller passes the run's deadline,
-    or None on purpose for no bound but the config's retries and longest wait."""
+    """Every dataset the publisher catalog lists for one portal, and whether the listing was cut short: at max_pages,
+    or because the run's deadline passed before a page was asked for. A busy page is retried as the config allows
+    (_get_page). deadline has no default: a caller passes the run's deadline, or None on purpose for no bound but the
+    config's retries and longest wait."""
     get = get or _get(domain)
     found: dict[str, Candidate] = {}
     total: int | None = None
     for page in range(config.max_pages):
+        if _out_of_time(page, config, deadline, clock):
+            break
         query = urlencode(
             {
                 "domains": domain,
@@ -488,26 +612,18 @@ def list_portal(
                 "offset": page * config.page_size,
             }
         )
-        try:
-            raw = _get_page(
-                f"{config.catalog_url_for(domain)}?{query}",
-                domain,
-                page,
-                config,
-                get,
-                sleep=sleep,
-                clock=clock,
-                deadline=deadline,
-            )
-            doc = json.loads(raw)
-        except json.JSONDecodeError as e:
-            raise DiscoveryError(f"The catalog listing of {domain} was not JSON (page {page + 1}).") from e
-        results = doc.get("results") if isinstance(doc, Mapping) else None
-        if not isinstance(results, list):
-            raise DiscoveryError(f"The catalog listing of {domain} had no results list (page {page + 1}).")
-        size = doc.get("resultSetSize")
-        if isinstance(size, int) and not isinstance(size, bool):
-            total = size
+        raw = _get_page(
+            f"{config.catalog_url_for(domain)}?{query}",
+            domain,
+            page,
+            config,
+            get,
+            sleep=sleep,
+            clock=clock,
+            deadline=deadline,
+        )
+        results, size = _page_results(raw, page)
+        total = total if size is None else size
         for r in results:
             c = _candidate(domain, r) if isinstance(r, Mapping) else None
             if c is not None:
@@ -733,6 +849,32 @@ class RunReport:
     # Seconds the listings spent waiting on busy catalog pages: that time comes out of the run's minutes, before any
     # dataset is screened.
     listing_wait_seconds: float = 0.0
+    settings: dict[str, str | None] = field(default_factory=dict)
+    # What the run couldn't do, in words safe for a public log: a portal by its position in the settings, never by
+    # name. The names and the refusals' own text stay in the fields above, in the private run.json.
+    public_notes: list[str] = field(default_factory=list)
+
+
+def _public_reason(e: Exception) -> str:
+    """Why a listing failed, without the portal's name: DiscoveryError's own messages name none; a refused fetch's
+    may quote the URL, so only its code and status are repeated."""
+    if isinstance(e, fetch.FetchRefused):
+        status = f", status {e.status}" if e.status else ""
+        return f"the catalog refused or couldn't be reached ({e.code}{status})"
+    return str(e)
+
+
+def _public_notes(report: RunReport, portals: Sequence[str], failed: Mapping[str, str]) -> list[str]:
+    at = {domain: f"portal {n} of {len(portals)}" for n, domain in enumerate(portals, 1)}
+    notes = ["No DISCOVERY_SCREEN_KEY: nothing was screened this run."] if report.no_key else []
+    if report.screen_stopped:
+        notes.append(f"Screening stopped early: {report.screen_stopped}.")
+    notes += [
+        f"The listing of {at[d]} was cut short (catalog_api.max_pages or the run's minutes)."
+        for d in report.listings_cut_short
+    ]
+    notes += [f"The listing of {at[d]} failed ({why}); its last rows are kept." for d, why in failed.items()]
+    return notes
 
 
 def read_previous(folder: Path | None) -> dict[tuple[str, str], dict[str, str]]:
@@ -771,40 +913,21 @@ def run(
     of requests and the minutes), and mark each dataset that may hold one row per person."""
     deadline = clock() + config.max_run_minutes * 60
     started = (now or datetime.now(UTC)).isoformat(timespec="seconds")
-    report = RunReport(started_at=started, model=config.model, no_key=not key)
-    candidates: list[Candidate] = []
-    carried: list[dict[str, Any]] = []
+    report = RunReport(started_at=started, model=config.model, no_key=not key, settings=dict(config.settings))
 
     def listing_sleep(seconds: float) -> None:
         report.listing_wait_seconds += seconds
         sleep(seconds)
 
-    for domain in config.portals:
-        try:
-            listed, cut = list_portal(
-                domain, config, get=get, sleep=listing_sleep, clock=clock, deadline=deadline
-            )
-        except (fetch.FetchRefused, DiscoveryError) as e:
-            # One portal's outage doesn't cost the others' results, and its last answers are kept for next week.
-            report.listings_failed[domain] = str(e)
-            carried += [dict(r) for (d, _), r in previous.items() if d == domain]
-            continue
-        report.portals[domain] = len(listed)
-        if cut:
-            report.listings_cut_short.append(domain)
-        candidates += [Candidate(**{**asdict(c), "known": (domain.lower(), c.id) in known}) for c in listed]
+    candidates, carried, failed = _list_all(
+        config, known, previous, report, get=get, sleep=listing_sleep, clock=clock, deadline=deadline
+    )
     report.listed = len(candidates)
     report.known = sum(c.known for c in candidates)
     rows: list[dict[str, Any]] = []
     asked = 0
     for c in candidates:
-        row: dict[str, Any] = {"id": c.id, "domain": c.domain, "name": c.name, "updated": c.updated, "link": c.link,
-                               "known": c.known}  # fmt: skip
-        if c.stated_frequency:
-            row["stated_frequency"] = c.stated_frequency
-        same = None if c.known else overlap(c, (fields or {}).get(c.domain.lower(), {}))
-        if same is not None:
-            row |= {"overlap_source": same[0], "overlap_shared": same[1], "overlap_of": same[2]}
+        row = _listed_row(c, (fields or {}).get(c.domain.lower(), {}))
         prev = previous.get((c.domain, c.id))
         if prev is not None and _reusable(prev, c, config):
             row |= {col: prev.get(col, "") for col in config.score_columns()}
@@ -812,46 +935,133 @@ def run(
             report.kept_from_last_run += 1
         elif c.known:
             row["screen_note"] = "already in the registry's catalog; not screened"
-        elif key and not report.screen_stopped and clock() > deadline:
-            report.screen_stopped = run_minutes_reached(config)
-            row["screen_note"] = f"not screened yet ({report.screen_stopped})"
-            report.not_screened += 1
-        elif not key or report.screen_stopped or asked >= config.max_per_run:
-            row["screen_note"] = "not screened yet" + (
-                " (no key for the screen)"
-                if not key
-                else " (this run's cap reached)"
-                if not report.screen_stopped
-                else f" ({report.screen_stopped})"
-            )
-            report.not_screened += 1
         else:
-            asked += 1
-            try:
-                answers, tokens, cut = screen_one(
-                    c, config, key, post=post, sleep=sleep, clock=clock, deadline=deadline
-                )
-            except ScreenStopped as e:
-                report.screen_stopped = str(e)
-                row["screen_note"] = f"not screened yet ({e})"
-                report.not_screened += 1
-            except ScreenError as e:
-                row["screen_note"] = f"the screen gave no usable answer: {e}"
-                report.screen_errors += 1
+            if key and not report.screen_stopped and clock() > deadline:
+                report.screen_stopped = run_minutes_reached(config)
+            if not key or report.screen_stopped or asked >= config.max_per_run:
+                _not_yet(row, key, report)
             else:
-                row |= answers
-                row |= {
-                    "screened_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
-                    "model": config.model,
-                    "screen_version": config.screen_version,
-                    "description_cut": cut,
-                }
-                report.screened += 1
-                report.tokens += tokens
+                asked += 1
+                _screen_row(
+                    row,
+                    c,
+                    config,
+                    key,
+                    report,
+                    post=post,
+                    sleep=sleep,
+                    clock=clock,
+                    deadline=deadline,
+                    now=now,
+                )
         # A catalogued source is a reviewed entry, never screened: the mark is left empty (not assessed here).
         row["possibly_person_level"] = "" if c.known else possibly_person_level(row, config, c)
         rows.append(row)
+    report.public_notes = _public_notes(report, config.portals, failed)
     return candidates, rows + carried, report
+
+
+def _list_all(
+    config: Config,
+    known: set[tuple[str, str]],
+    previous: Mapping[tuple[str, str], Mapping[str, str]],
+    report: RunReport,
+    *,
+    get: Getter | None,
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    deadline: float,
+) -> tuple[list[Candidate], list[dict[str, Any]], dict[str, str]]:
+    """Every portal's datasets; the last run's rows kept for what couldn't be read; and each failed portal's reason
+    in words for a public log."""
+    pace = _pace()  # one for the run: two requests to one host are always GOVERNMENT_PACE_S apart
+    candidates: list[Candidate] = []
+    carried: list[dict[str, Any]] = []
+    failed: dict[str, str] = {}
+    for domain in config.portals:
+        try:
+            listed, cut = list_portal(
+                domain,
+                config,
+                get=get or _get(domain, pace),
+                sleep=sleep,
+                clock=clock,
+                deadline=deadline,
+            )
+        except (fetch.FetchRefused, DiscoveryError) as e:
+            # One portal's outage doesn't cost the others' results, and its last answers are kept for next week.
+            report.listings_failed[domain], failed[domain] = str(e), _public_reason(e)
+            carried += [dict(r) for (d, _), r in previous.items() if d == domain]
+            continue
+        report.portals[domain] = len(listed)
+        if cut:
+            report.listings_cut_short.append(domain)
+            if clock() > deadline:  # out of time, not out of pages: the unread datasets keep their last rows
+                carried += _unlisted(previous, domain, listed)
+        candidates += [Candidate(**{**asdict(c), "known": (domain.lower(), c.id) in known}) for c in listed]
+    return candidates, carried, failed
+
+
+def _listed_row(c: Candidate, sources: Mapping[str, frozenset[str]]) -> dict[str, Any]:
+    """A scored row as the listing alone gives it."""
+    row: dict[str, Any] = {"id": c.id, "domain": c.domain, "name": c.name, "updated": c.updated, "link": c.link,
+                           "known": c.known}  # fmt: skip
+    if c.stated_frequency:
+        row["stated_frequency"] = c.stated_frequency
+    same = None if c.known else overlap(c, sources)
+    if same is not None:
+        row |= {"overlap_source": same[0], "overlap_shared": same[1], "overlap_of": same[2]}
+    return row
+
+
+def _not_yet(row: dict[str, Any], key: str | None, report: RunReport) -> None:
+    why = "no key for the screen" if not key else report.screen_stopped or "this run's cap reached"
+    row["screen_note"] = f"not screened yet ({why})"
+    report.not_screened += 1
+
+
+def _screen_row(
+    row: dict[str, Any],
+    c: Candidate,
+    config: Config,
+    key: str,
+    report: RunReport,
+    *,
+    post: Poster | None,
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    deadline: float,
+    now: datetime | None,
+) -> None:
+    """The screen's answer for one dataset, or why there is none, into its row and the run's counts."""
+    try:
+        answers, tokens, cut = screen_one(
+            c, config, key, post=post, sleep=sleep, clock=clock, deadline=deadline
+        )
+    except ScreenStopped as e:
+        report.screen_stopped = str(e)
+        row["screen_note"] = f"not screened yet ({e})"
+        report.not_screened += 1
+    except ScreenError as e:
+        row["screen_note"] = f"the screen gave no usable answer: {e}"
+        report.screen_errors += 1
+    else:
+        row |= answers
+        row |= {
+            "screened_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
+            "model": config.model,
+            "screen_version": config.screen_version,
+            "description_cut": cut,
+        }
+        report.screened += 1
+        report.tokens += tokens
+
+
+def _unlisted(
+    previous: Mapping[tuple[str, str], Mapping[str, str]], domain: str, listed: Sequence[Candidate]
+) -> list[dict[str, Any]]:
+    seen = {c.id for c in listed}
+    return [dict(r) for (d, i), r in previous.items() if d == domain and i not in seen]
 
 
 def write_run(

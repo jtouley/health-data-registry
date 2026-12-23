@@ -60,6 +60,7 @@ from `naming.py`; it is created by the maintainer before its first run, except `
 | `jtouley/health-data-registry-ops-raw-archive` | Raw publisher bytes, fetch logs and raw records with their load metadata; created only when the raw archive is turned on |
 | `jtouley/health-data-registry-ops-release-gate` | The release gate's `SERVING`, `builds.jsonl` and `serving_log.jsonl`; created private by `refresh.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-sitemaps` | Weekly sitemap copies, latest page lists and diffs; created by `sitemaps.yml` on its first run |
+| `jtouley/health-data-registry-ops-source-index` | Dataset discovery runs, the maintainer's Michigan source list, and the weekly dashboard scan |
 | `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID), one per conference: `idweek`, `shea`, `apic`, `icid`. Created private on 17 Dec 2026, each holding only a dataset card until `crawl-doi.yml` uploads |
 | `jtouley/health-data-registry-private-mdhhs-measles-county` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
 | `jtouley/health-data-registry-private-detroit-dhd-covid-archive-daily` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
@@ -82,7 +83,7 @@ repositories one by one.
 | `HF_PUBLISH_TOKEN` (optional) | `health-data-registry` | Write |
 | `HF_SPACE_TOKEN` (optional) | `health-data-registry-mcp` | Write |
 | `HF_CRAWL_TOKEN` (optional) | The `private-` and `ops-` datasets | Read and write |
-| `HDR_PRIVATE_HF_TOKEN` (Space secret) | `health-data-registry-private-croi-abstracts-index`, `health-data-registry-private-croi-abstracts-text`, the four `health-data-registry-private-<conference>-abstracts`, and the six dashboard datasets (`health-data-registry-private-mdhhs-measles-county`, `...-detroit-dhd-*`) | Read |
+| `HDR_PRIVATE_HF_TOKEN` (Space secret) | `health-data-registry-private-croi-abstracts-index`, `health-data-registry-private-croi-abstracts-text`, the four `health-data-registry-private-<conference>-abstracts`, `health-data-registry-ops-source-index`, and the six dashboard datasets (`health-data-registry-private-mdhhs-measles-county`, `...-detroit-dhd-*`) | Read |
 
 When a repository is added or deleted, change any narrower token's list in the same pull request that changes
 this page.
