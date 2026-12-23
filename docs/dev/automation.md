@@ -301,8 +301,9 @@ nothing is loaded.
   earlier answers from `latest/`, and the upload removes any file of `latest/` the run didn't write. The Michigan
   source index in the same dataset (`latest/sources.csv`) is never touched.
 - **Secrets:** `DISCOVERY_SCREEN_KEY` and `DISCOVERY_HF_TOKEN`, in the `discovery` environment only (below).
-- **Limits:** the run stops screening at the config's `screen.max_run_minutes` and never waits past it; the job's
-  timeout is 30 minutes longer, so a slow week is kept, not killed. A download error from the Hub stops the job
+- **Limits:** the run stops listing and screening at the config's `screen.max_run_minutes`, never above
+  `discovery.MAX_RUN_MINUTES` (130), and never waits past it; the job's 150-minute timeout is at least 20 minutes
+  longer, so a slow week is kept, not killed. A download error from the Hub stops the job
   before anything is screened; only an empty `latest/` means "no earlier run". At most 10 portals, each named once,
   one 10-second pace per host for the run, and no catalog page is asked for after the run's minutes: the listing is
   reported cut short and its unread rows are kept from the last run. The public log and issue name a portal only by
