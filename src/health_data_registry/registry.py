@@ -53,6 +53,7 @@ _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # A publisher field name goes into generated SQL and dbt Jinja: braces, quotes, backslashes and control
 # characters are refused rather than escaped in every place it lands.
 _UNSAFE_FIELD = re.compile(r"[{}\\'\"`\x00-\x1f\x7f]")
+_UNSAFE_STATEMENT = re.compile(r"[{}\x00-\x1f\x7f]")
 # A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
 _DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
 
@@ -1739,6 +1740,87 @@ def _overlap(a: CaseStatusSpan, b: CaseStatusSpan) -> bool:
     return lo <= hi
 
 
+DATASET_STATUSES = ("provisional",)
+
+
+@dataclass(frozen=True)
+class DatasetStatus:
+    """A status the publisher states for its whole dataset (idDimensions.datasetStatus), quoted with its source."""
+
+    status: str
+    statement: str
+    source: str
+
+
+def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | None:
+    """The contract column idDimensions.provisionalFlag names, by its name or, as idDimensions' other entries may
+    be, by its publisher field; None for a mark written into the period itself ('2024*'), which is read from that
+    column's periodMarks, which quote what the mark means."""
+    if flag is None:
+        return None
+    by_name = next((c for c in cols if c.name == str(flag)), None)
+    by_field = next((c for c in cols if c.source_field == str(flag)), None)
+    if by_name is not None and by_field is not None and by_name is not by_field:
+        raise RegistryError(
+            f"{where}: idDimensions.provisionalFlag {flag!r} names column {by_name.name} and is the publisher "
+            f"field of column {by_field.name}; name the column meant, so it is never settled silently"
+        )
+    col = by_name or by_field
+    if col is None or col.physical_type != "VARCHAR":
+        raise RegistryError(
+            f"{where}: idDimensions.provisionalFlag must name a VARCHAR column of the contract, the column in "
+            f"which the publisher marks provisional rows (got {flag!r})"
+        )
+    return None if col.period_marks else col.name
+
+
+def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
+    """idDimensions.datasetStatus, checked: a status it knows, the publisher's statement quoted in plain text, and
+    the https page it was read from (hard rule 1)."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise RegistryError(f"{where}: idDimensions.datasetStatus must be a mapping")
+    st, said, src = (str(raw.get(k) or "").strip() for k in ("status", "statement", "source"))
+    if _UNSAFE_STATEMENT.search(said):
+        # The statement is written into the generated SQL that dbt renders as a template: a brace would run there
+        # and differ from the answer's own text, and a control character never belongs in a quote.
+        raise RegistryError(
+            f"{where}: idDimensions.datasetStatus.statement quotes the publisher in plain text, with no brace or "
+            "control character"
+        )
+    url = urlsplit(src)
+    if st not in DATASET_STATUSES or not said or url.scheme != "https" or not url.hostname:
+        raise RegistryError(
+            f"{where}: idDimensions.datasetStatus needs status ({' or '.join(DATASET_STATUSES)}), the publisher's "
+            "own statement quoted, and the https source it was read from (hard rule 1)"
+        )
+    return DatasetStatus(st, said, src)
+
+
+def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str | None, DatasetStatus | None]:
+    """The provisional column and the dataset-wide status an idDimensions declaration names, checked: the column
+    is a text column of the contract, and a dataset-wide status quotes the publisher with an https source."""
+    if value is None:
+        return None, None
+    if not isinstance(value, Mapping):
+        raise RegistryError(f"{where}: idDimensions value must be a mapping")
+    flag = _provisional_flag(value.get("provisionalFlag"), where, cols)
+    status = _dataset_status(value.get("datasetStatus"), where)
+    if status is not None and flag is not None:
+        raise RegistryError(
+            f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the publisher's "
+            "per-row mark is the one to read, so declare one of them"
+        )
+    marked = next((c.name for c in cols if c.period_marks), None)
+    if status is not None and marked is not None:
+        raise RegistryError(
+            f"{where}: idDimensions declares a dataset-wide status, but column {marked} has periodMarks; the "
+            "publisher's mark on each period is the one to read, so declare one of them"
+        )
+    return flag, status
+
+
 @dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
@@ -1755,6 +1837,8 @@ class Contract:
     # unconfirmed, e.g. ("caseDefinitions", "which CSTE definition applies each year ..."): an answer that reads
     # across that declaration quotes it, rather than assuming the declaration is complete.
     open_questions_about: tuple[tuple[str, str], ...] = ()
+    # Every openQuestions item, with its physician's wording and the conditions it affects where declared (#1063).
+    open_question_items: tuple[OpenQuestion, ...] = ()
     # The rule, if any, by which the publisher suppresses or marks unreliable values (from its own codebook).
     unreliable: UnreliableSpec = field(default_factory=lambda: UnreliableSpec("none", "Not stated."))
     # What a place means here (e.g. "patient residence"); "unresolved: ..." blocks GBD comparisons by place.
@@ -1793,6 +1877,13 @@ class Contract:
     def conformed_places(self) -> tuple[ConformedPlace, ...]:
         """The places conformedDimensions names (fixed, or per publisher label)."""
         return self.conformed.places if self.conformed else ()
+
+    # idDimensions.provisionalFlag: the column in which the publisher marks a row provisional (not empty on exactly
+    # those rows, its mark kept as published), so every answer row says how final the publisher says it is.
+    provisional_column: str | None = None
+    # idDimensions.datasetStatus: the publisher's own statement of a status that holds for every row, where it
+    # marks none per row (issue #191).
+    dataset_status: DatasetStatus | None = None
 
     @property
     def unreliable_rule(self) -> str:
@@ -2188,6 +2279,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     )
     cols = _with_place_names(cols, conformed)
     total_s = str(total).strip()
+    provisional_column, dataset_status = _id_dimensions(obj_custom.get("idDimensions"), expected_id, cols)
     return Contract(
         id=expected_id,
         version=version,
@@ -2195,8 +2287,11 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         columns=tuple(cols),
         total_rows=None if total_s.lower() == "none" else total_s,
         table_shape=str(obj_custom.get("tableShape", "")),
-        open_questions=tuple(q for q, _ in _open_questions(oq, expected_id)),
-        open_questions_about=tuple((a, q) for q, a in _open_questions(oq, expected_id) if a),
+        open_questions=tuple(q.question for q in _open_questions(oq, expected_id)),
+        open_questions_about=tuple(
+            (q.about, q.question) for q in _open_questions(oq, expected_id) if q.about
+        ),
+        open_question_items=_open_questions(oq, expected_id),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_text(top_custom.get("geographyBasis")),
@@ -2213,6 +2308,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
+        provisional_column=provisional_column,
+        dataset_status=dataset_status,
     )
 
 
@@ -2287,28 +2384,125 @@ def _check_case_definitions(value: Any, where: str) -> None:
 OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
 
 
-def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
-    """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
-    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
-    one of OPEN_QUESTION_ABOUT."""
+# What an answer that returns a source's figures says about the source's open questions (the contract's
+# openQuestions: what isn't yet confirmed with the publisher about how its figures read), in a physician's words
+# (#289, hard rule 2). A question is quoted only in its own physician's wording (`plain`); the rest are written for
+# the maintainer, in the contract's own terms, so an answer counts them and says where each is set out (hard rule
+# 12). A question that declares the conditions it affects travels only with answers about one of them (#1063).
+UNCONFIRMED_PLAIN = "Not yet confirmed with the publisher: {plain}"
+UNCONFIRMED = (
+    "{count} about how this source's figures read {verb} not yet confirmed with the publisher, so a figure may not "
+    "mean what it seems to. What to do next: describe_dataset sets out each one."
+)
+
+
+def unconfirmed_notes(ds: Dataset, conditions: Iterable[str] | None = None) -> list[str]:
+    """The notes an answer that returns this source's figures carries for its open questions (#289): each question
+    with a physician's wording, quoted; then how many others there are. A question that declares the conditions it
+    affects is left out of an answer about none of them; no conditions (an answer not about named conditions, such
+    as query_sql) carries every question, the side that never hides one."""
+    asked = set(conditions or ()) or None
+    mine = [
+        q
+        for q in ds.contract.open_question_items
+        if asked is None or not q.conditions or asked & q.conditions
+    ]
+    notes = [UNCONFIRMED_PLAIN.format(plain=q.plain) for q in mine if q.plain]
+    n = sum(1 for q in mine if not q.plain)
+    if n:
+        count = (
+            ("One question" if n == 1 else f"{n} questions")
+            if not notes
+            else ("One other question" if n == 1 else f"{n} other questions")
+        )
+        notes.append(UNCONFIRMED.format(count=count, verb="is" if n == 1 else "are"))
+    return notes
+
+
+@dataclass(frozen=True)
+class OpenQuestion:
+    """One openQuestions item: the question as written for the maintainer, the top-level customProperty it leaves
+    unconfirmed (`about`, or ''), its physician's wording (`plain`, or ''), and the condition labels it affects
+    (empty: every figure of the source)."""
+
+    question: str
+    about: str = ""
+    plain: str = ""
+    conditions: frozenset[str] = frozenset()
+
+
+_OPEN_QUESTION_KEYS = frozenset({"question", "about", "plain", "affects"})
+# A word written the way a field or a function is named (caseDefinitions, get_series): never in a physician's words.
+_FIELD_WORD = re.compile(r"\b(?:[a-z]+[A-Z]\w*|[a-z]+_[a-z_]+)\b")
+
+
+def _affected_conditions(item: Mapping[str, Any], where: str) -> frozenset[str]:
+    """An openQuestions item's `affects: {conditions: [...]}`: the condition labels whose figures it may change;
+    empty without it (every figure of the source)."""
+    if "affects" not in item:
+        return frozenset()
+    affects = item["affects"]
+    labels = affects.get("conditions") if isinstance(affects, Mapping) else None
+    ok = (
+        isinstance(affects, Mapping)
+        and set(affects) == {"conditions"}
+        and isinstance(labels, list)
+        and labels
+    )
+    if not ok or not all(isinstance(c, str) and c.strip() for c in labels or ()):
+        raise RegistryError(
+            f"{where}: an openQuestions item's affects is {{conditions: [...]}}, a non-empty list of the condition "
+            "labels whose figures it may change"
+        )
+    return frozenset(labels or ())
+
+
+def _open_question(item: Mapping[str, Any], where: str) -> OpenQuestion:
+    """One openQuestions mapping, checked: its question, and any of about, plain and affects."""
+    texts = [item[k] for k in ("question", "about", "plain") if k in item]
+    if (
+        "question" not in item
+        or not set(item) <= _OPEN_QUESTION_KEYS
+        or not all(isinstance(v, str) and v.strip() for v in texts)
+    ):
+        raise RegistryError(
+            f"{where}: an openQuestions item is a string, or {{question}} with any of about, plain and affects, "
+            "each about and plain as text"
+        )
+    about = str(item.get("about") or "")
+    if about and about not in OPEN_QUESTION_ABOUT:
+        raise RegistryError(
+            f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, not "
+            f"{about!r}"
+        )
+    plain = " ".join(str(item.get("plain") or "").split())
+    if bad := _FIELD_WORD.search(plain):
+        raise RegistryError(
+            f"{where}: an openQuestions item's plain wording is for a physician, so it names no field or tool "
+            f"({bad.group(0)!r})"
+        )
+    return OpenQuestion(str(item["question"]), about, plain, _affected_conditions(item, where))
+
+
+def _open_questions(items: Any, where: str) -> tuple[OpenQuestion, ...]:
+    """Each openQuestions item: a plain string (the question), or a mapping with `question` and any of `about` (the
+    top-level customProperty the question leaves unconfirmed, one of OPEN_QUESTION_ABOUT), `plain` (the question in
+    a physician's words, which answers quote) and `affects: {conditions: [...]}` (the condition labels whose figures
+    it may change; without it, every figure of the source)."""
     if not isinstance(items, list):
         raise RegistryError(f"{where}: openQuestions is a list")
-    out: list[tuple[str, str]] = []
-    for q in items:
-        if isinstance(q, Mapping):
-            if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
-                raise RegistryError(
-                    f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
-                )
-            if q["about"] not in OPEN_QUESTION_ABOUT:
-                raise RegistryError(
-                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
-                    f"not {q['about']!r}"
-                )
-            out.append((q["question"], q["about"]))
-        else:
-            out.append((str(q), ""))
-    return out
+    return tuple(_open_question(q, where) if isinstance(q, Mapping) else OpenQuestion(str(q)) for q in items)
+
+
+def _check_open_question_conditions(dataset: str, contract: Contract, answered: set[str]) -> None:
+    """An open question's affected conditions are matched to the conditions an answer is about, as condition
+    caveats are, so each must be one a series answers: else the question would never reach an answer (#1063)."""
+    if stray := sorted({c for q in contract.open_question_items for c in q.conditions} - answered):
+        raise RegistryError(
+            f"{dataset}: an openQuestions item's affects names {', '.join(map(repr, stray))}, which no series "
+            "answers; name a series' condition in the semantic model (or, with generic series, a label in "
+            "conditions.labels)"
+        )
 
 
 def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
@@ -3864,6 +4058,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             "condition's caveats by a series' condition in the semantic model (or, with generic series, a label in "
             "conditions.labels)"
         )
+    _check_open_question_conditions(entry.id, contract, answered)
     # A case status is looked up by the label a row's series carries (tools.row_case_status), so each must be one.
     labels = {s.condition for s in semantic.series} | set(entry.conditions.labels)
     if stray := sorted({s.condition for s in contract.case_status_spans} - labels):
@@ -3987,6 +4182,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 "overlap or count different things; filter each to one value"
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
+    _check_period_status_readable(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
     _check_covariate(entry, semantic)
@@ -4072,6 +4268,26 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
                 f"{entry.id}: coverage of {p.place_key} from {p.valid_from} to {p.valid_to or 'now'} lies outside "
                 f"the catalog's years ({first} to {last or 'now'})"
             )
+
+
+def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
+    """A running total says how final it is from the week it is read at (query._compile_cumulative), which does not
+    read idDimensions yet: refuse the pair rather than let a declared status go unread."""
+    if not (contract.provisional_column or contract.dataset_status):
+        return
+    running = [m.name for m in semantic.metrics if m.aggregation == "cumulative_latest"]
+    if running:
+        raise RegistryError(
+            f"{dataset}: idDimensions declares a provisional status, but metric {running[0]} is a running total "
+            "(cumulative_latest), whose answers don't read that declaration yet; drop one of them"
+        )
+    newest = [m.name for m in semantic.metrics if m.newest_release is not None]
+    if newest:
+        # A newest-release read fills a period a release leaves out with an empty row, which would carry no status.
+        raise RegistryError(
+            f"{dataset}: idDimensions declares a provisional status, but metric {newest[0]} reads the newest "
+            "release (newest_release), whose filled-in rows carry no status yet; drop one of them"
+        )
 
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).

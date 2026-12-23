@@ -20,6 +20,11 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline
+from health_data_registry.period_status import (
+    period_status_sql,
+    select_period_status,
+    summed_period_status_sql,
+)
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -31,6 +36,7 @@ from health_data_registry.registry import (
     is_single_value,
     label_key,
     standing_notes,
+    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -593,6 +599,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        # The intermediate model's per-row period_status (period_status.py), told for the rows this total adds:
+        # how many the publisher marks provisional, or its statement for the whole dataset.
+        select_period_status(sel, out_cols, summed_period_status_sql(ds.contract))
         sql = _select(sel, table, where_sql)
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -653,6 +662,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        # The intermediate model's period_status column (period_status.py), read with the same generated SQL
+        # until answers read the gate-passed build (ADR 0020): never derived here.
+        select_period_status(sel, out_cols, period_status_sql(ds.contract))
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]
@@ -2626,6 +2638,7 @@ class Engine:
             m = self.manifests[i]
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
+            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
             caveats += [f"{i}: {n}" for n in standing_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
@@ -2821,7 +2834,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    notes[:0] = standing_notes(ds)
+    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

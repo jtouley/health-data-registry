@@ -31,6 +31,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
+from health_data_registry.period_status import row_status
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -63,6 +64,7 @@ from health_data_registry.registry import (
     norm_label,
     spelling_key,
     standing_notes,
+    unconfirmed_notes,
 )
 
 Fmt = Literal["csv", "json"]
@@ -3916,7 +3918,7 @@ def series_rows(
         if s.location_dimension
         else None
     )
-    running = "period_status" in at
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     told = breakdown_notes(out["rows"], out["columns"], n_keys)
@@ -3927,8 +3929,9 @@ def series_rows(
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
-        # Every row says how final it is, so a running total part way through a year never reads as final.
-        mark = str(get(r, "period_status") or get(r, "period_mark") or "")
+        # Every row says how final it is, so a running total part way through a year never reads as final and a
+        # row the publisher marks provisional says so (the contract's idDimensions or periodMarks declares where).
+        mark = row_status(get(r, "period_mark"), get(r, "period_status"))
         status = mark or "the publisher marks no provisional or final status for this row"
         # An empty value keeps its period's status beside it (a part year stays a part year).
         also = f"; {mark}" if mark else ""
@@ -4086,6 +4089,7 @@ def _dataset_notes(
     notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions)]
+    notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
     notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
