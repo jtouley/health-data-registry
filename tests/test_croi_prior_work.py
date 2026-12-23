@@ -199,19 +199,14 @@ def test_a_no_excerpt_refusal_is_in_plain_words(reg: Registry, tmp_path: Path) -
     assert str(why.value) == "CROI Foundation's abstract text could not be matched to these abstracts."
 
 
-def test_the_hosted_server_shows_no_excerpt_from_a_store_not_yet_checked(
-    reg: Registry, tmp_path: Path
-) -> None:
+def test_the_hosted_server_never_quotes_an_abstract(reg: Registry, tmp_path: Path) -> None:
+    """CROI's text is never public, and anyone can reach the hosted server (ADR 0027): titles and links only."""
     eng = _lake(reg, tmp_path)
     eng.hosted = True
-    text = reg.get(TEXT)
-    assert not text.golive.ready
-    with pytest.raises(QueryRefused) as why:
-        eng.excerpts(text, [("101", 2025)], ["abstract_number", "year"])
-    assert why.value.code == "not_checked_yet"
-    eng.hosted = False
-    got, _ = eng.excerpts(text, [("101", 2025)], ["abstract_number", "year"])
-    assert list(got) == [("101", "2025")] and got[("101", "2025")].startswith("Background Tenofovir")
+    out = _json(tools.find_prior_work(reg, eng, condition="hiv", conference="CROI", fmt="json"))
+    rows = _rows(out)
+    assert rows and all(r["link"] and r["excerpt"] == "none shown (read it at the link)" for r in rows)
+    assert "Background" not in str(out) and "terms keep its abstract text off this shared server" in str(out)
 
 
 def test_query_sql_never_reads_the_croi_text_store(reg: Registry, tmp_path: Path) -> None:
@@ -489,10 +484,39 @@ def test_describe_and_provenance_never_offer_the_text_store_as_a_table(reg: Regi
     }
 
 
-def test_the_hosted_server_gives_no_provenance_for_a_text_store_not_yet_checked(
+def test_the_hosted_server_gives_a_text_stores_provenance_without_its_text(
     reg: Registry, tmp_path: Path
 ) -> None:
     eng = _lake(reg, tmp_path)
     eng.hosted = True
     prov = _json(tools.get_provenance(reg, eng, source_id=TEXT, fmt="json"))
-    assert prov["refused"] == "not_checked_yet"
+    assert "refused" not in prov and "Background" not in str(prov)
+
+
+def test_the_hosted_server_never_returns_text_whose_licence_keeps_it_private(
+    reg: Registry, tmp_path: Path
+) -> None:
+    ds = reg.get("idweek_abstracts")
+    rows = []
+    for n, tier in (("1", "private"), ("2", "public"), ("3", "link_only")):
+        row = dict.fromkeys(ds.contract.column_names)
+        row |= {"doi": f"10.1/{n}", "conference": "IDWeek", "year": 2025, "title": f"Title {n}",
+                "doi_url": f"https://doi.org/10.1/{n}", "page_url": f"https://doi.org/10.1/{n}",
+                "abstract_text": f"Synthetic text {n}", "abstract_tier": tier,
+                "granularity": "abstract", "metadata_sources": "crossref", "metadata_terms": "CC0",
+                "source_url": "https://api.crossref.org/x", "raw_sha256": "a" * 64,
+                "retrieved_at": "2025-10-01T00:00:00+00:00"}  # fmt: skip
+        rows.append({k: v for k, v in row.items() if k in ds.contract.column_names})
+    private.write_rows(tmp_path, ds, "year=2025", rows, complete=True, replace=True)
+    ask = "SELECT i.title, i.abstract_text FROM idweek_abstracts AS i ORDER BY i.title"
+    probe = "SELECT title FROM idweek_abstracts WHERE abstract_text ILIKE '%text 1%'"
+
+    def read(sql: str, hosted: bool) -> list[Any]:
+        eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False, hosted=hosted)
+        return [tuple(r) for r in eng.query_sql(sql)["rows"]]
+
+    assert read(ask, hosted=True) == [("Title 1", None), ("Title 2", "Synthetic text 2"), ("Title 3", None)]
+    assert read(probe, hosted=True) == []  # nor can a filter tell what the text holds
+    assert (
+        len([r for r in read(ask, hosted=False) if r[1]]) == 3
+    )  # a maintainer's own computer reads its own store
