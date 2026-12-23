@@ -443,7 +443,7 @@ def _load(
     try:
         _wait_turn(page.loc, robots=robots, paced=paced)
         return fetch(page.loc, frozenset({host}))
-    except Exception as e:  # noqa: BLE001 - one page's failure is recorded; the run continues
+    except Exception as e:  # one page's failure is recorded; the run continues
         _fail_load(page, host, e, run, out=out)
         return None
 
@@ -464,7 +464,7 @@ def _open_page(
         return
     try:
         run.found.extend(dashboards_on(body, page.loc, config))
-    except Exception as e:  # noqa: BLE001 - a page too large to read is recorded; the run continues
+    except Exception as e:  # a page too large to read is recorded; the run continues
         _fail_load(page, host, e, run, out=out)
         return
     run.checkpoint.scanned[page.loc] = _lastmod(page)
@@ -734,7 +734,7 @@ def list_tableau_tabs(
             continue
         try:
             extra.extend(tabs_on(body, url, config, item))
-        except Exception as e:  # noqa: BLE001 - a dashboard page that can't be read is recorded
+        except Exception as e:  # a dashboard page that can't be read is recorded
             _fail_load(page, host, e, run, out=out)
             continue
         book = workbook_of(url) or url
