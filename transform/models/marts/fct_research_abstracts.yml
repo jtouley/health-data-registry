@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - source_id
@@ -338,11 +338,10 @@ models:
           severity: warn
   - name: abstract_tier
     data_type: varchar
-    description: 'Where the abstract''s text may go under its licence: public (CC BY or CC0, shareable with every
-      attribution field), private (another Creative Commons licence: the text may be kept but not published) or
-      link_only (no text may be kept; read it at the DOI link). This is about the text''s licence, not where the
-      row lives: every row of this table is in the private tier, whatever its abstract_tier. The text itself is
-      never in this table.'
+    description: 'What the abstract''s licence allows for its text: public (CC BY or CC0, shareable with every attribution
+      field), private (another Creative Commons licence: not republished) or link_only (a publisher''s own or unknown
+      licence, or no text from any API). This is about the text''s licence, not where the row lives: every row of
+      this table is in the private tier, whatever its abstract_tier. The text itself is never in this table.'
     meta:
       logical_type: string
       physical_type: VARCHAR

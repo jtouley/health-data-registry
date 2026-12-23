@@ -705,7 +705,7 @@ def build_server(
         years: str | None = None,
         conference: str | None = None,
         count_by: list[str] | None = None,
-        with_text: bool = False,
+        with_text: bool = True,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -717,8 +717,9 @@ def build_server(
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
         SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
-        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. A CROI
-        abstract comes with a short excerpt beside its link, never the whole text. The answer says which
+        Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false
+        gives the short list without the text): cite it and put its findings in your own words. A CROI abstract's
+        text comes with CROI's copyright line. The answer says which
         conferences and years it searched, in full, in part or not at all, and how many abstracts matched in each,
         never presents a partial list as complete and never says "no match" for a year that isn't fully indexed;
         no match never shows that a topic is unstudied."""

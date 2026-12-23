@@ -17,6 +17,7 @@ select
   "design_tags" as "design_tags",
   "data_source_tags" as "data_source_tags",
   "geography_tags" as "geography_tags",
+  "parse_problems" as "parse_problems",
   "source_url" as "source_url",
   "raw_sha256" as "raw_sha256",
   "retrieved_at" as "retrieved_at",

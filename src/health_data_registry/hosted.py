@@ -12,8 +12,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
-- Bound to 127.0.0.1 unless told otherwise; bound anywhere else without HDR_SIGNING_KEY, it warns at start that page
-  pins won't survive a restart (warn_unsigned). The Host and Origin headers are checked (DNS-rebinding protection)
+- Bound to 127.0.0.1 unless told otherwise; bound anywhere else without HDR_SIGNING_KEY or the platform's
+  SPACE_SIGNING_SECRET, it warns at start that page pins won't survive a restart (warn_unsigned). The Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
 - One deadline per tool call (HDR_TOOL_TIMEOUT_S, default 200 s, under claude.ai's 240 s) that caps every
   fetch, retry and download (deadline.py); one call reads the engine at a time, and a call that can't get the
@@ -75,7 +75,7 @@ from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import BUSY, DeadlineExceeded, HelpersBusy, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
-from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, wire_size
+from health_data_registry.paging import MIN_PAGE_CHARS, configured_key, page_budget, wire_size
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
 from health_data_registry.registry import SOURCES_OFF_ENV, Registry, RegistryError
 from health_data_registry.server import Fmt, Out
@@ -161,17 +161,19 @@ def _loopback(host: str) -> bool:
 
 
 def warn_unsigned(host: str, environ: Mapping[str, str] | None = None) -> bool:
-    """Log one warning when the server binds an address other machines can reach and HDR_SIGNING_KEY is unset.
+    """Log one warning when the server binds an address other machines can reach and no signing secret is set
+    (paging.SIGNING_KEY_ENVS).
 
-    Without the secret, page pins are signed with a random per-process key, so every restart or Space wake-up turns
+    Without one, page pins are signed with a random per-process key, so every restart or Space wake-up turns
     the pins clinicians hold into refusals (start again from page 1). The line names the setting only: no address,
     no value. Returns whether it warned."""
     env = os.environ if environ is None else environ
-    if _loopback(host) or env.get(SIGNING_KEY_ENV, "").strip():
+    if _loopback(host) or configured_key(env):
         return False
     log.warning(
-        "%s is unset on a server other machines can reach: page pins are signed with a per-process key and stop "
-        "working after every restart; set it as a secret (docs/dev/hosting.md, step 4)",
+        "%s is unset on a server other machines can reach, and the platform gives no SPACE_SIGNING_SECRET: page pins "
+        "are signed with a per-process key and stop working after every restart; set it as a secret "
+        "(docs/dev/hosting.md, step 4)",
         SIGNING_KEY_ENV,
     )
     return True
@@ -337,7 +339,7 @@ GUARD_KINDS = frozenset({"busy", "poisoned"})
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
     "age_groups_mismatch", "bad_argument", "unknown_tool", "bad_contract_rule", "banded_running_total", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
-    "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
+    "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable", "challenge_page",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "slice_spent", "damaged", "dns_failed", "dormant", "duplicate_key",
     "empty", "empty_filter", "empty_read", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
     "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",

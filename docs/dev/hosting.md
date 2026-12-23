@@ -88,7 +88,10 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
-  its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
+  its query reads. A private or restricted source's table is the one the server already built and checked in its
+  own memory: the child is handed its column names, exact types and values, and only creates and inserts it (no
+  model or check runs again, and nothing is written to disk); a column holding one value on every row, such as the
+  list of page hashes a read's rows carry, is sent and held once. The child clears its environment (no Space secret reaches it), sends its stdout and stderr to
   `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` and `RLIMIT_DATA` to the same bound
   (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0 and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON
   reply (never pickle) over a pipe, with every row and two content-free numbers it read from `/proc/self/status`
@@ -159,9 +162,9 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
-  (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
-  `HDR_SIGNING_KEY`, else a random per-process key (pins then stop working after a restart, and the clinician is
-  told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
+  (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is derived from the Space secret
+  `HDR_SIGNING_KEY`, else Hugging Face's own `SPACE_SIGNING_SECRET`, else a random per-process key (pins then stop
+  working after a restart, and the clinician is told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
   server at another hub commit; a pin may name only a `release-<date>` tag, never a bare commit. A later page
   whose rows differ from page 1's in number or keys is refused, never mixed; a call that runs out of time is
   refused whole, never answered with the sources it managed to read. The hosted server resolves the newest release once per process,
@@ -316,9 +319,12 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    in git and a build without them stops. `deploy-space.yml` fills in both from the release it deploys and
    uploads `space/`. To deploy newer code, cut a release; never point them at a branch.
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
-4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
-   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart or a wake from sleep
-   (without it, `serve --http` on any address but loopback logs a warning at start that it is unset);
+4. Settings, Variables and secrets. Nothing to set for signing: a Space has
+   [`SPACE_SIGNING_SECRET`](https://huggingface.co/docs/hub/spaces-overview), unique to it and the same across
+   restarts, rebuilds and replicas, so pins survive them. To use your own key instead, or rotate it, set the secret
+   `HDR_SIGNING_KEY` (32 or more random characters, for example
+   `python -c "import secrets; print(secrets.token_hex(32))"`). With neither, `serve --http` on any address but
+   loopback logs a warning at start. Set by hand:
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
    (read-only) for the private stores and the
    [private settings](automation.md#private-settings); `HDR_SOURCES_OFF` to switch sources off. Never put a token or
