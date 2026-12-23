@@ -10,6 +10,9 @@ on every pull request before it). A dispatch may pass --input-base to go further
 ancestor of the computed base, so no change is skipped. A red run never moves the base, so the next run covers its
 range again.
 
+base also names the newest earlier run on main that recorded what a partial plan left out (queue_run, blank when
+none), so the plan job can take those modules first.
+
 issues: one open issue per originating pull request (or commit, when its subject names no PR), labelled
 `mutation-survivors`, listing the mutants nothing killed and linking the run. A survivor belongs to the newest
 commit since the base that changed a line of its function (git blame), or else to the newest one that changed its
@@ -40,6 +43,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/mutation.yml"
 WORKFLOW_FILE = "mutation.yml"
 LABEL = "mutation-survivors"
+# The artifact "Mutation result" writes: what a run's plan left out, oldest first.
+QUEUE_ARTIFACT = "left-out-modules"
 # A workflow's GITHUB_TOKEN issue starts no issue-triage.yml run (#343), so the issue carries its triage labels itself;
 # the survivors' area depends on the functions, so the maintainer picks it.
 TRIAGE_LABELS = ("needs-triage",)
@@ -79,6 +84,24 @@ def last_green_sha(get: _github_api.GetJson, repo: str) -> str | None:
         ):
             return sha
     return None
+
+
+def last_queue_run(get: _github_api.GetJson, repo: str) -> str:
+    """The id of the newest finished mutation run on main that left a record of what it left out, or ""."""
+    query = urllib.parse.urlencode({"branch": "main", "status": "completed", "per_page": PER_PAGE})
+    runs = (get(f"/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs?{query}") or {}).get(
+        "workflow_runs"
+    ) or []
+    for run in runs:  # newest first
+        number = str(run.get("id", ""))
+        if not number.isdecimal() or run.get("path", WORKFLOW) != WORKFLOW:
+            continue
+        found = get(f"/repos/{repo}/actions/runs/{number}/artifacts?name={QUEUE_ARTIFACT}") or {}
+        if any(
+            a.get("name") == QUEUE_ARTIFACT and not a.get("expired") for a in found.get("artifacts") or []
+        ):
+            return number
+    return ""
 
 
 def first_base() -> str:
@@ -256,8 +279,9 @@ def main(
             print(f"Mutating what changed on main since {why}.", file=sys.stderr)
             print(base)
             if a.github_output:
+                queue_run = last_queue_run(get, a.repo)
                 with a.github_output.open("a", encoding="utf-8") as f:
-                    f.write(f"base={base}\n")
+                    f.write(f"base={base}\nqueue_run={queue_run}\n")
             return 0
         if a.cmd != "issues":
             raise AssertionError(f"unknown command {a.cmd!r}")  # only `issues` reaches the write path below
