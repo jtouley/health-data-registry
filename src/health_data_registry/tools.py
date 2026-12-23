@@ -2345,6 +2345,15 @@ def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
     return list(dict.fromkeys(split))
 
 
+def _subgroup_kinds_asked(registry: Registry, low: str) -> dict[str, bool]:
+    """Which subgroup kinds the question asks about. The same answer serves every source, so a long question is
+    searched once rather than once per source."""
+    return {
+        kind: bool(ws) and coverage.phrase_pattern(ws).search(low) is not None
+        for kind, ws in registry.words.subgroup_question_words.items()
+    }
+
+
 def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, bool]:
     """Why a source can or can't answer a question asked by one subgroup kind, as (reason, rules it out); ("",
     False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
@@ -2877,6 +2886,7 @@ def suggest_datasets(
     coarser: list[tuple[str, list[str]]] = []  # (source, the named places it reports as a whole): context
     rows: list[list[Any]] = []
     partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
+    subgroup_asked = _subgroup_kinds_asked(registry, low)
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -2988,8 +2998,8 @@ def suggest_datasets(
         # offered, never the lead (#1021).
         beside_gate = _beside_gate(registry, ds, hits, asked, gate_asked)
         why_not.extend(_gated_why(registry, ds, hits, asked, topic_words))
-        for kind, ws in registry.words.subgroup_question_words.items():
-            if coverage.phrase_pattern(ws).search(low):
+        for kind, asked_kind in subgroup_asked.items():
+            if asked_kind:
                 split_why, rules_out = _subgroup_reason(registry, ds, kind)
                 subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
                 if split_why:
