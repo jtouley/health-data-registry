@@ -12982,7 +12982,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -13035,7 +13035,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
         as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
-        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        or Crossref's text-mining licence when that is all it gives (such a licence never makes the text republishable);
         empty when no API gives one.)
     - name: abstract_number
       data_type: varchar
@@ -13044,13 +13044,13 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
-        link-only rows.)
+        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
+        empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
-      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
-        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
-        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
+        allows for its text: public (CC BY or CC0, with every attribution field), private (another Creative Commons
+        licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
     - name: authors
       data_type: varchar
       description: Publisher field authors, as text; read into authors (Authors in published order, as the first
@@ -13205,7 +13205,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/croi_abstracts_index.odcs.yaml
       load: snapshot
       load_key: []
@@ -13224,6 +13224,7 @@ sources:
       - document_sha256
       - document_url
       - geography_tags
+      - parse_problems
       - poster_url
       - session_type
       - title
@@ -13241,9 +13242,9 @@ sources:
     - name: Abstract Number
       data_type: varchar
       description: Publisher field Abstract Number, as text; read into abstract_number (The abstract or electronic
-        poster number CROI gives it, as the abstract page's sidebar prints it (e.g. 957); the listing's number and
-        the heading's must be the same, or the crawl stops. Numbers restart each meeting, so read it with the year.
-        Not CROI's internal page id.)
+        poster number CROI gives it, as the abstract page's sidebar prints it such as 957,, as printed; empty when
+        the page shows none. A listing link or heading that prints another number is named in parse_problems. Numbers
+        restart each meeting, so read it with the year. Not CROI's internal page id.)
     - name: Authors
       data_type: varchar
       description: Publisher field Authors, as text; read into authors (Authors' names exactly as CROI lists them
@@ -13251,11 +13252,11 @@ sources:
     - name: Session Title
       data_type: varchar
       description: Publisher field Session Title, as text; read into session_title (The session's number and title
-        as published, e.g. (P-A1) and its topic.)
+        as published, such as (P-A1) and its topic.)
     - name: category
       data_type: varchar
       description: Publisher field category, as text; read into category (The topic CROI filed the abstract under,
-        as the page's own category class names it (e.g. hiv-prevention), written as CROI writes it.)
+        as the page's own category class names it (for example hiv-prevention), written as CROI writes it.)
     - name: condition_tags
       data_type: varchar
       description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
@@ -13295,6 +13296,11 @@ sources:
       data_type: varchar
       description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
         in the title or text by our fixed word rules.)
+    - name: parse_problems
+      data_type: varchar
+      description: Publisher field parse_problems, as text; read into parse_problems (What the registry couldn't
+        read from this abstract's page, field by field, in plain words; empty when everything was read. Metadata
+        the registry adds; it holds no text from the page.)
     - name: poster_url
       data_type: varchar
       description: Publisher field poster_url, as text; read into poster_url (Link to the poster PDF on CROI's site,
@@ -13302,11 +13308,13 @@ sources:
     - name: session_type
       data_type: varchar
       description: Publisher field session_type, as text; read into session_type (How the work was presented, as
-        the page's own session-type class names it (e.g. poster or oral-abstract), written as CROI writes it.)
+        the page's own session-type class names it (for example poster or oral-abstract), written as CROI writes
+        it.)
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as its page's heading prints
-        it, after the number and dash.)
+        it, without the abstract's own number and dash where the heading starts with them (2025 on); empty when
+        the page has no heading.)
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (The year of the CROI meeting the abstract was
@@ -13327,7 +13335,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/croi_abstracts_text.odcs.yaml
       load: snapshot
       load_key: []
@@ -13356,9 +13364,9 @@ sources:
     - name: body
       data_type: varchar
       description: Publisher field body, as text; read into abstract_text (The abstract body as shown on its page
-        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; private
-        store only. Shown only as an excerpt of at most 280 characters and half the text, whichever is shorter,
-        beside the abstract's link.)
+        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; kept
+        in its private store, never in a public release. Given in full with its citation and link (the maintainer's
+        decision of 23 Dec 2026).)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at
@@ -13391,7 +13399,7 @@ sources:
       model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
       complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -13444,7 +13452,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
         as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
-        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        or Crossref's text-mining licence when that is all it gives (such a licence never makes the text republishable);
         empty when no API gives one.)
     - name: abstract_number
       data_type: varchar
@@ -13453,13 +13461,13 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
-        link-only rows.)
+        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
+        empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
-      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
-        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
-        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
+        allows for its text: public (CC BY or CC0, with every attribution field), private (another Creative Commons
+        licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
     - name: authors
       data_type: varchar
       description: Publisher field authors, as text; read into authors (Authors in published order, as the first
@@ -13614,7 +13622,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -13667,7 +13675,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
         as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
-        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        or Crossref's text-mining licence when that is all it gives (such a licence never makes the text republishable);
         empty when no API gives one.)
     - name: abstract_number
       data_type: varchar
@@ -13676,13 +13684,13 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
-        link-only rows.)
+        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
+        empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
-      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
-        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
-        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
+        allows for its text: public (CC BY or CC0, with every attribution field), private (another Creative Commons
+        licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
     - name: authors
       data_type: varchar
       description: Publisher field authors, as text; read into authors (Authors in published order, as the first
@@ -13837,7 +13845,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -13890,7 +13898,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_licence, as text; read into abstract_licence (The article's licence
         as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/, or an id such as cc-by),
-        or Crossref's text-mining licence when that is all it gives (such a licence never allows keeping the text);
+        or Crossref's text-mining licence when that is all it gives (such a licence never makes the text republishable);
         empty when no API gives one.)
     - name: abstract_number
       data_type: varchar
@@ -13899,13 +13907,13 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
-        link-only rows.)
+        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
+        empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
-      description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
-        may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
-        e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
+      description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
+        allows for its text: public (CC BY or CC0, with every attribution field), private (another Creative Commons
+        licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).)'
     - name: authors
       data_type: varchar
       description: Publisher field authors, as text; read into authors (Authors in published order, as the first

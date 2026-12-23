@@ -234,8 +234,8 @@ class Supplement(_Strict):
     evidence: str  # where the supplement-to-conference mapping comes from
     # abstract: one DOI per abstract. congress: one DOI for the whole abstract book (one record per year).
     granularity: Literal["abstract", "congress"] = "abstract"
-    # by_licence: keep text where the article licence allows (doi_abstracts.abstract_tier). link_only: never keep
-    # text, whatever an API says (e.g. a subscriber-only supplement): metadata and the DOI link only.
+    # by_licence: the row's tier is read from the article licence (doi_abstracts.abstract_tier). link_only: its tier
+    # is link_only whatever an API says (e.g. a subscriber-only supplement). Neither decides whether text is kept.
     text_policy: Literal["by_licence", "link_only"] = "by_licence"
     # False until a real sample harvest has shown the route (ISSN, filters, licences) answers as catalogued; an
     # unverified year harvests one record at most (a route check), never a full year. Which conference year a

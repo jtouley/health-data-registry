@@ -68,7 +68,20 @@ def _text_row(n: str, year: int, body: str) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
-    return load_registry()
+    """The registry with an excerpt limit on CROI's text, which its contract no longer declares (the maintainer's
+    decision of 23 Dec 2026): the limit still holds for any text column that does declare one."""
+    registry = load_registry()
+    ds = registry.datasets[TEXT]
+    columns = [replace(c, excerpt=Excerpt(max_chars=280, max_share=0.5)) if c.name == "abstract_text" else c
+               for c in ds.contract.columns]  # fmt: skip
+    registry.datasets[TEXT] = replace(ds, contract=replace(ds.contract, columns=columns))
+    return registry
+
+
+def test_croi_text_is_declared_to_be_given_in_full() -> None:
+    ds = load_registry().get(TEXT)
+    assert not ds.contract.excerpt_only
+    assert ds.entry.private_store and ds.entry.hosting == "private" and not ds.entry.licence.redistribution
 
 
 def _lake(reg: Registry, lake: Path, *, text: bool = True) -> Engine:
@@ -209,19 +222,19 @@ def test_the_hosted_server_never_quotes_an_abstract(reg: Registry, tmp_path: Pat
     assert "Background" not in str(out) and "terms keep its abstract text off this shared server" in str(out)
 
 
-def test_query_sql_never_reads_the_croi_text_store(reg: Registry, tmp_path: Path) -> None:
-    eng = _lake(reg, tmp_path)
-    for sql in (f"SELECT abstract_text FROM {TEXT}", f"SELECT abstract_number FROM {TEXT}"):
-        out = _json(tools.query_sql(eng, sql, fmt="json"))
-        assert out["refused"] == "excerpt_only" and "SECRET" not in str(out)
-        assert "find_prior_work" in out["next_step"]
-    assert TEXT not in eng.manifests  # refused before the store was read
-    with pytest.raises(QueryRefused, match="quote its abstract text only briefly") as why:
-        eng.manifest(TEXT)
-    assert str(why.value).count("abstract text") == 1
-    # The metadata index is still a table query_sql reads (it holds no text).
-    ok = _json(tools.query_sql(eng, f"SELECT abstract_number, year FROM {INDEX} ORDER BY 1, 2", fmt="json"))
-    assert ok["rows"] == [["101", 2025], ["101", 2026], ["102", 2025]]
+def test_query_sql_reads_the_croi_text_as_its_contract_now_says(tmp_path: Path) -> None:
+    """The shipped contract declares no excerpt limit: a local query_sql reads the text, with CROI's copyright line,
+    and the hosted server still keeps it off."""
+    registry = load_registry()
+    eng = _lake(registry, tmp_path)
+    sql = f"SELECT abstract_text FROM {TEXT}"
+    out = _json(tools.query_sql(eng, sql, fmt="json"))
+    assert out["rows"] == [[BODY]] * 3
+    assert any("Abstract text © CROI Foundation" in n for n in out["notes"])
+    eng.hosted = True
+    for name in (TEXT, TEXT.upper(), f'"{TEXT.title()}"'):
+        hidden = _json(tools.query_sql(eng, f"SELECT abstract_text FROM {name}", fmt="json"))
+        assert hidden["rows"] == [[None]] * 3
 
 
 # ------------------------------------------------------------------------------------------------ coverage
@@ -332,7 +345,7 @@ def test_a_croi_word_matched_in_titles_only_says_so(reg: Registry, tmp_path: Pat
 # ------------------------------------------------------------------------------------------------ semantics
 
 
-def test_croi_abstracts_are_counted_by_number_and_year_and_by_each_tag(reg: Registry, tmp_path: Path) -> None:
+def test_croi_abstracts_are_counted_by_page_and_by_each_tag(reg: Registry, tmp_path: Path) -> None:
     eng = _lake(reg, tmp_path)
     whole = eng.query_metric(INDEX, "abstract_count")
     assert whole["rows"][0][0] == 3  # 101 of 2025 and 101 of 2026 are two abstracts
@@ -370,11 +383,11 @@ def test_a_key_with_an_empty_part_is_a_suppressed_row_never_an_abstract(reg: Reg
     types = ", ".join(f'"{c.name}" {c.physical_type}' for c in ds.contract.columns)
     con.execute(f'CREATE TABLE "{INDEX}" ({types})')
     cols = [c.name for c in ds.contract.columns]
-    for n, y in (("101", 2025), ("102", 2025), ("102", 2025), ("103", None), (None, 2026)):
+    for page in ("p/101", "p/102", "p/102", None, None):
         con.execute(
-            f'INSERT INTO "{INDEX}" ("abstract_number", "year", "conference") VALUES (?, ?, ?)', [n, y, CROI]
+            f'INSERT INTO "{INDEX}" ("page_url", "year", "conference") VALUES (?, 2025, ?)', [page, CROI]
         )
-    assert {"abstract_number", "year"} <= set(cols)
+    assert {"page_url", "year"} <= set(cols)
     row = dict(
         zip(compiled.columns, con.execute(compiled.sql, compiled.params).fetchone() or (), strict=False)
     )
@@ -404,9 +417,9 @@ def test_a_multi_valued_dimension_is_never_read_as_one_value(reg: Registry) -> N
 def test_the_croi_abstract_entity_is_checked_at_both_ends(reg: Registry) -> None:
     index, text = reg.get(INDEX), reg.get(TEXT)
     own = index.semantic.primary_entity()
-    assert own is not None and own.columns == ["abstract_number", "year"]
+    assert own is not None and own.columns == ["page_url"]
     wrong = index.semantic.model_dump()
-    wrong["entities"][0]["columns"] = ["abstract_number"]
+    wrong["entities"][0]["columns"] = ["abstract_number", "year"]
     wrong["measures"][0]["entity"] = None
     with pytest.raises(RegistryError, match="primary key"):
         _cross_check(index.entry, index.contract, SemanticModel.model_validate(wrong))
@@ -415,7 +428,7 @@ def test_the_croi_abstract_entity_is_checked_at_both_ends(reg: Registry) -> None
     with pytest.raises(RegistryError, match="names no other model's primary entity"):
         _check_entities([index, replace(text, semantic=SemanticModel.model_validate(orphan))])
     swapped = text.semantic.model_dump()
-    swapped["entities"][0]["columns"] = ["year", "abstract_number"]
+    swapped["entities"][0]["columns"] = ["year"]
     with pytest.raises(RegistryError, match="same types, in the same order"):
         _check_entities([index, replace(text, semantic=SemanticModel.model_validate(swapped))])
     twice = index.semantic.model_dump()
@@ -427,7 +440,7 @@ def test_the_croi_abstract_entity_is_checked_at_both_ends(reg: Registry) -> None
     with pytest.raises(ValueError, match="primary entity"):
         SemanticModel.model_validate(loose)
     plain = index.semantic.model_dump()
-    plain["measures"][0]["entity"] = None
+    plain["measures"][0].update(entity=None, column="abstract_number")  # not the one-column key
     with pytest.raises(RegistryError, match="one-column primary key"):
         _cross_check(index.entry, index.contract, SemanticModel.model_validate(plain))
 

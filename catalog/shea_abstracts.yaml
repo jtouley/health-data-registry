@@ -19,7 +19,7 @@ geography:
 - world
 shape: registry
 grain: 'One row is one SHEA Spring abstract (one DOI) in one conference year: title, authors as published, journal,
-  the DOI link, its licence, our own rule-based tags and, only where its licence allows, its text.'
+  the DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
 refresh: annual
 licence:
   id: doi-abstracts-mixed
@@ -144,7 +144,7 @@ caveats:
 - An abstract is not a peer-reviewed paper; many are never published in full.
 - 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal
   supplement published under one DOI each.'
-- Abstract text is kept only where its licence is Creative Commons; otherwise read the abstract at its DOI link.
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, read the abstract at its DOI link.
 - Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with

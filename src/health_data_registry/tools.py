@@ -6272,6 +6272,20 @@ def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | 
     return None
 
 
+def _unread_note(engine: Engine, ds: Dataset, name: str, lo: int, hi: int) -> list[str]:
+    """Where a source reads abstracts from its own pages, how many of the years searched didn't parse in full."""
+    if "parse_problems" not in ds.contract.column_names:
+        return []
+    sql = _sql("SELECT count(*) FROM", _q(ds.id), "WHERE parse_problems IS NOT NULL AND year BETWEEN ? AND ?")
+    unread = int(engine.select(ds.id, sql, [lo, hi])[1][0][0])
+    if not unread:
+        return []
+    return [
+        f"{name}: {unread} abstract(s) in the years searched couldn't be read in full from the conference's page (a "
+        "title, number or text may be blank), so a search can miss them; read them at the link."
+    ]
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -6409,6 +6423,7 @@ def find_prior_work(
         held_text = _abstract_col(ds, "abstract_text")
         if asked and held_text == "NULL":
             titles_only.append(name)
+        notes += _unread_note(engine, ds, name, lo, hi)
         for _, term in asked:
             pred, ps, ruled[term] = _term_sql(term, held_text)
             where.append(pred)
@@ -6426,7 +6441,7 @@ def find_prior_work(
             if with_text
             else ["NULL", "NULL", "NULL", "NULL"]
         )
-        # One abstract: its DOI, or its contract's key where it has none (CROI: abstract number and year), so the
+        # One abstract: its DOI, or its contract's key where it has none (CROI: its page's address), so the
         # count follows the declared grain whatever page the abstract was read from; its link is its page.
         abstract = _abstract_col(ds, "doi", _key_sql(ds))
         sql = _sql(
@@ -6559,7 +6574,7 @@ def find_prior_work(
         out = [[*k, len(v)] for k, v in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
         notes.insert(
             0,
-            "Counts of abstracts, each counted once (by its DOI, or by its abstract number and year where it has "
+            "Counts of abstracts, each counted once (by its DOI, or by its page's address where it has "
             "none), worked out here from the abstracts that matched. A year the "
             "index holds with no match counts 0; a year it doesn't hold has no row, never 0."
             + (

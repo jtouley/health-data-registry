@@ -5,13 +5,15 @@ publisher: "Conference on Retroviruses and Opportunistic Infections (CROI Founda
 level: international
 country: null
 # Not in the research_landscape area: find_prior_work searches the metadata index (croi_abstracts_index), and reads
-# this store only for a short excerpt of each abstract it lists (through the croi_abstract entity), never whole.
+# this store for the text of each abstract it lists (through the croi_abstract entity). Full text with its citation
+# and link is the maintainer's decision of 23 Dec 2026: CROI shows it on its public website, and a fellow needs the
+# whole abstract to paraphrase, cite and test what it found. The store stays private and out of the public release.
 research_areas: [infectious_disease]
 id_areas: [hiv, stis, hepatitis, tb]
 years: {start: 2022, end: 2026}  # the years the crawl indexes (source.html_table.listing.years)
 geography: [world]
 shape: registry
-grain: "One row is the text of one CROI abstract in one conference year (abstract number plus year), as shown on its page on CROI's site."
+grain: "One row is the text of one CROI abstract page of one conference year, as shown on CROI's site."
 refresh: annual
 licence:
   id: croi-abstract-text
@@ -45,7 +47,9 @@ source:
   # One crawl builds both private stores: croi_abstracts_index and croi_abstracts_text share this block exactly
   # (private_listing.group). Structure read 24 Nov 2026: 10 results a listing page, "1277 Results" above them; on
   # each abstract page the heading "<number> - <title>", the body in the article's entry-content, and a sidebar of
-  # labelled blocks.
+  # labelled blocks. Before 2025 (read 23 Dec 2026) the heading and the listing's link print the title alone; the
+  # sidebar still prints the number. Nothing below refuses a page: the crawl saves it, and what can't be read from
+  # it is left empty and counted by the contract's quality rules.
   html_table:
     shape: listing
     listing:
@@ -55,24 +59,24 @@ source:
       item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
       item_path_pattern: "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9][a-z0-9-]*)/"
       item_year_group: 1  # <number>-<year> must be of the listing's own year; a title address carries none
-      # The listing's link reads "<number> - <title>"; that number must be the page's own Abstract Number, and the
-      # number at the start of its heading.
+      # The number is the sidebar's "Abstract Number". Where the heading starts with that number and a dash, the
+      # title is what follows; otherwise the whole heading is the title, so "HIV-1 - ..." is never cut.
       item_number:
         link_text_pattern: "(?s)\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+.+"
         field: "Abstract Number"
         field_pattern: "\\s*([A-Za-z0-9][A-Za-z0-9.-]*)\\s*"
-        also: {heading_number: "([A-Za-z0-9][A-Za-z0-9.-]*)"}
+        number_like: "[0-9]+"
+        heading:
+          field: heading
+          pattern: "([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+(.+)"
+          title: title
+      # Every abstract page is a WordPress "single-abstract" page; a reply without that is not one, and stops the crawl.
+      page_selector: "body.single-abstract"
+      expected: [body, Authors]
       results_count_selector: "p.abstract-search-results-count"
       results_count_pattern: "(?i)\\s*([0-9,]+)\\s+results?\\s*"
       fields: {heading: "h1.entry-title"}
   extensions:
-    # The heading's number and title, each exactly as printed (the whole heading is kept as `heading` too).
-    - name: text_parts
-      hook: parse
-      args:
-        selector: "h1.entry-title"
-        pattern: "([A-Za-z0-9][A-Za-z0-9.-]*)\\s+[–—-]\\s+(.+)"
-        into: [heading_number, title]
     - {name: block_text, hook: parse, args: {fields: {body: "article.abstract div.entry-content"}}}
     - name: sidebar_fields
       hook: parse
@@ -81,7 +85,6 @@ source:
         label_selector: "h4"
         value_selector: "div.abstract-sidebar-text"
         labels: ["Abstract Number", "Session Title", "Authors"]
-        required: ["Abstract Number"]
     - name: page_attributes
       hook: parse
       args:
@@ -93,7 +96,7 @@ codebook_url: https://www.croiconference.org/search-abstracts/
 caveats:
   - "Abstract text © CROI Foundation: copy or print for personal, non-commercial use only. Kept only in this source's private store, never published."
   - "Poster PDFs and figures are never copied; they are linked on CROI's site."
-  - "find_prior_work shows only a short excerpt of each abstract's text, beside its link, never the whole text; read the abstract in full on CROI's site. No other tool reads this text, and query_sql never reads this table."
+  - "Abstract search gives each abstract's full text with its citation and the link to CROI's page (the maintainer's decision of 23 Dec 2026). Paraphrase and cite it; don't copy it into your own work."
 contract: contracts/croi_abstracts_text.odcs.yaml
 semantic_model: semantic/croi_abstracts_text.yaml
 status: draft

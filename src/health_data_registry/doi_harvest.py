@@ -23,8 +23,9 @@ attempt is a row in the fetch log (``fetch_log/source=<source>/``). Each row rec
 that answered for it: ``source_url``/``raw_sha256``/``retrieved_at`` for the Crossref page that listed it, and
 ``openalex_*`` and ``europepmc_*`` for the enriching answers, so each value leads back to the bytes it came from.
 robots.txt, each API's published rate limit and Retry-After are honoured (crawl.fetcher), and the time spent
-waiting out crawl delays is capped (CRAWL_DELAY_BUDGET_S). Abstract text is stored only where its licence allows
-(``abstract_tier``); otherwise the row is metadata and a link.
+waiting out crawl delays is capped (CRAWL_DELAY_BUDGET_S). Abstract text is kept whenever an API returns it,
+whatever its licence (the maintainer's decision of 23 Dec 2026); the licence and the tier read from it
+(``abstract_tier``, ``text_policy``) are stored beside it as facts.
 
 It runs from the command line, the Python API or a workflow script, never inside the MCP server.
 """
@@ -210,7 +211,7 @@ def row(
         "published": a.published,
         "doi_url": link,
         **research_tags.tag_record(a.title, a.abstract),
-        cols.text: a.abstract if tier != "link_only" else None,
+        cols.text: a.abstract,
         str(cols.text_tier): tier,
         str(cols.text_licence): a.licence,
         "metadata_sources": "; ".join(a.apis),
@@ -238,13 +239,12 @@ def keep_stored(
     new: dict[str, Any],
     old: dict[str, Any] | None,
     *,
-    sup: Supplement,
     missed: set[str],
     cols: ResearchColumns,
 ) -> dict[str, Any]:
     """A new row, with what an API that couldn't be read this run (``missed``) gave the stored row kept: its
-    provenance, the PubMed ids and, unless the year is link only, the text with its tier and licence (taken
-    together, never mixed). A value the new row has always wins."""
+    provenance, the PubMed ids and the text with its tier and licence (taken together, never mixed). A value the new
+    row has always wins."""
     if old is None or not missed:
         return new
     out = dict(new)
@@ -255,12 +255,7 @@ def keep_stored(
             out[c] = out.get(c) or old.get(c)
     for c in cols.ids:
         out[c] = out.get(c) or old.get(c)
-    if (
-        out.get(cols.text) is None
-        and old.get(cols.text)
-        and sup.text_policy != "link_only"
-        and old.get(str(cols.text_tier)) in ("public", "private")
-    ):
+    if out.get(cols.text) is None and old.get(cols.text):
         for col in (cols.text, str(cols.text_tier), str(cols.text_licence)):
             out[col] = old.get(col)
         out.update(research_tags.tag_record(str(out["title"]), str(out[cols.text])))
@@ -356,7 +351,6 @@ def harvest(
         keep_stored(
             row(a, sup=sup, prov=origin[d], conference_name=name, cols=cols, enriched=enriched.get(d)),
             stored.get((d,)),
-            sup=sup,
             missed=missed,
             cols=cols,
         )

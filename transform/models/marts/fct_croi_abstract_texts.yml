@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: fct_croi_abstract_texts
-  description: 'One row per CROI abstract number and meeting year in the private text store''s complete years, none
-    removed, none added, and no text. Grain: abstract_number x year, the source contract''s primary key.'
+  description: 'One row per CROI abstract page in the private text store''s complete years, none removed, none added,
+    and no text. Grain: page_url, the source contract''s primary key.'
   config:
     materialized: table
     contract:
@@ -14,11 +14,10 @@ models:
   meta:
     contract: contracts/models/fct_croi_abstract_texts.odcs.yaml
     contract_id: fct_croi_abstract_texts
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
-    - abstract_number
-    - year
+    - page_url
     conformed_dimensions:
       place:
         none: 'Abstract text has no one place: each study names its own.'
@@ -29,7 +28,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_croi_abstract_texts_one_row_per_abstract_number_year
+      name: fct_croi_abstract_texts_one_row_per_page_url
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -41,17 +40,15 @@ models:
       arguments:
         to: ref('fct_croi_abstracts')
         columns:
-        - abstract_number
-        - year
+        - page_url
         to_columns:
-        - abstract_number
-        - year
+        - page_url
       config:
         severity: warn
   columns:
   - name: abstract_number
     data_type: varchar
-    description: The abstract's number at its meeting, as in fct_croi_abstracts.
+    description: The abstract's number at its meeting, as in fct_croi_abstracts; empty when its page shows none.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -59,8 +56,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_croi_abstract_texts_abstract_number_filled
+        config:
+          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at.
