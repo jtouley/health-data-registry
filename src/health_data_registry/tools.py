@@ -367,6 +367,7 @@ def _haystack(ds: Dataset) -> set[str]:
 _GEOGRAPHY_WORDS = {
     "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
     "sewershed": "wastewater sampling sites (each the area draining to one sewage plant)",
+    "hospital": "single hospitals (where the building is, not where its patients live)",
 }
 
 
@@ -2677,6 +2678,30 @@ def _unread_detail(
     return f"{detail}; {rest}"
 
 
+def _level_gap(
+    registry: Registry, ds: Dataset, missing: list[str], partly_placed: bool, question: str
+) -> tuple[str, str]:
+    """For a source that lacks a place level the question names: why it can't answer, or why it isn't known whether
+    it can (the other text is empty)."""
+    if not missing:
+        return "", ""
+    # Sites a source reports by ("hospital") that the question names in those words, beside a wider place.
+    sites = [
+        lvl
+        for lvl, ws in registry.words.site_words.items()
+        if ws and lvl in ds.entry.geography and coverage.phrase_pattern(ws).search(question)
+    ]
+    if sites:
+        return "", (
+            f"reports {_geography_words(sites)}, so it may hold a site you name, but it has no figure for a whole "
+            + _listed([_geography_words([lvl]) for lvl in missing], "or")
+        )
+    only = f"goes down to {_geography_words(ds.entry.geography)} only, not {_geography_words(missing)}"
+    if partly_placed:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
+        return "", f"{only}, so it may answer for some of the places asked and not others"
+    return only, ""
+
+
 def suggest_datasets(
     registry: Registry, question: str, *, engine: Engine | None = None, fmt: Fmt = "csv"
 ) -> Out:
@@ -2846,15 +2871,9 @@ def suggest_datasets(
             if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
         ]  # fmt: skip
         partly_placed = bool(unplaced) and bool({_level(k) for k in own_places} & set(e.geography))
-        level_why = ""
-        if missing and not partly_placed:
-            level_why = f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
-            why_not.append(level_why)
-        elif missing:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
-            unknown.append(
-                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
-                "answer for some of the places asked and not others"
-            )
+        level_why, level_unknown = _level_gap(registry, ds, missing, partly_placed, low)
+        why_not += [level_why] if level_why else []
+        unknown += [level_unknown] if level_unknown else []
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         elif years and (gap := cov.years_outside(y0, y1)):
@@ -4039,7 +4058,22 @@ def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     notes = [f"{NAME_LABEL} {source_name(ds)} ({ds.id})", cite_note(ds, m), provenance_note(ds, m)]
     if ds.entry.discontinued:
         notes.append(discontinued_note(ds))
+    if ds.entry.copy_of:
+        notes.append(copy_note(ds))
     return notes
+
+
+def copy_note(ds: Dataset) -> str:
+    """For a source read from another body's copy (catalog copy_of): whose figures they are, whose copy was read and
+    why, in every answer, so the copy is never taken for the publisher's own file."""
+    c = ds.entry.copy_of
+    if c is None:
+        return ""
+    return (
+        f'{ds.id}: say this with the figures: they are {ds.entry.agency}\'s, from its data set "{c.title}" ({c.url}), '
+        f"read from {c.holder}'s copy because {c.why}. They have not been checked against {ds.entry.agency}'s own file, "
+        "which will replace the copy once it can be read."
+    )
 
 
 def discontinued_note(ds: Dataset) -> str:
@@ -4673,7 +4707,7 @@ def get_series(
                     [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, row_case_status(ds, s, r), row_case_definition(ds, s, r), ds.id, m.retrieved_at[:19]]
                 )  # fmt: skip
             if unmatched and got:
-                notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
+                notes.append(no_rows_note(engine, ds, s, unmatched))
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
@@ -4860,6 +4894,33 @@ def place_not_covered(condition: str, locations: Sequence[str], not_read: Mappin
     )
 
 
+def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
+    """For a source that reports single hospitals: the ones in the city asked, else the ones whose name holds
+    every word asked ("Sinai-Grace"), named so the doctor can choose. Never served in place of what was asked: a like name
+    can be another hospital, and a city's hospitals are not the city."""
+    if "hospital" not in ds.entry.geography or s.location_dimension is None:
+        return []
+    names = ds.semantic.dimension(s.location_dimension).column
+    city = next((d.column for d in ds.semantic.dimensions if d.name == "city"), None)
+    written = [str(c) for c in engine.distinct_values(ds.id, city) if c] if city else []
+    there = next((c for c in written if c.lower() == asked.strip().lower()), None)
+    if city is not None and there is not None:
+        inside = sorted(str(n) for n in engine.distinct_values(ds.id, names, {city: there}))
+        return [f"{n}: a hospital in {asked}, not {asked} as a whole ({ds.id})" for n in inside]
+    words = set(re.findall(r"[a-z0-9]+", asked.lower()))
+    held = [str(n) for n in engine.distinct_values(ds.id, names)]
+    like = sorted(n for n in held if words and words <= set(re.findall(r"[a-z0-9]+", n.lower())))
+    return [f"{n}: ask for this hospital by its full name ({ds.id})" for n in like]
+
+
+def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str]) -> str:
+    """The places asked that this answer has no rows for, with the hospitals each may have meant."""
+    near = [n for asked in unmatched for n in near_hospitals(engine, ds, s, asked)]
+    return f"{ds.id} has no rows for: {', '.join(unmatched)}." + (
+        f" It has {'; '.join(near)}." if near else ""
+    )
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -4890,6 +4951,7 @@ def matched_nothing(
             available[f"{ds.id} places"] = ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
+            nearest += near_hospitals(engine, ds, s, loc)
             st = geo.containing_state(loc)
             if st is not None and st.name in places and st.name not in partial:
                 nearest.append(f"{st.name}: {ds.entry.title} reports by state, not by county or city")
@@ -5348,6 +5410,8 @@ def get_provenance(
             "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
             "checks that the release names it consistently, not the file itself."
         )
+    if ds.entry.copy_of:
+        notes.insert(0, copy_note(ds))
     if profile := profile_text(row_profile(ds, engine), ds):
         # The whole copy, every year: never read as the count for the year asked about.
         notes.insert(1, f"The whole loaded copy these fetches made, every year in it, holds: {profile}.")
