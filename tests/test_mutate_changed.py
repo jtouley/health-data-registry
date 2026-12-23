@@ -70,8 +70,11 @@ def test_list_json_is_one_sorted_line_without_init_files(mc: ModuleType) -> None
     assert ids[0] == "health_data_registry.adapters.socrata"
     tools = ids[1:]
     assert len(tools) >= 2
-    h = mc.split_hash("health_data_registry.tools", mc.module_shards("health_data_registry.tools"))
-    assert tools == [f"health_data_registry.tools#{k}of{len(tools)}@{h}" for k in range(1, len(tools) + 1)]
+    size = tools[0].rpartition("~")[2]
+    h = mc.split_hash("health_data_registry.tools", mc.module_shards("health_data_registry.tools", int(size)))
+    assert tools == [
+        f"health_data_registry.tools#{k}of{len(tools)}@{h}~{size}" for k in range(1, len(tools) + 1)
+    ]
 
 
 def test_list_json_of_nothing_is_an_empty_array(mc: ModuleType) -> None:
@@ -107,108 +110,270 @@ def test_the_branch_hygiene_script_is_mutated(mc: ModuleType) -> None:
 
 
 @reads_real_sources
-def test_list_all_prints_every_module_as_json(mc: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
-    assert mc.main(["--list", "--all"]) == 0
-    mods = json.loads(capsys.readouterr().out)
-    modules = [mc.parse_shard_id(m)[0] for m in mods]
-    assert "health_data_registry.tools" in modules
-    assert "health_data_registry.adapters.socrata" in mods
+def test_list_all_prints_every_module_it_plans_as_json(
+    mc: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # Whatever the repo's size: each module is planned whole, or named as left out.
+    out = tmp_path / "outputs"
+    assert mc.main(["--list", "--all", "--github-output", str(out)]) == 0
+    ids = json.loads(capsys.readouterr().out)
+    values = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+    assert json.loads(values["modules"]) == ids
+    modules = [mc.parse_shard_id(m)[0] for m in ids]
+    left_out = json.loads(values["left_out"])
+    assert sorted({*modules, *left_out}) == mc.all_modules()
+    assert not set(modules) & set(left_out)
     assert modules == sorted(modules)
     assert not [m for m in modules if m.endswith("__init__")]
-    assert mc.split_gaps(mods) == []
-    # The planner sized the shards to fit one CI matrix; no headroom to keep by hand.
-    assert len(mods) <= mc.MAX_SHARDS
+    assert mc.split_gaps(ids) == []
+    assert len(ids) <= mc.load_config().jobs_per_run
 
 
-# The planner: the shard size grows until the run fits one CI matrix -----------------------------------------
+# The planner: the shard size comes from the work and control_plane/mutation.toml -----------------------------
 
 
-def _synthetic_tree(mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, count: int) -> list[str]:
-    """`count` synthetic modules of 120 estimated mutants each (two functions of 60), read from tmp_path, with
-    SHARD_TARGET 100, growing by 20 up to 200: two shards each at 100, one from 120."""
+def _config(mc: ModuleType, monkeypatch: pytest.MonkeyPatch, **values: Any) -> None:
+    """A config whose ordinary module shards run from 100 to 200 estimated mutants, on one run of 256 jobs."""
+    config = {
+        "github_matrix_job_limit": 256,
+        "jobs_per_run": 256,
+        "shard_minutes": 3,
+        "setup_minutes": 1,
+        "estimate_error": 1.0,
+        "min_shard_minutes": 1,
+        "mutants_per_minute": 100,
+        "slow_modules": {},
+        **values,
+    }
+    monkeypatch.setattr(mc, "load_config", lambda: mc.Config(**config))
+
+
+def _synthetic_tree(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, count: int, **config: Any
+) -> list[str]:
+    """`count` synthetic modules of 120 estimated mutants each (two functions of 60), read from tmp_path: two
+    shards each at 100 (_config), one from 120."""
     src = _source(1, 30)
     assert sum(est for _, est in mc.mutated_functions(src)) == 120
     mods = [f"health_data_registry.m{i:03d}" for i in range(count)]
     for m in mods:
         (tmp_path / f"{m}.py").write_text(src, encoding="utf-8")
     monkeypatch.setattr(mc, "module_path", lambda module: tmp_path / f"{module}.py")
-    monkeypatch.setattr(mc, "SHARD_TARGET", 100)
-    monkeypatch.setattr(mc, "SHARD_TARGET_STEP", 20)
-    monkeypatch.setattr(mc, "MAX_SHARD_TARGET", 200)
+    _config(mc, monkeypatch, **config)
     return mods
 
 
-def test_the_planner_grows_the_shard_size_until_the_run_fits_one_matrix(
+def test_the_shard_size_is_the_smallest_that_fits_the_jobs(
     mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     mods = _synthetic_tree(mc, monkeypatch, tmp_path, 200)
-    # At the fixed SHARD_TARGET the run would need 400 shards, past one matrix's 256.
-    fixed = [s for m in mods for s in mc.shard_ids(m, mc.module_shards(m, mc.SHARD_TARGET))]
-    assert len(fixed) == 400 > mc.MAX_SHARDS
-    target, ids = mc.plan_shards(mods)
-    assert target == 120  # the smallest size that fits, not the largest
-    assert ids == mods  # each module is now one whole shard
-    assert mc.list_shards(mods) == ids
-    assert json.loads(mc.list_json(mods)) == ids
+    # At the smallest size the run would need 400 shards, past one run's 256.
+    assert sum(len(mc.module_shards(m)) for m in mods) == 400
+    plan = mc.plan_shards(mods)
+    assert plan.size == 120 and not plan.left_out  # computed, not a step of a list
+    assert plan.shards == mods  # each module is now one whole shard
+    assert mc.list_shards(mods) == plan.shards
+    assert json.loads(mc.list_json(mods)) == plan.shards
 
 
-def test_a_shard_listed_at_a_grown_size_finds_its_split_again(
+def test_a_run_with_little_work_keeps_the_smallest_size(
     mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # 150 modules of two shards at 100 is 300; at 120 they are whole. One module splits at every size the plan
-    # tries, so its ids carry a split hash the shard job must match at the grown size, not at SHARD_TARGET.
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 3)
+    plan = mc.plan_shards(mods)
+    assert plan.size == 100 and len(plan.shards) == 6  # not one shard of a few mutants per job
+
+
+def test_a_shard_finds_its_split_again_from_the_size_in_its_id(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     mods = _synthetic_tree(mc, monkeypatch, tmp_path, 150)
     big = "health_data_registry.big"
     (tmp_path / f"{big}.py").write_text(_source(6, 30), encoding="utf-8")
-    target, ids = mc.plan_shards([*mods, big])
-    assert target == 120
-    listed = [s for s in ids if mc.parse_shard_id(s)[0] == big]
-    assert len(listed) > 1
-    grown = mc.module_shards(big, target)
-    assert len(grown) == len(listed) and grown != mc.module_shards(big)
-    assert [mc.shard_globs(s) for s in listed] == [[u.glob(big) for u in b] for b in grown]
-    assert mc.listed_split(listed[0]) == grown
+    plan = mc.plan_shards([*mods, big])
+    listed = [s for s in plan.shards if mc.parse_shard_id(s)[0] == big]
+    assert len(listed) > 1 and all(s.endswith(f"~{plan.size}") for s in listed)
+    bins = mc.module_shards(big, plan.size)
+    assert [mc.shard_globs(s) for s in listed] == [[u.glob(big) for u in b] for b in bins]
+    with pytest.raises(ValueError, match="needs its size"):
+        mc.shard_globs(listed[0].rpartition("~")[0])
 
 
-def test_the_planner_keeps_shard_target_when_the_run_already_fits(
+def test_a_slow_module_gets_smaller_shards(
     mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 100)
-    target, ids = mc.plan_shards(mods)
-    assert target == 100 and len(ids) == 200
+    slow = "health_data_registry.m000"
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 2, min_shard_minutes=1.5, slow_modules={slow: 50})
+    ids = mc.plan_shards(mods).shards
+    assert [mc.parse_shard_id(s)[0] for s in ids] == [slow, slow, mods[1]]
 
 
-def test_the_planner_fails_clearly_when_no_size_fits(
+def test_a_plan_that_fits_no_size_is_partial_and_names_what_it_left_out(
     mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 300)  # 300 whole modules even at the largest size
-    with pytest.raises(ValueError) as e:
-        mc.plan_shards(mods)
-    assert str(e.value) == (
-        "The run needs 300 shards even at the largest shard size (200 estimated mutants), more than the 256 jobs one"
-        " CI matrix can run. Larger shards would run into the shard job's timeout-minutes in"
-        " .github/workflows/mutation.yml, so MAX_SHARD_TARGET in scripts/mutate_changed.py is the limit: split the"
-        " run across two matrices, or raise that timeout and MAX_SHARD_TARGET together."
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 258)  # 258 whole modules even at the largest size
+    plan = mc.plan_shards(mods)
+    assert plan.size == 200 and plan.shards == mods[:256]
+    assert plan.left_out == {mods[256]: 1, mods[257]: 1}
+    assert mc.partial_report(plan) == (
+        "PARTIAL RUN: the work does not fit 256 jobs of 3 minutes, even at the largest shard size. Planned 256"
+        " shards of 256 modules. Not mutated by this run: 2 modules, which the next run takes first."
+        f"\n  left out: {mods[256]} (1 shard)\n  left out: {mods[257]} (1 shard)"
     )
 
 
-def test_a_module_s_own_shard_size_grows_in_proportion(
-    mc: ModuleType, monkeypatch: pytest.MonkeyPatch
+def test_a_partial_plan_takes_only_whole_modules_and_says_which_never_fit(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(mc, "SHARD_TARGET_BY_MODULE", {A: 90})
-    assert mc.module_target(A, mc.SHARD_TARGET) == 90
-    assert mc.module_target(A, mc.SHARD_TARGET * 3 // 2) == 135
-    assert mc.module_target(B, 520) == 520
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 4)
+    big = "health_data_registry.big"
+    (tmp_path / f"{big}.py").write_text(_source(12, 30), encoding="utf-8")
+    size = len(mc.module_shards(big, 200))
+    # One job less than big needs: it is left out whole, never in part, while the others fill the room.
+    plan = mc.plan_shards([*mods, big], limit=size - 1)
+    assert plan.left_out == {big: size} and plan.shards == mods
+    assert f"left out: {big} ({size} shards, too big for any run)" in mc.partial_report(plan)
+    assert mc.split_gaps(plan.shards) == []
+    # The queue is taken first, then the changed modules, then the rest by name.
+    plan = mc.plan_shards(mods, changed=[mods[3]], queue=[mods[2], "health_data_registry.gone"], limit=2)
+    assert plan.shards == [mods[2], mods[3]] and list(plan.left_out) == [mods[0], mods[1]]
 
 
-def test_the_largest_shard_size_stays_inside_the_shard_job_timeout(mc: ModuleType) -> None:
-    # The timing guard: crawl.py's slowest shard scaled to about 29 minutes of mutants at 400 estimated mutants. At
-    # the largest size the planner may choose, with the estimate 1.3 times low and 7 minutes of setup, it must still
-    # end before the shard job's own timeout in .github/workflows/mutation.yml.
-    assert mc.shard_targets()[0] == mc.SHARD_TARGET and mc.shard_targets()[-1] <= mc.MAX_SHARD_TARGET
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8"))
-    timeout = workflow["jobs"]["shard"]["timeout-minutes"]
-    assert timeout > 29 * mc.MAX_SHARD_TARGET / 400 * 1.3 + 7
+def _list_as_ci(mc: ModuleType, tmp_path: Path, queue: list[str] | None) -> tuple[list[str], list[str]]:
+    """The plan job's command (--list --base, never --all): (modules planned, modules left out)."""
+    record, out = tmp_path / "queue.json", tmp_path / "outputs"
+    record.unlink(missing_ok=True)
+    out.unlink(missing_ok=True)
+    if queue is not None:
+        record.write_text(json.dumps(queue), encoding="utf-8")
+    assert mc.main(["--list", "--base", "b", "--queue", str(record), "--github-output", str(out)]) == 0
+    values = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+    assert values["shard_minutes"] == "3"
+    return json.loads(values["modules"]), json.loads(values["left_out"])
+
+
+def test_successive_partial_runs_on_the_ci_path_reach_every_module(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 5, jobs_per_run=2)
+    # The base doesn't move after a partial run, so every run finds the same changed modules.
+    monkeypatch.setattr(mc, "changed_modules", lambda base: mods)
+    monkeypatch.setattr(mc, "set_scope", lambda modules, base: None)
+    planned, left = _list_as_ci(mc, tmp_path, None)
+    assert planned == mods[:2] and left == mods[2:]
+    err = capsys.readouterr().err
+    assert "::warning::Partial mutation run: 3 modules are left out" in err and f"left out: {mods[4]}" in err
+    planned, left = _list_as_ci(mc, tmp_path, left)
+    assert planned == mods[2:4] and left == [mods[4], mods[0], mods[1]]  # the oldest first
+    planned, left = _list_as_ci(mc, tmp_path, left)
+    assert planned == [mods[0], mods[4]] and left == [mods[1], mods[2], mods[3]]
+
+
+def test_a_complete_list_leaves_nothing_out_and_warns_of_nothing(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 3)
+    monkeypatch.setattr(mc, "changed_modules", lambda base: mods)
+    monkeypatch.setattr(mc, "set_scope", lambda modules, base: None)
+    planned, left = _list_as_ci(mc, tmp_path, None)
+    assert list(dict.fromkeys(mc.parse_shard_id(i)[0] for i in planned)) == mods and left == []
+    assert capsys.readouterr().err == ""
+
+
+def test_list_all_takes_changed_modules_first_when_partial(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 258)
+    monkeypatch.setattr(mc, "all_modules", lambda: mods)
+    monkeypatch.setattr(mc, "changed_modules", lambda base: [mods[257]])
+    assert mc.main(["--list", "--all"]) == 0
+    assert json.loads(capsys.readouterr().out) == [*mods[:255], mods[257]]
+
+    def unknown(base: str) -> list[str]:
+        raise ValueError("No merge base")
+
+    monkeypatch.setattr(mc, "changed_modules", unknown)
+    assert mc.main(["--list", "--all"]) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out) == mods[:256] and "planned by name" in out.err
+
+
+@pytest.mark.parametrize("queue", ['{"a": 1}', "[1]", "not json"])
+def test_a_queue_that_is_not_a_list_of_names_fails_the_plan(
+    mc: ModuleType, tmp_path: Path, queue: str
+) -> None:
+    (tmp_path / "queue.json").write_text(queue, encoding="utf-8")
+    with pytest.raises(ValueError):
+        mc.read_queue(tmp_path / "queue.json")
+
+
+def test_a_local_run_has_no_job_limit(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mods = _synthetic_tree(mc, monkeypatch, tmp_path, 300)
+    monkeypatch.setattr(mc, "all_modules", lambda: mods)
+    ran: list[str] = []
+
+    def run(shards: list[str], *_: object) -> Any:
+        ran.extend(shards)
+        return Shard(modules=shards)
+
+    monkeypatch.setattr(mc, "run_mutmut", run)
+    assert mc.main(["--all"]) == 0
+    assert {mc.parse_shard_id(s)[0] for s in ran} == set(mods)
+
+
+# control_plane/mutation.toml ---------------------------------------------------------------------------------
+
+
+def test_the_config_is_read_and_its_sizes_stay_inside_the_job_time(mc: ModuleType) -> None:
+    config = mc.load_config()
+    assert config.jobs_per_run <= config.github_matrix_job_limit
+    for module in [*config.slow_modules, "health_data_registry.tools"]:
+        worst = config.size(module, config.largest) * config.estimate_error / config.rate(module)
+        assert config.setup_minutes + worst <= config.shard_minutes
+
+
+GOOD_CONFIG = """jobs_per_run = 10
+shard_minutes = 90
+setup_minutes = 7
+estimate_error = 1.3
+min_shard_minutes = 8
+mutants_per_minute = 54
+"""
+
+
+def test_the_matrix_limit_is_githubs_unless_the_config_says(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "mutation.toml"
+    path.write_text(GOOD_CONFIG, encoding="utf-8")
+    monkeypatch.setattr(mc, "CONFIG", path)
+    assert mc.load_config().github_matrix_job_limit == mc.GITHUB_MATRIX_JOB_LIMIT == 256
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("jobs_per_run = 10", "jobs_per_run = 300", "over github_matrix_job_limit"),
+        ("jobs_per_run = 10", "jobs_per_run = 0", "jobs_per_run must be a whole number above 0"),
+        ("jobs_per_run = 10\n", "", "jobs_per_run must be"),
+        ("shard_minutes = 90", "shard_minutes = 9.5", "shard_minutes must be a whole number"),
+        ("shard_minutes = 90", "shard_minutes = 12", "leaves no room"),
+        ("estimate_error = 1.3", "estimate_error = true", "estimate_error must be a number"),
+        ("estimate_error = 1.3", "estimate_error = nan", "estimate_error must be a number"),
+        ("jobs_per_run = 10", "jobs_per_run = 10\nslow_modules = 3", "must be a table"),
+        ("jobs_per_run = 10", "jobs_per_run =", "could not be read"),
+    ],
+)
+def test_a_config_that_cannot_be_right_fails_the_plan_in_plain_words(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    path = tmp_path / "mutation.toml"
+    path.write_text(GOOD_CONFIG.replace(old, new), encoding="utf-8")
+    monkeypatch.setattr(mc, "CONFIG", path)
+    with pytest.raises(ValueError, match=message):
+        mc.load_config()
 
 
 @reads_real_sources
@@ -422,7 +587,7 @@ def test_local_mode_applies_the_same_rule(mc: ModuleType, monkeypatch: pytest.Mo
     monkeypatch.setattr(mc, "set_scope", lambda mods, base: None)  # unscoped: the module's one whole shard
     # One shard whatever tools.py holds: inside mutmut's mutants/ tree this test reads the mutated tools.py, whose
     # trampolines would otherwise split into more shards than one CI matrix runs.
-    monkeypatch.setattr(mc, "SHARD_TARGET_BY_MODULE", {"health_data_registry.tools": 10**9})
+    _config(mc, monkeypatch, shard_minutes=10**7, min_shard_minutes=10**5)
     monkeypatch.setattr(mc, "run_mutmut", lambda mods, *_: mc.ShardResult(modules=mods))
     assert mc.main([]) == 0
     monkeypatch.setattr(mc, "run_mutmut", lambda mods, *_: mc.ShardResult(modules=mods, baseline_ok=False))
@@ -457,7 +622,7 @@ def test_an_unreadable_report_is_an_error_not_a_zero(mc: ModuleType, tmp_path: P
 
 
 @reads_real_sources
-def test_an_eval_module_is_listed_and_accepted(mc: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+def test_an_eval_module_is_listed_and_accepted(mc: ModuleType) -> None:
     ids = json.loads(mc.list_json(["eval.stats", "eval.__init__", "health_data_registry.geo"]))
     assert list(dict.fromkeys(mc.parse_shard_id(i)[0] for i in ids)) == [
         "eval.stats",
@@ -465,9 +630,7 @@ def test_an_eval_module_is_listed_and_accepted(mc: ModuleType, capsys: pytest.Ca
     ]
     assert mc._module("eval/numbers.py") == "eval.numbers"
     assert mc._module("src/health_data_registry/tools.py") == "health_data_registry.tools"
-    assert mc.main(["--list", "--all"]) == 0
-    mods = {mc.parse_shard_id(s)[0] for s in json.loads(capsys.readouterr().out)}
-    assert {"eval.scorer", "eval.numbers", "eval.report", "eval.stats"} <= mods
+    assert {"eval.scorer", "eval.numbers", "eval.report", "eval.stats"} <= set(mc.all_modules())
     r = mc.parse_results(
         "eval.scorer.x_f__mutmut_1: killed\neval.scorerx.y__mutmut_1: killed", ["eval.scorer"]
     )
@@ -538,11 +701,11 @@ def test_each_shard_stays_within_the_target(mc: ModuleType) -> None:
 def test_a_module_that_fits_is_one_shard_named_after_it(mc: ModuleType) -> None:
     src = _source(3, 10)
     assert len(mc.split_module(src, 500)) == 1
-    assert mc.shard_ids(A, mc.split_module(src, 500)) == [A]
+    assert mc.shard_ids(A, mc.split_module(src, 500), 500) == [A]
     bins = mc.split_module(_source(3, 40), 50)
     h = mc.split_hash(A, bins)
     assert len(h) == 12
-    assert mc.shard_ids(A, bins) == [f"{A}#{k}of{len(bins)}@{h}" for k in range(1, len(bins) + 1)]
+    assert mc.shard_ids(A, bins, 100) == [f"{A}#{k}of{len(bins)}@{h}~100" for k in range(1, len(bins) + 1)]
 
 
 def test_a_function_bigger_than_a_shard_is_split_by_last_digit(mc: ModuleType) -> None:
@@ -618,20 +781,13 @@ def test_a_malformed_shard_id_is_refused(mc: ModuleType, shard: str) -> None:
 
 @reads_real_sources
 def test_a_shard_id_from_another_version_of_the_source_is_refused(mc: ModuleType) -> None:
-    bins = mc.module_shards("health_data_registry.tools")
+    bins = mc.module_shards("health_data_registry.tools", 440)
     n, h = len(bins), mc.split_hash("health_data_registry.tools", bins)
-    assert mc.shard_globs(f"health_data_registry.tools#1of{n}@{h}")
+    assert mc.shard_globs(f"health_data_registry.tools#1of{n}@{h}~440")
     with pytest.raises(ValueError, match="now splits into"):
-        mc.shard_globs(f"health_data_registry.tools#1of{n + 1}@{h}")
+        mc.shard_globs(f"health_data_registry.tools#1of{n + 1}@{h}~440")
     with pytest.raises(ValueError, match="needs its split hash"):
         mc.shard_globs(f"health_data_registry.tools#1of{n}")
-
-
-@reads_real_sources
-def test_too_many_shards_for_one_matrix_is_an_error(mc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mc, "MAX_SHARDS", 3)
-    with pytest.raises(ValueError, match="jobs one CI matrix can run"):
-        mc.list_shards(["health_data_registry.tools"])
 
 
 @reads_real_sources
@@ -649,13 +805,18 @@ def test_module_mode_refuses_a_malformed_shard_id(mc: ModuleType, tmp_path: Path
 # One shard of a split module, end to end (mutmut replaced) -------------------------------------------------
 
 
+def _split_a(mc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> tuple[str, Any]:
+    """Module A's source and its split at 100 estimated mutants, which module_shards then returns."""
+    src = _source(6, 40)
+    monkeypatch.setattr(mc, "module_shards", lambda module, size=None: mc.split_module(src, 100))
+    return src, mc.split_module(src, 100)
+
+
 def test_a_shard_runs_and_counts_only_its_own_mutants(
     mc: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    src = _source(6, 40)
-    bins = mc.split_module(src, 100)
-    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: mc.split_module(src, 100))
-    first = mc.shard_ids(A, bins)[0]
+    src, bins = _split_a(mc, monkeypatch)
+    first = mc.shard_ids(A, bins, 100)[0]
     names = _names(A, src, mc, 23)
     mine = [x for x in names if _shard_of(x, A, bins) == [0]]
     # Other shards' mutants are `not checked` in this run: they are not this shard's, so they never count.
@@ -817,10 +978,8 @@ def test_functions_never_mutated_do_not_make_a_shard_of_their_own(mc: ModuleType
 def test_a_shard_whose_names_match_no_mutant_has_nothing_to_mutate(
     mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    src = _source(6, 40)
-    bins = mc.split_module(src, 100)
-    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: mc.split_module(src, 100))
-    ids = mc.shard_ids(A, bins)
+    src, bins = _split_a(mc, monkeypatch)
+    ids = mc.shard_ids(A, bins, 100)
     others = [x for x in _names(A, src, mc, 23) if _shard_of(x, A, bins) != [0]]
     results = "\n".join(f"    {x}: not checked" for x in others)
 
@@ -869,11 +1028,11 @@ def test_a_split_that_moved_functions_is_refused_even_with_the_same_count(
     old, new = mc.split_module(before, 60), mc.split_module(after, 60)
     assert len(old) == len(new)
     assert mc.split_hash(A, old) != mc.split_hash(A, new)
-    listed = mc.shard_ids(A, old)
-    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: new)
+    listed = mc.shard_ids(A, old, 60)
+    monkeypatch.setattr(mc, "module_shards", lambda module, size=None: new)
     with pytest.raises(ValueError, match="splits differently"):
         mc.shard_globs(listed[0])
-    monkeypatch.setattr(mc, "module_shards", lambda module, target=None: old)
+    monkeypatch.setattr(mc, "module_shards", lambda module, size=None: old)
     assert mc.shard_globs(listed[0]) == [u.glob(A) for u in old[0]]
 
 
@@ -903,11 +1062,16 @@ def test_the_list_job_splits_with_the_shards_python() -> None:
 def test_shards_scope_to_the_lists_merge_base_and_stay_small() -> None:
     list_job, shard_job = _jobs()
     assert '--list --base "${BASE}"' in list_job
+    assert "left_out: ${{ steps.shards.outputs.left_out }}" in list_job
+    assert '--queue mutation-queue/left-out.json --github-output "$GITHUB_OUTPUT"' in list_job
+    assert "name: left-out-modules" in list_job and "run-id: ${{ steps.base.outputs.queue_run }}" in list_job
     assert "base: ${{ steps.base.outputs.base }}" in list_job
     assert "BASE: ${{ needs.plan.outputs.base }}" in shard_job
     assert '--base "${BASE}"' in shard_job and "fetch-depth: 0" in shard_job
     assert "max-parallel: 6\n" in shard_job
-    assert "timeout-minutes: 60\n" in shard_job  # nightly: no time pressure, but a hard limit
+    # The hard limit is the figure the planner sized the shards by, from the same config.
+    assert "timeout-minutes: ${{ fromJSON(needs.plan.outputs.shard_minutes) }}\n" in shard_job
+    assert "shard_minutes: ${{ steps.shards.outputs.shard_minutes }}" in list_job
     # Stats from this run's own commit (the stats job), never a cache from another commit.
     assert "needs: [plan, stats]" in shard_job and "name: mutmut-stats" in shard_job
     assert "actions/cache" not in shard_job
@@ -1066,7 +1230,7 @@ def test_a_scoped_split_holds_only_the_changed_functions(mc: ModuleType) -> None
 
 def _scoped_shards(mc: ModuleType, monkeypatch: pytest.MonkeyPatch, src: str) -> None:
     monkeypatch.setattr(
-        mc, "module_shards", lambda module, target=None: mc.split_module(src, 100, mc.SCOPE.get(module))
+        mc, "module_shards", lambda module, size=None: mc.split_module(src, 100, mc.SCOPE.get(module))
     )
 
 
@@ -1382,3 +1546,38 @@ def test_collect_stats_keeps_only_a_finished_stats_pass(
     empty = {"tests_by_mangled_function_name": {}, "duration_by_test": {}}
     monkeypatch.setattr(mc.subprocess, "run", fake_run(mc.NOTHING_MATCHES, empty))
     assert mc.collect_stats(out) == 1 and not out.exists()
+
+
+def _result_step(name: str) -> dict[str, Any]:
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8"))
+    (step,) = [s for s in wf["jobs"]["result"]["steps"] if s.get("name") == name]
+    return step
+
+
+@reads_real_sources  # .github/ is not copied into mutants/
+@pytest.mark.parametrize(("left_out", "code"), [("[]", 0), ("", 1), ('["health_data_registry.tools"]', 1)])
+def test_a_partial_run_ends_red(left_out: str, code: int, tmp_path: Path) -> None:
+    step = _result_step("A partial run does not move the base")
+    assert step["if"] == "always()" and step["env"]["LEFT_OUT"] == "${{ needs.plan.outputs.left_out }}"
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8")
+    done = subprocess.run(
+        ["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env={"LEFT_OUT": left_out}, check=False
+    )
+    assert done.returncode == code
+
+
+@reads_real_sources  # .github/ is not copied into mutants/
+def test_what_a_run_left_out_is_recorded_for_the_next_only_when_shards_ran(
+    mc: ModuleType, tmp_path: Path
+) -> None:
+    step = _result_step("What this run left out")
+    assert "needs.shard.result == 'success' || needs.shard.result == 'failure'" in step["if"]
+    left = '["health_data_registry.tools","health_data_registry.store"]'
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8")
+    subprocess.run(
+        ["/bin/bash", "-eo", "pipefail", "step.sh"],
+        cwd=tmp_path,
+        env={"LEFT_OUT": left, "PATH": "/usr/bin:/bin"},
+        check=True,
+    )
+    assert mc.read_queue(tmp_path / "mutation-queue" / "left-out.json") == json.loads(left)

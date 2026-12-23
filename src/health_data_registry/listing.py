@@ -5,20 +5,23 @@ so it is built to stop and resume without losing or repeating work, and to build
 
 - **Partitions.** One per year, or per year and session when the listing filters by session. Each has its own
   checkpoint in the lake (``crawl_state/listing/<source>/<partition>/``), never in git (hard rule 5).
-- **Data first, checkpoint last.** An item's raw bytes go to the hash-addressed raw store, then its parsed records
-  to its own file (written whole: temporary file, fsync, rename), and only then is the item marked done in the
-  checkpoint. A crash between the two leaves the item undone, so it is fetched again; never a checkpoint that
-  points at data that isn't there.
-- **Complete or nothing.** A partition is complete only when the items crawled equal the listing's own total. A
+- **The crawl only gets the pages in.** An item's raw bytes go to the hash-addressed raw store as sent, then a
+  note of where they came from to its own file (written whole: temporary file, fsync, rename), and only then is the
+  item marked done in the checkpoint. A crash between the two leaves the item undone, so it is fetched again; never
+  a checkpoint that points at data that isn't there. Nothing on the page is parsed for that: records are read from
+  the saved bytes afterwards (adapters.html_table.item_records), so a page that prints something new never stops a
+  crawl, and a parsing fix reads the saved pages again with no new request. A reply that isn't the publisher's item
+  page (a challenge, an error page) does stop it.
+- **Complete or nothing.** A partition is complete when every item its listing lists is saved, and they equal the
+  listing's own total, whether or not every page parses. A
   crawl that ends short (interrupted, or the listing and its items disagree) builds no snapshot: it stops with
   ``CrawlIncomplete``, its checkpoints kept, and the next run resumes where it stopped. Only ``--max-rows`` builds
   a snapshot of part of a crawl, and that snapshot is marked partial. Every partition is crawled before the run
   says it is incomplete, and listed items the publisher says are gone (404, 410) are recorded, named in that
   message and asked for again on the next run, without walking the listing again.
-- **Tied to how it was read.** A checkpoint records the method digest (adapters.method_digest) its items were read
-  with; one of another method is discarded and the partition crawled again. A finished partition checks its
-  listing's total once a run, and opens again when it has changed; a total that moves during a crawl restarts the
-  listing walk, keeping the items already read.
+- **Kept across catalog changes.** A saved page is the publisher's bytes, so no change to how it is read discards
+  it. A finished partition checks its listing's total once a run, and opens again when it has changed; a total that
+  moves during a crawl restarts the listing walk, keeping the items already read.
 - **Slices.** A run may be given a request budget (``access.RequestBudget``, ``Read.requests``): when it is spent
   the crawl stops between two requests, before the next is sent, with ``SliceSpent`` (a ``CrawlIncomplete``), its
   checkpoints already saved, so a scheduled job ends inside its time limit and the next run carries on.
@@ -33,10 +36,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -54,7 +56,13 @@ from health_data_registry.access import (
     redact_url,
 )
 from health_data_registry.adapters import LayoutError, Page, Read, with_document
-from health_data_registry.adapters.html_table import ListingItem, check_item, item_records, listing_page
+from health_data_registry.adapters.html_table import (
+    ListingItem,
+    NotAnItemPage,
+    check_access,
+    item_records,
+    listing_page,
+)
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.source_config import ListingConfig
 from health_data_registry.store import RawFetch, write_raw
@@ -77,6 +85,12 @@ class SliceSpent(CrawlIncomplete):
     code = "slice_spent"
 
 
+class ChallengePage(CrawlIncomplete):
+    """A reply that isn't the publisher's item page: the crawl stops, with every page already saved kept."""
+
+    code = "challenge_page"
+
+
 _ITEM_FILE = re.compile(r"[0-9a-f]{32}\.json")
 MAX_RESETS = (
     3  # walks of one partition's listing restarted in one run (its total changed) before it waits a run
@@ -88,9 +102,6 @@ class Checkpoint:
     source: str
     partition: str
     next_page: int
-    # The method digest (adapters.method_digest) the items were read with: a checkpoint of another method is
-    # discarded, so a snapshot's records are always read the way its manifest says.
-    method: str = ""
     total: int | None = None
     listed: int = 0  # item links seen on the listing so far
     listing_done: bool = False
@@ -99,6 +110,20 @@ class Checkpoint:
     # Listed items the publisher answered 404 or 410 for: URL -> {"status", "text", "year"}; asked for again on
     # every run, and named in the refusal, until they come back or a maintainer acts.
     gone: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Item links the current walk of the listing has shown, in order (None: a walk begun before this was kept).
+    # An item saved by an earlier walk and no longer listed is kept but is no part of the partition.
+    walked: list[str] | None = None
+
+    def saw(self, url: str) -> None:
+        """Note that the current walk of the listing shows this item."""
+        if self.walked is not None and url not in self.walked:
+            self.walked.append(url)
+
+    def listed_done(self) -> dict[str, str]:
+        """The saved items the listing still lists."""
+        if self.walked is None:
+            return self.done
+        return {url: self.done[url] for url in self.walked if url in self.done}
 
 
 def partitions(cfg: ListingConfig) -> list[tuple[int, str | None]]:
@@ -120,7 +145,7 @@ class ListingState:
 
     Restored state is checked before it is trusted, as access.PaceStore checks a saved pace: a checkpoint that
     can't be read, names another crawl, or points at an item file by any name but its URL's is refused in plain
-    words; one written by another method is discarded with its items, and the partition is crawled again.
+    words.
     """
 
     def __init__(self, lake: Path, source: str) -> None:
@@ -131,13 +156,14 @@ class ListingState:
     def _dir(self, partition: str) -> Path:
         return self.root / partition
 
-    def load(self, partition: str, first_page: int, method: str = "") -> Checkpoint:
+    def load(self, partition: str, first_page: int) -> Checkpoint:
         p = self._dir(partition) / "checkpoint.json"
-        fresh = Checkpoint(source=self.source, partition=partition, next_page=first_page, method=method)
         if not p.is_file():
-            return fresh
+            return Checkpoint(source=self.source, partition=partition, next_page=first_page, walked=[])
         try:
             raw = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                raw.pop("method", None)  # written when a change to the parsing discarded saved pages
             ck = Checkpoint(**raw) if isinstance(raw, dict) else None
         except (ValueError, TypeError):
             ck = None
@@ -156,9 +182,6 @@ class ListingState:
                 f"the checkpoint {p} names item files that are not its items' own, so it was not reused; delete "
                 "that folder to crawl the partition again"
             )
-        if ck.method != method:
-            shutil.rmtree(self._dir(partition))  # read another way: its items would mislabel the snapshot
-            return fresh
         return ck
 
     def save(self, ck: Checkpoint) -> None:
@@ -166,33 +189,53 @@ class ListingState:
             self._dir(ck.partition) / "checkpoint.json", json.dumps(asdict(ck), sort_keys=True) + "\n"
         )
 
-    def save_item(self, partition: str, url: str, fetch: RawFetch, records: list[dict[str, Any]]) -> str:
+    def save_item(self, partition: str, url: str, fetch: RawFetch, listed: ListingItem) -> str:
         name = _item_name(url)
         doc = {
             "url": url,
             "sha256": fetch.sha256,
             "retrieved_at": fetch.retrieved_at.isoformat(),
-            "records": records,
+            "listed_text": listed.text,
         }
         atomic_write(self._dir(partition) / "items" / name, json.dumps(doc, sort_keys=True) + "\n")
         return name
 
-    def item(self, partition: str, name: str) -> tuple[RawFetch, list[dict[str, Any]]]:
+    def item(self, partition: str, name: str) -> tuple[RawFetch, str | None]:
+        """A saved item's page, with its bytes as sent, and the listing's text for it (None when not kept)."""
         p = self._dir(partition) / "items" / name
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
-            fetch = RawFetch(url=str(doc["url"]), content=b"", sha256=str(doc["sha256"]),
-                             retrieved_at=datetime.fromisoformat(doc["retrieved_at"]))  # fmt: skip
-            records = [dict(r) for r in doc["records"]]
+            url, sha = str(doc["url"]), str(doc["sha256"])
+            when = datetime.fromisoformat(doc["retrieved_at"])
+            text = doc.get("listed_text")
         except (OSError, ValueError, TypeError, KeyError) as e:
             raise LayoutError(
                 f"the saved item {p} can't be read; delete its partition folder to crawl it again"
             ) from e
-        if _item_name(fetch.url) != name or not (self.lake / "raw" / fetch.sha256).is_file():
+        raw = self.lake / "raw" / sha
+        content = raw.read_bytes() if _item_name(url) == name and raw.is_file() else None
+        if content is None or hashlib.sha256(content).hexdigest() != sha:
             raise LayoutError(
-                f"the saved item {p} does not match its URL or its raw page is missing, so it was not reused"
+                f"the saved item {p} does not match its URL or its raw page is missing or changed, so it was "
+                "not reused"
             )
-        return fetch, records
+        fetch = RawFetch(url=url, content=content, sha256=sha, retrieved_at=when)
+        return fetch, None if text is None else str(text)
+
+    def checkpoint(self, partition: str) -> Checkpoint | None:
+        """The partition's saved checkpoint, or None when it has none."""
+        if not (self._dir(partition) / "checkpoint.json").is_file():
+            return None
+        return self.load(partition, 0)
+
+
+def saved_pages(entry: Any, cfg: ListingConfig, state: ListingState, partition: str,
+                names: list[str]) -> Iterator[Page]:  # fmt: skip
+    """The saved items, read into records from their bytes as they are now: no request."""
+    for name in names:
+        fetch, text = state.item(partition, name)
+        records = item_records(entry, cfg, fetch.content, fetch.url, text)
+        yield Page(fetch=replace(fetch, content=b""), records=with_document(records, fetch))
 
 
 class PacedGetter:
@@ -255,8 +298,6 @@ def crawl_pages(
     crawl at once with SliceSpent, since no partition can go on without a request. ``--max-rows`` counts item pages; each item page is
     one record unless a ``parse`` extension says otherwise.
     """
-    from health_data_registry.adapters import method_digest
-
     entry = read.entry
     if read.live or read.lake is None:
         raise ValueError(
@@ -269,18 +310,17 @@ def crawl_pages(
     get = PacedGetter(
         read, read.lake, clock=clock or time.time, sleep=sleep or time.sleep, budget=read.requests
     )
-    method = method_digest(entry)
     budget = read.max_rows
     order: list[tuple[str, str]] = []
     short: list[str] = []
     with HostLock(entry.source.host):
         for year, session in partitions(cfg):
             part = _partition_name(year, session)
-            ck = state.load(part, cfg.first_page, method)
+            ck = state.load(part, cfg.first_page)
             budget, why = _crawl_partition(read, cfg, state, get, ck, year, session, budget)
             if why is not None:
                 short.append(why)
-            order += [(part, name) for name in ck.done.values()]
+            order += [(part, name) for name in ck.listed_done().values()]
             if budget is not None and budget <= 0:
                 break
     if short and read.max_rows is None:
@@ -291,14 +331,17 @@ def crawl_pages(
     if read.max_rows is not None:
         order = order[: read.max_rows]
     for part, name in order:
-        fetch, records = state.item(part, name)
-        yield Page(fetch=fetch, records=records)
+        yield from saved_pages(entry, cfg, state, part, [name])
 
 
 def _read_item(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGetter, ck: Checkpoint,
                listed: ListingItem, year: int) -> bool:  # fmt: skip
-    """Fetch, check and keep one item page; False when the publisher says it is gone (recorded on the checkpoint)."""
+    """Fetch and keep one item page; False when the publisher says it is gone (recorded on the checkpoint)."""
     entry, link = read.entry, listed.url
+    if listed.year is not None and listed.year != year:
+        raise LayoutError(
+            f"{entry.id}: the {year} listing links {link}, an item of {listed.year}; the listing ignored its year"
+        )
     try:
         item = get(link)
     except FetchRefused as e:
@@ -307,11 +350,12 @@ def _read_item(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGe
         ck.gone[link] = {"status": e.status, "text": listed.text, "year": listed.year}
         state.save(ck)
         return False
-    read_from_page = item_records(entry, cfg, item.content, link)
-    check_item(entry, cfg, listed, year, read_from_page)
-    records = with_document(read_from_page, item)
-    write_raw(state.lake, [item])  # data first ...
-    ck.done[link] = state.save_item(ck.partition, link, item, records)
+    write_raw(state.lake, [item])  # the bytes as sent, before anything is read from them ...
+    try:
+        check_access(entry, cfg, item.content, link)
+    except NotAnItemPage as e:
+        raise ChallengePage(str(e)) from e
+    ck.done[link] = state.save_item(ck.partition, link, item, listed)
     ck.gone.pop(link, None)
     state.save(ck)  # ... checkpoint last
     return True
@@ -319,6 +363,7 @@ def _read_item(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGe
 
 def _restart_walk(cfg: ListingConfig, ck: Checkpoint) -> None:
     ck.listing_done, ck.complete, ck.listed, ck.next_page = False, False, 0, cfg.first_page
+    ck.walked = []
 
 
 def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGetter, ck: Checkpoint,
@@ -389,6 +434,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
         ck.total = total
         stopped = False
         for listed in items:
+            ck.saw(listed.url)
             if listed.url in ck.done:
                 continue
             if budget is not None and len(ck.done) >= budget:
@@ -407,8 +453,8 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             raise LayoutError(f"{entry.id}: the {ck.partition} listing ran past {cfg.max_pages} pages")
     if budget is not None and len(ck.done) >= budget:
         return 0, None
-    if len(ck.done) != ck.total:
-        found, expected = len(ck.done), ck.total
+    if len(ck.listed_done()) != ck.total:
+        found, expected = len(ck.listed_done()), ck.total
         if not (ck.gone and found + len(ck.gone) >= (expected or 0)):
             _restart_walk(cfg, ck)  # walk the listing again next run
         state.save(ck)

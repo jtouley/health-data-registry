@@ -18,7 +18,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import duckdb
@@ -950,6 +950,27 @@ def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:
     _git(root, "add", "-A")
     found, _ = contract_check.check(root, base)
     assert any("the live checks' config" in f and "pull request of its own" in f for f in found)
+
+
+@pytest.mark.parametrize(
+    ("config", "what"),
+    [
+        (contract_check.MUTATION_CONFIG, "the mutation run's sizing"),
+        (contract_check.INGESTION_CONFIG, "ingestion's limits"),
+    ],
+)
+def test_a_sizing_config_lands_alone_once_it_exists(tmp_path: Path, config: PurePosixPath, what: str) -> None:
+    """Hard rule 16: it changes only in a pull request that changes nothing else."""
+    root, base = _repo(tmp_path)
+    path = root / config
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("limit: 256\n")
+    base = _commit(root, what)
+    path.write_text("limit: 200\n")
+    (root / "README.md").write_text("another file\n")
+    _git(root, "add", "-A")
+    found, _ = contract_check.check(root, base)
+    assert any(what in f and "pull request of its own" in f for f in found)
 
 
 def test_the_check_follows_a_renamed_contract_and_a_deleted_hosted_one(tmp_path: Path) -> None:

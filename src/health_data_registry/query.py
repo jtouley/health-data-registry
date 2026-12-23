@@ -118,10 +118,7 @@ NEXT_STEPS: dict[str, str] = {
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
     "index_incomplete": "Search the conference's own abstract site for the years not fully indexed, or search PubMed.",
-    "excerpt_only": "Use find_prior_work to find these abstracts, each with its link and a short excerpt, and read "
-    "the full text at the link.",
     "multi_valued_running_total": "Ask without grouping by that list, or filter it to the values you want.",
-    "no_excerpt": "Read each abstract at its link.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
     "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
@@ -1538,6 +1535,15 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
     return f"{fallback.split(', so ')[0]}, and {publisher} could not be reached either."
 
 
+@dataclass(frozen=True)
+class _Built:
+    """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
+
+    rows: list[dict[str, Any]]
+    table: Any  # isolation.Table
+    manifest: Manifest
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1572,9 +1578,6 @@ class Engine:
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
-    # dataset id -> the manifest of an excerpt-only text store as last read (Engine.excerpts, Engine.source_manifest):
-    # its provenance only, never a table; the text itself is never kept
-    _text_manifests: dict[str, Manifest] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     _private_at: dict[str, float] = field(
@@ -1599,6 +1602,8 @@ class Engine:
     # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
+    # dataset id -> its finished table: connect() loads it again instead of rerunning the models and checks
+    _built: dict[str, _Built] = field(default_factory=dict)
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
     # pairs), kept while the connection is (distinct_values).
@@ -1621,8 +1626,6 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import live_provenance, load_live
-        from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
         parquet: list[str] = []
@@ -1630,76 +1633,11 @@ class Engine:
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
-                held = self._private.get(ds.id)
-                if held is None:
-                    continue  # read from its private store (private.read_rows) when first asked
-                try:  # in memory only, like a live table; a store with models runs them as a live read does
-                    prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
-                    staged = load_live(con, ds, held[0], provenance=prov)
-                except Exception:  # noqa: BLE001 - one bad store must not break the other sources
-                    del self._private[ds.id]
-                    continue
-                # A check that did not run is never answered (#222); run_rules reports on every rule, so this
-                # holds against a rule error, and against a missing result as defence in depth.
-                if why := unchecked_message(
-                    ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)
-                ):
-                    con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
-                    del self._private[ds.id]
-                    self._unchecked[ds.id] = why
-                    continue
-                self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
-                manifest = replace(  # its data checks reach answers as caveats, as a live table's do
-                    held[1],
-                    notes=[*held[1].notes, *staged.notes()],
-                    silver=staged.staging.as_dict(),
-                    quality=staged.quality.as_dict(),
-                )
-                if prov is not None:  # the hosted server's isolated child loads it the same way, in memory
-                    sources.append(Source("live", ds.id, ds=ds, records=held[0], provenance=prov))
+                self._private_table(con, ds, sources)
+                continue
             elif not ds.entry.licence.redistribution:
-                table = self._live.get(ds.id)
-                if table is None:
-                    continue  # restricted sources are never read from disk, even a maintainer's lake
-                try:
-                    report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
-                except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
-                    del self._live[ds.id]
-                    self._live_failed.add(ds.id)
-                    self._live_layout.add(ds.id)
-                    self._unchecked.pop(ds.id, None)
-                    continue
-                except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
-                    del self._live[ds.id]
-                    self._live_failed.add(ds.id)
-                    self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
-                    continue
-                if why := unchecked_message(  # as for a private table above
-                    ds.id,
-                    report.quality.as_dict(),
-                    expected=expected_ids(ds.contract),
-                    publisher=ds.entry.publisher,
-                ):
-                    con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
-                    del self._live[ds.id]
-                    self._unchecked[ds.id] = why
-                    continue
-                self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
-                manifest = replace(
-                    table.manifest,
-                    notes=[*table.manifest.notes, *report.notes()],
-                    silver=report.staging.as_dict(),
-                    quality=report.quality.as_dict(),
-                )
-                sources.append(
-                    Source(
-                        "live",
-                        ds.id,
-                        ds=ds,
-                        records=table.records,
-                        provenance=live_provenance(table.manifest),
-                    )
-                )
+                self._live_table(con, ds, sources)
+                continue
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):
@@ -1719,11 +1657,128 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
+        self._built = {s.dataset_id: self._built[s.dataset_id] for s in sources if s.kind == "table"}
         sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
+
+    def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+        """Put a private store's table on the connection, built and checked, when its rows are held."""
+        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        held = self._private.get(ds.id)
+        if held is None:
+            return  # read from its private store (private.read_rows) when first asked
+        if self._load_built(con, ds.id, held[0], sources):
+            return
+        try:  # in memory only, like a live table; a store with models runs them as a live read does
+            prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
+            staged = load_live(con, ds, held[0], provenance=prov)
+        except Exception:  # noqa: BLE001 - one bad store must not break the other sources
+            del self._private[ds.id]
+            return
+        # A check that did not run is never answered (#222); run_rules reports on every rule, so this
+        # holds against a rule error, and against a missing result as defence in depth.
+        if why := unchecked_message(ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)):
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._private[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
+        manifest = replace(  # its data checks reach answers as caveats, as a live table's do
+            held[1],
+            notes=[*held[1].notes, *staged.notes()],
+            silver=staged.staging.as_dict(),
+            quality=staged.quality.as_dict(),
+        )
+        if not self._keep_built(con, ds.id, held[0], manifest, sources):
+            del self._private[ds.id]
+
+    def _live_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+        """Put a restricted source's live read on the connection, built and checked, when one is held."""
+        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        table = self._live.get(ds.id)
+        if table is None:
+            return  # restricted sources are never read from disk, even a maintainer's lake
+        if self._load_built(con, ds.id, table.records, sources):
+            return
+        try:
+            report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
+        except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            self._live_layout.add(ds.id)
+            self._unchecked.pop(ds.id, None)
+            return
+        except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
+            return
+        if why := unchecked_message(  # as for a private table above
+            ds.id,
+            report.quality.as_dict(),
+            expected=expected_ids(ds.contract),
+            publisher=ds.entry.publisher,
+        ):
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._live[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        self._unchecked.pop(ds.id, None)  # checked cleanly now: an older refusal no longer applies
+        manifest = replace(
+            table.manifest,
+            notes=[*table.manifest.notes, *report.notes()],
+            silver=report.staging.as_dict(),
+            quality=report.quality.as_dict(),
+        )
+        if not self._keep_built(con, ds.id, table.records, manifest, sources):
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+
+    def _load_built(
+        self, con: duckdb.DuckDBPyConnection, dataset_id: str, rows: list[dict[str, Any]], sources: list[Any]
+    ) -> bool:
+        """Put a table already built from exactly these rows on the connection; False when there is none."""
+        from health_data_registry.isolation import Source, load_table
+
+        built = self._built.get(dataset_id)
+        if built is None or built.rows is not rows:
+            return False
+        load_table(con, dataset_id, built.table)
+        self.manifests[dataset_id] = built.manifest
+        sources.append(Source("table", dataset_id, table=built.table))
+        return True
+
+    def _keep_built(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        dataset_id: str,
+        rows: list[dict[str, Any]],
+        manifest: Manifest,
+        sources: list[Any],
+    ) -> bool:
+        """Keep a freshly built and checked table (_load_built), in the form a child is handed, which also replaces
+        it here when that holds a repeated column once. False, leaving nothing, when it can't be kept."""
+        from health_data_registry.isolation import Source, load_table, read_table
+
+        try:
+            table = read_table(con, dataset_id)
+            if table.fixed:
+                con.execute(f"DROP TABLE {_q(dataset_id)}")
+                load_table(con, dataset_id, table)
+        except (duckdb.Error, ValueError):  # one bad table must not break the other sources
+            con.execute(f"DROP TABLE IF EXISTS {_q(dataset_id)}")
+            return False
+        self._built[dataset_id] = _Built(rows, table, manifest)
+        self.manifests[dataset_id] = manifest
+        sources.append(Source("table", dataset_id, table=table))
+        return True
 
     def _mart_views(self, con: duckdb.DuckDBPyConnection) -> list[Any]:  # isolation.Source each
         """A view for each mart over stored reads that query_sql asked for and whose sources are all loaded."""
@@ -1859,9 +1914,6 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.hub import HubError
 
-        if ds.contract.excerpt_only:
-            # A table holding text that is only ever quoted briefly is never read whole (Engine.excerpts).
-            raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -2099,76 +2151,10 @@ class Engine:
         (its manifest says complete); empty until the store is read."""
         return dict(self._private_complete.get(dataset_id, {}))
 
-    def excerpts(
-        self, ds: Dataset, keys: Sequence[Sequence[Any]], columns: Sequence[str]
-    ) -> tuple[dict[tuple[str, ...], str], Manifest]:
-        """Short excerpts of a private store's text (its contract's excerpt-only column, cut to the limits the
-        contract declares, registry.Excerpt), keyed by ``columns`` (the store's own key columns, or the columns of
-        the entity it shares with the caller's source) as text, for the keys asked only;
-        with the store's manifest. The text is staged and checked in a connection of its own, closed before this
-        returns, so it never reaches the tables every other tool and query_sql read, and no whole text leaves here.
-        Refuses as reading the store would (a store that can't be read, or whose data checks did not all run), and
-        always on the hosted server, which anyone can reach: a quote there would be public (ADR 0027)."""
-        from health_data_registry.live import load_live
-        from health_data_registry.quality import expected_ids, unchecked_message
-
-        texts = ds.contract.excerpt_only
-        # The two no_excerpt refusals reach a clinician's note (find_prior_work), so they say what happened in plain
-        # words; the contract detail behind them (how many text columns, which key columns are missing) is
-        # validate's to report to a maintainer (registry._check_entities and the excerpt checks), not an answer's.
-        unmatched = f"{ds.entry.agency}'s abstract text could not be matched to these abstracts."
-        if len(texts) != 1:
-            raise QueryRefused("no_excerpt", unmatched)
-        if self.hosted:
-            raise QueryRefused(
-                "no_excerpt", f"{ds.entry.agency}'s terms keep its abstract text off this shared server."
-            )
-        text = texts[0]
-        unknown = [c for c in columns if c not in ds.contract.column_names]
-        if unknown or not columns:
-            raise QueryRefused("no_excerpt", unmatched)
-        records, manifest = self._read_private(ds)
-        key = list(columns)
-        con = duckdb.connect(":memory:")
-        try:
-            staged = load_live(con, ds, records)
-            if why := unchecked_message(ds.id, staged.quality.as_dict(), expected=expected_ids(ds.contract)):
-                raise QueryRefused("quality_not_run", why)
-            wanted = {tuple(str(k) for k in ks) for ks in keys}
-            read = exp.select(*(exp.column(c, quoted=True) for c in [*key, text.name])).from_(
-                exp.Table(this=exp.to_identifier(ds.id, quoted=True))
-            )
-            rows = con.execute(read.sql("duckdb")).fetchall()
-        finally:
-            con.close()
-        cut = text.excerpt
-        out: dict[tuple[str, ...], str] = {}
-        for *k, body in rows:
-            one = tuple(str(v) for v in k)
-            if one in wanted and body and cut is not None and (shown := cut.cut(str(body))):
-                out[one] = shown
-        notes = [*manifest.notes, *staged.notes()]
-        self._text_manifests[ds.id] = replace(manifest, notes=notes)
-        return out, self._text_manifests[ds.id]
-
-    def source_manifest(self, dataset_id: str) -> Manifest:
-        """A source's manifest for its provenance (get_provenance, hard rule 8): manifest() for every source but an
-        excerpt-only text store, which is never read as a table (_obtain refuses it). That store's manifest (its
-        URLs, retrieved_at, sha256s and row count) is read from its private store, the rows dropped at once and the
-        text never staged or kept."""
-        ds = self.registry.datasets.get(dataset_id)
-        if ds is None or not ds.contract.excerpt_only:
-            return self.manifest(dataset_id)
-        deadline.check()
-        _, m = self._read_private(ds)
-        self._text_manifests[ds.id] = m
-        return m
-
     def held_manifest(self, dataset_id: str) -> Manifest | None:
-        """The manifest of a copy already read this session, without reading anything: a table's (manifests), or an
-        excerpt-only text store's (source_manifest, excerpts); None when neither has been read."""
+        """The manifest of a copy already read this session, without reading anything; None when it hasn't been."""
         self.connect()
-        return self.manifests.get(dataset_id) or self._text_manifests.get(dataset_id)
+        return self.manifests.get(dataset_id)
 
     def _lacking_places(self, ds: Dataset) -> list[str]:
         """The current question's places whose pages the private store last read doesn't hold, in catalog order (none
@@ -2621,8 +2607,7 @@ class Engine:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
-        if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
-            self._distinct[key] = tuple(values)
+        self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
         return values
 
     def loaded_values(
@@ -2649,8 +2634,6 @@ class Engine:
         Read from the data, never downloaded, like loaded_values; one query for the rows and periods and one per
         flag column, kept per snapshot like distinct_values; a column the copy can't count is left out."""
         ds = self.registry.get(dataset_id)
-        if ds.contract.excerpt_only:
-            return self._text_profile(ds)
         m = self.manifests.get(dataset_id)
         key = (dataset_id, "", m.snapshot_id, m.release_ref) if m is not None else None
         if key is not None and key in self._profiles:
@@ -2708,25 +2691,6 @@ class Engine:
             self._profiles[(dataset_id, "", m.snapshot_id, m.release_ref)] = profile
         return profile
 
-    def _text_profile(self, ds: Dataset) -> dict[str, Any] | None:
-        """An excerpt-only text store counted from what its last read recorded, never from its text: the rows its
-        manifest counts, and its years from the partitions read (year=<year>); None until it has been read."""
-        from health_data_registry.private import partition_year
-
-        m = self._text_manifests.get(ds.id)
-        if m is None:
-            return None
-        years = sorted(
-            y for p in self._private_complete.get(ds.id, {}) if (y := partition_year(p)) is not None
-        )
-        dim = next((d.name for d in ds.semantic.dimensions if d.type == "time"), None)
-        periods = (
-            {dim: {"first": years[0], "last": years[-1], "count": len(years)}}
-            if years and dim is not None
-            else {}
-        )
-        return {"total_rows": m.row_count, "rows_by_flag": {}, "periods": periods}
-
     def _read_loaded(self, dataset_id: str, sql: str, timeout_s: float) -> list[tuple[Any, ...]] | None:
         """Rows of one read-only query over a copy already on this computer, or None when there is no copy or it
         can't be read in timeout_s. Never downloads or reads the publisher."""
@@ -2756,34 +2720,6 @@ class Engine:
         finally:
             timer.cancel()
 
-    def _without_private_text(self, q: GuardedQuery) -> str:
-        """The guarded query with each abstract store read, on the hosted server, without the text its licence
-        keeps private: anyone can reach that server, so text it returned would be public (ADR 0027). The columns
-        that hold the text and its tier are the catalog's (research_columns); a title search still reads the rows."""
-        stores = {
-            t: c
-            for t in q.tables
-            if self.hosted
-            and t in self.registry.datasets
-            and (c := self.registry.get(t).entry.research_columns)
-        }
-        if not stores:
-            return q.sql
-        tree = sqlglot.parse_one(q.sql, read="duckdb")
-        for table in list(tree.find_all(exp.Table)):
-            if (cols := stores.get(table.name)) is None:
-                continue
-            shown: exp.Expression = exp.Null()
-            if cols.text_tier:
-                public = exp.column(cols.text_tier, quoted=True).eq("public")
-                shown = exp.Case().when(public, exp.column(cols.text, quoted=True))
-            star = exp.Star(replace=[exp.alias_(shown, cols.text, quoted=True)])
-            read = exp.select(star).from_(exp.to_table(_q(table.name), dialect="duckdb"))
-            table.replace(
-                exp.Subquery(this=read, alias=exp.TableAlias(this=exp.to_identifier(table.alias_or_name)))
-            )
-        return tree.sql("duckdb")
-
     def query_sql(self, sql: str) -> dict[str, Any]:
         self.connect()
         available = {ds.id: ds.contract.column_names for ds in self.registry}
@@ -2804,17 +2740,12 @@ class Engine:
         read_marts = sorted(q.tables & marts.keys())
         q = replace(q, tables=q.tables | {source for name in read_marts for source in marts[name]["sources"]})
         mart_notes = [f"{name}: {marts[name]['note']}" for name in read_marts]
-        for t in sorted(q.tables):
-            if t in self.registry.datasets and (ds := self.registry.get(t)).contract.excerpt_only:
-                # Checked before any table is brought in: such a store is never read for query_sql at all.
-                raise QueryRefused("excerpt_only", excerpt_only_message(ds), EXCERPT_ONLY_NEXT_STEP)
         self._marts_read.update(read_marts)
         for t in sorted(q.tables):
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         if read_marts and not set(read_marts) <= {s.dataset_id for s in self._sources}:
             self._reconnect()  # its sources were already loaded, so the view is not set up yet
-        q = replace(q, sql=self._without_private_text(q))
         result = self.run_guarded(q)
         cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
@@ -2957,21 +2888,6 @@ def _kept_labels(
         if these is not None:
             kept = these if kept is None else kept & these
     return kept
-
-
-EXCERPT_ONLY_NEXT_STEP = (
-    "Use find_prior_work to find these abstracts: it lists each one with its link and a short excerpt. Read the full "
-    "text at the link, on the publisher's own site."
-)  # the same next step as NEXT_STEPS["excerpt_only"], with where the text is read
-
-
-def excerpt_only_message(ds: Dataset) -> str:
-    """Why a table of text that may only be quoted briefly is not read, in plain words."""
-    names = ", ".join(c.name.replace("_", " ") for c in ds.contract.excerpt_only)
-    return (
-        f"{ds.entry.agency}'s terms let this server quote its {names} only briefly, so query_sql and the data tools "
-        f"never read it as a table. The full text is on {ds.entry.agency}'s own site: {ds.entry.source.landing_url}"
-    )
 
 
 # The key a row profile counts unflagged rows under (NULL and '' alike).

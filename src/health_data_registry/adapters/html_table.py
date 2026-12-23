@@ -31,7 +31,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 from urllib.parse import quote, unquote, urlsplit
 
 from health_data_registry.access import ScopeRefused, normalise, redact_url
@@ -45,7 +45,7 @@ from health_data_registry.adapters import (
     with_document,
 )
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
-from health_data_registry.adapters.extensions import resolved
+from health_data_registry.adapters.extensions import ExtensionRefused, resolved
 from health_data_registry.adapters.html import Element, select
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry
@@ -354,6 +354,13 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
 
 # ------------------------------------------------------------------------------------------------- listing
 
+# The record field that names what couldn't be read from a saved item page (absent when everything was).
+PARSE_PROBLEMS: Final = "parse_problems"
+
+
+class NotAnItemPage(LayoutError):
+    """A reply that isn't the publisher's item page: the crawl stops."""
+
 
 @dataclass(frozen=True)
 class ListingItem:
@@ -391,68 +398,86 @@ def listing_page(
     return total, items
 
 
-def check_item(entry: CatalogEntry, cfg: ListingConfig, item: ListingItem, year: int,
-               records: list[dict[str, Any]]) -> None:  # fmt: skip
-    """Listing consistency: the item's year is the year asked for, and the listing's number for it is the number
-    its own page prints. Either disagreement is refused: the listing and its pages don't describe the same item."""
-    if item.year is not None and item.year != year:
-        raise LayoutError(
-            f"{entry.id}: the {year} listing links {item.url}, an item of {item.year}; the listing ignored its year"
+def check_access(entry: CatalogEntry, cfg: ListingConfig, content: bytes, url: str) -> None:
+    """The one check a saved item page passes before it is counted as read: is it the publisher's item page at all?
+    A challenge or error page served as if it were fine stops the crawl (access, not format). With ``page_selector``
+    the page holds that element; without one it holds at least one declared field. How its facts are printed is
+    never judged here (item_records does that, from the saved bytes)."""
+    doc = parse_page(content)
+    wanted = [cfg.page_selector] if cfg.page_selector is not None else list(cfg.fields.values())
+    if not any(select(doc, selector) for selector in wanted):
+        raise NotAnItemPage(
+            f"{entry.id}: {url} is not one of the publisher's item pages (a challenge or error page, or the site "
+            "was redesigned); it has none of what the catalog says every item page holds"
         )
+
+
+def _read_number(cfg: ListingConfig, rec: dict[str, Any], listed_text: str | None,
+                 problems: list[str]) -> None:  # fmt: skip
+    """The item's number and, from a numbered heading, its title. Nothing is refused: what doesn't parse is left
+    empty and named in ``problems``. A heading that doesn't start with the page's own number is the whole title,
+    so no leading word is ever cut off it; one that starts with another number is also named."""
     rule = cfg.item_number
     if rule is None:
         return
-    listed = match_whole(rule.link_text_pattern, item.text.strip())
-    printed = [
-        match_whole(pattern, str(v).strip())
-        for name, pattern in rule.patterns()
-        for v in (r.get(name) for r in records)
-        if v is not None
-    ]
-    page_numbers = {p.group(1) for p in printed if p is not None}
-    listed_number = listed.group(1) if listed is not None else None
-    # Each `also` field must be on the page and print a number: a misspelled or missing field, or one whose text
-    # doesn't match its pattern, refuses the page rather than adding nothing to the check (it fails closed).
-    for name, pattern in rule.also.items():
-        values = [str(v).strip() for v in (r.get(name) for r in records) if v is not None]
-        if not values or any(match_whole(pattern, v) is None for v in values):
-            raise LayoutError(
-                f"{entry.id}: {item.url} has no {name} that prints its number as the catalog's item_number.also "
-                "declares; the page's layout changed, or the catalog names a field the page doesn't have"
-            )
-    if page_numbers != ({listed_number} if listed_number is not None else set()):
-        shown = ", ".join(sorted(page_numbers)) or "none"
-        raise LayoutError(
-            f"{entry.id}: the listing numbers {item.url} {listed_number or 'not at all'}, but the page itself "
-            f"prints {shown}; the listing and its pages disagree"
-        )
+    printed = rec.get(rule.field)
+    found = None if printed is None else match_whole(rule.field_pattern, str(printed).strip())
+    number = None if found is None else found.group(1)
+    if number is None:
+        problems.append(f"{rule.field}: missing or not a number")
+
+    def other(shown: str) -> bool:
+        return number is not None and shown != number and match_whole(rule.number_like, shown) is not None
+
+    listed = None if listed_text is None else match_whole(rule.link_text_pattern, listed_text.strip())
+    if listed is not None and other(listed.group(1)):
+        problems.append(f"{rule.field}: the listing numbers this page differently")
+    head = rule.heading
+    if head is None:
+        return
+    text = rec.get(head.field)
+    if not text:
+        rec[head.title] = None
+        problems.append(f"{head.title}: the page has no heading")
+        return
+    split = match_whole(head.pattern, text)
+    rec[head.title] = split.group(2) if split is not None and split.group(1) == number else text
+    if split is not None and other(split.group(1)):
+        problems.append(f"{head.title}: the heading starts with a number that isn't the page's {rule.field}")
 
 
-def item_records(entry: CatalogEntry, cfg: ListingConfig, content: bytes, url: str) -> list[dict[str, Any]]:
-    """One item page's record: the declared fields' text (a field the page doesn't have is empty; one it has
-    twice is refused), then each ``parse`` extension's fields, in the catalog's order. Each extension reads one
-    record from the page; a field two of them, or one and a selector, both read is refused. A page with none of
-    the declared fields at all is refused: the site was redesigned, and a crawl of empty records is no crawl."""
+def item_records(entry: CatalogEntry, cfg: ListingConfig, content: bytes, url: str,
+                 listed_text: str | None = None) -> list[dict[str, Any]]:  # fmt: skip
+    """One saved item page's record: the declared fields' text, then each ``parse`` extension's fields, in the
+    catalog's order, then its number and title (``item_number``). It runs on the kept bytes, after the crawl, so a
+    fix here reads the saved pages again and needs no new request. A page is never refused for how it prints a
+    fact: what can't be read is left empty and named in ``parse_problems``, which the contract's quality rule
+    counts. Two extensions that read one field are the catalog's error, and refused."""
     doc = parse_page(content)
     rec: dict[str, Any] = {}
+    problems: list[str] = []
     for name, selector in cfg.fields.items():
         hits = select(doc, selector)
         if len(hits) > 1:
-            raise LayoutError(f"{entry.id}: {url} has {len(hits)} elements for {name}, not one")
-        rec[name] = hits[0].text() if hits else None
-    if cfg.fields and all(rec[name] is None for name in cfg.fields):
-        raise LayoutError(
-            f"{entry.id}: {url} has none of the fields the catalog names ({', '.join(cfg.fields)}); the page's "
-            "layout changed"
-        )
+            problems.append(f"{name}: {len(hits)} elements on the page, not one")
+        rec[name] = hits[0].text() if len(hits) == 1 else None
     for ext, args in resolved(entry.source.extensions, "parse"):
-        got = [dict(r) for r in ext.run(args, content, url)]
+        try:
+            got = [dict(r) for r in ext.run(args, content, url)]
+        except (LayoutError, ExtensionRefused) as e:
+            problems.append(f"{ext.name}: {str(e).replace(url, 'the page')}")
+            continue
         if len(got) != 1:
-            raise LayoutError(f"{entry.id}: extension {ext.name} read {len(got)} records from {url}, not one")
+            problems.append(f"{ext.name}: read {len(got)} records, not one")
+            continue
         twice = sorted(set(got[0]) & set(rec))
         if twice:
             raise LayoutError(
                 f"{entry.id}: extension {ext.name} reads {', '.join(twice)}, which is already read"
             )
         rec.update(got[0])
+    problems += [f"{name}: nothing read on the page" for name in cfg.expected if not rec.get(name)]
+    _read_number(cfg, rec, listed_text, problems)
+    if problems:
+        rec[PARSE_PROBLEMS] = "; ".join(problems)
     return [rec]

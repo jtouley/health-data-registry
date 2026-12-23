@@ -202,12 +202,17 @@ Each run:
    never overwrite the real one.
 3. Runs `health-data-registry crawl-listing croi_abstracts_index --max-requests <n> [--years <years>]`. It reads
    robots.txt first and obeys its Crawl-delay and Disallow rules, holds the host lock (one crawler per host), and
-   reads the years in order, skipping a year already stored whole without a request. Each abstract page's data are
-   written before its checkpoint. When the request budget is spent it stops between two requests, prints "this
+   reads the years in order; a year already stored whole costs no request, and its rows are built again from its
+   saved pages, so a parsing fix reaches it. Each abstract page's bytes are saved as CROI sent them and
+   checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
-   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract CROI's
-   listing counts for it has been read; part of a year is never stored. Any other stop (a page that couldn't be
-   read, a changed page, two pages with one number, a listing of 0) exits 1, with the reason in the log.
+   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract page CROI's
+   listing counts for it has been saved; part of a year is never stored. A page that didn't parse in full never
+   holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,
+   and item numbers two pages share, the day they are saved (the contracts' `every_page_parsed` and
+   `one_page_per_abstract` quality rules count them too). A reply that isn't an abstract page (a challenge or error
+   page) stops the run. Any other stop (a page that couldn't be read, a changed listing, a listing of 0) exits 1,
+   with the reason in the log.
 4. Writes what the slice did to the job summary.
 5. Uploads the state, even if the slice failed or hit its step timeout, after checking each dataset is private:
    the crawl's state to the ops dataset, and each store's `*.jsonl` and `*.manifest.json` to its own dataset

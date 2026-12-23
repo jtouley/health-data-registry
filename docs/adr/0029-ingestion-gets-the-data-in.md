@@ -1,4 +1,4 @@
-# 0028. Ingestion gets the data in; checks come after
+# 0029. Ingestion gets the data in; checks come after
 
 Status: Proposed. Date: 23 Dec 2026. Builds on 0015 (ELT), 0017 (immutable raw) and 0018 (qualify, don't decide).
 

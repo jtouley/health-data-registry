@@ -436,7 +436,7 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     later, in staging and the dbt models. Metadata we add has its type declared up front in the contract and is
     written in that type, or the load step (`crawl.py` and `store.py`) records it in the snapshot's
     `manifest.json` instead of changing the dataset.
-    - Ingestion gets the data in ([ADR 0028](docs/adr/0028-ingestion-gets-the-data-in.md), proposed): each
+    - Ingestion gets the data in ([ADR 0029](docs/adr/0029-ingestion-gets-the-data-in.md), proposed): each
       response is saved and listed before anything reads it, and no parse, grain or format result stops or undoes
       that. A record or value that can't be read is kept and flagged, never dropped or guessed.
     - Binding now for new load code and for any value a PR's own change touches. Load code that already changes

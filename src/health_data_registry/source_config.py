@@ -908,45 +908,43 @@ class ListingYears(Strict):
 _TEMPLATE_FIELDS: Final = frozenset({"host", "year", "page", "session"})
 
 
+class NumberedHeading(Strict):
+    """A heading that may start with the item's number: ``pattern`` matches the record's ``field`` whole, with two
+    groups, the number and the title. The title (stored as ``title``) is the second group only when the first is
+    the page's own number; otherwise it is the whole heading, so a title such as "HIV-1 - a review" is never cut."""
+
+    field: str
+    pattern: str
+    title: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=2)
+
+
 class ItemNumber(Strict):
-    """The number the listing prints for an item must be the number its own page prints (listing consistency).
-
-    ``link_text_pattern`` matches the item link's text on the listing whole, and ``field_pattern`` the item record's
-    ``field`` whole; each has one group, the number. A number on one side only, or two different numbers, means
-    the listing and its item pages disagree, and the crawl is refused rather than pairing the wrong pages.
-
-    ``also`` names other fields of the item record that print the same number (field -> pattern with one group,
-    matched whole), such as the number at the start of a page's heading beside the number in its sidebar: each
-    must give the listing's number too, so a page that prints two numbers is refused rather than read by one."""
+    """The item's number: read from the item record's ``field`` (``field_pattern``, one group, matched whole), and
+    compared with the number the listing's link text (``link_text_pattern``) and the ``heading`` print, where they
+    print one. ``number_like`` says which leading words are numbers at all. None of this refuses a page: a number
+    that is missing or differs is named in the record (adapters.html_table.item_records) for the contract's
+    quality rule."""
 
     link_text_pattern: str
     field: str
     field_pattern: str
-    also: dict[str, str] = Field(default_factory=dict, max_length=5)
+    number_like: str
+    heading: NumberedHeading | None = None
 
     @field_validator("link_text_pattern", "field_pattern")
     @classmethod
     def _pattern(cls, v: str) -> str:
         return safe_pattern(v, groups=1)
 
-    @field_validator("also")
+    @field_validator("number_like")
     @classmethod
-    def _also(cls, v: dict[str, str]) -> dict[str, str]:
-        for pattern in v.values():
-            safe_pattern(pattern, groups=1)
-        return v
-
-    @model_serializer(mode="wrap")
-    def _unset_also_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # also isn't written out when unset, so the method digest of a listing that doesn't use it stays as it was.
-        data: dict[str, Any] = handler(self)
-        if not data.get("also"):
-            data.pop("also", None)
-        return data
-
-    def patterns(self) -> list[tuple[str, str]]:
-        """Each record field that prints the item's number, with the pattern that reads it: ``field`` first."""
-        return [(self.field, self.field_pattern), *self.also.items()]
+    def _like(cls, v: str) -> str:
+        return safe_pattern(v)
 
 
 class ListingConfig(Strict):
@@ -969,6 +967,11 @@ class ListingConfig(Strict):
     # listing was asked for (1-based; unset: not checked), and the item number the listing and the page share.
     item_year_group: int | None = Field(default=None, ge=1, le=9)
     item_number: ItemNumber | None = None
+    # An element every item page of the site holds: a reply without it is a challenge or error page, and stops the
+    # crawl. Unset: a page with none of ``fields`` is taken for one.
+    page_selector: str | None = None
+    # Fields every item page should print: one read as empty is named in parse_problems, never refused.
+    expected: list[str] = Field(default_factory=list)
 
     @field_validator("url_template")
     @classmethod
@@ -1005,10 +1008,10 @@ class ListingConfig(Strict):
             check_selector(sel)
         return v
 
-    @field_validator("item_link_selector", "results_count_selector")
+    @field_validator("item_link_selector", "results_count_selector", "page_selector")
     @classmethod
-    def _selectors(cls, v: str) -> str:
-        return check_selector(v)
+    def _selectors(cls, v: str | None) -> str | None:
+        return None if v is None else check_selector(v)
 
     @model_validator(mode="after")
     def _year_group(self) -> ListingConfig:

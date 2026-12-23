@@ -18,6 +18,7 @@ select
   "design_tags" AS "design_tags",
   "data_source_tags" AS "data_source_tags",
   "geography_tags" AS "geography_tags",
+  "parse_problems" AS "parse_problems",
   "document_url" AS "source_url",
   "document_sha256" AS "raw_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "retrieved_at",

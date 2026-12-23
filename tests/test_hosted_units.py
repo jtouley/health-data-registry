@@ -192,6 +192,9 @@ def test_a_public_bind_without_a_signing_key_warns_once_without_content(
         for local in ("127.0.0.1", "127.0.0.2", "localhost", "::1", "[::1]"):
             assert hosted.warn_unsigned(local, {}) is False
         assert hosted.warn_unsigned(public, {"HDR_SIGNING_KEY": "s3cret-value"}) is False
+        assert (
+            hosted.warn_unsigned(public, {"SPACE_SIGNING_SECRET": "s3cret-value"}) is False
+        )  # a Space's own
     said = [r.getMessage() for r in caplog.records]
     assert len(said) == 4 and all("HDR_SIGNING_KEY is unset" in m and "restart" in m for m in said)
     assert not any(a in m for m in said for a in (public, "10.1.2.3", "server.example"))  # no address logged
