@@ -3,9 +3,12 @@
 A check that has never been seen to fail is no reassurance (#198). For each stored source with a transform fixture
 (tests/fixtures/transform/raw_records, the list tests/test_raw_layer.py keeps in step with the catalog):
 
-- each library rule (fill rate, listed values, row count) passes on the fixture and fails, as a data failure and
-  never as a rule error, once the fixture is altered to breach it: the column emptied, a value off the list added,
-  the rows removed, or one row too many;
+- each library rule (fill rate, listed values, row count) is seen passing and then failing, as a data failure and
+  never as a rule error. It passes on the fixture, or, where the fixture already breaches it (a column the fixture
+  leaves empty, a label off the list, fewer rows than a finished release holds), once the fixture is repaired to meet
+  it: the column filled, the label replaced by a listed one, the rows repeated up to the count. It then fails once
+  the fixture is altered to breach it: the column emptied, a value off the list added, the rows removed, or one row
+  too many. A rule that fails whatever the data holds fails here;
 - `is_total_row`, built from the same SQL the generated int_<id> model adds over stg_<id>.* (transform_gen.
   derived_columns over staging.typed_select), marks the contract's totalRows exactly, is never NULL, reads false
   on a row with every compared column empty, and is true and false on some of the fixture's rows (#198);
@@ -100,6 +103,43 @@ def _column_type(con: duckdb.DuckDBPyConnection, column: str) -> str:
     return str(typ)
 
 
+def _a_value(typ: str) -> str:
+    """A literal of the column's type, for filling an empty column."""
+    if typ == "VARCHAR":
+        return "'a value'"
+    if typ == "DATE":
+        return "DATE '2020-01-05'"
+    if typ.startswith("TIMESTAMP"):
+        return "TIMESTAMP '2020-01-05 00:00:00'"
+    if typ == "BOOLEAN":
+        return "true"
+    return f"CAST(1 AS {typ})"
+
+
+def _repair(con: duckdb.DuckDBPyConnection, rule: Rule) -> None:
+    """Alter `t` so that `rule` must pass: the fixture breaches it already, so it can't show the rule passing."""
+    col = tg._q(rule.column) if rule.column else None
+    if rule.metric == "emptyShare":
+        con.execute(
+            f"UPDATE t SET {col} = {_a_value(_column_type(con, str(rule.column)))} WHERE {col} IS NULL"
+        )
+    elif rule.metric == "invalidValues":
+        typ = _column_type(con, str(rule.column))
+        listed = [str(v) for v in rule.valid_values]
+        con.execute(
+            f"UPDATE t SET {col} = CAST(? AS {typ})"
+            f" WHERE {col} IS NULL OR CAST({col} AS VARCHAR) NOT IN ({', '.join('?' * len(listed))})",
+            [listed[0], *listed],
+        )
+    elif rule.metric == "rowCount" and rule.comparator == "mustBeBetween":
+        low = int(rule.bound[0])
+        (n,) = con.execute("SELECT count(*) FROM t").fetchone() or (0,)
+        copies = -(-low // max(int(n), 1))
+        con.execute(f"CREATE OR REPLACE TABLE t AS SELECT t.* FROM t, range({copies}) LIMIT {low}")
+    else:
+        raise AssertionError(f"no repair written for {rule.metric} {rule.comparator}")
+
+
 def _breach(con: duckdb.DuckDBPyConnection, rule: Rule) -> None:
     """Alter `t` so that `rule` must fail."""
     col = tg._q(rule.column) if rule.column else None
@@ -127,6 +167,12 @@ def test_each_library_rule_fails_once_the_fixture_breaches_it(dataset_id: str, r
     (rule,) = [r for r in rules if r.id == rule_id]
     con = _typed(dataset_id)
     before = _statuses(con, [rule])[rule_id]
+    if before != "pass":  # the fixture breaches it already: repair the copy so the rule is seen passing first
+        _repair(con, rule)
+        repaired = _statuses(con, [rule])[rule_id]
+        assert repaired == "pass", (
+            f"{dataset_id}.{rule_id}: {before} on the fixture, still {repaired} once repaired"
+        )
     _breach(con, rule)
     after = _statuses(con, [rule])[rule_id]
     # A breached rule reports its own severity: fail for an error rule, warn for a warning.
