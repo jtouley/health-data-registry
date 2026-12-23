@@ -177,6 +177,18 @@ def _summed_status(got: Sequence[Sequence[Any]], at: Mapping[str, int]) -> str |
     return f"provisional: the publisher marks {marked} of the {len(said)} rows in this total provisional"
 
 
+def _one_year(s: Series, period: str) -> int:
+    """The year a row's period is; a figure for a whole span ("All Time") is for no one year, so it is declined."""
+    if period.isdigit():
+        return int(period)
+    raise QueryRefused(
+        "no_time_dimension",
+        f"{s.label} is one figure for its whole period ('{period}'), not one for each year, so no yearly rate or "
+        "trend can be worked out from it. What to do next: Use get_series to see the figure as "
+        "published.",
+    )
+
+
 def read_series(
     engine: Engine,
     ds: Dataset,
@@ -250,7 +262,7 @@ def read_series(
             Obs(
                 place,
                 raw,
-                int(time_col.period_value(year)),
+                _one_year(s, time_col.period_value(year)),
                 None if value is None else float(value),
                 status,
                 rest,
@@ -269,7 +281,7 @@ def read_series(
                 Obs(
                     place,
                     raw,
-                    int(time_col.period_value(year)),
+                    _one_year(s, time_col.period_value(year)),
                     None if restated is None else float(restated),
                     r_status,
                     rest,
@@ -1062,12 +1074,14 @@ def _rate_rows(
                     )
                 if ages_flag:
                     flags.append(ages_flag)
-                if o.suppressed:
-                    flags.append(_partial_sum(o))
                 if pop_gaps:
                     flags.append(_partial_population(o.place, o.year, pop_gaps))
                 if rule and rule.applies(o.value, est):
                     flags.append(f"unreliable by the source's own rule: {rule.text}")
+            if (
+                o.value is not None and o.suppressed
+            ):  # said with or without a rate: the count itself may be too low
+                flags.append(_partial_sum(o))
             if o.flag:
                 flags.append(f"source flag: {o.flag}")
             if _may_change(o.status, ds):

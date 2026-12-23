@@ -128,6 +128,13 @@ geography_words:
   country: [country, countries, global, worldwide]
   region: [region, regions, regional]
   who_region: ["who region", "who regions"]
+  hospital: ["by hospital", "each hospital", "per hospital", "which hospital", "which hospitals", "single hospital", "individual hospital", "individual hospitals", "hospital-level"]
+
+# Words that name a single site a source reports by (catalog `geography`). A question that uses one beside a wider
+# place ("Sinai-Grace Hospital in Detroit") may mean a site there, so a source that reports by that site is offered
+# as unknown, never ruled out for having no figure for the wider place.
+site_words:
+  hospital: [hospital, hospitals]
 
 # Words a subgroup value carries beside the group itself ("65+ yr", "ages 65+", CDC's "≥65 years old"), left out
 # when an asked subgroup is matched to the publisher's value.
