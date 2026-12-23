@@ -442,7 +442,9 @@ commit. To redeploy a tag, run the workflow by hand with "Use workflow from" set
 refused. Files in the Space that aren't in `space/` are deleted, so `space/README.md` must hold the Space's
 config header. Before uploading, the deploy job writes the tag and its commit into `space/Dockerfile`'s empty
 `HDR_TAG` and `HDR_COMMIT`, and the Space's build checks the tag still names that commit; a release without
-`space/` skips with a notice.
+`space/` skips with a notice. Just before the upload, `scripts/space_signing_key.py` gives the Space the secret
+`HDR_SIGNING_KEY` if it has none; it never changes one that is there, and a refusal by Hugging Face only warns
+([hosting.md](hosting.md#what-the-maintainer-does), step 4).
 
 ### Drift check and keep-alive (`drift-check.yml`)
 
@@ -637,7 +639,7 @@ datasets.
 
 Set these under Settings → Secrets and variables → Actions (or in the environments above).
 
-**`HF_TOKEN` is the one secret** (already set). Every workflow uses it, on the upload steps only. Three optional
+**`HF_TOKEN` is the one secret** (already set). Every workflow uses it, on the upload steps only (and the Space deploy's signing-key step). Three optional
 secrets can override it for one use each, if the maintainer later wants narrower tokens; none is needed.
 
 | Secret | Used by | Access it needs |

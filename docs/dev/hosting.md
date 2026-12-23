@@ -313,9 +313,11 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    in git and a build without them stops. `deploy-space.yml` fills in both from the release it deploys and
    uploads `space/`. To deploy newer code, cut a release; never point them at a branch.
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
-4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
-   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart or a wake from sleep
-   (without it, `serve --http` on any address but loopback logs a warning at start that it is unset);
+4. Settings, Variables and secrets. The deploy makes the secret `HDR_SIGNING_KEY` itself when the Space has none,
+   so pins survive a restart or a wake from sleep: nothing to set. It never changes one that is there. To rotate it,
+   delete the secret and run the deploy again (pins signed with the old key stop working). If the deploy log warns
+   that it couldn't list or add the secret, give the token write access to the Space and deploy again (without the
+   secret, `serve --http` on any address but loopback logs a warning at start that it is unset). Set by hand:
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
    (read-only) for the private stores and the
    [private settings](automation.md#private-settings); `HDR_SOURCES_OFF` to switch sources off. Never put a token or
