@@ -46,6 +46,7 @@ AGGREGATED: Final = re.compile(r"^[A-Z]+\(")
 # The aggregations that make a number of a group (not a date part such as YEAR(...) or MDY(...)): the fields whose
 # flag the drift check lists as served before any marker has appeared.
 COUNTING: Final = re.compile(r"^(SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(")
+NULL_MARKER: Final = "%null%"
 ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
@@ -196,9 +197,13 @@ def _viz_models(chunks: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, A
 
 
 def _lookup(full: Mapping[str, list[Any]], data_type: str, index: int, *, alias: bool) -> Any:
-    """One value from the dictionary. Alias indices below zero point into the string list (Tableau's encoding)."""
-    if alias and index < 0:
-        values, index = full.get("cstring", []), -index - 1
+    """One value from the dictionary. An index below zero points into the string list (Tableau's encoding): display
+    text for an alias, and for a value only the marker Tableau gives a mark that has none, read as empty."""
+    if index < 0:
+        strings, at = full.get("cstring", []), -index - 1
+        if not alias and at < len(strings) and strings[at] == NULL_MARKER:
+            return None
+        values, index = (strings, at) if alias else ([], index)
     else:
         values = full.get(data_type, [])
     if not 0 <= index < len(values):

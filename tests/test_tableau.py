@@ -174,6 +174,19 @@ def test_a_column_in_two_panes_is_read_in_both() -> None:
     assert ws.records == ({"YEAR(Year)": 2019}, {"YEAR(Year)": 2020, "SUM(Cases)": 120})
 
 
+def test_a_mark_with_no_value_reads_as_empty_not_as_an_error() -> None:
+    # A mark the map can't place: its latitude's index points at Tableau's own "%null%" text (Michigan's school map).
+    data = {"real": [44.5], "cstring": ["%null%", "", "Detroit"]}
+    sheet = {"vizDataColumns": [col("Latitude", "real", [0], [0])],
+             "paneColumnsList": [pane(([0, -1], [0, -2]))]}  # fmt: skip
+    ws = tb.read_worksheets(boot({"Map": sheet}, data))["Map"]
+    assert [r["Latitude"] for r in ws.records] == [44.5, None]
+    # Any other text in a number's place is still refused: it isn't a value the field can hold.
+    sheet["paneColumnsList"] = [pane(([0, -3], [0, -3]))]
+    with pytest.raises(tb.TableauLayoutError, match="outside the data dictionary"):
+        tb.read_worksheets(boot({"Map": sheet}, data))
+
+
 @pytest.mark.parametrize(
     ("body", "message"),
     [
