@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual.odcs.yaml
     contract_id: fct_cdc_nndss_annual
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -200,6 +200,37 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: counts_what
+    data_type: varchar
+    description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric
+      mortality or influenza-associated pediatric mortality (deaths of children under 18, not cases), else ''cases''.
+      It names what is counted; it changes no number.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: condition
+            oneOf:
+            - COVID-19-associated pediatric mortality
+            - Influenza-associated pediatric mortality
+          then: deaths
+        otherwise: cases
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nndss_annual_counts_what_declared
+        arguments:
+          values:
+          - '''deaths'''
+          - '''cases'''
+          quote: false
   - name: mmwr_year
     data_type: bigint
     description: The MMWR year the year-to-date count is read for.
@@ -273,7 +304,9 @@ models:
     data_type: bigint
     description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the
       year''s total only where value_kind is ''year_end''. Empty where no week of the year has a number; never a
-      zero, and weekly counts are never added up in its place (late reports reach only the year-to-date count).'
+      zero, and weekly counts are never added up in its place (late reports reach only the year-to-date count).
+      Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths
+      of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -422,7 +455,8 @@ models:
     description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week
       with a number: an unverified restatement, shown beside ytd_cases and never in its place, because CDC doesn''t
       say the two count the same thing and for some conditions they differ widely (the source contract''s open question).
-      Empty where none was published, never a zero.'
+      Empty where none was published, never a zero. Under COVID-19-associated pediatric mortality and influenza-associated
+      pediatric mortality, this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT

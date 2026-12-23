@@ -1217,6 +1217,9 @@ class Column:
     # customProperties.printedBeside: the figure this number is printed beside, where the publisher doesn't say what
     # it is (MDHHS's "618.2 ± 10.7"): shown with the figure in those words, never as an interval.
     printed_beside: str | None = None
+    # customProperties.noteFor: the figure this text column says something about (a trend note printed beside a row, why
+    # a year is not like the others): shown with each published figure, as it reads.
+    note_for: str | None = None
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases").
     flag_codes: tuple[tuple[str, str], ...] = ()
     # Place labels that cover only part of the place they are named after: (label, note); "*" means every label.
@@ -1253,6 +1256,12 @@ class Column:
     # ("1,234"), an exact structural fact of the publisher's text. Staging drops it only from a value written as
     # whole groups of three digits, so "1,5" is never read as 15.
     thousands_separator: str | None = None
+    # customProperties.percentSign: this numeric column's percentages are printed with their sign ("12.5%"), which
+    # staging takes off a plain number; what each figure counts is said by the row's measure, never by the sign.
+    percent_sign: bool = False
+    # customProperties.askedAs: other names people give a place in this column, each with the label it is printed
+    # under or read as ("Detroit LHD"): matched to it when asked for, never shown, and no label is changed.
+    asked_as: tuple[tuple[str, str], ...] = ()
     # customProperties.inlineCodes: true on a VARCHAR flag column that reads the same publisher field as the
     # numeric column it flags, because the publisher writes a code in place of the number (HepTracker's 'S').
     # Staging then keeps any text that isn't a plain number in the flag and reads it as empty in the number,
@@ -1994,6 +2003,10 @@ class Contract:
         """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
         return next((c for c in self.columns if c.printed_beside == column), None)
 
+    def note_column(self, column: str) -> Column | None:
+        """The text column that says something about each of a measure column's figures, if there is one."""
+        return next((c for c in self.columns if c.note_for == column), None)
+
     def display_column(self, column: str) -> Column | None:
         """The column holding the publisher's own printed text for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.display_for == column), None)
@@ -2059,6 +2072,23 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if not isinstance(value, Mapping) or not all(str(v or "").strip() for v in value.values()):
         raise RegistryError(f"{where} must map each label or code to a non-empty text")
     return tuple((str(k), str(v)) for k, v in value.items())
+
+
+def _percent_sign(value: Any, ptype: str, where: str) -> bool:
+    if not isinstance(value, bool) or (value and ptype != "DOUBLE"):
+        raise RegistryError(f"{where}: percentSign is true or false, and true only on a DOUBLE column")
+    return value
+
+
+def _asked_as(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
+    """customProperties.askedAs: other names people ask by, each with the column's own label for it."""
+    names = _pairs(value, f"{where}.askedAs")
+    if names and (ptype != "VARCHAR" or role != "dimension"):
+        raise RegistryError(
+            f"{where}: askedAs belongs on a text (VARCHAR) dimension column and maps each name people ask by to "
+            "the column's own label"
+        )
+    return names
 
 
 def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
@@ -2317,6 +2347,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
+                note_for=_text(cp.get("noteFor")),
                 flag_codes=pairs["flagCodes"],
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -2332,6 +2363,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
+                percent_sign=_percent_sign(cp.get("percentSign", False), ptype, f"{expected_id}.{name}"),
+                asked_as=_asked_as(cp.get("askedAs"), ptype, role, f"{expected_id}.{name}"),
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
@@ -2987,6 +3020,10 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # A question that names this source by source_id gets its asked_with series without their words. With this set, a
+    # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
+    # transmission: sex with men") and how to ask for it: for a source with many series, each about a part.
+    offered_when_pinned: bool = False
     # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
     # the series' crude figure, each named for what it is).
     publisher_age_adjusted: PublisherAgeAdjusted | None = None
@@ -4451,6 +4488,13 @@ def _check_display_columns(where: str, contract: Contract) -> None:
     for c in contract.columns:
         if c.printed_beside is not None and c.printed_beside not in contract.column_names:
             raise RegistryError(f"{where}: {c.name} is printed beside unknown column {c.printed_beside}")
+        if c.note_for is not None and (
+            c.physical_type != "VARCHAR" or c.note_for not in contract.column_names
+        ):
+            raise RegistryError(
+                f"{where}: {c.name} is a note for {c.note_for!r}; noteFor goes on a text (VARCHAR) column and names "
+                "another column of the contract"
+            )
         if c.display_for is None:
             continue
         if c.physical_type != "VARCHAR" or c.display_for not in contract.column_names:

@@ -32,6 +32,8 @@ What staging applies, and the contract property each comes from:
                           the load (hard rules 1 and 4)
     digit grouping        customProperties.thousandsSeparator: "1,234" reads as 1234, and only a value written as
                           whole groups of three digits loses its separators
+    percent sign          customProperties.percentSign on a DOUBLE column: "12.5%" reads as 12.5, and only a number
+                          with the sign after it loses it
     date layout           customProperties.dateFormat on a DATE or TIMESTAMP column: the publisher's own layout
                           (CMS writes 12/31/2025) as a strptime format; without it, ISO dates only
 
@@ -185,6 +187,14 @@ def ungrouped_sql(text: str, sep: str | None) -> str:
     return f"CASE WHEN regexp_full_match({text}, {pattern}) THEN replace({text}, {_lit(sep)}, '') ELSE {text} END"
 
 
+def without_percent_sql(text: str, percent_sign: bool) -> str:
+    """SQL for `text` without the percent sign printed after a number ('12.5%'), for a column that declares one."""
+    if not percent_sign:
+        return text
+    number = _lit(PLAIN_NUMBER + r"%\s*")
+    return f"CASE WHEN regexp_full_match({text}, {number}) THEN replace({text}, '%', '') ELSE {text} END"
+
+
 def _typed(contract: Contract, c: Column) -> str:
     """SQL for one column's typed value, read from its publisher field."""
     src = _q(c.source_field)
@@ -192,7 +202,7 @@ def _typed(contract: Contract, c: Column) -> str:
         codes = ", ".join(_lit(m) for m in c.missing_codes)
         src = f"CASE WHEN trim({src}) IN ({codes}) THEN NULL ELSE {src} END"
     if c.physical_type in _NUMERIC:
-        src = ungrouped_sql(src, c.thousands_separator)
+        src = without_percent_sql(ungrouped_sql(src, c.thousands_separator), c.percent_sign)
     # With inline codes, any text that isn't a plain number is a code: kept in the flag, empty here.
     inline = inline_flag(contract, c) is not None
     if inline:

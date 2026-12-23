@@ -62,11 +62,17 @@ BLOCK_STATUSES = frozenset({401, 403})
 # "Too many requests" (owner decision, 25 Nov 2026): on every host, government or not, a 429 is backed off and
 # asked again (its Retry-After when given, else exponential back-off with jitter, never sooner than the host's
 # pace), at most RATE_LIMIT_TRIES times; only then does the host count as blocked for the run, with its status.
+# A file refused to the browser is the exception: any refusal of it, a 429 included, is final (FetchRefused.final).
 RATE_LIMITED = 429
 RATE_LIMIT_TRIES = 5
 # The longest single wait a fetch makes for a busy publisher (a 429's or 503's Retry-After, or a back-off); a longer
 # one stops the fetch in plain words so it can be asked again later.
 MAX_RETRY_AFTER_S = 300.0
+
+
+def _backed_off(refusal: FetchRefused) -> bool:
+    """Whether a refusal is asked again after a wait: a 429, unless the browser was refused a file."""
+    return refusal.status == RATE_LIMITED and not refusal.final
 
 
 def backoff(
@@ -713,12 +719,11 @@ def fetcher(
                         "from it in this run. This is recorded and not worked around.",
                         status=e.status,
                     )
-                if e.code == "blocked" and e.status != RATE_LIMITED:
-                    block(
-                        host, e.status
-                    )  # a 429, even one called a block (browser_fetch), is backed off below
+                # A 429, even one called a block (browser_fetch), is backed off below.
+                if e.code == "blocked" and not _backed_off(e):
+                    block(host, e.status)
                 record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note, code=e.code)
-                if e.status == RATE_LIMITED:
+                if _backed_off(e):
                     # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
                     # blocked for the run only after RATE_LIMIT_TRIES of them, with its status recorded.
                     limited += 1
