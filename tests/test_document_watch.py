@@ -81,9 +81,7 @@ def run(folder: Path, out: Path, answers: dict[str, bytes | int], now: datetime 
         clock[0] += seconds
 
     settings = watcher.parse_settings(SETTINGS)
-    return watcher.watch(
-        planned, settings, store, now=now, reader=reader, sleep=sleep, clock=lambda: clock[0]
-    )
+    return watcher.watch(planned, settings, store, now=now, net=editions.Net(reader, sleep, lambda: clock[0]))
 
 
 def _allow_all() -> Any:

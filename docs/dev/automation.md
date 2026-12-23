@@ -360,6 +360,19 @@ two each problem affects and what fixes it. Private stores are counted, never na
 goes out whatever it finds. To run it by hand: `gh workflow run crawl-report.yml -f job=check` (`-f release=<tag>`
 for an earlier release).
 
+### Publishers' notes (`refresh.yml`)
+
+Each refresh also saves the publisher's own notes about every source it covers (`source_notes.py`): the catalog
+entry's `codebook_url`, each contract's `businessDefinition` addresses and an AtlasPlus source's codebook and notes.
+There is no second list. An address several sources share is read once. Copies are private, in the raw archive under
+`notes/`: `notes/raw/<sha256>` for each new edition, and one `notes/log/<run>.ndjson` a run with each address, its
+fetch time and sha256. A page that can't be read is recorded and the last good copy stays; nothing waits for this
+job. The weekly crawl report says how many were read, which sources have a page that wasn't, and which sources'
+notes changed, so someone re-reads the wording their contracts quote. A contract is never changed from here.
+
+AtlasPlus differs: its refresh reads the codebook and notes as part of the data (the codes can't be read without
+the codebook), so there a failed notes page fails that source's pull, and the release keeps its last good one.
+
 ### Weekly document check (`document-watch.yml`)
 
 Re-reads the publisher documents saved in the private source-index dataset, and the pages that linked to them for

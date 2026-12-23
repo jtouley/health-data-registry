@@ -49,6 +49,8 @@ NARROWED = " only)"  # how a run of chosen years ends its title (run-name in cra
 Get = Callable[[str], Any]
 GENERIC = re.compile(r"Process completed with exit code \d+\.?|The operation was canceled\.?")
 REASON_CHARS = 300
+# The job of a refresh that saves each source's own notes (source_notes.py), and the title of its annotations.
+NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
 @dataclass(frozen=True)
@@ -281,6 +283,20 @@ def _plain(text: str) -> str:
     return "`" + text.replace("`", "'") + "`"
 
 
+def notes_lines(get: Get, since: datetime, at: datetime) -> list[str]:
+    """What the newest refresh said of the publishers' notes, from that job's annotations."""
+    for run in finished(runs(get, NOTES_FLOW, since, at)):
+        job = jobs(get, run).get(NOTES_JOB)
+        if job is None:
+            continue
+        said = [
+            n["message"] for n in get(f"check-runs/{job['id']}/annotations") if n.get("title") == NOTES_TITLE
+        ]
+        if said:
+            return [*(f"- {_plain(' '.join(m.split()))}" for m in said), f"- [run]({run['html_url']})"]
+    return ["- No refresh since it was due said anything about them, so nothing is known."]
+
+
 def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> str:
     public = public_sources(catalog)
     weeks = [measure(get, config, public, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
@@ -313,6 +329,9 @@ def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> 
         "",
         *(check_line(get, w, last_due(w, at - grace), at) for w in config["checks"]),
     ]
+    if NOTES_FLOW in config["workflows"]:
+        lines += ["", "### Publishers' notes", ""]
+        lines += notes_lines(get, last_due(NOTES_FLOW, at - grace), at)
     if counts := [(w, r["counts"]) for w, r in config["workflows"].items() if "counts" in r]:
         lines += ["", "### What a pull means here", "", *(f"- `{w}`: {said}." for w, said in counts)]
     scheduled = {p.source for p in now}

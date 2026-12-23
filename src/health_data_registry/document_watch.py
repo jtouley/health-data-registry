@@ -26,8 +26,7 @@ import math
 import os
 import re
 import sys
-import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -55,17 +54,6 @@ CONTENT_TYPES: Final = {
     "application/vnd.ms-powerpoint": "ppt",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
     "text/csv": "csv",
-}
-# The first bytes of each kind of file, so a web page served in place of a file is never stored as an edition.
-_MAGIC: Final = {
-    "pdf": b"%PDF",
-    "xlsx": b"PK",
-    "docx": b"PK",
-    "pptx": b"PK",
-    "xls": b"\xd0\xcf\x11\xe0",
-    "doc": b"\xd0\xcf\x11\xe0",
-    "ppt": b"\xd0\xcf\x11\xe0",
-    "rtf": b"{\\rtf",
 }
 # Limits no setting can loosen.
 MAX_REQUESTS: Final = 2000
@@ -256,28 +244,18 @@ class Plan:
     sources: Mapping[str, tuple[str, ...]]  # address -> the catalogued sources that depend on it
 
 
-def definitions(node: Any) -> list[str]:
-    """Every address a contract names under authoritativeDefinitions, at any level."""
-    out: list[str] = []
-    if isinstance(node, Mapping):
-        for key, value in node.items():
-            if key == "authoritativeDefinitions" and isinstance(value, list):
-                out += [str(d["url"]) for d in value if isinstance(d, Mapping) and d.get("url")]
-            else:
-                out += definitions(value)
-    elif isinstance(node, list):
-        for value in node:
-            out += definitions(value)
-    return out
-
-
 def dependencies(registry: Registry, urls: Iterable[str]) -> dict[str, tuple[str, ...]]:
     """The catalogued sources each address belongs to: one of the source's own declared addresses, or a path one of
     its scope patterns allows."""
     declared: dict[str, set[str]] = {}
     for ds in registry:
         e = ds.entry
-        for url in (e.source.api_url, e.source.landing_url, e.codebook_url, *definitions(ds.contract.raw)):
+        for url in (
+            e.source.api_url,
+            e.source.landing_url,
+            e.codebook_url,
+            *editions.definitions(ds.contract.raw),
+        ):
             declared.setdefault(url.rstrip("/"), set()).add(ds.id)
     scoped = [d for d in registry if d.entry.source.scope_paths]
     out = {}
@@ -441,15 +419,14 @@ def watch(
     *,
     now: datetime,
     known_urls: Iterable[str] = (),
-    reader: Callable[..., editions.Read] | None = None,
-    sleep: Callable[[float], None] = time.sleep,
-    clock: Callable[[], float] = time.monotonic,
+    net: editions.Net | None = None,
 ) -> Outcome:
     """Work through what is due until the run's request or time limit."""
-    reader = reader or editions.read
+    net = net or editions.Net()
+    reader, clock = net.reader or editions.read, net.clock
     government = frozenset(h for h in planned.hosts if is_government_host(h))
     robots = editions.access_policy(
-        planned.hosts, government, budget_s=settings.max_run_minutes * 60.0, sleep=sleep, clock=clock
+        planned.hosts, government, budget_s=settings.max_run_minutes * 60.0, sleep=net.sleep, clock=clock
     )
     queue = due(planned.items, now, settings.recheck_days)
     known = set(known_urls) | {i.url for i in planned.items}
@@ -487,11 +464,9 @@ def _checked_answer(item: Item, got: editions.Read) -> editions.Read:
         return got
     if result.final_url != item.url and not readable(result.final_url):
         return editions.Read("failed", reason="redirected to an address that is never read")
-    if item.kind == "document":
-        magic = _MAGIC.get(file_type(item.url, result.content_type))
-        head = result.content[:1024]
-        if (magic and magic not in head) or head.lstrip().lower().startswith((b"<!doctype", b"<html")):
-            return editions.Read("failed", reason="a web page came back in place of the file")
+    kind = file_type(item.url, result.content_type) if item.kind == "document" else ""
+    if editions.not_the_file(kind, result.content):
+        return editions.Read("failed", reason="a web page came back in place of the file")
     return got
 
 

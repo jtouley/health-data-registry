@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -27,6 +28,8 @@ from health_data_registry.browser_fetch import browser_fetch, is_blocked
 from health_data_registry.crawl import MIN_INTERVAL_S, Robots
 from health_data_registry.fetch import FetchRefused, FetchResult, fetch
 
+log = logging.getLogger(__name__)
+
 # Never fetched by these jobs, whatever a list or a catalog entry names.
 NEVER_HOSTS: Final = ("who.int",)
 REFUSAL_STATUSES: Final = frozenset({401, 403, 429})
@@ -34,6 +37,48 @@ GONE_STATUSES: Final = frozenset({404, 410})
 MAX_BYTES: Final = 50_000_000
 
 Row = dict[str, Any]
+# The first bytes of each kind of file, so a web page served in place of a file is never stored as an edition.
+_MAGIC: Final = {
+    "pdf": b"%PDF",
+    "xlsx": b"PK",
+    "docx": b"PK",
+    "pptx": b"PK",
+    "xls": b"\xd0\xcf\x11\xe0",
+    "doc": b"\xd0\xcf\x11\xe0",
+    "ppt": b"\xd0\xcf\x11\xe0",
+    "rtf": b"{\\rtf",
+}
+
+
+def not_the_file(kind: str, content: bytes) -> bool:
+    """True when the bytes are a web page, or otherwise not a file of ``kind``. A kind with no known first bytes
+    ("csv") is refused only as a web page; "" (no kind claimed) never."""
+    if not kind:
+        return False
+    head = content[:1024]
+    magic = _MAGIC.get(kind)
+    return (magic is not None and magic not in head) or head.lstrip().lower().startswith(
+        (b"<!doctype", b"<html")
+    )
+
+
+def definitions(node: Any, *, kinds: tuple[str, ...] = ()) -> list[str]:
+    """Every address a contract names under authoritativeDefinitions, at any level; of the given types, if any."""
+    out: list[str] = []
+    if isinstance(node, Mapping):
+        for key, value in node.items():
+            if key == "authoritativeDefinitions" and isinstance(value, list):
+                out += [
+                    str(d["url"])
+                    for d in value
+                    if isinstance(d, Mapping) and d.get("url") and (not kinds or d.get("type") in kinds)
+                ]
+            else:
+                out += definitions(value, kinds=kinds)
+    elif isinstance(node, list):
+        for value in node:
+            out += definitions(value, kinds=kinds)
+    return out
 
 
 def under(host: str, domains: Iterable[str]) -> bool:
@@ -66,6 +111,15 @@ def access_policy(
         sleep=sleep,
         clock=clock,
     )
+
+
+@dataclass(frozen=True)
+class Net:
+    """How a run reaches publishers and tells the time; tests pass their own."""
+
+    reader: Callable[..., Read] | None = None  # None: read, below
+    sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -102,20 +156,29 @@ def read(
         else:
             result = fetcher(url, allowed_hosts=hosts, max_bytes=MAX_BYTES, headers=headers)
     except FetchRefused as e:
-        if e.status == 304:
-            return Read("unchanged", http=304)
-        if e.status in REFUSAL_STATUSES or e.code == "blocked":
-            robots.block(host, e.status)
-            return Read("refused", http=e.status, reason=f"the publisher refused ({e.status or e.code})")
-        if e.code == "robots_disallowed":
-            return Read("refused", reason="robots.txt asks automated tools not to read it")
-        if e.status in GONE_STATUSES:
-            return Read("gone", http=e.status)
-        return Read("failed", http=e.status, reason=e.code)
+        return _refusal(e, host, robots)
+    except Exception as e:
+        # Anything else a fetcher raises (a browser that won't start) is this address's failure, not the run's.
+        log.debug("a page could not be read", exc_info=True)
+        return Read("failed", reason=type(e).__name__)
     if is_blocked(result.status, result.content):
         robots.block(host, result.status)
         return Read("refused", http=result.status, reason="the publisher served a challenge page")
     return Read("ok", result, http=result.status)
+
+
+def _refusal(e: FetchRefused, host: str, robots: Robots) -> Read:
+    """What a refused request came to; a publisher's refusal also blocks its host for the rest of the run."""
+    if e.status == 304:
+        return Read("unchanged", http=304)
+    if e.status in REFUSAL_STATUSES or e.code == "blocked":
+        robots.block(host, e.status)
+        return Read("refused", http=e.status, reason=f"the publisher refused ({e.status or e.code})")
+    if e.code == "robots_disallowed":
+        return Read("refused", reason="robots.txt asks automated tools not to read it")
+    if e.status in GONE_STATUSES:
+        return Read("gone", http=e.status)
+    return Read("failed", http=e.status, reason=e.code)
 
 
 def row(url: str, got: Read, *, now: datetime, **extra: Any) -> Row:
