@@ -154,13 +154,17 @@ def walk_filter(
     name = view.walk_filter or ""
     captured: list[bytes] = []
 
+    # Playwright is the optional browser extra. The walk only runs in a browser session, so the import is here.
+    from playwright.sync_api import Error as PlaywrightError
+
     def on_response(resp: Any) -> None:
         path = urlsplit(str(resp.url)).path
         if TABDOC not in path:
             return
         try:
             body = resp.body()
-        except Exception:  # noqa: BLE001 - Playwright drops a body once the page has moved on
+        except PlaywrightError:
+            # Playwright drops a response body once the page has moved on. That answer is missed, not invented.
             return
         if body:
             captured.append(body)

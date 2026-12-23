@@ -254,12 +254,22 @@ class FakePage:
         self.selected = title
         self.menu_open = False
         body = tabdoc_place(title, 4)
+        url = "https://dash.example.gov/vizql/sessions/x/commands/tabdoc/notify-first-client-render-occurred"
+        if getattr(self, "drop_first_body", False) and title != self.places[0]:
+            self.drop_first_body = False
+
+            def gone(_self: Any = None) -> bytes:
+                from playwright.sync_api import Error
+
+                raise Error("response body is gone")
+
+            self.pending.append(type("R", (), {"url": url, "body": gone})())
         self.pending.append(
             type(
                 "R",
                 (),
                 {
-                    "url": "https://dash.example.gov/vizql/sessions/x/commands/tabdoc/notify-first-client-render-occurred",
+                    "url": url,
                     "body": lambda self, b=body: b,
                 },
             )()
@@ -304,6 +314,17 @@ def test_walk_chooses_each_place_and_waits_between_choices() -> None:
     assert got.bodies[0] == b""  # already showing the default place
     assert tb.read_tabdoc(got.bodies[1])["Cases"].records[0]["Location (alias)"] == "Alger"
     assert slept == [10.0]
+
+
+def test_a_tabdoc_body_playwright_can_no_longer_read_is_skipped() -> None:
+    page = FakePage(["Alcona", "Alger"], window=2)
+    page.drop_first_body = True
+    view = TableauView(
+        view="TB", worksheets={"Cases": HASH}, walk_filter="County", walk_place_field="Location"
+    )
+    got = walk_filter(page, view, sleep=lambda _s: None, pace_s=10.0)
+    assert got.bodies[0] == b""
+    assert tb.read_tabdoc(got.bodies[1])["Cases"].records[0]["Location (alias)"] == "Alger"
 
 
 def test_a_missing_filter_stops_the_walk() -> None:
