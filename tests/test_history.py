@@ -13,6 +13,7 @@ import pytest
 
 from health_data_registry import analysis, derived_marts, history, private, tools
 from health_data_registry.adapters import tableau as tb
+from health_data_registry.isolation import Isolation
 from health_data_registry.private_fill import PersistedPace, fill
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import (
@@ -597,6 +598,13 @@ def test_query_sql_reads_the_weekly_totals_from_the_stored_reads(
     )
     assert out["rows"] == [["cases", 1, 120, 1], ["cases", 2, 30, 0], ["deaths", 1, None, 1]]
     assert any("never counted as 0" in c for c in out["caveats"])
+    eng.isolation = (
+        Isolation()
+    )  # the hosted server's child builds the mart over the stored reads it is handed
+    hosted = eng.query_sql(
+        "SELECT measure, mmwr_week, total, days_without_number FROM detroit_covid19_weekly ORDER BY ALL"
+    )
+    assert hosted["rows"] == out["rows"]
 
 
 def death_fields(reg: Registry) -> list[str]:

@@ -80,15 +80,19 @@ def test_filters_are_combined(reg: Registry, eng: Engine) -> None:
     assert _dois(tools.find_prior_work(reg, eng, geography="United States", fmt="json")) == {A}
 
 
-def test_text_only_for_public_abstracts_and_only_when_asked(reg: Registry, eng: Engine) -> None:
-    plain = _json(tools.find_prior_work(reg, eng, conference="IDWeek", fmt="json"))
-    assert "abstract_text" not in plain["columns"] and "Open text." not in str(plain)
-    o = _json(tools.find_prior_work(reg, eng, conference="IDWeek", with_text=True, fmt="json"))
-    text = {r[o["columns"].index("doi")]: r[o["columns"].index("abstract_text")] for r in o["rows"]}
-    assert text == {A: "Open text.", B: None, C: None, D: None}
-    assert "Private words" not in str(o)
-    for col in ("authors", "journal", "abstract_licence", "metadata_from"):
+def test_every_abstract_comes_with_its_text_and_citation(reg: Registry, eng: Engine) -> None:
+    """The maintainer's decision of 23 Dec 2026 (ADR 0027): the text held, whatever its tier, by default."""
+    o = _json(tools.find_prior_work(reg, eng, conference="IDWeek", fmt="json"))
+    rows = {r[o["columns"].index("doi")]: dict(zip(o["columns"], r, strict=True)) for r in o["rows"]}
+    assert rows[A]["abstract_text"] == "Open text." and "Private words" in rows[C]["abstract_text"]
+    none = "none held (read it at the link)"
+    assert none in {r["abstract_text"] for r in rows.values()}
+    for col in ("authors", "title", "conference", "year", "abstract_licence", "link", "metadata_from"):
         assert col in o["columns"]
+    assert any("Cite any abstract you use" in n and "preliminary" in n for n in o["notes"])
+    short = _json(tools.find_prior_work(reg, eng, conference="IDWeek", with_text=False, fmt="json"))
+    assert "abstract_text" not in short["columns"] and "Open text." not in str(short)
+    assert "authors" in short["columns"]
 
 
 def test_every_row_carries_its_provenance(reg: Registry, eng: Engine) -> None:

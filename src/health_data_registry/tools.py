@@ -1842,11 +1842,6 @@ def describe_dataset(
             "its own, and its population is never a denominator. query_sql reads one source at a "
             "time, so get the disease rate and this table separately and set them side by side by place."
         )
-    elif not s.series and ds.contract.excerpt_only:
-        lines.append(
-            "- none: its text may only be quoted briefly, so query_sql and the data tools never read this table; "
-            "find_prior_work shows a short excerpt of each abstract beside its link"
-        )
     elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
     if ds.condition_labels and s.generic_series:
@@ -5903,9 +5898,7 @@ def get_provenance(
 ) -> Result | Out:
     try:
         ds = registry.get(source_id)
-        m = engine.source_manifest(
-            source_id
-        )  # an excerpt-only text store's too, never its text (hard rule 8)
+        m = engine.manifest(source_id)
     except (KeyError, QueryRefused) as e:
         return refusal(e, fmt)
     rows: list[list[Any]] = [
@@ -6210,18 +6203,19 @@ def _key_sql(ds: Dataset) -> str:
     return " || '/' || ".join(f"CAST({_q(k)} AS VARCHAR)" for k in private.primary_key(ds))
 
 
-def _term_sql(term: str, text: str = "abstract_text") -> tuple[str, list[Any], bool]:
+def _term_sql(term: str, text: str = "abstract_text", *, store: bool = False) -> tuple[str, list[Any], bool]:
     """One search term as SQL over an abstract table: the tag it names (stored tag, and the same fixed word rule
     read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
-    words themselves. Returns (predicate, params, whether a word rule named it)."""
+    words themselves. Returns (predicate, params, whether a word rule named it). ``store``: the table is a text
+    store, which holds the text and no title or tags."""
     from health_data_registry.research_tags import rules_for
 
-    words = f"coalesce(title, '') || ' ' || coalesce({text}, '')"
+    words = f"coalesce({'NULL' if store else 'title'}, '') || ' ' || coalesce({text}, '')"
     parts: list[str] = []
     params: list[Any] = []
     named = rules_for(term)
     for column, tag, patterns, sensitive in named:
-        if column is not None:
+        if column is not None and not store:
             parts.append(f"list_contains(string_split(coalesce({_q(column)}, ''), '; '), ?)")
             params.append(tag)
         parts.append(f"regexp_matches({words}, ?)")
@@ -6259,17 +6253,79 @@ def _year_coverage(
     ]
 
 
+def _text_column(ds: Dataset) -> str:
+    """The column of a source that holds abstract text: the catalog's (research_columns), else one named
+    abstract_text; empty when it has neither."""
+    cols = ds.entry.research_columns
+    name = cols.text if cols is not None else "abstract_text"
+    return name if name in ds.contract.column_names else ""
+
+
+def _joined_key(columns: Sequence[str]) -> str:
+    """An entity's columns as one text value, parts joined with '/', the same in an index and its text store."""
+    return " || '/' || ".join(f"CAST({_q(c)} AS VARCHAR)" for c in columns)
+
+
+def _store_text(
+    engine: Engine, store: Dataset, columns: Sequence[str], terms: Sequence[str]
+) -> tuple[dict[str, str], list[list[str]]]:
+    """From a text store that may be read whole: every abstract's text by its joined key, and for each search term
+    the keys whose text matches it."""
+    text = _q(_text_column(store))
+    key, table = _joined_key(columns), _q(store.id)
+    _, got = engine.select(store.id, _sql("SELECT", key + ",", text, "FROM", table))
+    matched: list[list[str]] = []
+    for term in terms:
+        pred, ps, _ = _term_sql(term, text, store=True)
+        _, hits = engine.select(store.id, _sql("SELECT", key, "FROM", table, "WHERE", pred), ps)
+        matched.append([str(r[0]) for r in hits])
+    return {str(k): str(v) for k, v in got if v}, matched
+
+
 def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | None:
     """The private text store whose semantic model points at this source's abstracts (a foreign entity naming its
-    primary entity) and declares an excerpt-only text column, with the entity's columns in this source; or None."""
+    primary entity) and holds their text, with the entity's columns in this source; or None."""
     own = ds.semantic.primary_entity()
     if own is None:
         return None
     for other in registry:
         for e in other.semantic.entities:
-            if e.type == "foreign" and e.name == own.name and other.contract.excerpt_only:
+            if e.type == "foreign" and e.name == own.name and _text_column(other):
                 return other, list(own.columns)
     return None
+
+
+def _attribution(store: Dataset) -> list[str]:
+    """The attribution line a text store's contract declares (customProperties.attribution), if it declares one."""
+    props = store.contract.raw.get("customProperties") or []
+    return [str(p["value"]) for p in props if p.get("property") == "attribution"]
+
+
+def _linked_text(
+    registry: Registry, engine: Engine, ds: Dataset, terms: Sequence[str], notes: list[str]
+) -> tuple[tuple[Dataset, list[str]] | None, dict[str, str] | None, list[list[str]]]:
+    """An index read from its own site (CROI) holds no text: a second store does, named by the same entity, read and
+    searched with the index. Returns that store (_text_store, or None when the source has none), its text by joined
+    key (None when it has none or can't be read, which notes then say) and, per search term, the keys whose text
+    matches it."""
+    linked = _text_store(registry, ds)
+    if linked is None:
+        return None, None, []
+    name = _conference_name(ds)
+    try:
+        held = _store_text(engine, linked[0], linked[1], terms)
+        notes += _attribution(linked[0])  # the line the text is always given with
+        return linked, *held
+    except DeadlineExceeded:
+        raise  # out of time: the call's own plain message (DeadlineExceeded is an OSError)
+    except QueryRefused as unsearched:
+        notes.append(f"{name}'s abstract text was not searched or shown: {unsearched}")
+    except Exception:  # a corrupt or half-written store: one store's failure is never the whole answer's
+        notes.append(
+            f"{name}'s abstract text was not searched or shown, because the store holding it could not be read "
+            "now. Read each abstract at its link."
+        )
+    return linked, None, []
 
 
 def _unread_note(engine: Engine, ds: Dataset, name: str, lo: int, hi: int) -> list[str]:
@@ -6297,14 +6353,16 @@ def find_prior_work(
     years: str | None = None,
     conference: str | None = None,
     count_by: Sequence[str] | None = None,
-    with_text: bool = False,
+    with_text: bool = True,
     fmt: Fmt = "csv",
 ) -> Result | Out:
     """Conference abstracts in the research index (every catalog source in the research_landscape area, each read
     from its own private store), found by condition or topic or tag, the data set used, place, conference and
-    years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
-    always with its authors, journal and licence; a short excerpt, with the link, for an abstract whose text store
-    allows only that (CROI). Every answer says, per conference, which years were searched in full, in part and not
+    years; or counted by conference, year or tag. Every matching abstract comes with the text held for it, whatever
+    its abstract_tier, unless with_text is false, and always with its authors, journal, licence and link (the
+    maintainer's decision of 23 Dec 2026: the abstracts are on public websites, and researchers cite and paraphrase
+    them; ADR 0027). Text held in a second store (CROI) is read and searched through the entity the two share. Every
+    answer says, per conference, which years were searched in full, in part and not
     at all (the search record, #907), and never answers "no match" for a catalogued year that isn't fully indexed
     (index_incomplete)."""
     from health_data_registry import research_tags
@@ -6378,8 +6436,6 @@ def find_prior_work(
     years_status: list[dict[str, Any]] = []  # per source and year asked: its index status (JSON only)
     gaps: list[str] = []  # conferences with a year asked, and catalogued, that the index doesn't hold in full
     titles_only: list[str] = []  # conferences whose text we don't hold, so words were matched in titles alone
-    excerpts: dict[tuple[str, str], str] = {}  # (source id, key) -> excerpt
-    excerpt_notes: list[str] = []
     for ds in sources:
         name = _conference_name(ds)
         seen = scope.setdefault(
@@ -6421,67 +6477,65 @@ def find_prior_work(
         where = ["year BETWEEN ? AND ?"]
         params: list[Any] = [lo, hi]
         held_text = _abstract_col(ds, "abstract_text")
-        if asked and held_text == "NULL":
+        linked, store_text, in_text = _linked_text(registry, engine, ds, [term for _, term in asked], notes)
+        if asked and held_text == "NULL" and store_text is None:
             titles_only.append(name)
         notes += _unread_note(engine, ds, name, lo, hi)
-        for _, term in asked:
+        for i, (_, term) in enumerate(asked):
             pred, ps, ruled[term] = _term_sql(term, held_text)
+            if store_text is not None and linked is not None:
+                pred, ps = f"({pred} OR list_contains(?, {_joined_key(linked[1])}))", [*ps, in_text[i]]
             where.append(pred)
             params += ps
-        text_store = _text_store(registry, ds) if not by else None
-        entity = ", ".join(_q(c) for c in text_store[1]) if text_store else "NULL"  # the excerpt's key
-        tier = _abstract_col(ds, "abstract_tier")
-        text_cols = (
-            [
-                f"CASE WHEN {tier} = 'public' THEN {held_text} END",
-                _abstract_col(ds, "authors"),
-                _abstract_col(ds, "journal"),
-                _abstract_col(ds, "abstract_licence"),
-            ]
-            if with_text
-            else ["NULL", "NULL", "NULL", "NULL"]
-        )
+        entity = ", ".join(_q(c) for c in linked[1]) if linked else "NULL"  # the key into the text store
         # One abstract: its DOI, or its contract's key where it has none (CROI: its page's address), so the
         # count follows the declared grain whatever page the abstract was read from; its link is its page.
         abstract = _abstract_col(ds, "doi", _key_sql(ds))
         sql = _sql(
             "SELECT conference, year, title,", _abstract_col(ds, "doi") + ",",
             _abstract_col(ds, "doi_url", _q("page_url")) + ",",
-            "condition_tags, design_tags, data_source_tags, geography_tags,", tier + ",",
-            ", ".join(text_cols) + ",", _abstract_col(ds, "metadata_sources") + ",",
+            "condition_tags, design_tags, data_source_tags, geography_tags,",
+            (held_text if with_text and not by else "NULL") + ",",
+            _abstract_col(ds, "authors") + ",", _abstract_col(ds, "journal") + ",",
+            _abstract_col(ds, "abstract_licence") + ",", _abstract_col(ds, "metadata_sources") + ",",
             "retrieved_at, source_url, raw_sha256,", abstract + ",", entity,
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, params)
-        quoted: dict[tuple[str, ...], str] | None = {}
-        if text_store is not None and found:
-            quoted = _excerpts_for(engine, ds, text_store[0], found, excerpt_notes)
-        # An empty excerpt cell says why, in plain words (a gap is data, hard rule 2): the store holds no text for
-        # the abstract (or none short enough to quote), or the store could not be read for this answer at all.
-        no_excerpt = (
-            "none held (read it at the link)" if quoted is not None else "none shown (read it at the link)"
-        )
+        # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
+        # abstract, or the store that holds it could not be read for this answer.
+        unread_store = linked is not None and store_text is None
+        no_text = "none shown (read it at the link)" if unread_store else "none held (read it at the link)"
         for r in found:
-            (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
+            (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
-            if text_store is not None:
-                excerpts[(ds.id, str(one))] = (quoted or {}).get(tuple(str(k) for k in key), "")
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
                         counted.append((str(conf), int(y), str(one), kind, t))
                 continue
-            quote = excerpts.get((ds.id, str(one)), "")
-            may_show = (
-                "yes" if shown == "public"
-                else "excerpt only (read the full text at the link)" if quote
-                else "no (read it at the link)"
-            )  # fmt: skip
-            row = [ds.id, conf, y, title, doi, link, quote or (no_excerpt if text_store is not None else ""),
-                   c_tags, d_tags, s_tags, g_tags, may_show]  # fmt: skip
+            if store_text is not None:
+                text = store_text.get("/".join(str(k) for k in key))
+            if linked is not None and not licence:
+                licence = linked[0].entry.licence.id
+            row = [
+                ds.id,
+                conf,
+                y,
+                title,
+                doi,
+                link,
+                c_tags,
+                d_tags,
+                s_tags,
+                g_tags,
+                authors,
+                journal,
+                licence,
+            ]
             if with_text:
-                row += [text, authors, journal, licence]
+                row.append(text or no_text)
             rows.append([*row, apis, when, src, sha])
     if unread and len(unread) == len(sources):
         return message(
@@ -6533,11 +6587,13 @@ def find_prior_work(
             "were matched in titles only (and in word-rule tags, which our word rules set from each abstract's full "
             "text): an abstract that names them only in its text may be missing."
         )
-    notes += excerpt_notes
     notes.append(
         "Word-rule tags are our own fixed word rules over the title and, where we hold it, the text (never a model): "
-        "a missing tag doesn't mean the topic is absent, and a tag doesn't mean the study used it. Read the abstract "
-        "before citing it. An abstract is not a peer-reviewed paper."
+        "a missing tag doesn't mean the topic is absent, and a tag doesn't mean the study used it."
+    )
+    notes.append(
+        "Cite any abstract you use (authors, title, conference, year and link) and put its findings in your own "
+        "words. Conference abstracts are usually preliminary and not peer-reviewed."
     )
     none_matched = (
         "No abstract in the index matched in the years searched. That doesn't show the topic is unstudied: only the "
@@ -6587,17 +6643,14 @@ def find_prior_work(
         if not counted:
             notes.insert(0, none_matched)
         return Result(cols, out, notes, extra=record(bool(counted)))
-    cols = ["source_id", "conference", "year", "title", "doi", "link", "excerpt", "condition_tags", "design_tags",
-            "data_source_tags", "geography_tags", "text_may_be_shown",
-            *(["abstract_text", "authors", "journal", "abstract_licence"] if with_text else []),
+    cols = ["source_id", "conference", "year", "title", "doi", "link", "condition_tags", "design_tags",
+            "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
+            *(["abstract_text"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
-    if with_text:
-        notes.append(
-            "abstract_text is given only for abstracts under CC BY or CC0, with their authors, journal, licence and "
-            "DOI link, which must go with any quote of it; any other abstract is read at its link. metadata_from "
-            "names the services its record and text came from; metadata_url and metadata_sha256 are the Crossref "
-            "record's."
-        )
+    notes.append(
+        "metadata_from names the services an abstract's record and text came from; metadata_url and "
+        "metadata_sha256 are the record's."
+    )
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
         # every conference searched (each line once), with the same search record a found answer carries.
@@ -6617,43 +6670,6 @@ def find_prior_work(
     if not rows:
         notes.insert(0, none_matched)
     return Result(cols, rows, notes, extra=record(bool(rows)))
-
-
-def _excerpts_for(
-    engine: Engine, ds: Dataset, store: Dataset, found: Sequence[Sequence[Any]], notes: list[str]
-) -> dict[tuple[str, ...], str] | None:
-    """Short excerpts of the abstracts found, from the source's text store (Engine.excerpts), keyed by the
-    abstract's entity columns (the last columns of each row found); notes say where they came from, or why there are
-    none, in plain words. A store that can't be read, for any reason but the call running out of time, leaves the
-    links alone, never the answer: None then, so each row's excerpt cell says none was shown."""
-    name = _conference_name(ds)
-    own = ds.semantic.primary_entity()
-    width = len(own.columns) if own is not None else 0
-    keys = [tuple(r[len(r) - width :]) for r in found] if width else []
-    theirs = next(e for e in store.semantic.entities if own is not None and e.name == own.name)
-    try:
-        got, m = engine.excerpts(store, keys, theirs.columns)
-    except DeadlineExceeded:
-        raise  # out of time: the call's own plain message (DeadlineExceeded is an OSError)
-    except QueryRefused as why:
-        notes.append(f"No excerpts of {name}'s abstracts are shown: {why} Read each one at its link.")
-        return None
-    except Exception:  # a corrupt or half-written store: one store's failure is never the whole answer's
-        notes.append(
-            f"No excerpts of {name}'s abstracts are shown, because the store holding their text could not be read "
-            "now. Read each one at its link."
-        )
-        return None
-    cut = store.contract.excerpt_only[0].excerpt
-    limit = f"at most {cut.max_chars} characters" if cut is not None else "a short excerpt"
-    # When the text was read: the text store's own fetch time (its manifest), never the index's retrieved_at column.
-    when = f", most recently on {m.retrieved_at[:10]}" if m.retrieved_at else ""
-    notes.append(
-        f"Each {name} excerpt is the opening of the abstract's text ({limit}, never the whole text), read from "
-        f"{store.entry.agency}'s abstract pages{when}; read the whole abstract at its link."
-    )
-    notes += [n for n in m.notes if n not in notes]
-    return got
 
 
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
@@ -6790,7 +6806,6 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         # A private store's refusal already names where to read the abstracts; no other tool can answer for them.
         own = code in (
             "lake_unverified",
-            "excerpt_only",
             "private_store_unavailable",
             "private_store_refused",
             "private_store_token_refused",

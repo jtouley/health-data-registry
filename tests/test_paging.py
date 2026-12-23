@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import hmac
 import inspect
 import io
 import json
@@ -936,6 +937,7 @@ def test_an_answer_that_fits_has_no_page_two(registry: Registry, eng: Engine) ->
 
 def test_signing_keys_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HDR_SIGNING_KEY", raising=False)
+    monkeypatch.delenv("SPACE_SIGNING_SECRET", raising=False)
     per_process = paging.sign("pin", "x")
     assert paging.sign("pin", "x") == per_process and len(per_process) == 32
     assert paging.sign("session", "x") != per_process  # one key per purpose
@@ -944,6 +946,16 @@ def test_signing_keys_come_from_the_environment(monkeypatch: pytest.MonkeyPatch)
     assert shared != per_process
     monkeypatch.setenv("HDR_SIGNING_KEY", "another secret")
     assert paging.sign("pin", "x") != shared
+    monkeypatch.setenv("SPACE_SIGNING_SECRET", "the space's own")
+    by_hand = paging.sign("pin", "x")
+    monkeypatch.setenv("HDR_SIGNING_KEY", "  ")  # blank counts as unset
+    platform = paging.sign("pin", "x")
+    assert platform not in (by_hand, per_process)
+    assert (
+        platform != hmac.new(b"the space's own", b"x", hashlib.sha256).hexdigest()[:32]
+    )  # derived, never raw
+    monkeypatch.delenv("HDR_SIGNING_KEY")
+    assert paging.sign("pin", "x") == platform
 
 
 # ------------------------------------------------------------- after merging main: declines and named parts

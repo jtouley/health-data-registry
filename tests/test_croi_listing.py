@@ -676,9 +676,11 @@ def test_find_prior_work_reads_croi_beside_the_doi_conferences(
     assert [(r["source_id"], r["title"], r["link"], r["doi"]) for r in got] == [
         (INDEX, title(1), page_url(1), None)
     ]
-    out = tools.find_prior_work(registry, eng, condition="hiv", conference="CROI", with_text=True, fmt="json")
+    # The crawl held its text, in the text store, so the row carries it.
+    assert got[0]["abstract_text"] and not got[0]["abstract_text"].startswith("none")
+    out = tools.find_prior_work(registry, eng, condition="hiv", conference="CROI", fmt="json")
     assert isinstance(out, dict) and len(out["rows"]) == 3
-    assert all(r[out["columns"].index("abstract_text")] is None for r in out["rows"])  # never the text
+    assert all(r[out["columns"].index("abstract_text")] for r in out["rows"])
     counted = tools.find_prior_work(
         registry, eng, condition="hiv", conference="CROI", count_by=["year"], fmt="json"
     )

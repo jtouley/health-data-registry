@@ -211,7 +211,8 @@ def _relations(con: duckdb.DuckDBPyConnection) -> set[str]:
         "SELECT table_name FROM duckdb_tables() WHERE NOT internal "
         "UNION SELECT view_name FROM duckdb_views() WHERE NOT internal"
     ).fetchall()
-    return {r[0] for r in rows}
+    # `_rows_<id>` is the storage behind a held table's view (isolation.load_table), never a relation a query names.
+    return {r[0] for r in rows if not r[0].startswith("_rows_")}
 
 
 @pytest.mark.parametrize("dataset_id", LIVE)
@@ -286,13 +287,22 @@ def test_the_fixtures_exercise_a_flagged_empty_measure() -> None:
 
 
 @pytest.mark.parametrize("dataset_id", LIVE)
-def test_the_isolated_child_builds_the_same_mart(reg: Registry, dataset_id: str) -> None:
-    from health_data_registry.isolation import Source, build_connection
+def test_the_isolated_child_holds_the_same_mart(reg: Registry, dataset_id: str) -> None:
+    """The child is handed the mart the parent built and checked, with the same columns, types and values."""
+    from health_data_registry.isolation import Source, build_connection, read_table
 
     ds = reg.get(dataset_id)
     records = _records(dataset_id)
     prov = live_provenance(_manifest(reg, ds.id, len(records)))
-    con = build_connection([Source("live", ds.id, ds=ds, records=records, provenance=prov)])
+    parent = duckdb.connect(":memory:")
+    load_live(parent, ds, records, provenance=prov)
+    con = build_connection([Source("table", ds.id, table=read_table(parent, ds.id))])
+
+    def held(c: duckdb.DuckDBPyConnection) -> tuple[list[tuple[str, str]], str]:
+        columns = [(r[0], r[1]) for r in c.execute(f'DESCRIBE "{dataset_id}"').fetchall()]
+        return columns, repr(c.table(dataset_id).fetchall())
+
+    assert held(con) == held(parent)
     mart = con.table(dataset_id)
     assert len(mart.fetchall()) == len(records) * _rows_per_record(ds)
     assert set(mart.select("snapshot_id").distinct().fetchall()) == {(prov[0],)}
