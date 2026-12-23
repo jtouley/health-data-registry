@@ -4068,7 +4068,9 @@ def load_question_words(root: Path) -> QuestionWords:
     registry's, so every registry routes questions the same way."""
     path = root / QUESTION_WORDS
     if not path.is_file():
-        path = default_root() / QUESTION_WORDS
+        # default_root() is HDR_REGISTRY when a test points it at a synthetic registry, so the fallback is the
+        # registry that ships with this code, not the active registry.
+        path = code_root() / QUESTION_WORDS
     return _read_question_words(path.resolve())
 
 
