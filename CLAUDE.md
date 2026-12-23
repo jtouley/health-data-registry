@@ -244,6 +244,10 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
+  source_notes.py  each refresh: save the notes the catalog and contracts declare, private; counts and ids only
+  document_watch.py  the weekly check of saved publisher documents for new editions and new documents, from the
+                  private source-index dataset; counts only in its log
   private_settings.py  settings kept out of the repo: read from $HDR_SETTINGS_DIR or the private ops dataset
   discovery.py    `discover`, the weekly discovery job (ADR 0025): lists the portals its private settings name
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
