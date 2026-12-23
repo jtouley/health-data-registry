@@ -91,7 +91,7 @@ inputPorts:
     tags: [detroit, tableau]
     customProperties:
       - property: description
-        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser) read live per request only; never mirrored or stored.
+        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (no terms of reuse stated).
       - property: license
         value: no-terms-stated
     authoritativeDefinitions:
@@ -124,7 +124,7 @@ inputPorts:
     tags: [michigan, tableau]
     customProperties:
       - property: description
-        value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
+        value: MDHHS public dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (michigan.gov's terms forbid copying without written permission).
       - property: license
         value: michigan-gov-policies
     authoritativeDefinitions:
@@ -609,36 +609,6 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
-  - name: detroit_dhd_covid_archive_daily
-    description: Detroit Health Department COVID-19 Archived Dashboard, daily cases by disease date, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_covid_archive_daily
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_covid_deaths_daily
-    description: Detroit Health Department COVID-19 Archived Dashboard, daily deaths by date of death, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.1.0
-    contractId: detroit_dhd_covid_deaths_daily
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_covid_demographics
-    description: Detroit Health Department COVID-19 Archived Dashboard, all-time cases and deaths by age, sex, race and ethnicity, 2020-2026. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.1.0
-    contractId: detroit_dhd_covid_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
   - name: detroit_dhd_covid_hospital
     description: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
@@ -709,16 +679,6 @@ outputPorts:
       value: false
     - property: tier
       value: live
-  - name: detroit_dhd_epi_annual
-    description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.3.0
-    contractId: detroit_dhd_epi_annual
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
   - name: detroit_dhd_measles_cases
     description: Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
@@ -744,16 +704,6 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: detroit_dhd_resp_ed_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_resp_ed_weekly
-    description: Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_resp_ed_weekly
     customProperties:
     - property: hosted
       value: false
@@ -812,16 +762,6 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: mdhhs_hiv_mortality_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Listed, not hosted (michigan.gov's terms forbid copying).
-    type: tables
-    version: 0.4.0
-    contractId: mdhhs_measles_county
     customProperties:
     - property: hosted
       value: false

@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from pathlib import Path
 from typing import Any
 
 from health_data_registry.live import LiveTable
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry
+from health_data_registry.registry import Dataset, Registry
 from health_data_registry.store import Manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def read_live(reg: Registry, dataset: str) -> Registry:
+    """The registry with one dashboard read live, as its models run when its private store can't be read."""
+    ds: Dataset = reg.get(dataset)
+    entry = ds.entry.model_copy(update={"private_store": None, "history": None})
+    return dataclasses.replace(reg, datasets={**reg.datasets, dataset: dataclasses.replace(ds, entry=entry)})
+
+
 def engine(reg: Registry, tmp_path: Path, dataset: str, records: list[dict[str, Any]]) -> Engine:
+    reg = read_live(reg, dataset)
     ds = reg.get(dataset)
     m = Manifest(
         dataset=dataset, snapshot_id="live-20261124T000000Z-000000000000", contract_version=ds.contract.version,
@@ -23,7 +32,10 @@ def engine(reg: Registry, tmp_path: Path, dataset: str, records: list[dict[str, 
         redistribution=False, partial=False, origin="publisher", notes=["Data from the publisher (synthetic)."],
     )  # fmt: skip
     fields = sorted({c.source_field for c in ds.contract.columns})
-    rows = [{f: (None if r.get(f) is None else str(r[f])) for f in fields} for r in records]
+    read = {"hdr_read_date": "2026-11-24"}  # the date the live read adds (history.serve)
+    rows = [
+        {f: (None if v is None else str(v)) for f in fields for v in [{**read, **r}.get(f)]} for r in records
+    ]
     eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
     eng._live[dataset] = LiveTable(records=rows, manifest=m, fetched=time.monotonic())
     return eng

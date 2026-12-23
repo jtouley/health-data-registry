@@ -339,14 +339,14 @@ TOOL_KINDS = frozenset({
     "age_groups_mismatch", "bad_argument", "unknown_tool", "bad_contract_rule", "banded_running_total", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
     "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "slice_spent", "damaged", "dns_failed", "dormant", "duplicate_key",
-    "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
+    "empty", "empty_filter", "empty_read", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
     "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
-    "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
-    "no_population_by_age", "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
+    "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_history", "no_pages", "partial_read",
+    "no_population_by_age", "no_population_by_group", "no_primary_key", "no_reads", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
-    "not_as_sent", "not_modelled", "not_private_tier", "not_select", "only_host_unavailable", "out_of_scope", "page_not_declared", "parameter", "parse_error",
+    "not_a_year_count", "not_as_sent", "not_modelled", "not_private_tier", "not_select", "only_host_unavailable", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered", "private_store_token_refused",
-    "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "redirect_refused",
+    "proxy_config", "proxy_error", "query_failed", "rate_limited", "raw_mismatch", "read_exists", "redirect_refused",
     "robots_disallowed",
     "records_only", "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tag_rules_unavailable", "tls_error",
     "slow_function", "too_complex", "too_long", "too_many_pages", "too_many_redirects", "totals_disagree",
@@ -1085,8 +1085,9 @@ def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, st
         return logging.INFO, line
     return logging.WARNING, (
         line
-        + "; a store that is token_refused or not_private refuses every question, and any other store not "
-        "visible is read live from the publisher for a question that names places and refuses the rest. "
+        + "; a store that is token_refused or not_private refuses every question. Any other store not visible is "
+        "read live from the publisher: a dashboard's dated store for any question (unless the catalog marks it "
+        "blocked), a store of pages only for a question that names places, and the rest are refused. "
         "docs/dev/hosting.md gives the fix for each state"
     )
 

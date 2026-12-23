@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_deaths_daily
 name: Daily COVID-19 deaths in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Daily COVID-19 deaths in the City of Detroit by date of death, March 2020 to February 2026, as the Detroit Health Department's archived public COVID-19 dashboard charts them on its Timeline tab."
-  usage: "Read the days in spring 2020 whose count is shown. Almost every other day is '<16', so a week, month or year gives the sum of the days that have a number, with how many had none (never counted as 0). For the number of deaths, read detroit_dhd_covid_demographics. Read live from the city; never stored."
+  usage: "Read the days in spring 2020 whose count is shown. Almost every other day is '<16', so a week, month or year gives the sum of the days that have a number, with how many had none (never counted as 0). For the number of deaths, read detroit_dhd_covid_demographics. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
   limitations: "An archived dashboard, not a dataset: how a COVID-19 death is defined is not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-12-22)"}
@@ -102,6 +102,23 @@ schema:
           - {property: sourceField, value: "AGG(Confirmed & Probable Death Count ZN) flag"}
           - {property: flagFor, value: deaths}
           - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
     quality:
       - id: some_daily_bars_have_counts
         dimension: completeness
@@ -134,6 +151,9 @@ schema:
 customProperties:
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
   - {property: citation, value: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Timeline Deaths. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard"}
   - {property: refresh, value: irregular}
   - {property: geographyBasis, value: "unresolved: the dashboard does not say whether deaths and cases are counted by residence in Detroit"}
@@ -158,4 +178,4 @@ customProperties:
       - "Is a person counted by residence in Detroit? (geographyBasis is unresolved until then.)"
       - "What makes a death a COVID-19 death here: a death certificate, a positive test before death, or both? The dashboard data do not say."
       - "Archive: the timestamp reads 'Wednesday, May 27'. Is the dashboard frozen, and is there a final DHD statement of the archive date?"
-      - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
+      - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."

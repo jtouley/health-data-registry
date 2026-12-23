@@ -1,6 +1,6 @@
 id: detroit_dhd_resp_ed_weekly
 title: Share of Detroit emergency department visits diagnosed as COVID-19, influenza or RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-summary: "Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Listed, not hosted (no terms of reuse stated)."
+summary: "Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Private copy, never published (no terms of reuse stated)."
 agency: Detroit Health Department
 publisher: City of Detroit Health Department (DHD)
 level: city
@@ -14,10 +14,10 @@ grain: "One row is one diagnosis (COVID-19, influenza or RSV) and one week, with
 refresh: weekly
 licence:
   # Neither the dashboard nor detroitmi.gov's dashboard pages state terms for reuse of the data (checked
-  # 2026-11-24 on the dashboard). With no terms, nothing is mirrored: read live, never stored or published
-  # (ADR 0009).
+  # 2026-11-24 on the dashboard). With no terms, nothing is published; the maintainer decided on 23 Dec 2026
+  # to keep dated reads in this source's own private store (private_store below).
   id: no-terms-stated
-  name: "no reuse terms stated by the publisher, so it is read live and never copied"
+  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 citation: "City of Detroit Health Department. Respiratory Virus Dashboard, Illness. https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness (accessed <retrieved_at>)."
@@ -43,16 +43,26 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashb
 caveats:
   - "Each figure is shown as the dashboard's data carry it (0.0042, for example), though its axis reads 'Percent of All ED Visits'. Whether 0.0042 means 0.42% of visits is not yet confirmed with the Detroit Health Department, so no percent is worked out here."
   - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else."
-  - "The dashboard shows only its most recent weeks; older weeks drop off and are not kept here. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
+  - "The dashboard shows only its most recent weeks; older weeks drop off it. Weeks seen since reads began being stored are kept here. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
   - "Which emergency departments are counted, and whether a visit is placed in Detroit by the patient's residence or the hospital's address, is not stated (see the contract's open questions)."
   - "Shares are never added across diagnoses or weeks."
-  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
 gbd:
   location_column: null
   causes:
     - {condition: COVID, cause: "COVID-19", pathogen: null}
     - {condition: Influenza, cause: "Lower respiratory infections", pathogen: "Influenza"}
     - {condition: RSV, cause: "Lower respiratory infections", pathogen: "Respiratory syncytial virus"}
+# The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
+# dated reads: each read that found something different is kept and never rewritten (history.py). Read
+# once a week by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key: ["view", "worksheet", "Diagnosis1", "WeekEnding Date"]
+  keep: latest_of_each
 contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
 semantic_model: semantic/detroit_dhd_resp_ed_weekly.yaml
 status: draft

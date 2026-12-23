@@ -51,6 +51,7 @@ on:
       - "src/health_data_registry/gbd_relation.py"
       - "src/health_data_registry/gbd_scope.py"
       - "src/health_data_registry/geo.py"
+      - "src/health_data_registry/history.py"
       - "src/health_data_registry/golive.py"
       - "src/health_data_registry/hub.py"
       - "src/health_data_registry/live.py"

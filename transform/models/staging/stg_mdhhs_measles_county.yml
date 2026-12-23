@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: stg_mdhhs_measles_county
-  description: One row per Michigan county.
+  description: One row per Michigan county and stored read date.
   config:
     materialized: table
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_id: mdhhs_measles_county
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     contract_status: draft
     primary_key: []
   columns:
@@ -120,6 +120,32 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: SUM(c_Outbreak Cases) flag
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: revised_after
+    data_type: date
+    description: 'For a county whose totals differ from the read before: the date of that earlier read. The change
+      is between two read dates, not cases by date of onset. Empty when the totals are the same or there is no earlier
+      read.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_revised_after
       unit: null
       codes: []
       missing_codes: []
