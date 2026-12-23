@@ -34,6 +34,7 @@ on:
       - "src/health_data_registry/adapters/row_guard.py"
       - "src/health_data_registry/adapters/socrata.py"
       - "src/health_data_registry/adapters/tableau.py"
+      - "src/health_data_registry/adapters/tableau_walk.py"
       - "src/health_data_registry/adapters/who_gho.py"
       - "src/health_data_registry/browser_fetch.py"
       - "src/health_data_registry/build_manifest.py"
