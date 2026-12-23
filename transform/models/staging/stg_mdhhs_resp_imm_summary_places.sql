@@ -4,10 +4,10 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "ATTR(Geography) (alias)" AS "place",
-  "ATTR(Season) (alias)" AS "season",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("ATTR(Geography) (alias)") <> '' THEN "ATTR(Geography) (alias)" END AS "place",
+  CASE WHEN trim("ATTR(Season) (alias)") <> '' THEN "ATTR(Season) (alias)" END AS "season",
   TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
   CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "residents_vaccinated",

@@ -195,6 +195,17 @@ def without_percent_sql(text: str, percent_sign: bool) -> str:
     return f"CASE WHEN regexp_full_match({text}, {number}) THEN replace({text}, '%', '') ELSE {text} END"
 
 
+# What a column of each type expects, in the words an answer uses (hard rule 12).
+_EXPECTED = {
+    "BIGINT": "a whole number",
+    "INTEGER": "a whole number",
+    "DOUBLE": "a number",
+    "DATE": "a date",
+    "TIMESTAMP": "a date and time",
+    "BOOLEAN": "true or false",
+}
+
+
 def _typed(contract: Contract, c: Column) -> str:
     """SQL for one column's typed value, read from its publisher field."""
     src = _q(c.source_field)
@@ -212,7 +223,8 @@ def _typed(contract: Contract, c: Column) -> str:
     if c.physical_type == "BOOLEAN":
         return f"CASE lower(trim({src})) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END"
     if c.physical_type == "VARCHAR":
-        return src
+        # A required text value that is blank is no value: empty and flagged, never a blank key. Others are as sent.
+        return f"CASE WHEN trim({src}) <> '' THEN {src} END" if c.required else src
     if c.physical_type in ("DATE", "TIMESTAMP") and c.date_format:
         # The publisher's own date layout (customProperties.dateFormat), e.g. CMS's 12/31/2025.
         return f"TRY_CAST(try_strptime(NULLIF(trim({src}), ''), {_lit(c.date_format)}) AS {c.physical_type})"
@@ -245,22 +257,20 @@ def typed_select(contract: Contract) -> str:
 
 def problem_select(contract: Contract, relation: str) -> str | None:
     """One row per value staging couldn't use in ``relation``: (column_name, reason, value_as_sent). The review
-    queue: the lake writes it beside the typed table, and dbt runs it as a warning test. None when no column of
-    the contract could have one."""
-    parts = [
-        _queued(c, reason, relation, where)
-        for c in contract.columns
-        for reason, where in _problem(contract, c)
-    ]
-    return "\nUNION ALL\n".join(parts) or None
-
-
-def _queued(c: Column, reason: str, relation: str, where: str) -> str:
-    """One column's part of the review queue. Every name in it is quoted and comes from the contract (never from a
-    publisher's data); ``relation`` is the caller's, and ``where`` is this module's own typed projection."""
-    column, sent = _lit(c.name), f"CAST({_q(c.source_field)} AS VARCHAR)"
-    select = f"{column} AS column_name, {_lit(reason)} AS reason, {sent} AS value_as_sent"
-    return " ".join(["SELECT", select, "FROM", relation, "WHERE", where])
+    queue: the load counts it, and dbt runs it as a warning test. One scan whatever the number of columns. None
+    when no column of the contract could have one. Every name in it is quoted and comes from the contract (never
+    from a publisher's data); ``relation`` is the caller's, and each condition is this module's own projection."""
+    cases = []
+    for c in contract.columns:
+        for reason, where in _problem(contract, c):
+            sent = f"CAST({_q(c.source_field)} AS VARCHAR)"
+            found = f"column_name := {_lit(c.name)}, reason := {_lit(reason)}, value_as_sent := {sent}"
+            cases.append(f"CASE WHEN {where} THEN struct_pack({found}) END")
+    if not cases:
+        return None
+    listed = ",\n    ".join(cases)
+    head = "SELECT unusable.* FROM (\n  SELECT unnest([\n    "
+    return head + listed + "\n  ]) AS unusable FROM " + relation + "\n) WHERE unusable IS NOT NULL"
 
 
 def _problem(contract: Contract, c: Column) -> list[tuple[str, str]]:
@@ -269,25 +279,27 @@ def _problem(contract: Contract, c: Column) -> list[tuple[str, str]]:
         return []  # its number column's text, split by construction
     empty = f"({_typed(contract, c)}) IS NULL"
     if c.required:
-        return [("required, but empty or unreadable", empty)]
+        return [("a value is always expected here, and the publisher sent none that can be read", empty)]
     if c.physical_type == "VARCHAR" or inline_flag(contract, c) is not None:
         return []
     src = _q(c.source_field)
     codes = "".join(f", {_lit(m)}" for m in c.missing_codes)
-    return [(f"not a {c.physical_type.lower()} value", f"{empty} AND trim({src}) NOT IN (''{codes})")]
+    said = (
+        f"the publisher sent something here that isn't {_EXPECTED.get(c.physical_type, 'a readable value')}"
+    )
+    return [(said, f"{empty} AND trim({src}) NOT IN (''{codes})")]
 
 
 def _problems(
-    con: duckdb.DuckDBPyConnection, contract: Contract, source: str, *, keep: bool
+    con: duckdb.DuckDBPyConnection, contract: Contract, source: str
 ) -> tuple[tuple[str, str, int], ...]:
-    """Count the review queue of one staging run, keeping it as the table review_queue when ``keep``."""
+    """Count the review queue of one staging run. The rows themselves aren't stored: dbt's <id>_values_are_read
+    test lists them, and the raw layer holds every value as sent."""
     select = problem_select(contract, source)
     if select is None:
         return ()
     counted = ["SELECT column_name, reason, count(*) FROM (", select, ") GROUP BY ALL ORDER BY ALL"]
     found = con.execute(" ".join(counted)).fetchall()
-    if found and keep:
-        con.execute(" ".join(["CREATE TABLE review_queue AS", select]))
     return tuple((str(c), str(r), int(n)) for c, r, n in found)
 
 
@@ -314,8 +326,7 @@ def stage(
 
     `present` is every field name seen in the load's records, when the caller knows them: a declared field that
     never appears is reported (StagingReport.absent). A value that can't be read as its type, or an empty required
-    one, leaves the row in with that cell empty and is reported (problems; in a stored snapshot, also the table
-    review_queue). A flag code the contract doesn't list is kept as published and reported. Nothing here refuses.
+    one, leaves the row in with that cell empty and is reported (problems). A flag code the contract doesn't list is kept as published and reported. Nothing here refuses.
     """
     absent = () if present is None else tuple(absent_fields(contract, present))
     kind = "TEMP TABLE" if temp else "TABLE"
@@ -323,7 +334,7 @@ def stage(
         con.execute(f"CREATE {kind} {_q(table)} AS {query}")
     else:
         con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
-    problems = _problems(con, contract, source, keep=not temp)
+    problems = _problems(con, contract, source)
     unlisted: dict[str, tuple[str, ...]] = {}
     for c in contract.columns:
         if not c.flag_codes:

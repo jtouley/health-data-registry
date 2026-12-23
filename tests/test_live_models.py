@@ -422,7 +422,12 @@ def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, da
     checks = tg.mart_checks(yml)
     assert _mart(dataset_id)["checks"] == checks
     doc = yaml.safe_load(yml)["models"][0]
-    not_null = [c["name"] for c in doc["columns"] if {"type": "not_null"} in (c.get("constraints") or [])]
+    not_null = [
+        c["name"]
+        for c in doc["columns"]
+        if {"type": "not_null"} in (c.get("constraints") or [])
+        or any("not_null" in test for test in c.get("data_tests") or [])
+    ]
     assert [c["column"] for c in checks if c["test"] == "not_null"] == not_null
     assert [c["id"] for c in checks if c["test"] == "rows_match"] == [
         f"{_contract.id}_rows_match_int_{dataset_id}"

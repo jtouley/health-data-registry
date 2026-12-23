@@ -13,8 +13,8 @@ select
   TRY_CAST(NULLIF(trim("CasesPercentage change"), '') AS DOUBLE) AS "cases_percent_change",
   TRY_CAST(NULLIF(trim("Incidence ratesPercentage change"), '') AS DOUBLE) AS "rate_percent_change",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Population estimatesJuly 1, 2024", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("Population estimatesJuly 1, 2024", ',', '') ELSE "Population estimatesJuly 1, 2024" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Population estimatesJuly 1, 2024", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("Population estimatesJuly 1, 2024", ',', '') ELSE "Population estimatesJuly 1, 2024" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Population estimatesJuly 1, 2024", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("Population estimatesJuly 1, 2024", ',', '') ELSE "Population estimatesJuly 1, 2024" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_2024",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

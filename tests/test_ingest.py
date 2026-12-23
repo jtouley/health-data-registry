@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 from datetime import UTC, datetime
+from fnmatch import fnmatch
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,8 +14,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import checkpoint, doi_harvest, ingest, private
+from health_data_registry import checkpoint, doi_harvest, ingest, private, private_fill
 from health_data_registry.adapters import doi_abstracts as doi
+from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry, load_registry
@@ -177,19 +179,52 @@ class _Listed(list):
 
 
 class FakeHub:
-    """Private datasets as folders of one call log."""
+    """Private datasets held in memory: what was uploaded is what a later download writes."""
 
     def __init__(self, private: bool = True) -> None:
         self.private, self.calls = private, []
+        self.repos: dict[str, dict[str, bytes]] = {}
 
     def repo_info(self, repo_id: str, repo_type: str) -> Any:
         return SimpleNamespace(private=self.private)
 
     def snapshot_download(self, repo_id: str, **kw: Any) -> None:
         self.calls.append(("get", repo_id, tuple(kw["allow_patterns"])))
+        for name, content in self.repos.get(repo_id, {}).items():
+            if any(fnmatch(name, p) for p in kw["allow_patterns"]):
+                target = Path(kw["local_dir"]) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
 
     def upload_folder(self, **kw: Any) -> None:
         self.calls.append(("put", kw["repo_id"], tuple(kw["allow_patterns"])))
+        folder = Path(kw["folder_path"])
+        for path in folder.rglob("*"):
+            name = path.relative_to(folder).as_posix()
+            wanted = any(fnmatch(name, p) for p in kw["allow_patterns"])
+            if path.is_file() and wanted and not any(fnmatch(name, p) for p in kw["ignore_patterns"]):
+                self.repos.setdefault(kw["repo_id"], {})[name] = path.read_bytes()
+
+    def delete_files(self, *, repo_id: str, delete_patterns: list[str], **_kw: Any) -> None:
+        held = self.repos.get(repo_id, {})
+        for name in [n for n in held if any(fnmatch(n, p) for p in delete_patterns)]:
+            del held[name]
+
+
+def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
+    hub = FakeHub()
+    whole = Dying(Apis(), -1, Killed())
+    assert ingest.ingest(job(catalogue, tmp_path / "whole", "idweek", whole)) == 0
+    every_one = cfg().model_copy(update={"flush_every_units": 1})
+    first = Dying(Apis(), 2, Killed())
+    with pytest.raises(Killed):
+        ingest.ingest(
+            ingest.Job(catalogue, tmp_path / "a", ingest.dataset(catalogue, "idweek"), every_one, get=first),
+            api=hub,
+        )
+    second = Dying(Apis(), -1, Killed())  # an empty lake: only what the hub holds comes back
+    assert ingest.ingest(job(catalogue, tmp_path / "b", "idweek", second), api=hub) == 0
+    assert first.urls + second.urls == whole.urls
 
 
 def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Registry, tmp_path: Path) -> None:
@@ -218,3 +253,90 @@ def test_nothing_is_read_into_a_public_dataset(
     monkeypatch.setattr(doi_harvest, "getter", lambda *_: Apis())  # were it to read on, no publisher is asked
     assert ingest.command(catalogue, tmp_path, "idweek", years=None, scheduled=False, store=True) == 1
     assert hub.calls == [] and "public on Hugging Face" in capsys.readouterr().err
+
+
+def test_a_replayed_request_keeps_its_provenance(tmp_path: Path) -> None:
+    def post(url: str) -> RawFetch:
+        return dataclasses.replace(
+            response(url), method="POST", request_sha256="f" * 64, request_index=1, capture_url="https://c"
+        )
+
+    first = crawl(tmp_path).wrap(post)("u1")
+    replayed = crawl(tmp_path).wrap(response)("u1")
+    for name in ("method", "request_sha256", "request_index", "capture_url"):
+        assert getattr(replayed, name) == getattr(first, name)
+
+
+class Declaring:
+    """A polite getter's declared-request surface: one body per call."""
+
+    def __init__(self) -> None:
+        self.sent: list[int] = []
+
+    def get(self, url: str, source: Any, i: int) -> RawFetch:
+        self.sent.append(i)
+        return response(f"{url}#{i}")
+
+    def declared_for(self, source: Any) -> Any:
+        return lambda url: (self.get(url, source, i) for i in range(2))
+
+
+def test_a_declared_request_is_saved_replayed_and_timed_like_any_other(tmp_path: Path) -> None:
+    request = SimpleNamespace(payloads=lambda: [(b"a", "t"), (b"b", "t")])
+    source: Any = SimpleNamespace(config=lambda: SimpleNamespace(request=request))
+    first, again = Declaring(), Declaring()
+    got = list(crawl(tmp_path).wrap(first).declared_for(source)("u"))
+    resumed = crawl(tmp_path)
+    assert [f.sha256 for f in resumed.wrap(again).declared_for(source)("u")] == [f.sha256 for f in got]
+    assert first.sent == [0, 1] and again.sent == []
+    stopped = crawl(tmp_path, config="c", time_limit_s=0.0)
+    stopped.units.clear()
+    with pytest.raises(checkpoint.TimeUp):
+        list(stopped.wrap(Declaring()).declared_for(source)("u"))
+
+
+def test_has_answers_for_the_same_arguments_as_the_call(tmp_path: Path) -> None:
+    get = crawl(tmp_path).wrap(lambda url, *_args: response(url))
+    get("u1")
+    assert get.has("u1") and not get.has("u1", 1)
+
+
+def test_a_refused_place_loses_its_saved_bytes_here_and_in_storage(tmp_path: Path) -> None:
+    forgotten: list[list[str]] = []
+    c = crawl(tmp_path, forget=forgotten.append)
+    get = c.wrap(response)
+    get("accepted")
+    get.begin()
+    get("refused")
+    get.discard()
+    held = {p.name for p in (tmp_path / "raw").iterdir()}
+    assert held == {response("accepted").sha256} and forgotten == [[response("refused").sha256]]
+    assert crawl(tmp_path).saved("refused") is None
+    hub = FakeHub()
+    hub.repos["state"] = {f"private/one/raw/{response('refused').sha256}": b"x", "private/one/raw/kept": b"y"}
+    hub.repos = {"jtouley/health-data-registry-ops-ingest-one": hub.repos["state"]}
+    store = ingest.Storage(hub, tmp_path, ["one"], "jtouley/health-data-registry-ops-ingest-one")
+    store.forget(forgotten[0])
+    assert list(hub.repos["jtouley/health-data-registry-ops-ingest-one"]) == ["private/one/raw/kept"]
+
+
+def test_a_person_level_place_is_discarded_by_the_fill(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = next(d for d in catalogue if ingest.kind_of(d) == "fill")
+
+    def refused(_ds: Any, get: Any, *_a: Any) -> Any:
+        get("u1")
+        raise RowLevelRefused("one row per person")
+
+    monkeypatch.setattr(private_fill, "_read_part", refused)
+    c = crawl(tmp_path)
+    summary = private_fill.fill(tmp_path, ds, c.wrap(response), hold_host=False, sleep=lambda _s: None)
+    assert summary.failed and list((tmp_path / "raw").iterdir()) == []
+
+
+@pytest.mark.parametrize("workflow", ["crawl-doi.yml", "fill-private.yml"])
+def test_a_branch_run_holds_no_write_token(workflow: str) -> None:
+    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    (line,) = [x for x in text.splitlines() if "HF_TOKEN:" in x]
+    assert "github.ref == 'refs/heads/main' &&" in line

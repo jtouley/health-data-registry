@@ -65,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_covid_deaths_week_state_data_as_of_not_null
   - name: start_date
     data_type: date
     description: 'The first day of the period (column ''Start Date'': first date of data period): a Sunday for a
@@ -78,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_covid_deaths_week_state_start_date_not_null
   - name: end_date
     data_type: date
     description: 'The last day of the period (column ''End Date'': last date of data period). For the current month,
@@ -92,8 +94,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_covid_deaths_week_state_end_date_not_null
   - name: period_group
     data_type: varchar
     description: 'The kind of period the row counts (column ''Group'': time period of reporting): ''By Week'', ''By
@@ -106,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_covid_deaths_week_state_period_group_not_null
   - name: year
     data_type: varchar
     description: 'The year of the period, as NCHS writes it (column ''Year'': year of reporting). A calendar year
@@ -182,8 +186,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_nchs_covid_deaths_week_state_state_not_null
   - name: covid_19_deaths
     data_type: bigint
     description: 'Deaths involving COVID-19 in the period and jurisdiction (column ''COVID-19 Deaths'': deaths involving

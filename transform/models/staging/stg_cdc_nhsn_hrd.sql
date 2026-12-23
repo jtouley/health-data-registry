@@ -3,7 +3,7 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   TRY_CAST(TRY_CAST(NULLIF(trim("weekendingdate"), '') AS TIMESTAMP) AS DATE) AS "week_end",
-  "jurisdiction" AS "jurisdiction",
+  CASE WHEN trim("jurisdiction") <> '' THEN "jurisdiction" END AS "jurisdiction",
   TRY_CAST(NULLIF(trim("numinptbeds"), '') AS DOUBLE) AS "numinptbeds",
   TRY_CAST(NULLIF(trim("numinptbedsadult"), '') AS DOUBLE) AS "numinptbedsadult",
   TRY_CAST(NULLIF(trim("numinptbedsped"), '') AS DOUBLE) AS "numinptbedsped",
@@ -319,7 +319,7 @@ select
   TRY_CAST(NULLIF(trim("pctconfrsvhosppatsicuperchosprepabschg"), '') AS DOUBLE) AS "pctconfrsvhosppatsicuperchosprepabschg",
   TRY_CAST(NULLIF(trim("pctconfrsvhosppatsicuadultperchosprepabschg"), '') AS DOUBLE) AS "pctconfrsvhosppatsicuadultperchosprepabschg",
   TRY_CAST(NULLIF(trim("pctconfrsvhosppatsicupedperchosprepabschg"), '') AS DOUBLE) AS "pctconfrsvhosppatsicupedperchosprepabschg",
-  "respseason" AS "respseason",
+  CASE WHEN trim("respseason") <> '' THEN "respseason" END AS "respseason",
   TRY_CAST(NULLIF(trim("totalconfc19newadmcumulativeseasonalsum"), '') AS DOUBLE) AS "totalconfc19newadmcumulativeseasonalsum",
   TRY_CAST(NULLIF(trim("totalconfflunewadmcumulativeseasonalsum"), '') AS DOUBLE) AS "totalconfflunewadmcumulativeseasonalsum",
   TRY_CAST(NULLIF(trim("totalconfrsvnewadmcumulativeseasonalsum"), '') AS DOUBLE) AS "totalconfrsvnewadmcumulativeseasonalsum",

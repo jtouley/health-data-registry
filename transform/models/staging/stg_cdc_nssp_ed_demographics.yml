@@ -36,8 +36,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_demographics_week_end_not_null
   - name: geography
     data_type: varchar
     description: Jurisdiction for summary value; 'United States' only so far (column description).
@@ -48,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_demographics_geography_not_null
   - name: pathogen
     data_type: varchar
     description: COVID-19, Influenza, RSV or Combined (unduplicated patient visits for any one or more of the three),
@@ -61,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_demographics_pathogen_not_null
   - name: demographics_type
     data_type: varchar
     description: 'Demographic category: age group, sex or race and ethnicity (column description).'
@@ -73,8 +76,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_demographics_demographics_type_not_null
   - name: demographics_values
     data_type: varchar
     description: Value for age, sex, or race/ethnicity, as CDC labels it (column description).
@@ -85,8 +89,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nssp_ed_demographics_demographics_values_not_null
   - name: percent_visits
     data_type: double
     description: Percent of visits with the specified pathogen and demographic category, of all visits for the specified

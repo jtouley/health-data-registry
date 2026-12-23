@@ -361,6 +361,10 @@ jobs:
     if: ${{ !cancelled() && needs.last-good.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # A failed data check qualifies the release instead of skipping what follows it (macros/qualify.sql). It is
+      # pinned with the build's inputs, so the gate's own pin must see the same value (the publish job's env).
+      HDR_CHECKS_QUALIFY: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -379,9 +383,14 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
         run: |
+          # Either can be empty (every source held, or none), never both.
           uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/pull" \
-            --strip 1 --lake lake --require
+            --strip 1 --lake lake
           uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/kept" --lake lake
+          if [ ! -d lake/datasets ]; then
+            echo "::error::The hand-off holds no pull, new or kept, so there is nothing to build."
+            exit 1
+          fi
       # The dbt packages the generated tests use, at the exact versions in transform/package-lock.yml
       # (metaplane/dbt_expectations 0.10.10, godatadriven/dbt_date 0.21.0). The job fails if `dbt deps` would
       # change the lock (re-resolved versions) or the installed files are not the reviewed ones (a moved tag), so
@@ -408,8 +417,6 @@ jobs:
       # this job instead, so the publish job and the gate don't run; the run record is still kept below.
       - name: dbt build (models, tests and unit tests)
         env:
-          # A failed data check qualifies the release instead of skipping what follows it (macros/qualify.sql).
-          HDR_CHECKS_QUALIFY: "1"
           HDR_LAKE: ${{ github.workspace }}/lake
           HDR_BUILD_PIN: ${{ github.workspace }}/transform/target/build-pin.json
           HDR_TRANSFORM_DB: ${{ runner.temp }}/transform.duckdb
@@ -467,6 +474,7 @@ jobs:
     environment: hub-publish
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
+      HDR_CHECKS_QUALIFY: "1" # as the transform job: the gate's pin must equal the build's
     outputs:
       tag: ${{ steps.served.outputs.tag }} # the release published by this run, if one was
       failed_checks: ${{ steps.failed.outputs.names }} # data checks that failed: they qualify, and get an issue
@@ -483,13 +491,18 @@ jobs:
         run: uv sync --locked --no-dev
       - name: Take the build's lake (private bucket)
         env:
-          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_HANDOFF_READ_TOKEN || secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
         run: |
+          # Either can be empty (every source held, or none), never both.
           uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/pull" \
-            --strip 1 --lake lake --require
+            --strip 1 --lake lake
           uv run --no-sync python -m health_data_registry.handoff pull --from "runs/$GITHUB_RUN_ID/kept" --lake lake
+          if [ ! -d lake/datasets ]; then
+            echo "::error::The hand-off holds no pull, new or kept, so there is nothing to build."
+            exit 1
+          fi
       # Data only (four JSON files the gate parses); no code from the transform job runs here.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true # a missing run record is judged by the gate, which holds the release
@@ -545,8 +558,8 @@ jobs:
           echo "repo=$ops_repo" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
       # The release gate, on the transform job's run record: it passes the build only if every model, seed and
-      # snapshot built, at least one test ran, nothing was skipped, every check ran and every error-severity test
-      # and unit test passed. A held build stops here, so nothing is uploaded and the release already on the hub
+      # snapshot built, at least one test ran, nothing was skipped, every check ran, and every unit test and every
+      # check of what our own SQL built passed. A failed check of a publisher's values only qualifies the release. A held build stops here, so nothing is uploaded and the release already on the hub
       # stays the one served. A pass records the verdict only; "served" is recorded after the upload. The models and
       # tests a build must have come from the contracts, the run record and manifest must be from one dbt run, and
       # the build id is a hash of the transform job's pin (snapshots and raw hashes, contracts, $GITHUB_SHA,
@@ -658,7 +671,7 @@ jobs:
   # re-run), and any earlier run's.
   clear:
     name: Clear the private hand-off
-    needs: [plan, fetch, raw, last-good, transform, verify, publish]
+    needs: [plan, fetch, raw, notes, last-good, transform, verify, publish]
     if: ${{ always() && github.ref == 'refs/heads/main' && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -678,7 +691,9 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
-          DONE: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+          DONE: >-
+            ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+            !contains(needs.*.result, 'skipped') }}
         run: uv run --no-sync python -m health_data_registry.handoff sweep --run-id "$GITHUB_RUN_ID" --done "$DONE"
 
   # A failed check doesn't hold the release, so it is told the same day, in one issue kept open until fixed.

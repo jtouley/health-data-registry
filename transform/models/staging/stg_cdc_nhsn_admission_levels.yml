@@ -33,8 +33,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_admission_levels_jurisdiction_not_null
   - name: weekendingdate
     data_type: date
     description: MMWR week end date (column description).
@@ -45,8 +46,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_admission_levels_weekendingdate_not_null
   - name: totalconfc19newadm
     data_type: bigint
     description: Number of new hospital admissions of patients with confirmed COVID-19 in the week (column description),

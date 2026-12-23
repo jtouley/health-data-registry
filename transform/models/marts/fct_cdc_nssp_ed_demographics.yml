@@ -51,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics_week_end_not_null
   - name: place
     data_type: varchar
     description: Jurisdiction for summary value; 'United States' only so far (column description) (geography in
@@ -64,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics_place_not_null
   - name: pathogen
     data_type: varchar
     description: COVID-19, Influenza, RSV or Combined (unduplicated patient visits for any one or more of the three),
@@ -77,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics_pathogen_not_null
   - name: group_kind
     data_type: varchar
     description: 'Demographic category: age group, sex or race and ethnicity (column description) (demographics_type
@@ -90,8 +93,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics_group_kind_not_null
   - name: group_value
     data_type: varchar
     description: Value for age, sex, or race/ethnicity, as CDC labels it (column description) (demographics_values
@@ -103,8 +107,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics_group_value_not_null
   - name: percent_of_group_visits
     data_type: double
     description: Percent of visits with the specified pathogen and demographic category, of all visits for the specified
@@ -132,8 +137,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -145,5 +151,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_demographics__raw_sha256_not_null

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import fetch, landing
+from health_data_registry import crawl, fetch, landing
 from health_data_registry.adapters import https_csv, pages
 from health_data_registry.crawl import CantRebuild, parse_landed, refresh_dataset
 from health_data_registry.quality import QualityBlocked
@@ -27,6 +27,12 @@ def wide_file(ds: Dataset, values: list[str]) -> bytes:
     spec = ds.entry.source.reshape.wide_to_long
     header = [*spec.keep, *(f"{stub}{year}" for stub in spec.stubs for year in spec.expected_keys)]
     return "\n".join([",".join(header), *(",".join(v for _ in header) for v in values)]).encode("utf-8")
+
+
+def five_counties() -> tuple[Dataset, bytes]:
+    """A made-up wide file of five lines, and the source that reads it."""
+    ds = load_registry().get("census_county_pop")
+    return ds, wide_file(ds, [str(n) for n in range(1, 6)])
 
 
 def manifest(lake: Path) -> dict[str, Any]:
@@ -73,12 +79,38 @@ def test_a_parse_with_nothing_saved_says_so(tmp_path: Path, registry: Registry) 
         parse_landed(registry.get("toy_cases"), tmp_path)
 
 
-def test_the_ceiling_is_config_and_never_more_than_the_disk_holds(tmp_path: Path) -> None:
+class _Lake:
+    def __init__(self, lake: Path, source: str) -> None:
+        self.lake, self.source = lake, source
+
+
+def _limits(tmp_path: Path, source: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    reg = load_registry()
+    return crawl._ingesting(reg, _Lake(tmp_path, source))(reg.get(source).entry.source)
+
+
+def test_only_a_type_that_reads_files_gets_the_big_ceiling(tmp_path: Path) -> None:
     cfg = landing.ingestion(ROOT)
     assert cfg is not None
-    assert cfg.ceiling(tmp_path / "not" / "there") <= cfg.max_response_bytes
-    assert cfg.model_copy(update={"disk_reserve_bytes": 10**18}).ceiling(tmp_path) == 1
-    assert landing.ingestion(tmp_path) is None
+    by_kind = {ds.entry.source.kind: ds.id for ds in load_registry() if ds.entry.tier != "private"}
+    streamed, _ = _limits(tmp_path, by_kind["https_csv"])
+    assert streamed["max_bytes"] > cfg.max_in_memory_bytes and streamed["spool"] == tmp_path / "raw"
+    for kind in ("https_file", "socrata"):
+        plain, browser = _limits(tmp_path, by_kind[kind])
+        assert plain["max_bytes"] == browser["max_bytes"] == cfg.max_in_memory_bytes
+
+
+def test_a_private_source_is_never_spooled_into_the_shared_raw_folder(tmp_path: Path) -> None:
+    held = next(ds for ds in load_registry() if ds.entry.tier == "private")
+    plain, _ = _limits(tmp_path, held.id)
+    assert "spool" not in plain
+
+
+def test_a_full_disk_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(landing.Ingestion, "room", lambda *_: 0)
+    with pytest.raises(fetch.FetchRefused, match="disk this runs on is full") as e:
+        _limits(tmp_path, "census_county_pop")
+    assert e.value.code == "disk_full"
 
 
 def test_a_body_is_streamed_to_disk_and_hashed_as_it_arrives(tmp_path: Path) -> None:
@@ -96,8 +128,7 @@ def test_a_body_is_streamed_to_disk_and_hashed_as_it_arrives(tmp_path: Path) -> 
 def test_a_large_csv_is_parsed_from_disk_in_chunks(
     tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ds = load_registry().get("census_county_pop")
-    data = wide_file(ds, [str(n) for n in range(1, 6)])
+    ds, data = five_counties()
     (tmp_path / "big").write_bytes(data)
     on_disk = RawFetch(
         ds.entry.source.api_url, b"", hashlib.sha256(data).hexdigest(), raw_fetch("u", []).retrieved_at,
@@ -129,7 +160,8 @@ def test_a_record_that_cant_be_read_is_kept_with_its_text_and_why(tmp_path: Path
 
     m = refresh_dataset(registry.get("toy_cases"), tmp_path, with_a_bad_row)
     kept = tmp_path / "raw_records" / "toy_cases" / f"{m.snapshot_id}.rejected.jsonl"
-    assert json.loads(kept.read_text()) == {"text": '"stray"', "reason": "not a JSON object"}
+    sha = hashlib.sha256(b'"stray"').hexdigest()
+    assert json.loads(kept.read_text()) == {"sha256": sha, "reason": "not a JSON object"}
     assert m.row_count == len(RECORDS)
     assert any("couldn't be read" in n for n in m.notes)
 
@@ -139,7 +171,13 @@ def test_a_ragged_csv_line_is_set_aside_and_the_rest_read() -> None:
     data = wide_file(ds, ["1"]) + b"\n1,2"
     fetched = RawFetch(ds.entry.source.api_url, data, "0" * 64, raw_fetch("u", []).retrieved_at)
     (page,) = pages(ds.entry, lambda _url: fetched)
-    assert page.records and [r["text"] for r in page.rejected] == ['["1", "2"]']
+    # where it is and why, never its values: the person-level guard can't judge a line with no columns
+    assert page.records and page.rejected == (
+        {
+            "sha256": hashlib.sha256(b'["1", "2"]').hexdigest(),
+            "reason": "line 3 does not have one value per column",
+        },
+    )
 
 
 def test_a_response_with_no_row_in_it_is_kept_and_never_typed(tmp_path: Path, registry: Registry) -> None:
@@ -156,6 +194,9 @@ def test_a_response_with_no_row_in_it_is_kept_and_never_typed(tmp_path: Path, re
 
 
 def test_a_copy_that_lost_most_rows_or_gained_a_field_says_so(tmp_path: Path, registry: Registry) -> None:
+    (registry.root / "control_plane").mkdir(exist_ok=True)
+    config = (ROOT / "control_plane" / "ingestion.yaml").read_text(encoding="utf-8")
+    (registry.root / "control_plane" / "ingestion.yaml").write_text(config)
     ds = registry.get("toy_cases")
     refresh_dataset(ds, tmp_path, serve)
 
@@ -165,3 +206,48 @@ def test_a_copy_that_lost_most_rows_or_gained_a_field_says_so(tmp_path: Path, re
     notes = " ".join(refresh_dataset(ds, tmp_path, fewer).notes)
     assert f"This copy has 1 rows; the one before it had {len(RECORDS)}" in notes
     assert "The publisher now also sends: extra" in notes
+
+
+def test_a_file_parsed_in_chunks_is_hashed_once_not_once_a_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds, data = five_counties()
+    fetched = RawFetch(
+        ds.entry.source.api_url, data, hashlib.sha256(data).hexdigest(), raw_fetch("u", []).retrieved_at
+    )
+    monkeypatch.setattr(https_csv, "CHUNK_ROWS", 2)
+    monkeypatch.setattr(https_csv, "_chunks", _by_two(https_csv._chunks))
+    written: list[str] = []
+    real = crawl.write_raw
+    monkeypatch.setattr(
+        crawl, "write_raw", lambda lake, f: written.extend(x.sha256 for x in f) or real(lake, f)
+    )
+    monkeypatch.setattr(crawl, "build_snapshot", lambda *_a, **_k: None)
+    crawl._refresh(ds, tmp_path, lambda _url: fetched, max_rows=None, land=False)
+    assert written == [fetched.sha256]
+
+
+def _by_two(chunks: Any) -> Any:
+    def cut(entry: Any, raw: RawFetch) -> Any:
+        for records, rejected in chunks(entry, raw):
+            for at in range(0, len(records), 2):
+                yield records[at : at + 2], rejected
+
+    return cut
+
+
+def test_unreadable_records_past_the_kept_number_are_still_counted(
+    tmp_path: Path, registry: Registry
+) -> None:
+    root = registry.root / "control_plane"
+    root.mkdir(exist_ok=True)
+    config = (ROOT / "control_plane" / "ingestion.yaml").read_text(encoding="utf-8")
+    (root / "ingestion.yaml").write_text(config.replace("rejected_kept: 10000", "rejected_kept: 2"))
+
+    def bad(url: str) -> RawFetch:
+        return raw_fetch(url, [*RECORDS, "a", "b", "c"] if "offset=0" in url else [])
+
+    m = refresh_dataset(registry.get("toy_cases"), tmp_path / "lake", bad)
+    kept = tmp_path / "lake" / "raw_records" / "toy_cases" / f"{m.snapshot_id}.rejected.jsonl"
+    assert len(kept.read_text().splitlines()) == 2
+    assert any(n.startswith("3 record(s)") for n in m.notes)

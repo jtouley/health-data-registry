@@ -58,8 +58,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_condition_not_null
   - name: year
     data_type: bigint
     description: 'The year of diagnosis, 2000 to 2024. CDC: 2024 is provisional and national only. Empty only where
@@ -99,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_place_not_null
   - name: race_ethnicity
     data_type: varchar
     description: CDC's race/ethnicity group, as its codebook labels it ('All races/ethnicities', Hispanic/Latino
@@ -112,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_race_ethnicity_not_null
   - name: sex
     data_type: varchar
     description: 'CDC''s sex, as its codebook labels it: Both sexes, Male or Female.'
@@ -124,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_sex_not_null
   - name: age_group
     data_type: varchar
     description: CDC's age group, as its codebook labels it ('All age groups', 'Ages 13 years and older', or a group).
@@ -137,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_age_group_not_null
   - name: transmission_category
     data_type: varchar
     description: 'CDC''s transmission category: ''All transmission categories'' on every STI row (AtlasPlus has
@@ -150,8 +155,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_transmission_category_not_null
   - name: cases
     data_type: bigint
     description: CDC's count of reported cases, as sent; empty where CDC sent none, never a zero in its place.
@@ -211,9 +217,9 @@ models:
           then: per 100,000 population
         otherwise: 'not stated: an indicator AtlasPlus''s STI notes don''t describe'
         otherwiseWarns: true
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_rate_unit_not_null
     - accepted_values:
         name: fct_cdc_atlasplus_sti_rate_unit_declared
         arguments:
@@ -257,8 +263,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_suppression_not_null
   - name: suppression_meaning
     data_type: varchar
     description: What the suppression code means, from AtlasPlus's notes (the source contract's flagCodes); empty
@@ -402,8 +409,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprints of the raw answers the load was parsed from: the exact bytes CDC sent.'
@@ -414,5 +422,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_raw_sha256_not_null

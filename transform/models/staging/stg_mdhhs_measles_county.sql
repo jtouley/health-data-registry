@@ -4,9 +4,9 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "County (alias)" AS "county",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("County (alias)") <> '' THEN "County (alias)" END AS "county",
   "c_Case Indicator (alias)" AS "case_indicator",
   CASE WHEN TRY_CAST(NULLIF(trim("SUM(c_Total Cases Reported) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(c_Total Cases Reported) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(c_Total Cases Reported) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_cases",
   CASE WHEN TRY_CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "outbreak_cases",

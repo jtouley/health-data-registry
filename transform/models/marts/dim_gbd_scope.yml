@@ -33,8 +33,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_gbd_scope_dataset_not_null
   - name: condition
     data_type: varchar
     description: The source's condition label, exactly as the catalog crosswalk names it.
@@ -45,8 +46,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_gbd_scope_condition_not_null
   - name: gbd_cause
     data_type: varchar
     description: The GBD cause the crosswalk names, as GBD spells it.
@@ -57,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_gbd_scope_gbd_cause_not_null
   - name: gbd_pathogen
     data_type: varchar
     description: The GBD pathogen the crosswalk names, where it names one; empty when it names a cause only.
@@ -89,9 +92,9 @@ models:
       - broader
       - narrower
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: dim_gbd_scope_scope_not_null
     - accepted_values:
         name: dim_gbd_scope_scope_codes
         arguments:

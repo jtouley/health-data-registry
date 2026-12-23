@@ -101,7 +101,9 @@ def test_without_an_inline_flag_a_new_code_is_left_empty_and_flagged() -> None:
     contract = _contract(flag=False)
     assert inline_flag(contract, contract.column("cases")) is None
     rows, report = _stage(contract, ["NA"])
-    assert rows[0][1] is None and report.problems == (("cases", "not a bigint value", 1),)
+    assert rows[0][1] is None and report.problems == (
+        ("cases", "the publisher sent something here that isn't a whole number", 1),
+    )
 
 
 def test_a_fraction_in_a_count_is_never_made_a_count_even_with_an_inline_flag() -> None:

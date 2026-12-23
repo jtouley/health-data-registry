@@ -3,9 +3,9 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   CASE WHEN TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "yearname",
-  "topic" AS "topic",
-  "viewby" AS "viewby",
-  "series" AS "series",
+  CASE WHEN trim("topic") <> '' THEN "topic" END AS "topic",
+  CASE WHEN trim("viewby") <> '' THEN "viewby" END AS "viewby",
+  CASE WHEN trim("series") <> '' THEN "series" END AS "series",
   TRY_CAST(NULLIF(trim("value"), '') AS DOUBLE) AS "value",
   "_snapshot_id",
   "_raw_sha256"

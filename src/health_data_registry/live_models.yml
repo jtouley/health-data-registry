@@ -35,10 +35,10 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "state" AS "state",
+          CASE WHEN trim("state") <> '' THEN "state" END AS "state",
           CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "indicator" AS "indicator",
-          "metric" AS "counted",
+          CASE WHEN trim("indicator") <> '' THEN "indicator" END AS "indicator",
+          CASE WHEN trim("metric") <> '' THEN "metric" END AS "counted",
           CASE WHEN TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count",
           CASE WHEN TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count_lower_95",
           CASE WHEN TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count_upper_95",
@@ -49,8 +49,8 @@ datasets:
           TRY_CAST(NULLIF(trim("relative_standard_error"), '') AS DOUBLE) AS "relative_standard_error",
           CASE WHEN TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "denominator",
           "population_description" AS "denominator_description",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -365,11 +365,11 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "state" AS "state",
-          "county" AS "county",
+          CASE WHEN trim("state") <> '' THEN "state" END AS "state",
+          CASE WHEN trim("county") <> '' THEN "county" END AS "county",
           CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "indicator" AS "indicator",
-          "metric" AS "counted",
+          CASE WHEN trim("indicator") <> '' THEN "indicator" END AS "indicator",
+          CASE WHEN trim("metric") <> '' THEN "metric" END AS "counted",
           CASE WHEN TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count",
           CASE WHEN TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count_lower_95",
           CASE WHEN TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count_upper_95",
@@ -380,8 +380,8 @@ datasets:
           TRY_CAST(NULLIF(trim("relative_standard_error"), '') AS DOUBLE) AS "relative_standard_error",
           CASE WHEN TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "denominator",
           "population_description" AS "denominator_description",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -704,25 +704,25 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
         select
-          "site" AS "site",
-          "state_territory" AS "state_territory",
-          "source" AS "source",
+          CASE WHEN trim("site") <> '' THEN "site" END AS "site",
+          CASE WHEN trim("state_territory") <> '' THEN "state_territory" END AS "state_territory",
+          CASE WHEN trim("source") <> '' THEN "source" END AS "source",
           "county_fips" AS "county_fips",
           "counties_served" AS "counties_served",
           CASE WHEN TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_served",
-          "sample_id" AS "sample_id",
+          CASE WHEN trim("sample_id") <> '' THEN "sample_id" END AS "sample_id",
           TRY_CAST(TRY_CAST(NULLIF(trim("sample_collect_date"), '') AS TIMESTAMP) AS DATE) AS "sample_collect_date",
           "sample_type" AS "sample_type",
           "sample_matrix" AS "sample_matrix",
           "sample_location" AS "sample_location",
           "major_lab_method" AS "major_lab_method",
-          "pcr_target" AS "pcr_target",
-          "pcr_gene_target_agg" AS "pcr_gene_target_agg",
+          CASE WHEN trim("pcr_target") <> '' THEN "pcr_target" END AS "pcr_target",
+          CASE WHEN trim("pcr_gene_target_agg") <> '' THEN "pcr_gene_target_agg" END AS "pcr_gene_target_agg",
           TRY_CAST(NULLIF(trim("pcr_target_avg_conc"), '') AS DOUBLE) AS "pcr_target_avg_conc",
           "pcr_target_units" AS "pcr_target_units",
           TRY_CAST(NULLIF(trim("lod_sewage"), '') AS DOUBLE) AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
-          "date_updated" AS "date_updated",
+          CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_h5"
@@ -916,25 +916,25 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
         select
-          "site" AS "site",
-          "state_territory" AS "state_territory",
-          "source" AS "source",
+          CASE WHEN trim("site") <> '' THEN "site" END AS "site",
+          CASE WHEN trim("state_territory") <> '' THEN "state_territory" END AS "state_territory",
+          CASE WHEN trim("source") <> '' THEN "source" END AS "source",
           "county_fips" AS "county_fips",
           "counties_served" AS "counties_served",
           CASE WHEN TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_served",
-          "sample_id" AS "sample_id",
+          CASE WHEN trim("sample_id") <> '' THEN "sample_id" END AS "sample_id",
           TRY_CAST(TRY_CAST(NULLIF(trim("sample_collect_date"), '') AS TIMESTAMP) AS DATE) AS "sample_collect_date",
           "sample_type" AS "sample_type",
           "sample_matrix" AS "sample_matrix",
           "sample_location" AS "sample_location",
           "major_lab_method" AS "major_lab_method",
-          "pcr_target" AS "pcr_target",
-          "pcr_gene_target_agg" AS "pcr_gene_target_agg",
+          CASE WHEN trim("pcr_target") <> '' THEN "pcr_target" END AS "pcr_target",
+          CASE WHEN trim("pcr_gene_target_agg") <> '' THEN "pcr_gene_target_agg" END AS "pcr_gene_target_agg",
           TRY_CAST(NULLIF(trim("pcr_target_avg_conc"), '') AS DOUBLE) AS "pcr_target_avg_conc",
           "pcr_target_units" AS "pcr_target_units",
           TRY_CAST(NULLIF(trim("lod_sewage"), '') AS DOUBLE) AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
-          "date_updated" AS "date_updated",
+          CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_measles"
@@ -1128,25 +1128,25 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
         select
-          "site" AS "site",
-          "state_territory" AS "state_territory",
-          "source" AS "source",
+          CASE WHEN trim("site") <> '' THEN "site" END AS "site",
+          CASE WHEN trim("state_territory") <> '' THEN "state_territory" END AS "state_territory",
+          CASE WHEN trim("source") <> '' THEN "source" END AS "source",
           "county_fips" AS "county_fips",
           "counties_served" AS "counties_served",
           CASE WHEN TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_served"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_served",
-          "sample_id" AS "sample_id",
+          CASE WHEN trim("sample_id") <> '' THEN "sample_id" END AS "sample_id",
           TRY_CAST(TRY_CAST(NULLIF(trim("sample_collect_date"), '') AS TIMESTAMP) AS DATE) AS "sample_collect_date",
           "sample_type" AS "sample_type",
           "sample_matrix" AS "sample_matrix",
           "sample_location" AS "sample_location",
           "major_lab_method" AS "major_lab_method",
-          "pcr_target" AS "pcr_target",
-          "pcr_gene_target_agg" AS "pcr_gene_target_agg",
+          CASE WHEN trim("pcr_target") <> '' THEN "pcr_target" END AS "pcr_target",
+          CASE WHEN trim("pcr_gene_target_agg") <> '' THEN "pcr_gene_target_agg" END AS "pcr_gene_target_agg",
           TRY_CAST(NULLIF(trim("pcr_target_avg_conc"), '') AS DOUBLE) AS "pcr_target_avg_conc",
           "pcr_target_units" AS "pcr_target_units",
           TRY_CAST(NULLIF(trim("lod_sewage"), '') AS DOUBLE) AS "lod_sewage",
           "pcr_target_detect" AS "pcr_target_detect",
-          "date_updated" AS "date_updated",
+          CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_cdc_nwss_mpox"
@@ -1329,8 +1329,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(TRY_CAST(NULLIF(trim("Confirmed & Probably Disease Date"), '') AS TIMESTAMP) AS DATE) AS "disease_date",
           "Case Status (alias)" AS "case_status",
           CASE WHEN TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
@@ -1441,8 +1441,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(TRY_CAST(NULLIF(trim("Confirmed & Probable Date of Death"), '') AS TIMESTAMP) AS DATE) AS "death_date",
           "Confirmed & Probably Case Status (alias)" AS "case_status",
           CASE WHEN TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
@@ -1566,9 +1566,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "period" AS "period",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("period") <> '' THEN "period" END AS "period",
           "Age Group 1 (alias)" AS "age_group",
           "Patient Sex (alias)" AS "sex",
           "Patient_Race (group) (alias)" AS "race",
@@ -1763,8 +1763,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds Occupied) (alias)"), '') AS DOUBLE) AS "beds_occupied",
           "SUM(Percent Inpatient Beds Occupied) flag" AS "beds_occupied_flag",
           TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds with COVID) (alias)"), '') AS DOUBLE) AS "beds_occupied_covid",
@@ -1856,10 +1856,10 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Administration Level1" AS "administration_level",
-          "Age Group1" AS "age_group",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Administration Level1") <> '' THEN "Administration Level1" END AS "administration_level",
+          CASE WHEN trim("Age Group1") <> '' THEN "Age Group1" END AS "age_group",
           TRY_CAST(NULLIF(trim("AGG(Coverage NEW)"), '') AS DOUBLE) AS "coverage",
           "AGG(Coverage NEW) flag" AS "coverage_flag",
           "_snapshot_id",
@@ -1963,9 +1963,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Person's Residence in County (group) (alias)" AS "place_label",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Person's Residence in County (group) (alias)") <> '' THEN "Person's Residence in County (group) (alias)" END AS "place_label",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("AVG(Michigan Pop All Ages) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("AVG(Michigan Pop All Ages) (alias)", ',', '') ELSE "AVG(Michigan Pop All Ages) (alias)" END), '') AS DOUBLE) AS "population",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Initiation Doses Michigan) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "initiation_doses",
           TRY_CAST(NULLIF(trim("SUM(Initiation Doses % of Population Michigan) (alias)"), '') AS DOUBLE) AS "initiation_percent",
@@ -2104,9 +2104,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Person's Residence in County1 (alias)" AS "place_label",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Person's Residence in County1 (alias)") <> '' THEN "Person's Residence in County1 (alias)" END AS "place_label",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Initiation Doses) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Initiation Doses) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Initiation Doses) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "initiation_doses",
           "SUM(Initiation Doses) flag" AS "initiation_doses_flag",
           CASE WHEN TRY_CAST(NULLIF(trim("AGG(Population All Ages) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGG(Population All Ages) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGG(Population All Ages) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
@@ -2249,8 +2249,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "Sex1 (alias)" AS "sex",
           TRY_CAST(NULLIF(trim("AGG(Initiation less than 0) (alias)"), '') AS DOUBLE) AS "initiation_share",
           "AGG(Initiation less than 0) flag" AS "initiation_share_flag",
@@ -2349,9 +2349,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "zip_code" AS "zip_code",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("zip_code") <> '' THEN "zip_code" END AS "zip_code",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
           "SUM(Zip case count All) flag" AS "cases_flag",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("SUM(Zip case rate All) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("SUM(Zip case rate All) (alias)", ',', '') ELSE "SUM(Zip case rate All) (alias)" END), '') AS DOUBLE) AS "case_rate",
@@ -2456,8 +2456,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "Aggregate Metric1" AS "cascade_step",
           "Race/Gender1 (alias)" AS "group_label",
           TRY_CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
@@ -2551,9 +2551,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Location (alias)" AS "location_label",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Location (alias)") <> '' THEN "Location (alias)" END AS "location_label",
           CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Year)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
           TRY_CAST(NULLIF(trim("SUM(Rate)"), '') AS DOUBLE) AS "rate",
@@ -2684,8 +2684,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "Measure Names (alias)" AS "age_band",
           CASE WHEN TRY_CAST(NULLIF(trim("Measure Values"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Measure Values"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Measure Values"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "age_cases",
           "Measure Values flag" AS "age_cases_flag",
@@ -2792,8 +2792,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "Measure Names (alias)" AS "group_label",
           CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
           TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "coverage",
@@ -2884,10 +2884,10 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Demographic1" AS "demographic",
-          "Diagnosis1" AS "diagnosis",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Demographic1") <> '' THEN "Demographic1" END AS "demographic",
+          CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
           TRY_CAST(NULLIF(trim("SUM(Count)"), '') AS DOUBLE) AS "share",
           "SUM(Count) flag" AS "share_flag",
           "_snapshot_id",
@@ -2986,9 +2986,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Diagnosis1" AS "diagnosis",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
           TRY_CAST(TRY_CAST(NULLIF(trim("WeekEnding Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
           TRY_CAST(NULLIF(trim("SUM(Percent)"), '') AS DOUBLE) AS "share_of_ed_visits",
           "SUM(Percent) flag" AS "share_flag",
@@ -3097,9 +3097,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Vaccine Type" AS "vaccine",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Vaccine Type") <> '' THEN "Vaccine Type" END AS "vaccine",
           "Demographic" AS "age_group",
           TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
           TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
@@ -3200,8 +3200,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "Aggregate Metric1" AS "cascade_step",
           "Race/Gender1 (alias)" AS "group_label",
           TRY_CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
@@ -3293,10 +3293,10 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Yr) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "COD subgroup (alias)" AS "cause",
+          CASE WHEN trim("COD subgroup (alias)") <> '' THEN "COD subgroup (alias)" END AS "cause",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(COD Count) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
           TRY_CAST(NULLIF(trim("SUM(COD Percent) (alias)"), '') AS DOUBLE) AS "share",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Total Deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
@@ -3422,10 +3422,10 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "Measure Names (alias)" AS "category",
+          CASE WHEN trim("Measure Names (alias)") <> '' THEN "Measure Names (alias)" END AS "category",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
           TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "line_value",
           "_snapshot_id",
@@ -3539,12 +3539,12 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           CASE WHEN TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "Category (alias)" AS "category",
-          "ATTR(Variable) (alias)" AS "variable",
-          "Demographic (alias)" AS "group_label",
+          CASE WHEN trim("Category (alias)") <> '' THEN "Category (alias)" END AS "category",
+          CASE WHEN trim("ATTR(Variable) (alias)") <> '' THEN "ATTR(Variable) (alias)" END AS "variable",
+          CASE WHEN trim("Demographic (alias)") <> '' THEN "Demographic (alias)" END AS "group_label",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
           TRY_CAST(NULLIF(trim("AGG(Rate (figure)) (alias)"), '') AS DOUBLE) AS "rate",
           "_snapshot_id",
@@ -3681,30 +3681,30 @@ datasets:
         select
           CASE WHEN TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "row_number",
           CASE WHEN TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "place" AS "place",
-          "place_kind" AS "place_kind",
-          "sex" AS "sex",
-          "race" AS "race",
-          "age_group" AS "age_group",
-          "transmission" AS "transmission",
-          "population_group" AS "population_group",
-          "statistic" AS "statistic",
+          CASE WHEN trim("place") <> '' THEN "place" END AS "place",
+          CASE WHEN trim("place_kind") <> '' THEN "place_kind" END AS "place_kind",
+          CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
+          CASE WHEN trim("race") <> '' THEN "race" END AS "race",
+          CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
+          CASE WHEN trim("transmission") <> '' THEN "transmission" END AS "transmission",
+          CASE WHEN trim("population_group") <> '' THEN "population_group" END AS "population_group",
+          CASE WHEN trim("statistic") <> '' THEN "statistic" END AS "statistic",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END END), '') AS DOUBLE) AS "value",
           CASE WHEN nullif(trim("cell_text"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END END), '') AS DOUBLE)) IS NULL THEN trim("cell_text") END AS "value_flag",
           "figure_note" AS "figure_note",
           CASE lower(trim("printed_again")) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END AS "printed_again",
-          "table_title" AS "table_title",
+          CASE WHEN trim("table_title") <> '' THEN "table_title" END AS "table_title",
           "section" AS "section",
           "parent_label" AS "parent_label",
-          "row_label" AS "row_label",
-          "measure" AS "measure",
+          CASE WHEN trim("row_label") <> '' THEN "row_label" END AS "row_label",
+          CASE WHEN trim("measure") <> '' THEN "measure" END AS "measure",
           "row_note" AS "row_note",
           "page_notes" AS "page_notes",
           CASE WHEN TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "page_number",
-          "edition" AS "edition",
-          "data_as_of" AS "data_as_of",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("edition") <> '' THEN "edition" END AS "edition",
+          CASE WHEN trim("data_as_of") <> '' THEN "data_as_of" END AS "data_as_of",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -3965,30 +3965,30 @@ datasets:
         select
           CASE WHEN TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "row_number",
           CASE WHEN TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "place" AS "place",
-          "place_kind" AS "place_kind",
-          "sex" AS "sex",
-          "race" AS "race",
-          "age_group" AS "age_group",
-          "transmission" AS "transmission",
-          "population_group" AS "population_group",
-          "statistic" AS "statistic",
+          CASE WHEN trim("place") <> '' THEN "place" END AS "place",
+          CASE WHEN trim("place_kind") <> '' THEN "place_kind" END AS "place_kind",
+          CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
+          CASE WHEN trim("race") <> '' THEN "race" END AS "race",
+          CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
+          CASE WHEN trim("transmission") <> '' THEN "transmission" END AS "transmission",
+          CASE WHEN trim("population_group") <> '' THEN "population_group" END AS "population_group",
+          CASE WHEN trim("statistic") <> '' THEN "statistic" END AS "statistic",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END END), '') AS DOUBLE) AS "value",
           CASE WHEN nullif(trim("cell_text"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%\s*') THEN replace(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '%', '') ELSE CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END END), '') AS DOUBLE)) IS NULL THEN trim("cell_text") END AS "value_flag",
           "figure_note" AS "figure_note",
           CASE lower(trim("printed_again")) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END AS "printed_again",
-          "table_title" AS "table_title",
+          CASE WHEN trim("table_title") <> '' THEN "table_title" END AS "table_title",
           "section" AS "section",
           "parent_label" AS "parent_label",
-          "row_label" AS "row_label",
-          "measure" AS "measure",
+          CASE WHEN trim("row_label") <> '' THEN "row_label" END AS "row_label",
+          CASE WHEN trim("measure") <> '' THEN "measure" END AS "measure",
           "row_note" AS "row_note",
           "page_notes" AS "page_notes",
           CASE WHEN TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "page_number",
-          "edition" AS "edition",
-          "data_as_of" AS "data_as_of",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("edition") <> '' THEN "edition" END AS "edition",
+          CASE WHEN trim("data_as_of") <> '' THEN "data_as_of" END AS "data_as_of",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -4238,9 +4238,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "County (alias)" AS "county",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("County (alias)") <> '' THEN "County (alias)" END AS "county",
           "c_Case Indicator (alias)" AS "case_indicator",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(c_Total Cases Reported) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(c_Total Cases Reported) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(c_Total Cases Reported) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_cases",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(c_Outbreak Cases) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "outbreak_cases",
@@ -4359,8 +4359,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(try_strptime(NULLIF(trim("DAY(Week Ending)"), ''), '%Y-%m-%d %H:%M:%S') AS DATE) AS "week_ending",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "covid_admissions",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "influenza_admissions",
@@ -4483,9 +4483,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Measure Names (alias)" AS "illness",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Measure Names (alias)") <> '' THEN "Measure Names (alias)" END AS "illness",
           TRY_CAST(TRY_CAST(NULLIF(trim("DAY(Week Ending)"), '') AS TIMESTAMP) AS TIMESTAMP) AS "week_ending",
           TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "share",
           "Measure Values flag" AS "share_flag",
@@ -4583,8 +4583,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
           "ATTR(Season) (alias)" AS "season",
           TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
@@ -4696,8 +4696,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
           "ATTR(Season) (alias)" AS "season",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
@@ -4800,8 +4800,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
           "ATTR(Season) (alias)" AS "season",
           TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
@@ -4913,8 +4913,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
           "ATTR(Season) (alias)" AS "season",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
@@ -5020,8 +5020,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "ATTR(Geography) (alias)" AS "place",
           "County (alias)" AS "county_fips",
           TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
@@ -5141,9 +5141,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "ATTR(Geography) (alias)" AS "place",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("ATTR(Geography) (alias)") <> '' THEN "ATTR(Geography) (alias)" END AS "place",
           "County (alias)" AS "county_fips",
           TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
           TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",
@@ -5262,9 +5262,9 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "Demographic" AS "age_group",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("Demographic") <> '' THEN "Demographic" END AS "age_group",
           TRY_CAST(NULLIF(trim("SUM(Censor cvg)"), '') AS DOUBLE) AS "coverage",
           "SUM(Censor cvg) flag" AS "coverage_flag",
           "AGG(Censor cvg text) (alias)" AS "coverage_shown",
@@ -5368,8 +5368,8 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           "Vaccine Type (alias)" AS "vaccine",
           TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
           "Measure Names (alias)" AS "measure_name",
@@ -5472,10 +5472,10 @@ datasets:
         -- intermediate models.
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
-          "view" AS "view",
-          "worksheet" AS "worksheet",
-          "ATTR(Geography) (alias)" AS "place",
-          "ATTR(Season) (alias)" AS "season",
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("ATTR(Geography) (alias)") <> '' THEN "ATTR(Geography) (alias)" END AS "place",
+          CASE WHEN trim("ATTR(Season) (alias)") <> '' THEN "ATTR(Season) (alias)" END AS "season",
           TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
           "SUM(Cumulative Cvg) flag" AS "coverage_flag",
           CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "residents_vaccinated",
@@ -5619,21 +5619,21 @@ datasets:
         -- the pages' layout and this row count before it answers (staging.stage_entry).
         -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
         select
-          "area_type" AS "area_type",
-          "area_code" AS "area_code",
-          "statistic" AS "statistic",
+          CASE WHEN trim("area_type") <> '' THEN "area_type" END AS "area_type",
+          CASE WHEN trim("area_code") <> '' THEN "area_code" END AS "area_code",
+          CASE WHEN trim("statistic") <> '' THEN "statistic" END AS "statistic",
           CASE WHEN TRY_CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("table_row"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "table_row",
           CASE WHEN TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "area_heading" AS "area_heading",
-          "area_name" AS "place",
-          "section" AS "section",
+          CASE WHEN trim("area_heading") <> '' THEN "area_heading" END AS "area_heading",
+          CASE WHEN trim("area_name") <> '' THEN "area_name" END AS "place",
+          CASE WHEN trim("section") <> '' THEN "section" END AS "section",
           CASE WHEN trim("Gender") IN ('') THEN NULL ELSE "Gender" END AS "sex",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell", ',', '') ELSE "cell" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell", ',', '') ELSE "cell" END END), '') AS DOUBLE) AS "value",
           CASE WHEN nullif(trim("cell"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell", ',', '') ELSE "cell" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell", ',', '') ELSE "cell" END END), '') AS DOUBLE)) IS NULL THEN trim("cell") END AS "value_flag",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("cell_margin", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "cell_margin" END), '') AS DOUBLE) AS "value_margin",
           CASE WHEN nullif(trim("cell_margin"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("cell_margin", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "cell_margin" END), '') AS DOUBLE)) IS NULL THEN trim("cell_margin") END AS "value_margin_flag",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -5928,32 +5928,32 @@ datasets:
         select
           CASE WHEN TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "row_number",
           CASE WHEN TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "place" AS "place",
-          "place_kind" AS "place_kind",
-          "condition" AS "condition",
-          "sex" AS "sex",
-          "race" AS "race",
-          "race_sex" AS "race_sex",
-          "age_group" AS "age_group",
-          "exposure" AS "exposure",
-          "statistic" AS "statistic",
+          CASE WHEN trim("place") <> '' THEN "place" END AS "place",
+          CASE WHEN trim("place_kind") <> '' THEN "place_kind" END AS "place_kind",
+          CASE WHEN trim("condition") <> '' THEN "condition" END AS "condition",
+          CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
+          CASE WHEN trim("race") <> '' THEN "race" END AS "race",
+          CASE WHEN trim("race_sex") <> '' THEN "race_sex" END AS "race_sex",
+          CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
+          CASE WHEN trim("exposure") <> '' THEN "exposure" END AS "exposure",
+          CASE WHEN trim("statistic") <> '' THEN "statistic" END AS "statistic",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END), '') AS DOUBLE) AS "value",
           CASE WHEN nullif(trim("cell_text"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END), '') AS DOUBLE)) IS NULL THEN trim("cell_text") END AS "value_flag",
           "mdhhs_change" AS "mdhhs_change",
           "figure_note" AS "figure_note",
-          "table_title" AS "table_title",
+          CASE WHEN trim("table_title") <> '' THEN "table_title" END AS "table_title",
           "section" AS "section",
           "parent_label" AS "parent_label",
-          "row_label" AS "row_label",
-          "measure" AS "measure",
+          CASE WHEN trim("row_label") <> '' THEN "row_label" END AS "row_label",
+          CASE WHEN trim("measure") <> '' THEN "measure" END AS "measure",
           "row_note" AS "row_note",
           "page_notes" AS "page_notes",
           CASE WHEN TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "page_number",
-          "edition" AS "edition",
-          "data_as_of" AS "data_as_of",
-          "change_years" AS "change_years",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("edition") <> '' THEN "edition" END AS "edition",
+          CASE WHEN trim("data_as_of") <> '' THEN "data_as_of" END AS "data_as_of",
+          CASE WHEN trim("change_years") <> '' THEN "change_years" END AS "change_years",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -6223,32 +6223,32 @@ datasets:
         select
           CASE WHEN TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "row_number",
           CASE WHEN TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-          "place" AS "place",
-          "place_kind" AS "place_kind",
-          "condition" AS "condition",
-          "sex" AS "sex",
-          "race" AS "race",
-          "race_sex" AS "race_sex",
-          "age_group" AS "age_group",
-          "exposure" AS "exposure",
-          "statistic" AS "statistic",
+          CASE WHEN trim("place") <> '' THEN "place" END AS "place",
+          CASE WHEN trim("place_kind") <> '' THEN "place_kind" END AS "place_kind",
+          CASE WHEN trim("condition") <> '' THEN "condition" END AS "condition",
+          CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
+          CASE WHEN trim("race") <> '' THEN "race" END AS "race",
+          CASE WHEN trim("race_sex") <> '' THEN "race_sex" END AS "race_sex",
+          CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
+          CASE WHEN trim("exposure") <> '' THEN "exposure" END AS "exposure",
+          CASE WHEN trim("statistic") <> '' THEN "statistic" END AS "statistic",
           TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END), '') AS DOUBLE) AS "value",
           CASE WHEN nullif(trim("cell_text"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END), '') AS DOUBLE)) IS NULL THEN trim("cell_text") END AS "value_flag",
           "mdhhs_change" AS "mdhhs_change",
           "figure_note" AS "figure_note",
-          "table_title" AS "table_title",
+          CASE WHEN trim("table_title") <> '' THEN "table_title" END AS "table_title",
           "section" AS "section",
           "parent_label" AS "parent_label",
-          "row_label" AS "row_label",
-          "measure" AS "measure",
+          CASE WHEN trim("row_label") <> '' THEN "row_label" END AS "row_label",
+          CASE WHEN trim("measure") <> '' THEN "measure" END AS "measure",
           "row_note" AS "row_note",
           "page_notes" AS "page_notes",
           CASE WHEN TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "page_number",
-          "edition" AS "edition",
-          "data_as_of" AS "data_as_of",
-          "change_years" AS "change_years",
-          "document_url" AS "document_url",
-          "document_sha256" AS "document_sha256",
+          CASE WHEN trim("edition") <> '' THEN "edition" END AS "edition",
+          CASE WHEN trim("data_as_of") <> '' THEN "data_as_of" END AS "data_as_of",
+          CASE WHEN trim("change_years") <> '' THEN "change_years" END AS "change_years",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
           TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
           "_snapshot_id",
           "_raw_sha256"
@@ -6511,9 +6511,9 @@ datasets:
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
           CASE WHEN TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "id",
-          "IndicatorCode" AS "indicator_code",
-          "SpatialDimType" AS "spatial_dim_type",
-          "SpatialDim" AS "spatial_dim",
+          CASE WHEN trim("IndicatorCode") <> '' THEN "IndicatorCode" END AS "indicator_code",
+          CASE WHEN trim("SpatialDimType") <> '' THEN "SpatialDimType" END AS "spatial_dim_type",
+          CASE WHEN trim("SpatialDim") <> '' THEN "SpatialDim" END AS "spatial_dim",
           "ParentLocationCode" AS "parent_location_code",
           "ParentLocation" AS "parent_location",
           CASE WHEN TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "time_dim",
@@ -6681,9 +6681,9 @@ datasets:
         -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
         select
           CASE WHEN TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "id",
-          "IndicatorCode" AS "indicator_code",
-          "SpatialDimType" AS "spatial_dim_type",
-          "SpatialDim" AS "spatial_dim",
+          CASE WHEN trim("IndicatorCode") <> '' THEN "IndicatorCode" END AS "indicator_code",
+          CASE WHEN trim("SpatialDimType") <> '' THEN "SpatialDimType" END AS "spatial_dim_type",
+          CASE WHEN trim("SpatialDim") <> '' THEN "SpatialDim" END AS "spatial_dim",
           "ParentLocationCode" AS "parent_location_code",
           "ParentLocation" AS "parent_location",
           CASE WHEN TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "time_dim",

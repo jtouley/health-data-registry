@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_resp_imm_summary_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -40,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_resp_imm_summary_worksheet_not_null
   - name: vaccine
     data_type: varchar
     description: 'The vaccine on the dose charts, as labelled: COVID-19 or Influenza. Empty on the coverage bars.'

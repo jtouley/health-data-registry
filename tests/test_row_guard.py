@@ -336,22 +336,41 @@ def test_tableau_pages_are_guarded_per_worksheet_and_again_by_the_core(
         list(adapters.pages(_entry("tableau"), lambda u: page.fetch))
 
 
-def test_what_ingestion_saved_stays_saved_when_a_later_page_fails(
+def test_row_level_refused_removes_earlier_raw_pages_from_lake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, registry: Any
 ) -> None:
-    """Ingestion's job is to get the data in: no parse or grain result undoes a saved response."""
-    from health_data_registry import adapters, crawl
+    """Hard rule 4: a load refused by the person-level guard leaves no raw bytes in the lake to be archived."""
+    from health_data_registry import adapters, crawl, landing
     from tests.tableau_helpers import raw
 
     ds = registry.get("toy_cases")
     page1 = adapters.Page(fetch=raw("https://dash.example.gov/p1", b"page-one"), records=[{"year": "2024"}])
 
-    def two_pages(*_a: Any, **_k: Any) -> Any:
+    def two_pages(_entry: Any, get: Any, **_k: Any) -> Any:
+        get("https://dash.example.gov/p1")
         yield page1
+        get("https://dash.example.gov/p2")  # saved as it arrives, then refused by the guard
         raise RowLevelRefused("page 2 has person-level rows")
 
     monkeypatch.setattr(adapters, "pages", two_pages)
     lake = tmp_path / "lake"
+    bodies = {"p1": b"page-one", "p2": b"page-two"}
     with pytest.raises(RowLevelRefused):
-        crawl._refresh(ds, lake, lambda u: page1.fetch, max_rows=None)
-    assert (lake / "raw" / page1.fetch.sha256).read_bytes() == b"page-one"
+        crawl._refresh(ds, lake, lambda u: raw(u, bodies[u[-2:]]), max_rows=None)
+    assert list((lake / "raw").iterdir()) == []
+    found = landing.latest_landed(lake, "toy_cases")
+    assert found is not None and found["fetches"] == [] and "person-level" in found["problem"]
+
+
+def test_a_refused_load_keeps_what_a_stored_snapshot_already_cites(tmp_path: Path) -> None:
+    from health_data_registry import crawl
+
+    held = tmp_path / "raw"
+    held.mkdir()
+    for name in ("a" * 64, "b" * 64):
+        (held / name).write_bytes(b"x")
+    snapshot = tmp_path / "datasets" / "toy_cases" / "run_date=2026-01-01" / "s1"
+    snapshot.mkdir(parents=True)
+    (snapshot / "manifest.json").write_text('{"raw_sha256": ["' + "a" * 64 + '"]}')
+    crawl.remove_refused_raw(tmp_path, ["a" * 64, "b" * 64])
+    assert [p.name for p in held.iterdir()] == ["a" * 64]

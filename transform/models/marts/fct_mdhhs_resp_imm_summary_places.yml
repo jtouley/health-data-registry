@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_worksheet_not_null
   - name: place
     data_type: varchar
     description: 'The place the map names: a Michigan county''s plain name, or Detroit.'
@@ -65,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_place_not_null
   - name: season
     data_type: varchar
     description: The season the map shows, as labelled.
@@ -77,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_season_not_null
   - name: coverage
     data_type: double
     description: Coverage as the map's data carry it.
@@ -149,8 +153,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_is_total_row_not_null
   - name: coverage_status
     data_type: varchar
     description: 'Whether the publisher published coverage in this row: ''published'', or why it was not. Every
@@ -177,8 +182,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - coverage_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_coverage_status_not_null
   - name: residents_vaccinated_status
     data_type: varchar
     description: 'Whether the publisher published residents_vaccinated in this row: ''published'', or why it was
@@ -205,8 +211,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - residents_vaccinated_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_residents_vaccinated_status_not_null
   - name: population_status
     data_type: varchar
     description: 'Whether the publisher published population in this row: ''published'', or why it was not. Every
@@ -233,8 +240,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - population_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_population_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The live read this row came from.
@@ -245,8 +253,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from.
@@ -257,5 +266,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_resp_imm_summary_places_raw_sha256_not_null

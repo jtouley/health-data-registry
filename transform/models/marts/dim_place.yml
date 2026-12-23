@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_place_place_key_not_null
   - name: place_name
     data_type: varchar
     description: The place's name in plain words; for the nation and the states, also the GBD location name.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_place_place_name_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place it is: nation, state (a state, DC or a territory), county, city, country or
@@ -59,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_place_place_level_not_null
   - name: parent_key
     data_type: varchar
     description: The key of the place this one is part of (a county's state, a state's or DC's nation, a city's

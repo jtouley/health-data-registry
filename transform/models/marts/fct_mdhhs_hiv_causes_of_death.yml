@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_worksheet_not_null
   - name: year
     data_type: bigint
     description: Year of death.
@@ -65,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_year_not_null
   - name: cause
     data_type: varchar
     description: The cause-of-death group as the chart labels it.
@@ -77,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_cause_not_null
   - name: deaths
     data_type: bigint
     description: Deaths with this cause.
@@ -119,8 +123,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_is_total_row_not_null
   - name: deaths_status
     data_type: varchar
     description: 'Whether the publisher published deaths in this row: ''published'', or why it was not. Every row
@@ -139,9 +144,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_deaths_status_not_null
     - accepted_values:
         name: fct_mdhhs_hiv_causes_of_death_deaths_status_declared
         arguments:
@@ -167,9 +172,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_share_status_not_null
     - accepted_values:
         name: fct_mdhhs_hiv_causes_of_death_share_status_declared
         arguments:
@@ -195,9 +200,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_total_deaths_status_not_null
     - accepted_values:
         name: fct_mdhhs_hiv_causes_of_death_total_deaths_status_declared
         arguments:
@@ -215,8 +220,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -228,5 +234,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_hiv_causes_of_death_raw_sha256_not_null

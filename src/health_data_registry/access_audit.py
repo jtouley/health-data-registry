@@ -101,7 +101,7 @@ POLICY_CODES: Final = frozenset(
 )  # fmt: skip
 # The request failed on the way, or the answer was unusable: fetch_failed.
 FAILED_CODES: Final = frozenset(
-    {"connect_failed", "dns_failed", "tls_error", "http_error", "too_large", "damaged", "bad_header",
+    {"connect_failed", "dns_failed", "tls_error", "http_error", "too_large", "disk_full", "damaged", "bad_header",
      "bad_encoding", "no_data", "proxy_config", "proxy_error", "browser_unavailable", "too_many_redirects",
      "rate_limited"}
 )  # fmt: skip

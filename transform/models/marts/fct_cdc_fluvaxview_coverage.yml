@@ -51,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_vaccine_not_null
   - name: place_kind
     data_type: varchar
     description: 'The kind of place, as CDC labels it (geography_type in the source): HHS Regions/National, States/Local
@@ -64,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_place_kind_not_null
   - name: place
     data_type: varchar
     description: 'The place as CDC names it (geography in the source): United States, an HHS region, a state, DC,
@@ -78,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_place_not_null
   - name: fips
     data_type: varchar
     description: The state or county FIPS code, or CDC's own three-digit code for a region, the nation or a local
@@ -91,8 +94,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_fips_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>
@@ -109,8 +113,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_place_key_not_null
   - name: season
     data_type: varchar
     description: The flu season, such as 2024-25; county rows give the survey year, such as 2018 (year_season in
@@ -122,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_season_not_null
   - name: period_grain
     data_type: varchar
     description: 'What season holds on this row: ''survey_year'' on county rows (place_kind Counties, such as 2018),
@@ -135,8 +141,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_period_grain_not_null
   - name: through_month
     data_type: integer
     description: The month through which coverage is counted, 1 to 12 (5 is May, the end of the season). Coverage
@@ -149,8 +156,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_through_month_not_null
   - name: dimension_type
     data_type: varchar
     description: Age or Race and Ethnicity; for place-of-vaccination rows, the age group the setting is reported
@@ -162,8 +170,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_dimension_type_not_null
   - name: dimension
     data_type: varchar
     description: An age group, a race and ethnicity group, or a place of vaccination. Groups overlap and are never
@@ -175,8 +184,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_dimension_not_null
   - name: coverage_estimate
     data_type: double
     description: Estimated percent of the group vaccinated against influenza through the month shown (on place-of-vaccination
@@ -223,8 +233,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_value_status_not_null
   - name: ci_95
     data_type: varchar
     description: CDC's 95% confidence interval exactly as CDC wrote it, such as '25.0 to 33.4' or '10.0 to 35.0
@@ -321,8 +332,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from (hard rule 8).
@@ -333,8 +345,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -346,5 +359,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluvaxview_coverage_raw_sha256_not_null

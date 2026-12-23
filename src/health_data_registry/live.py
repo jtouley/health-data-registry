@@ -393,7 +393,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
     """One of a mart's dbt tests (transform_gen.mart_checks) as a quality rule over the mart table, which passes
     when dbt's test would. A count of the rows that break it, which must be 0, except not_all_empty, which counts
     the rows with a value and must find one (an empty table passes, as in dbt). Its id is the dbt test's name, or
-    for a not-null column (an enforced constraint in dbt, not a test) <mart>_<column>_not_null. Each query passes
+    for an enforced not-null column (a constraint in dbt, not a test) <mart>_<column>_not_null. Each query passes
     query_sql's guard here, before it runs, over the mart's own columns and the source's own intermediate only."""
     kind, sev = check.get("test"), check.get("severity")
     column = check.get("column")

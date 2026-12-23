@@ -82,6 +82,6 @@ jobs:
         run: uv sync --locked --no-dev --extra browser
       - name: Fill ${{ matrix.source }}
         env:
-          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
         run: uv run --no-sync health-data-registry ingest "$SOURCE" ${KEEP:+"$KEEP"}

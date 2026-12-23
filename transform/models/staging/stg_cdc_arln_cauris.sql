@@ -2,8 +2,8 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "antifungal_class" AS "antifungal_class",
-  "drug" AS "drug",
+  CASE WHEN trim("antifungal_class") <> '' THEN "antifungal_class" END AS "antifungal_class",
+  CASE WHEN trim("drug") <> '' THEN "drug" END AS "drug",
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   "state_abbreviation" AS "state_abbreviation",
   "region" AS "region",

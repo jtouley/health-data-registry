@@ -71,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_region_not_null
   - name: week_ending
     data_type: date
     description: The last day (Saturday) of the period the estimate is for (column description); the period's length
@@ -85,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_week_ending_not_null
   - name: variant
     data_type: varchar
     description: 'The SARS-CoV-2 variant the estimate is for, by CDC''s name (column description: ''The name of
@@ -102,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_variant_not_null
   - name: model_type
     data_type: varchar
     description: 'The kind of estimate (column modeltype: ''Estimate is based on unweighted empiric ("empiric")
@@ -118,8 +121,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_model_type_not_null
   - name: time_interval
     data_type: varchar
     description: 'The length of the period (column description: ''four week ("4_week") intervals or historical one
@@ -131,8 +135,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_time_interval_not_null
   - name: release_date
     data_type: date
     description: 'The date CDC published this set of estimates (column creation_date: ''Date that this set was published
@@ -146,8 +151,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_release_date_not_null
   - name: share
     data_type: double
     description: 'The variant''s estimated share of sequenced SARS-CoV-2 specimens in the place and period, as a

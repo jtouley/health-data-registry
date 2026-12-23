@@ -39,8 +39,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_source_id_not_null
   - name: condition
     data_type: varchar
     description: The disease, as the source's catalog entry names it (for example West Nile virus disease or La
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_condition_not_null
   - name: type_of_case
     data_type: varchar
     description: 'Which cases the row counts, as CDC writes it: ''Neuroinvasive disease cases'' or ''All disease
@@ -68,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_type_of_case_not_null
   - name: year
     data_type: varchar
     description: 'The year as CDC writes it, kept as text, probably the year of illness onset (not stated for the
@@ -82,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_year_not_null
   - name: place
     data_type: varchar
     description: The patient's state of residence by its two-letter postal code as CDC writes it, not where the
@@ -95,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_place_not_null
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is, declared here once for all six ArboNET sources (its derivedBy):
@@ -125,9 +130,9 @@ models:
           then: state
         otherwise: not stated
         otherwiseWarns: true
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_place_level_not_null
     - accepted_values:
         name: fct_arbonet_state_annual_place_level_declared
         arguments:
@@ -156,8 +161,9 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_reported_cases_not_null
   - name: map_band
     data_type: varchar
     description: 'The colour band CDC''s state map puts the count in, as published (West Nile''s bands differ from
@@ -185,8 +191,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot of the row's own source this row was read from. Its manifest gives the source
@@ -198,8 +205,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent for that
@@ -211,5 +219,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_arbonet_state_annual_raw_sha256_not_null

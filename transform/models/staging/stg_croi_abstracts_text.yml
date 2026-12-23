@@ -49,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_text_year_not_null
   - name: abstract_text
     data_type: varchar
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph
@@ -78,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_text_page_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of that page as received; the bytes are kept only in the private area of the maintainer's
@@ -91,8 +93,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_text_raw_sha256_not_null
   - name: retrieved_at
     data_type: timestamp
     description: Date and time (UTC) this registry read the abstract's page on CROI's site; the 'accessed' date
@@ -104,8 +107,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_croi_abstracts_text_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: 'The version of the source''s private store this row was read from: ''private-'' and a digest of

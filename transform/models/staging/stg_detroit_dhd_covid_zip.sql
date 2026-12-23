@@ -4,9 +4,9 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "zip_code" AS "zip_code",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("zip_code") <> '' THEN "zip_code" END AS "zip_code",
   CASE WHEN TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Zip case count All) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
   "SUM(Zip case count All) flag" AS "cases_flag",
   TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("SUM(Zip case rate All) (alias)", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("SUM(Zip case rate All) (alias)", ',', '') ELSE "SUM(Zip case rate All) (alias)" END), '') AS DOUBLE) AS "case_rate",

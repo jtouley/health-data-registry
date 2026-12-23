@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_mortality_demographics_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_mortality_demographics_worksheet_not_null
   - name: year
     data_type: bigint
     description: The year the chart's tooltip names.
@@ -51,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_mortality_demographics_year_not_null
   - name: category
     data_type: varchar
     description: All-cause, HIV-related or non-HIV-related deaths.
@@ -63,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_mortality_demographics_category_not_null
   - name: variable
     data_type: varchar
     description: The demographic variable shown.
@@ -75,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_mortality_demographics_variable_not_null
   - name: group_label
     data_type: varchar
     description: The group of that variable.
@@ -87,8 +92,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_mortality_demographics_group_label_not_null
   - name: deaths
     data_type: bigint
     description: Deaths in the category and group.

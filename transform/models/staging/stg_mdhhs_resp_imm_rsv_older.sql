@@ -4,9 +4,9 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "ATTR(Geography) (alias)" AS "place",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("ATTR(Geography) (alias)") <> '' THEN "ATTR(Geography) (alias)" END AS "place",
   "County (alias)" AS "county_fips",
   TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
   TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg)"), '') AS DOUBLE) AS "coverage",

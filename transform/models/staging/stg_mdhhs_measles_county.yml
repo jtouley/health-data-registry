@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_measles_county_view_not_null
   - name: worksheet
     data_type: varchar
     description: The dashboard worksheet the row was read from (Case By Cty Map); for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_measles_county_worksheet_not_null
   - name: county
     data_type: varchar
     description: The Michigan county MDHHS assigns the cases to, by its plain name (e.g. Washtenaw, St. Joseph).
@@ -51,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_measles_county_county_not_null
   - name: case_indicator
     data_type: varchar
     description: 'The map''s colour key for the county: whether it has outbreak-associated cases, other reported
@@ -135,8 +138,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_measles_county_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'For a county whose totals differ from the read before: the date of that earlier read. The change

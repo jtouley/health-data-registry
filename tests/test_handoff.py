@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -163,3 +164,17 @@ def test_no_workflow_uploads_or_caches_a_lake() -> None:
                 if "upload-artifact" in uses or "actions/cache" in uses or "upload-pages-artifact" in uses:
                     found.add(step["with"]["path"])
     assert found <= MAY_LEAVE_A_RUNNER, found - MAY_LEAVE_A_RUNNER
+
+
+def test_a_bucket_path_never_writes_outside_the_lake(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+
+    class Anchored(FakeBuckets):
+        def paths(self) -> list[str]:
+            return [f"runs/1/pull/{outside}"]
+
+        def download_bucket_files(self, bucket_id: str, files: Any, **_kw: Any) -> None:
+            raise AssertionError(f"asked to download {files}")
+
+    bucket = handoff.Bucket(Anchored(tmp_path / "hub"))
+    assert bucket.download("runs/1/pull", tmp_path / "lake") == 0 and not outside.exists()

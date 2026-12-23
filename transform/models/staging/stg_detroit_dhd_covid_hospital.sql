@@ -4,8 +4,8 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds Occupied) (alias)"), '') AS DOUBLE) AS "beds_occupied",
   "SUM(Percent Inpatient Beds Occupied) flag" AS "beds_occupied_flag",
   TRY_CAST(NULLIF(trim("SUM(Percent Inpatient Beds with COVID) (alias)"), '') AS DOUBLE) AS "beds_occupied_covid",

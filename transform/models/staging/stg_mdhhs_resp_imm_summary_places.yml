@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_resp_imm_summary_places_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_resp_imm_summary_places_worksheet_not_null
   - name: place
     data_type: varchar
     description: 'The place the map names: a Michigan county''s plain name, or Detroit.'
@@ -51,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_resp_imm_summary_places_place_not_null
   - name: season
     data_type: varchar
     description: The season the map shows, as labelled.
@@ -63,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_resp_imm_summary_places_season_not_null
   - name: coverage
     data_type: double
     description: Coverage as the map's data carry it.

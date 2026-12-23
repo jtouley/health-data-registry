@@ -38,8 +38,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_year_not_null
   - name: organism
     data_type: varchar
     description: 'The organism as CDC abbreviates it: CRE (carbapenem-resistant Enterobacterales) or CRAB (carbapenem-resistant
@@ -51,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_organism_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures, exactly as CDC labels it: Case Rates (new cases per population) or Death
@@ -64,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_topic_not_null
   - name: view
     data_type: varchar
     description: Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source).
@@ -76,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_view_not_null
   - name: stratum
     data_type: varchar
     description: The group the figure is for, exactly as CDC labels it (series in the source); 'All cases' is CDC's
@@ -89,8 +93,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_stratum_not_null
   - name: value
     data_type: double
     description: The published rate for the row's organism, topic and group, as CDC sent it, never rescaled (cases
@@ -119,8 +124,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_value_status_not_null
   - name: is_total_row
     data_type: boolean
     description: True for CDC's own 'All cases' rows in any view, which sit beside the groups they cover; never
@@ -132,8 +138,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -145,8 +152,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -158,5 +166,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_mugsi_raw_sha256_not_null

@@ -48,8 +48,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_week_end_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is
@@ -98,9 +99,9 @@ models:
             filled: true
           then: week
         otherwise: week
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_period_grain_not_null
     - accepted_values:
         name: fct_cdc_nssp_ed_trajectories_period_grain_declared
         arguments:
@@ -132,8 +133,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_period_end_not_null
   - name: state
     data_type: varchar
     description: The state (or the District of Columbia) the row belongs to, or United States on the national row,
@@ -145,8 +147,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_state_not_null
   - name: county
     data_type: varchar
     description: 'The county the row is reported for, by name without ''County'', or All on the state and national
@@ -159,8 +162,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_county_not_null
   - name: fips
     data_type: varchar
     description: 'CDC''s FIPS code exactly as published: a number, so leading zeros are dropped (Autauga County,
@@ -172,8 +176,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_fips_not_null
   - name: area_basis
     data_type: varchar
     description: 'The area the row''s figures were computed for: HSA (the county''s Health Service Area), State,
@@ -185,8 +190,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_area_basis_not_null
   - name: is_total_row
     data_type: boolean
     description: True on the state and national rows (county All; the source contract's totalRows). They are CDC's
@@ -198,8 +204,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_is_total_row_not_null
   - name: hsa
     data_type: varchar
     description: The Health Service Area's name, such as 'Calhoun (Battle Creek), MI - Barry, MI', or All on the
@@ -283,9 +290,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_percent_visits_covid_status_not_null
     - accepted_values:
         name: fct_cdc_nssp_ed_trajectories_percent_visits_covid_status_declared
         arguments:
@@ -328,9 +335,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_percent_visits_influenza_status_not_null
     - accepted_values:
         name: fct_cdc_nssp_ed_trajectories_percent_visits_influenza_status_declared
         arguments:
@@ -373,9 +380,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_percent_visits_rsv_status_not_null
     - accepted_values:
         name: fct_cdc_nssp_ed_trajectories_percent_visits_rsv_status_declared
         arguments:
@@ -415,9 +422,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_percent_visits_combined_status_not_null
     - accepted_values:
         name: fct_cdc_nssp_ed_trajectories_percent_visits_combined_status_declared
         arguments:
@@ -614,8 +621,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_build_number_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
@@ -627,8 +635,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -640,5 +649,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_ed_trajectories_raw_sha256_not_null

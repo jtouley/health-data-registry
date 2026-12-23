@@ -6,12 +6,12 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   CASE WHEN TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "Age group" AS "age_group",
+  CASE WHEN trim("Age group") <> '' THEN "Age group" END AS "age_group",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("No.", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("No.", ',', '') ELSE "No." END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("No.", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("No.", ',', '') ELSE "No." END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("No.", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("No.", ',', '') ELSE "No." END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
   "(%)" AS "percent_of_cases",
   TRY_CAST(NULLIF(trim("Rate"), '') AS DOUBLE) AS "incidence_rate",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

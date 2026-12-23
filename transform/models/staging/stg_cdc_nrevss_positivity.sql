@@ -3,7 +3,7 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
-  "pathogen" AS "pathogen",
+  CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
   TRY_CAST(NULLIF(trim("percent_test_positivity"), '') AS DOUBLE) AS "percent_test_positivity",
   "_snapshot_id",
   "_raw_sha256"

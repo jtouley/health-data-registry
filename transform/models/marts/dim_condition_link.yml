@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_link_dataset_not_null
   - name: earlier
     data_type: varchar
     description: The label the publisher used first, exactly as published.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_link_earlier_not_null
   - name: later
     data_type: varchar
     description: A label the publisher used for the condition afterwards, exactly as published.
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_link_later_not_null
   - name: relation
     data_type: varchar
     description: 'How the two labels relate, by the publisher''s own text. Values: same_series = the publisher''s
@@ -74,9 +77,9 @@ models:
       - same_series
       - related_not_same
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: dim_condition_link_relation_not_null
     - accepted_values:
         name: dim_condition_link_relation_codes
         arguments:
@@ -96,8 +99,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_link_evidence_not_null
   - name: quote
     data_type: varchar
     description: The publisher's words on that page.
@@ -108,8 +112,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_link_quote_not_null
   - name: note
     data_type: varchar
     description: What the link means for an answer, in plain words.
@@ -120,5 +125,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_condition_link_note_not_null

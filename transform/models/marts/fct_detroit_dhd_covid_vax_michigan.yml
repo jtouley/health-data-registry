@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_worksheet_not_null
   - name: place_label
     data_type: varchar
     description: Michigan, as the chart labels it.
@@ -64,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_place_label_not_null
   - name: population
     data_type: double
     description: Michigan population as published, which may carry a thousands separator.
@@ -181,8 +184,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_is_total_row_not_null
   - name: population_status
     data_type: varchar
     description: 'Whether the publisher published population in this row: ''published'', or why it was not. Every
@@ -209,8 +213,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - population_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_population_status_not_null
   - name: initiation_doses_status
     data_type: varchar
     description: 'Whether the publisher published initiation_doses in this row: ''published'', or why it was not.
@@ -237,8 +242,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - initiation_doses_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_initiation_doses_status_not_null
   - name: initiation_percent_status
     data_type: varchar
     description: 'Whether the publisher published initiation_percent in this row: ''published'', or why it was not.
@@ -265,8 +271,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - initiation_percent_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_initiation_percent_status_not_null
   - name: completion_doses_status
     data_type: varchar
     description: 'Whether the publisher published completion_doses in this row: ''published'', or why it was not.
@@ -293,8 +300,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - completion_doses_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_completion_doses_status_not_null
   - name: completion_percent_status
     data_type: varchar
     description: 'Whether the publisher published completion_percent in this row: ''published'', or why it was not.
@@ -321,8 +329,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - completion_percent_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_completion_percent_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'
@@ -333,8 +342,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch
@@ -346,5 +356,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_vax_michigan_raw_sha256_not_null

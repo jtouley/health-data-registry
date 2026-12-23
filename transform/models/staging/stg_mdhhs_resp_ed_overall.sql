@@ -4,9 +4,9 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
-  "Measure Names (alias)" AS "illness",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+  CASE WHEN trim("Measure Names (alias)") <> '' THEN "Measure Names (alias)" END AS "illness",
   TRY_CAST(TRY_CAST(NULLIF(trim("DAY(Week Ending)"), '') AS TIMESTAMP) AS TIMESTAMP) AS "week_ending",
   TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "share",
   "Measure Values flag" AS "share_flag",

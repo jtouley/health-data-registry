@@ -4,8 +4,8 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   "Sex1 (alias)" AS "sex",
   TRY_CAST(NULLIF(trim("AGG(Initiation less than 0) (alias)"), '') AS DOUBLE) AS "initiation_share",
   "AGG(Initiation less than 0) flag" AS "initiation_share_flag",

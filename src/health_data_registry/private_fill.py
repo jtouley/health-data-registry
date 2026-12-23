@@ -97,7 +97,7 @@ class PersistedPace:
         if not host:
             raise ValueError(f"{url!r} names no host")
         saved = getattr(self.get, "has", None)  # a response a crawl already saved asks the publisher nothing
-        if callable(saved) and saved(url):
+        if callable(saved) and saved(url, *args, **kwargs):
             return self.get(url, *args, **kwargs)
         state = self.store.load(host)
         if state.last_request_at is not None:
@@ -169,12 +169,14 @@ def fill(
     summary = FillSummary(ds.id)
     with HostLock(ds.entry.source.host) if hold_host else _Nothing():
         for part in todo:
+            _tell(get, "begin")
             try:
                 records, fetches = _read_part(ds, paced, fields, part)
                 why = checked(ds, records, fetches, summary.warnings)
             # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
             # stored stay, and the summary says where it stopped.
             except (FetchRefused, OSError, ValueError, RuntimeError) as e:
+                _forget_if_person_level(get, e)
                 summary.failed, summary.reason = part.name, str(e) or type(e).__name__
                 return summary
             if why is not None:  # the stored copy of this place stays as it was
@@ -182,6 +184,19 @@ def fill(
                 return summary
             _keep(lake, ds, part.name, records, fetches, summary)
     return summary
+
+
+def _tell(get: Any, event: str) -> None:
+    """Tell a getter that saves its place (checkpoint.Saving) of an event; a plain getter saves nothing."""
+    getattr(get, event, lambda: None)()
+
+
+def _forget_if_person_level(get: Any, error: Exception) -> None:
+    """Hard rule 4: what was saved of a place the person-level guard refused is removed."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    if isinstance(error, RowLevelRefused):
+        _tell(get, "discard")
 
 
 def _keep(

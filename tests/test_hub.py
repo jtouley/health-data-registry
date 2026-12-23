@@ -1322,3 +1322,11 @@ def test_bad_build_warning_passes_through_privacy_filter(
         logging.getLogger().removeHandler(handler)
     logged = buf.getvalue()
     assert "hub release build.json refused" in logged and "details withheld" not in logged
+
+
+def test_hub_notes_rebuild_every_kind_of_staging_note() -> None:
+    silver = {"row_count": 2, "problems": [["cases", "why", 2]], "absent": ["m2"]}
+    notes = " ".join(hub.hub_notes({"silver": silver}))
+    assert (
+        "2 row(s) have no usable value in cases (why)" in notes and "no longer have the field 'm2'" in notes
+    )

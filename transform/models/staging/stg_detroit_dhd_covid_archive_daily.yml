@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Epi Curve Cases by Combined); for provenance.
@@ -40,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_worksheet_not_null
   - name: disease_date
     data_type: date
     description: The day the cases are placed on, which the dashboard calls the disease date (2020-03-01 to 2026-05-23
@@ -53,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_disease_date_not_null
   - name: case_status
     data_type: varchar
     description: The case status label on the daily bars ('Confirmed' on every bar on 2026-11-24); empty on the
@@ -121,8 +124,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier

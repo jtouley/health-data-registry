@@ -2,8 +2,8 @@
 
 - One command fetches any source, `ingest <source>`, and resumes where it stopped if it is interrupted. A crawl that
   is cut off part way no longer starts again from the beginning or fetches the same page twice.
-- A record a source sends that cannot be read is kept with its own text and the reason it could not be read, so a
-  single malformed row no longer costs the rest of the file.
+- A record a source sends that cannot be read is listed with the reason, and the source's file is kept as sent, so
+  a single malformed row no longer costs the rest of the file.
 
 ### Changed
 

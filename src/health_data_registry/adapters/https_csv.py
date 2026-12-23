@@ -16,7 +16,7 @@ import re
 from collections.abc import Iterator
 from typing import Any, TextIO
 
-from health_data_registry.adapters import Fetcher, Page
+from health_data_registry.adapters import Fetcher, Page, set_aside
 from health_data_registry.registry import CatalogEntry, WideToLong
 from health_data_registry.store import RawFetch
 
@@ -27,7 +27,7 @@ _Chunk = tuple[list[dict[str, Any]], tuple[dict[str, str], ...]]
 
 def _open(
     entry: CatalogEntry, text: TextIO, rejected: list[dict[str, str]]
-) -> tuple[list[str], Iterator[dict[str, str]]]:
+) -> tuple[list[str], Iterator[dict[str, str] | None]]:
     reader = csv.DictReader(text)
     header = list(reader.fieldnames or [])
     if not header:
@@ -35,15 +35,15 @@ def _open(
     if len(set(header)) != len(header):
         raise ValueError(f"{entry.id}: the file repeats a column name")
 
-    def rows() -> Iterator[dict[str, str]]:
+    def rows() -> Iterator[dict[str, str] | None]:  # None: a line set aside, so a chunk counts lines
         for i, r in enumerate(reader, start=2):
             if None in r or any(v is None for v in r.values()):
-                # Kept with its text and why; the other lines are read.
+                # Where it is and why, never its values: a line with no column per value can't be read by the
+                # person-level guard, and the saved file holds it as sent. The other lines are read.
                 text_as_sent = json.dumps([*(v for k, v in r.items() if k is not None and v is not None),
                                            *(r.get(None) or [])])  # fmt: skip
-                rejected.append(
-                    {"text": text_as_sent, "reason": f"line {i} does not have one value per column"}
-                )
+                rejected.append(set_aside(text_as_sent, f"line {i} does not have one value per column"))
+                yield None
                 continue
             yield r
 
@@ -54,7 +54,7 @@ def read_rows(entry: CatalogEntry, content: bytes) -> tuple[list[str], list[dict
     """The header and the rows of the file, decoded with the encoding the catalog names."""
     rejected: list[dict[str, str]] = []
     header, rows = _open(entry, io.StringIO(content.decode(entry.source.encoding), newline=""), rejected)
-    read = list(rows)
+    read = [r for r in rows if r is not None]
     if rejected:  # a strict read (drift checks, tests); a load keeps such lines aside instead (pages)
         raise ValueError(f"{entry.id}: {rejected[0]['reason']}")
     return header, read
@@ -150,7 +150,7 @@ def _chunks(entry: CatalogEntry, raw: RawFetch) -> Iterator[_Chunk]:
         size = None if path is None else CHUNK_ROWS
         while True:
             chunk = list(itertools.islice(rows, size))
-            yield _reshaped(entry, header, chunk), tuple(rejected)
+            yield _reshaped(entry, header, [r for r in chunk if r is not None]), tuple(rejected)
             rejected.clear()
             if size is None or len(chunk) < size:
                 return

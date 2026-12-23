@@ -2,14 +2,14 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "SUMLEV" AS "sumlev",
-  "REGION" AS "region",
-  "DIVISION" AS "division",
-  "STATE" AS "state_fips",
-  "NAME" AS "state_name",
-  "SEX" AS "sex",
-  "ORIGIN" AS "origin",
-  "RACE" AS "race",
+  CASE WHEN trim("SUMLEV") <> '' THEN "SUMLEV" END AS "sumlev",
+  CASE WHEN trim("REGION") <> '' THEN "REGION" END AS "region",
+  CASE WHEN trim("DIVISION") <> '' THEN "DIVISION" END AS "division",
+  CASE WHEN trim("STATE") <> '' THEN "STATE" END AS "state_fips",
+  CASE WHEN trim("NAME") <> '' THEN "NAME" END AS "state_name",
+  CASE WHEN trim("SEX") <> '' THEN "SEX" END AS "sex",
+  CASE WHEN trim("ORIGIN") <> '' THEN "ORIGIN" END AS "origin",
+  CASE WHEN trim("RACE") <> '' THEN "RACE" END AS "race",
   CASE WHEN TRY_CAST(NULLIF(trim("AGE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "age",
   CASE WHEN TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   CASE WHEN TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",

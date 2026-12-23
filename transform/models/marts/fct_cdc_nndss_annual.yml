@@ -62,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_place_key_not_null
   - name: reporting_area
     data_type: varchar
     description: The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown
@@ -77,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_reporting_area_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'Where the area covers only part of the place of the same name, what it covers: New York is New
@@ -153,9 +155,9 @@ models:
             filled: true
           then: state
         otherwise: 'not keyed: CDC printed this area under no heading row'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_place_level_not_null
     - accepted_values:
         name: fct_cdc_nndss_annual_place_level_declared
         arguments:
@@ -184,8 +186,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_condition_key_not_null
   - name: condition
     data_type: varchar
     description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (',
@@ -198,8 +201,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_condition_not_null
   - name: counts_what
     data_type: varchar
     description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric
@@ -221,9 +225,9 @@ models:
             - Influenza-associated pediatric mortality
           then: deaths
         otherwise: cases
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_counts_what_not_null
     - accepted_values:
         name: fct_cdc_nndss_annual_counts_what_declared
         arguments:
@@ -241,8 +245,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_mmwr_year_not_null
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''year'', an MMWR year, as the semantic model''s time grain declares
@@ -254,8 +259,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_period_grain_not_null
   - name: period_start
     data_type: date
     description: The Sunday that starts the MMWR year's first week (the MMWR calendar); empty only for a year outside
@@ -298,8 +304,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_is_total_row_not_null
   - name: ytd_cases
     data_type: bigint
     description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the
@@ -344,8 +351,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_label_last_week_not_null
   - name: ytd_cases_flag
     data_type: varchar
     description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year
@@ -392,8 +400,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_rows_per_week_not_null
   - name: calendar_weeks
     data_type: bigint
     description: How many MMWR weeks the year has (52, or 53 in a year such as 2025), from the MMWR calendar.
@@ -420,8 +429,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_table_last_week_not_null
   - name: year_complete
     data_type: boolean
     description: 'True when CDC''s tables for the year reach its last MMWR week (table_last_week equals calendar_weeks):
@@ -433,8 +443,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_year_complete_not_null
   - name: value_kind
     data_type: varchar
     description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s
@@ -448,8 +459,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_value_kind_not_null
   - name: restated_cases
     data_type: bigint
     description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week
@@ -533,8 +545,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_restated_kind_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) the year was read from; its manifest gives the source address, retrieval
@@ -546,8 +559,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the rows were parsed from: the exact bytes the publisher
@@ -559,5 +573,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_raw_sha256_not_null

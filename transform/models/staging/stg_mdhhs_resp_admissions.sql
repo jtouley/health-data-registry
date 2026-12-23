@@ -4,8 +4,8 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(try_strptime(NULLIF(trim("DAY(Week Ending)"), ''), '%Y-%m-%d %H:%M:%S') AS DATE) AS "week_ending",
   CASE WHEN TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All COVID) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "covid_admissions",
   CASE WHEN TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(All Flu) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "influenza_admissions",

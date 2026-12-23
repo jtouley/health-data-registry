@@ -4,8 +4,8 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "view" AS "view",
-  "worksheet" AS "worksheet",
+  CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+  CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   "Measure Names (alias)" AS "age_band",
   CASE WHEN TRY_CAST(NULLIF(trim("Measure Values"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Measure Values"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Measure Values"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "age_cases",
   "Measure Values flag" AS "age_cases_flag",

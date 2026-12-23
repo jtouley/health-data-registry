@@ -7,10 +7,16 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import duckdb
 import pytest
 from dbt.cli.main import dbtRunner
 
+from health_data_registry import build_manifest as bm
 from health_data_registry import release_gate as rg
+from health_data_registry import transform_gen as tg
+from health_data_registry.dbt_raw import PROVENANCE
+from health_data_registry.registry import load_registry
+from tests.conftest import write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = """name: probe
@@ -24,7 +30,19 @@ PROFILES = """probe:
 """
 
 
-def build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str) -> rg.Build:
+def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str) -> rg.Build:
+    """`dbt build` of the project at tmp_path/project over tmp_path/probe.duckdb, as the release gate reads it."""
+    at = tmp_path / "project"
+    monkeypatch.setenv("PROBE_DB", str(tmp_path / "probe.duckdb"))
+    monkeypatch.setenv("HDR_CHECKS_QUALIFY", qualify)
+    monkeypatch.setenv("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
+    dbtRunner().invoke(["build", "--project-dir", str(at), "--profiles-dir", str(at)])
+    return rg.read_build(at / "target")
+
+
+def build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str, check: str = "no_negative"
+) -> rg.Build:
     at = tmp_path / "project"
     (at / "macros").mkdir(parents=True)
     (at / "models").mkdir()
@@ -34,12 +52,8 @@ def build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str) -> rg.B
     (at / "profiles.yml").write_text(PROFILES)
     (at / "models" / "parent.sql").write_text("select -1 as cases")
     (at / "models" / "child.sql").write_text("select * from {{ ref('parent') }}")
-    (at / "tests" / "no_negative.sql").write_text("select * from {{ ref('parent') }} where cases < 0")
-    monkeypatch.setenv("PROBE_DB", str(tmp_path / "probe.duckdb"))
-    monkeypatch.setenv("HDR_CHECKS_QUALIFY", qualify)
-    monkeypatch.setenv("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
-    dbtRunner().invoke(["build", "--project-dir", str(at), "--profiles-dir", str(at)])
-    return rg.read_build(at / "target")
+    (at / "tests" / f"{check}.sql").write_text("select * from {{ ref('parent') }} where cases < 0")
+    return run(tmp_path, monkeypatch, qualify)
 
 
 def test_a_failed_check_qualifies_and_skips_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -53,3 +67,61 @@ def test_without_the_setting_the_same_failure_skips_and_holds(
 ) -> None:
     got = build(tmp_path, monkeypatch, "")
     assert [s["node"] for s in got.skipped] == ["child"] and not got.servable
+
+
+@pytest.mark.parametrize(
+    "check", ["stg_x_rows_raw_to_staging", "fct_x_candidate_key_holds", "fct_x_keeps_every_row_of_each_fact"]
+)
+def test_a_check_of_our_own_sql_is_never_downgraded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, check: str
+) -> None:
+    got = build(tmp_path, monkeypatch, "1", check)
+    assert [f["test"] for f in got.data_failures] == [check] and got.warnings == []
+    assert [s["node"] for s in got.skipped] == ["child"] and not got.servable
+    got.skipped.clear()
+    assert not got.servable  # held by the check itself, not only by what it skipped
+
+
+def test_the_gate_and_the_macro_name_the_same_checks() -> None:
+    macro = (ROOT / "transform" / "macros" / "qualify.sql").read_text(encoding="utf-8")
+    assert f"'{rg.STRUCTURAL.pattern}'" in macro
+    assert rg.structural("toy_one_row_per_county", "one_row_per_key") and not rg.structural("toy_filled")
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no"])
+def test_only_1_or_true_turns_it_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("HDR_CHECKS_QUALIFY", value)
+    with pytest.raises(bm.BuildManifestError, match="set it to 1 or true"):
+        bm.checks_qualify()
+    got = build(tmp_path, monkeypatch, value)
+    assert got.data_failures == [] and not got.servable  # the test couldn't run at all
+
+
+@pytest.mark.parametrize("qualify", ["1", ""])
+def test_the_generated_staging_model_builds_over_a_required_value_it_cant_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str
+) -> None:
+    """The generated model and its enforced contract, run by dbt: one unreadable required value leaves the row in
+    with the cell empty and fails a test, never the model (dbt's unit tests don't enforce constraints, so only a
+    build shows it)."""
+    ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
+    at = tmp_path / "project"
+    shutil.copytree(ROOT / "transform" / "macros", at / "macros")
+    (at / "models").mkdir()
+    (at / "dbt_project.yml").write_text(PROJECT)
+    (at / "profiles.yml").write_text(PROFILES)
+    (at / "models" / "stg_toy_cases.sql").write_text(tg.staging_sql(ds))
+    (at / "models" / "stg_toy_cases.yml").write_text(tg.staging_yml(ds))
+    (at / "models" / "raw.yml").write_text(
+        "version: 2\nsources:\n  - name: raw\n    schema: raw\n    tables:\n      - name: toy_cases\n"
+    )
+    columns = ["states", "year", "label", "m1", "m2", *PROVENANCE]
+    row = ["Ohio", "soon", "Legionellosis", "1", "1", *("x" for _ in PROVENANCE)]
+    with duckdb.connect(str(tmp_path / "probe.duckdb")) as con:
+        con.execute("CREATE SCHEMA raw")
+        declared = ", ".join(f'"{c}" VARCHAR' for c in columns)
+        con.execute(f"CREATE TABLE raw.toy_cases ({declared})")
+        con.execute(f"INSERT INTO raw.toy_cases VALUES ({', '.join('?' for _ in row)})", row)
+    got = run(tmp_path, monkeypatch, qualify)
+    assert got.model_errors == [] and got.models_built == 1
+    assert [f["test"] for f in got.data_failures] == ["stg_toy_cases_year_not_null"]

@@ -2,11 +2,11 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "usa_or_hhsregion" AS "region",
+  CASE WHEN trim("usa_or_hhsregion") <> '' THEN "usa_or_hhsregion" END AS "region",
   TRY_CAST(TRY_CAST(NULLIF(trim("week_ending"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  "variant" AS "variant",
-  "modeltype" AS "model_type",
-  "time_interval" AS "time_interval",
+  CASE WHEN trim("variant") <> '' THEN "variant" END AS "variant",
+  CASE WHEN trim("modeltype") <> '' THEN "modeltype" END AS "model_type",
+  CASE WHEN trim("time_interval") <> '' THEN "time_interval" END AS "time_interval",
   TRY_CAST(TRY_CAST(NULLIF(trim("creation_date"), '') AS TIMESTAMP) AS DATE) AS "release_date",
   TRY_CAST(NULLIF(trim("share"), '') AS DOUBLE) AS "share",
   TRY_CAST(NULLIF(trim("share_lo"), '') AS DOUBLE) AS "share_lower",

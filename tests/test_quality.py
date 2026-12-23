@@ -577,7 +577,7 @@ def test_a_rule_error_a_data_failure_and_a_missing_result_are_named_apart() -> N
         "expected_checks": ["a", "b", "c"],
     }
     assert q.blocked_message("x", record, expected=()) == (
-        "x: the error-severity check a failed and the check b could not run and the check c has no result, so "
+        "x: the check b could not run and the check c has no result, so "
         "this copy is not served or published and the copy before it stays. Compare the data with the "
         "publisher's page, then refresh, or have a maintainer fix the contract."
     )
@@ -746,3 +746,11 @@ def test_an_accepted_label_holding_object_stays_a_value_in_the_dbt_test() -> Non
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('a{object}b'), ('ok'), ('bad')) v(label)")
     assert con.execute(dbt_sql).fetchone() == (1,)
     assert con.execute(q.measure_sql(rule, '"t"')).fetchone() == (1,)
+
+
+def test_only_what_holds_the_copy_is_named_as_holding_it() -> None:
+    failed = {"test": "keys", "status": "fail", "severity": "error"}
+    unjudged = {"test": "range", "status": q.NOT_EVALUATED, "severity": "error"}
+    record = {"tool": "contract-rules", "results": [failed, unjudged], "rule_errors": []}
+    said = q.blocked_message("x", record, expected=())
+    assert said is not None and "range" in said and "keys" not in said

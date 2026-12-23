@@ -2,14 +2,14 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "vaccine" AS "vaccine",
-  "geography_type" AS "geography_type",
-  "geography" AS "geography",
-  "fips" AS "fips",
-  "year_season" AS "year_season",
+  CASE WHEN trim("vaccine") <> '' THEN "vaccine" END AS "vaccine",
+  CASE WHEN trim("geography_type") <> '' THEN "geography_type" END AS "geography_type",
+  CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
+  CASE WHEN trim("fips") <> '' THEN "fips" END AS "fips",
+  CASE WHEN trim("year_season") <> '' THEN "year_season" END AS "year_season",
   CASE WHEN TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "through_month",
-  "dimension_type" AS "dimension_type",
-  "dimension" AS "dimension",
+  CASE WHEN trim("dimension_type") <> '' THEN "dimension_type" END AS "dimension_type",
+  CASE WHEN trim("dimension") <> '' THEN "dimension" END AS "dimension",
   TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("coverage_estimate", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
   CASE WHEN nullif(trim("coverage_estimate"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("coverage_estimate", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "coverage_estimate" END), '') AS DOUBLE)) IS NULL THEN trim("coverage_estimate") END AS "estimate_flag",
   "_95_ci" AS "ci_95",

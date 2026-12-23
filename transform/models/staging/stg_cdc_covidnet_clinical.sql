@@ -2,16 +2,16 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "season" AS "season",
-  "date_type" AS "date_type",
-  "date" AS "date",
-  "agecat_label" AS "agecat_label",
-  "race_label" AS "race_label",
-  "sex_label" AS "sex_label",
-  "state" AS "state",
-  "data_type" AS "data_type",
+  CASE WHEN trim("season") <> '' THEN "season" END AS "season",
+  CASE WHEN trim("date_type") <> '' THEN "date_type" END AS "date_type",
+  CASE WHEN trim("date") <> '' THEN "date" END AS "date",
+  CASE WHEN trim("agecat_label") <> '' THEN "agecat_label" END AS "agecat_label",
+  CASE WHEN trim("race_label") <> '' THEN "race_label" END AS "race_label",
+  CASE WHEN trim("sex_label") <> '' THEN "sex_label" END AS "sex_label",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
+  CASE WHEN trim("data_type") <> '' THEN "data_type" END AS "data_type",
   "rate_type" AS "rate_type",
-  "estimate_type" AS "estimate_type",
+  CASE WHEN trim("estimate_type") <> '' THEN "estimate_type" END AS "estimate_type",
   TRY_CAST(NULLIF(trim("estimate"), '') AS DOUBLE) AS "estimate",
   "_snapshot_id",
   "_raw_sha256"

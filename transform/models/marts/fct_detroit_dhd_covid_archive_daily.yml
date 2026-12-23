@@ -41,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Epi Curve Cases by Combined); for provenance.
@@ -53,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_worksheet_not_null
   - name: disease_date
     data_type: date
     description: The day the cases are placed on, which the dashboard calls the disease date (2020-03-01 to 2026-05-23
@@ -66,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_disease_date_not_null
   - name: case_status
     data_type: varchar
     description: The case status label on the daily bars ('Confirmed' on every bar on 2026-11-24); empty on the
@@ -123,8 +126,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
@@ -146,8 +150,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_is_total_row_not_null
   - name: cases_flag_meaning
     data_type: varchar
     description: What the publisher's cases_flag code means, quoted from its codebook (the contract's flagCodes);
@@ -194,8 +199,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_cases_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -207,8 +213,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -220,5 +227,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_covid_archive_daily_raw_sha256_not_null

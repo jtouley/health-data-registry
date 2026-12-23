@@ -5,9 +5,9 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   CASE WHEN TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "id",
-  "IndicatorCode" AS "indicator_code",
-  "SpatialDimType" AS "spatial_dim_type",
-  "SpatialDim" AS "spatial_dim",
+  CASE WHEN trim("IndicatorCode") <> '' THEN "IndicatorCode" END AS "indicator_code",
+  CASE WHEN trim("SpatialDimType") <> '' THEN "SpatialDimType" END AS "spatial_dim_type",
+  CASE WHEN trim("SpatialDim") <> '' THEN "SpatialDim" END AS "spatial_dim",
   "ParentLocationCode" AS "parent_location_code",
   "ParentLocation" AS "parent_location",
   CASE WHEN TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "time_dim",

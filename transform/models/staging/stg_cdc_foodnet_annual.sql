@@ -2,9 +2,9 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "summary_table" AS "summary_table",
+  CASE WHEN trim("summary_table") <> '' THEN "summary_table" END AS "summary_table",
   CASE WHEN TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "Pathogen" AS "pathogen",
+  CASE WHEN trim("Pathogen") <> '' THEN "Pathogen" END AS "pathogen",
   CASE WHEN TRY_CAST(NULLIF(trim("StateFipsCode"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("StateFipsCode"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("StateFipsCode"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "site_fips",
   "StateName" AS "site",
   CASE WHEN TRY_CAST(NULLIF(trim("DemographicId"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("DemographicId"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("DemographicId"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "age_group_id",
@@ -16,8 +16,8 @@ select
   CASE WHEN TRY_CAST(NULLIF(trim("NumberDeaths"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("NumberDeaths"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("NumberDeaths"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
   CASE WHEN TRY_CAST(NULLIF(trim("NumberOutbreak"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("NumberOutbreak"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("NumberOutbreak"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "outbreak_associated",
   CASE WHEN TRY_CAST(NULLIF(trim("NumberTravel"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("NumberTravel"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("NumberTravel"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "travel_associated",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

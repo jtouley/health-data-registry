@@ -2,20 +2,20 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "topic" AS "infection",
-  "taxonomy" AS "taxonomy",
-  "classification" AS "classification",
-  "group" AS "population_group",
-  "subgroup" AS "subgroup",
+  CASE WHEN trim("topic") <> '' THEN "topic" END AS "infection",
+  CASE WHEN trim("taxonomy") <> '' THEN "taxonomy" END AS "taxonomy",
+  CASE WHEN trim("classification") <> '' THEN "classification" END AS "classification",
+  CASE WHEN trim("group") <> '' THEN "group" END AS "population_group",
+  CASE WHEN trim("subgroup") <> '' THEN "subgroup" END AS "subgroup",
   "nesting_label" AS "nesting_label",
-  "estimate_type" AS "estimate_type",
-  "time_period" AS "time_period",
+  CASE WHEN trim("estimate_type") <> '' THEN "estimate_type" END AS "estimate_type",
+  CASE WHEN trim("time_period") <> '' THEN "time_period" END AS "time_period",
   TRY_CAST(NULLIF(trim("estimate"), '') AS DOUBLE) AS "estimate",
   TRY_CAST(NULLIF(trim("standard_error"), '') AS DOUBLE) AS "standard_error",
   TRY_CAST(NULLIF(trim("estimate_lci"), '') AS DOUBLE) AS "estimate_lci",
   TRY_CAST(NULLIF(trim("estimate_uci"), '') AS DOUBLE) AS "estimate_uci",
   "flag" AS "flag",
-  "footnote_id_list" AS "footnote_id_list",
+  CASE WHEN trim("footnote_id_list") <> '' THEN "footnote_id_list" END AS "footnote_id_list",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nhanes_id_prevalence') }}

@@ -2,7 +2,8 @@
 
 ``lake/landing/<id>/<load>.json`` lists each response (URL, time, sha256, size, status, method), how many were
 expected where that is known and how many arrived. It is written as each one arrives, so nothing that happens
-afterwards (a page that doesn't parse, an unexpected column, a failed check) can stop or undo it; reading the saved
+afterwards (a page that doesn't parse, an unexpected column, a failed check) can stop or undo it, except the
+person-level guard, whose refusal removes the load's responses (hard rule 4); reading the saved
 bytes (crawl.parse_landed) needs no network.
 """
 
@@ -44,14 +45,16 @@ class Ingestion(Strict):
     max_response_bytes: int = Field(gt=0)
     disk_reserve_bytes: int = Field(ge=0)
     parse_in_chunks_over_bytes: int = Field(gt=0)
+    max_in_memory_bytes: int = Field(gt=0)
+    rejected_kept: int = Field(gt=0)
     row_drop_warn_fraction: float = Field(ge=0, le=1)
     crawl: Crawling
 
-    def ceiling(self, where: Path) -> int:
-        """The most one response may be: the configured ceiling, lowered to what the disk at `where` can hold."""
+    def room(self, where: Path) -> int:
+        """What the disk at `where` can still take beyond the reserve; 0 or less when it is full."""
         while not where.exists():
             where = where.parent
-        return max(1, min(self.max_response_bytes, shutil.disk_usage(where).free - self.disk_reserve_bytes))
+        return shutil.disk_usage(where).free - self.disk_reserve_bytes
 
 
 def ingestion(root: Path) -> Ingestion | None:
@@ -116,6 +119,11 @@ class Landing:
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(json.dumps(self.doc, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, self.path)
+
+    def discard(self) -> None:
+        """A person-level refusal (hard rule 4): the load's responses are removed, so none is listed as saved."""
+        self.doc.update(fetches=[], got=0)
+        self.save(problem="refused as person-level data, so its responses were removed")
 
     def wrap(self, get: Any) -> Any:
         """`get` (a PoliteGetter or a plain getter), saving every response it returns before anyone reads it."""

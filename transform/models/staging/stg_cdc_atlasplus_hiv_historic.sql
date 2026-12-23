@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "Indicator" AS "indicator",
+  CASE WHEN trim("Indicator") <> '' THEN "Indicator" END AS "indicator",
   CASE WHEN TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "Geography" AS "geography",
-  "Age Group" AS "age_group",
-  "Race/Ethnicity" AS "race_ethnicity",
-  "Sex" AS "sex",
-  "Transmission Category" AS "transmission_category",
+  CASE WHEN trim("Geography") <> '' THEN "Geography" END AS "geography",
+  CASE WHEN trim("Age Group") <> '' THEN "Age Group" END AS "age_group",
+  CASE WHEN trim("Race/Ethnicity") <> '' THEN "Race/Ethnicity" END AS "race_ethnicity",
+  CASE WHEN trim("Sex") <> '' THEN "Sex" END AS "sex",
+  CASE WHEN trim("Transmission Category") <> '' THEN "Transmission Category" END AS "transmission_category",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Cases", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Cases" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Cases", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Cases" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Cases", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Cases" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
   CASE WHEN nullif(trim("Cases"), '') IS NOT NULL AND (CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Cases", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Cases" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Cases", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Cases" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Cases", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Cases" END), '') AS DECIMAL(38, 6)) AS BIGINT) END) IS NULL THEN trim("Cases") END AS "cases_flag",
   TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("Rate per 100000", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "Rate per 100000" END), '') AS DOUBLE) AS "rate",
@@ -16,8 +16,8 @@ select
   TRY_CAST(NULLIF(trim(CASE WHEN trim("Rate LCI") IN ('NULL') THEN NULL ELSE "Rate LCI" END), '') AS DOUBLE) AS "rate_lci",
   TRY_CAST(NULLIF(trim(CASE WHEN trim("Rate UCI") IN ('NULL') THEN NULL ELSE "Rate UCI" END), '') AS DOUBLE) AS "rate_uci",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN trim("Population") IN ('NULL') THEN NULL ELSE "Population" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN trim("Population") IN ('NULL') THEN NULL ELSE "Population" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN trim("Population") IN ('NULL') THEN NULL ELSE "Population" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

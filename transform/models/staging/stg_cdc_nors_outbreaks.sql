@@ -4,8 +4,8 @@
 select
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "year",
   CASE WHEN TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "month",
-  "state" AS "state",
-  "primary_mode" AS "primary_mode",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
+  CASE WHEN trim("primary_mode") <> '' THEN "primary_mode" END AS "primary_mode",
   "etiology" AS "etiology",
   "serotype_or_genotype" AS "serotype_or_genotype",
   "etiology_status" AS "etiology_status",

@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "STCNTY" AS "county_fips",
-  "FIPS" AS "fips",
-  "ST" AS "state_fips",
-  "STATE" AS "state_name",
-  "ST_ABBR" AS "state_abbr",
-  "COUNTY" AS "county_name",
-  "LOCATION" AS "location",
+  CASE WHEN trim("STCNTY") <> '' THEN "STCNTY" END AS "county_fips",
+  CASE WHEN trim("FIPS") <> '' THEN "FIPS" END AS "fips",
+  CASE WHEN trim("ST") <> '' THEN "ST" END AS "state_fips",
+  CASE WHEN trim("STATE") <> '' THEN "STATE" END AS "state_name",
+  CASE WHEN trim("ST_ABBR") <> '' THEN "ST_ABBR" END AS "state_abbr",
+  CASE WHEN trim("COUNTY") <> '' THEN "COUNTY" END AS "county_name",
+  CASE WHEN trim("LOCATION") <> '' THEN "LOCATION" END AS "location",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN trim("E_TOTPOP") IN ('-999') THEN NULL ELSE "E_TOTPOP" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN trim("E_TOTPOP") IN ('-999') THEN NULL ELSE "E_TOTPOP" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN trim("E_TOTPOP") IN ('-999') THEN NULL ELSE "E_TOTPOP" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "acs_population",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN trim("M_TOTPOP") IN ('-999') THEN NULL ELSE "M_TOTPOP" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN trim("M_TOTPOP") IN ('-999') THEN NULL ELSE "M_TOTPOP" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN trim("M_TOTPOP") IN ('-999') THEN NULL ELSE "M_TOTPOP" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "acs_population_moe",
   TRY_CAST(NULLIF(trim(CASE WHEN trim("RPL_THEME1") IN ('-999') THEN NULL ELSE "RPL_THEME1" END), '') AS DOUBLE) AS "rank_socioeconomic",
@@ -17,8 +17,8 @@ select
   TRY_CAST(NULLIF(trim(CASE WHEN trim("RPL_THEME4") IN ('-999') THEN NULL ELSE "RPL_THEME4" END), '') AS DOUBLE) AS "rank_housing_transportation",
   TRY_CAST(NULLIF(trim(CASE WHEN trim("RPL_THEMES") IN ('-999') THEN NULL ELSE "RPL_THEMES" END), '') AS DOUBLE) AS "rank_overall",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN trim("F_TOTAL") IN ('-999') THEN NULL ELSE "F_TOTAL" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN trim("F_TOTAL") IN ('-999') THEN NULL ELSE "F_TOTAL" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN trim("F_TOTAL") IN ('-999') THEN NULL ELSE "F_TOTAL" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "flags_total",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

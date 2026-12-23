@@ -5,8 +5,8 @@
 -- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "REGION TYPE" AS "region_type",
-  "REGION" AS "region",
+  CASE WHEN trim("REGION TYPE") <> '' THEN "REGION TYPE" END AS "region_type",
+  CASE WHEN trim("REGION") <> '' THEN "REGION" END AS "region",
   CASE WHEN TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "mmwr_year",
   CASE WHEN TRY_CAST(NULLIF(trim("WEEK"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("WEEK"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("WEEK"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "mmwr_week",
   TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
@@ -32,8 +32,8 @@ select
   CASE WHEN nullif(trim("NUM. OF PROVIDERS"), '') IS NOT NULL AND (CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("NUM. OF PROVIDERS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "NUM. OF PROVIDERS" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("NUM. OF PROVIDERS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "NUM. OF PROVIDERS" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("NUM. OF PROVIDERS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "NUM. OF PROVIDERS" END), '') AS DECIMAL(38, 6)) AS BIGINT) END) IS NULL THEN trim("NUM. OF PROVIDERS") END AS "providers_reporting_flag",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("TOTAL PATIENTS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "TOTAL PATIENTS" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("TOTAL PATIENTS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "TOTAL PATIENTS" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("TOTAL PATIENTS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "TOTAL PATIENTS" END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_patient_visits",
   CASE WHEN nullif(trim("TOTAL PATIENTS"), '') IS NOT NULL AND (CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("TOTAL PATIENTS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "TOTAL PATIENTS" END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("TOTAL PATIENTS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "TOTAL PATIENTS" END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("TOTAL PATIENTS", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "TOTAL PATIENTS" END), '') AS DECIMAL(38, 6)) AS BIGINT) END) IS NULL THEN trim("TOTAL PATIENTS") END AS "total_patient_visits_flag",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

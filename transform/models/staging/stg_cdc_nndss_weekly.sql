@@ -2,10 +2,10 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "states" AS "states",
+  CASE WHEN trim("states") <> '' THEN "states" END AS "states",
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
   CASE WHEN TRY_CAST(NULLIF(trim("week"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("week"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("week"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "week",
-  "label" AS "label",
+  CASE WHEN trim("label") <> '' THEN "label" END AS "label",
   CASE WHEN TRY_CAST(NULLIF(trim("m1"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("m1"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("m1"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "m1",
   "m1_flag" AS "m1_flag",
   CASE WHEN TRY_CAST(NULLIF(trim("m2"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("m2"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("m2"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "m2",

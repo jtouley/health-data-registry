@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_age_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_age_worksheet_not_null
   - name: administration_level
     data_type: varchar
     description: 'The administration level, as coded: At Least One Dose, Updated 2024-2025, or %all%.'
@@ -51,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_age_administration_level_not_null
   - name: age_group
     data_type: varchar
     description: The age group, as coded.
@@ -63,8 +66,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_age_age_group_not_null
   - name: coverage
     data_type: double
     description: Coverage as published.

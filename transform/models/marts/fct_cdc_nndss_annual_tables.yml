@@ -54,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_place_key_not_null
   - name: reporting_area
     data_type: varchar
     description: 'The reporting area as CDC printed it: a state, New York City, the District of Columbia, a territory,
@@ -68,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_reporting_area_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'Where the area covers only part of the place it is named after, what it covers: ''New York (excluding
@@ -93,8 +95,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_is_total_row_not_null
   - name: condition_key
     data_type: varchar
     description: 'The condition as printed in the column header, footnote marks kept: the key dim_condition and
@@ -107,8 +110,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_condition_key_not_null
   - name: counts_what
     data_type: varchar
     description: 'What the row''s counts count: ''deaths'' where the condition is influenza-associated pediatric
@@ -130,9 +134,9 @@ models:
             - Varicella mortality
           then: deaths
         otherwise: cases
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_counts_what_not_null
     - accepted_values:
         name: fct_cdc_nndss_annual_tables_counts_what_declared
         arguments:
@@ -151,8 +155,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_table_year_not_null
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''year'', the year the annual table counts.'
@@ -165,8 +170,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_period_grain_not_null
   - name: finalized_cases
     data_type: bigint
     description: Annual reported cases as printed in CDC's finalized annual table, digit grouping removed. Empty
@@ -219,8 +225,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_finalized_cases_not_reported_not_null
   - name: finalized_cases_status
     data_type: varchar
     description: 'Whether the count was printed: ''published''; ''not reported ('' with what the code means and
@@ -266,8 +273,9 @@ models:
           concat:
           - text: 'not published: '
           - cases_flag_meaning
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_finalized_cases_status_not_null
   - name: printed_table
     data_type: varchar
     description: Which Table 2 document the cell was printed in ('Table 2p').
@@ -278,8 +286,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_printed_table_not_null
   - name: failed_checks
     data_type: varchar
     description: The reader's checks of the printed table against its own printed region totals, as a JSON array
@@ -307,8 +316,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -320,5 +330,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_raw_sha256_not_null

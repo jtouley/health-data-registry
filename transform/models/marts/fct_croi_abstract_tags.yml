@@ -47,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_page_url_not_null
   - name: abstract_number
     data_type: varchar
     description: The abstract's number at its meeting, as printed; empty when its page shows none.
@@ -74,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_year_not_null
   - name: tag_kind
     data_type: varchar
     description: 'What the tag describes: condition (a disease or pathogen named), design (a study design), data_source
@@ -93,9 +95,9 @@ models:
       - data_source
       - geography
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_tag_kind_not_null
     - accepted_values:
         name: fct_croi_abstract_tags_tag_kind_codes
         arguments:
@@ -117,8 +119,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_tag_not_null
   - name: conference
     data_type: varchar
     description: The conference, as its catalog entry names it.
@@ -129,8 +132,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_conference_not_null
   - name: store_version
     data_type: varchar
     description: The version of the private store the abstract was read from (hard rule 8).
@@ -141,5 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_croi_abstract_tags_store_version_not_null

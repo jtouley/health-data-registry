@@ -60,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_sheet_row_not_null
   - name: year_label
     data_type: varchar
     description: 'The year exactly as printed above its two columns, footnote included: ''2020 (COVID-19 pandemic)a'',
@@ -75,8 +76,9 @@ models:
       codes: []
       missing_codes: []
       made_by: wide_to_long
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_year_label_not_null
   - name: year
     data_type: bigint
     description: 'The year of the diagnoses: the four digits of year_label (an exact structural fact of the header,
@@ -88,8 +90,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_year_not_null
   - name: area
     data_type: varchar
     description: 'Added by the adapter from the table''s title, not a column of CDC''s: the place every row covers,
@@ -101,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_area_not_null
   - name: characteristic
     data_type: varchar
     description: 'The row''s label as CDC prints it in column A, spaces and footnote letters kept: a sex (''Male
@@ -116,8 +120,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_characteristic_not_null
   - name: characteristic_group
     data_type: varchar
     description: 'Added by the adapter from CDC''s heading above the row, as printed: ''Sex'', ''Age at diagnosis
@@ -131,8 +136,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_characteristic_group_not_null
   - name: transmission_group
     data_type: varchar
     description: Added by the adapter from CDC's sex and age heading inside the transmission section, as printed
@@ -160,9 +166,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_diagnoses_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_hiv_diagnoses_characteristics_diagnoses_not_negative
         arguments:
@@ -203,8 +209,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -216,8 +223,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the file was fetched (UTC).'
@@ -228,8 +236,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_hiv_diagnoses_characteristics_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

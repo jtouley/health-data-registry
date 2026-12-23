@@ -1269,7 +1269,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     dashboard_scan.add_arguments(ds_scan)
     g = sub.add_parser(
-        "gate", help="serve a hub release only if its transform build passed every error-severity test"
+        "gate", help="serve a hub release only if its transform build is complete and every check ran"
     )
     g.add_argument("--target", type=Path, default=Path("transform/target"), help="dbt's target directory")
     g.add_argument("--ops", type=Path, default=None, help="where builds and the serving log live (lake/ops)")

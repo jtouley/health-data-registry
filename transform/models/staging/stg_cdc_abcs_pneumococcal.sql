@@ -3,11 +3,11 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "bacteria" AS "bacteria",
-  "topic" AS "topic",
-  "viewby" AS "viewby",
+  CASE WHEN trim("bacteria") <> '' THEN "bacteria" END AS "bacteria",
+  CASE WHEN trim("topic") <> '' THEN "topic" END AS "topic",
+  CASE WHEN trim("viewby") <> '' THEN "viewby" END AS "viewby",
   "viewby2" AS "viewby2",
-  "units" AS "units",
+  CASE WHEN trim("units") <> '' THEN "units" END AS "units",
   TRY_CAST(NULLIF(trim("value"), '') AS DOUBLE) AS "value",
   "_snapshot_id",
   "_raw_sha256"

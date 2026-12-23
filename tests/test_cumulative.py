@@ -14,6 +14,7 @@ Review findings covered here, each on synthetic data shaped like the real case:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -415,7 +416,8 @@ def test_a_text_count_with_a_fraction_is_left_empty_and_flagged(tmp_path: Path) 
     (db,) = tmp_path.rglob("data.duckdb")
     with duckdb.connect(str(db), read_only=True) as con:
         assert con.execute("SELECT ytd FROM toy_cases").fetchall() == [(None,)]
-        assert con.execute("SELECT value_as_sent FROM review_queue").fetchall() == [("1.5",)]
+    ((column, _why, rows),) = json.loads(db.with_name("manifest.json").read_text())["silver"]["problems"]
+    assert (column, rows) == ("ytd", 1)
 
 
 def test_compiled_running_total_sql_is_exact(tmp_path: Path) -> None:

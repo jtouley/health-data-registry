@@ -104,6 +104,7 @@ from health_data_registry.staging import (
 
 MODELS_DIR = Path("transform/models")
 STAGING_DIR = MODELS_DIR / "staging"
+TESTS_DIR = MODELS_DIR.parent / "tests"  # the generated review-queue tests, beside the hand-written ones
 INTERMEDIATE_DIR = MODELS_DIR / "intermediate"
 # The live read's compiled models (live.py): written here, read by the server, never by dbt.
 LIVE_MODELS_FILE = Path("src/health_data_registry/live_models.yml")
@@ -510,7 +511,7 @@ def review_tests(ds: Dataset) -> dict[Path, str]:
     select = problem_select(ds.contract, sql)
     if select is None:
         return {}
-    path = MODELS_DIR.parent / "tests" / f"{ds.id}_values_are_read.sql"
+    path = TESTS_DIR / f"{ds.id}_values_are_read.sql"
     head = f"-- {HEADER.format(src=ds.entry.contract)}\n{{{{ config(severity='warn') }}}}\n"
     return {path: f"{head}{select}\n"}
 
@@ -615,10 +616,12 @@ def _columns(
             col["meta"]["made_by"] = made[c.source_field]
         tests: list[dict[str, Any]] = []
         if column.required:
-            col["constraints"] = [{"type": "not_null"}]
+            # A test, never an enforced constraint: a constraint fails the model's build on one unreadable value,
+            # which staging keeps (ADR 0029). The test reports it, and the release build qualifies it.
+            tests.append({"not_null": {"name": f"{model}_{c.name}_not_null"}})
         elif not column.may_be_empty and column.flag_for is None and c.name not in flags | may_be_empty:
             # An all-empty column passes every value check: a renamed publisher field would load that way.
-            # Warn here: the load itself refuses a declared field that never appears (staging.stage). Not on a
+            # Warn here: a declared field that never appears is reported by the load (staging.stage). Not on a
             # flag column or its meaning, as quality.fill_rate_rules: empty there means nothing was flagged.
             tests.append(
                 {"not_all_empty": {"name": f"{model}_{c.name}_filled", "config": {"severity": "warn"}}}
@@ -3213,6 +3216,7 @@ _ARGUMENT_KEYS = {
     _ROW_COUNT_TEST: frozenset({"compare_model"}),
     "accepted_values": frozenset({"values", "quote"}),
     "not_all_empty": frozenset(),
+    "not_null": frozenset(),
     "one_row_per_key": frozenset({"columns"}),
     "one_level_per_place": frozenset({"place", "level"}),
 }
@@ -3251,8 +3255,8 @@ def _check(model: str, test: Any, column: str | None) -> dict[str, Any]:
         if not isinstance(values, list) or not values:
             raise ValueError(f"{model}.{column}: its accepted-values test lists no values")
         out |= {"test": "accepted_values", "column": column, "values": [_unliteral(str(v)) for v in values]}
-    elif kind == "not_all_empty" and column is not None:
-        out |= {"test": "not_all_empty", "column": column}
+    elif kind in ("not_null", "not_all_empty") and column is not None:
+        out |= {"test": kind, "column": column}
     elif kind == "one_row_per_key" and column is None:
         out |= {"test": "one_row_per_key", "columns": [str(c) for c in args.get("columns") or []]}
     elif kind == "one_level_per_place" and column is None:
@@ -3270,7 +3274,7 @@ def _check(model: str, test: Any, column: str | None) -> dict[str, Any]:
 
 
 def mart_checks(yml: str) -> list[dict[str, Any]]:
-    """Every data test and not-null constraint dbt runs on a generated mart (its schema YAML, as `make contracts`
+    """Every data test (and any not-null constraint) dbt runs on a generated mart (its schema YAML, as `make contracts`
     writes it), in the form the live read runs them in memory (live.mart_rules): the row count against
     intermediate, each declared status's accepted values, each enforced not-null column, and the warnings
     (not_all_empty, one_row_per_key, one_level_per_place). Read from the YAML itself, so the two can't list different checks.
@@ -3726,7 +3730,11 @@ def is_generated(path: Path) -> bool:
 
 def strays(root: Path, files: Mapping[Path, str]) -> list[Path]:
     """Files the generator doesn't write now: anything in staging/, and generated files elsewhere."""
-    found = []
+    found = [
+        p.relative_to(root)
+        for p in sorted((root / TESTS_DIR).glob("*.sql"))
+        if p.relative_to(root) not in files and is_generated(p)
+    ]
     models = root / MODELS_DIR
     if models.is_dir():
         for p in sorted(models.rglob("*")):
@@ -3747,7 +3755,8 @@ def stale(root: Path, files: Mapping[Path, str]) -> list[str]:
 
 
 def write(root: Path, files: Mapping[Path, str]) -> list[str]:
-    """Write every generated file. Deletes only stale generated files in staging/; refuses on anything else."""
+    """Write every generated file. Deletes only stale generated files in staging/ and tests/; refuses on anything
+    else."""
     old = root / SOURCES_FILE
     if old.is_file():
         check_raw_versions(old.read_text(encoding="utf-8"), files[SOURCES_FILE])
@@ -3758,12 +3767,12 @@ def write(root: Path, files: Mapping[Path, str]) -> list[str]:
         if p.parts[0] != CONTRACTS_DIR and (root / p).is_file() and not is_generated(root / p)
     ]
     found = strays(root, files)
-    deletable = [p for p in found if p.parent == STAGING_DIR and is_generated(root / p)]
+    deletable = [p for p in found if p.parent in (STAGING_DIR, TESTS_DIR) and is_generated(root / p)]
     refused = sorted({*kept, *(p for p in found if p not in deletable)})
     if refused:
         raise NotGenerated(
             "make contracts writes and deletes only its own generated files, and these are in its place but "
-            "weren't generated (or are generated files outside staging/ that no contract makes any more): "
+            "weren't generated (or are generated files outside staging/ and tests/ that no contract makes any more): "
             + ", ".join(str(p) for p in refused)
             + ". Move hand-written models out of staging/, or delete these files yourself, then run it again."
         )

@@ -3,10 +3,10 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
-  "geography" AS "geography",
-  "county" AS "county",
-  "fips" AS "fips",
-  "trend_source" AS "trend_source",
+  CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
+  CASE WHEN trim("county") <> '' THEN "county" END AS "county",
+  CASE WHEN trim("fips") <> '' THEN "fips" END AS "fips",
+  CASE WHEN trim("trend_source") <> '' THEN "trend_source" END AS "trend_source",
   "hsa" AS "hsa",
   "hsa_counties" AS "hsa_counties",
   "hsa_nci_id" AS "hsa_nci_id",
@@ -24,7 +24,7 @@ select
   "ed_covid_level" AS "ed_covid_level",
   "ed_flu_level" AS "ed_flu_level",
   "ed_rsv_level" AS "ed_rsv_level",
-  "buildnumber" AS "buildnumber",
+  CASE WHEN trim("buildnumber") <> '' THEN "buildnumber" END AS "buildnumber",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nssp_ed_trajectories') }}

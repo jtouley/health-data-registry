@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_pathogen_not_null
   - name: week_end
     data_type: date
     description: The Saturday that ends the MMWR week the specimens were collected in.
@@ -69,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_week_end_not_null
   - name: week_start
     data_type: date
     description: The Sunday that starts the MMWR week the specimens were collected in.
@@ -81,8 +83,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_week_start_not_null
   - name: place
     data_type: varchar
     description: 'The place, as CDC labels it: a two-letter postal code for each of the 50 states, DC, Puerto Rico
@@ -95,8 +98,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_place_not_null
   - name: place_kind
     data_type: varchar
     description: 'The kind of place, as published: ''state'' in every row so far (a state or territory). Any other
@@ -108,8 +112,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_place_kind_not_null
   - name: tests
     data_type: bigint
     description: 'NAAT tests for the virus classified positive or negative, as published: the denominator of percent_positive.
@@ -192,9 +197,9 @@ models:
             filled: false
           then: suppressed by CDC (fewer than 10 tests or 10 positives)
         otherwise: not published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_value_status_not_null
     - accepted_values:
         name: fct_cdc_nssp_lab_positivity_value_status_declared
         arguments:
@@ -216,8 +221,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity_period_status_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
@@ -229,8 +235,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -242,5 +249,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nssp_lab_positivity__raw_sha256_not_null

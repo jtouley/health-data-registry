@@ -6,16 +6,16 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   CASE WHEN TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "sheet_row",
-  "year_label" AS "year_label",
+  CASE WHEN trim("year_label") <> '' THEN "year_label" END AS "year_label",
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "area" AS "area",
-  "characteristic" AS "characteristic",
-  "characteristic_group" AS "characteristic_group",
+  CASE WHEN trim("area") <> '' THEN "area" END AS "area",
+  CASE WHEN trim("characteristic") <> '' THEN "characteristic" END AS "characteristic",
+  CASE WHEN trim("characteristic_group") <> '' THEN "characteristic_group" END AS "characteristic_group",
   "transmission_group" AS "transmission_group",
   CASE WHEN TRY_CAST(NULLIF(trim("diagnoses"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("diagnoses"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("diagnoses"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "diagnoses",
   TRY_CAST(NULLIF(trim(CASE WHEN trim("diagnosis_rate") IN ('—') THEN NULL ELSE "diagnosis_rate" END), '') AS DOUBLE) AS "diagnosis_rate",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_nursing_home_resp_jurisdiction_not_null
   - name: survweekend
     data_type: date
     description: Week of data collection, its end date, a Sunday (column description); NHSN's week runs Monday to
@@ -47,8 +48,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_nursing_home_resp_survweekend_not_null
   - name: numres
     data_type: bigint
     description: Total number of residents residing in a nursing home for at least 1 day during the week (column

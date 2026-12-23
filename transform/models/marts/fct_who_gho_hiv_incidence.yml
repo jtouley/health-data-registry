@@ -51,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_id_not_null
   - name: indicator_code
     data_type: varchar
     description: GHO indicator code; always SDGHIV (new HIV infections per 1000 uninfected population).
@@ -63,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_indicator_code_not_null
   - name: spatial_dim_type
     data_type: varchar
     description: 'Kind of place: COUNTRY, REGION (WHO region) or GLOBAL, the only kinds this indicator had on 2026-11-25
@@ -76,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_spatial_dim_type_not_null
   - name: spatial_dim
     data_type: varchar
     description: 'Place code: ISO 3166-1 alpha-3 for countries (for example ZAF), WHO region code (for example AFR
@@ -89,8 +92,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_spatial_dim_not_null
   - name: parent_location_code
     data_type: varchar
     description: WHO region code of the country (for example AFR); empty for aggregate rows.
@@ -131,8 +135,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_time_dim_not_null
   - name: dim1
     data_type: varchar
     description: 'Sex, as a code of WHO''s SEX dimension: SEX_BTSX both sexes, SEX_FMLE female, SEX_MLE male. Both
@@ -248,8 +253,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_is_total_row_not_null
   - name: numeric_value_status
     data_type: varchar
     description: 'Whether the publisher published numeric_value in this row as a number: ''published''; ''not published
@@ -278,8 +284,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_numeric_value_status_not_null
   - name: low_status
     data_type: varchar
     description: 'Whether the publisher published low in this row as a number: ''published''; ''not published as
@@ -308,8 +315,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_low_status_not_null
   - name: high_status
     data_type: varchar
     description: 'Whether the publisher published high in this row as a number: ''published''; ''not published as
@@ -338,8 +346,9 @@ models:
           - text: 'not published as a number: the publisher''s text for this row reads '''
           - value_text
           - text: ''''
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_high_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
@@ -351,8 +360,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -364,5 +374,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_who_gho_hiv_incidence_raw_sha256_not_null

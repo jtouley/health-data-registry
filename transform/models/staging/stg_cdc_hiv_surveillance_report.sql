@@ -2,7 +2,7 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "Area of residence" AS "area",
+  CASE WHEN trim("Area of residence") <> '' THEN "Area of residence" END AS "area",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Persons aged ≥ 13 years | No.") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Persons aged ≥ 13 years | No." END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Persons aged ≥ 13 years | No.") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Persons aged ≥ 13 years | No." END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Persons aged ≥ 13 years | No.") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Persons aged ≥ 13 years | No." END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "diagnoses_13_plus",
   TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb" END), '') AS DOUBLE) AS "diagnoses_13_plus_rate",
   CASE WHEN TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Children (< 13 years) | No.") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Children (< 13 years) | No." END), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Children (< 13 years) | No.") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Children (< 13 years) | No." END), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim(CASE WHEN trim("Diagnosis, 2024a | Children (< 13 years) | No.") IN (' ') THEN NULL ELSE "Diagnosis, 2024a | Children (< 13 years) | No." END), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "diagnoses_children",
@@ -18,8 +18,8 @@ select
   CASE WHEN TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("sheet_row"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "sheet_row",
   CASE WHEN TRY_CAST(NULLIF(trim("diagnosis_year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("diagnosis_year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("diagnosis_year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "diagnosis_year",
   CASE WHEN TRY_CAST(NULLIF(trim("prevalence_year_end"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("prevalence_year_end"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("prevalence_year_end"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "prevalence_year_end",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

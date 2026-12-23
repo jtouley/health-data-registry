@@ -36,8 +36,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_indicator_not_null
   - name: indicator_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator
@@ -110,8 +111,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_geography_not_null
   - name: geography_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography
@@ -150,9 +152,9 @@ models:
       - Data suppressed
       - Data not available
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_suppression_not_null
     - accepted_values:
         name: stg_cdc_atlasplus_sti_suppression_codes
         arguments:
@@ -192,8 +194,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_race_ethnicity_not_null
   - name: race_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each
@@ -221,8 +224,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_sex_not_null
   - name: sex_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds
@@ -252,8 +256,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_age_group_not_null
   - name: age_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group
@@ -281,8 +286,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_transmission_category_not_null
   - name: transmission_code
     data_type: varchar
     description: the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each
@@ -450,8 +456,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_record_kind_not_null
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the request this row came from (AtlasPlus''s
@@ -463,8 +470,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the raw answer this row came from,
@@ -476,8 +484,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the answer was fetched (UTC).'
@@ -488,8 +497,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_sti_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

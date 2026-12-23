@@ -132,10 +132,12 @@ def test_a_symbol_is_kept_as_published(real: tuple[Registry, Engine, Path, Any])
 def test_an_undeclared_symbol_is_left_empty_and_flagged(tmp_path: Path) -> None:
     """A symbol the contract doesn't declare is never guessed at or read as a number (#188): it is flagged."""
     bad = rec("Tetanus", "Ohio", "2022", "N/A", dose="Tdap", age=">=18 Years")
-    _reg, _engine, lake, _manifest = _build(tmp_path, [*RECORDS, bad])
+    _reg, _engine, lake, manifest = _build(tmp_path, [*RECORDS, bad])
+    ((column, _why, rows),) = manifest.silver["problems"]
     ((db,),) = [tuple(lake.rglob("data.duckdb"))]
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT value_as_sent FROM review_queue").fetchall() == [("N/A",)]
+        kept = con.execute(f'SELECT count(*), count(*) FILTER ("{column}" IS NULL) FROM "{DS}"').fetchone()
+    assert rows == 1 and kept is not None and kept[0] == len(RECORDS) + 1  # the row is kept
 
 
 def _no_dose(r: dict[str, str]) -> dict[str, str]:

@@ -40,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_row_number_not_null
   - name: year
     data_type: bigint
     description: Year of diagnosis, as printed over the column.
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_year_not_null
   - name: place
     data_type: varchar
     description: 'Where the people lived at diagnosis: Michigan, the Detroit metro area (six counties), the rest
@@ -68,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_place_not_null
   - name: place_kind
     data_type: varchar
     description: 'What kind of area the place is: state (Michigan and the rest of Michigan), metro area, health
@@ -82,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_place_kind_not_null
   - name: sex
     data_type: varchar
     description: Sex at birth (Male, Female), MDHHS's transgender row, or in the transmission table its gender groups
@@ -96,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_sex_not_null
   - name: race
     data_type: varchar
     description: 'MDHHS''s race group, non-overlapping: Black/AA, Latino (of any race), White, Multi/other; All
@@ -110,8 +115,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_race_not_null
   - name: age_group
     data_type: varchar
     description: 'Age in years at diagnosis: MDHHS''s ten-year groups (00-14, 15-19, 20-29 to 60+), or its wider
@@ -125,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_age_group_not_null
   - name: transmission
     data_type: varchar
     description: MDHHS's transmission risk category; All on every other row. Added by the catalog's label_columns
@@ -138,8 +145,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_transmission_not_null
   - name: population_group
     data_type: varchar
     description: 'Another group MDHHS prints on its own: MSM (men who have sex with men, including those who inject
@@ -153,8 +161,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_population_group_not_null
   - name: statistic
     data_type: varchar
     description: 'What the figure is: count (persons newly diagnosed), population (census), estimated population
@@ -167,8 +176,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_statistic_not_null
   - name: value
     data_type: double
     description: The figure as printed, read as a number; statistic says what it is. A percent is the group's share
@@ -226,8 +236,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_printed_again_not_null
   - name: table_title
     data_type: varchar
     description: The table's title, as printed.
@@ -238,8 +249,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_table_title_not_null
   - name: section
     data_type: varchar
     description: The heading above the block, as printed; empty on a table's first rows.
@@ -280,8 +292,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_row_label_not_null
   - name: measure
     data_type: varchar
     description: The line's measure, as printed (count, pop, est pop, rate, MI %).
@@ -292,8 +305,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_measure_not_null
   - name: row_note
     data_type: varchar
     description: The text printed at the right of the row under '% change (95CI)', as printed.
@@ -334,8 +348,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_page_number_not_null
   - name: edition
     data_type: varchar
     description: The years the edition covers, as its cover prints them.
@@ -346,8 +361,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_edition_not_null
   - name: data_as_of
     data_type: varchar
     description: The month the data were drawn, as the cover prints it.
@@ -358,8 +374,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_data_as_of_not_null
   - name: document_url
     data_type: varchar
     description: The PDF's address (metadata the adapter adds).
@@ -370,8 +387,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: The sha256 fingerprint of the PDF's bytes (metadata the adapter adds).
@@ -382,8 +400,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: When the PDF was fetched, in UTC (metadata the adapter adds).
@@ -394,8 +413,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_hiv_trends_2015_2024_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

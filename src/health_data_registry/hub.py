@@ -160,7 +160,12 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     notes = [str(n) for n in snapshot.get("notes") or []]
     silver = snapshot.get("silver") or {}
     unlisted = {str(k): tuple(str(c) for c in v) for k, v in (silver.get("unlisted_codes") or {}).items()}
-    report = StagingReport(row_count=int(silver.get("row_count") or 0), unlisted_codes=unlisted)
+    report = StagingReport(
+        row_count=int(silver.get("row_count") or 0),
+        unlisted_codes=unlisted,
+        problems=tuple((str(c), str(r), int(n)) for c, r, n in silver.get("problems") or []),
+        absent=tuple(str(f) for f in silver.get("absent") or []),
+    )
     return notes + [n for n in report.notes() if n not in notes]
 
 

@@ -106,7 +106,7 @@ def test_an_undeclared_code_is_left_empty_and_flagged(tmp_path: Path, code: str)
     m = build_snapshot(
         lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/ijqb-a7ye.json", rows)], [f]
     )
-    assert any(reason.startswith("not a double") and n == 1 for _c, reason, n in m.silver["problems"])
+    assert any(reason.endswith("isn't a number") and n == 1 for _c, reason, n in m.silver["problems"])
 
 
 def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, Engine]) -> None:

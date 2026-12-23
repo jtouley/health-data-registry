@@ -39,8 +39,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_year_not_null
   - name: month
     data_type: bigint
     description: The month the isolate was taken, 1 (January) to 12 (December) (column description 'Isolation month').
@@ -51,8 +52,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_month_not_null
   - name: state
     data_type: varchar
     description: 'The state, as a two-letter code (column description ''State''): the 50 states, DC, Puerto Rico
@@ -67,8 +69,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_state_not_null
   - name: source_type
     data_type: varchar
     description: 'Where the isolate came from, as CDC labels it (column description ''Source Type''): Human, Food,
@@ -80,8 +83,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_source_type_not_null
   - name: source_site
     data_type: varchar
     description: 'The specimen the isolate was grown from (column description ''Isolation source''): Stool, Blood,
@@ -93,8 +97,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_source_site_not_null
   - name: pathogen
     data_type: varchar
     description: 'The pathogen, as CDC labels it (column description ''Pathogen''): Salmonella, STEC (Shiga toxin-producing
@@ -106,8 +111,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_pathogen_not_null
   - name: serotype_species
     data_type: varchar
     description: 'The serotype (Salmonella, STEC), species or subgroup (Shigella) or species (Campylobacter, Vibrio)
@@ -121,8 +127,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_serotype_species_not_null
   - name: number_of_isolates
     data_type: bigint
     description: 'Number of isolates of the pathogen and serotype or species, from the source type and site, in
@@ -135,8 +142,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_beam_report_number_of_isolates_not_null
   - name: outbreak_associated_isolates
     data_type: bigint
     description: How many of those isolates are associated with an outbreak (column description 'Outbreak-associated

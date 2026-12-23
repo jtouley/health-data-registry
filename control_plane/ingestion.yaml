@@ -3,6 +3,8 @@
 max_response_bytes: 8000000000          # the most one publisher response may be, on the wire or inflated
 disk_reserve_bytes: 2000000000          # disk left free for everything else
 parse_in_chunks_over_bytes: 100000000   # a larger file of a type that reads files is parsed in chunks, not in memory
+max_in_memory_bytes: 500000000          # the most for a type that holds its whole response in memory
+rejected_kept: 10000                    # places of unreadable records kept beside a load; the count is exact
 row_drop_warn_fraction: 0.5             # a load with fewer than this share of the copy before it fails a check
 crawl:                                   # every long crawl saves its place and goes on (checkpoint.py)
   flush_every_units: 50                  # send what is saved to private storage after this many responses

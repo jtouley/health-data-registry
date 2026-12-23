@@ -3,10 +3,10 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
-  "geography" AS "geography",
-  "pathogen" AS "pathogen",
-  "demographics_type" AS "demographics_type",
-  "demographics_values" AS "demographics_values",
+  CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
+  CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
+  CASE WHEN trim("demographics_type") <> '' THEN "demographics_type" END AS "demographics_type",
+  CASE WHEN trim("demographics_values") <> '' THEN "demographics_values" END AS "demographics_values",
   TRY_CAST(NULLIF(trim("percent_visits"), '') AS DOUBLE) AS "percent_visits",
   "_snapshot_id",
   "_raw_sha256"

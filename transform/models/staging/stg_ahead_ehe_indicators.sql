@@ -4,10 +4,10 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  "state" AS "state",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "indicator" AS "indicator",
-  "metric" AS "counted",
+  CASE WHEN trim("indicator") <> '' THEN "indicator" END AS "indicator",
+  CASE WHEN trim("metric") <> '' THEN "metric" END AS "counted",
   CASE WHEN TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count",
   CASE WHEN TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count_lower_confidence_bound"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count_lower_95",
   CASE WHEN TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("count_upper_confidence_bound"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "count_upper_95",
@@ -18,8 +18,8 @@ select
   TRY_CAST(NULLIF(trim("relative_standard_error"), '') AS DOUBLE) AS "relative_standard_error",
   CASE WHEN TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "denominator",
   "population_description" AS "denominator_description",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

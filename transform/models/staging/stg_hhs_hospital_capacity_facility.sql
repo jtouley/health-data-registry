@@ -2,11 +2,11 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "hospital_pk" AS "hospital_id",
+  CASE WHEN trim("hospital_pk") <> '' THEN "hospital_pk" END AS "hospital_id",
   TRY_CAST(try_strptime(NULLIF(trim("collection_week"), ''), '%Y%m%d') AS DATE) AS "week_start",
-  "hospital_name" AS "hospital_name",
+  CASE WHEN trim("hospital_name") <> '' THEN "hospital_name" END AS "hospital_name",
   "city" AS "city",
-  "state" AS "state",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
   "zip" AS "zip",
   "fips_code" AS "county_fips",
   "hospital_subtype" AS "hospital_type",

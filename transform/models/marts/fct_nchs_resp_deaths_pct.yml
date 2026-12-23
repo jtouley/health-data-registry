@@ -65,8 +65,9 @@ models:
           - text: 'not keyed: jurisdiction '
           - state
           - text: ' is not the nation'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_place_key_not_null
   - name: week_end
     data_type: date
     description: The Saturday that ends the week of reporting.
@@ -77,8 +78,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_week_end_not_null
   - name: week_start
     data_type: date
     description: The Sunday that starts the week of reporting (NCHS's first date of the data period).
@@ -89,8 +91,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_week_start_not_null
   - name: cause
     data_type: varchar
     description: 'The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together.'
@@ -101,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_cause_not_null
   - name: group_kind
     data_type: varchar
     description: 'The kind of demographic group: Age Group, Race/Ethnicity or Sex.'
@@ -113,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_group_kind_not_null
   - name: demographic_group
     data_type: varchar
     description: 'The demographic group, as NCHS labels it: an age group (''0-17 years'', ''18-64 years'', ''65+
@@ -127,8 +132,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_demographic_group_not_null
   - name: deaths_involving
     data_type: bigint
     description: Deaths involving the cause, as published; empty where NCHS suppressed a count from 1 to 9.
@@ -154,8 +160,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_all_cause_deaths_not_null
   - name: percent_of_deaths
     data_type: double
     description: Percent of all deaths in the week and group that involved the cause, as published; empty where
@@ -199,8 +206,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_period_status_not_null
   - name: suppression_note
     data_type: varchar
     description: NCHS's suppression note, exactly as published; empty where nothing was suppressed.
@@ -222,8 +230,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_data_as_of_not_null
   - name: value_status
     data_type: varchar
     description: 'Why percent_of_deaths is or isn''t there: ''published'', ''suppressed by NCHS (a count from 1
@@ -251,9 +260,9 @@ models:
             equals: 0
           then: no death recorded in the group
         otherwise: not published
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct_value_status_not_null
     - accepted_values:
         name: fct_nchs_resp_deaths_pct_value_status_declared
         arguments:
@@ -274,8 +283,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct__snapshot_id_not_null
   - name: _raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -287,5 +297,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_nchs_resp_deaths_pct__raw_sha256_not_null

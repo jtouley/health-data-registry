@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "vaccine" AS "vaccine",
+  CASE WHEN trim("vaccine") <> '' THEN "vaccine" END AS "vaccine",
   "dose" AS "dose",
-  "geography_type" AS "geography_type",
-  "geography" AS "geography",
-  "year_season" AS "year_season",
+  CASE WHEN trim("geography_type") <> '' THEN "geography_type" END AS "geography_type",
+  CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
+  CASE WHEN trim("year_season") <> '' THEN "year_season" END AS "year_season",
   TRY_CAST(NULLIF(trim(CASE WHEN trim("coverage_estimate") IN ('NA', 'NReq', 'Nreq', 'NR') THEN NULL ELSE "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
-  "coverage_estimate" AS "estimate_as_published",
+  CASE WHEN trim("coverage_estimate") <> '' THEN "coverage_estimate" END AS "estimate_as_published",
   CASE WHEN TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population_sample_size",
   TRY_CAST(NULLIF(trim("percent_surveyed"), '') AS DOUBLE) AS "percent_surveyed",
   "foot_notes" AS "foot_notes",

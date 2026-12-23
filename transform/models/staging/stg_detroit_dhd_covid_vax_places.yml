@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_places_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from; for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_places_worksheet_not_null
   - name: place_label
     data_type: varchar
     description: 'The place the chart labels: Detroit, Wayne, Oakland, Macomb or Washtenaw.'
@@ -51,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_vax_places_place_label_not_null
   - name: initiation_doses
     data_type: bigint
     description: Initiation doses on the ages 5 and older chart.

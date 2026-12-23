@@ -19,9 +19,10 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -54,14 +55,16 @@ class Crawl:
     raw: Path  # the folder the saved bytes are in, one file per sha256
     keep: Callable[[RawFetch], None]  # save one response's bytes there
     flush: Callable[[], None] = lambda: None
+    forget: Callable[[list[str]], None] = lambda _shas: None  # remove saved bytes from durable storage
     every_units: int = 50
     every_s: float = 600.0
     time_limit_s: float | None = None
     clock: Callable[[], float] = time.monotonic
-    units: dict[str, dict[str, str]] = field(default_factory=dict)
+    units: dict[str, dict[str, Any]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
     asked: int = 0  # requests sent by this run
     blocked: bool = False  # a publisher refused this client: never asked again in this run
+    touched: set[str] = field(default_factory=set)  # the units used since the last `begin`
 
     def __post_init__(self) -> None:
         self.path = self.lake / "crawl_state" / "units" / self.source / f"{fingerprint(self.scope)}.json"
@@ -90,14 +93,37 @@ class Crawl:
 
     def saved(self, url: str, *args: Any, **kwargs: Any) -> RawFetch | None:
         """A unit's response as saved, when its bytes are here and unchanged."""
-        unit = self.units.get(_unit(url, args, kwargs))
+        return self.held(_unit(url, args, kwargs))
+
+    def held(self, key: str) -> RawFetch | None:
+        unit = self.units.get(key)
         if unit is None or not (path := self.raw / unit["sha256"]).is_file():
             return None
         content = path.read_bytes()
         if hashlib.sha256(content).hexdigest() != unit["sha256"]:
             return None
-        when = datetime.fromisoformat(unit["retrieved_at"])
-        return RawFetch(url=unit["url"], content=content, sha256=unit["sha256"], retrieved_at=when)
+        return RawFetch(
+            url=unit["url"],
+            content=content,
+            sha256=unit["sha256"],
+            retrieved_at=datetime.fromisoformat(unit["retrieved_at"]),
+            capture_url=unit.get("capture_url"),
+            method=unit.get("method", "GET"),
+            request_sha256=unit.get("request_sha256"),
+            request_index=unit.get("request_index"),
+        )
+
+    def discard(self) -> None:
+        """Remove every response used since `begin`: they were refused as person-level data (hard rule 4)."""
+        shas = []
+        for key in self.touched:
+            if (unit := self.units.pop(key, None)) is not None:
+                shas.append(unit["sha256"])
+                (self.raw / unit["sha256"]).unlink(missing_ok=True)
+        self.touched.clear()
+        self._write()
+        if shas:
+            self.forget(sorted(shas))
 
     def before_request(self) -> None:
         """Flush when due, and stop when the time is spent: every earlier unit is whole on disk by now."""
@@ -118,34 +144,64 @@ class Saving:
     def __init__(self, crawl: Crawl, get: Getter, replay: bool) -> None:
         self.crawl, self.get, self.replay = crawl, get, replay
 
-    def has(self, url: str) -> bool:
-        return self.replay and self.crawl.saved(url) is not None
+    def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
+        return self.replay and self.crawl.saved(url, *args, **kwargs) is not None
+
+    def begin(self) -> None:
+        self.crawl.touched.clear()
+
+    def discard(self) -> None:
+        self.crawl.discard()
 
     def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+        return self._unit(_unit(url, args, kwargs), url, lambda: self.get(url, *args, **kwargs))
+
+    def _unit(self, key: str, url: str, send: Callable[[], RawFetch]) -> RawFetch:
         crawl = self.crawl
-        if self.replay and (held := crawl.saved(url, *args, **kwargs)) is not None:
+        crawl.touched.add(key)
+        if self.replay and (held := crawl.held(key)) is not None:
             return held
         crawl.before_request()
-        unit = _unit(url, args, kwargs)
         crawl.asked += 1
         crawl._unflushed += 1
         try:
-            got = self.get(url, *args, **kwargs)
+            got = send()
         except Exception as e:
-            crawl.errors[unit] = f"{redact_url(url)}: {getattr(e, 'message', e)}"
+            crawl.errors[key] = f"{redact_url(url)}: {getattr(e, 'message', e)}"
             crawl.blocked = crawl.blocked or getattr(e, "code", None) == "blocked"
             crawl._write()
             raise
         if self.replay:
             crawl.keep(got)  # the bytes first ...
-            crawl.units[unit] = {
+            crawl.units[key] = {
                 "url": got.url,
                 "sha256": got.sha256,
                 "retrieved_at": got.retrieved_at.isoformat(),
+                "method": got.method,
+                "capture_url": got.capture_url,
+                "request_index": got.request_index,
+                "request_sha256": got.request_sha256,
             }
-        crawl.errors.pop(unit, None)
+        crawl.errors.pop(key, None)
         crawl._write()  # ... the checkpoint last
         return got
+
+    def declared_for(self, source: Any) -> Callable[[str], Iterator[RawFetch]] | None:
+        """A declared request's responses, one unit per body, so they are saved, replayed and timed like any
+        other."""
+        declare = getattr(self.get, "declared_for", None)
+        whole = declare(source) if callable(declare) else None
+        send = getattr(self.get, "get", None)
+        request = getattr(source.config(), "request", None) if whole is not None else None
+        if request is None or not callable(send):
+            return whole
+
+        def send_all(url: str) -> Iterator[RawFetch]:
+            for i, (body, _type) in enumerate(request.payloads()):
+                key = f"{url} request {i} {hashlib.sha256(body).hexdigest()}"
+                yield self._unit(key, url, partial(send, url, source, i))
+
+        return send_all
 
     def for_source(self, source: Any) -> Any:
         bind = getattr(self.get, "for_source", None)

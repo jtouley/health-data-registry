@@ -2,7 +2,7 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "jurisdiction" AS "jurisdiction",
+  CASE WHEN trim("jurisdiction") <> '' THEN "jurisdiction" END AS "jurisdiction",
   TRY_CAST(TRY_CAST(NULLIF(trim("survweekend"), '') AS TIMESTAMP) AS DATE) AS "survweekend",
   CASE WHEN TRY_CAST(NULLIF(trim("numres"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("numres"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("numres"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "numres",
   CASE WHEN TRY_CAST(NULLIF(trim("faccount"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("faccount"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("faccount"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "faccount",

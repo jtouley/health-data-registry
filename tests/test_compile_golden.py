@@ -398,7 +398,9 @@ def test_build_snapshot_refusals(est: tuple[Registry, Engine, Path], tmp_path: P
     kept = build_snapshot(
         tmp_path, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/x.json", [])], [f], partial=True
     )
-    assert kept.silver["problems"] == [["place", "required, but empty or unreadable", 2]]
+    assert kept.silver["problems"] == [
+        ["place", "a value is always expected here, and the publisher sent none that can be read", 2]
+    ]
     assert not list(tmp_path.glob(".toy_cases-*"))
 
 

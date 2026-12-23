@@ -60,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_weekly_states_not_null
   - name: year
     data_type: bigint
     description: MMWR (epidemiological) year of the report.
@@ -72,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_weekly_year_not_null
   - name: week
     data_type: bigint
     description: MMWR week of the report (1-52, or 53 in 53-week years such as 2025).
@@ -84,9 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: stg_cdc_nndss_weekly_week_not_null
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_nndss_weekly_week_in_range
         arguments:
@@ -138,8 +140,9 @@ models:
         Candida auris, screening: screening detections, not incidence
       incidence_counterpart:
         Candida auris, screening: Candida auris, clinical
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nndss_weekly_label_not_null
   - name: m1
     data_type: bigint
     description: 'Cases reported for this condition and area in this MMWR week (publisher column ''Current week'').

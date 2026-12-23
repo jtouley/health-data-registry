@@ -3,8 +3,8 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   TRY_CAST(TRY_CAST(NULLIF(trim("mmwr_week_end"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_end",
-  "pathogen" AS "pathogen",
-  "age_group" AS "age_group",
+  CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
+  CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
   "mmwr_week" AS "mmwr_week",
   TRY_CAST(NULLIF(trim("pct_positive"), '') AS DOUBLE) AS "pct_positive",
   "footnote" AS "footnote",

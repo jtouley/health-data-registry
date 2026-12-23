@@ -442,6 +442,7 @@ def build_snapshot(
     robots_overrides: Sequence[str] = (),
     rebuilt_from: str | None = None,
     rejected: Sequence[Mapping[str, str]] = (),
+    unread: int = 0,
 ) -> Manifest:
     """Normalise newline-delimited JSON record files (publisher field names, raw values) into a snapshot.
 
@@ -519,7 +520,12 @@ def build_snapshot(
             layouts=dict(layouts or {}),
             method=method,
             rebuilt_from=rebuilt_from,
-            notes=[*notes, *_rejected_note(rejected), *_changes(lake, ds, report, present), *staged.notes()],
+            notes=[
+                *notes,
+                *_rejected_note(max(unread, len(rejected))),
+                *_changes(lake, ds, report, present),
+                *staged.notes(),
+            ],
             quality=staged.quality.as_dict(),
             silver={**staged.staging.as_dict(), **({"fields": sorted(present)} if present else {})},
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
@@ -537,12 +543,12 @@ def build_snapshot(
     return manifest
 
 
-def _rejected_note(rejected: Sequence[Mapping[str, str]]) -> list[str]:
-    if not rejected:
+def _rejected_note(unread: int) -> list[str]:
+    if not unread:
         return []
     return [
-        f"{len(rejected):,} record(s) the publisher sent couldn't be read and aren't in these figures; "
-        f"each is kept with its text and why."
+        f"{unread:,} record(s) the publisher sent couldn't be read and aren't in these figures; the publisher's "
+        "file is kept as sent, with where each one is and why."
     ]
 
 
@@ -550,14 +556,13 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
     or a field the publisher didn't send then."""
     from health_data_registry.landing import ingestion
-    from health_data_registry.registry import default_root
 
     before = latest_snapshot(lake, ds.id)
     if before is None or present is None:
         return []
     old = before[1]
     notes = []
-    config = ingestion(default_root())
+    config = None if ds.root is None else ingestion(ds.root)
     if config is not None and report.row_count < old.row_count * (1 - config.row_drop_warn_fraction):
         notes.append(
             f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "

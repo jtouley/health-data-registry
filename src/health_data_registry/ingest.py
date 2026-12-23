@@ -34,7 +34,8 @@ from health_data_registry.registry import Dataset, Registry
 KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
-# What of a lake is the crawl's state: its checkpoints, the fetch log that keeps the pace, and the saved bytes.
+# What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
+# each store's raw folder (Storage._raw).
 STATE_FILES: Final = ["private/_crawl/**", "fetch_log/**", "crawl_state/**"]
 
 
@@ -103,9 +104,16 @@ class Storage:
     def _store_repo(self, source_id: str) -> str:
         return self._repo(naming.private_dataset(source_id, naming.private_owner()))
 
+    def _raw(self) -> list[str]:
+        return [f"private/{s}/{private.RAW_DIR}/*" for s in self.stores]
+
     def restore(self) -> None:
+        """The crawl state with the saved bytes its checkpoints name, so a restart asks for nothing twice."""
         self.api.snapshot_download(
-            self._repo(self.state), repo_type="dataset", local_dir=self.lake, allow_patterns=STATE_FILES
+            self._repo(self.state),
+            repo_type="dataset",
+            local_dir=self.lake,
+            allow_patterns=[*STATE_FILES, *self._raw()],
         )
         for source_id in self.stores:
             self.api.snapshot_download(
@@ -131,9 +139,17 @@ class Storage:
             folder = private.area(self.lake, source_id)
             if folder.is_dir():
                 self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"])
-        raw = [f"private/{s}/{private.RAW_DIR}/*" for s in self.stores]
-        self._upload(self._repo(self.state), self.lake, raw, ["*.tmp"])
+        self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
+
+    def forget(self, shas: list[str]) -> None:
+        """Delete saved bytes already sent (a person-level refusal, hard rule 4)."""
+        self.api.delete_files(
+            repo_id=self._repo(self.state),
+            repo_type="dataset",
+            delete_patterns=[f"private/{s}/{private.RAW_DIR}/{sha}" for s in self.stores for sha in shas],
+            commit_message="ingest: remove refused responses",
+        )
 
 
 def storage(api: Any, lake: Path, ds: Dataset, stores: Sequence[Dataset], cfg: Crawling) -> Storage:
@@ -226,7 +242,7 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
 
     dashboard = job.ds.entry.history is not None
     # A dashboard's read is one dated reading of the screen: a saved one is never read again as a later day's.
-    get = crawl.wrap(_polite(job), replay=not dashboard)
+    get = crawl.wrap(_polite(job), replay=not dashboard and private.keeps_raw(job.ds))
     summary = fill(job.lake, job.ds, get, if_due=dashboard and job.scheduled)
     if summary.not_due is not None:
         return Run(True, [f"last read {summary.not_due}, so no read is due yet; nothing was fetched"])
@@ -249,7 +265,12 @@ READERS: Final[dict[str, Reader]] = {
 }
 
 
-def crawl_of(job: Job, stores: Sequence[Dataset], flush: Callable[[], None]) -> checkpoint.Crawl:
+def crawl_of(
+    job: Job,
+    stores: Sequence[Dataset],
+    flush: Callable[[], None],
+    forget: Callable[[list[str]], None] = lambda _shas: None,
+) -> checkpoint.Crawl:
     ds = job.ds
     return checkpoint.Crawl(
         lake=job.lake,
@@ -259,6 +280,7 @@ def crawl_of(job: Job, stores: Sequence[Dataset], flush: Callable[[], None]) -> 
         raw=private.area(job.lake, ds.id) / private.RAW_DIR,
         keep=lambda fetched: private.write_raw_private(job.lake, ds, [fetched]),
         flush=flush,
+        forget=forget,
         every_units=job.cfg.flush_every_units,
         every_s=job.cfg.flush_every_s,
         time_limit_s=job.cfg.time_limit_s,
@@ -277,7 +299,10 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
     if held is not None:
         held.restore()
-    crawl = crawl_of(job, stores, held.save if held is not None else lambda: None)
+    if held is None:
+        crawl = crawl_of(job, stores, lambda: None)
+    else:
+        crawl = crawl_of(job, stores, held.save, held.forget)
     try:
         run = _attempts(job, READERS[kind], crawl, sleep)
     finally:

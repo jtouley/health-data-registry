@@ -79,7 +79,7 @@ class Bucket:
         wanted = []
         for path in self.files(prefix):
             parts = PurePosixPath(path[len(folder) :]).parts[strip:]
-            if not parts or ".." in parts or parts == (PULLED,):
+            if not parts or ".." in parts or "/" in parts or parts == (PULLED,):  # "/": an anchored path
                 continue
             target = lake.joinpath(*parts)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -167,7 +167,8 @@ def keep_good(bucket: Bucket, lake: Path, sources: Sequence[str], scratch: Path)
 
 
 def sweep(bucket: Bucket, run_id: str, *, done: bool) -> int:
-    """Delete earlier runs' folders, and this run's too when it succeeded. Refreshes run one at a time."""
+    """Delete earlier runs' folders, and this run's too when it succeeded. Every other run's folder goes, which is
+    safe only because refreshes run one at a time (refresh.yml's concurrency group)."""
     mine = f"{RUNS}/{run_id}/"
     gone = [p for p in bucket.files(RUNS) if done or not p.startswith(mine)]
     bucket.delete(gone)

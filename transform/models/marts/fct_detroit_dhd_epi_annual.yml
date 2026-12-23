@@ -44,8 +44,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_view_not_null
   - name: worksheet
     data_type: varchar
     description: 'The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear,
@@ -58,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_worksheet_not_null
   - name: location_label
     data_type: varchar
     description: 'Which place the figures are for, as the chart''s legend names it: ''Detroit Case Rate'' (the City
@@ -71,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_location_label_not_null
   - name: year
     data_type: bigint
     description: Calendar year the cases are counted in.
@@ -83,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_year_not_null
   - name: cases
     data_type: bigint
     description: Cases of the condition counted for the place in the year, as the chart's tooltip gives them.
@@ -140,8 +144,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_read_date_not_null
   - name: revised_after
     data_type: date
     description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
@@ -163,8 +168,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_is_total_row_not_null
   - name: cases_flag_meaning
     data_type: varchar
     description: What the publisher's cases_flag code means, quoted from its codebook (the contract's flagCodes);
@@ -211,8 +217,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_cases_status_not_null
   - name: rate_status
     data_type: varchar
     description: 'Whether the publisher published rate in this row: ''published''; or ''not published: the publisher''s
@@ -231,9 +238,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_rate_status_not_null
     - accepted_values:
         name: fct_detroit_dhd_epi_annual_rate_status_declared
         arguments:
@@ -252,8 +259,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -265,5 +273,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_raw_sha256_not_null

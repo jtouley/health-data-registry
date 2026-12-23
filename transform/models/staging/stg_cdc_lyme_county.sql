@@ -3,11 +3,11 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  "state" AS "state",
-  "fips" AS "fips",
-  "case_status" AS "case_status",
-  "sex" AS "sex",
-  "age_cat_yrs" AS "age_cat_yrs",
+  CASE WHEN trim("state") <> '' THEN "state" END AS "state",
+  CASE WHEN trim("fips") <> '' THEN "fips" END AS "fips",
+  CASE WHEN trim("case_status") <> '' THEN "case_status" END AS "case_status",
+  CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
+  CASE WHEN trim("age_cat_yrs") <> '' THEN "age_cat_yrs" END AS "age_cat_yrs",
   CASE WHEN TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "frequency",
   "_snapshot_id",
   "_raw_sha256"

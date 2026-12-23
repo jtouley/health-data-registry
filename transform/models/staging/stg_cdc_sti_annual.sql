@@ -2,15 +2,15 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  "data_file" AS "data_file",
+  CASE WHEN trim("data_file") <> '' THEN "data_file" END AS "data_file",
   "STI" AS "sti",
-  "Year" AS "year",
+  CASE WHEN trim("Year") <> '' THEN "Year" END AS "year",
   "Sex" AS "sex",
   "Syphilis Stage" AS "syphilis_stage",
   TRY_CAST(NULLIF(trim("Rate"), '') AS DOUBLE) AS "rate",
   CASE WHEN TRY_CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Cases"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"

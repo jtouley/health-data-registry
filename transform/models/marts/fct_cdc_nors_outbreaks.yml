@@ -43,8 +43,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_year_not_null
   - name: month
     data_type: integer
     description: Month (1 to 12) of the earliest reported illness onset in the outbreak.
@@ -55,8 +56,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_month_not_null
   - name: place
     data_type: varchar
     description: The state where the exposure occurred, by full name as CDC writes it, or 'Multistate' when exposure
@@ -69,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_place_not_null
   - name: transmission_mode
     data_type: varchar
     description: 'Primary mode of transmission, as CDC labels it: Food, Water, Person-to-person, Animal contact,
@@ -83,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_transmission_mode_not_null
   - name: etiology
     data_type: varchar
     description: The etiology or etiologies as CDC writes them (genus and species, a toxin or chemical, or Unknown),
@@ -160,8 +164,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_illnesses_not_null
   - name: hospitalized
     data_type: bigint
     description: Primary cases who were hospitalized, among those with hospitalization information; empty when not
@@ -336,9 +341,9 @@ models:
             filled: true
           then: published
         otherwise: not reported
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_hospitalized_status_not_null
     - accepted_values:
         name: fct_cdc_nors_outbreaks_hospitalized_status_declared
         arguments:
@@ -364,9 +369,9 @@ models:
             filled: true
           then: published
         otherwise: not reported
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_deaths_status_not_null
     - accepted_values:
         name: fct_cdc_nors_outbreaks_deaths_status_declared
         arguments:
@@ -386,8 +391,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_period_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
@@ -399,8 +405,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -412,5 +419,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nors_outbreaks_raw_sha256_not_null
