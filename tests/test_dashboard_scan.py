@@ -47,7 +47,7 @@ def test_settings_load_from_the_given_file(tmp_path: Path) -> None:
     config = _write_config(tmp_path)
     assert [item.name for item in config.scan_sitemaps] == ["health", "outbreaks"]
     assert config.pace_s >= 10
-    assert "blocked.example.gov" in config.skip_hosts
+    assert config.skip_hosts == frozenset({"blocked.example.gov"})
 
 
 def test_missing_settings_stop_the_run(tmp_path: Path) -> None:
@@ -302,7 +302,7 @@ def test_allowed_scan_hosts_are_the_government_hosts_the_settings_name(tmp_path:
     config = _write_config(tmp_path)
     hosts = ds.allowed_scan_hosts(config)
     assert hosts == {"www.example.gov", "tableau.example.gov"}
-    assert "blocked.example.gov" not in hosts
+    assert hosts.isdisjoint({"blocked.example.gov"})
     assert callable(ds.browser_fetch_page(hosts))
 
 
