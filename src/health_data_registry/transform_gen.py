@@ -28,8 +28,10 @@ passed through (see VIEW), with its product tests. A generated mart or view give
 that carries its source's flag or that flag's meaning (mart_flag_columns, view_flag_columns), as staging gives none
 to a flag. Four models' rows come from the registry itself, and their SQL is generated too:
 
-    marts/dim_place.sql                     the place list in dim_place's contract (the one definition geo.py
-                                            reads too), and the counties the Census file lists
+    marts/dim_place.sql                     one row per place: existing keys from dim_place's contract (geo.py
+                                            still reads that list), names and codes from Census ANSI and WHO
+                                            COUNTRY staging when those loads are present, counties from the
+                                            Census population file and the ANSI county list
     reference/coverage_declarations.sql     every contract's coverage block, one row per declared place and interval
     intermediate/int_observed_places.sql    the places and years each stored source's rows name (coverage.observed)
     flag/flag_unmapped_labels.sql           labels missing from each source's catalog list
@@ -1953,43 +1955,204 @@ def _values(columns: list[tuple[str, str]], rows: list[list[object]]) -> str:
 
 
 def dim_place_sql(contract: Contract) -> str:
-    """dim_place: the fixed places its contract lists (the one definition geo.py reads), then the Census counties."""
+    """dim_place: one row per place. Existing keys stay; staging fills names and codes when a load is present.
+
+    The contract's places list is still the key spine geo.py reads, so a sparse CI fixture or a hub build
+    without WHO's live COUNTRY list keeps every key dim_place already had. Census ANSI staging supplies
+    state and county codes; WHO COUNTRY staging, when live-only models run, supplies ISO alpha-3 and WHO
+    region. Counties already listed from the population file keep those keys (Connecticut planning regions).
+    """
     places = next(
         cp["value"] for cp in contract.raw.get("customProperties") or [] if cp.get("property") == "places"
     )
     n = places["nation"]
-    rows: list[list[object]] = [[n["key"], n["name"], "nation", None, None, n["fips"], n["postal"]]]
+    rows: list[list[object]] = [
+        [n["key"], n["name"], "nation", None, None, n["fips"], n["postal"], "USA", None, None]
+    ]
     for name, postal, fips in places["states"]:
         key = f"US-{fips}"
-        rows.append([key, name, "state", geo.parent_key(key), geo.territory_of(key), fips, postal])
+        rows.append(
+            [
+                key,
+                name,
+                "state",
+                geo.parent_key(key),
+                geo.territory_of(key),
+                fips,
+                postal,
+                None,
+                f"US-{postal}",
+                None,
+            ]
+        )
     rows += [
-        [f"US-{f}", name, "state", geo.parent_key(f"US-{f}"), geo.territory_of(f"US-{f}"), f, postal]
+        [
+            f"US-{f}",
+            name,
+            "state",
+            geo.parent_key(f"US-{f}"),
+            geo.territory_of(f"US-{f}"),
+            f,
+            postal,
+            None,
+            f"US-{postal}",
+            None,
+        ]
         for name, postal, f in places["territories"]
     ]
     rows += [
-        [c["key"], c["name"], "city", geo.parent_key(c["key"]), None, None, None] for c in places["cities"]
+        [c["key"], c["name"], "city", geo.parent_key(c["key"]), None, None, None, None, None, None]
+        for c in places["cities"]
     ]
-    rows += [[k, name, "country", None, None, None, None] for k, name in places["countries"]]
-    rows += [[r["key"], r["name"], "who_region", None, None, None, None] for r in places["whoRegions"]]
-    names = ("place_key", "place_name", "place_level", "parent_key", "territory_of", "fips", "postal")
+    rows += [[k, name, "country", None, None, None, None, k, None, None] for k, name in places["countries"]]
+    rows += [
+        [r["key"], r["name"], "who_region", None, None, None, None, None, None, r["key"].removeprefix("WHO-")]
+        for r in places["whoRegions"]
+    ]
+    names = (
+        "place_key",
+        "place_name",
+        "place_level",
+        "parent_key",
+        "territory_of",
+        "fips",
+        "postal",
+        "iso_alpha3",
+        "iso_3166_2",
+        "who_region",
+    )
     cols = [(c, "varchar") for c in names]
+    # Territory FIPS are above 56 (Puerto Rico, Guam, ...): parent_key is empty, territory_of is USA.
+    ansi_parent = "case when cast(state_fips as integer) > 56 then cast(null as varchar) else 'USA' end"
+    ansi_territory = "case when cast(state_fips as integer) > 56 then 'USA' else cast(null as varchar) end"
+    who_join = (
+        "{% if var('live_only_models', false) %}\n"
+        "left join {{ ref('int_who_gho_country') }} as who\n"
+        "    on who.country_code = keyed.iso_alpha3\n"
+        "{% endif %}"
+    )
+    who_region = (
+        "{% if var('live_only_models', false) %}"
+        "coalesce(who.who_region, keyed.who_region)"
+        "{% else %}keyed.who_region{% endif %}"
+    )
+    parent_key = (
+        "{% if var('live_only_models', false) %}"
+        "case when keyed.place_level = 'country' and who.who_region is not null "
+        "then 'WHO-' || who.who_region else keyed.parent_key end"
+        "{% else %}keyed.parent_key{% endif %}"
+    )
     return (
-        f"-- {HEADER.format(src=str(MODEL_CONTRACTS / 'dim_place.odcs.yaml'))}\n"
-        "-- The fixed places come from the contract's places list, the same list geo.py reads; counties come from the\n"
-        "-- Census county population file (SUMLEV 050 rows), named as in its latest year. No data file is read.\n"
-        f"select * from {_values(cols, rows)}\n"
-        "union all\n"
+        f"-- {HEADER.format(src=str(MODEL_CONTRACTS / 'dim_place.odcs.yaml'))}\n"  # noqa: S608 - generated from quoted contract identifiers
+        "-- One row per place. Existing keys stay: the contract's places list (geo.py reads it too) plus every\n"
+        "-- county the Census population file lists. Census ANSI staging fills state names and ISO 3166-2 when\n"
+        "-- that load is present; ANSI counties the population file does not list are added. WHO COUNTRY staging\n"
+        "-- fills WHO region when live-only models run. No seed and no data file is read.\n"
+        "with fixed as (\n"
+        f"    select * from {_values(cols, rows)}\n"
+        "),\n"
+        "ansi_state as (\n"
+        "    select\n"
+        "        'US-' || state_fips as place_key,\n"
+        "        state_name as place_name,\n"
+        "        state_fips as fips,\n"
+        "        postal,\n"
+        "        'US-' || postal as iso_3166_2,\n"
+        f"        {ansi_parent} as parent_key,\n"
+        f"        {ansi_territory} as territory_of\n"
+        "    from {{ ref('int_census_ansi_state') }}\n"
+        "    where state_fips is not null and postal is not null\n"
+        "),\n"
+        "states as (\n"
+        "    select\n"
+        "        f.place_key,\n"
+        "        coalesce(a.place_name, f.place_name) as place_name,\n"
+        "        f.place_level,\n"
+        "        f.parent_key,\n"
+        "        f.territory_of,\n"
+        "        coalesce(a.fips, f.fips) as fips,\n"
+        "        coalesce(a.postal, f.postal) as postal,\n"
+        "        f.iso_alpha3,\n"
+        "        coalesce(a.iso_3166_2, f.iso_3166_2) as iso_3166_2,\n"
+        "        f.who_region\n"
+        "    from fixed as f\n"
+        "    left join ansi_state as a on a.place_key = f.place_key\n"
+        "    where f.place_level = 'state'\n"
+        "    union all\n"
+        "    select\n"
+        "        a.place_key,\n"
+        "        a.place_name,\n"
+        "        'state' as place_level,\n"
+        "        a.parent_key,\n"
+        "        a.territory_of,\n"
+        "        a.fips,\n"
+        "        a.postal,\n"
+        "        cast(null as varchar) as iso_alpha3,\n"
+        "        a.iso_3166_2,\n"
+        "        cast(null as varchar) as who_region\n"
+        "    from ansi_state as a\n"
+        "    where not exists (select 1 from fixed as f where f.place_key = a.place_key)\n"
+        "),\n"
+        "other_fixed as (\n"
+        "    select * from fixed where place_level <> 'state'\n"
+        "),\n"
+        "pop_county as (\n"
+        "    select\n"
+        "        'US-' || state_fips || county_fips as place_key,\n"
+        "        arg_max(county_name, year) as place_name,\n"
+        "        'county' as place_level,\n"
+        "        'US-' || state_fips as parent_key,\n"
+        "        cast(null as varchar) as territory_of,\n"
+        "        state_fips || county_fips as fips,\n"
+        "        cast(null as varchar) as postal,\n"
+        "        cast(null as varchar) as iso_alpha3,\n"
+        "        cast(null as varchar) as iso_3166_2,\n"
+        "        cast(null as varchar) as who_region\n"
+        f"    from {{{{ ref('int_{CENSUS}') }}}}\n"
+        "    where sumlev = '050' and state_fips is not null and county_fips is not null\n"
+        "    group by state_fips, county_fips\n"
+        "),\n"
+        "ansi_county as (\n"
+        "    select\n"
+        "        'US-' || state_fips || county_fips as place_key,\n"
+        "        county_name as place_name,\n"
+        "        'county' as place_level,\n"
+        "        'US-' || state_fips as parent_key,\n"
+        "        cast(null as varchar) as territory_of,\n"
+        "        state_fips || county_fips as fips,\n"
+        "        cast(null as varchar) as postal,\n"
+        "        cast(null as varchar) as iso_alpha3,\n"
+        "        cast(null as varchar) as iso_3166_2,\n"
+        "        cast(null as varchar) as who_region\n"
+        "    from {{ ref('int_census_ansi_county') }}\n"
+        "    where state_fips is not null and county_fips is not null\n"
+        "),\n"
+        "counties as (\n"
+        "    select * from pop_county\n"
+        "    union all\n"
+        "    select a.* from ansi_county as a\n"
+        "    where not exists (select 1 from pop_county as p where p.place_key = a.place_key)\n"
+        "),\n"
+        "keyed as (\n"
+        "    select * from states\n"
+        "    union all\n"
+        "    select * from other_fixed\n"
+        "    union all\n"
+        "    select * from counties\n"
+        ")\n"
         "select\n"
-        "    'US-' || state_fips || county_fips as place_key,\n"
-        "    arg_max(county_name, year) as place_name,\n"
-        "    'county' as place_level,\n"
-        "    'US-' || state_fips as parent_key,\n"
-        "    cast(null as varchar) as territory_of,\n"
-        "    state_fips || county_fips as fips,\n"
-        "    cast(null as varchar) as postal\n"
-        f"from {{{{ ref('int_{CENSUS}') }}}}\n"
-        "where sumlev = '050' and state_fips is not null and county_fips is not null\n"
-        "group by state_fips, county_fips\n"
+        "    keyed.place_key,\n"
+        "    keyed.place_name,\n"
+        "    keyed.place_level,\n"
+        f"    {parent_key} as parent_key,\n"
+        "    keyed.territory_of,\n"
+        "    keyed.fips,\n"
+        "    keyed.postal,\n"
+        "    keyed.iso_alpha3,\n"
+        "    keyed.iso_3166_2,\n"
+        f"    {who_region} as who_region\n"
+        "from keyed\n"
+        f"{who_join}\n"
     )
 
 
