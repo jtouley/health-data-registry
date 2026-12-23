@@ -795,7 +795,10 @@ def gated_hints(
         words = set(norm_label(s.asked_with[0]).split())
         base = s.condition if words <= said else condition
         ask = f"{base} {s.asked_with[0]}"
-        if s.offered_when_pinned and words & said:  # a narrower group of the one asked for: its own name
+        # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
+        # name it (an earlier edition's).
+        unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
+        if s.offered_when_pinned and (words & said or unnamed):
             ask = s.condition
         asks.setdefault((ds.id, ask), []).append(s)
     out = []
@@ -2562,22 +2565,40 @@ def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
     return list(dict.fromkeys(split))
 
 
-def _subgroup_kinds_asked(registry: Registry, low: str) -> dict[str, bool]:
-    """Which subgroup kinds the question asks about. The same answer serves every source, so a long question is
-    searched once rather than once per source."""
-    return {
-        kind: bool(ws) and coverage.phrase_pattern(ws).search(low) is not None
-        for kind, ws in registry.words.subgroup_question_words.items()
-    }
+def _kinds_asked(registry: Registry, question: str) -> list[str]:
+    """The kinds of subgroup (sex, age group, race and ethnicity) a question's words ask by."""
+    words = registry.words.subgroup_question_words
+    return [kind for kind, ws in words.items() if coverage.phrase_pattern(ws).search(question)]
 
 
-def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, bool]:
+def _printed_inside(
+    registry: Registry, ds: Dataset, kind: str, kinds: Sequence[str], question: str
+) -> str | None:
+    """The other kind a source prints this split inside, when the question names neither that kind nor one of its
+    groups ("Black men" names a race and ethnicity group): then the split alone is not one the source answers."""
+    declared = [b for b in ds.semantic.breakdowns if b.by == kind and not b.own_groups]
+    if not declared or any(b.printed_within is None for b in declared):
+        return None
+    for inside in (b.printed_within for b in declared if b.printed_within):
+        groups = {g for b in ds.semantic.breakdowns if b.by == inside for g in b.label_groups.values()}
+        synonyms = registry.words.subgroup_words.get(inside, {})
+        words = [w for g in sorted(groups) for w in [g, *synonyms.get(g, [])]]
+        if inside in kinds or (words and coverage.phrase_pattern(words).search(question)):
+            return None
+    return declared[0].printed_within
+
+
+def _subgroup_reason(
+    registry: Registry, ds: Dataset, kind: str, kinds: Sequence[str] = (), question: str = ""
+) -> tuple[str, bool]:
     """Why a source can or can't answer a question asked by one subgroup kind, as (reason, rules it out); ("",
     False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
     said = breakdown_words(kind)
     declared = [b for b in ds.semantic.breakdowns if b.by == kind]
+    if inside := _printed_inside(registry, ds, kind, kinds, question):
+        return f"publishes figures by {said} only within each {breakdown_words(inside)} group", True
     if any(not b.own_groups for b in declared):
         return "", False
     if declared:  # only the groups its series are each a figure for, never every group of this kind
@@ -3117,7 +3138,7 @@ def suggest_datasets(
     coarser: list[tuple[str, list[str]]] = []  # (source, the named places it reports as a whole): context
     rows: list[list[Any]] = []
     partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
-    subgroup_asked = _subgroup_kinds_asked(registry, low)
+    kinds = _kinds_asked(registry, low)  # once: the same words serve every source
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -3229,12 +3250,11 @@ def suggest_datasets(
         # offered, never the lead (#1021).
         beside_gate = _beside_gate(registry, ds, hits, asked, gate_asked)
         why_not.extend(_gated_why(registry, ds, hits, asked, topic_words))
-        for kind, asked_kind in subgroup_asked.items():
-            if asked_kind:
-                split_why, rules_out = _subgroup_reason(registry, ds, kind)
-                subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
-                if split_why:
-                    (why_not if rules_out else unknown).append(split_why)
+        for kind in kinds:
+            split_why, rules_out = _subgroup_reason(registry, ds, kind, kinds, low)
+            subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
+            if split_why:
+                (why_not if rules_out else unknown).append(split_why)
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
             not_served.add(e.id)
@@ -3748,6 +3768,19 @@ def _span_held(ds: Dataset) -> str:
     return f"{start} onward" if end is None else _year_span([start, end])
 
 
+def _covering_a_place(registry: Registry, listing: list[str], q: Asked) -> list[str]:
+    """The listed sources whose groups can stand for the question's. One that covers none of the places asked about
+    can't split its figures for them (a Michigan-only race table says nothing about Ohio by race), unless none of
+    the listed sources covers one, when they are all kept."""
+    keys = [k for _, k in q.named]
+    placed = [
+        sid
+        for sid in listing
+        if not keys or any(coverage.declared_coverage(registry.get(sid)).holds(k) is not False for k in keys)
+    ]
+    return placed or listing
+
+
 def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]:
     """Which parts of the question the declarations can answer, each with one status (FEASIBILITY) and its reason
     in plain words. Read only from what suggest_datasets already found and the sources' declared coverage: nothing
@@ -3892,9 +3925,10 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
                 "row's own status (period_status)",
             )
         )
+    placed = _covering_a_place(registry, listing, q)
     for kind in q.subgroups:
         said = breakdown_words(kind)
-        why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in listing}
+        why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in placed}
         publishes = [sid for sid, (reason, _) in why.items() if not reason]
         if able := [sid for sid in publishes if sid in direct]:
             out.append(

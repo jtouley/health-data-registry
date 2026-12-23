@@ -1,4 +1,5 @@
-"""The browser jobs (drift-check.yml, sitemaps.yml, fill-private.yml, dashboard-scan.yml) run in Playwright's own
+"""The browser jobs (drift-check.yml, sitemaps.yml, fill-private.yml, dashboard-scan.yml,
+document-watch.yml, refresh.yml) run in Playwright's own
 container image, pinned by digest, so
 Chromium comes with the image and `playwright install` never downloads an unverified browser (#348). The image's tag
 must be the Playwright version uv.lock pins: the Python package looks for the Chromium revision of its own version in
@@ -20,6 +21,8 @@ BROWSER_JOBS = [
     ("drift-check.yml", "drift"),
     ("sitemaps.yml", "snapshot"),
     ("fill-private.yml", "fill"),
+    ("document-watch.yml", "watch"),
+    ("refresh.yml", "notes"),
     ("dashboard-scan.yml", "scan"),
 ]
 IMAGE = re.compile(r"mcr\.microsoft\.com/playwright/python:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}")

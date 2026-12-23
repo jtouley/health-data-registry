@@ -8,40 +8,31 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import duckdb
 import pytest
 
-from health_data_registry import analysis, private, tools
-from health_data_registry.adapters.extensions.label_columns import Args
+from health_data_registry import analysis, tools
 from health_data_registry.live import load_live
 from health_data_registry.query import Engine
-from health_data_registry.registry import load_registry
-from tests.adapters.helpers import fetch_of
+from tests.mdhhs_pdf_helpers import (
+    compared_by_race,
+    fixture_records,
+    private_engine,
+    quality_of,
+    suggested,
+    unread_label_rules,
+)
 
-ROOT = Path(__file__).resolve().parents[1]
 NEW, OLD = "mdhhs_hiv_trends", "mdhhs_hiv_trends_2015_2024"
 JURISDICTION = "Detroit Health Department jurisdiction"
-
-
-def _records(source: str) -> list[dict[str, Any]]:
-    (path,) = (ROOT / "tests/fixtures/transform/raw_records" / source).glob("*.ndjson")
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 @pytest.fixture(scope="module")
 def both_editions(tmp_path_factory: pytest.TempPathFactory) -> Engine:
     """The server's engine over a private store holding both editions, as two fills leave it."""
-    reg = load_registry(ROOT)
-    lake = tmp_path_factory.mktemp("lake")
-    for source in (NEW, OLD):
-        records = _records(source)
-        private.write_records(
-            lake, reg.get(source), "all", records, [fetch_of(records[0]["document_url"], source.encode())]
-        )
-    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    return private_engine(tmp_path_factory.mktemp("lake"), NEW, OLD)
 
 
 def _series(eng: Engine, *, year: int = 2024, source: str | None = NEW, **asked: Any) -> list[dict[str, Any]]:
@@ -60,49 +51,27 @@ def _values(rows: list[dict[str, Any]]) -> dict[tuple[str, str], float]:
 
 @pytest.mark.parametrize("source", [NEW, OLD])
 def test_every_rule_runs_and_passes_where_the_tables_add_up(both_editions: Engine, source: str) -> None:
-    con = duckdb.connect(":memory:")
-    quality = load_live(
-        con, both_editions.registry.get(source), _records(source), provenance=("test", "x")
-    ).quality
+    quality = quality_of(both_editions, source, fixture_records(source))
     assert not quality.rule_errors and not quality.never_ran
     assert [r for r in quality.results if r.get("status") != "pass"] == []
 
 
 def test_a_table_that_does_not_add_up_is_named_by_its_rule(both_editions: Engine) -> None:
-    records = _records(NEW)
+    records = fixture_records(NEW)
     row = next(
         r
         for r in records
         if (r["row_label"], r["measure"], r["section"]) == ("Male", "count", "Sex at birth")
     )
     row["cell_text"] = "1"
-    quality = load_live(
-        duckdb.connect(":memory:"), both_editions.registry.get(NEW), records, provenance=("test", "x")
-    ).quality
+    quality = quality_of(both_editions, NEW, records)
     failed = {r["test"] for r in quality.results if r.get("status") != "pass"}
     assert "sexes_add_to_total" in failed and "ages_add_to_total" not in failed
 
 
 @pytest.mark.parametrize("source", [NEW, OLD])
 def test_every_label_rule_reads_a_row_of_the_fixtures(both_editions: Engine, source: str) -> None:
-    """A rule whose pattern stopped matching would fail silently: a warning gone, a group read as everyone."""
-    (step,) = (
-        e for e in both_editions.registry.get(source).entry.source.extensions if e.name == "label_columns"
-    )
-    unread = set()
-    for column, rules in Args.model_validate(step.args).columns.items():
-        first = {
-            next(
-                (
-                    i
-                    for i, rule in enumerate(rules)
-                    if all(re.fullmatch(p, r[f] or "") for f, p in rule.when.items())
-                ),
-                None,
-            )
-            for r in _records(source)
-        }
-        unread |= {(column, i) for i in range(len(rules)) if i not in first}
+    unread = unread_label_rules(both_editions, source)
     assert unread == {("figure_note", 0)}  # the rate printed as zero: the next test
 
 
@@ -117,7 +86,7 @@ def _mart(eng: Engine, source: str, records: list[dict[str, Any]], where: str) -
 
 @pytest.mark.parametrize(("source", "year"), [(NEW, "2017"), (OLD, "2016")])
 def test_a_rate_printed_as_zero_beside_a_count_says_so(both_editions: Engine, source: str, year: str) -> None:
-    records = _records(source)
+    records = fixture_records(source)
     row = next(r for r in records if (r["row_label"], r["measure"]) == ("White overall", "rate"))
     row |= {"column_header": year, "cell_text": "0.0"}
     ((*_, note),) = _mart(both_editions, source, records, f"year = {year}")
@@ -125,7 +94,7 @@ def test_a_rate_printed_as_zero_beside_a_count_says_so(both_editions: Engine, so
 
 
 def test_the_rows_to_check_before_use_carry_their_warning_and_group(both_editions: Engine) -> None:
-    records = _records(NEW)
+    records = fixture_records(NEW)
     prison = _mart(both_editions, NEW, records, "population_group = 'Prison'")
     assert {p for p, *_ in prison} == {
         "Michigan", "Detroit metro area (six counties)", JURISDICTION
@@ -142,7 +111,7 @@ def test_the_rows_to_check_before_use_carry_their_warning_and_group(both_edition
     held = _mart(both_editions, NEW, records, "population_group LIKE '%ncarcerated'")
     assert {g for _, g, *_ in held} == {"Incarcerated", "Not incarcerated"}
     # The earlier edition is the one those rows were compared with, so its own carry no such warning.
-    earlier = _mart(both_editions, OLD, _records(OLD), "figure_note LIKE 'check before use%'")
+    earlier = _mart(both_editions, OLD, fixture_records(OLD), "figure_note LIKE 'check before use%'")
     assert earlier == []
 
 
@@ -212,12 +181,8 @@ def test_get_rate_names_mdhhs_own_rate_where_census_has_no_population(both_editi
 
 
 def test_race_groups_are_compared_with_mdhhs_own_rates(both_editions: Engine) -> None:
-    got = analysis.compare_rates(
-        both_editions.registry, both_editions, condition="HIV", location="Michigan", year=2024, group_by="race", group="Black/AA",
-        other_group="White", source_id=NEW, fmt="json",
-    )  # fmt: skip
-    assert isinstance(got, dict)
-    ratio = next(r for r in got["rows"] if str(r[0]).startswith("ratio"))
+    rows = compared_by_race(both_editions, NEW, "HIV", "Black/AA", "White")
+    ratio = next(r for r in rows if str(r[0]).startswith("ratio"))
     assert any(isinstance(v, float) and v == pytest.approx(35.7 / 3.8, abs=0.01) for v in ratio)
 
 
@@ -230,9 +195,7 @@ def test_race_groups_are_compared_with_mdhhs_own_rates(both_editions: Engine) ->
     ],
 )
 def test_michigan_hiv_questions_are_sent_here(both_editions: Engine, question: str) -> None:
-    out = tools.suggest_datasets(both_editions.registry, question, engine=both_editions, fmt="json")
-    assert isinstance(out, dict)
-    can = {r[0]: r[1] for r in out["rows"]}
+    can = suggested(both_editions, question)
     assert can[NEW] == "yes" and can.get(OLD) != "yes"
 
 

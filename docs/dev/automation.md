@@ -9,8 +9,9 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
 | [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
@@ -245,9 +246,10 @@ summary then names the dataset to create, e.g. `jtouley/health-data-registry-pri
 ### Private-store fill (`fill-private.yml`)
 
 A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
-dataset. The job lists them from the catalog (`private_store: records`): today `mdhhs_sti_county` and the two editions of MDHHS's HIV tables (`mdhhs_hiv_trends`,
-`mdhhs_hiv_trends_2015_2024`; one PDF each, read in a browser, so the job runs in Playwright's image):
-michigan.gov's terms forbid copying, and the maintainer decided on
+dataset. The job lists them from the catalog (`private_store: records`): today `mdhhs_sti_county` and the two
+editions of MDHHS's HIV tables (`mdhhs_hiv_trends`, `mdhhs_hiv_trends_2015_2024`) and of its STI trends tables
+(`mdhhs_sti_trends`, `mdhhs_sti_trends_2015_2024`), one PDF each, read in a browser, so the job runs in Playwright's
+image: michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
 (`fail-fast: false`, 60-minute timeout, its own concurrency group) runs
 `health-data-registry fill-private <source>`, which stores one partition per declared place
@@ -360,6 +362,51 @@ nothing is loaded.
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
 
+### Can every source be read? (`crawl-report.yml`)
+
+After a refresh publishes a release, and again before the weekly report, `scripts/read_check.py` opens that release
+and, for each public source, asks `Hub.why_unreadable` and reads a few rows through the normal read path. It does so
+twice: with the code on main, and with the release tag last deployed to the Space, and the report says which of the
+two each problem affects and what fixes it. Private stores are counted, never named. It only reports: the release
+goes out whatever it finds. To run it by hand: `gh workflow run crawl-report.yml -f job=check` (`-f release=<tag>`
+for an earlier release).
+
+### Publishers' notes (`refresh.yml`)
+
+Each refresh also saves the publisher's own notes about every source it covers (`source_notes.py`): the catalog
+entry's `codebook_url`, each contract's `businessDefinition` addresses and an AtlasPlus source's codebook and notes.
+There is no second list. An address several sources share is read once. Copies are private, in the raw archive under
+`notes/`: `notes/raw/<sha256>` for each new edition, and one `notes/log/<run>.ndjson` a run with each address, its
+fetch time and sha256. A page that can't be read is recorded and the last good copy stays; nothing waits for this
+job. The weekly crawl report says how many were read, which sources have a page that wasn't, and which sources'
+notes changed, so someone re-reads the wording their contracts quote. A contract is never changed from here. A
+failed job or upload opens the refresh-failure issue and is said in the report.
+
+AtlasPlus differs: its refresh reads the codebook and notes as part of the data (the codes can't be read without
+the codebook), so there a failed notes page fails that source's pull, and the release keeps its last good one.
+
+### Weekly document check (`document-watch.yml`)
+
+Re-reads the publisher documents saved in the private source-index dataset, and the pages that linked to them for
+new ones on the same host (`document_watch.py`). A file is stored only when its sha256 is new, under
+`documents/raw/`; each run adds `documents/log/<run>.ndjson` and `documents/changes/<run>.json` (new edition, new
+document, document gone, and the catalogued sources to pull again). Nothing earlier is replaced or removed, and the
+log is the saved progress: a run takes what has waited longest, and among equals what a catalogued source or a dated
+series depends on first. Finding a file never loads it: that still takes a catalog entry and a contract.
+
+Fixed in code: documents only (no ArcGIS, data-service or workbook address, never who.int), catalogued and
+government hosts, and the publisher hosts the maintainer lists in `publisher_hosts` (the maintainer's list, empty
+unless the maintainer adds one), at least 10 s between requests to a host, and the most a run may ask or take. A
+catalogued host's `government_host` and `min_interval_s` apply. robots.txt is overridden on government hosts (the
+maintainer's decision), and each override is written to the run's private log. A publisher's refusal is final for that
+address; a robots.txt skip is not a refusal and is tried again later.
+
+Nothing marked person-level is requested: every request and redirect hop is checked first. A found list without its
+`person-level (yes / no)` column, a value other than yes or no, or a mistyped `skip_hosts` entry stops the run. The
+browser reaches only its page's own host, and is never used on a host that holds a person-level address. A redirect
+within one host that the browser follows itself is checked after the load, and what it returned is dropped. The log
+and the run summary give counts and catalogued source ids only.
+
 ### Private settings
 
 By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`), the sitemap list and the
@@ -376,6 +423,10 @@ catalog API's path, the pace and the caps, the floor of the person-level cut-off
 The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
 token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
 their stored Hugging Face login.
+
+The document check's `document_watch.yaml` is there too, with exactly these keys: `version` (1),
+`max_requests_per_run`, `max_run_minutes`, `recheck_days`, `refusals_to_skip_host`, `document_types`, `skip_hosts`
+and `publisher_hosts`.
 
 Each token needs read access to that dataset:
 `DISCOVERY_HF_TOKEN`, `HF_CRAWL_TOKEN` or `HF_TOKEN` (`sitemaps.yml`, `dashboard-scan.yml`), and the Space's `HDR_PRIVATE_HF_TOKEN`

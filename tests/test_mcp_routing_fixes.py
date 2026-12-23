@@ -635,7 +635,10 @@ def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -
     for ds in reg:
         for kind in ("sex", "age_group"):
             why, _ = tools._subgroup_reason(reg, ds, kind)
-            split = any(b.by == kind and not b.own_groups for b in ds.semantic.breakdowns)
+            # A split printed only inside another (sex within race) is none on its own.
+            split = any(
+                b.by == kind and not b.own_groups and b.printed_within is None for b in ds.semantic.breakdowns
+            )
             assert (why == "") == split, (ds.id, kind, why)
 
 
