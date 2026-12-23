@@ -26,7 +26,7 @@ models:
   - name: abstract_number
     data_type: varchar
     description: The abstract or electronic poster number CROI gives it, as the abstract page's sidebar prints it
-      (e.g. 957), as printed; empty when the page shows none. A listing link or heading that prints another number
+      such as 957,, as printed; empty when the page shows none. A listing link or heading that prints another number
       is named in parse_problems. Numbers restart each meeting, so read it with the year. Not CROI's internal page
       id.
     meta:
@@ -100,8 +100,8 @@ models:
           severity: warn
   - name: session_type
     data_type: varchar
-    description: How the work was presented, as the page's own session-type class names it (e.g. poster or oral-abstract),
-      written as CROI writes it.
+    description: How the work was presented, as the page's own session-type class names it (for example poster or
+      oral-abstract), written as CROI writes it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -116,7 +116,7 @@ models:
           severity: warn
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published, e.g. (P-A1) and its topic.
+    description: The session's number and title as published, such as (P-A1) and its topic.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -131,8 +131,8 @@ models:
           severity: warn
   - name: category
     data_type: varchar
-    description: The topic CROI filed the abstract under, as the page's own category class names it (e.g. hiv-prevention),
-      written as CROI writes it.
+    description: The topic CROI filed the abstract under, as the page's own category class names it (for example
+      hiv-prevention), written as CROI writes it.
     meta:
       logical_type: string
       physical_type: VARCHAR

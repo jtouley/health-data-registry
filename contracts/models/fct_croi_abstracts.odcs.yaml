@@ -34,7 +34,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The abstract or electronic poster number CROI gives it, as its page prints it (e.g. 957). Empty when the page shows none; numbers restart each meeting."
+        description: "The abstract or electronic poster number CROI gives it, as its page prints it such as 957,. Empty when the page shows none; numbers restart each meeting."
         customProperties: [{property: role, value: dimension}]
       - name: year
         physicalType: INTEGER
@@ -64,7 +64,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "How the work was presented (e.g. poster or oral-abstract), written as CROI's page writes it."
+        description: "How the work was presented (for example poster or oral-abstract), written as CROI's page writes it."
         customProperties: [{property: role, value: dimension}]
       - name: session_title
         physicalType: VARCHAR
@@ -76,7 +76,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The topic CROI filed the abstract under (e.g. hiv-prevention), written as CROI's page writes it."
+        description: "The topic CROI filed the abstract under (for example hiv-prevention), written as CROI's page writes it."
         customProperties: [{property: role, value: dimension}]
       - name: page_url
         physicalType: VARCHAR

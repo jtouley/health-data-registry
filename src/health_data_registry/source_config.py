@@ -958,6 +958,8 @@ class ListingConfig(Strict):
     # An element every item page of the site holds: a reply without it is a challenge or error page, and stops the
     # crawl. Unset: a page with none of ``fields`` is taken for one.
     page_selector: str | None = None
+    # Fields every item page should print: one read as empty is named in parse_problems, never refused.
+    expected: list[str] = Field(default_factory=list)
 
     @field_validator("url_template")
     @classmethod
@@ -994,10 +996,10 @@ class ListingConfig(Strict):
             check_selector(sel)
         return v
 
-    @field_validator("item_link_selector", "results_count_selector")
+    @field_validator("item_link_selector", "results_count_selector", "page_selector")
     @classmethod
-    def _selectors(cls, v: str) -> str:
-        return check_selector(v)
+    def _selectors(cls, v: str | None) -> str | None:
+        return None if v is None else check_selector(v)
 
     @model_validator(mode="after")
     def _year_group(self) -> ListingConfig:

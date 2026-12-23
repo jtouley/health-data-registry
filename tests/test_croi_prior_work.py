@@ -222,19 +222,17 @@ def test_the_hosted_server_never_quotes_an_abstract(reg: Registry, tmp_path: Pat
     assert "Background" not in str(out) and "terms keep its abstract text off this shared server" in str(out)
 
 
-def test_query_sql_never_reads_the_croi_text_store(reg: Registry, tmp_path: Path) -> None:
-    eng = _lake(reg, tmp_path)
-    for sql in (f"SELECT abstract_text FROM {TEXT}", f"SELECT abstract_number FROM {TEXT}"):
-        out = _json(tools.query_sql(eng, sql, fmt="json"))
-        assert out["refused"] == "excerpt_only" and "SECRET" not in str(out)
-        assert "find_prior_work" in out["next_step"]
-    assert TEXT not in eng.manifests  # refused before the store was read
-    with pytest.raises(QueryRefused, match="quote its abstract text only briefly") as why:
-        eng.manifest(TEXT)
-    assert str(why.value).count("abstract text") == 1
-    # The metadata index is still a table query_sql reads (it holds no text).
-    ok = _json(tools.query_sql(eng, f"SELECT abstract_number, year FROM {INDEX} ORDER BY 1, 2", fmt="json"))
-    assert ok["rows"] == [["101", 2025], ["101", 2026], ["102", 2025]]
+def test_query_sql_reads_the_croi_text_as_its_contract_now_says(tmp_path: Path) -> None:
+    """The shipped contract declares no excerpt limit: a local query_sql reads the text, with CROI's copyright line,
+    and the hosted server still keeps it off."""
+    registry = load_registry()
+    eng = _lake(registry, tmp_path)
+    sql = f"SELECT abstract_text FROM {TEXT}"
+    out = _json(tools.query_sql(eng, sql, fmt="json"))
+    assert out["rows"] == [[BODY]] * 3
+    assert any("Abstract text © CROI Foundation" in n for n in out["notes"])
+    eng.hosted = True
+    assert _json(tools.query_sql(eng, sql, fmt="json"))["rows"] == [[None]] * 3
 
 
 # ------------------------------------------------------------------------------------------------ coverage

@@ -40,7 +40,7 @@ models:
   columns:
   - name: abstract_number
     data_type: varchar
-    description: The abstract or electronic poster number CROI gives it, as its page prints it (e.g. 957). Empty
+    description: The abstract or electronic poster number CROI gives it, as its page prints it such as 957,. Empty
       when the page shows none; numbers restart each meeting.
     meta:
       logical_type: string
@@ -112,7 +112,8 @@ models:
           severity: warn
   - name: session_type
     data_type: varchar
-    description: How the work was presented (e.g. poster or oral-abstract), written as CROI's page writes it.
+    description: How the work was presented (for example poster or oral-abstract), written as CROI's page writes
+      it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -142,7 +143,8 @@ models:
           severity: warn
   - name: category
     data_type: varchar
-    description: The topic CROI filed the abstract under (e.g. hiv-prevention), written as CROI's page writes it.
+    description: The topic CROI filed the abstract under (for example hiv-prevention), written as CROI's page writes
+      it.
     meta:
       logical_type: string
       physical_type: VARCHAR

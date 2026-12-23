@@ -64,7 +64,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "One tag as our word rules wrote it (e.g. hiv, cohort, surveillance, kenya)."
+        description: "One tag as our word rules wrote it (for example hiv, cohort, surveillance, kenya)."
         customProperties: [{property: role, value: dimension}]
       - name: conference
         physicalType: VARCHAR

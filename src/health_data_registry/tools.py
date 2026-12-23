@@ -6431,7 +6431,7 @@ def find_prior_work(
             if with_text
             else ["NULL", "NULL", "NULL", "NULL"]
         )
-        # One abstract: its DOI, or its contract's key where it has none (CROI: abstract number and year), so the
+        # One abstract: its DOI, or its contract's key where it has none (CROI: its page's address), so the
         # count follows the declared grain whatever page the abstract was read from; its link is its page.
         abstract = _abstract_col(ds, "doi", _key_sql(ds))
         sql = _sql(

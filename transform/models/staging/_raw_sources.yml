@@ -10516,7 +10516,7 @@ sources:
     - name: Abstract Number
       data_type: varchar
       description: Publisher field Abstract Number, as text; read into abstract_number (The abstract or electronic
-        poster number CROI gives it, as the abstract page's sidebar prints it (e.g. 957), as printed; empty when
+        poster number CROI gives it, as the abstract page's sidebar prints it such as 957,, as printed; empty when
         the page shows none. A listing link or heading that prints another number is named in parse_problems. Numbers
         restart each meeting, so read it with the year. Not CROI's internal page id.)
     - name: Authors
@@ -10526,11 +10526,11 @@ sources:
     - name: Session Title
       data_type: varchar
       description: Publisher field Session Title, as text; read into session_title (The session's number and title
-        as published, e.g. (P-A1) and its topic.)
+        as published, such as (P-A1) and its topic.)
     - name: category
       data_type: varchar
       description: Publisher field category, as text; read into category (The topic CROI filed the abstract under,
-        as the page's own category class names it (e.g. hiv-prevention), written as CROI writes it.)
+        as the page's own category class names it (for example hiv-prevention), written as CROI writes it.)
     - name: condition_tags
       data_type: varchar
       description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
@@ -10582,7 +10582,8 @@ sources:
     - name: session_type
       data_type: varchar
       description: Publisher field session_type, as text; read into session_type (How the work was presented, as
-        the page's own session-type class names it (e.g. poster or oral-abstract), written as CROI writes it.)
+        the page's own session-type class names it (for example poster or oral-abstract), written as CROI writes
+        it.)
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as its page's heading prints

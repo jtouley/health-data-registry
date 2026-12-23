@@ -476,6 +476,7 @@ def item_records(entry: CatalogEntry, cfg: ListingConfig, content: bytes, url: s
                 f"{entry.id}: extension {ext.name} reads {', '.join(twice)}, which is already read"
             )
         rec.update(got[0])
+    problems += [f"{name}: nothing read on the page" for name in cfg.expected if not rec.get(name)]
     _read_number(cfg, rec, listed_text, problems)
     if problems:
         rec[PARSE_PROBLEMS] = "; ".join(problems)

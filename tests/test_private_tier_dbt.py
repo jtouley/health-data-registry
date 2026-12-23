@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
 ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
-CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by abstract number and year (#300)
+CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
 PRIVATE_TIER = ABSTRACTS | CROI
 REGISTRY = load_registry(REPO)
 

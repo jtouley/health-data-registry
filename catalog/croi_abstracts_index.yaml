@@ -66,6 +66,7 @@ source:
           title: title
       # Every abstract page is a WordPress "single-abstract" page; a reply without that is not one, and stops the crawl.
       page_selector: "body.single-abstract"
+      expected: [body, Authors]
       results_count_selector: "p.abstract-search-results-count"
       results_count_pattern: "(?i)\\s*([0-9,]+)\\s+results?\\s*"
       fields: {heading: "h1.entry-title"}

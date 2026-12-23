@@ -328,6 +328,54 @@ def _changed(lake: Path, members: list[Dataset], year: int, staged: dict[str, li
     )
 
 
+def _blanked(
+    lake: Path, members: list[Dataset], year: int, staged: dict[str, list[dict[str, Any]]]
+) -> list[str]:
+    """The pages whose stored row holds something read from the page that the new rows would leave empty or drop."""
+    from health_data_registry import research_tags
+    from health_data_registry.adapters.html_table import PARSE_PROBLEMS
+
+    ours = {PARSE_PROBLEMS, *research_tags.tag_record("", None)}  # worked out by us, so it may rightly empty
+    lost: set[str] = set()
+    for d in members:
+        try:
+            old = private.stored_rows(lake, d, partition(year))
+        except private.PrivateStoreChanged:
+            continue  # a damaged partition holds nothing to protect, and writing it again repairs it
+        keys = private.primary_key(d)
+        new = {tuple(str(r[k]) for k in keys): r for r in staged[d.id]}
+        for key, row in old.items():
+            now = new.get(key, {})
+            if any(v not in (None, "") and now.get(c) in (None, "") for c, v in row.items() if c not in ours):
+                lost.add("/".join(key))
+    return sorted(lost)
+
+
+def _store(lake: Path, members: list[Dataset], records: list[dict[str, Any]], year: int, yr: YearRun) -> None:
+    """Write the year's rows to every member, unless that would empty what a stored row holds: the stored rows then
+    stand and the year isn't complete. The pages are saved, so a fixed parser reads them again."""
+    try:
+        staged = _rows_of(members, records)
+        lost = _blanked(lake, members, year, staged)
+        if lost:
+            more = f"; and {len(lost) - NAMED_PAGES} more" if len(lost) > NAMED_PAGES else ""
+            yr.complete, yr.skipped, yr.code = False, False, "layout_changed"
+            yr.stopped = (
+                f"{year}: {len(lost)} saved page(s) now read blank where the stored row holds a value "
+                f"({', '.join(lost[:NAMED_PAGES])}{more}); the stored rows were kept (the maintainer fixes the parser)"
+            )
+            return
+        for d in members:
+            yr.stored = private.write_rows(
+                lake, d, partition(year), staged[d.id], complete=True, replace=True
+            )
+        yr.complete = True
+    except private.PrivateRefused as e:
+        yr.complete, yr.skipped = False, False
+        yr.code = "duplicate_key" if e.code == "duplicate_key" else "row_refused"
+        yr.stopped = f"{year}: {e}; nothing of the year was written (the maintainer looks at the page)"
+
+
 def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path, year: int,
              number_field: str | None, yr: YearRun) -> None:  # fmt: skip
     """A stored year built again from its saved pages, with no request, so a parsing fix reaches it; written only
@@ -338,13 +386,8 @@ def _rebuild(lake: Path, members: list[Dataset], entry: CatalogEntry, root: Path
     try:
         records, whole = _saved(entry, root, year)
         _check(yr, records, number_field)
-        if not (whole and records):
-            return
-        staged = _rows_of(members, records)
-        if _changed(lake, members, year, staged):
-            for d in members:
-                rows = staged[d.id]
-                yr.stored = private.write_rows(lake, d, partition(year), rows, complete=True, replace=True)
+        if whole and records and _changed(lake, members, year, _rows_of(members, records)):
+            _store(lake, members, records, year, yr)
     except (LayoutError, RowLevelRefused, private.PrivateRefused) as e:
         yr.skipped, yr.complete = False, False
         yr.stopped, yr.code = str(e), "row_refused"
@@ -446,17 +489,7 @@ def crawl_into_private(
                 "empty_listing",
             )
             continue
-        try:
-            staged = _rows_of(members, records)
-        except private.PrivateRefused as e:
-            yr.stopped = f"{e}; nothing of the year was stored (the maintainer looks at the page)"
-            yr.code = "row_refused"
-            continue
-        for d in members:
-            yr.stored = private.write_rows(
-                lake, d, partition(year), staged[d.id], complete=True, replace=True
-            )
-        yr.complete = True
+        _store(lake, members, records, year, yr)
     return run
 
 

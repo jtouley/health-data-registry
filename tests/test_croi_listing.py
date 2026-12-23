@@ -483,6 +483,19 @@ def test_the_report_names_an_unread_page_the_day_it_is_saved(
     assert any("1 of 4 saved pages didn't parse in full" in line for line in run.lines())
 
 
+def break_block_text(mp: pytest.MonkeyPatch) -> None:
+    """The body parser refuses every page, as after a regression."""
+    from dataclasses import replace
+
+    from health_data_registry.adapters import extensions
+
+    def broken(args: Any, content: bytes, url: str) -> list[dict[str, str]]:
+        raise extensions.ExtensionLayoutRefused(f"{url} is laid out another way")
+
+    extensions._load()
+    mp.setitem(extensions.EXTENSIONS, "block_text", replace(extensions.EXTENSIONS["block_text"], run=broken))
+
+
 def test_a_parsing_fix_reads_the_saved_pages_again_with_no_request(
     tmp_path: Path,
     registry: Registry,
@@ -490,26 +503,64 @@ def test_a_parsing_fix_reads_the_saved_pages_again_with_no_request(
     monkeypatch: pytest.MonkeyPatch,
     reference: dict[int, dict[str, bytes]],
 ) -> None:
-    from dataclasses import replace
-
-    from health_data_registry.adapters import extensions
-
     site = Site(3)
-
-    def broken(args: Any, content: bytes, url: str) -> list[dict[str, str]]:
-        raise extensions.ExtensionLayoutRefused(f"{url} is laid out another way")
-
-    extensions._load()
     with monkeypatch.context() as mp:
-        mp.setitem(
-            extensions.EXTENSIONS, "block_text", replace(extensions.EXTENSIONS["block_text"], run=broken)
-        )
+        break_block_text(mp)
         assert crawl(registry, tmp_path, site).finished
     assert [r["abstract_text"] for r in rows(tmp_path, TEXT)] == [None] * 3
     site.calls.clear()
     run = crawl(registry, tmp_path, site)  # the year is stored; its saved pages are read again
     assert site.calls == [] and run.finished
     assert stores(tmp_path) == reference[3]
+
+
+def test_an_empty_body_and_missing_authors_are_named(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    page = abstract_html(1).replace(b"<h4>Authors</h4>", b"<h4>Somebody</h4>")
+    start = page.index(b'<div class="entry-content">') + len(b'<div class="entry-content">')
+    site.pages[page_url(1)] = page[:start] + page[page.index(b"</div></article>") :]
+    assert crawl(registry, tmp_path, site).finished
+    problems = rows(tmp_path, INDEX)[1]["parse_problems"]
+    assert "body: nothing read" in problems and "Authors: nothing read" in problems
+
+
+def test_a_parser_regression_never_blanks_a_stored_row(
+    tmp_path: Path, registry: Registry, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = Site(3)
+    assert crawl(registry, tmp_path, site).finished
+    good = stores(tmp_path)
+    break_block_text(monkeypatch)
+    year = crawl(registry, tmp_path, site).years[0]
+    assert stores(tmp_path) == good
+    assert not year.complete and year.code == "layout_changed"
+    assert "3 saved page(s) now read blank" in str(year.stopped) and page_url(0) in str(year.stopped)
+
+
+def test_one_page_listed_under_two_years_is_named_and_the_run_goes_on(
+    tmp_path: Path, registry: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    shared = "https://www.croiconference.org/abstract/a-title-with-no-year/"
+    for year in (YEAR, YEAR + 1):
+        site.add_year(3, year)
+        key = listing_url(1, year)
+        body = site.pages[key]
+        assert isinstance(body, bytes)
+        site.pages[key] = body.replace(page_url(0, year).encode(), shared.encode())
+    site.pages[shared] = abstract_html(0)
+    first, second = crawl(registry, tmp_path, site, [YEAR, YEAR + 1]).years
+    assert first.complete and not second.complete and second.code == "duplicate_key"
+    assert str(YEAR + 1) in str(second.stopped) and shared in str(second.stopped)
+    assert stores(tmp_path, YEAR + 1) == {}
+
+
+def test_a_page_selector_the_reader_cannot_use_is_refused_at_load() -> None:
+    cfg = private_listing.listing_config(load_registry().get(INDEX).entry)
+    with pytest.raises(ValueError, match="page_selector"):
+        type(cfg).model_validate({**cfg.model_dump(), "page_selector": "body > div:has(a)"})
 
 
 def test_a_challenge_page_stops_the_run_and_is_asked_for_again(

@@ -718,7 +718,7 @@ def build_server(
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
         SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
         with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. A CROI
-        abstract comes with a short excerpt beside its link, never the whole text. The answer says which
+        abstract comes with its full text, its link and CROI's copyright line: cite it and paraphrase. The answer says which
         conferences and years it searched, in full, in part or not at all, and how many abstracts matched in each,
         never presents a partial list as complete and never says "no match" for a year that isn't fully indexed;
         no match never shows that a topic is unstudied."""

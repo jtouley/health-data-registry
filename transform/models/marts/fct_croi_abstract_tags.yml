@@ -109,7 +109,7 @@ models:
           where: nullif(trim(tag_kind), '') is not null
   - name: tag
     data_type: varchar
-    description: One tag as our word rules wrote it (e.g. hiv, cohort, surveillance, kenya).
+    description: One tag as our word rules wrote it (for example hiv, cohort, surveillance, kenya).
     meta:
       logical_type: string
       physical_type: VARCHAR
