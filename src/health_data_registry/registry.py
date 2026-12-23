@@ -2119,9 +2119,9 @@ class Contract:
         """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
         return next((c for c in self.columns if c.printed_beside == column), None)
 
-    def note_column(self, column: str) -> Column | None:
-        """The text column that says something about each of a measure column's figures, if there is one."""
-        return next((c for c in self.columns if c.note_for == column), None)
+    def note_columns(self, column: str) -> list[Column]:
+        """The text columns that say something about each of a measure column's figures, in contract order."""
+        return [c for c in self.columns if c.note_for == column]
 
     def display_column(self, column: str) -> Column | None:
         """The column holding the publisher's own printed text for a measure column, if the contract declares one."""
@@ -3431,6 +3431,9 @@ class Breakdown(_Strict):
     # all-groups row: it is kept when its group is asked and never re-read as another group. Where no series is the
     # group asked, the answer names the groups held.
     own_groups: bool = False
+    # The publisher prints this split only inside another one (MDHHS's race and sex tables print no total by sex),
+    # so a question asked by this kind alone is not one this source answers.
+    printed_within: BreakdownKind | None = None
 
     @model_validator(mode="after")
     def _worded(self) -> Breakdown:

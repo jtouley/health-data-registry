@@ -63,8 +63,8 @@ jobs:
     # 168 pages at 10 s is 28 minutes. The fill step has its own, shorter limit, so a fill that runs long stops
     # there and the upload still sends the places it finished; the job's limit leaves time for that upload.
     timeout-minutes: 75
-    # Playwright's image for the version uv.lock pins, by digest (as in drift-check.yml): the HIV tables are a PDF
-    # michigan.gov serves to a browser only. The other sources use plain HTTPS in the same image.
+    # Playwright's image for the version uv.lock pins, by digest (as in drift-check.yml): the HIV and STI trends
+    # tables are PDFs michigan.gov serves to a browser only. The county source uses plain HTTPS in the same image.
     container:
       image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
       options: --shm-size=1g
