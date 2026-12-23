@@ -374,9 +374,12 @@ class _Page:
             for line, b in beside
             if b.away(_middle(line[0])) <= _TOLERANCE and all(w.x1 <= left for w in line)
         ]
+        below = self.spec.label_below
         for at, line in self.loose:
             if at >= len(self.blocks) or not all(w.x1 <= left for w in line):
                 continue
+            if at and below is not None and below.fullmatch(_text(line)):
+                continue  # the rest of the label of the block over it, never this one's
             b = self.blocks[at]
             if not b.label and b not in named and 0 <= b.top - max(w.bottom for w in line) <= _TOLERANCE:
                 b.label += line

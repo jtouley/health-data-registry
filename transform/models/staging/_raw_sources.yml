@@ -9551,8 +9551,8 @@ sources:
         prints them.)
     - name: measure
       data_type: varchar
-      description: Publisher field measure, as text; read into measure (The line's measure, as printed (count, pop,
-        est pop, rate, MI %).)
+      description: 'Publisher field measure, as text; read into measure (The line''s measure as printed: count or
+        rate.)'
     - name: page_notes
       data_type: varchar
       description: Publisher field page_notes, as text; read into page_notes (The footnotes of the page, as printed.)
@@ -9663,8 +9663,8 @@ sources:
         prints them.)
     - name: measure
       data_type: varchar
-      description: Publisher field measure, as text; read into measure (The line's measure, as printed (count, pop,
-        est pop, rate, MI %).)
+      description: 'Publisher field measure, as text; read into measure (The line''s measure as printed: count or
+        rate.)'
     - name: page_notes
       data_type: varchar
       description: Publisher field page_notes, as text; read into page_notes (The footnotes of the page, as printed.)

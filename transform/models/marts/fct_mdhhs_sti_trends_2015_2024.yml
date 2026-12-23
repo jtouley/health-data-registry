@@ -295,7 +295,7 @@ models:
     - type: not_null
   - name: measure
     data_type: varchar
-    description: The line's measure, as printed (count, pop, est pop, rate, MI %).
+    description: 'The line''s measure as printed: count or rate.'
     meta:
       logical_type: string
       physical_type: VARCHAR

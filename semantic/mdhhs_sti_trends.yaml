@@ -396,6 +396,7 @@ breakdowns:
   dimension: sex
   label: '{label}, {value}'
   source: MDHHS's race and sex rows
+  printed_within: race_ethnicity
   note: 'The report prints no total by sex: figures by sex are for one race group at a time. mdhhs_sti_county has Michigan
     and county totals by sex.'
 - by: race_ethnicity

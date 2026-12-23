@@ -1298,7 +1298,7 @@ class PdfLines(Strict):
 
     title: str  # the line naming the table; words above the first one are not read
     # the word heading the measure column; None where no word does, and a line of column headers alone heads a table
-    measure_header: str | None = Field(default=None, min_length=1)
+    measure_header: str | None = Field(min_length=1)  # null, said outright: the measure column has no header
     column_pattern: str  # each value column's header
     measures: str
     first_measure: str = Field(min_length=1)

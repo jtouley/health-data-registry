@@ -11,7 +11,7 @@ description:
     conformed place.
   usage: The table every answer about this source reads, built in memory over its private copy; dbt builds it only on CI's
     synthetic fixtures.
-  limitations: The same limits as the source contract (contracts/mdhhs_hiv_trends.odcs.yaml).
+  limitations: The same limits as the source contract (contracts/mdhhs_sti_trends.odcs.yaml).
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/mdhhs_sti_trends.odcs.yaml
@@ -219,7 +219,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The line's measure, as printed (count, pop, est pop, rate, MI %).
+    description: 'The line''s measure as printed: count or rate.'
     customProperties:
     - property: role
       value: attribute

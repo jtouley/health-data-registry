@@ -90,6 +90,15 @@ schema:
       two editions are never in one table.'
     query: SELECT COUNT(*) FROM {object} WHERE edition <> '2015 - 2024' OR year NOT BETWEEN 2015 AND 2024
     mustBe: 0
+  - id: michigan_totals_every_year
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Each of the four infections has Michigan's total count and rate in each of the edition's ten years, so
+      a block that is not read never goes unnoticed.
+    query: SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE abs(80 - COUNT(value) FILTER (WHERE place = 'Michigan' AND sex = 'All'
+      AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All')) END FROM {object}
+    mustBe: 0
   - id: figures_are_numbers
     dimension: conformity
     severity: warn
@@ -406,7 +415,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The line's measure, as printed (count, pop, est pop, rate, MI %).
+    description: 'The line''s measure as printed: count or rate.'
     customProperties:
     - property: role
       value: attribute
@@ -554,7 +563,8 @@ customProperties:
   - The populations the Multi/Other rates imply rise sharply from 2019 to 2020. Did the census categories behind them change?
   - Are men who have sex with men and inject drugs counted under MSM or under PWID? The report names a hierarchy but doesn't
     say.
-  - 'Grand Traverse County, gonorrhea, 2018: the figures printed here and in the next edition disagree. Is it an error?'
+  - 'Grand Traverse County, gonorrhea, 2018: the count and the rate printed here both disagree with the next edition''s.
+    Is it an error?'
 - property: unreliableRule
   value:
     kind: none

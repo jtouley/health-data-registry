@@ -54,6 +54,7 @@ source:
         column_pattern: \d{4}
         measures: count|rate
         first_measure: count
+        measure_header: null
         label_below: \(.*\)
         skip_white_text: true
   extensions:

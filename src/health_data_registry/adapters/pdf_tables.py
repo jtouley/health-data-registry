@@ -739,9 +739,14 @@ def _read_pdf(
     return out
 
 
+_WHITE_SPACES = frozenset({"DeviceGray", "CalGray", "DeviceRGB", "CalRGB", "DeviceCMYK", "ICCBased"})
+
+
 def _not_white(item: Any) -> bool:
-    """Whether an object on the page is anything but a character painted white (grey 1, RGB or CMYK white)."""
-    if item.get("object_type") != "char":
+    """Whether an object on the page is anything but a character painted white. The numbers mean white only in a
+    grey, RGB, CMYK or ICC colour space: in a spot colour (Separation) 1 is full ink, and in an Indexed one it is
+    a palette entry, so those characters are kept."""
+    if item.get("object_type") != "char" or item.get("ncs") not in _WHITE_SPACES:
         return True
     colour = tuple(item.get("non_stroking_color") or ())
     return colour not in ((1,), (1, 1, 1), (0, 0, 0, 0))

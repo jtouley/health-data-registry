@@ -41,6 +41,14 @@ def quality_of(eng: Engine, source: str, records: list[dict[str, Any]]) -> Any:
     return load_live(con, eng.registry.get(source), records, provenance=("test", "x")).quality
 
 
+def labels_written(eng: Engine, source: str) -> dict[str, tuple[Any, ...]]:
+    """Each fixture line's label, and the place, sex, race and sex, age and exposure staging writes for it."""
+    con = duckdb.connect(":memory:")
+    load_live(con, eng.registry.get(source), fixture_records(source), provenance=("test", "x"))
+    query = f"SELECT DISTINCT row_label, place, sex, race_sex, age_group, exposure FROM {source}"
+    return {r[0]: r[1:] for r in con.execute(query).fetchall()}
+
+
 def unread_label_rules(eng: Engine, source: str) -> set[tuple[str, int]]:
     """The label_columns rules no fixture line is the first to match: (column, rule's place). A rule whose pattern
     stopped matching would fail silently: a warning gone, a group read as everyone."""

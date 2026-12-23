@@ -7,6 +7,8 @@ The earlier edition's made-up counts are twice the newer one's, so an answer tha
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,6 +18,7 @@ from health_data_registry.query import Engine
 from tests.mdhhs_pdf_helpers import (
     compared_by_race,
     fixture_records,
+    labels_written,
     private_engine,
     quality_of,
     suggested,
@@ -187,3 +190,82 @@ def test_a_comparison_by_a_split_the_report_prints_joined_names_its_groups(
     assert "group_by='race'" in first and "'Black/AA Female'" in first and "'White Male'" in first
     assert not any(n.startswith("No published figures") for n in got["notes"])
     assert ("no total by sex" in first) == (group_by == "sex")
+
+
+def _flags(eng: Engine, source: str, place: str, year: int) -> dict[str, str]:
+    """Each measure's flag cell for a place's gonorrhea figures."""
+    out = _answer(eng, "Gonorrhea", year=year, locations=[place], source_id=source)
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    return {r["measure"]: r.get("flag") or "" for r in rows}
+
+
+def test_a_district_answer_names_the_counties_it_serves_beside_mdhhs_change_statement(
+    sti_editions: Engine,
+) -> None:
+    said = _flags(sti_editions, NEW, "District 4", 2024)
+    assert set(said) == {"cases", "rate"}
+    assert all("Alpena, Cheboygan, Montmorency and Presque Isle counties" in f for f in said.values())
+    assert any(
+        "average annual percent change" in f for f in _flags(sti_editions, NEW, "Michigan", 2024).values()
+    )
+    together = _flags(sti_editions, NEW, "Detroit", 2024)["cases"]
+    assert "Hamtramck" in together
+
+
+def test_the_figure_that_looks_mistaken_says_so_on_its_count_and_its_rate(sti_editions: Engine) -> None:
+    said = _flags(sti_editions, OLD, "Grand Traverse County", 2018)
+    assert set(said) == {"cases", "rate"} and all("looks mistaken" in f for f in said.values())
+    assert not any("looks mistaken" in f for f in _flags(sti_editions, OLD, "Kent County", 2018).values())
+
+
+@pytest.mark.parametrize("source", [NEW, OLD])
+def test_a_table_block_that_is_not_read_fails_the_checks(sti_editions: Engine, source: str) -> None:
+    records = [
+        r
+        for r in fixture_records(source)
+        if not (r["row_label"] == "Michigan Total" and r["table_title"].endswith("Gonorrhea"))
+    ]
+    quality = quality_of(sti_editions, source, records)
+    assert any(
+        "michigan_totals_every_year" in r["test"] for r in quality.results if r.get("status") != "pass"
+    )
+
+
+def test_the_label_rules_write_what_each_line_stands_for(sti_editions: Engine) -> None:
+    got = labels_written(sti_editions, NEW)
+    assert got["Multi/Other Female Multi/Other Female"] == (
+        "Michigan", "Female", "Multi/Other Female", "All", "All",
+    )  # fmt: skip
+    assert got["District 24 District 2"] == ("District 2 health department", "All", "All", "All", "All")
+    assert got["30-39 years"] == ("Michigan", "All", "All", "30-39 years", "All")
+    assert got["PWID (People who inject drugs)"][1] == "All"
+    assert got["MSM (Men who have sex with men)"][1] == "Male"
+
+
+@pytest.mark.parametrize("source", [NEW, OLD])
+def test_a_split_by_sex_alone_is_not_offered_but_sex_within_race_is(
+    sti_editions: Engine, source: str
+) -> None:
+    out = tools.suggest_datasets(
+        sti_editions.registry, "gonorrhea in Michigan by sex", engine=sti_editions, fmt="json"
+    )
+    assert isinstance(out, dict)
+    row = next(r for r in out["rows"] if r[0] == source)
+    assert row[1] == "no" and "only within each race and ethnicity group" in row[2]
+    assert suggested(sti_editions, "gonorrhea among Black men in Michigan")[NEW] == "yes"
+
+
+@pytest.mark.parametrize("source", ["mdhhs_sti_trends_2015_2024", "mdhhs_hiv_trends_2015_2024"])
+def test_the_question_the_earlier_edition_says_to_ask_shows_the_group(tmp_path: Path, source: str) -> None:
+    eng = private_engine(tmp_path, source)
+    condition = PS if "sti" in source else "HIV"
+    ask = {"condition": condition, "locations": ["Michigan"], "year_start": 2024, "year_end": 2024}
+    out = tools.get_series(eng.registry, eng, source_id=source, fmt="json", **ask)
+    assert isinstance(out, dict)
+    hints = [q for n in out["notes"] for q in re.findall(r"ask for '([^']+)'", n)]
+    assert hints
+    for hint in hints:
+        got = tools.get_series(eng.registry, eng, source_id=source, fmt="json", **ask | {"condition": hint})
+        assert isinstance(got, dict)
+        named = {r[got["columns"].index("condition")] for r in got["rows"]}
+        assert named and named != {r[out["columns"].index("condition")] for r in out["rows"]}, hint
