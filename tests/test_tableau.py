@@ -415,14 +415,14 @@ def test_a_declared_mark_stores_the_figure_empty_whatever_its_case(mark: str) ->
     assert second["AGG(Case Count)"] == 3 and "AGG(Case Count) flag" not in second
 
 
-@pytest.mark.parametrize("mark", ["HIDEN", "HIDDEN*", "Suppressed", "n/a"])
+@pytest.mark.parametrize("mark", ["HIDEN", "HIDDEN*", "Suppressed", "n/a", "-", "%", "-%", "."])
 def test_a_corrected_spelling_or_a_new_word_stops_the_read(mark: str) -> None:
     e, get = _curve_marked(mark)
     with pytest.raises(tb.TableauLayoutError, match="neither a figure nor a mark"):
         list(tb.pages(e, get))
 
 
-@pytest.mark.parametrize("shown", ["12", "1,234", "3.5", "12.5%", " 7 ", "", "%null%"])
+@pytest.mark.parametrize("shown", ["12", "1,234", "3.5", ".5", "-2", "12.5%", " 7 ", "", "%null%"])
 def test_a_shown_figure_or_no_value_is_not_a_mark(shown: str) -> None:
     rec = {"AGG(N)": 4, "AGG(T) (alias)": shown}
     assert tb.apply_suppressed_by(rec, {"AGG(N)": "AGG(T)"}, ["HIDDEN"]) == rec

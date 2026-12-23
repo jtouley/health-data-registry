@@ -49,7 +49,7 @@ AGGREGATED: Final = re.compile(r"^[A-Z]+\(")
 COUNTING: Final = re.compile(r"^(SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(")
 NULL_MARKER: Final = "%null%"
 # What a marker field holds when its figure is shown: a plain number, with grouping commas or a percent sign.
-SHOWN_FIGURE: Final = re.compile(r"\s*-?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?\s*%?\s*")
+SHOWN_FIGURE: Final = re.compile(r"\s*-?(?=\.?\d)(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?\s*%?\s*")
 ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
