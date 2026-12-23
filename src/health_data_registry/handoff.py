@@ -130,8 +130,8 @@ def raw_cited(lake: Path, source: str) -> set[str]:
 
 
 def source_files(lake: Path, source: str) -> list[Path]:
-    """One source's part of a merged lake: its snapshots, records, fetch log and the raw files they name."""
-    own = [f"datasets/{source}", f"raw_records/{source}", f"fetch_log/source={source}"]
+    """One source's part of a merged lake: its snapshots, records, load manifests, fetch log and the raw files they name."""
+    own = [f"datasets/{source}", f"raw_records/{source}", f"landing/{source}", f"fetch_log/source={source}"]
     files = [p for p in lake_files(lake) if any(p.is_relative_to(lake / folder) for folder in own)]
     return files + [p for sha in sorted(raw_cited(lake, source)) if (p := lake / "raw" / sha).is_file()]
 
