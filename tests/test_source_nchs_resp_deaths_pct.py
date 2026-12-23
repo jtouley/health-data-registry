@@ -303,6 +303,12 @@ class _OneRowEngine:
             "rows": [[2026, 1.5, False, status]],
         }
 
+    def manifest(self, _dataset: str) -> Any:
+        """When the copy was fetched, which every engine knows (Engine.manifest)."""
+        from types import SimpleNamespace
+
+        return SimpleNamespace(retrieved_at="2026-11-24T12:00:00+00:00")
+
 
 def test_a_marked_weekly_percent_is_read_as_published_not_as_a_running_total() -> None:
     """Code review #2: rows that aren't running totals carry period_status too, so analysis tells a running total by

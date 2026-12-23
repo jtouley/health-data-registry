@@ -1,5 +1,6 @@
 id: cdc_abcs_meningococcal
 title: Active Bacterial Core surveillance (ABCs) Neisseria meningitidis
+summary: "ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Active Bacterial Core surveillance (ABCs)"
 level: federal

@@ -27,10 +27,12 @@ tags:
 - measles
 - pertussis
 - surveillance
+# BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
-- name: fct_cdc_nndss_weekly
-  version: 0.3.0
-  contractId: fct_cdc_nndss_weekly
+  - name: fct_cdc_nndss_weekly
+    version: 0.3.0
+    contractId: fct_cdc_nndss_weekly
+# END generated ports
 outputPorts:
 - name: vpd_nndss_weekly
   description: Weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles,

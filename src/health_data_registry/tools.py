@@ -63,6 +63,7 @@ from health_data_registry.registry import (
     label_key,
     labelled_caveats,
     norm_label,
+    series_covers_ages,
     spelling_key,
     standing_notes,
     unconfirmed_notes,
@@ -462,6 +463,162 @@ def _measure_words(measure: str | None) -> set[str]:
     return set(norm_label(measure or "").split()) - {"cases"}
 
 
+def _age_group_words(registry: Registry) -> set[str]:
+    """Every word _question_words.yaml lists as naming an age group."""
+    return {norm_label(w) for words in registry.words.age_groups.values() for w in words}
+
+
+def asked_age_groups(registry: Registry, text: str) -> set[str]:
+    """The age groups a question names, from the declared age-group words."""
+    said = set(norm_label(text).split())
+    return {g for g, words in registry.words.age_groups.items() if said & {norm_label(w) for w in words}}
+
+
+def _without_age_words(text: str, age_words: set[str]) -> str:
+    return " ".join(w for w in norm_label(text).split() if w not in age_words)
+
+
+def _as_vaccination(registry: Registry, text: str) -> str:
+    """A question naming an age group and a vaccine no disease shares a name with, with the word for vaccination it
+    means: "childhood MMR" as "childhood MMR vaccination". Any other question as it is."""
+    said = set(norm_label(text).split())
+    names = said & {norm_label(v) for v in registry.words.vaccine_names}
+    words = registry.words.vaccination_words
+    if (
+        not names
+        or not words
+        or said & {*words, *registry.words.coverage_words}
+        or not asked_age_groups(registry, text)
+    ):
+        return text
+    return f"{text} {words[0]}"
+
+
+def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
+    """Whether a question asks for vaccination and names no vaccine ("vaccination", "childhood vaccination"), and
+    this is a coverage series of the ages it names, if it names any: it gets every such series."""
+    covers = series_covers_ages(ds.semantic, s)
+    said = set(_without_age_words(condition, _age_group_words(registry)).split()) - ds.matching.connectors
+    asks = set(registry.words.vaccination_words)
+    if covers is None or s.metric not in ds.semantic.vaccination_coverage:
+        return False
+    if not said & asks or not said <= asks | _gate_words(s):
+        return False
+    # A figure for everyone is no answer to a question about one age group, though it holds them too.
+    ages, of = asked_age_groups(registry, condition), set(covers.groups)
+    return not ages or bool(ages & of and set(registry.words.age_groups) - of)
+
+
+def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
+    """Whether a question names a series, by its words as they are or, for a series that declares covers_ages, once
+    its age words are left out (#204). Age words alone never name a vaccine: something besides the gate words must
+    remain."""
+    if _names_series(ds, s, norm_label(condition)):
+        return True
+    if series_covers_ages(ds.semantic, s) is None:
+        return False
+    beside = _age_group_words(registry)
+    if ds.semantic.vaccination_coverage and s.metric not in ds.semantic.vaccination_coverage:
+        # A series about vaccination that isn't coverage ("vaccination exemption") is named without that word.
+        beside |= set(registry.words.vaccination_words)
+    stripped = _without_age_words(condition, beside)
+    if not stripped or stripped == norm_label(condition):
+        return False
+    said = set(stripped.split())
+    if not (said - _gate_words(s) - ds.matching.connectors):
+        return False
+    return _names_series(ds, s, stripped)
+
+
+def _generic_labels_asking(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """Catalog labels a question names, and when none match, the same after leaving out declared age words."""
+    labels = _generic_labels(registry, ds, condition)
+    if labels:
+        return labels
+    stripped = _without_age_words(condition, _age_group_words(registry))
+    if not stripped or stripped == norm_label(condition):
+        return []
+    if ds.semantic.covers_ages is None and not any(
+        g.covers_ages is not None for g in ds.semantic.generic_series
+    ):
+        return []
+    gate = {w for g in ds.semantic.generic_series for x in g.asked_with for w in norm_label(x).split()}
+    if not (set(stripped.split()) - gate - ds.matching.connectors):
+        return []
+    return _generic_labels(registry, ds, stripped)
+
+
+def _hits_or_asked_with(ds: Dataset, hits: set[str], specific: set[str]) -> list[str]:
+    """Condition-word hits, or the source's declared asked_with words when those are all the question shares."""
+    if hits:
+        return sorted(hits)
+    gate = {w for s in _all_series(ds) for phrase in s.asked_with for w in coverage.words(phrase)}
+    return sorted(specific & gate)
+
+
+def _asked_age_notes(registry: Registry, ds: Dataset, question: str, *, ruled_out: bool) -> list[str]:
+    """When a question names ages this source does not cover, a plain note; the figures are still shown. None for a
+    source ruled out for another reason."""
+    asked_ages = asked_age_groups(registry, question)
+    covered = _source_age_groups(ds)
+    if ruled_out or not asked_ages or covered is None or asked_ages & covered:
+        return []
+    said_ages = ds.semantic.covers_ages.said if ds.semantic.covers_ages else "other ages"
+    return [
+        f"covers {said_ages}; the question asked about {', '.join(sorted(asked_ages))}. "
+        "Its figures are still shown if asked"
+    ]
+
+
+def _source_age_groups(ds: Dataset) -> set[str] | None:
+    """The age groups this source declares, or None when any series covers every age."""
+    groups: set[str] = set()
+    declared = False
+    for g in ds.semantic.generic_series:
+        covers = g.covers_ages or ds.semantic.covers_ages
+        if covers is None:
+            return None
+        declared = True
+        groups.update(covers.groups)
+    for s in ds.semantic.series:
+        covers = series_covers_ages(ds.semantic, s)
+        if covers is None:
+            return None
+        declared = True
+        groups.update(covers.groups)
+    return groups if declared else None
+
+
+def age_mismatch_notes(
+    registry: Registry, condition: str, matches: Sequence[tuple[Dataset, Series]]
+) -> list[str]:
+    """When a question names an age group a matched series does not cover, say so; the figure is still shown."""
+    asked = asked_age_groups(registry, condition)
+    if not asked:
+        return []
+    notes: list[str] = []
+    asked_said = ", ".join(sorted(asked))
+    for ds, s in matches:
+        covers = series_covers_ages(ds.semantic, s)
+        if covers is None or asked & set(covers.groups):
+            continue
+        notes.append(
+            f"'{s.label}' covers {covers.said}. The question asked about {asked_said}. "
+            f"The figure is still shown ({ds.id})."
+        )
+    return list(dict.fromkeys(notes))
+
+
+def _names(
+    registry: Registry, ds: Dataset, s: Series, condition: str, measure: str | None, source_id: str | None
+) -> bool:
+    """Whether a question names a series and may get it, or asks for every vaccine and this is one's coverage."""
+    if _asks_every_vaccine(registry, ds, s, condition):
+        return True
+    said = norm_label(condition)
+    return _gate_open(ds, s, said, measure, source_id) and _names_series_of_ages(registry, ds, s, condition)
+
+
 def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
     """The publisher's own label the series reads, where it holds the series' disease word and more ("Zoster
     (Shingles)" for "Shingles vaccination")."""
@@ -483,8 +640,11 @@ def series_for(
     kind "plain" (the default, used by get_series) leaves out weekly and age-specific series, so a year is never
     built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
     with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them,
-    or one pinned to its source (_gate_open).
+    or one pinned to its source (_gate_open). A series that declares covers_ages is also named when the question's
+    other words name it and the age words are left out, so "childhood Tdap vaccination" still finds the Tdap series,
+    and "childhood vaccination" finds every coverage series of children (#204).
     """
+    condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     found: list[tuple[Dataset, Series]] = []
 
@@ -500,12 +660,12 @@ def series_for(
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and _names_series(ds, s, want)]
+        matched = [s for s in ds.semantic.series if _names(registry, ds, s, condition, measure, source_id)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in _generic_labels(registry, ds, condition):
+        for label in _generic_labels_asking(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     return found
 
@@ -581,6 +741,7 @@ def gated_out(
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
     asked again with the word. Never read here."""
+    condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     said = set(want.split())
     out: list[tuple[Dataset, Series]] = []
@@ -596,6 +757,7 @@ def gated_out(
             if (
                 s.asked_with
                 and not asks_for(s, said, ds.matching)
+                and not _asks_every_vaccine(registry, ds, s, condition)
                 and _names_match(want, {s.condition, s.label})
             ):
                 out.append((ds, s))
@@ -633,7 +795,10 @@ def gated_hints(
         words = set(norm_label(s.asked_with[0]).split())
         base = s.condition if words <= said else condition
         ask = f"{base} {s.asked_with[0]}"
-        if s.offered_when_pinned and words & said:  # a narrower group of the one asked for: its own name
+        # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
+        # name it (an earlier edition's).
+        unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
+        if s.offered_when_pinned and (words & said or unnamed):
             ask = s.condition
         asks.setdefault((ds.id, ask), []).append(s)
     out = []
@@ -2400,13 +2565,40 @@ def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
     return list(dict.fromkeys(split))
 
 
-def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, bool]:
+def _kinds_asked(registry: Registry, question: str) -> list[str]:
+    """The kinds of subgroup (sex, age group, race and ethnicity) a question's words ask by."""
+    words = registry.words.subgroup_question_words
+    return [kind for kind, ws in words.items() if coverage.phrase_pattern(ws).search(question)]
+
+
+def _printed_inside(
+    registry: Registry, ds: Dataset, kind: str, kinds: Sequence[str], question: str
+) -> str | None:
+    """The other kind a source prints this split inside, when the question names neither that kind nor one of its
+    groups ("Black men" names a race and ethnicity group): then the split alone is not one the source answers."""
+    declared = [b for b in ds.semantic.breakdowns if b.by == kind and not b.own_groups]
+    if not declared or any(b.printed_within is None for b in declared):
+        return None
+    for inside in (b.printed_within for b in declared if b.printed_within):
+        groups = {g for b in ds.semantic.breakdowns if b.by == inside for g in b.label_groups.values()}
+        synonyms = registry.words.subgroup_words.get(inside, {})
+        words = [w for g in sorted(groups) for w in [g, *synonyms.get(g, [])]]
+        if inside in kinds or (words and coverage.phrase_pattern(words).search(question)):
+            return None
+    return declared[0].printed_within
+
+
+def _subgroup_reason(
+    registry: Registry, ds: Dataset, kind: str, kinds: Sequence[str] = (), question: str = ""
+) -> tuple[str, bool]:
     """Why a source can or can't answer a question asked by one subgroup kind, as (reason, rules it out); ("",
     False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
     said = breakdown_words(kind)
     declared = [b for b in ds.semantic.breakdowns if b.by == kind]
+    if inside := _printed_inside(registry, ds, kind, kinds, question):
+        return f"publishes figures by {said} only within each {breakdown_words(inside)} group", True
     if any(not b.own_groups for b in declared):
         return "", False
     if declared:  # only the groups its series are each a figure for, never every group of this kind
@@ -2860,7 +3052,8 @@ def suggest_datasets(
     unread, rest = _set_aside(question, rest, named, unplaced)
     if unread:  # judged as the places that can be read; each name set aside gets a part of its own (#904)
         unplaced = [w for w in unplaced if w not in {u.word for u in unread}]
-    low = rest.lower()
+    low = _as_vaccination(registry, rest).lower()
+    implied = coverage.words(low) - coverage.words(rest)  # words read into the question never rank a source
     levels = {lvl for w, lvl in _GEO_WORDS.items() if re.search(rf"\b{w}\b", low)} | {
         _level(k) for _, k in named
     }
@@ -2913,7 +3106,7 @@ def suggest_datasets(
     # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
     # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
     described = {w for w in topic_words if w in said}
-    specific -= {w.lower() for w in death_words} | said
+    specific -= {w.lower() for w in death_words} | said | _age_group_words(registry)
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -2948,7 +3141,7 @@ def suggest_datasets(
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
-        hits = sorted(hits_by_source[e.id])
+        hits = _hits_or_asked_with(ds, hits_by_source[e.id], specific)
         why_not: list[str] = []
         unknown: list[str] = []
         if gbd_measure:
@@ -3056,12 +3249,12 @@ def suggest_datasets(
         # offered, never the lead (#1021).
         beside_gate = _beside_gate(registry, ds, hits, asked, gate_asked)
         why_not.extend(_gated_why(registry, ds, hits, asked, topic_words))
-        for kind, ws in registry.words.subgroup_question_words.items():
-            if coverage.phrase_pattern(ws).search(low):
-                split_why, rules_out = _subgroup_reason(registry, ds, kind)
-                subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
-                if split_why:
-                    (why_not if rules_out else unknown).append(split_why)
+        kinds = _kinds_asked(registry, low)
+        for kind in kinds:
+            split_why, rules_out = _subgroup_reason(registry, ds, kind, kinds, low)
+            subgroup_why.setdefault(e.id, {})[kind] = (split_why, rules_out)
+            if split_why:
+                (why_not if rules_out else unknown).append(split_why)
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
             not_served.add(e.id)
@@ -3114,13 +3307,15 @@ def suggest_datasets(
         context = len(described & cov.label_words)
         years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         fit = _direct_fit(ds, named_labels, picked) if role == "direct" else "fits"
+        # The ages a source covers are declared, not unknown: they go in the reason and leave the verdict alone.
+        ages = _asked_age_notes(registry, ds, low, ruled_out=bool(why_not))
         why = _with_gate_note(
-            gate_note, "; ".join(why_not or unknown) or "; ".join([fit, *dict.fromkeys(partly)])
+            gate_note, "; ".join([*(why_not or unknown or [fit, *dict.fromkeys(partly)]), *ages])
         )
         roles[e.id] = role
         rows.append([e.id, can, why, supports,
-                     (len(unknown), -len(hits), -context, -years_held,
-                      sum(u.startswith(UNDECLARED_PLACES) for u in unknown)),
+                     (len(unknown), -len(set(hits) - implied), -context, -years_held,
+                      sum(u.startswith(UNDECLARED_PLACES) for u in unknown), bool(ages)),
                      *provenance_fields(ds, engine).values()])  # fmt: skip
 
     _covariates_beside_disease(registry, rows)
@@ -3172,8 +3367,9 @@ def suggest_datasets(
     def order(r: list[Any]) -> tuple[Any, ...]:
         # A source unknown only because it declares no places yet ranks with the sources that fit, by the words it
         # matches, and keeps its verdict (#290; #798 declares their places). Then fewest other unknowns, most
-        # condition words matched, most of the question's other words its labels hold.
-        unknowns, hits, context, years_held, undeclared = r[4]
+        # condition words matched, then the sources of the ages asked (or that declare none) before those of other ages
+        # only, then most of the question's other words its labels hold.
+        unknowns, hits, context, years_held, undeclared, other_ages = r[4]
         only_places = r[1] == "unknown" and unknowns == undeclared
         # Among sources that match as well, for a question that names a place, one that declares it ranks before one
         # whose places are undeclared; a question that names none asks nothing of their places.
@@ -3181,6 +3377,7 @@ def suggest_datasets(
             0 if only_places else rank[r[1]],
             unknowns - undeclared,
             hits,
+            other_ages,
             context,
             years_held,
             rank[r[1]] if named else 0,
@@ -3571,6 +3768,19 @@ def _span_held(ds: Dataset) -> str:
     return f"{start} onward" if end is None else _year_span([start, end])
 
 
+def _covering_a_place(registry: Registry, listing: list[str], q: Asked) -> list[str]:
+    """The listed sources whose groups can stand for the question's. One that covers none of the places asked about
+    can't split its figures for them (a Michigan-only race table says nothing about Ohio by race), unless none of
+    the listed sources covers one, when they are all kept."""
+    keys = [k for _, k in q.named]
+    placed = [
+        sid
+        for sid in listing
+        if not keys or any(coverage.declared_coverage(registry.get(sid)).holds(k) is not False for k in keys)
+    ]
+    return placed or listing
+
+
 def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]:
     """Which parts of the question the declarations can answer, each with one status (FEASIBILITY) and its reason
     in plain words. Read only from what suggest_datasets already found and the sources' declared coverage: nothing
@@ -3715,9 +3925,10 @@ def _feasibility(registry: Registry, q: Asked, f: Found) -> list[dict[str, str]]
                 "row's own status (period_status)",
             )
         )
+    placed = _covering_a_place(registry, listing, q)
     for kind in q.subgroups:
         said = breakdown_words(kind)
-        why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in listing}
+        why = {sid: f.subgroup_why.get(sid, {}).get(kind, ("", False)) for sid in placed}
         publishes = [sid for sid, (reason, _) in why.items() if not reason]
         if able := [sid for sid in publishes if sid in direct]:
             out.append(
@@ -4677,6 +4888,9 @@ def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
     return [number[r] for r in roots]
 
 
+_ROWS_BELOW = "and the rows of each are below"
+
+
 def _conditions_named(
     condition: str, matches: Sequence[tuple[Dataset, Series]], also: Sequence[str] = ()
 ) -> list[str]:
@@ -4692,7 +4906,7 @@ def _conditions_named(
         by_condition.setdefault(s.condition, []).append(ds.id)
     named = "; ".join(f"{c} ({', '.join(dict.fromkeys(v))})" for c, v in list(by_condition.items())[:20])
     return [
-        f"'{condition}' names {len(by_condition)} different conditions here, and the rows of each are below, "
+        f"'{condition}' names {len(by_condition)} different conditions here, {_ROWS_BELOW}, "
         f"labelled in the condition column; they are different conditions, so read them apart. {named}. What "
         "to do next: To see one condition only, ask again with its name as written here.",
         *also,
@@ -4900,6 +5114,7 @@ def get_series(
     matches = with_linked(registry, matches, measure)
     hints = gated_hints(registry, condition, source_id, measure)
     notes: list[str] = _conditions_named(condition, matches, hints)
+    notes += age_mismatch_notes(registry, condition, matches)
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)
@@ -5076,7 +5291,10 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
 # note, never an empty table that reads as "no cases" (ADR 0018: shown and qualified, not hidden).
 NOTHING_READ: dict[str, list[str]] = {
     "refused": ["source_unreadable"],
-    "next_step": ["Follow the step in each source's note above."],
+    "next_step": [
+        "Follow the step in each source's note above, or read the publisher's own page instead: describe_dataset gives "
+        "each source's link."
+    ],
 }
 # What happened, said as a note of its own before that step.
 NOTHING_READ_NOTE = "None of the sources that report it could be read here, so no numbers are shown."
@@ -5084,6 +5302,7 @@ NOTHING_READ_NOTE = "None of the sources that report it could be read here, so n
 
 def nothing_read(columns: list[str], notes: list[str]) -> Result:
     """get_series's answer when every source that reports it failed (NOTHING_READ)."""
+    notes = [n for n in notes if _ROWS_BELOW not in n]  # there are none
     return Result(
         columns, [], [NOTHING_READ_NOTE, *notes], extra={k: list(v) for k, v in NOTHING_READ.items()}
     )

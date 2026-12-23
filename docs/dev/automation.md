@@ -9,7 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
 | [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
@@ -79,7 +79,16 @@ ends green with a notice and does nothing. Each starts working on its next run a
    **last-good** (main only) finds, for each public source with no new pull in this run, its newest pull from a
    refresh whose commit is on main and whose release was published (`scripts/last_good.py`). That covers a publisher
    that was down and a run that asked for only some sources. A pull the gate held is never used. One made under an
-   earlier contract is pulled again. The kept pull goes through the same build, tests and gate as a new one, and its
+   earlier contract is rebuilt under the current one from the pull's own raw bytes (`raw/<sha256>`), with no
+   network: a new snapshot with the same URLs, hashes and retrieval dates, so it never looks freshly fetched, whose
+   manifest names the snapshot it came from (`rebuilt_from`). The build's checks and the release's file checks run
+   on it; the publisher is not asked, so `check-contracts` does not. It is pulled again instead, and the run stops
+   if that fails too, when the rebuild can't be done: a check fails, a saved file is left unread, or the raw records
+   would differ from the kept ones (hard rule 15). Some sources always need their publisher for this: a Socrata
+   source whose contract adds, drops or renames a source field (its `$select`, and so its address, changes), one
+   whose type follows redirects itself (only the last address is saved), and a listing. A kept pull the row guard
+   refuses as person-level (hard rule 4) is deleted from the run, which stops for a maintainer to look.
+   The kept pull goes through the same build, tests and gate as a new one, and its
    own retrieval date shows in every answer. A public source with no published pull still holds the release.
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
@@ -133,7 +142,8 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 ### Crawl retry and report (`crawl-report.yml`)
 
 `scripts/crawl_slo.py` reads the crawls' own runs, so a crawl that never started counts as a miss. Its settings are in
-`control_plane/crawl_slo.yaml`, and it never blocks a release.
+`control_plane/crawl_slo.yaml`, and it never blocks a release. There a workflow's `sources` can be catalog fields and
+their values (`{private_store: records}`), so the report follows the catalog.
 
 - **Retries happen at two levels.** Within a job, the fetcher waits for the publisher's `Retry-After`, or else backs off
   2, 4, 8 ... seconds with jitter. Across a run, the second pass reruns only the failed jobs, an hour after the run
@@ -236,9 +246,10 @@ summary then names the dataset to create, e.g. `jtouley/health-data-registry-pri
 ### Private-store fill (`fill-private.yml`)
 
 A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
-dataset. Today that is `mdhhs_sti_county` and the two editions of MDHHS's HIV tables (`mdhhs_hiv_trends`,
-`mdhhs_hiv_trends_2015_2024`; one PDF each, read in a browser, so the job runs in Playwright's image):
-michigan.gov's terms forbid copying, and the maintainer decided on
+dataset. The job lists them from the catalog (`private_store: records`): today `mdhhs_sti_county` and the two
+editions of MDHHS's HIV tables (`mdhhs_hiv_trends`, `mdhhs_hiv_trends_2015_2024`) and of its STI trends tables
+(`mdhhs_sti_trends`, `mdhhs_sti_trends_2015_2024`), one PDF each, read in a browser, so the job runs in Playwright's
+image: michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
 (`fail-fast: false`, 60-minute timeout, its own concurrency group) runs
 `health-data-registry fill-private <source>`, which stores one partition per declared place

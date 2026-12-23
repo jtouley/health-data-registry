@@ -16,7 +16,8 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, stats, tools
-from health_data_registry.query import PART_YEAR, Engine, QueryRefused
+from health_data_registry.period_status import PART_YEAR
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import LOGICAL_TYPES, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch

@@ -386,7 +386,10 @@ def test_a_daily_count_is_read_by_year_and_a_part_year_says_so(monkeypatch: pyte
         "source": {},
         "method": "",
     }
-    eng = cast(Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out))
+    fetched = SimpleNamespace(retrieved_at="2026-11-24T12:00:00+00:00")
+    eng = cast(
+        Any, SimpleNamespace(registry=reg, query_metric=lambda *a, **k: out, manifest=lambda _id: fetched)
+    )
     rows, missing = analysis.read_series(eng, ds, s, ["Detroit"], None, None)
     assert missing == [] and [(o.year, o.value, o.suppressed) for o in rows] == [
         (2021, 50, 1),
@@ -460,7 +463,7 @@ def test_a_note_for_a_figure_is_said_beside_it_with_any_flag() -> None:
     note = SimpleNamespace(name="figure_note")
     flag = SimpleNamespace(name="flag")
     for given, want in (((None, None), ["fell"]), ((flag, None), ["*; fell"])):
-        said = _cell_flag_sql("n", cast(Any, given[0]), None, said=cast(Any, note))
+        said = _cell_flag_sql("n", cast(Any, given[0]), None, None, None, cast(Any, note))
         rows = duckdb.sql(f"SELECT {said} FROM (VALUES (5, '*', 'fell')) t(n, flag, figure_note)").fetchall()
         assert [r[0] for r in rows] == want
 

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_atlasplus_sti.odcs.yaml
     contract_id: fct_cdc_atlasplus_sti
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -150,11 +150,8 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_sti_transmission_category_filled
-        config:
-          severity: warn
+    constraints:
+    - type: not_null
   - name: cases
     data_type: bigint
     description: CDC's count of reported cases, as sent; empty where CDC sent none, never a zero in its place.

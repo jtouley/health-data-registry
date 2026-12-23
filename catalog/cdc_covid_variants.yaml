@@ -1,5 +1,6 @@
 id: cdc_covid_variants
 title: SARS-CoV-2 Variant Proportions
+summary: "SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases, Coronavirus and Other Respiratory Viruses Division (CORVD) Laboratory Branch: national SARS-CoV-2 genomic surveillance"
 level: federal

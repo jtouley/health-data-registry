@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -144,7 +144,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -714,7 +714,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_arbonet_eee.odcs.yaml
       load: snapshot
       load_key: []
@@ -786,7 +786,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_arbonet_jcv.odcs.yaml
       load: snapshot
       load_key: []
@@ -857,7 +857,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_arbonet_lac.odcs.yaml
       load: snapshot
       load_key: []
@@ -928,7 +928,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_arbonet_pow.odcs.yaml
       load: snapshot
       load_key: []
@@ -999,7 +999,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_arbonet_sle.odcs.yaml
       load: snapshot
       load_key: []
@@ -1070,7 +1070,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_arbonet_wnv.odcs.yaml
       load: snapshot
       load_key: []
@@ -9472,6 +9472,229 @@ sources:
         body rows on its page, 1 for the first row under the first section (metadata the adapter adds). It keeps
         apart rows MDHHS printed alike (the blank footer row) and keeps the printed order; compare reads on place,
         statistic, section, sex and year, never on table_row.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_sti_trends
+    description: 'Raw records of STIs in Michigan, 2016-2025: MDHHS Annual Review of STI Trends tables as the adapter
+      hands them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (label_columns).
+      Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server reads
+      the publisher''s records from this source''s own private copy, or from the publisher for a place the copy
+      doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_sti_trends.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - cell_text
+      - change_years
+      - column_header
+      - data_as_of
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - edition
+      - measure
+      - page_notes
+      - page_number
+      - parent_label
+      - row_label
+      - row_note
+      - row_number
+      - section
+      - table_title
+      live_only: true
+    columns:
+    - name: cell_text
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into value (The
+        figure as printed, read as a number; statistic says whether it is a count of new diagnoses or MDHHS''s rate
+        per 100,000. Empty only where the cell holds something else (value_flag).); value_flag (The cell''s text
+        where it isn''t a number, as printed; the report explains no such mark.)'
+    - name: change_years
+      data_type: varchar
+      description: Publisher field change_years, as text; read into change_years (The years MDHHS's average annual
+        percent change covers, as printed over that column.)
+    - name: column_header
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
+        into year (Year of diagnosis, as printed over the column.)'
+    - name: data_as_of
+      data_type: varchar
+      description: Publisher field data_as_of, as text; read into data_as_of (The date the report says its data
+        are as of, as printed.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The PDF''s address (metadata the adapter adds).)'
+    - name: edition
+      data_type: varchar
+      description: Publisher field edition, as text; read into edition (The edition's years as the report's cover
+        prints them.)
+    - name: measure
+      data_type: varchar
+      description: 'Publisher field measure, as text; read into measure (The line''s measure as printed: count or
+        rate.)'
+    - name: page_notes
+      data_type: varchar
+      description: Publisher field page_notes, as text; read into page_notes (The footnotes of the page, as printed.)
+    - name: page_number
+      data_type: varchar
+      description: Publisher field page_number, as text; read into page_number (The page of the PDF (metadata the
+        adapter adds).)
+    - name: parent_label
+      data_type: varchar
+      description: 'Publisher field parent_label, as text; read into parent_label (Empty here: no line of this report
+        is set in under another.)'
+    - name: row_label
+      data_type: varchar
+      description: Publisher field row_label, as text; read into row_label (The row's label, as printed, footnote
+        digits included.)
+    - name: row_note
+      data_type: varchar
+      description: Publisher field row_note, as text; read into row_note (Text printed on the line beside its figures
+        (MDHHS's trend statement), as printed.)
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The printed line's place among the
+        report's lines of figures, from 1.)
+    - name: section
+      data_type: varchar
+      description: Publisher field section, as text; read into section (The heading above the block, as printed;
+        empty on a table's first rows.)
+    - name: table_title
+      data_type: varchar
+      description: Publisher field table_title, as text; read into table_title (The table's title, as printed.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_sti_trends_2015_2024
+    description: 'Raw records of STIs in Michigan, 2015-2024: MDHHS Annual Review of STI Trends tables (earlier
+      edition) as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
+      staging reshapes it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake
+      or a public release. The server reads the publisher''s records from this source''s own private copy, or from
+      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
+      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
+      source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - cell_text
+      - change_years
+      - column_header
+      - data_as_of
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - edition
+      - measure
+      - page_notes
+      - page_number
+      - parent_label
+      - row_label
+      - row_note
+      - row_number
+      - section
+      - table_title
+      live_only: true
+    columns:
+    - name: cell_text
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into value (The
+        figure as printed, read as a number; statistic says whether it is a count of new diagnoses or MDHHS''s rate
+        per 100,000. Empty only where the cell holds something else (value_flag).); value_flag (The cell''s text
+        where it isn''t a number, as printed; the report explains no such mark.)'
+    - name: change_years
+      data_type: varchar
+      description: Publisher field change_years, as text; read into change_years (The years MDHHS's average annual
+        percent change covers, as printed over that column.)
+    - name: column_header
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
+        into year (Year of diagnosis, as printed over the column.)'
+    - name: data_as_of
+      data_type: varchar
+      description: Publisher field data_as_of, as text; read into data_as_of (The date the report says its data
+        are as of, as printed.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The PDF''s address (metadata the adapter adds).)'
+    - name: edition
+      data_type: varchar
+      description: Publisher field edition, as text; read into edition (The edition's years as the report's cover
+        prints them.)
+    - name: measure
+      data_type: varchar
+      description: 'Publisher field measure, as text; read into measure (The line''s measure as printed: count or
+        rate.)'
+    - name: page_notes
+      data_type: varchar
+      description: Publisher field page_notes, as text; read into page_notes (The footnotes of the page, as printed.)
+    - name: page_number
+      data_type: varchar
+      description: Publisher field page_number, as text; read into page_number (The page of the PDF (metadata the
+        adapter adds).)
+    - name: parent_label
+      data_type: varchar
+      description: 'Publisher field parent_label, as text; read into parent_label (Empty here: no line of this report
+        is set in under another.)'
+    - name: row_label
+      data_type: varchar
+      description: Publisher field row_label, as text; read into row_label (The row's label, as printed, footnote
+        digits included.)
+    - name: row_note
+      data_type: varchar
+      description: Publisher field row_note, as text; read into row_note (Text printed on the line beside its figures
+        (MDHHS's trend statement), as printed.)
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The printed line's place among the
+        report's lines of figures, from 1.)
+    - name: section
+      data_type: varchar
+      description: Publisher field section, as text; read into section (The heading above the block, as printed;
+        empty on a table's first rows.)
+    - name: table_title
+      data_type: varchar
+      description: Publisher field table_title, as text; read into table_title (The table's title, as printed.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
