@@ -292,9 +292,10 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
     )
 
 
-def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None]:
-    """The columns that qualify a published figure: its text as printed, and the number printed beside it."""
-    return ds.contract.display_column(column), ds.contract.margin_column(column)
+def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, Column | None]:
+    """The columns that qualify a published figure: its text as printed, the number printed beside it, and its note."""
+    c = ds.contract
+    return c.display_column(column), c.margin_column(column), c.note_column(column)
 
 
 def _cell_flag_sql(
@@ -303,6 +304,7 @@ def _cell_flag_sql(
     note: Column | None,
     shown_as: Column | None = None,
     margin: Column | None = None,
+    said: Column | None = None,
 ) -> str:
     """What a published cell's flag column says, as SQL: the publisher's flag; its row note, where the cell is empty;
     and, where the text it prints for the figure ('<0.01 [<0.01 - <0.1]') makes it a limit, that text and what it
@@ -323,6 +325,8 @@ def _cell_flag_sql(
             f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
             f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
         )
+    if said is not None:
+        parts.append(_q(said.name))
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
 
 

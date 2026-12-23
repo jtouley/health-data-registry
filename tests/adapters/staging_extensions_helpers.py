@@ -23,6 +23,8 @@ def row_level_staging_is_refused(name: str) -> None:
                              {"Age", "Sex", "Year", "Week"}),
         "column_groups": ({"keep": ["Age", "Sex"], "key_field": "Year", "value_names": ["Onset "],
                            "groups": {"2024": ["Onset 2024"]}, "covers": "Onset .*"}, {"Age", "Sex", "Onset 2024"}),
+        "label_columns": ({"columns": {"Onset date": [{"when": {"Age": "([0-9]+)"}, "from": "Age", "then": r"\1"}]}},
+                          {"Age", "Sex"}),
     }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):
