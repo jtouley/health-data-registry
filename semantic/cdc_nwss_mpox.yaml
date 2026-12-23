@@ -11,9 +11,10 @@ dimensions:
 - name: sample_date
   column: sample_collect_date
   type: time
+  grain: week
   non_additive: true
   non_additive_reason: one sample's concentration can't be added to another's
-  description: The day the sample was collected.
+  description: The day the sample was collected; read as the MMWR week it falls in.
 - name: place
   column: state_territory
   type: categorical

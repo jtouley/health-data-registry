@@ -963,6 +963,7 @@ def get_trend(
                 split_at |= inside
             else:
                 crossed |= inside
+            notes += _pooled(ds, place, mine_all, weekly=weekly)
             for mine in parts:
                 # Each fitted part lists only its own points left out, never another part's or place's.
                 rows.append(_published_trend_row(ds, s, place, mine, weekly, include_provisional, []))
@@ -1022,6 +1023,18 @@ def get_trend(
         [*notes, *prior, *run.notes, *_source_notes(engine, run.used, run.conditions)],
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
+
+
+def _pooled(ds: Dataset, place: str, points: Sequence[Point], *, weekly: bool) -> list[str]:
+    """What to say when a line is fitted through several figures for one period (groups, sampling sites): it is
+    computed, and said to be no one series' trend (ADR 0018)."""
+    if len({p.when.label if weekly else p.when.year for p in points}) == len(points):
+        return []
+    return [
+        f"{ds.id}: {place} has more than one figure for some periods (get_series shows each with what tells it "
+        "apart, such as its group or sampling site), and this line is fitted through all of them together. It is "
+        "not one group's or one site's trend: ask for one of them for that."
+    ]
 
 
 def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:

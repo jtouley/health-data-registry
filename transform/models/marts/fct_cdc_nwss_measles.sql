@@ -22,7 +22,8 @@ select
   "lod_sewage" as "lod_sewage",
   "pcr_target_detect" as "pcr_target_detect",
   "date_updated" as "date_updated",
+  case when "pcr_target_avg_conc" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "pcr_target_avg_conc_status",
   "period_status" as "period_status",
-  "_snapshot_id" as "_snapshot_id",
-  "_raw_sha256" as "_raw_sha256"
+  "_snapshot_id" as "snapshot_id",
+  "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_nwss_measles') }}

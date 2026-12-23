@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from health_data_registry import analysis
 from tests.fixture_lake_helpers import fixture_records, live_engine, registry, series, suggested
 
 SOURCES = {
@@ -44,3 +45,25 @@ def test_a_sample_with_nothing_detected_stays_zero_and_sites_are_never_added(tmp
     engine = live_engine(tmp_path, "cdc_nwss_measles")
     rows = series(engine, condition="measles wastewater", source_id="cdc_nwss_measles")
     assert sorted(r["value"] for r in rows) == [0.0, 1500.5]
+
+
+def test_a_trend_through_several_sites_says_it_pools_them(tmp_path: Path) -> None:
+    """The line is computed when asked (hard rule 2), and said to be no one site's trend."""
+    michigan = next(r for r in fixture_records("cdc_nwss_measles") if r["state_territory"] == "mi")
+    two_sites = [
+        {**michigan, "site": site, "sample_id": f"{site}-{day}", "sample_collect_date": f"2026-{day}"}
+        for site in ("9001", "9003")
+        for day in ("09-07", "10-05", "11-02", "12-07")
+    ]
+    engine = live_engine(tmp_path, "cdc_nwss_measles", two_sites)
+    out = analysis.get_trend(
+        engine.registry,
+        engine,
+        condition="Measles in wastewater",
+        location="Michigan",
+        year_start=2026,
+        year_end=2026,
+        fmt="json",
+    )
+    assert isinstance(out, dict), out
+    assert any("It is not one group's or one site's trend" in n for n in out["notes"]), out["notes"]

@@ -49,7 +49,7 @@ metrics:
   uncertainty: none
   uncertainty_reason: CDC publishes no interval and no visit counts for these percents.
 series:
-- condition: COVID-19
+- condition: COVID-19 emergency department visits
   label: COVID-19 percent of emergency department visits, by demographic group (NSSP, United States)
   metric: weekly_percent_of_ed_visits_in_group
   measure: percent
@@ -58,7 +58,7 @@ series:
   location_dimension: place
   time_dimension: week_ending
   asked_with: &id001 [emergency, ED visits, ER visits, emergency department visits, emergency room visits, NSSP]
-- condition: Influenza
+- condition: Influenza emergency department visits
   label: Influenza percent of emergency department visits, by demographic group (NSSP, United States)
   metric: weekly_percent_of_ed_visits_in_group
   measure: percent
@@ -67,7 +67,7 @@ series:
   location_dimension: place
   time_dimension: week_ending
   asked_with: *id001
-- condition: RSV
+- condition: RSV emergency department visits
   label: RSV percent of emergency department visits, by demographic group (NSSP, United States)
   metric: weekly_percent_of_ed_visits_in_group
   measure: percent
@@ -76,7 +76,7 @@ series:
   location_dimension: place
   time_dimension: week_ending
   asked_with: *id001
-- condition: Combined
+- condition: Combined emergency department visits
   label: Combined percent of emergency department visits, by demographic group (NSSP, United States)
   metric: weekly_percent_of_ed_visits_in_group
   measure: percent

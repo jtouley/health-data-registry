@@ -36,7 +36,7 @@ schema:
         keyedBy: label
       time:
         column: sample_collect_date
-        grain: day
+        grain: week
   - property: source
     value: cdc_nwss_h5
   - property: totalRows
@@ -259,6 +259,23 @@ schema:
       value: attribute
     - property: sourceField
       value: date_updated
+  - name: pcr_target_avg_conc_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published pcr_target_avg_conc in this row: ''published'', or ''not published:
+      the publisher''s cell is empty''. Every row is kept.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: pcr_target_avg_conc
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
   - name: period_status
     physicalType: VARCHAR
     logicalType: string
@@ -269,7 +286,7 @@ schema:
     customProperties:
     - property: role
       value: attribute
-  - name: _snapshot_id
+  - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -278,7 +295,9 @@ schema:
     customProperties:
     - property: role
       value: attribute
-  - name: _raw_sha256
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -287,6 +306,8 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    - property: sourceField
+      value: _raw_sha256
 customProperties:
 - property: unreliableRule
   value:
