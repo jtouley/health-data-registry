@@ -57,7 +57,7 @@ unit_tests:
   expect:
     rows:
     - {sheet_row: 5, condition: HIV, row_level: group, persons_living_with_hiv: 300, persons_living_with_hiv_caution: "as published", prevalence_rate_caution: "as published", is_total_row: false}
-    - {sheet_row: 44, condition: HIV, row_level: group, persons_living_with_hiv: 4, persons_living_with_hiv_caution: "fewer than 12, interpret with caution (CDC)", prevalence_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 44, condition: HIV, row_level: group, persons_living_with_hiv: 4, persons_living_with_hiv_caution: "fewer than 12, interpret with caution (CDC)", prevalence_rate_caution: "no rate published", is_total_row: false}
     - {sheet_row: 25, condition: HIV, row_level: group, persons_living_with_hiv: 11, persons_living_with_hiv_caution: "fewer than 12, interpret with caution (CDC)", prevalence_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
     - {sheet_row: 30, condition: HIV, row_level: group, persons_living_with_hiv: 12, persons_living_with_hiv_caution: "as published", prevalence_rate_caution: "as published", is_total_row: false}
     - {sheet_row: 45, condition: HIV, row_level: "transmission subtotal", persons_living_with_hiv: 304, persons_living_with_hiv_caution: "as published", prevalence_rate_caution: "as published", is_total_row: true}

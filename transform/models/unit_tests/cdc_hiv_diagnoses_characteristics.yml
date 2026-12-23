@@ -57,7 +57,7 @@ unit_tests:
   expect:
     rows:
     - {sheet_row: 5, condition: HIV, row_level: group, diagnoses: 300, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
-    - {sheet_row: 44, condition: HIV, row_level: group, diagnoses: 4, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 44, condition: HIV, row_level: group, diagnoses: 4, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "no rate published", is_total_row: false}
     - {sheet_row: 25, condition: HIV, row_level: group, diagnoses: 11, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
     - {sheet_row: 30, condition: HIV, row_level: group, diagnoses: 12, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
     - {sheet_row: 45, condition: HIV, row_level: "transmission subtotal", diagnoses: 304, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: true}
