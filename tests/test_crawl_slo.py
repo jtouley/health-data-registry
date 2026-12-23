@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import re
 import sys
 import urllib.error
 from datetime import UTC, datetime, timedelta
@@ -134,25 +136,26 @@ def test_a_source_fetched_but_not_kept_or_never_started_is_a_miss(slo: ModuleTyp
     assert "did not run" in slo.pull(held, "weekly.yml", rule, "one", []).reason
 
 
-def test_a_run_for_another_source_doesnt_hide_the_reason(slo: ModuleType) -> None:
+def test_a_run_for_another_source_doesnt_hide_the_reason(slo: ModuleType, catalog: Path) -> None:
     hub = Hub(weekly=[run(1, day=22, Fetch_one="failure: it answered 503", Publish="success"),
                       run(2, day=23, Fetch_new="success", Publish="success")])  # fmt: skip
-    pulls = {p.source: p for p in slo.measure(hub, CONFIG, ["one", "new"], AT)}
+    (catalog / "new.yaml").write_text("id: new\nhosting: public\n", encoding="utf-8")
+    pulls = {p.source: p for p in slo.measure(hub, CONFIG, catalog, AT)}
     assert pulls["new"].ok and pulls["one"].reason == "it answered 503" and pulls["one"].url.endswith("/1")
 
 
-def test_last_weeks_pull_is_never_this_weeks(slo: ModuleType) -> None:
+def test_last_weeks_pull_is_never_this_weeks(slo: ModuleType, catalog: Path) -> None:
     """Wednesday's late run is within eight days of the next report, and is still last week's."""
     late = run(1, day=16, hour=23, Fetch_one="success", Publish="success")
     hub = Hub(weekly=[late], daily=[run(2, hour=14, Read_two="success")])
-    got = [slo.measure(hub, CONFIG, ["one"], AT.replace(day=day))[0].ok for day in (17, 24)]
+    got = [slo.measure(hub, CONFIG, catalog, AT.replace(day=day))[0].ok for day in (17, 24)]
     assert got == [True, False]
 
 
-def test_an_earlier_good_run_since_it_was_due_counts(slo: ModuleType) -> None:
+def test_an_earlier_good_run_since_it_was_due_counts(slo: ModuleType, catalog: Path) -> None:
     hub = Hub(weekly=[run(1, day=22, Fetch_one="success", Publish="success"),
                       run(2, day=23, Fetch_one="failure", Publish="skipped")])  # fmt: skip
-    pulls = {p.source: p for p in slo.measure(hub, CONFIG, ["one"], AT)}
+    pulls = {p.source: p for p in slo.measure(hub, CONFIG, catalog, AT)}
     assert pulls["one"].ok and not pulls["two_x"].ok
 
 
@@ -201,12 +204,12 @@ def test_retry_runs_a_crawl_again_that_ran_out_of_time(slo: ModuleType) -> None:
     assert hub.sent == ["POST /repos/o/r/actions/runs/1/rerun-failed-jobs"]
 
 
-def test_a_run_of_chosen_years_counts_for_nothing(slo: ModuleType) -> None:
+def test_a_run_of_chosen_years_counts_for_nothing(slo: ModuleType, catalog: Path) -> None:
     narrow = {"display_title": "Crawl (2021 only)"}
     good = run(2, day=23, Fetch_one="success", Publish="success") | narrow
     failed = run(1, day=22, hour=14, Fetch_one="failure: it answered 503", Publish="skipped")
     hub = Hub(weekly=[good, failed])
-    assert slo.measure(hub, CONFIG, ["one"], AT)[0].reason == "it answered 503"
+    assert slo.measure(hub, CONFIG, catalog, AT)[0].reason == "it answered 503"
     slo.retry(hub, hub.send, "o/r", CONFIG, AT.replace(hour=5))
     assert hub.sent == ["POST /repos/o/r/actions/runs/1/rerun-failed-jobs"]
     hub = Hub(weekly=[run(3, Fetch_one="failure") | narrow])
@@ -236,18 +239,50 @@ def test_a_refused_rerun_is_an_error_and_the_next_crawl_is_still_tried(slo: Modu
 
 @pytest.mark.parametrize(("key", "value", "said"), [("target", 99, "target"), ("target", 1.0, "target"),
     ("attempts", 0, "attempts"), ("attempts", 2, "one wait"), ("retry_after_hours", 1, "list"),
-    ("sources", "pubic", "sources"), ("sources", ["nope"], "sources"), ("checks", ["gone.yml"], "gone.yml")])  # fmt: skip
+    ("sources", "pubic", "sources"), ("sources", ["nope"], "sources"),
+    ("sources", {"hosting": "pubic"}, "sources"), ("checks", ["gone.yml"], "gone.yml")])  # fmt: skip
 def test_a_wrong_setting_stops_the_run(
     slo: ModuleType, catalog: Path, tmp_path: Path, key: str, value: Any, said: str
 ) -> None:
     config = yaml.safe_load(yaml.safe_dump(CONFIG))
-    path = tmp_path / "slo.yaml"
+    path = tmp_path / "flows" / "slo.yaml"  # beside the catalog, not in it
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
     assert slo.settings(path, catalog) == CONFIG
     (config["workflows"]["weekly.yml"] if key == "sources" else config)[key] = value
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
     with pytest.raises(ValueError, match=said):
         slo.settings(path, catalog)
+
+
+def test_a_workflows_sources_can_be_every_catalog_entry_with_a_value(slo: ModuleType, catalog: Path) -> None:
+    (catalog / "doi.yaml").write_text("id: doi\nhosting: private\nsource: {portal: doi}\n", encoding="utf-8")
+    assert slo.pulled({"sources": {"source.portal": "doi", "hosting": "private"}}, catalog) == ["doi"]
+    assert slo.pulled({"sources": "public"}, catalog) == ["one"]
+
+
+def test_each_crawl_is_measured_on_the_sources_the_catalog_gives_it(slo: ModuleType) -> None:
+    """The report's lists, and the DOI crawl's literal matrix and choices (GitHub's choices can't come from a job),
+    against the catalog, so a new source is never crawled unmeasured or measured without a crawl."""
+    catalog, flows = ROOT / "catalog", ROOT / ".github" / "workflows"
+    rules = yaml.safe_load(slo.CONFIG.read_text(encoding="utf-8"))["workflows"]
+    for name, value in (("crawl-croi.yml", {"source.host": "www.croiconference.org"}),
+                        ("crawl-doi.yml", {"source.portal": "doi"}),
+                        ("fill-private.yml", {"private_store": "records"})):  # fmt: skip
+        assert sorted(slo.pulled(rules[name], catalog)) == slo.pulled({"sources": value}, catalog), name
+    doi = yaml.safe_load((flows / "crawl-doi.yml").read_text(encoding="utf-8"))
+    held = {e["source"]["conference"] for e in slo.entries(catalog) if e["source"].get("portal") == "doi"}
+    assert set(doi[True]["workflow_dispatch"]["inputs"]["source"]["options"]) == held | {"all"}
+    matrix = re.search(r"\[.+?\]", doi["jobs"]["harvest"]["strategy"]["matrix"]["source"])
+    assert matrix and set(json.loads(matrix[0])) == held
+
+
+def test_the_private_fill_reads_its_sources_from_the_catalog() -> None:
+    fill = yaml.safe_load((ROOT / ".github" / "workflows" / "fill-private.yml").read_text(encoding="utf-8"))
+    listing = fill["jobs"]["plan"]["steps"][-1]["run"]
+    assert 'for ds in load_registry() if ds.entry.private_store == "records"' in listing
+    assert (
+        fill["jobs"]["fill"]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
+    )
 
 
 def test_the_config_is_valid_and_names_jobs_that_exist(

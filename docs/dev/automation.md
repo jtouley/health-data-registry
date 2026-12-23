@@ -131,7 +131,8 @@ one run: refreshes run one at a time, and GitHub keeps only one waiting, so a th
 ### Crawl retry and report (`crawl-report.yml`)
 
 `scripts/crawl_slo.py` reads the crawls' own runs, so a crawl that never started counts as a miss. Its settings are in
-`control_plane/crawl_slo.yaml`, and it never blocks a release.
+`control_plane/crawl_slo.yaml`, and it never blocks a release. There a workflow's `sources` can be catalog fields and
+their values (`{private_store: records}`), so the report follows the catalog.
 
 - **Retries happen at two levels.** Within a job, the fetcher waits for the publisher's `Retry-After`, or else backs off
   2, 4, 8 ... seconds with jitter. Across a run, the second pass reruns only the failed jobs, an hour after the run

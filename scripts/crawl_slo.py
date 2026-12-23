@@ -82,12 +82,8 @@ def settings(path: Path, catalog: Path) -> dict[str, Any]:
         wrong.append("retry_after_hours must be a list of whole hours")
     elif len(waits) + 1 != config["attempts"]:
         wrong.append("retry_after_hours needs one wait before each attempt after the first")
-    for name, rule in config["workflows"].items():
-        sources = rule["sources"]
-        if sources != "public" and not (
-            isinstance(sources, list) and sources and all((catalog / f"{s}.yaml").is_file() for s in sources)
-        ):
-            wrong.append(f"{name}: sources must be public or a list of catalog ids")
+    wrong += [f"{name}: sources must be public, catalog fields with their values, or catalog ids"
+              for name, rule in config["workflows"].items() if not pulled(rule, catalog)]  # fmt: skip
     wrong += [f"{w}: no such workflow" for w in (*config["workflows"], *config["checks"])
               if not (FLOWS / w).is_file()]  # fmt: skip
     if wrong:
@@ -244,17 +240,35 @@ def retry(
     return out, ok
 
 
-def public_sources(catalog: Path) -> list[str]:
-    entries = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(catalog.glob("*.yaml"))]
-    return [e["id"] for e in entries if e.get("hosting") == "public"]
+@cache
+def entries(catalog: Path) -> list[dict[str, Any]]:
+    return [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(catalog.glob("*.yaml"))]
 
 
-def measure(get: Get, config: Mapping[str, Any], public: list[str], at: datetime) -> list[Pull]:
+def _field(entry: Any, path: str) -> Any:
+    for key in path.split("."):
+        entry = entry.get(key) if isinstance(entry, dict) else None
+    return entry
+
+
+def pulled(rule: Mapping[str, Any], catalog: Path) -> list[str]:
+    """The sources a workflow pulls: the ids its rule lists, or every catalog entry holding each value it names
+    ({source.portal: doi}: the entry's source.portal is doi). `public` is {hosting: public}. None when the rule is
+    neither, or lists an id the catalog doesn't have."""
+    sources = rule["sources"]
+    if isinstance(sources, list):
+        return sources if set(sources) <= {e["id"] for e in entries(catalog)} else []
+    wanted = {"hosting": "public"} if sources == "public" else sources
+    if not isinstance(wanted, dict):
+        return []
+    return [e["id"] for e in entries(catalog) if all(_field(e, k) == v for k, v in wanted.items())]
+
+
+def measure(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> list[Pull]:
     out = []
     for workflow, rule in config["workflows"].items():
         found = whole(runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at))
-        sources = public if rule["sources"] == "public" else rule["sources"]
-        out += [pull(get, workflow, rule, s, found) for s in sources]
+        out += [pull(get, workflow, rule, s, found) for s in pulled(rule, catalog)]
     return out
 
 
@@ -282,8 +296,7 @@ def _plain(text: str) -> str:
 
 
 def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> str:
-    public = public_sources(catalog)
-    weeks = [measure(get, config, public, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
+    weeks = [measure(get, config, catalog, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
     now, grace = weeks[0], timedelta(days=config["grace_days"])
     ok = sum(p.ok for p in now)
     share, target = ok / len(now), config["target"]
