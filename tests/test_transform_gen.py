@@ -16,6 +16,7 @@ import yaml
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import load_live
+from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import (
     DUCKDB_TYPES,
@@ -669,7 +670,7 @@ def test_a_failed_raw_records_copy_leaves_no_temporary_file(tmp_path: Path) -> N
     assert list(folder.iterdir()) == []
 
 
-def test_a_full_load_missing_a_declared_field_says_so_and_is_kept(tmp_path: Path) -> None:
+def test_a_full_load_missing_a_declared_field_is_kept_but_not_served(tmp_path: Path) -> None:
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
     renamed = [{("m2_new" if k == "m2" else k): v for k, v in r.items()} for r in RECORDS]
     page = tmp_path / "p.ndjson"
@@ -677,9 +678,11 @@ def test_a_full_load_missing_a_declared_field_says_so_and_is_kept(tmp_path: Path
     lake = tmp_path / "lake"
     lake.mkdir()
     fetch = raw_fetch("https://data.cdc.gov/resource/a.json", renamed)
-    full = build_snapshot(lake, ds, [fetch], [page])
-    assert full.silver["absent"] == ["m2"] and any("no longer have the field 'm2'" in n for n in full.notes)
-    assert (lake / "raw_records" / "toy_cases").is_dir()
+    with pytest.raises(QualityBlocked, match="no longer have the field m2"):
+        build_snapshot(lake, ds, [fetch], [page])
+    assert latest_snapshot(lake, "toy_cases") is None  # the copy before it would stay
+    (kept,) = lake.glob("datasets/toy_cases/run_date=*/*/manifest.json")
+    assert json.loads(kept.read_text())["silver"]["absent"] == ["m2"]
     m = build_snapshot(lake, ds, [fetch], [page], partial=True)
     assert m.partial and m.row_count == len(RECORDS)
 

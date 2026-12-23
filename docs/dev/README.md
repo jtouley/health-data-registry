@@ -435,7 +435,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
   its mutant numbers, to about 8 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
-  for `registry.py`; a shard's job limit is 75 minutes). When a run would need more shards than the 256 jobs one
+  for `registry.py`; a shard's job limit is 60 minutes). When a run would need more shards than the 256 jobs one
   matrix can run, the planner grows the shard size in steps, every module's in proportion, until they fit, up to
   `MAX_SHARD_TARGET` (about 10 minutes of mutants a shard), which keeps the slowest shard inside the job limit;
   past it the listing fails and says so. No one raises `SHARD_TARGET` by hand. The split comes from the module's source and the changed functions alone, read with the

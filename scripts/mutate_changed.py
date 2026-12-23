@@ -99,15 +99,16 @@ SEP = "ǁ"
 # registry.py's at 13 a minute (most tests load the registry, so each of its mutants runs most of the suite). Setup
 # comes on top (3.5 to 6.5 minutes then; with mutmut_scope about 7 minutes for sql_guard, most of it mutmut's stats
 # and clean test runs). crawl.py's shards ran slowest: its slowest shard scaled to about 29 minutes at 400 (32 at 440).
-# The shard job's timeout-minutes in .github/workflows/mutation.yml (75) is the hard stop, so MAX_SHARD_TARGET is
-# the timing guard, and it leaves room for setup and the estimate's error: at 640 crawl.py's slowest shard scales to
-# about 46 minutes of mutants, 60 if the estimate is 1.3 times low, and with 7 minutes of setup about 67, inside
-# 75. An ordinary shard takes about 12 minutes at 640 (640 / 54). Past it plan_shards fails and says so,
+# The shard job's timeout-minutes in .github/workflows/mutation.yml (60) is the hard stop, so MAX_SHARD_TARGET is
+# the timing guard, and it leaves room for setup and the estimate's error: at 560 crawl.py's slowest shard scales to
+# about 41 minutes of mutants, 53 if the estimate is 1.3 times low, and with 7 minutes of setup about 60, only just
+# inside 60: the next growth needs a second matrix or a longer timeout. An ordinary shard takes about 10 minutes at
+# 560 (560 / 54). Past it plan_shards fails and says so,
 # rather than plan shards that would hit the stop; the fix then is a second matrix, or a longer timeout with a
 # larger MAX_SHARD_TARGET (tests/test_mutate_changed.py checks the two together).
 SHARD_TARGET = 440
 SHARD_TARGET_STEP = 20
-MAX_SHARD_TARGET = 640
+MAX_SHARD_TARGET = 560
 # registry.py's own size at SHARD_TARGET (440); it grows in proportion when plan_shards grows SHARD_TARGET (module_target).
 # Its parse_contract is about 416 estimated mutants, and a function splits into at most ten last-digit parts, so a
 # size under a tenth of the heaviest function gives every part its own shard; above about 83 two parts can share a

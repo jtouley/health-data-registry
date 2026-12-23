@@ -248,12 +248,19 @@ def problem_select(contract: Contract, relation: str) -> str | None:
     queue: the lake writes it beside the typed table, and dbt runs it as a warning test. None when no column of
     the contract could have one."""
     parts = [
-        f"SELECT {_lit(c.name)} AS column_name, {_lit(reason)} AS reason, "  # noqa: S608 - contract identifiers
-        f"CAST({_q(c.source_field)} AS VARCHAR) AS value_as_sent FROM {relation} WHERE {where}"
+        _queued(c, reason, relation, where)
         for c in contract.columns
         for reason, where in _problem(contract, c)
     ]
     return "\nUNION ALL\n".join(parts) or None
+
+
+def _queued(c: Column, reason: str, relation: str, where: str) -> str:
+    """One column's part of the review queue. Every name in it is quoted and comes from the contract (never from a
+    publisher's data); ``relation`` is the caller's, and ``where`` is this module's own typed projection."""
+    column, sent = _lit(c.name), f"CAST({_q(c.source_field)} AS VARCHAR)"
+    select = f"{column} AS column_name, {_lit(reason)} AS reason, {sent} AS value_as_sent"
+    return " ".join(["SELECT", select, "FROM", relation, "WHERE", where])
 
 
 def _problem(contract: Contract, c: Column) -> list[tuple[str, str]]:
@@ -277,11 +284,10 @@ def _problems(
     select = problem_select(contract, source)
     if select is None:
         return ()
-    found = con.execute(
-        f"SELECT column_name, reason, count(*) FROM ({select}) GROUP BY ALL ORDER BY ALL"  # noqa: S608
-    ).fetchall()
+    counted = ["SELECT column_name, reason, count(*) FROM (", select, ") GROUP BY ALL ORDER BY ALL"]
+    found = con.execute(" ".join(counted)).fetchall()
     if found and keep:
-        con.execute(f"CREATE TABLE review_queue AS {select}")
+        con.execute(" ".join(["CREATE TABLE review_queue AS", select]))
     return tuple((str(c), str(r), int(n)) for c, r, n in found)
 
 

@@ -115,7 +115,7 @@ jobs:
     name: Mutation tests (${{ matrix.module }})
     needs: [plan, stats]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # At most 6 shards at a time, so the run leaves the account's other runners free.

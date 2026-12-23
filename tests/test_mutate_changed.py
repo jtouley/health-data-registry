@@ -907,7 +907,7 @@ def test_shards_scope_to_the_lists_merge_base_and_stay_small() -> None:
     assert "BASE: ${{ needs.plan.outputs.base }}" in shard_job
     assert '--base "${BASE}"' in shard_job and "fetch-depth: 0" in shard_job
     assert "max-parallel: 6\n" in shard_job
-    assert "timeout-minutes: 75\n" in shard_job  # nightly: no time pressure, but a hard limit
+    assert "timeout-minutes: 60\n" in shard_job  # nightly: no time pressure, but a hard limit
     # Stats from this run's own commit (the stats job), never a cache from another commit.
     assert "needs: [plan, stats]" in shard_job and "name: mutmut-stats" in shard_job
     assert "actions/cache" not in shard_job

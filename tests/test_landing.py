@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -22,12 +23,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def wide_file(ds: Dataset, values: list[str]) -> bytes:
     """A made-up wide file of the source's columns, one line per value, repeated across the line."""
-    spec = ds.entry.source.reshape.wide_to_long  # type: ignore[union-attr]
+    assert ds.entry.source.reshape is not None
+    spec = ds.entry.source.reshape.wide_to_long
     header = [*spec.keep, *(f"{stub}{year}" for stub in spec.stubs for year in spec.expected_keys)]
     return "\n".join([",".join(header), *(",".join(v for _ in header) for v in values)]).encode("utf-8")
 
 
-def manifest(lake: Path) -> dict:  # type: ignore[type-arg]
+def manifest(lake: Path) -> dict[str, Any]:
     found = landing.latest_landed(lake, "toy_cases")
     assert found is not None
     return found
