@@ -9,7 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
@@ -248,7 +248,9 @@ dashboard live for that answer, without the history.
 ### Private-store fill (`fill-private.yml`)
 
 A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
-dataset. Today that is `mdhhs_sti_county`: michigan.gov's terms forbid copying, and the maintainer decided on
+dataset. The job lists them from the catalog (`private_store: records`): today `mdhhs_sti_county` and the two editions of MDHHS's HIV tables (`mdhhs_hiv_trends`,
+`mdhhs_hiv_trends_2015_2024`; one PDF each, read in a browser, so the job runs in Playwright's image):
+michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
 (`fail-fast: false`, 60-minute timeout, its own concurrency group) runs
 `health-data-registry fill-private <source>`, which stores one partition per declared place

@@ -1218,6 +1218,9 @@ class Column:
     # customProperties.printedBeside: the figure this number is printed beside, where the publisher doesn't say what
     # it is (MDHHS's "618.2 ± 10.7"): shown with the figure in those words, never as an interval.
     printed_beside: str | None = None
+    # customProperties.noteFor: the figure this text column says something about (a trend note printed beside a row, why
+    # a year is not like the others): shown with each published figure, as it reads.
+    note_for: str | None = None
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases").
     flag_codes: tuple[tuple[str, str], ...] = ()
     # Place labels that cover only part of the place they are named after: (label, note); "*" means every label.
@@ -1254,6 +1257,12 @@ class Column:
     # ("1,234"), an exact structural fact of the publisher's text. Staging drops it only from a value written as
     # whole groups of three digits, so "1,5" is never read as 15.
     thousands_separator: str | None = None
+    # customProperties.percentSign: this numeric column's percentages are printed with their sign ("12.5%"), which
+    # staging takes off a plain number; what each figure counts is said by the row's measure, never by the sign.
+    percent_sign: bool = False
+    # customProperties.askedAs: other names people give a place in this column, each with the label it is printed
+    # under or read as ("Detroit LHD"): matched to it when asked for, never shown, and no label is changed.
+    asked_as: tuple[tuple[str, str], ...] = ()
     # customProperties.inlineCodes: true on a VARCHAR flag column that reads the same publisher field as the
     # numeric column it flags, because the publisher writes a code in place of the number (HepTracker's 'S').
     # Staging then keeps any text that isn't a plain number in the flag and reads it as empty in the number,
@@ -1823,7 +1832,8 @@ def _overlap(a: CaseStatusSpan, b: CaseStatusSpan) -> bool:
     return lo <= hi
 
 
-DATASET_STATUSES = ("provisional",)
+# "may be revised": the publisher says earlier figures may change without calling them provisional.
+DATASET_STATUSES = ("provisional", "may be revised")
 
 
 @dataclass(frozen=True)
@@ -1855,6 +1865,16 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
             f"which the publisher marks provisional rows (got {flag!r})"
         )
     return None if col.period_marks else col.name
+
+
+_MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|open question(?: '[^']*')?)\)")
+
+
+def _plain_basis(text: str | None) -> str | None:
+    """geographyBasis as an answer says it: without the contract's pointers to its own open questions."""
+    if text is None:
+        return None
+    return _MAINTAINER_POINTER.sub("", text).replace("is an open question", "is not yet confirmed")
 
 
 def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
@@ -1995,6 +2015,10 @@ class Contract:
         """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
         return next((c for c in self.columns if c.printed_beside == column), None)
 
+    def note_column(self, column: str) -> Column | None:
+        """The text column that says something about each of a measure column's figures, if there is one."""
+        return next((c for c in self.columns if c.note_for == column), None)
+
     def display_column(self, column: str) -> Column | None:
         """The column holding the publisher's own printed text for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.display_for == column), None)
@@ -2060,6 +2084,23 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if not isinstance(value, Mapping) or not all(str(v or "").strip() for v in value.values()):
         raise RegistryError(f"{where} must map each label or code to a non-empty text")
     return tuple((str(k), str(v)) for k, v in value.items())
+
+
+def _percent_sign(value: Any, ptype: str, where: str) -> bool:
+    if not isinstance(value, bool) or (value and ptype != "DOUBLE"):
+        raise RegistryError(f"{where}: percentSign is true or false, and true only on a DOUBLE column")
+    return value
+
+
+def _asked_as(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
+    """customProperties.askedAs: other names people ask by, each with the column's own label for it."""
+    names = _pairs(value, f"{where}.askedAs")
+    if names and (ptype != "VARCHAR" or role != "dimension"):
+        raise RegistryError(
+            f"{where}: askedAs belongs on a text (VARCHAR) dimension column and maps each name people ask by to "
+            "the column's own label"
+        )
+    return names
 
 
 def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
@@ -2318,6 +2359,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
+                note_for=_text(cp.get("noteFor")),
                 flag_codes=pairs["flagCodes"],
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -2333,6 +2375,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
+                percent_sign=_percent_sign(cp.get("percentSign", False), ptype, f"{expected_id}.{name}"),
+                asked_as=_asked_as(cp.get("askedAs"), ptype, role, f"{expected_id}.{name}"),
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
@@ -2407,7 +2451,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         open_question_items=_open_questions(oq, expected_id),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
-        geography_basis=_text(top_custom.get("geographyBasis")),
+        geography_basis=_plain_basis(_text(top_custom.get("geographyBasis"))),
         rate_denominator=_text(top_custom.get("rateDenominator")),
         quality=_quality(doc, expected_id),
         checks=_checks(doc, expected_id),
@@ -2734,6 +2778,9 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # The publisher hasn't confirmed how to read the unit's scale (a share labelled %): an answer that says the
+    # figures another way says so too.
+    scale_unconfirmed: bool = False
     # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
     # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
     # default.
@@ -2988,6 +3035,10 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # A question that names this source by source_id gets its asked_with series without their words. With this set, a
+    # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
+    # transmission: sex with men") and how to ask for it: for a source with many series, each about a part.
+    offered_when_pinned: bool = False
     # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
     # the series' crude figure, each named for what it is).
     publisher_age_adjusted: PublisherAgeAdjusted | None = None
@@ -3195,12 +3246,18 @@ class Breakdown(_Strict):
     # 1993-2002)", footnote 2 in words). Only the name shown changes: the filter still pins the label as printed,
     # and the words shown are matched too, so a label listed in a note can be asked for as written.
     value_labels: dict[str, str] = Field(default_factory=dict)
+    # Each series that pins `dimension` is one group's own figure (CDC's coverage of adults 75 and older), not the
+    # all-groups row: it is kept when its group is asked and never re-read as another group. Where no series is the
+    # group asked, the answer names the groups held.
+    own_groups: bool = False
 
     @model_validator(mode="after")
     def _worded(self) -> Breakdown:
         blank = next((k for k, v in self.value_labels.items() if not norm_label(v)), None)
         if blank is not None:
             raise ValueError(f"breakdown by {self.by}: value_labels gives {blank!r} no words")
+        if self.own_groups and (self.metrics or self.filters):
+            raise ValueError(f"breakdown by {self.by}: own_groups takes no metrics or filters")
         return self
 
     def said(self, value: str) -> str:
@@ -3210,7 +3267,16 @@ class Breakdown(_Strict):
     def applies_to(self, s: Series) -> bool:
         if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
             return False
+        if self.own_groups:  # nothing to re-read: each series is already one group's figure
+            return False
         return s.metric in self.metrics if self.metrics else self.dimension in s.filters
+
+    def reaches(self, series: list[Series], generic: list[GenericSeries]) -> bool:
+        """Whether any series could ever be asked for by this breakdown."""
+        if self.own_groups:
+            return any(isinstance(s.filters.get(self.dimension), str) for s in series)
+        bound = (g.bind("(any catalogued condition)", None) for g in generic)
+        return any(map(self.applies_to, series)) or any(map(self.applies_to, bound))
 
     def bind(self, s: Series, value: str) -> Series:
         """Series s for one subgroup: its filters with this dimension (and the declared filters) pinned.
@@ -3419,9 +3485,7 @@ class SemanticModel(_Strict):
             names = [m for pair in b.metrics.items() for m in pair if m not in metrics_by_name(self.metrics)]
             if names:
                 raise ValueError(f"breakdown by {b.by} names unknown metric {names[0]}")
-            if not any(b.applies_to(s) for s in self.series) and not any(
-                b.applies_to(g.bind("(any catalogued condition)", None)) for g in self.generic_series
-            ):
+            if not b.reaches(self.series, self.generic_series):
                 raise ValueError(f"breakdown by {b.by} applies to no series, so it could never be asked for")
         kinds = {m.name: m.kind for m in self.measures}
         for dim in self.dimensions:
@@ -4425,12 +4489,13 @@ def _check_coverage_years(entry: CatalogEntry, contract: Contract) -> None:
 
 
 def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
-    """A running total says how final it is from the week it is read at (query._compile_cumulative), which does not
-    read idDimensions yet: refuse the pair rather than let a declared status go unread."""
+    """A running total says how final it is from the week it is read at (query._compile_cumulative), which adds a
+    dataset-wide status but does not read a per-row provisional column: refuse that pair rather than let a declared
+    mark go unread."""
     if not (contract.provisional_column or contract.dataset_status):
         return
     running = [m.name for m in semantic.metrics if m.aggregation == "cumulative_latest"]
-    if running:
+    if running and contract.provisional_column:
         raise RegistryError(
             f"{dataset}: idDimensions declares a provisional status, but metric {running[0]} is a running total "
             "(cumulative_latest), whose answers don't read that declaration yet; drop one of them"
@@ -4452,6 +4517,13 @@ def _check_display_columns(where: str, contract: Contract) -> None:
     for c in contract.columns:
         if c.printed_beside is not None and c.printed_beside not in contract.column_names:
             raise RegistryError(f"{where}: {c.name} is printed beside unknown column {c.printed_beside}")
+        if c.note_for is not None and (
+            c.physical_type != "VARCHAR" or c.note_for not in contract.column_names
+        ):
+            raise RegistryError(
+                f"{where}: {c.name} is a note for {c.note_for!r}; noteFor goes on a text (VARCHAR) column and names "
+                "another column of the contract"
+            )
         if c.display_for is None:
             continue
         if c.physical_type != "VARCHAR" or c.display_for not in contract.column_names:
@@ -4499,33 +4571,33 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
             )
 
 
-def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
-    """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
-    (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; a ``row_field``, an https file's ``member_field``, each of its ``printed_fields`` and
-    each level of its ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a
-    column a staging step makes never takes one of those names; and a staging step that adds to the grain
-    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
-    one-row-per-key test checks the grain the step makes instead of failing on good data."""
-    from health_data_registry.adapters import TYPES
-    from health_data_registry.adapters.extensions import resolved
+def _catalog_added_fields(cfg: Strict) -> list[str]:
+    """Fields the catalog names on each row: https_file's ``added_fields``, else ``row_field`` and each
+    ``printed_fields`` entry."""
+    named = getattr(cfg, "added_fields", None)
+    if callable(named):  # https_file: row_field, member_field, printed_fields and section_rows
+        return [str(f) for f in named()]
+    row_field = getattr(cfg, "row_field", None)
+    catalog_added = [str(row_field)] if row_field is not None else []
+    catalog_added.extend(str(p.field) for p in getattr(cfg, "printed_fields", None) or [])
+    return catalog_added
 
-    by_field: dict[str, list[Column]] = {}
-    for c in contract.columns:
-        by_field.setdefault(c.source_field, []).append(c)
+
+def _adapter_added_fields(entry: CatalogEntry) -> list[str]:
+    """Fields the adapter type adds to every row, plus ``failed_checks`` when the source reconciles."""
+    from health_data_registry.adapters import TYPES
+
     t = TYPES.get(entry.source.kind)
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
-    cfg = entry.source.config()
-    named = getattr(cfg, "added_fields", None)
-    if callable(named):  # https_file: row_field, member_field, printed_fields and section_rows
-        catalog_added = [str(f) for f in named()]
-    else:
-        row_field = getattr(cfg, "row_field", None)
-        catalog_added = [str(row_field)] if row_field is not None else []
-        catalog_added.extend(str(p.field) for p in getattr(cfg, "printed_fields", None) or [])
-    added.extend(catalog_added)
+    return added
+
+
+def _check_added_fields_declared(
+    entry: CatalogEntry, added: list[str], by_field: dict[str, list[Column]]
+) -> None:
+    """Each added field is a contract column; ``document_retrieved_at`` is TIMESTAMP."""
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -4537,24 +4609,71 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
             raise RegistryError(
                 f"{entry.id}: {c.name} reads document_retrieved_at, a time (UTC), so its physicalType is TIMESTAMP"
             )
+
+
+def _check_staging_step(
+    entry: CatalogEntry,
+    i: int,
+    ext: Any,
+    args: Any,
+    by_field: dict[str, list[Column]],
+    keyed: set[str],
+    catalog_added: list[str],
+) -> None:
+    """One staging step: a row-picking step is first, it does not reuse a catalog-added name, and a key field it
+    makes is in the contract's primary key."""
+    reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
+    step = ext.run(args, "raw", reads)
+    if step.raw_rows_where and i:
+        raise RegistryError(
+            f"{entry.id}: staging extension {ext.name} picks which raw records are staged, so it is the first "
+            "staging step (only the first reads the raw records), and the only one that picks them"
+        )
+    made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
+    clash = [f for f in catalog_added if f.casefold() in made]
+    if clash:
+        raise RegistryError(
+            f"{entry.id}: {clash[0]}, a field the catalog adds to every row, is also a field staging extension "
+            f"{ext.name} makes; give it another name"
+        )
+    for f in step.key_fields:
+        if not any(c.name in keyed for c in by_field.get(f, [])):
+            raise RegistryError(
+                f"{entry.id}: staging extension {ext.name} makes one row per {f}, so the contract's primary key "
+                f"includes the column reading {f}"
+            )
+
+
+def _check_staging_steps(
+    entry: CatalogEntry,
+    by_field: dict[str, list[Column]],
+    keyed: set[str],
+    catalog_added: list[str],
+) -> None:
+    """Each staging step's grain and names, as ``_check_load_metadata`` requires."""
+    from health_data_registry.adapters.extensions import resolved
+
+    for i, (ext, args) in enumerate(resolved(entry.source.extensions, "staging")):
+        _check_staging_step(entry, i, ext, args, by_field, keyed, catalog_added)
+
+
+def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
+    """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
+    (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
+    the source reconciles; a ``row_field``, an https file's ``member_field``, each of its ``printed_fields`` and
+    each level of its ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a
+    column a staging step makes never takes one of those names; and a staging step that adds to the grain
+    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
+    one-row-per-key test checks the grain the step makes instead of failing on good data."""
+    by_field: dict[str, list[Column]] = {}
+    for c in contract.columns:
+        by_field.setdefault(c.source_field, []).append(c)
+    catalog_added = _catalog_added_fields(entry.source.config())
+    added = [*_adapter_added_fields(entry), *catalog_added]
+    _check_added_fields_declared(entry, added, by_field)
     schema = (contract.raw.get("schema") or [{}])[0]
     keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
-    for ext, args in resolved(entry.source.extensions, "staging"):
-        reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
-        step = ext.run(args, "raw", reads)
-        made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
-        clash = [f for f in catalog_added if f.casefold() in made]
-        if clash:
-            raise RegistryError(
-                f"{entry.id}: {clash[0]}, a field the catalog adds to every row, is also a field staging extension "
-                f"{ext.name} makes; give it another name"
-            )
-        for f in step.key_fields:
-            if not any(c.name in keyed for c in by_field.get(f, [])):
-                raise RegistryError(
-                    f"{entry.id}: staging extension {ext.name} makes one row per {f}, so the contract's primary key "
-                    f"includes the column reading {f}"
-                )
+    _check_staging_steps(entry, by_field, keyed, catalog_added)
 
 
 def load_registry(root: Path | None = None) -> Registry:

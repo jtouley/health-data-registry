@@ -901,11 +901,11 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
+        "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
         **dict.fromkeys(DASHBOARDS, "records"),
     }  # fmt: skip
     assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {
-        "mdhhs_sti_county",
-        *DASHBOARDS,
+        i for i, k in kinds.items() if k == "records"
     }
 
 

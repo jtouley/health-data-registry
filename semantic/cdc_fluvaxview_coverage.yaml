@@ -1,5 +1,7 @@
 dataset: cdc_fluvaxview_coverage
-version: 0.1.0
+# 0.2.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
+# or names the groups held, and never calls a narrower group's figure everyone's.
+version: 0.2.0
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Coverage is cumulative
 # through the month shown, so months are never added either; each other dimension says why it can't be added.
 dimensions:
@@ -97,3 +99,9 @@ series:
     location_dimension: place
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+# Each series reads one age group's own published rows: never re-read as another group.
+breakdowns:
+  - by: age_group
+    dimension: group
+    own_groups: true
+    source: "the contract's dimension column, for the Age rows"

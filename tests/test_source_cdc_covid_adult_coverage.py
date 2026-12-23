@@ -188,3 +188,13 @@ def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path, rule: str
 def test_an_estimate_over_100_blocks_the_copy(tmp_path: Path) -> None:
     with pytest.raises(QualityBlocked, match="estimate_within_0_to_100"):
         _build(tmp_path, [*RECORDS, rec("Iowa", "State", "2025-11-01", est="100.5")])
+
+
+def test_a_source_holding_the_age_group_asked_answers_with_it(tmp_path: Path) -> None:
+    reg, eng, _, _ = _build(tmp_path, RECORDS)
+    out = tools.get_series(
+        reg, eng, condition="COVID-19 vaccination", locations=["United States"], age_group="65+", fmt="json"
+    )
+    i = out["columns"].index("value")
+    assert [r[i] for r in out["rows"]] == [30.2]
+    assert "NOT EXACTLY" not in out["notes"][0]

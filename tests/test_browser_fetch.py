@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -71,11 +72,45 @@ class Script:
     responses: list[Resp] = field(default_factory=list)
     goto_error: Exception | None = None
     returns_none: bool = False
+    returns: Resp | None = None  # what goto returns when no response has been heard yet
     late: list[Resp] = field(default_factory=list)  # responses that arrive after goto returns
     sockets: int = 0  # WebSockets the page opens
     popups: int = 0  # popup windows the page opens
     failed: list[Req] = field(default_factory=list)  # requests that fail with no answer
     base64_bodies: bool = False  # the DevTools session answers in base64
+    download: FakeDownload | None = None
+    beside: bool = False  # the page itself stays: goto returns it, and the download starts from the page
+    not_shown: bool = False  # goto raises "Download is starting", and a refused file starts no download
+    # What Chromium says of the download, one step per wait: (bytes so far, the size stated or 0, state).
+    progress: list[tuple[int, int, str]] = field(default_factory=lambda: [(1, 0, "completed")])
+    other_download: tuple[int, int, str] | None = None  # a step of another download, heard first
+
+
+@dataclass
+class FakeDownload:
+    """A Playwright download: Chromium saved the file, and the navigation raised 'Download is starting'."""
+
+    url: str
+    content: bytes = b"%PDF-1.4 fake"
+    suggested_filename: str = "report.pdf"
+    failed: str | None = None
+    cancelled: bool = False
+    path_written: str | None = None
+
+    def failure(self) -> str | None:
+        return self.failed
+
+    def path(self) -> str:
+        import tempfile
+
+        fd, name = tempfile.mkstemp(prefix="browser-download-")
+        os.write(fd, self.content)
+        os.close(fd)
+        self.path_written = name
+        return name
+
+    def cancel(self) -> None:
+        self.cancelled = True
 
 
 class FakeSocket:
@@ -91,18 +126,27 @@ class FakeSession:
 
     def __init__(self, script: Script, record: dict[str, Any]) -> None:
         self.script, self.record = script, record
-        self.handler: Callable[[Any], None] = lambda e: None
+        self.handlers: dict[str, Callable[[Any], None]] = {}
         self.seen: dict[str, Resp] = {}
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
-        assert event == "Network.responseReceived"
-        self.handler = handler
+        assert event in ("Network.responseReceived", "Page.downloadWillBegin", "Page.downloadProgress")
+        self.handlers[event] = handler
+
+    def tell(self, event: str, said: dict[str, Any]) -> None:
+        if event in self.handlers:
+            self.handlers[event](said)
 
     def hear(self, r: Resp) -> None:
         self.seen[f"id{len(self.seen)}"] = r
-        self.handler({"requestId": f"id{len(self.seen) - 1}", "response": {"url": r.url}})
+        self.tell(
+            "Network.responseReceived", {"requestId": f"id{len(self.seen) - 1}", "response": {"url": r.url}}
+        )
 
-    def send(self, method: str, params: dict[str, Any]) -> Any:
+    def send(self, method: str, params: dict[str, Any] | None = None) -> Any:
+        if method == "Page.enable":
+            return {}
+        assert params is not None
         self.record.setdefault("devtools", []).append((method, params))
         if method == "Network.enable":
             return {}
@@ -118,23 +162,38 @@ class FakePage:
     def __init__(self, script: Script, record: dict[str, Any], context: Any) -> None:
         self.script, self.record, self.context = script, record, context
         self.handler: Callable[[Any], None] = lambda r: None
-        self.session: FakeSession | None = None
+        self.download_handler: Callable[[Any], None] = lambda d: None
+        self.sessions: list[FakeSession] = []
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
+        # As Playwright does to every handler: a built-in such as list.append refuses it.
+        handler._pw_impl_instance_ = self
+        if event == "download":
+            self.download_handler = handler
+            return
         if event == "requestfailed":
             self.failed_handler = handler
             return
         assert event == "response"
 
         def heard(r: Any) -> None:
-            if self.session is not None:
-                self.session.hear(r)
+            for session in self.sessions:
+                session.hear(r)
             handler(r)
 
         self.handler = heard
 
     def close(self) -> None:
         self.record["popups_closed"] = self.record.get("popups_closed", 0) + 1
+
+    def _start_download(self, download: FakeDownload | None) -> None:
+        """Chromium reports the file's response, then starts a download and goto raises."""
+        if download is not None:
+            for session in self.sessions:
+                session.tell("Page.downloadWillBegin", {"url": download.url, "guid": "file"})
+            self.download_handler(download)
+        if self.script.not_shown or (download is not None and not self.script.beside):
+            raise RuntimeError("Page.goto: Download is starting")
 
     def goto(self, url: str, *, wait_until: str, timeout: float) -> Any:
         self.record["goto"] = (url, wait_until, timeout)
@@ -150,12 +209,31 @@ class FakePage:
             raise self.script.goto_error
         for r in self.script.responses:
             self.handler(r)
-        return None if self.script.returns_none else (self.script.responses or [None])[-1]
+        self._start_download(self.script.download)
+        if self.script.returns_none:
+            return None
+        # As Playwright does: goto returns the page's own response, never one of its data requests.
+        pages = [
+            r
+            for r in self.script.responses
+            if r.request.resource_type == "document" and r.request.parent is None
+        ]
+        return self.script.returns or (pages or [None])[-1]
 
     def wait_for_timeout(self, ms: float) -> None:
         self.record["waits"] = self.record.get("waits", 0) + 1
         while self.script.late:
             self.handler(self.script.late.pop(0))
+        if self.script.download is not None and self.script.progress:
+            steps = [("file", *self.script.progress.pop(0))]
+            if self.script.other_download is not None:
+                steps.insert(0, ("other", *self.script.other_download))
+            for session in self.sessions:
+                for guid, got, total, state in steps:
+                    session.tell(
+                        "Page.downloadProgress",
+                        {"guid": guid, "receivedBytes": got, "totalBytes": total, "state": state},
+                    )
 
 
 def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]:
@@ -178,8 +256,8 @@ def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]
             self.page_handler = handler
 
         def new_cdp_session(self, page: FakePage) -> FakeSession:
-            page.session = FakeSession(script, record)
-            return page.session
+            page.sessions.append(FakeSession(script, record))
+            return page.sessions[-1]
 
         def new_page(self) -> FakePage:
             page = FakePage(script, record, self)
@@ -249,7 +327,7 @@ def test_page_and_captured_data_come_back_hashed() -> None:
     assert data.content == b"2;{}" and data.sha256 == hashlib.sha256(b"2;{}").hexdigest()
     assert data.retrieved_at.tzinfo is not None
     assert rec["context"]["user_agent"] == USER_AGENT  # the honest user agent, nothing else
-    assert rec["context"]["accept_downloads"] is False and rec["closed"] is True
+    assert rec["context"]["accept_downloads"] is True and rec["closed"] is True
     assert rec["route_pattern"] == "**/*" and rec["goto"][1] == "domcontentloaded"  # the data answer ends it
 
 
@@ -494,7 +572,7 @@ def test_the_browser_context_and_navigation_are_exactly_as_documented() -> None:
     rec: dict[str, Any] = {}
     run(Script(responses=[Resp(VIEW)]), rec, timeout=12.5)
     assert rec["context"] == {
-        "user_agent": USER_AGENT, "accept_downloads": False, "service_workers": "block", "locale": "en-US"
+        "user_agent": USER_AGENT, "accept_downloads": True, "service_workers": "block", "locale": "en-US"
     }  # fmt: skip
     assert rec["goto"] == (VIEW, "networkidle", 12_500)
 
@@ -704,6 +782,225 @@ def test_content_length_checked_before_body_and_huge_digits_refused() -> None:
     assert bf._content_length_too_large({"content-length": "9" * 5000}, 1024) is True
 
 
+PDF = "https://dash.example.gov/files/report.pdf"
+
+
+def _pdf_response(url: str = PDF, *, status: int = 200, gone: bool = True) -> Resp:
+    """Chromium's document response for a PDF: the body is gone once the download starts."""
+    return Resp(
+        url,
+        status=status,
+        content=b"",
+        request=Req(url),
+        headers={"content-type": "application/pdf"},
+        gone=gone,
+    )
+
+
+def test_a_pdf_download_is_kept_as_the_page() -> None:
+    rec: dict[str, Any] = {}
+    download = FakeDownload(PDF, content=b"%PDF-1.4 tables")
+    got = bf.browser_fetch(
+        PDF,
+        allowed_hosts=HOSTS,
+        playwright=fake_playwright(Script(responses=[_pdf_response()], download=download), rec),
+        resolve=resolver(),
+    )
+    assert got.page.content == b"%PDF-1.4 tables"
+    assert got.page.sha256 == hashlib.sha256(b"%PDF-1.4 tables").hexdigest()
+    assert got.page.final_url == PDF and got.page.status == 200
+    assert got.page.content_type == "application/pdf"
+    assert rec["context"]["accept_downloads"] is True
+    assert rec["context"]["user_agent"] == USER_AGENT
+
+
+def test_a_download_over_the_byte_cap_is_refused() -> None:
+    download = FakeDownload(PDF, content=b"%PDF" + b"x" * 50)
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            PDF,
+            allowed_hosts=HOSTS,
+            max_bytes=10,
+            playwright=fake_playwright(Script(responses=[_pdf_response()], download=download), {}),
+            resolve=resolver(),
+        )
+    assert e.value.code == "too_large"
+
+
+@pytest.mark.parametrize(
+    ("progress", "code"),
+    [
+        (
+            [(4, 0, "inProgress"), (40, 0, "inProgress")],
+            "too_large",
+        ),  # no size stated: stopped once past the cap
+        ([(0, 40, "inProgress")], "too_large"),  # a stated size over the cap stops it before it arrives
+        ([(4, 9, "inProgress")], "timeout"),  # it never ends
+    ],
+)
+def test_a_download_too_large_or_too_slow_is_stopped_part_way(
+    progress: list[tuple[int, int, str]], code: str
+) -> None:
+    download = FakeDownload(PDF)
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            PDF,
+            allowed_hosts=HOSTS,
+            max_bytes=10,
+            timeout=0.05,
+            playwright=fake_playwright(
+                Script(responses=[_pdf_response()], download=download, progress=progress), {}
+            ),
+            resolve=resolver(),
+        )
+    assert e.value.code == code
+    assert download.cancelled is True and download.path_written is None  # never waited for, never read
+
+
+def test_a_download_redirected_to_a_host_that_is_not_allowed_is_refused() -> None:
+    foreign = "https://cdn.elsewhere.com/report.pdf"
+    hop = Resp(PDF, status=302, content=b"", request=Req(PDF), headers={}, gone=True)
+    landed = _pdf_response(foreign)
+    landed.request.redirected_from = Req(PDF)  # type: ignore[attr-defined]
+    download = FakeDownload(foreign, content=b"%PDF-1.4 tables")
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            PDF,
+            allowed_hosts=HOSTS,
+            playwright=fake_playwright(Script(responses=[hop, landed], download=download), {}),
+            resolve=resolver(),
+        )
+    assert e.value.code == "redirect_refused"
+    assert download.cancelled is True
+
+
+def test_a_web_page_sent_instead_of_a_pdf_comes_back_as_that_page() -> None:
+    page = b"<html><body>the report is not posted here</body></html>"
+    got = bf.browser_fetch(
+        PDF,
+        allowed_hosts=HOSTS,
+        playwright=fake_playwright(Script(responses=[Resp(PDF, content=page, request=Req(PDF))]), {}),
+        resolve=resolver(),
+    )
+    assert got.page.content == page and got.page.status == 200
+    assert not got.page.content.startswith(b"%PDF")
+
+
+def test_a_challenge_page_saved_as_a_download_is_still_a_block() -> None:
+    download = FakeDownload(
+        PDF,
+        content=b"<html><head><title>Access Denied</title></head><body>Reference&#32;&#35;18</body></html>",
+    )
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            PDF,
+            allowed_hosts=HOSTS,
+            playwright=fake_playwright(Script(responses=[_pdf_response()], download=download), {}),
+            resolve=resolver(),
+        )
+    assert e.value.code == "blocked"
+
+
+def test_a_403_page_for_a_pdf_url_is_final() -> None:
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            PDF,
+            allowed_hosts=HOSTS,
+            playwright=fake_playwright(
+                Script(responses=[Resp(PDF, status=403, content=b"denied", request=Req(PDF))]), {}
+            ),
+            resolve=resolver(),
+        )
+    assert e.value.code == "blocked" and e.value.status == 403
+
+
+def _read_file(script: Script, **kw: Any) -> bf.BrowserResult:
+    return bf.browser_fetch(
+        PDF, allowed_hosts=HOSTS, playwright=fake_playwright(script, {}), resolve=resolver(), **kw
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "final"),
+    [(401, "blocked", True), (403, "blocked", True), (429, "blocked", True), (404, "http_error", False)],
+)
+def test_a_file_the_host_refuses_keeps_its_status(status: int, code: str, final: bool) -> None:
+    """Chromium reports the answer and says a download is starting, but starts none for a refused file."""
+    with pytest.raises(FetchRefused) as e:
+        _read_file(Script(responses=[_pdf_response(status=status)], not_shown=True))
+    assert (e.value.code, e.value.status, e.value.final) == (code, status, final)
+
+
+def test_a_page_that_asks_too_often_is_not_final() -> None:
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW, status=429)]))
+    assert e.value.status == 429 and not e.value.final
+
+
+def test_a_page_that_goes_on_to_a_file_gives_the_file() -> None:
+    shown = Resp(PDF, content=b"<html>one moment</html>", request=Req(PDF))
+    download = FakeDownload(PDF, content=b"%PDF-1.4 tables")
+    got = _read_file(Script(responses=[shown, _pdf_response()], download=download, beside=True))
+    assert got.page.content == b"%PDF-1.4 tables" and not download.cancelled
+
+
+def test_a_page_with_nothing_in_it_is_never_a_success() -> None:
+    with pytest.raises(FetchRefused) as e:
+        _read_file(Script(responses=[_pdf_response()]), timeout=0.05)
+    assert e.value.code == "connect_failed"
+
+
+def test_a_file_beside_the_page_never_ends_the_wait_for_its_data() -> None:
+    data = "https://dash.example.gov/bootstrapSession/1"
+    download = FakeDownload("https://dash.example.gov/guide.pdf")
+    got = run(
+        Script(
+            requests=[Req(data, "xhr")],
+            responses=[Resp(VIEW)],
+            late=[Resp(data, content=b"rows", request=Req(data, "xhr"))],
+            download=download,
+            beside=True,
+        ),
+        capture=["/bootstrapSession/"],
+    )
+    assert [c.content for c in got.captured] == [b"rows"] and download.cancelled
+
+
+def test_another_download_never_counts_for_the_file_s_size_or_end() -> None:
+    got = _read_file(
+        Script(
+            responses=[_pdf_response()],
+            download=FakeDownload(PDF, content=b"%PDF-1.4"),
+            other_download=(900, 900, "completed"),
+            progress=[(1, 0, "inProgress"), (8, 0, "completed")],
+        ),
+        max_bytes=100,
+    )
+    assert got.page.content == b"%PDF-1.4"
+
+
+def test_a_large_page_is_waited_for_before_the_browser_closes() -> None:
+    # michigan.gov's 2.4 MB sitemap: goto returns while the page's bytes are still being handed over.
+    page = Resp(VIEW, content=b"<urlset/>")
+    got = run(Script(late=[page], returns=page))
+    assert got.page.content == b"<urlset/>"
+
+
+def test_a_workbook_download_is_refused() -> None:
+    download = FakeDownload(
+        "https://dash.example.gov/workbooks/Toy.twbx", suggested_filename="Toy.twbx", content=b"PK"
+    )
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            "https://dash.example.gov/workbooks/Toy.twbx",
+            allowed_hosts=HOSTS,
+            playwright=fake_playwright(Script(download=download), {}),
+            resolve=resolver(),
+        )
+    assert e.value.code == "connect_failed"
+    assert download.cancelled is True
+
+
 def test_proxy_env_validated_and_ipv6_brackets_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HDR_HTTPS_PROXY", "http://user:pass@proxy.internal:8080")
     with pytest.raises(FetchRefused) as exc:
@@ -754,8 +1051,9 @@ def test_a_dropped_answer_from_an_address_asked_twice_is_never_read_as_the_first
 
         def on(self, event: str, handler: Callable[[Any], None]) -> None:
             super().on(event, handler)
-            self.seen["x"] = second
-            handler({"requestId": "x", "response": {"url": second.url}})
+            if event == "Network.responseReceived":
+                self.seen["x"] = second
+                handler({"requestId": "x", "response": {"url": second.url}})
 
     with pytest.MonkeyPatch.context() as m:
         m.setitem(globals(), "FakeSession", Early)

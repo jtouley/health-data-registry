@@ -345,7 +345,12 @@ def refusal(e: Exception, fmt: Fmt = "csv") -> Out:
 
 
 def _tokens(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9][a-z0-9\-]*", text.lower().replace(".", ""))
+    # A rate's unit ("per 100,000", "per 1,000 live births") says how a figure is scaled, not what it is about, so it
+    # matches no source; a number written with thousands separators is one number, never the words "100" and "000"
+    # (#858). Years and other bare numbers are kept.
+    text = re.sub(r"\bper\s+\d{1,3}(?:,\d{3})+\b|\bper\s+\d+\b", " ", text.lower())
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    words = re.findall(r"[a-z0-9][a-z0-9\-]*", text.replace(".", ""))
     return {w for w in words if w not in _STOP and len(w) > 1}
 
 
@@ -457,6 +462,14 @@ def _measure_words(measure: str | None) -> set[str]:
     return set(norm_label(measure or "").split()) - {"cases"}
 
 
+def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
+    """The publisher's own label the series reads, where it holds the series' disease word and more ("Zoster
+    (Shingles)" for "Shingles vaccination")."""
+    dim = ds.entry.conditions.dimension
+    pinned = s.filters.get(dim) if dim else None
+    return [pinned] if isinstance(pinned, str) and core <= set(norm_label(pinned).split()) else []
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -469,53 +482,25 @@ def series_for(
 
     kind "plain" (the default, used by get_series) leaves out weekly and age-specific series, so a year is never
     built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
-    with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them.
+    with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them,
+    or one pinned to its source (_gate_open).
     """
     want = norm_label(condition)
-    said = set(want.split())
-    gate_words = said | _measure_words(measure)
     found: list[tuple[Dataset, Series]] = []
 
     def asked(s: Series) -> bool:
-        # A question pinned to one source by source_id has chosen what it wants: its gated series answer it too.
-        return source_id is not None or asks_for(s, gate_words, ds.matching)
+        return _gate_open(ds, s, want, measure, source_id)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
-
-    def named(ds: Dataset, s: Series) -> bool:
-        if _names_match(want, {s.condition, s.label}):
-            return True
-        # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
-        # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
-        # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
-        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
-        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
-        gate = _gate_words(s)
-        rest = said - gate - ds.matching.connectors
-        if not gate or not rest:
-            return False
-        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
-        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
-        core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
-        aliases = [
-            a.alias
-            for a in ds.entry.conditions.aliases
-            if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
-        ]
-        return any(
-            set(norm_label(text).split()) - gate - ds.matching.connectors == rest
-            for text in (s.condition, *aliases)
-        )
 
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and named(ds, s)]
+        matched = [s for s in ds.semantic.series if asked(s) and _names_series(ds, s, want)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
@@ -523,6 +508,53 @@ def series_for(
         for label in _generic_labels(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     return found
+
+
+def _names_series(ds: Dataset, s: Series, want: str) -> bool:
+    """Whether the words asked (normalised) name this series."""
+    if _names_match(want, {s.condition, s.label}):
+        return True
+    # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
+    # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
+    # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
+    # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
+    # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
+    # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
+    gate = _gate_words(s)
+    rest = set(want.split()) - gate - ds.matching.connectors
+    if not gate or not rest:
+        return False
+    # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
+    # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
+    core = set(norm_label(s.condition).split()) - gate - ds.matching.connectors
+    aliases = [
+        a.alias
+        for a in ds.entry.conditions.aliases
+        if set(norm_label(a.label).split()) - gate - ds.matching.connectors == core
+    ]
+    aliases += _pinned_label(ds, s, core)
+    return any(
+        set(norm_label(text).split()) - gate - ds.matching.connectors == rest
+        for text in (s.condition, *aliases)
+    )
+
+
+def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id: str | None) -> bool:
+    """Whether a question uses one of a series' asked_with words, in the condition or by the measure it asks for. One
+    pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered."""
+    if source_id is None:
+        return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching)
+    return not _offered(ds, s, want, measure)
+
+
+def _offered(ds: Dataset, s: Series, want: str, measure: str | None) -> bool:
+    """Whether a pinned question is only told of this series (Series.offered_when_pinned): the source has another
+    series of the measure asked, named exactly what was asked."""
+    return (
+        s.offered_when_pinned
+        and norm_label(s.condition) != want
+        and any(norm_label(x.condition) == want and measure in (None, x.measure) for x in ds.semantic.series)
+    )
 
 
 def _generic_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
@@ -544,16 +576,21 @@ def _generic_labels(registry: Registry, ds: Dataset, condition: str) -> list[str
 
 
 def gated_out(
-    registry: Registry, condition: str, source_id: str | None = None
+    registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
 ) -> list[tuple[Dataset, Series]]:
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
     asked again with the word. Never read here."""
-    if source_id is not None:
-        return []  # a pinned source already answers with its gated series
     want = norm_label(condition)
     said = set(want.split())
     out: list[tuple[Dataset, Series]] = []
+    if source_id is not None:  # a pinned source already answers with its other gated series
+        ds = registry.get(source_id)
+        return [
+            (ds, s)
+            for s in ds.semantic.series
+            if _offered(ds, s, want, measure) and _names_series(ds, s, want)
+        ]
     for ds in registry:
         for s in ds.semantic.series:
             if (
@@ -583,16 +620,42 @@ def table_only_sources(registry: Registry, condition: str) -> list[str]:
     ]
 
 
-def gated_hints(registry: Registry, condition: str, source_id: str | None = None) -> list[str]:
-    """One line per series left out because the question didn't use its words, with the question to ask instead."""
+def gated_hints(
+    registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
+) -> list[str]:
+    """The series left out because the question didn't use their words, each with the question to ask instead: one
+    line for each question, so a source with many series under one word doesn't crowd out its others."""
     said = set(norm_label(condition).split())
-    out = []
-    for ds, s in gated_out(registry, condition, source_id):
+    asks: dict[tuple[str, str], list[Series]] = {}
+    for ds, s in gated_out(registry, condition, source_id, measure):
         # The words to use: the condition asked plus the series' word, or, when the words asked are already its
         # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
-        base = s.condition if set(norm_label(s.asked_with[0]).split()) <= said else condition
-        out.append(f"{s.label} ({ds.id}, a {s.measure}): ask for '{base} {s.asked_with[0]}' to see it")
-    return list(dict.fromkeys(out))
+        words = set(norm_label(s.asked_with[0]).split())
+        base = s.condition if words <= said else condition
+        ask = f"{base} {s.asked_with[0]}"
+        if s.offered_when_pinned and words & said:  # a narrower group of the one asked for: its own name
+            ask = s.condition
+        asks.setdefault((ds.id, ask), []).append(s)
+    out = []
+    for (sid, ask), series in asks.items():
+        said_of = list(dict.fromkeys(f"{s.label} ({sid}, a {s.measure})" for s in series))
+        more, it = (f" and {len(said_of) - 1} more", "them") if len(said_of) > 1 else ("", "it")
+        out.append(f"{said_of[0]}{more}: ask for '{ask}' to see {it}")
+    return out
+
+
+def offered_note(hints: Sequence[str], source_id: str | None) -> list[str]:
+    """The note that names what else is served for the condition. A question for one source hears of everything that
+    source holds; one for all of them, of the first few and how many more there are."""
+    if not hints:
+        return []
+    shown = hints if source_id else hints[:6]
+    more = (
+        f" and {len(hints) - len(shown)} more (ask with one source's source_id)"
+        if hints[len(shown) :]
+        else ""
+    )
+    return ["Also served, and shown only when asked for by name: " + "; ".join(shown) + more + "."]
 
 
 def meaning_notes(
@@ -653,6 +716,15 @@ def _closest(found: Iterable[tuple[Dataset, Series]], locations: Sequence[str]) 
     )
 
 
+def _reads_group(registry: Registry, ds: Dataset, s: Series, kind: str, text: str) -> bool:
+    """Whether series s could answer for this group: it splits by this kind, or is a group's own figure. One that is
+    only ever one group's figure (own_groups) counts only when it is the group asked."""
+    own = _own_group(ds, s, kind)
+    if own is None or not own[0].own_groups:
+        return own is not None or _split_by(ds, s, kind) is not None
+    return bool(_label_keys(registry, kind, *own) & _subgroup_keys(registry, kind, text))
+
+
 def _found_elsewhere(
     registry: Registry,
     condition: str,
@@ -661,18 +733,18 @@ def _found_elsewhere(
     *,
     measure: str | None = None,
     years: tuple[int | None, int | None] = (None, None),
-    groups: Iterable[str] = (),
+    groups: Mapping[str, Any] | None = None,
 ) -> list[tuple[str, Dataset, Series]]:
     """What the other sources here have for a question the one source it named can't answer: the same condition, in
     the measure, years and kinds of subgroup asked, closest to the place first, each with the name that reaches it."""
-    ds, kinds = registry.get(source_id), list(groups)
+    ds, asked = registry.get(source_id), dict(groups or {})
     found = [
         (n, d, s)
         for n in _names_elsewhere(registry, ds, condition)
         for d, s in series_for(registry, n, measure)
         if d.id != ds.id
         and _years_overlap(d, *years)
-        and all(_own_group(d, s, k) or _split_by(d, s, k) for k in kinds)
+        and all(_reads_group(registry, d, s, k, str(v)) for k, v in asked.items())
     ]
     return sorted(found, key=lambda x: _area_distance(x[1], x[2], locations)) if locations else found
 
@@ -957,6 +1029,36 @@ def _served_as_other(
     )
 
 
+# An age group written into a condition ("adults 65 and older", "65+"): the lowest age asked.
+_AGE_IN_CONDITION = re.compile(
+    r"\s*(?:\b(?:in|among|for)\s+)?(?:\b(?:adults?|people|persons)\s+)?(?:\b(?:aged?|ages)\s+)?"
+    r"(?:\b(\d+)\s*(?:\+|(?:years?\s*)?(?:and|or)\s+(?:older|over|above))|(?:≥|>=)\s*(\d+))(?:\s*years?)?(?:\s+old)?",
+    re.I,
+)
+
+
+def _age_in_condition(registry: Registry, condition: str, source_id: str | None) -> tuple[str, str] | None:
+    """(the condition without its age words, the age group they ask), when the rest names series here."""
+    m = _AGE_IN_CONDITION.search(condition)
+    if m is None:
+        return None
+    bare = (condition[: m.start()] + condition[m.end() :]).strip()
+    if not bare or not series_for(registry, bare, source_id=source_id):
+        return None
+    return bare, f"{m.group(1) or m.group(2)}+"
+
+
+def _age_step(registry: Registry, condition: str, source_id: str | None, otherwise: str | None) -> str | None:
+    """The next step for an age written into the condition, else `otherwise`."""
+    if aged := _age_in_condition(registry, condition, source_id):
+        bare, ages = aged
+        return (
+            f"Ask get_series for '{bare}' with age_group '{ages}': it shows each source's figures for that group, or "
+            "names the age groups it holds instead."
+        )
+    return otherwise
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -1025,6 +1127,7 @@ def unknown_condition(
         )
     else:
         step = None
+    step = _age_step(registry, condition, source_id, step)
     return message(
         f"{who} '{condition}'"
         + (f" as {what}" if what else "")
@@ -2303,8 +2406,21 @@ def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, b
     series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
     reason says what get_series will return."""
     said = breakdown_words(kind)
-    if any(b.by == kind for b in ds.semantic.breakdowns):
+    declared = [b for b in ds.semantic.breakdowns if b.by == kind]
+    if any(not b.own_groups for b in declared):
         return "", False
+    if declared:  # only the groups its series are each a figure for, never every group of this kind
+        groups = [
+            b.said(str(v))
+            for b in declared
+            for s in ds.semantic.series
+            if isinstance(v := s.filters.get(b.dimension), str)
+        ]
+        listed = _listed_labels(list(dict.fromkeys(groups)))
+        return (
+            f"has series by {said} for {listed} only (the table may hold other groups: describe_dataset lists them)",
+            False,
+        )
     if values := _series_split(registry, ds, kind):
         return (
             f"has a separate series for each {said} ({_listed(values[:6])}), which get_series returns side by "
@@ -3675,13 +3791,31 @@ def _place_of(col: Column, text: str) -> geo.Place | None:
     return None
 
 
-def _place_key(col: Column) -> Callable[[str], str]:
+def _only_state(ds: Dataset) -> geo.Place | None:
+    """The one US state a source declares it covers, alone or with places inside it (contract conformedDimensions),
+    or None."""
+    keys = {p.key for p in ds.contract.conformed_places if p.key}
+    whole = min(keys, key=len, default="")
+    inside = bool(whole) and all(k.startswith(whole) for k in keys)
+    state = geo.place(whole.removeprefix("US-")) if inside else None
+    return state if state is not None and state.level == "state" else None
+
+
+def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], str]:
     """How a place label is compared with a place asked for: the place geo.py knows it as (directly or through the
-    contract's renamed labels), else the label's key with the contract's renamed labels mapped back."""
+    contract's renamed labels), else the label's key with the contract's renamed labels mapped back. In a source that
+    covers one state (``within``), a place is the same with or without that state after it ("Flint, Michigan",
+    "Flint, MI"), and a name the contract says people ask by (askedAs) is the label it stands for."""
+    names = {norm_label(asked): label for asked, label in col.asked_as}
 
     def key(text: str) -> str:
         p = _place_of(col, text)
-        return p.name if p else norm_label(col.canonical_label(text))
+        if p:
+            return p.name
+        head, comma, tail = text.rpartition(",")
+        if comma and head.strip() and within is not None and geo.place(tail.strip()) == within:
+            text = head
+        return norm_label(col.canonical_label(names.get(norm_label(text), text)))
 
     return key
 
@@ -3699,7 +3833,7 @@ def may_hold_places(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     if not col.enum:
         return True
-    key = _place_key(col)
+    key = _place_key(col, _only_state(ds))
     return bool({key(v) for v in col.enum} & {key(loc) for loc in locations})
 
 
@@ -3714,7 +3848,7 @@ def _match_places(
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
-    key = _place_key(col)
+    key = _place_key(col, _only_state(ds))
     wanted = {loc: key(loc) for loc in locations}
     if ds.entry.tier == "live" and not may_hold_places(ds, s, locations):
         # A source read live from the publisher whose contract lists every place the column takes, none of them
@@ -3828,7 +3962,8 @@ _PERCENTS_SAID = 60  # a longer answer keeps only the source's own note on how t
 
 def percent_note(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
     """Shares of 1 said as percents, so no one has to convert them (PRESENTATION_RULES: no arithmetic of your own)."""
-    unit = ds.semantic.measure(ds.semantic.metric(s.metric).measure).unit
+    measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
+    unit = measure.unit
     said = [
         f"{r.place} {r.year} {in_percent(unit, r.value, r.lower, r.upper)}"
         for r in got
@@ -3836,7 +3971,13 @@ def percent_note(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
     ]
     if not said or len(said) > _PERCENTS_SAID:
         return []
-    return [f"{ds.id}: {s.label}, the same figures as percents: {'; '.join(said)}."]
+    # A scale nobody confirmed is never restated as fact (issue #1065).
+    how = (
+        "read as percents (the publisher hasn't confirmed this scale)"
+        if measure.scale_unconfirmed
+        else "the same figures as percents"
+    )
+    return [f"{ds.id}: {s.label}, {how}: {'; '.join(said)}."]
 
 
 def case_status_change_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
@@ -4290,6 +4431,87 @@ def _own_group(ds: Dataset, s: Series, kind: str) -> tuple[Breakdown, str] | Non
     return None
 
 
+class _OwnGroups:
+    """Series that are each one group's own figure (own_groups): per source and kind asked, the groups held, and
+    whether any of them is the group asked."""
+
+    def __init__(self) -> None:
+        self.held: dict[tuple[str, str], list[str]] = {}
+        self.read: dict[tuple[str, str], tuple[Dataset, Breakdown, str]] = {}
+        self.found: set[tuple[str, str]] = set()
+
+    def record(self, ds: Dataset, s: Series, kind: str, b: Breakdown, value: str, matched: bool) -> None:
+        if matched:
+            self.found.add((ds.id, kind))
+        if b.own_groups:
+            self.read[(ds.id, kind)] = (ds, b, s.metric)
+            groups = self.held.setdefault((ds.id, kind), [])
+            if b.said(value) not in groups:
+                groups.append(b.said(value))
+
+    def notes(self, registry: Registry, engine: Engine, asked: Mapping[str, str]) -> list[str]:
+        """For each source with series for other groups of this kind but none for the one asked: the groups its
+        series cover, and, where the table itself holds the group asked, how to read those rows."""
+        return [
+            self._note(registry, engine, source, kind, asked[kind])
+            for source, kind in self.held
+            if (source, kind) not in self.found
+        ]
+
+    def _note(self, registry: Registry, engine: Engine, source: str, kind: str, text: str) -> str:
+        said = breakdown_words(kind)
+        no_series = f"{source}: get_series has no series for {said} '{text}' here"
+        ds, b, metric = self.read[(source, kind)]
+        column = ds.semantic.dimension(b.dimension).column
+        if labels := _table_labels(registry, engine, ds, kind, b, metric, text):
+            where = " OR ".join(f"{column} = '{v}'" for v in labels)
+            return (
+                f"{no_series}, but the table holds rows labelled {_listed_labels(labels)}. What to do next: read "
+                f"them with query_sql on {source} where {where}; describe_dataset lists the other columns to fix."
+            )
+        return (
+            f"{no_series}; its series by {said} are for {_listed_labels(self.held[(source, kind)])} only. What to do "
+            f"next: Ask again with {kind} set to one of these as written, if it is close enough to the group you "
+            "mean (it is not the same group), or use describe_dataset to see every group the table holds."
+        )
+
+
+def _table_labels(
+    registry: Registry, engine: Engine, ds: Dataset, kind: str, b: Breakdown, metric: str, text: str
+) -> list[str]:
+    """The publisher's labels in the table that name the group asked; none when the table can't be read just now
+    (the note then points to describe_dataset and never says the table lacks the group)."""
+    try:
+        values = engine.distinct_values(ds.id, ds.semantic.dimension(b.dimension).column, {}, metric=metric)
+    except (QueryRefused, duckdb.Error, OSError):
+        return []
+    keys = _subgroup_keys(registry, kind, text)
+    return [str(v) for v in values if _label_keys(registry, kind, b, str(v)) & keys]
+
+
+def _other_groups_note(
+    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]]
+) -> list[str]:
+    """Once per source and kind: it publishes other groups as series of their own (own_groups says it otherwise)."""
+    if b.own_groups or (ds.id, kind, "") in unmatched:
+        return []
+    unmatched.add((ds.id, kind, ""))
+    said = breakdown_words(kind)
+    return [
+        f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by {said}, read side by side, "
+        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side, ask again "
+        f"without {kind}, with '{said}' in the question."
+    ]
+
+
+def _cant_split(ds: Dataset, s: Series, kind: str) -> str:
+    """A series with no such split. It is never said to be everyone's: many are one age's or one group's figure."""
+    return (
+        f"{ds.id}: get_series can't read {s.label} by {breakdown_words(kind)}, so it isn't shown. What to do next: "
+        f"Ask again without {kind} to see its figures; each label says whom they cover."
+    )
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -4307,6 +4529,7 @@ def with_breakdowns(
     available: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
     unmatched: set[tuple[str, str, str]] = set()
+    own_groups = _OwnGroups()
     for ds, s in matches:
         bound: list[Series] = [s]
         taken: dict[str, tuple[str, str | None]] = {}  # dimension: (kind, value) an earlier breakdown pinned
@@ -4323,22 +4546,16 @@ def with_breakdowns(
                     # never said not to be. The asked group's own series is kept as published; another group's
                     # is left out, with a note saying how to read the groups side by side.
                     o, value = group
-                    if _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text):
+                    matched = bool(
+                        _label_keys(registry, kind, o, value) & _subgroup_keys(registry, kind, text)
+                    )
+                    own_groups.record(ds, s, kind, o, value, matched)
+                    if matched:
                         taken |= {o.dimension: (kind, value)}
                         continue
-                    if (ds.id, kind, "") not in unmatched:
-                        unmatched.add((ds.id, kind, ""))
-                        notes.append(
-                            f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by "
-                            f"{said}, read side by side, not through {kind}, so they aren't shown here. What to do "
-                            f"next: To see every group side by side, ask again without {kind}, with '{said}' in the "
-                            "question."
-                        )
+                    notes += _other_groups_note(ds, kind, o, unmatched)
                 else:
-                    notes.append(
-                        f"{ds.id}: get_series can't read {s.label} by {said}, so it isn't shown. What to do next: "
-                        f"Ask again without {kind} to see it for everyone."
-                    )
+                    notes.append(_cant_split(ds, s, kind))
                 bound = []
                 break
             clash = next(
@@ -4419,6 +4636,7 @@ def with_breakdowns(
             if key not in seen:
                 seen.add(key)
                 out.append((ds, x))
+    notes += own_groups.notes(registry, engine, asked)
     return out, notes, available
 
 
@@ -4506,6 +4724,30 @@ _OPTIONAL_ASKS = (*BREAKDOWN_KIND, "measure", "source_id", "year_start", "year_e
 _OTHER_SOURCES_TRIED = 2  # a live source can take a minute to read, so only the closest few are
 
 
+_NARROW_ROWS = "these are not for the group asked; the condition column says which people each one covers"
+
+
+def _holds_own_groups(registry: Registry, ask: Mapping[str, Any]) -> bool:
+    """Whether a source reporting the condition holds it as separate groups' own figures (own_groups), so the rows
+    without the group asked (of any kind) are not everyone's."""
+    return any(
+        b.own_groups
+        for ds, _ in series_for(registry, ask["condition"], ask["measure"], ask["source_id"])
+        for b in ds.semantic.breakdowns
+    )
+
+
+def _none_for(
+    registry: Registry, condition: str, measure: str | None, source_id: str | None, said: str
+) -> str:
+    """No rows for the group asked. A source with series of single groups may hold this one in its table with no
+    series reading it, so then it is our series that are said to be missing, never the publisher's figure."""
+    ask = {"condition": condition, "measure": measure, "source_id": source_id}
+    if _holds_own_groups(registry, ask):
+        return f"get_series has no series of '{condition}' for {said}"
+    return f"No source that reports '{condition}' publishes it for {said}"
+
+
 def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     """The question loosened one step at a time, nearest first, each with what was changed in plain words: another
     source with that figure for that place; the source asked for everyone, then for the state a city or county is in;
@@ -4517,7 +4759,7 @@ def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[
     if ask["source_id"]:
         for name, ds, _ in _found_elsewhere(
             registry, ask["condition"], ask["source_id"], places, measure=ask["measure"],
-            years=(ask["year_start"], ask["year_end"]), groups=[BREAKDOWN_KIND[k] for k in groups],
+            years=(ask["year_start"], ask["year_end"]), groups={BREAKDOWN_KIND[k]: v for k, v in groups.items()},
         ):  # fmt: skip
             others.setdefault(ds.id, (name, ds))
     closest = [
@@ -4532,7 +4774,11 @@ def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[
         if states != places:
             yield f"{of_state}, and come from {said}", {**other, "locations": states}
     if groups:
-        yield "these are for everyone, not for the group asked", {**ask, **dict.fromkeys(groups)}
+        everyone = "these are for everyone, not for the group asked"
+        yield (
+            (_NARROW_ROWS if _holds_own_groups(registry, ask) else everyone),
+            {**ask, **dict.fromkeys(groups)},
+        )
     if ask["measure"]:
         yield (
             f"these are not {ask['measure']}; the measure column says what each one is",
@@ -4587,7 +4833,7 @@ def _gap_or_held(registry: Registry, ask: Mapping[str, Any], changed: str) -> li
         return []  # the figure itself, from another source
     held = other_sources(
         registry, ask["condition"], ask["source_id"], ask["locations"], measure=ask["measure"],
-        years=(ask["year_start"], ask["year_end"]), groups=[BREAKDOWN_KIND[k] for k in BREAKDOWN_KIND if ask[k]],
+        years=(ask["year_start"], ask["year_end"]), groups={BREAKDOWN_KIND[k]: ask[k] for k in BREAKDOWN_KIND if ask[k]},
     )  # fmt: skip
     if held:
         return [
@@ -4653,7 +4899,7 @@ def get_series(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
     matches = with_linked(registry, matches, measure)
-    hints = gated_hints(registry, condition, source_id)
+    hints = gated_hints(registry, condition, source_id, measure)
     notes: list[str] = _conditions_named(condition, matches, hints)
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
@@ -4672,7 +4918,7 @@ def get_series(
         if not matches:
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
-                f"No source that reports '{condition}' publishes it for {said}"
+                _none_for(registry, condition, measure, source_id, said)
                 + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
                 fmt,
                 refused="no_breakdown",
@@ -4782,8 +5028,7 @@ def get_series(
         )
     if not source_id:
         notes += table_only_sources(registry, condition)
-    if hints := gated_hints(registry, condition, source_id):
-        notes.append("Also served, and shown only when asked for by name: " + "; ".join(hints[:6]) + ".")
+    notes += offered_note(gated_hints(registry, condition, source_id, measure), source_id)
     # Counted over the rows returned, never over series that matched but gave none (#112).
     if len({r[columns.index("measure")] for r in rows}) > 1:
         notes.insert(
