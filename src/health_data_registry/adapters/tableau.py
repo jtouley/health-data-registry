@@ -14,7 +14,8 @@ up each column (``paneColumnsData``). This module reads those structures and not
   also read its flag; a page that would drop the marker is refused.
 - a count the chart carries as a number while the dashboard shows it suppressed on the same mark (a tooltip
   reading "<16") is read as suppressed too, where the catalog entry declares which field carries its marker
-  (``suppressed_by``).
+  (``suppressed_by``). The view also declares the words it writes for a hidden figure (``suppression_words``).
+  A marker field may hold a number, one of those words or the "<6" form; anything else stops the read.
 - each worksheet's column list is hashed (``layout_hash``) and must equal the hash in the catalog entry, so a
   redesigned dashboard stops the load instead of shifting a column.
 - a worksheet whose grain is one person is refused (adapters/row_guard.py).
@@ -47,6 +48,8 @@ AGGREGATED: Final = re.compile(r"^[A-Z]+\(")
 # flag the drift check lists as served before any marker has appeared.
 COUNTING: Final = re.compile(r"^(SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(")
 NULL_MARKER: Final = "%null%"
+# What a marker field holds when its figure is shown: a plain number, with grouping commas or a percent sign.
+SHOWN_FIGURE: Final = re.compile(r"\s*-?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?\s*%?\s*")
 ALIAS_SUFFIX: Final = " (alias)"
 FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
@@ -296,21 +299,56 @@ def _flag_suppressed(record: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def apply_suppressed_by(record: Mapping[str, Any], suppressed_by: Mapping[str, str]) -> dict[str, Any]:
-    """Empty a count wherever the dashboard shows its declared marker field suppressed ("<16") on the same mark.
+def _shown_mark(record: Mapping[str, Any], field: str, words: Sequence[str], where: str) -> str | None:
+    """The mark a declared marker field shows on this record, or None where it shows a figure or nothing.
 
-    The count's own field and its alias are emptied and ``<count> flag`` holds the marker as shown, so the number
-    behind a suppressed bar is never read.
+    Words are compared trimmed and whatever their case. Any other text stops the read, so a new spelling or a new
+    word is reviewed before a figure beside it is read.
+    """
+    if mark := record.get(field + FLAG_SUFFIX):
+        return str(mark)
+    known = {w.casefold() for w in words}
+    found = None
+    for key in (field, field + ALIAS_SUFFIX):
+        value = record.get(key)
+        text = "" if value is None else str(value).strip()
+        if text.casefold() in known:
+            found = text
+        elif text and text != NULL_MARKER and not SHOWN_FIGURE.fullmatch(text):
+            raise TableauLayoutError(
+                f"{where}: the field {field} shows {text!r}, which is neither a figure nor a mark the catalog "
+                "entry declares; the catalog entry needs review before this dashboard is read"
+            )
+    return found
+
+
+def _store_empty(record: dict[str, Any], field: str, mark: str) -> None:
+    """Empty a marked field and its display text and flag it; a mark of another chart layer has no such field."""
+    keys = [k for k in (field, field + ALIAS_SUFFIX) if k in record]
+    for k in keys:
+        record[k] = None
+    if keys:
+        record[field + FLAG_SUFFIX] = mark
+
+
+def apply_suppressed_by(
+    record: Mapping[str, Any],
+    suppressed_by: Mapping[str, str],
+    words: Sequence[str] = (),
+    where: str = "this dashboard",
+) -> dict[str, Any]:
+    """Store a marked figure empty, with the mark in ``<field> flag``, for each declared marker field.
+
+    A figure is marked where its marker field shows one of the view's declared words or the "<6" form. The marker
+    field itself is emptied and flagged the same way.
     """
     out = dict(record)
     for count, marker_field in suppressed_by.items():
-        marker = record.get(marker_field + FLAG_SUFFIX)
-        if not marker or (count not in record and count + ALIAS_SUFFIX not in record):
-            continue  # nothing shown suppressed, or this mark (another layer of the chart) has no such count
-        for k in (count, count + ALIAS_SUFFIX):
-            if k in out:
-                out[k] = None
-        out[count + FLAG_SUFFIX] = marker
+        marker = _shown_mark(record, marker_field, words, where)
+        if marker is None:
+            continue
+        for field in (marker_field, count):
+            _store_empty(out, field, marker)
     return out
 
 
@@ -391,7 +429,9 @@ def pages(
                 rec = {
                     **_view_tags(view),
                     WORKSHEET_FIELD: ws_name,
-                    **apply_suppressed_by(r, view.suppressed_by),
+                    **apply_suppressed_by(
+                        r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
+                    ),
                 }
                 if wanted is not None:
                     _check_flags_kept(entry.id, f"{view.view}/{ws_name}", rec, wanted)
@@ -418,6 +458,6 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
-        out |= {count + FLAG_SUFFIX for count in view.suppressed_by}
+        out |= {f + FLAG_SUFFIX for pair in view.suppressed_by.items() for f in pair}
         out |= set(_view_tags(view))
     return out
